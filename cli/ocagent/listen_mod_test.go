@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"shared"
 	"strings"
 	"sync"
 	"testing"
@@ -163,7 +164,7 @@ func TestModWriter(t *testing.T) {
 		var out, diag bytes.Buffer
 		w := newModWriter(&out, &diag)
 
-		down := agentLinePrefix + noticeDisconnected + " — dial tcp: connection refused" +
+		down := shared.AgentLinePrefix + shared.NoticeDisconnected + " — dial tcp: connection refused" +
 			" (retrying on the same schedule, quietly; the next transport line you see" +
 			" is either the reconnect or a give-up)"
 		up := "[ocagent] listen: connected — streaming http://127.0.0.1:7755/api/events"

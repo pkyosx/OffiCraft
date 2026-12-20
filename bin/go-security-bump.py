@@ -66,7 +66,9 @@ def json_stream(text):
 
 
 def scan_module(module_dir, current):
-    env = dict(os.environ, GOOS="darwin", GOARCH="arm64", GOTOOLCHAIN="local")
+    # GOWORK=off: scan each module as its own go.mod resolves it (what ships), not
+    # with the versions the root go.work would pick across modules.
+    env = dict(os.environ, GOOS="darwin", GOARCH="arm64", GOTOOLCHAIN="local", GOWORK="off")
     proc = subprocess.run(
         [os.environ.get("GOVULNCHECK", "govulncheck"), "-format", "json", "./..."],
         cwd=ROOT / module_dir, env=env, capture_output=True, text=True,
@@ -175,7 +177,7 @@ def cmd_anchor(source_sha):
     subprocess.run(
         ["go", "build", "-trimpath", "-buildvcs=false", "-ldflags=-s -w",
          "-o", "../../dist/officraft/officraft", "./..."],
-        cwd=module, check=True,
+        cwd=module, check=True, env=dict(os.environ, GOWORK="off"),
     )
     files = sorted(
         str(p.relative_to(ROOT)) for p in module.rglob("*")

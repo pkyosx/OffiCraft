@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"shared"
 	"strconv"
 	"strings"
 	"sync"
@@ -563,7 +564,7 @@ func TestCommandTargetLabel(t *testing.T) {
 		{"a blank worker_id", map[string]any{"worker_id": "   "}, "worker_id=   "},
 	}
 	for _, c := range cases {
-		if got := commandTargetLabel(&Command{RPC: rpcStop, Args: c.args}); got != c.want {
+		if got := commandTargetLabel(&Command{RPC: shared.WardenVerbStop, Args: c.args}); got != c.want {
 			t.Errorf("%s: commandTargetLabel = %q, want %q", c.name, got, c.want)
 		}
 	}
@@ -1483,7 +1484,7 @@ func TestNewCommandReporter(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = restore })
 
 	cfg := Config{Base: "https://station.example", Token: jwtWardenOne, ID: "warden-1"}
-	receipt := CommandResult{MemberID: "m-5", RPC: rpcStop, OK: true, Reason: "stopped",
+	receipt := CommandResult{MemberID: "m-5", RPC: shared.WardenVerbStop, OK: true, Reason: "stopped",
 		Log: "session=member-m-5: stopped", At: "2026-09-08T10:30:00Z"}
 
 	skipped := []struct {
@@ -1493,8 +1494,8 @@ func TestNewCommandReporter(t *testing.T) {
 	}{
 		{"a warden with no credential cannot report", Config{Base: cfg.Base, ID: "warden-1"}, receipt},
 		{"a warden with no identity cannot report", Config{Base: cfg.Base, Token: jwtWardenOne}, receipt},
-		{"an unaddressed receipt is noise", cfg, CommandResult{RPC: rpcStop, OK: true}},
-		{"a blank member and worker id is unaddressed", cfg, CommandResult{MemberID: " ", WorkerID: " ", RPC: rpcStop}},
+		{"an unaddressed receipt is noise", cfg, CommandResult{RPC: shared.WardenVerbStop, OK: true}},
+		{"a blank member and worker id is unaddressed", cfg, CommandResult{MemberID: " ", WorkerID: " ", RPC: shared.WardenVerbStop}},
 		{"a verb-less receipt is noise", cfg, CommandResult{MemberID: "m-5", RPC: "  "}},
 	}
 	for _, c := range skipped {
@@ -1527,7 +1528,7 @@ func TestNewCommandReporter(t *testing.T) {
 
 	posted, status = nil, 0
 	dialErr = errors.New("dial tcp: connection refused")
-	err = newCommandReporter(cfg)(CommandResult{WorkerID: "ow-9", RPC: rpcWorkerStop, OK: true})
+	err = newCommandReporter(cfg)(CommandResult{WorkerID: "ow-9", RPC: shared.WardenVerbWorkerStop, OK: true})
 	if err == nil || err.Error() != "command_result POST returned status 0" {
 		t.Errorf("err = %v, want %q", err, "command_result POST returned status 0")
 	}

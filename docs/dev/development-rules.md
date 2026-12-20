@@ -68,7 +68,7 @@ Rules:
 
 - `server/ocserverd/go.mod` and `frontend/channelwasm/go.mod` must hold the same version of each.
 - To upgrade one, first show the owner the source diff between the old and new versions and get approval. Then change both files together. Automatic upgrades, and upgrades that come along with another dependency, are not accepted.
-- Other dependencies can require these packages too (goose requires `filippo.io/edwards25519`), and Go may raise them without saying so. After you upgrade **any** dependency, run `go list -m` in both modules (for example `go list -m all`) and confirm that none of these versions changed.
+- Other dependencies can require these packages too (goose requires `filippo.io/edwards25519`), and Go may raise them without saying so. After you upgrade **any** dependency, run `GOWORK=off go list -m` in both modules (for example `GOWORK=off go list -m all`) and confirm that none of these versions changed. Without `GOWORK=off`, the root `go.work` makes it report the version the workspace picked, not the one in that module's `go.mod`.
 - `golang.org/x/crypto`, which provides Argon2id, is not pinned. The Go team maintains it and other features use it, so treat it as a normal dependency.
 
 ## Pipelines under pipefail

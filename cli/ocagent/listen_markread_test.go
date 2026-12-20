@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"shared"
 	"strings"
 	"sync"
 	"testing"
@@ -258,7 +259,7 @@ func TestDrainChatFilesReadReceipts(t *testing.T) {
 	drainThroughMod := func(t *testing.T, srv *markReadServer, verb string) string {
 		t.Helper()
 		ackFile := filepath.Join(t.TempDir(), ".officraft-listen-ack")
-		gate := newAckGate(testEnv(map[string]string{listenAckEnv: "1", listenAckFileEnv: ackFile}), nil, io.Discard)
+		gate := newAckGate(testEnv(map[string]string{shared.ListenAckEnv: "1", shared.ListenAckFileEnv: ackFile}), nil, io.Discard)
 		mod := &answeringMod{ackFile: ackFile, verbs: []string{verb}}
 		w := newModWriter(mod, io.Discard)
 		stop := w.start()

@@ -27,8 +27,6 @@ import (
 	"time"
 )
 
-const listenCodexFlag = shared.ListenCodexFlag
-
 func (s *codexSession) reportRejectedCodexPost(path string, status int) {
 	if status >= http.StatusBadRequest {
 		s.activity("Codex POST %s rejected with HTTP %d", path, status)
@@ -40,13 +38,13 @@ func buildCodexLaunchCommand(wardenBin, codexBin, workdir, personaFile, tokenFil
 	envRendered string, logf func(string, ...any)) string {
 	cd := codexChildEnvPrologue(workdir, envRendered)
 	pairs := [][2]string{
-		{baseEnv, base},
-		{idEnv, agentID},
-		{sessionEnv, session},
-		{tmuxSocketEnv, socket},
+		{shared.BaseEnv, base},
+		{shared.IDEnv, agentID},
+		{shared.SessionEnv, session},
+		{shared.TmuxSocketEnv, socket},
 	}
 	pairs = append(pairs, extraEnv...)
-	kvs := []string{tokenEnv + `="$(/bin/cat ` + shellQuote(tokenFile) + `)"`}
+	kvs := []string{shared.TokenEnv + `="$(/bin/cat ` + shellQuote(tokenFile) + `)"`}
 	kvs = append(kvs, localSecretExport(base)...)
 	for _, pair := range pairs {
 		kvs = append(kvs, pair[0]+"="+shellQuote(pair[1]))
@@ -1332,7 +1330,7 @@ func (s *codexSession) openListenerTurn(text string) {
 // The ack-mode flag: a listener child started without it looks healthy and
 // loses mail silently.
 func codexListenerEnv(base []string) []string {
-	return append(append([]string{}, base...), listenAckEnv+"=1")
+	return append(append([]string{}, base...), shared.ListenAckEnv+"=1")
 }
 
 func codexBatchToken(line string) (string, bool) {
@@ -1369,8 +1367,6 @@ const (
 	// never may be; it wears the transport head so the blanket filter swallows it.
 	// The trailing space separates the batch token the listener prints.
 	noticeBatchPrefix = shared.AgentLinePrefix + shared.NoticeBatch + " "
-
-	listenAckEnv = shared.ListenAckEnv
 
 	// The blanket filter's head: every notice above starts with it, so a
 	// listener line it does not recognise is dropped rather than becoming a turn.
@@ -1451,7 +1447,7 @@ func runCodexSession(argv []string, env func(string) string, out io.Writer) int 
 	sessionEffort, recognisedEffort := normalizeCodexEffort(*effort)
 	s := &codexSession{
 		in: stdin, messages: codexAppReader(stdout), nextID: 0,
-		base: shared.NormalizeBase(env(baseEnv)), token: env(tokenEnv), localSecret: env(localSecretEnv), workdir: *workdir,
+		base: shared.NormalizeBase(env(shared.BaseEnv)), token: env(shared.TokenEnv), localSecret: env(localSecretEnv), workdir: *workdir,
 		model: *model, effort: sessionEffort, account: codexAccountKey(), out: out,
 	}
 	if !recognisedEffort {
@@ -1574,7 +1570,7 @@ func runCodexSession(argv []string, env func(string) string, out io.Writer) int 
 				}
 				if !listenerStarted {
 					listenerStarted = true
-					listenerCmd = exec.Command(filepath.Join(*workdir, "ocagent"), "listen", "--"+listenCodexFlag)
+					listenerCmd = exec.Command(filepath.Join(*workdir, "ocagent"), "listen", "--"+shared.ListenCodexFlag)
 					listenerCmd.Dir = *workdir
 					listenerCmd.Stderr = out
 					// The one runtime signal that this listener's stdout is not an

@@ -50,6 +50,10 @@
 # is worth more than a confident guess, because only the first one makes the
 # reader look.
 set -euo pipefail
+# Build each Go module from its own go.mod, never through the root go.work:
+# in workspace mode Go picks dependency versions across all listed modules,
+# which can differ from what this module's go.mod names (go.work is for editors).
+export GOWORK=off
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOCK_REL="server/ocserverd/migration.lock"

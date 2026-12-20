@@ -72,17 +72,6 @@ const (
 	listenIdleReadTimeout = 45 * time.Second
 	maxSSELine            = 8 << 20
 
-	// The socket agent sessions are spawned on in the default namespace.
-	defaultTmuxSocket = shared.TmuxSocket
-
-	// Set by the spawner (cli/ocwarden/spawn.go).
-	baseEnv       = shared.BaseEnv
-	idEnv         = shared.IDEnv
-	tokenEnv      = shared.TokenEnv
-	sessionEnv    = shared.SessionEnv
-	tmuxSocketEnv = shared.TmuxSocketEnv
-	agentHomeEnv  = shared.AgentHomeEnv
-
 	chatTopic      = "chat"
 	memberTopic    = "member"
 	desiredOffline = "offline"
@@ -258,13 +247,13 @@ const (
 // ocwarden spawner exports OC_SESSION / OC_TMUX_SOCKET), so "my session is gone"
 // is the host-local death signal.
 func makeSessionProbe(env func(string) string) func() probeVerdict {
-	session := strings.TrimSpace(env(sessionEnv))
+	session := strings.TrimSpace(env(shared.SessionEnv))
 	if session == "" {
 		return nil
 	}
-	socket := strings.TrimSpace(env(tmuxSocketEnv))
+	socket := strings.TrimSpace(env(shared.TmuxSocketEnv))
 	if socket == "" {
-		socket = defaultTmuxSocket
+		socket = shared.TmuxSocket
 	}
 	return func() probeVerdict {
 		bin := resolveTmuxBin()
@@ -583,19 +572,6 @@ func attachmentSummary(m map[string]any) string {
 	}
 }
 
-// listenAckEnv="1" is set by whoever consumes stdout when printing proves
-// nothing: the codex sidecar (cli/ocwarden/codex_session.go), where each complete notice must
-// become an App Server input, and the claude notification mod (cli/ocwarden/mod),
-// where each payload is a prompt submit; both can be refused. Only the parent
-// knows — never infer it from a tty, the parent process or the member id: a wrong
-// guess (ack mode with nobody answering) hangs the drain.
-const listenAckEnv = shared.ListenAckEnv
-
-// listenAckFileEnv moves the answers from stdin to a file: a mod's child gets
-// its stdin once, at spawn. The mod overwrites the whole file with `ack N` or
-// `nack N`.
-const listenAckFileEnv = shared.ListenAckFileEnv
-
 const ackFilePoll = 200 * time.Millisecond
 
 type ackGate struct {
@@ -614,10 +590,10 @@ type ackGate struct {
 const ackWaitTimeout = 30 * time.Second
 
 func newAckGate(env func(string) string, answers io.Reader, diag io.Writer) *ackGate {
-	if env == nil || env(listenAckEnv) != "1" {
+	if env == nil || env(shared.ListenAckEnv) != "1" {
 		return nil
 	}
-	if path := strings.TrimSpace(env(listenAckFileEnv)); path != "" {
+	if path := strings.TrimSpace(env(shared.ListenAckFileEnv)); path != "" {
 		if diag == nil {
 			// The mod logs the child's stderr, so the notice stays readable there.
 			diag = os.Stderr
@@ -663,7 +639,7 @@ func (g *ackGate) confirm(out io.Writer) bool {
 	}
 	g.lastToken++
 	token := strconv.Itoa(g.lastToken)
-	fmt.Fprintf(out, "%s%s %s\n", agentLinePrefix, noticeBatch, token)
+	fmt.Fprintf(out, "%s%s %s\n", shared.AgentLinePrefix, shared.NoticeBatch, token)
 	deadline := time.After(g.wait)
 	for {
 		select {
@@ -684,7 +660,7 @@ func (g *ackGate) confirm(out io.Writer) bool {
 			fmt.Fprintf(notice, "%sgot no \"delivered\" reply (batch %s, waited %s) — "+
 				"this batch of messages was **not** counted as read by you, and the next catch-up will send it again. "+
 				"If this line keeps appearing, something is wrong at the other end of the receiving path.\n",
-				agentLinePrefix, token, g.wait)
+				shared.AgentLinePrefix, token, g.wait)
 			return false
 		}
 	}

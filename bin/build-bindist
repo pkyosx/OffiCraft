@@ -25,6 +25,10 @@
 #   bash bin/build-bindist            # stage the binaries + catalog
 #   (cd server/ocserverd && go build) # then bakes them into the binary
 set -euo pipefail
+# Build each Go module from its own go.mod, never through the root go.work:
+# in workspace mode Go picks dependency versions across all listed modules,
+# which can differ from what this module's go.mod names (go.work is for editors).
+export GOWORK=off
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # 🔴 RESOLVED BEFORE ANYTHING IS DELETED. The wipe below removes a TRACKED file

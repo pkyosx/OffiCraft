@@ -55,6 +55,11 @@ ROOT := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 # resolution (bin/lib/toolchain.sh — a missing tool is a FAILURE, never a skip).
 P = set -euo pipefail; cd "$(ROOT)"; source bin/lib/toolchain.sh;
 
+# Build each Go module from its own go.mod, never through the root go.work:
+# in workspace mode Go picks dependency versions across all listed modules,
+# which can differ from what this module's go.mod names (go.work is for editors).
+export GOWORK := off
+
 # EVERY check target ends with this, as the LAST CLAUSE OF ITS RECIPE'S SINGLE
 # SHELL COMMAND — never as a separate recipe line.
 #

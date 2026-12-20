@@ -55,7 +55,7 @@ func baseShapeOK(base string) bool {
 }
 
 func loadConfig(env func(string) string) Config {
-	base := shared.NormalizeBase(env(baseEnv))
+	base := shared.NormalizeBase(env(shared.BaseEnv))
 	baseConfigured := base != ""
 	if base == "" {
 		base = defaultBase
@@ -63,13 +63,13 @@ func loadConfig(env func(string) string) Config {
 	base = strings.TrimRight(base, "/")
 	baseMalformed := baseConfigured && !baseShapeOK(base)
 
-	token := env(tokenEnv)
-	id := env(idEnv)
+	token := env(shared.TokenEnv)
+	id := env(shared.IDEnv)
 	if id == "" && token != "" {
 		id = jwtSub(token)
 	}
 
-	home := env(agentHomeEnv)
+	home := env(shared.AgentHomeEnv)
 	if home == "" {
 		home = fallbackAgentsHome(env, os.UserHomeDir)
 	}

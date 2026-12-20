@@ -29,14 +29,6 @@ const (
 
 	paneCols = 160
 	paneRows = 50
-
-	// Read by the member's ocagent.
-	baseEnv       = shared.BaseEnv
-	idEnv         = shared.IDEnv
-	tokenEnv      = shared.TokenEnv
-	sessionEnv    = shared.SessionEnv
-	tmuxSocketEnv = shared.TmuxSocketEnv
-	agentHomeEnv  = shared.AgentHomeEnv
 )
 
 type StartParams struct {
@@ -406,9 +398,9 @@ func claudeHomeExportPairs(ch claudeHome) [][2]string {
 func buildLaunchCommandWithEnv(claudeBin, workdir, mcpConfigPath string, sys claudeSystemPrompt, tokenFile, agentID, base, session, socket, model, effort, settingsJSON string, extraEnv [][2]string, envRendered string, ch claudeHome, pluginDir string) string {
 	cd := claudeChildEnvPrologue(workdir, envRendered, ch)
 	pairs := [][2]string{
-		{baseEnv, base},
-		{sessionEnv, session},
-		{tmuxSocketEnv, socket},
+		{shared.BaseEnv, base},
+		{shared.SessionEnv, session},
+		{shared.TmuxSocketEnv, socket},
 	}
 	pairs = append(pairs, extraEnv...)
 	// LAST in the export list, so a same-named pair from extraEnv cannot win.
@@ -419,7 +411,7 @@ func buildLaunchCommandWithEnv(claudeBin, workdir, mcpConfigPath string, sys cla
 	// visible machine-wide via `ps`. ABSOLUTE /bin/cat (measured): the env file sourced
 	// earlier may leave PATH without /bin, and a bare `cat` then makes OC_TOKEN silently
 	// EMPTY.
-	kvs = append(kvs, tokenEnv+`="$(/bin/cat `+shellQuote(tokenFile)+`)"`)
+	kvs = append(kvs, shared.TokenEnv+`="$(/bin/cat `+shellQuote(tokenFile)+`)"`)
 	kvs = append(kvs, localSecretExport(base)...)
 	for _, p := range pairs {
 		kvs = append(kvs, p[0]+"="+shellQuote(p[1]))
@@ -486,7 +478,7 @@ func agentWorkdir(home, id string) string {
 // The namespace is validated upstream (realMain), so an error here degrades to
 // the main-instance default.
 func defaultAgentHome(env func(string) string) string {
-	if h := env(agentHomeEnv); h != "" {
+	if h := env(shared.AgentHomeEnv); h != "" {
 		return h
 	}
 	ns, _ := namespaceFromEnv(env)
@@ -884,7 +876,7 @@ func (d SpawnDeps) start(p StartParams) SpawnOutcome {
 	// agents share one sse-cursor / context_report.stamp dir.
 	var extraEnv [][2]string
 	if d.Namespace != "" {
-		extraEnv = append(extraEnv, [2]string{agentHomeEnv, d.Home})
+		extraEnv = append(extraEnv, [2]string{shared.AgentHomeEnv, d.Home})
 	}
 
 	// The stale render is removed FIRST: a credential the owner deleted from the env

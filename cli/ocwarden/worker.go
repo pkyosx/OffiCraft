@@ -7,7 +7,7 @@
 //
 //   - the kill ladder's outer gate still admits worker-* (kill.go stop());
 //   - a member `stop` additionally sweeps the derived legacy worker-<id> session
-//     (command.go rpcStop — exact name, never a pattern);
+//     (command.go, the shared.WardenVerbStop case — exact name, never a pattern);
 //   - the legacy `worker_stop` verb stays accepted as an alias (an old server
 //     reclaiming through a new warden);
 //   - workerWorkdirForSession / defaultWorkerHome keep resolving the legacy

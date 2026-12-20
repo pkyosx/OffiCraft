@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"reflect"
+	"shared"
 	"sort"
 	"testing"
 	"time"
@@ -73,7 +74,7 @@ func realCommandReceipt(t *testing.T) map[string]any {
 	t.Helper()
 	bodies := wireBodies(t, func(base string) {
 		report := newCommandReporter(Config{Base: base, Token: "tok", ID: "m-1"})
-		if err := report(CommandResult{MemberID: "m-1", RPC: rpcStop, OK: true,
+		if err := report(CommandResult{MemberID: "m-1", RPC: shared.WardenVerbStop, OK: true,
 			Reason: "stopped", Log: "session=member-m-1: stopped",
 			At: "2026-01-01T00:00:00Z"}); err != nil {
 			t.Fatalf("the command_result reporter did not deliver: %v", err)
@@ -96,13 +97,13 @@ func realCommandReceipts(t *testing.T) map[string]map[string]any {
 		rpc  string
 		args map[string]any
 	}{
-		{rpcStart, map[string]any{
+		{shared.WardenVerbStart, map[string]any{
 			"member_id": "m-1", "persona_context": "you are x", "member_token": "tok-abc",
 			"role": "agent", "task_type": "onboard", "model": "opus", "effort": "high",
 			"session_name": "member-m-1"}},
-		{rpcWorkerStop, map[string]any{"worker_id": "ow-9"}},
-		{rpcStop, map[string]any{"member_id": "m-5", "session_name": "member-m-5"}},
-		{rpcUninstall, map[string]any{"member_id": "m-5", "session_name": "member-m-5"}},
+		{shared.WardenVerbWorkerStop, map[string]any{"worker_id": "ow-9"}},
+		{shared.WardenVerbStop, map[string]any{"member_id": "m-5", "session_name": "member-m-5"}},
+		{shared.WardenVerbUninstall, map[string]any{"member_id": "m-5", "session_name": "member-m-5"}},
 	} {
 		bodies := wireBodies(t, func(base string) {
 			deps := CommandDeps{
@@ -182,10 +183,10 @@ func TestWardenTelemetryUplinkBodies(t *testing.T) {
 		"heartbeat":                  heartbeat,
 		"heartbeat-claude_screens":   realScreensHeartbeat(t),
 		"command_result":             realCommandReceipt(t),
-		"command_result-start":       receipts[rpcStart],
-		"command_result-worker_stop": receipts[rpcWorkerStop],
-		"command_result-stop":        receipts[rpcStop],
-		"command_result-uninstall":   receipts[rpcUninstall],
+		"command_result-start":       receipts[shared.WardenVerbStart],
+		"command_result-worker_stop": receipts[shared.WardenVerbWorkerStop],
+		"command_result-stop":        receipts[shared.WardenVerbStop],
+		"command_result-uninstall":   receipts[shared.WardenVerbUninstall],
 		"self_update":                realSelfUpdateAnnounce(t),
 	}
 

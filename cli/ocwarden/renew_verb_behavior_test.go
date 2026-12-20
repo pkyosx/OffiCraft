@@ -12,6 +12,7 @@ package main
 // did, the way renewwiring_reached_test.go settles the same class of question.
 
 import (
+	"shared"
 	"strings"
 	"testing"
 )
@@ -30,8 +31,8 @@ func TestParseCommandFrame_RenewIsAnAcceptedVerb(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("a renew frame must parse into a command, not a skip")
 	}
-	if cmd.RPC != rpcRenew {
-		t.Fatalf("rpc = %q; want %q", cmd.RPC, rpcRenew)
+	if cmd.RPC != shared.WardenVerbRenew {
+		t.Fatalf("rpc = %q; want %q", cmd.RPC, shared.WardenVerbRenew)
 	}
 }
 
@@ -39,7 +40,7 @@ func TestDispatchCommand_RenewCallsTheCredentialRenewalSeam(t *testing.T) {
 	calls := 0
 	deps := CommandDeps{Renew: func() { calls++ }}
 
-	if err := dispatchCommand(&Command{RPC: rpcRenew, Args: map[string]any{}}, deps); err != nil {
+	if err := dispatchCommand(&Command{RPC: shared.WardenVerbRenew, Args: map[string]any{}}, deps); err != nil {
 		t.Fatalf("renew: %v", err)
 	}
 	if calls != 1 {
@@ -51,7 +52,7 @@ func TestDispatchCommand_RenewCallsTheCredentialRenewalSeam(t *testing.T) {
 // reads on the station exactly like a machine that renewed and has not been seen
 // since, which is the one state that must not be forgeable.
 func TestDispatchCommand_RenewIsRefusedWhenTheSeamIsNotWired(t *testing.T) {
-	err := dispatchCommand(&Command{RPC: rpcRenew, Args: map[string]any{}}, CommandDeps{})
+	err := dispatchCommand(&Command{RPC: shared.WardenVerbRenew, Args: map[string]any{}}, CommandDeps{})
 	if err == nil {
 		t.Fatal("an unwired renewal seam must refuse the frame, not silently succeed")
 	}
@@ -67,7 +68,7 @@ func TestDispatchCommand_RenewIsRefusedWhenTheSeamIsNotWired(t *testing.T) {
 func TestDispatchCommand_RenewIgnoresAnythingCarriedInTheFrame(t *testing.T) {
 	var handed []string
 	deps := CommandDeps{Renew: func() { handed = append(handed, "called") }}
-	cmd := &Command{RPC: rpcRenew, Args: map[string]any{
+	cmd := &Command{RPC: shared.WardenVerbRenew, Args: map[string]any{
 		"token":      "a-credential-the-station-should-not-be-able-to-push",
 		"machine_id": "m-somebody-else",
 	}}

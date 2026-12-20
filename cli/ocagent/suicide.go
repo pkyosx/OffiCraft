@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"shared"
 	"strings"
 	"time"
 )
@@ -43,15 +44,15 @@ func realTmuxKill(bin, socket, session string) error {
 }
 
 // Mirrors makeSessionProbe's env reading — same variables, same
-// defaultTmuxSocket fallback.
+// shared.TmuxSocket fallback.
 func tmuxSessionFromEnv(env func(string) string) (socket, session string, ok bool) {
-	session = strings.TrimSpace(env(sessionEnv))
+	session = strings.TrimSpace(env(shared.SessionEnv))
 	if session == "" {
 		return "", "", false
 	}
-	socket = strings.TrimSpace(env(tmuxSocketEnv))
+	socket = strings.TrimSpace(env(shared.TmuxSocketEnv))
 	if socket == "" {
-		socket = defaultTmuxSocket
+		socket = shared.TmuxSocket
 	}
 	return socket, session, true
 }

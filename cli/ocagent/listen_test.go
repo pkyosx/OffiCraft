@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"shared"
 	"slices"
 	"strconv"
 	"strings"
@@ -865,10 +866,10 @@ func TestNewAckGate(t *testing.T) {
 		answers io.Reader
 		wantNil bool
 	}{
-		{"the parent asked for acks", map[string]string{listenAckEnv: "1"}, strings.NewReader(""), false},
+		{"the parent asked for acks", map[string]string{shared.ListenAckEnv: "1"}, strings.NewReader(""), false},
 		{"the claude path asks for nothing", nil, strings.NewReader(""), true},
-		{"a value other than 1 is not an ask", map[string]string{listenAckEnv: "true"}, strings.NewReader(""), true},
-		{"no stdin to answer on", map[string]string{listenAckEnv: "1"}, nil, true},
+		{"a value other than 1 is not an ask", map[string]string{shared.ListenAckEnv: "true"}, strings.NewReader(""), true},
+		{"no stdin to answer on", map[string]string{shared.ListenAckEnv: "1"}, nil, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -887,7 +888,7 @@ func TestNewAckGate(t *testing.T) {
 
 	t.Run("an ack file needs no stdin", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), ".officraft-listen-ack")
-		got := newAckGate(testEnv(map[string]string{listenAckEnv: "1", listenAckFileEnv: path}), nil, nil)
+		got := newAckGate(testEnv(map[string]string{shared.ListenAckEnv: "1", shared.ListenAckFileEnv: path}), nil, nil)
 		if got == nil {
 			t.Error("newAckGate = nil with OC_LISTEN_ACK=1 and an ack file")
 		}
@@ -898,7 +899,7 @@ func TestNewAckGate(t *testing.T) {
 		if err := os.WriteFile(path, []byte("ack 1\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		newAckGate(testEnv(map[string]string{listenAckEnv: "1", listenAckFileEnv: path}), nil, nil)
+		newAckGate(testEnv(map[string]string{shared.ListenAckEnv: "1", shared.ListenAckFileEnv: path}), nil, nil)
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Errorf("stat after start = %v, want the file gone", err)
 		}
@@ -908,7 +909,7 @@ func TestNewAckGate(t *testing.T) {
 func TestConfirm(t *testing.T) {
 	newGate := func(t *testing.T, answers string) *ackGate {
 		t.Helper()
-		g := newAckGate(testEnv(map[string]string{listenAckEnv: "1"}), strings.NewReader(answers), nil)
+		g := newAckGate(testEnv(map[string]string{shared.ListenAckEnv: "1"}), strings.NewReader(answers), nil)
 		if g == nil {
 			t.Fatal("newAckGate = nil with OC_LISTEN_ACK=1")
 		}
@@ -982,7 +983,7 @@ func TestConfirm(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				path := filepath.Join(t.TempDir(), ".officraft-listen-ack")
-				g := newAckGate(testEnv(map[string]string{listenAckEnv: "1", listenAckFileEnv: path}),
+				g := newAckGate(testEnv(map[string]string{shared.ListenAckEnv: "1", shared.ListenAckFileEnv: path}),
 					strings.NewReader("nack 1\nack 1\n"), nil)
 				var out bytes.Buffer
 				go func() {
@@ -1002,7 +1003,7 @@ func TestConfirm(t *testing.T) {
 
 	t.Run("each overwrite of the ack file answers the next batch", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), ".officraft-listen-ack")
-		g := newAckGate(testEnv(map[string]string{listenAckEnv: "1", listenAckFileEnv: path}), nil, nil)
+		g := newAckGate(testEnv(map[string]string{shared.ListenAckEnv: "1", shared.ListenAckFileEnv: path}), nil, nil)
 		var out bytes.Buffer
 		answer := func(text string) {
 			go func() {
@@ -1028,7 +1029,7 @@ func TestConfirm(t *testing.T) {
 		if err := os.WriteFile(path, []byte("ack 1\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		g := newAckGate(testEnv(map[string]string{listenAckEnv: "1", listenAckFileEnv: path}), nil, nil)
+		g := newAckGate(testEnv(map[string]string{shared.ListenAckEnv: "1", shared.ListenAckFileEnv: path}), nil, nil)
 		g.wait = 500 * time.Millisecond
 		var out bytes.Buffer
 
@@ -1040,7 +1041,7 @@ func TestConfirm(t *testing.T) {
 	t.Run("a batch nobody answers times out loudly and counts as undelivered", func(t *testing.T) {
 		pr, pw := io.Pipe()
 		t.Cleanup(func() { _ = pw.Close() })
-		g := newAckGate(testEnv(map[string]string{listenAckEnv: "1"}), pr, nil)
+		g := newAckGate(testEnv(map[string]string{shared.ListenAckEnv: "1"}), pr, nil)
 		g.wait = 20 * time.Millisecond
 		var out bytes.Buffer
 
@@ -1060,7 +1061,7 @@ func TestConfirm(t *testing.T) {
 		// Positive control: the case above, where the codex gate prints it on out.
 		path := filepath.Join(t.TempDir(), ".officraft-listen-ack")
 		var diag bytes.Buffer
-		g := newAckGate(testEnv(map[string]string{listenAckEnv: "1", listenAckFileEnv: path}), nil, &diag)
+		g := newAckGate(testEnv(map[string]string{shared.ListenAckEnv: "1", shared.ListenAckFileEnv: path}), nil, &diag)
 		g.wait = 20 * time.Millisecond
 		var stdout, modDiag bytes.Buffer
 		w := newModWriter(&stdout, &modDiag)
@@ -1083,7 +1084,7 @@ func TestConfirm(t *testing.T) {
 
 	t.Run("under an ack file and no stderr given, the notice still never reaches out", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), ".officraft-listen-ack")
-		g := newAckGate(testEnv(map[string]string{listenAckEnv: "1", listenAckFileEnv: path}), nil, nil)
+		g := newAckGate(testEnv(map[string]string{shared.ListenAckEnv: "1", shared.ListenAckFileEnv: path}), nil, nil)
 		g.wait = 20 * time.Millisecond
 		var out bytes.Buffer
 

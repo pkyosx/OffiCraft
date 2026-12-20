@@ -4,6 +4,10 @@
 # Refuses if :8791 is already in use (won't stomp an existing serve).
 # All prod-safety guards live in lib/common.sh.
 set -euo pipefail
+# Build each Go module from its own go.mod, never through the root go.work:
+# in workspace mode Go picks dependency versions across all listed modules,
+# which can differ from what this module's go.mod names (go.work is for editors).
+export GOWORK=off
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/lib/tmux.sh"
 

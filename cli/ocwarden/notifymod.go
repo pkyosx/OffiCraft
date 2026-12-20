@@ -37,8 +37,6 @@ const (
 	notifyModBootedMarker   = ".officraft-mod-booted"
 	notifyModAckFile        = ".officraft-listen-ack"
 
-	listenAckFileEnv = shared.ListenAckFileEnv
-
 	notifyModMinClaudeVersion = "2.1.287"
 )
 
@@ -82,7 +80,7 @@ func buildNotifyModConfig(workdir, bootPrompt string) string {
 		Listener: notifyModListener{
 			Argv: []string{filepath.Join(workdir, "ocagent"), "listen", "--deliver-mod"},
 			Cwd:  workdir,
-			Env:  map[string]string{listenAckEnv: "1", listenAckFileEnv: ackFile},
+			Env:  map[string]string{shared.ListenAckEnv: "1", shared.ListenAckFileEnv: ackFile},
 		},
 	})
 	return string(b) + "\n"

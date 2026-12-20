@@ -305,9 +305,6 @@ func commandResultAtEpoch(value any) float64 {
 	return 0.0
 }
 
-// The reason prefix of an idempotent NO-OP stop — nothing was killed.
-const stopNoopReasonPrefix = shared.StopNoopReasonPrefix
-
 // A no-op stop proves only that ONE warden held no session (identity sweeps
 // broadcast stop to every warden), so folding it over last_op would forge a
 // "successfully stopped" story. Callers SKIP the last_op fold for these.
@@ -318,7 +315,7 @@ func isStopNoopReceipt(rpc string, ok *bool, reason string) bool {
 	if ok == nil || !*ok {
 		return false
 	}
-	return strings.HasPrefix(reason, stopNoopReasonPrefix)
+	return strings.HasPrefix(reason, shared.StopNoopReasonPrefix)
 }
 
 func isStopRPC(rpc string) bool {

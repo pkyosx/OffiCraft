@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"shared"
 	"strings"
 	"sync"
 	"syscall"
@@ -1095,7 +1096,7 @@ func TestConnectOnce(t *testing.T) {
 		stop := w.start()
 		l := newRunListener(t, runCfg(t), w, api, tr)
 		l.clock = func() time.Time { return time.Unix(1787148090, 0) }
-		l.ack = newAckGate(testEnv(map[string]string{listenAckEnv: "1", listenAckFileEnv: ackFile}), nil, &diag)
+		l.ack = newAckGate(testEnv(map[string]string{shared.ListenAckEnv: "1", shared.ListenAckFileEnv: ackFile}), nil, &diag)
 
 		l.connectOnce(context.Background())
 		stop()
@@ -1965,7 +1966,7 @@ func TestRootCtx(t *testing.T) {
 }
 
 // TestLogf is deliberately not written. logf is a single fmt.Fprintf that
-// prefixes agentLinePrefix; the only assertion the rules permit restates that
+// prefixes shared.AgentLinePrefix; the only assertion the rules permit restates that
 // line, and the prefix it guards is pinned verbatim by every expectation in
 // TestFoldProbe, TestNoteDisconnect, TestStopRetrying and TestConnectOnce.
 func TestLogf(t *testing.T) {

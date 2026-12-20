@@ -76,22 +76,8 @@ func newSSEStreamClient() *http.Client {
 	}
 }
 
-const agentLinePrefix = shared.AgentLinePrefix
-
-// Heads of the three transport notices the disconnect-notice ruling (below)
-// sends to the agent, and the end-of-batch marker of the ack protocol. The codex
-// sidecar (cli/ocwarden/codex_session.go) matches agentLinePrefix+head with
-// HasPrefix at column 0, so a test that only checks strings.Contains cannot see
-// a head shifted rightward.
-const (
-	noticeDisconnected = shared.NoticeDisconnected
-	noticeConnected    = shared.NoticeConnected
-	noticeGivingUp     = shared.NoticeGivingUp
-	noticeBatch        = shared.NoticeBatch
-)
-
 func (l *listener) logf(format string, args ...any) {
-	fmt.Fprintf(l.out, agentLinePrefix+format+"\n", args...)
+	fmt.Fprintf(l.out, shared.AgentLinePrefix+format+"\n", args...)
 }
 
 // GONE trips fast (sessionMissLimit misses); UNKNOWN (cannot probe) never
@@ -168,7 +154,7 @@ func (l *listener) noteDisconnect(format string, args ...any) {
 	// station host dials the invented loopback, never connects, and this is the
 	// only transport line it ever prints. ⚠️ It is an ARGUMENT, not format text:
 	// a `%` in its wording would print `%!(NOVERB)` into agent transcripts.
-	l.logf(noticeDisconnected+" — "+format+"%s"+
+	l.logf(shared.NoticeDisconnected+" — "+format+"%s"+
 		" (retrying on the same schedule, quietly; the next transport line you see "+
 		"is either the reconnect or a give-up)",
 		append(append([]any{}, args...), baseAddressOrigin(l.cfg))...)
@@ -177,7 +163,7 @@ func (l *listener) noteDisconnect(format string, args ...any) {
 func (l *listener) stopRetrying(reason string) int {
 	if l.inOutage {
 		l.inOutage = false
-		l.logf(noticeGivingUp+" — %s. No further reconnect attempts from THIS "+
+		l.logf(shared.NoticeGivingUp+" — %s. No further reconnect attempts from THIS "+
 			"listener; I am NOT still retrying.", reason)
 	}
 	return 0
@@ -349,7 +335,7 @@ func (l *listener) connectOnce(ctx context.Context) (opened, activity, selfExit 
 		l.lastStation = stationSHA
 	}
 	l.inOutage = false
-	l.logf(noticeConnected+" — streaming %s%s%s (⇒ online while held)%s%s%s",
+	l.logf(shared.NoticeConnected+" — streaming %s%s%s (⇒ online while held)%s%s%s",
 		l.cfg.Base, eventsPath, baseAddressOrigin(l.cfg), verdict, station, agent)
 
 	if l.activityHooks {

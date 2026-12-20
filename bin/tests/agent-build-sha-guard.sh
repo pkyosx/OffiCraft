@@ -123,7 +123,7 @@ else
       [[ -f "$anchor" ]] || { bad "bin/build-bindist produced no anchor under server/ocserverd/bindist/<os>-<arch>/"; continue; }
       plat="$(basename "$(dirname "$anchor")")"
       [[ "$plat" == darwin-arm64 ]] && continue
-      if ! (cd "$ROOT/cli/officraft" && GOOS="${plat%-*}" GOARCH="${plat#*-}" CGO_ENABLED=0 \
+      if ! (cd "$ROOT/cli/officraft" && GOWORK=off GOOS="${plat%-*}" GOARCH="${plat#*-}" CGO_ENABLED=0 \
             go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$REBUILT_ANCHOR" ./...) >/dev/null 2>&1; then
         bad "could not rebuild the $plat anchor from cli/officraft to compare against"
       elif cmp -s "$anchor" "$REBUILT_ANCHOR"; then
