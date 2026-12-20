@@ -124,6 +124,9 @@ remain outside this harness's cleanup scope.
 
 ## Isolation & prod safety (hard rules)
 
+Why the destructive suites are isolated the way they are (live-fleet guard,
+namespace isolation, prod-host guard): [docs/isolation-design.md](docs/isolation-design.md).
+
 - Runs on a **non-prod port (:8791)** with an **isolated SQLite** DB. `common.sh`
   **hard-refuses** to run against a prod port. The officraft one is **derived at
   run time** from `server/ocserverd/config.go`'s `defaultPort` (7755 today) —

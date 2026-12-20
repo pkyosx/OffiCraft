@@ -1,4 +1,4 @@
-# e2e destructive-suite isolation design (T-8aa1)
+# e2e destructive-suite isolation design
 
 ## Problem
 
