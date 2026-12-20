@@ -14,8 +14,8 @@ dist-paint-guard/
 # tsc's incremental build state; written beside the tsconfig on every run.
 *.tsbuildinfo
 
-# Screenshots written by the recon specs in visual-guards/ (te4ae-recon writes
-# recon-out/<story>-<width>-<variant>.png on every run). Throwaway measurement
+# Screenshots that a measurement spec in visual-guards/ writes to recon-out/
+# on every run. Throwaway measurement
 # output that lands in the working tree UNIGNORED, so a routine `git add -A`
 # sweeps dozens of them into a commit — 48 of them were sitting in one worktree
 # when this was written, caught only by a human manifest review.
