@@ -2686,6 +2686,31 @@ func TestHandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(t *testing.T) {
 		}
 	})
 
+	t.Run("an HTML blob opened with a member's login in its address is served sandboxed, with no sig handed out", func(t *testing.T) {
+		api, h, _, owner := newAPITestServer(t)
+		page := "<script>document.title=1</script>"
+		_, uploaded := apiJSON(t, h, "POST", "/api/chat/attachments?filename=game.html", owner, page)
+		id := uploaded["id"].(string)
+		admin := apiTestAgentToken(t, api, "mira", "")
+
+		rec := apiRequest(t, h, "GET", "/api/chat/attachment/"+id+"?token="+url.QueryEscape(admin), "", "")
+		if rec.Code != 200 {
+			t.Fatalf("want 200, got %d (%s)", rec.Code, rec.Body.String())
+		}
+		if loc := rec.Header().Get("Location"); loc != "" {
+			t.Fatalf("Location: want none, got %q", loc)
+		}
+		apiWantHeaders(t, rec, map[string]string{
+			"Content-Type":            "text/html; charset=utf-8",
+			"Content-Disposition":     `inline; filename="game.html"; filename*=UTF-8''game.html`,
+			"Content-Security-Policy": "sandbox",
+			"X-Content-Type-Options":  "nosniff",
+		})
+		if rec.Body.String() != page {
+			t.Fatalf("body: want %q, got %q", page, rec.Body.String())
+		}
+	})
+
 	t.Run("an HTML blob opened with the login in its address is moved to a sig-only address that may script", func(t *testing.T) {
 		_, h, _, owner := newAPITestServer(t)
 		page := "<script>document.title=1</script>"
@@ -2734,10 +2759,12 @@ func TestHandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(t *testing.T) {
 			"?token&sig=" + sig + "&token=" + url.QueryEscape(owner),
 			"?token=&sig=" + sig + "&token=" + url.QueryEscape(owner),
 		} {
+			// The first token key is empty, so no Owner is recognised and nothing
+			// is traded; what matters is that the page cannot script.
 			rec := apiRequest(t, h, "GET", base+query, "", "")
-			if rec.Code != http.StatusFound {
-				t.Fatalf("%s: a token key in the address must be traded away, got %d (CSP %q)",
-					query, rec.Code, rec.Header().Get("Content-Security-Policy"))
+			if csp := rec.Header().Get("Content-Security-Policy"); rec.Code != 200 || csp != "sandbox" {
+				t.Fatalf("%s: a token key in the address must keep the page from scripting, got %d (CSP %q)",
+					query, rec.Code, csp)
 			}
 		}
 		rec := apiRequest(t, h, "GET", base+"?sig="+sig+"&x=1", "", "")

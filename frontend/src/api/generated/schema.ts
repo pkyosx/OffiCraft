@@ -858,10 +858,12 @@ export interface paths {
          *     renders visually, but script execution and same-origin reach are disabled.
          *     The header has no effect on an image embedded through ``<img>``.
          *
-         *     HTML BY SIG MAY SCRIPT: a ``text/html`` blob requested with ``?token=`` is
-         *     answered ``302`` to the same path carrying only its ``?sig=`` (``Cache-Control:
-         *     no-store``, ``Referrer-Policy: no-referrer``) — a page that may script can read
-         *     its own address, and a ``?token=`` there is the opener's whole login. The same
+         *     HTML BY SIG MAY SCRIPT: a ``text/html`` blob requested with the Owner's
+         *     ``?token=`` is answered ``302`` to the same path carrying only its ``?sig=``
+         *     (``Cache-Control: no-store``, ``Referrer-Policy: no-referrer``) — a page that
+         *     may script can read its own address, and a ``?token=`` there is the opener's
+         *     whole login. Any other ``?token=`` gets no ``302`` and no sig, because only the
+         *     Owner may make a no-login link: the blob is served under plain ``sandbox``. The same
          *     blob requested by ``?sig=`` alone is served ``Content-Security-Policy: sandbox
          *     allow-scripts allow-popups allow-popups-to-escape-sandbox`` with
          *     ``Referrer-Policy: no-referrer``: its script runs in an opaque origin with no
