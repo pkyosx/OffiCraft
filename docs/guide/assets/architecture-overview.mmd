@@ -6,29 +6,29 @@ flowchart TB
 %% (the dark background is baked in so the figure is self-contained and legible
 %% on the guide's dark doc surface.)
     owner(["👤 你 owner"])
-    cockpit["🖥️ 控制台網頁<br/>（127.0.0.1，只綁 loopback）"]
-    server["ocserverd（server）<br/>唯一真相源 · SQLite<br/>REST + SSE + MCP"]
+    cockpit["🖥️ 控制台網頁"]
+    server["ocserverd（server）<br/>唯一真相源 · SQLite<br/>REST + SSE + MCP<br/>只接受本機連線（127.0.0.1）"]
 
     owner <--> cockpit
     cockpit <-->|REST 發| server
     cockpit <-->|SSE 收| server
 
-    subgraph M1 ["機器 A"]
-        wardenA["warden（執行手）"]
+    relay["tunnel / 私有網路轉送<br/>（只看得到加密後的位元組）"]
+    server <-->|轉到 127.0.0.1| relay
+
+    subgraph M1 ["機器 A（server 所在的機器）"]
+        wardenA["warden（執行手）<br/>本機入口 127.0.0.1"]
         agentA1["成員：Mira<br/>tmux · claude/codex + ocagent"]
         agentA2["成員：其他角色<br/>tmux · claude/codex + ocagent"]
-        wardenA -->|依 server 令起停| agentA1
-        wardenA -->|依 server 令起停| agentA2
+        wardenA <-->|依 server 令起停<br/>本機入口：SSE 收通知 · REST + MCP 發| agentA1
+        wardenA <-->|依 server 令起停<br/>本機入口：SSE 收通知 · REST + MCP 發| agentA2
     end
 
     subgraph M2 ["機器 B（選配）"]
-        wardenB["warden（執行手）"]
+        wardenB["warden（執行手）<br/>本機入口 127.0.0.1"]
         agentB1["成員 / 外包<br/>tmux · claude/codex + ocagent"]
-        wardenB -->|依 server 令起停| agentB1
+        wardenB <-->|依 server 令起停<br/>本機入口：SSE 收通知 · REST + MCP 發| agentB1
     end
 
-    wardenA <-->|SSE + REST| server
-    wardenB <-->|SSE + REST| server
-    agentA1 <-->|SSE 收 · MCP 發| server
-    agentA2 <-->|SSE 收 · MCP 發| server
-    agentB1 <-->|SSE 收 · MCP 發| server
+    server <-->|加密通道：warden 自己的 SSE + REST<br/>＋成員的 SSE + REST + MCP| wardenA
+    relay <-->|加密通道：warden 自己的 SSE + REST<br/>＋成員的 SSE + REST + MCP| wardenB

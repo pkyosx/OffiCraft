@@ -73,11 +73,10 @@ This is composition across two independent axes, not four persona copies:
 - **Runtime mechanics** describe only who owns the listener, context reporting,
   interactive-question behavior, and model-call outcome reporting.
 
-The Claude member boot sequence preserved current behavior byte-for-behavior at the time
-this document was written: after boot readiness the agent started bare `ocagent listen`
-with its Monitor tool. Today the agent never starts it: the notification mod runs it as a child
-of the member's Claude Code and submits each event it prints into the main conversation;
-Claude `statusLine` still feeds context telemetry and `AskUserQuestion` stays disabled.
+On both runtimes the agent never starts the listener. On Claude, the notification mod submits
+the boot prompt, then runs `ocagent listen --deliver-mod` as a child of the member's Claude Code and
+submits each event it prints into the main conversation. Claude `statusLine` feeds context
+telemetry and `AskUserQuestion` stays disabled.
 
 The Codex member boot sequence changes only execution ownership:
 
@@ -115,10 +114,11 @@ The Codex member boot sequence changes only execution ownership:
    agent as the short transport notice instead, never as this turn. Its text
    NAMES the step instead of restating it: the boot document belongs to the owner and
    moves, and a copy of its wording here would be a second source of truth.
-5. App Server `thread/tokenUsage/updated` supplies total usage plus
-   `modelContextWindow`; the sidecar computes and posts the same context percentage that
-   Claude's `statusLine` reports. Existing warning/handover thresholds remain server-owned
-   and unchanged.
+5. App Server `thread/tokenUsage/updated` supplies the current turn's usage (`last`), the
+   thread's cumulative usage (`total`) and `modelContextWindow`. The sidecar computes the
+   context percentage from `last.totalTokens / modelContextWindow` and posts it as the same
+   gauge Claude's `statusLine` reports; `total` can exceed one context window and feeds only
+   the token totals. Existing warning/handover thresholds remain server-owned and unchanged.
 6. `request_user_input` is disabled and bridged to reply cards as described below.
 7. Sub-agents (any nesting level) run on their own threads over the same App Server
    connection and send their own `turn/started`, `turn/completed`,
@@ -206,9 +206,14 @@ worker being handed the Claude seed, which is the same failure one level up.
 
 ## Wake and steering policy
 
-OffiCraft events are typed wake signals, not prompt text supplied by an external actor.
-The adapter renders its own fixed instruction from validated event metadata and makes the
-agent re-read authoritative state through MCP.
+OffiCraft events are typed wake signals. An entity delta for chat, reply cards and tasks
+names only the changed record and a few routing fields (a chat delta is `{id, from, to}`);
+`ocagent listen` fetches the record over REST, prints the notice (for chat, the message
+itself), and marks chat read through `POST /api/chat/mark-read` only after the delivery is
+acknowledged. The wind-down notice on a member delta (`offboard_notice`, the whole Stop or
+Accelerated stop document) and the directed bands (`context-high`, `token-expiry`) carry
+their own text, which the listener prints without a refetch (spec/sse.md §2.2, §6, §6.1). The
+agent acts on what it reads through MCP.
 
 - Each Codex listener frame carries one complete notice in its `text` field, including
   all continuation lines. A chat drain can contain several notices; its batch marker
@@ -218,7 +223,7 @@ agent re-read authoritative state through MCP.
 - Idle thread: a complete notice starts a new turn. Events arriving before the
   start is confirmed wait in order; once the turn id is known, they steer that turn.
   A batch is acknowledged only after every queued or in-flight delivery is accepted.
-- Active thread: steer the active turn, matching Claude's Monitor delivery semantics.
+- Active thread: steer the active turn.
 - Listener transport, per the owner's disconnect-notice policy: an outage interrupts the
   agent at most twice — once when it starts and once when it ends — and every retry in
   between is swallowed. Once the stream has been up, ocagent holds the disconnect line for
@@ -274,13 +279,8 @@ reply-card mechanism instead of waiting for an unattended TUI:
    delta. The durable wake starts the next idle Codex turn, which reads the authoritative
    card(s) with `get_reply_card` and continues once the required answers are settled, or
    replans after expiry.
-6. If card creation fails, return an explicit non-waiting failure answer to Codex; never
-   wait for TUI input. A sidecar restart creates a fresh App Server thread, while cards
+6. Never wait for TUI input. A sidecar restart creates a fresh App Server thread, while cards
    already committed remain authoritative OffiCraft state.
-
-For a request marked `isSecret`, OffiCraft creates an `action` card asking the owner to
-complete the sensitive step through an appropriate machine-local or provider flow. The
-card must not solicit or persist the secret value itself.
 
 MCP `mcpServer/elicitation/request` remains disabled/declined unless it is deliberately
 given a separate product mapping. It must never silently become a TUI dependency.
@@ -409,7 +409,8 @@ The selected adapter receives the shared launch knobs:
 - Codex sandbox: `danger-full-access`.
 - Codex approvals: `never`.
 
-For a blank Codex model, the sidecar tells the boot turn to omit `report_waking.model`.
+For a blank Codex model, the sidecar's developer instructions tell the agent to omit
+`report_waking.model`.
 The model must not guess its own identifier and persist that guess, because the persisted
 value becomes an explicit override on the next wake and would replace the machine's Codex
 default. An explicit OffiCraft model is reported back verbatim.
