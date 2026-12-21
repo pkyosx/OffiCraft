@@ -6,8 +6,8 @@ flowchart TB
 %% (the dark background is baked in so the figure is self-contained and legible
 %% on the guide's dark doc surface.)
     owner(["👤 你 owner"])
-    cockpit["🖥️ 控制台網頁<br/>（127.0.0.1，只綁 loopback）"]
-    server["ocserverd（server）<br/>唯一真相源 · SQLite<br/>REST + SSE + MCP"]
+    cockpit["🖥️ 控制台網頁"]
+    server["ocserverd（server）<br/>唯一真相源 · SQLite<br/>REST + SSE + MCP<br/>只接受本機連線（127.0.0.1）"]
 
     owner <--> cockpit
     cockpit <-->|REST 發| server
@@ -29,6 +29,6 @@ flowchart TB
 
     wardenA <-->|SSE + REST| server
     wardenB <-->|SSE + REST| server
-    agentA1 <-->|SSE 收 · MCP 發| server
-    agentA2 <-->|SSE 收 · MCP 發| server
-    agentB1 <-->|SSE 收 · MCP 發| server
+    agentA1 <-->|SSE 收通知 · REST + MCP 發| server
+    agentA2 <-->|SSE 收通知 · REST + MCP 發| server
+    agentB1 <-->|SSE 收通知 · REST + MCP 發| server

@@ -73,11 +73,10 @@ This is composition across two independent axes, not four persona copies:
 - **Runtime mechanics** describe only who owns the listener, context reporting,
   interactive-question behavior, and model-call outcome reporting.
 
-The Claude member boot sequence preserved current behavior byte-for-behavior at the time
-this document was written: after boot readiness the agent started bare `ocagent listen`
-with its Monitor tool. Today the agent never starts it: the notification mod runs it as a child
-of the member's Claude Code and submits each event it prints into the main conversation;
-Claude `statusLine` still feeds context telemetry and `AskUserQuestion` stays disabled.
+On Claude the agent never starts the listener either: the notification mod submits the boot
+prompt, then runs `ocagent listen --deliver-mod` as a child of the member's Claude Code and
+submits each event it prints into the main conversation. Claude `statusLine` feeds context
+telemetry and `AskUserQuestion` stays disabled.
 
 The Codex member boot sequence changes only execution ownership:
 
@@ -206,9 +205,11 @@ worker being handed the Claude seed, which is the same failure one level up.
 
 ## Wake and steering policy
 
-OffiCraft events are typed wake signals, not prompt text supplied by an external actor.
-The adapter renders its own fixed instruction from validated event metadata and makes the
-agent re-read authoritative state through MCP.
+OffiCraft events are typed wake signals. The SSE frame names only the changed record (a
+chat delta is `{id, from, to}`); `ocagent listen` fetches the record over REST, prints the
+notice (for chat, the message itself), and marks chat read through `POST
+/api/chat/mark-read` only after the delivery is acknowledged. The agent acts on what it
+reads through MCP.
 
 - Each Codex listener frame carries one complete notice in its `text` field, including
   all continuation lines. A chat drain can contain several notices; its batch marker
@@ -218,7 +219,7 @@ agent re-read authoritative state through MCP.
 - Idle thread: a complete notice starts a new turn. Events arriving before the
   start is confirmed wait in order; once the turn id is known, they steer that turn.
   A batch is acknowledged only after every queued or in-flight delivery is accepted.
-- Active thread: steer the active turn, matching Claude's Monitor delivery semantics.
+- Active thread: steer the active turn.
 - Listener transport, per the owner's disconnect-notice policy: an outage interrupts the
   agent exactly twice — once when it starts and once when it ends — and every retry in
   between is swallowed. The retry cadence itself is untouched; only the narration is. A

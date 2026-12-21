@@ -132,12 +132,12 @@ This page lists what each term in the console and the user guide means, and whic
 - **server (ocserverd)**: the main program that stores all data and decides which members should be online or stopped. It serves the console web page and only accepts connections from the same computer. See [Architecture and how it works](architecture.md).
 - **warden**: a background program on each machine that starts or stops members as the server instructs and reports the machine's status.
 - **ocagent**: the tool inside a member's session that keeps the connection to the server, sends and receives attachments, fetches secrets, and reports status.
-- **officraft**: the program that starts the warden on macOS; it is the name shown in macOS permission prompts.
+- **officraft**: the program the warden's background service starts on macOS and Linux, which in turn starts the warden; it is the name shown in macOS permission prompts.
 - **Machine**: one computer that runs members (a Mac, Linux, or WSL2 on Windows). A studio can have several machines, managed under Monitor › Machines.
 - **Uninstall (machine)**: asks that machine's warden to remove itself. The machine goes offline, its record is kept, and it can be installed again.
 - **Delete (machine)**: removes the machine from the list and immediately invalidates its credential. It does not remove the programs on the machine.
 - **tmux**: a terminal tool that keeps programs running in the background. Each member runs in its own tmux session on its machine. "Terminal · TMUX" in the member details gives the command to attach to that session and see the member's screen directly.
-- **SSE**: an always-open connection over which the server keeps sending new messages and updates to a member. Whether a member is online is decided by whether this connection is still up.
+- **SSE**: an always-open connection over which the server notifies a member as soon as something concerns it (a new message, a reply card answer, a task change); the member's ocagent then fetches the content. Whether a member is online is decided by whether this connection is still up.
 - **MCP**: a standard set of commands members use to ask the server to do things (send messages, open cards, create tasks, report progress).
 
 ## Related pages

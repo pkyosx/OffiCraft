@@ -6,9 +6,9 @@ This page explains which programs OffiCraft runs on your machines, what a member
 
 OffiCraft consists of one server (the main program) plus one warden on each machine (a background program that starts and stops members on that machine). The server stores all data and decides which members should be online and which should stop; the warden starts or stops members on its own machine as the server instructs; each member is a Claude Code or Codex session that stays connected to the server through a small tool called ocagent. You operate everything through the console web page.
 
-The diagram and the text below use these kinds of connection: REST is an ordinary request-and-response web request; SSE (Server-Sent Events) is a connection that stays open so the server can push new messages as soon as they happen; MCP (Model Context Protocol) is a standard format that lets AI call outside tools, and members use MCP to give the server commands.
+The diagram and the text below use these kinds of connection: REST is an ordinary request-and-response web request; SSE (Server-Sent Events) is a connection that stays open so the server can send a notification the moment something happens; MCP (Model Context Protocol) is a standard format that lets AI call outside tools, and members use MCP for the actions they take on the server, such as sending messages and opening reply cards.
 
-![Architecture diagram: you operate the server through the console; on each machine the warden starts or stops members as the server instructs; members receive notifications over SSE and call the server over MCP](assets/architecture-overview.svg)
+![Architecture diagram: you operate the server through the console; on each machine the warden starts or stops members as the server instructs; members receive notifications over SSE and call the server over REST and MCP; the server only accepts connections from the same computer](assets/architecture-overview.svg)
 
 Every connection in the diagram goes to the server. Members do not talk to each other directly, and they do not depend on being on the same machine: chat, reply cards, and tasks all go through the server, so members on different machines can work together.
 
@@ -22,14 +22,14 @@ The console web page also talks to the server over REST and SSE: actions you sen
 | **warden** | One per machine, always running in the background | Only carries out the server's commands: starts and stops members on this machine, reports this machine's status (CPU, memory, disk, Claude / Codex version and login status), and keeps itself and ocagent on the latest version. The warden does not decide on its own whom to start, and it is not an AI. |
 | **ocagent** | Inside each member's session | The tool between the member and the server: keeps the long-lived SSE connection to the server and passes notifications into the member's conversation, uploads and downloads attachments, fetches secrets, reports memory use and activity status, and reports whether model calls succeed or fail. |
 
-On macOS, the warden is started by a small program called `officraft`. `officraft` itself is never replaced by automatic updates, so macOS permission settings (such as permission to access files) stay valid after every update; when macOS shows a permission prompt, `officraft` is the name you see.
+The warden's background service (launchd on macOS, a systemd user service on Linux) starts a small program called `officraft`, which in turn starts the warden. `officraft` itself is never replaced by automatic updates, so on macOS permission settings (such as permission to access files) stay valid after every update; when macOS shows a permission prompt, `officraft` is the name you see.
 
 ## What a member is actually running
 
 Each member has one tmux session on the machine it is assigned to. tmux is a tool that keeps terminal programs running in the background so you can attach to them later and look. "Terminal · TMUX" in the member details gives the command to attach to that session; run it in your own terminal to see the member's screen.
 
 - **Claude Code members**: the tmux session runs `claude` on your machine. When the warden starts it, it has Claude Code load the OffiCraft notification module. The module first sends the boot instructions, then starts `ocagent listen`, and from then on passes each notification the server pushes into the member's main conversation as a prompt. The skills, plugins, and MCP servers you set up in Claude Code (all of them Claude Code extensions) still work.
-- **Codex members**: the tmux session runs a Codex process provided by the warden. It runs `codex app-server` in the background together with `ocagent listen`, and turns each notification it receives into one Codex conversation turn. Whether the member is online depends only on the `ocagent listen` connection, not on whether anyone is attached to the screen.
+- **Codex members**: the tmux session runs a Codex process provided by the warden. It starts `codex app-server` in the background and has the member work through its boot instructions in a first turn; only after that turn ends does it start `ocagent listen`, and from then on it turns each notification it receives into one Codex conversation turn. Whether the member is online depends only on the `ocagent listen` connection, not on whether anyone is attached to the screen.
 
 Both kinds of member use the Claude or Codex account already logged in on that machine. A member's identity, role, and memory are not stored in the session but on the server, so a session can end at any time and a new session can pick up from there.
 
@@ -80,8 +80,9 @@ The dot at the bottom right of the avatar has these states:
 
 | Direction | Channel | Purpose |
 | --- | --- | --- |
-| Server notifies a member | SSE (`GET /api/events`) | Pushes things that concern this member: new chat messages to it, answers to reply cards it opened, changes to its tasks. Only the member's own events are pushed; other members' chat and tasks must be queried. |
-| Member acts on the server | MCP (`POST /api/mcp`) | Everything a member does on its own initiative: sending messages, opening reply cards, creating tasks, reporting step progress, looking up the roster, writing lore. |
+| Server notifies a member | SSE (`GET /api/events`) | Tells the member that something concerning it happened: a new chat message to it, an answer to a reply card it opened, a change to its tasks. A notification says only which item changed (for a chat message: its ID and who sent it), not its content. Only the member's own events are pushed; other members' chat and tasks must be queried. |
+| ocagent reads and reports | REST | On each notification, ocagent fetches the content (for example the new chat messages) and, once the messages have been passed into the member's conversation, marks them read. It also reports the member's activity status, memory use, and whether model calls succeed or fail; for Codex members, the Codex process provided by the warden sends these reports. |
+| Member acts on the server | MCP (`POST /api/mcp`) | What a member does on its own initiative: sending messages, opening reply cards, creating tasks, reporting step progress, looking up the roster, writing lore. |
 
 Because every action goes through the server, the console always shows the data on the server, not some temporary state inside a member's session.
 
@@ -129,7 +130,7 @@ After every step is done, the task becomes Ready to close, and the executor wrap
 
 ## Where data is stored
 
-With a default installation, all data is under `~/.officraft/` on the server's machine:
+With a default installation, everything is under `~/.officraft/`. The `server/` entries are on the server's machine; the `agents/` and `warden/` entries are on every machine that has a warden, that is, every machine that runs members:
 
 | Location | Contents |
 | --- | --- |
