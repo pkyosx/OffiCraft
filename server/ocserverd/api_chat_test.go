@@ -2977,6 +2977,20 @@ func TestHandleGetChatAttachmentShareLinkApiChatAttachmentsAttachmentIdShareLink
 		}
 		apiWantError(t, data, "unauthorized", "missing credentials")
 	})
+
+	t.Run("an authenticated admin_agent identity answers 403 because this row requires owner", func(t *testing.T) {
+		api, h, _, owner := newAPITestServer(t)
+		_, uploaded := apiJSON(t, h, "POST",
+			"/api/chat/attachments?filename=notes.txt&mime=text/plain", owner, "hello")
+		admin := apiTestAgentToken(t, api, "mira", "")
+
+		status, data := apiJSON(t, h, "GET",
+			"/api/chat/attachments/"+uploaded["id"].(string)+"/share-link", admin, "")
+		if status != 403 {
+			t.Fatalf("want 403, got %d (%v)", status, data)
+		}
+		apiWantError(t, data, "forbidden", "principal not permitted")
+	})
 }
 
 func TestHandleListChatAttachmentsApiChatAttachmentsGet(t *testing.T) {

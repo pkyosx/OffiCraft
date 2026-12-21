@@ -142,12 +142,11 @@ func TestHandleGetDiffShareLinkApiDiffShareLinkGet(t *testing.T) {
 	t.Run("both column headings ride in the link, and relabelling a column voids the signature", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		before, after := apiDiffSeededSides(t, h, owner)
-		agent := apiTestAgentToken(t, api, apiTestPlainAgentID, "")
 		dashboard := apiTestListen(t, api, "")
 
 		status, data := apiJSON(t, h, "GET",
 			"/api/diff/share-link?before="+before+"&after="+after+
-				"&label_before="+url.QueryEscape("預設內容")+"&label_after=now", agent, "")
+				"&label_before="+url.QueryEscape("預設內容")+"&label_after=now", owner, "")
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
@@ -220,6 +219,18 @@ func TestHandleGetDiffShareLinkApiDiffShareLinkGet(t *testing.T) {
 		}
 		apiWantError(t, data, "unauthorized", "missing credentials")
 		dashboard.wantFrames()
+	})
+
+	t.Run("an authenticated admin_agent identity answers 403 because this row requires owner", func(t *testing.T) {
+		api, h, _, owner := newAPITestServer(t)
+		before, after := apiDiffSeededSides(t, h, owner)
+		admin := apiTestAgentToken(t, api, "mira", "")
+
+		status, data := apiJSON(t, h, "GET", "/api/diff/share-link?before="+before+"&after="+after, admin, "")
+		if status != 403 {
+			t.Fatalf("want 403, got %d (%v)", status, data)
+		}
+		apiWantError(t, data, "forbidden", "principal not permitted")
 	})
 
 	t.Run("a GET /api/diff/share-link request the wire layer rejects (a request with no before parameter) answers 422 without reaching the domain", func(t *testing.T) {

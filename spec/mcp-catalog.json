@@ -1538,21 +1538,6 @@
       "name": "get_chat"
     },
     {
-      "description": "Mint a single-file share link (?sig= HMAC; grants read of this one attachment only). Returns {url} as a SERVER-RELATIVE path \u2014 prefix it with the origin you reach this server on to get a link you can paste to someone. The sig carries NO identity and NO expiry: whoever holds the link reads that one blob without signing in, for as long as the key that signed it is still in the server's signing-key ring. No single link can be withdrawn; the only way to void one is to remove that key (POST /api/auth/signing-keys/{key_id}/remove), which voids every link it signed at once. Mint it for deliverables you meant to hand over; do not paste it anywhere the blob itself would not belong.",
-      "inputSchema": {
-        "properties": {
-          "attachment_id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "attachment_id"
-        ],
-        "type": "object"
-      },
-      "name": "get_chat_attachment_share_link"
-    },
-    {
       "description": "List every attachment of a member's conversations (?with=<member_id>; flattened, sender-labelled, newest\u2192oldest).",
       "inputSchema": {
         "properties": {
@@ -1815,35 +1800,6 @@
         "type": "object"
       },
       "name": "list_reply_cards"
-    },
-    {
-      "description": "Mint the EXTERNAL link to one before/after comparison (?sig= HMAC over both addresses AND both column labels). Returns {url} as a SERVER-RELATIVE path \u2014 prefix it with the origin you reach this server on to get a link you can paste to someone. The sig carries NO identity and NO expiry: whoever holds the link sees that one comparison without signing in, for as long as the key that signed it is still in the server's signing-key ring. No single link can be withdrawn; the only way to void one is to remove that key (POST /api/auth/signing-keys/{key_id}/remove), which voids every comparison link and every file link it signed at once. YOU USUALLY DO NOT NEED THIS: the INTERNAL link is the same /diff?before=\u2026&after=\u2026 page with no sig, any signed-in reader opens it, and `ocagent diff` prints it without asking the server anything. Mint this one only for a reader who has no account. A side is a stored attachment id (att-\u2026) or doc:<kind>/<key>/<at>/<field> \u2014 `ocagent diff --help` is the authority on the spelling.",
-      "inputSchema": {
-        "properties": {
-          "after": {
-            "description": "The AFTER side's address. Same two spellings as `before`.",
-            "type": "string"
-          },
-          "before": {
-            "description": "The BEFORE side's address: a stored attachment id (att- plus 12 hex digits) or doc:<kind>/<key>/<at>/<field>. Judged for SHAPE only \u2014 an address that no longer resolves is not refused here, it comes back as that side's `gone` marker when the link is opened.",
-            "type": "string"
-          },
-          "label_after": {
-            "description": "Column heading for the after side. Omit it for a document side: the screen names that one in the reader's own language, and a label written here overrides it in one language for everyone.",
-            "type": "string"
-          },
-          "label_before": {
-            "description": "Column heading for the before side. Omit it for a document side, for the same reason as `label_after`.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "before",
-          "after"
-        ],
-        "type": "object"
-      },
-      "name": "get_diff_share_link"
     },
     {
       "description": "Read one reply card (full context: options, status, answer). An answer may carry reply_excerpt: the passage of the card's question the owner selected and answered. status is waiting, answered or expired; an expired card was closed without an answer. Any authenticated caller may read any card by id, not only a card it opened or one bound to its own task; an unknown id is a 404.",

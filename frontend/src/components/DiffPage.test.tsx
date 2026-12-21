@@ -43,9 +43,8 @@ describe("DiffPage", () => {
     expect(document.title).toBe(zh.diff.ariaLabel);
   });
 
-  // T-59 — WHO MAY MINT. `GET /api/diff/share-link` is gated like every other
-  // route, and the reader of a ?sig= link is the one reader who may have no
-  // session at all. Offering them the control would be a button that fails on
+  // T-59 — WHO MAY MINT. `GET /api/diff/share-link` is owner-gated, and the
+  // reader of a ?sig= link is the one reader who may have no session at all. Offering them the control would be a button that fails on
   // click, and a way to re-mint a link they were merely sent.
   it("offers NO external-link control to the signed reader, who has no session", async () => {
     const mint = vi.spyOn(api, "getDiffShareLink");

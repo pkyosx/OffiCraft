@@ -940,6 +940,7 @@ export interface paths {
         /**
          * Mint a single-file share link (?sig= HMAC; grants read of this one attachment only). Returns {url} as a SERVER-RELATIVE path — prefix it with the origin you reach this server on to get a link you can paste to someone. The sig carries NO identity and NO expiry: whoever holds the link reads that one blob without signing in, for as long as the key that signed it is still in the server's signing-key ring. No single link can be withdrawn; the only way to void one is to remove that key (POST /api/auth/signing-keys/{key_id}/remove), which voids every link it signed at once. Mint it for deliverables you meant to hand over; do not paste it anywhere the blob itself would not belong.
          * @description - Mints a signed link that lets anyone holding it read that ONE blob and nothing else.
+         *     - Owner token only: any member or machine is 403, so a no-login link comes only from the Owner's share button.
          *     - No expiry and no per-link revocation: the only way to kill one is retiring the signing key, which kills every link made under it at the same instant.
          *     - Returns a server-relative {url}; prefix your own origin.
          *     - 404 for an unknown blob id.
@@ -1151,6 +1152,7 @@ export interface paths {
         /**
          * Mint the EXTERNAL link to one before/after comparison (?sig= HMAC over both addresses AND both column labels). Returns {url} as a SERVER-RELATIVE path — prefix it with the origin you reach this server on to get a link you can paste to someone. The sig carries NO identity and NO expiry: whoever holds the link sees that one comparison without signing in, for as long as the key that signed it is still in the server's signing-key ring. No single link can be withdrawn; the only way to void one is to remove that key (POST /api/auth/signing-keys/{key_id}/remove), which voids every comparison link and every file link it signed at once. YOU USUALLY DO NOT NEED THIS: the INTERNAL link is the same /diff?before=…&after=… page with no sig, any signed-in reader opens it, and `ocagent diff` prints it without asking the server anything. Mint this one only for a reader who has no account. A side is a stored attachment id (att-…) or doc:<kind>/<key>/<at>/<field> — `ocagent diff --help` is the authority on the spelling.
          * @description - Mints a permanent link for one before/after comparison: no expiry, no revocation, nothing stored.
+         *     - Owner token only: any member or machine is 403, so a no-login link comes only from the Owner's share button.
          *     - Each side is an attachment id (`att-...`) or `doc:<kind>/<key>/<at>/<field>`, where `<at>` is current, seed or a revision id.
          *     - Returns a server-relative {url}.
          *     - Only shape is checked, not existence: a side may stop resolving later, reported then as `gone`.

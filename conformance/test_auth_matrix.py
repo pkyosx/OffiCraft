@@ -1186,12 +1186,12 @@ MATRIX: dict[str, Route] = {
         path=lambda ctx, _i: f"/api/chat/attachments?with={ctx.agent_a.member_id}",
     ),
     "GET /api/chat/attachments/{attachment_id}/share-link": Route(
-        # unknown blob id: authz face passes, lookup 404s — same probe shape as
-        # the attachment blob row above; the sig SEMANTICS (single-file grant,
-        # bad sig 401, sig scoped to the blob route) are pinned in
-        # test_rest_happy.py where the attachment fixture lives.
-        requires="machine",
-        overrides={i: 404 for i in _IDENTITY_RANK},
+        # unknown blob id: the owner face passes authz and the lookup 404s;
+        # every member and warden face is a derived 403. The sig SEMANTICS
+        # (single-file grant, bad sig 401, sig scoped to the blob route) are
+        # pinned in test_rest_happy.py where the attachment fixture lives.
+        requires="owner",
+        overrides={"owner": 404},
         path="/api/chat/attachments/att-conf-missing/share-link",
     ),
     "POST /api/chat/attachments": Route(
@@ -1212,7 +1212,7 @@ MATRIX: dict[str, Route] = {
         path="/api/diff?before=att-000000000000&after=att-000000000000",
     ),
     "GET /api/diff/share-link": Route(
-        requires="machine",
+        requires="owner",
         path="/api/diff/share-link?before=att-000000000000&after=att-000000000000",
     ),
     "POST /api/chat/mark-read": Route(
@@ -2383,8 +2383,9 @@ DEGRADED: dict[str, str] = {
         "identities); batch 1 posts no attachment fixture."
     ),
     "GET /api/chat/attachments/{attachment_id}/share-link": (
-        "probed with a missing attachment id (404 across authenticated "
-        "identities); the sig semantics are pinned in test_rest_happy.py."
+        "probed with a missing attachment id (404 for the owner face only; "
+        "below-floor identities are a derived 403); the sig semantics are "
+        "pinned in test_rest_happy.py."
     ),
     "PATCH /api/members/{member_id}/webhooks/{endpoint_id}": (
         "probed with a missing endpoint id (404 for the admin/owner faces only): "
