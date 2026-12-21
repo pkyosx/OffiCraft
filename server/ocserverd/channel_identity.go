@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"shared"
 	"time"
 )
 
@@ -98,7 +99,7 @@ func newChannelIdentity(key *ecdsa.PrivateKey) (*channelIdentity, error) {
 	if err != nil {
 		return nil, err
 	}
-	cert, err := selfSignedChannelCert(key, "officraft-station")
+	cert, err := selfSignedChannelCert(key, shared.ChannelServerName)
 	if err != nil {
 		return nil, err
 	}

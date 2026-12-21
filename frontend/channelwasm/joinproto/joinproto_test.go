@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"shared"
 	"testing"
 	"testing/cryptotest"
 
@@ -26,7 +27,7 @@ func newStation(t *testing.T, password string) station {
 
 func newStationWith(t *testing.T, c *opaque.Configuration, password string) station {
 	sk, pk := c.KeyGen()
-	skm := &opaque.ServerKeyMaterial{Identity: []byte(serverID), PrivateKey: sk, PublicKeyBytes: pk.Encode(), OPRFGlobalSeed: c.GenerateOPRFSeed()}
+	skm := &opaque.ServerKeyMaterial{Identity: []byte(shared.ChannelServerName), PrivateKey: sk, PublicKeyBytes: pk.Encode(), OPRFGlobalSeed: c.GenerateOPRFSeed()}
 	srv, _ := c.Server()
 	if err := srv.SetKeyMaterial(skm); err != nil {
 		t.Fatal(err)
@@ -38,11 +39,11 @@ func newStationWith(t *testing.T, c *opaque.Configuration, password string) stat
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec, _, err := cli.RegistrationFinalize(resp, []byte(clientID), []byte(serverID))
+	rec, _, err := cli.RegistrationFinalize(resp, []byte(shared.ChannelOpaqueClientID), []byte(shared.ChannelServerName))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return station{srv: srv, rec: &opaque.ClientRecord{RegistrationRecord: rec, CredentialIdentifier: cred, ClientIdentity: []byte(clientID)}}
+	return station{srv: srv, rec: &opaque.ClientRecord{RegistrationRecord: rec, CredentialIdentifier: cred, ClientIdentity: []byte(shared.ChannelOpaqueClientID)}}
 }
 
 type tamper struct{ ke2, reply, serverKey bool }
@@ -73,14 +74,14 @@ func run(t *testing.T, st station, password string, tm tamper) (Reply, error) {
 		t.Fatalf("server refused an honest KE3: %v", err)
 	}
 	var p clientPayload
-	if err := Open(out.SessionSecret, tr, "c2s", sealed, &p); err != nil || p.Code != "123456" || !bytes.Equal(p.PublicKey, browser) {
+	if err := Open(out.SessionSecret, tr, shared.ChannelJoinToStation, sealed, &p); err != nil || p.Code != "123456" || !bytes.Equal(p.PublicKey, browser) {
 		t.Fatalf("server side open: %v %+v", err, p)
 	}
 	replyKey := server
 	if tm.serverKey {
 		replyKey = []byte("relay-spki")
 	}
-	reply, _ := Seal(out.SessionSecret, tr, "s2c", Reply{KeyID: "ck-1", Status: "active", ServerPublicKey: replyKey, Token: "tok", ExpiresIn: 60})
+	reply, _ := Seal(out.SessionSecret, tr, shared.ChannelJoinToBrowser, Reply{KeyID: "ck-1", Status: "active", ServerPublicKey: replyKey, Token: "tok", ExpiresIn: 60})
 	if tm.reply {
 		reply[len(reply)-1] ^= 1
 	}
@@ -171,7 +172,7 @@ func vectorKeyMaterial() *opaque.ServerKeyMaterial {
 	g := conf().AKE.Group()
 	sk := g.HashToScalar([]byte("officraft password-join vectors"), []byte("officraft-join-vectors-key"))
 	seed := sha512.Sum512([]byte("officraft password-join vectors: OPRF seed"))
-	return &opaque.ServerKeyMaterial{Identity: []byte(serverID), PrivateKey: sk,
+	return &opaque.ServerKeyMaterial{Identity: []byte(shared.ChannelServerName), PrivateKey: sk,
 		PublicKeyBytes: g.Base().Multiply(sk).Encode(), OPRFGlobalSeed: seed[:]}
 }
 
@@ -209,7 +210,7 @@ func TestJoinVectors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := &opaque.ClientRecord{RegistrationRecord: reg, CredentialIdentifier: st.CredID, ClientIdentity: []byte(clientID)}
+	rec := &opaque.ClientRecord{RegistrationRecord: reg, CredentialIdentifier: st.CredID, ClientIdentity: []byte(shared.ChannelOpaqueClientID)}
 	browser, server := []byte("browser-spki"), []byte("server-spki")
 
 	t.Run("this browser joins with the record the station made", func(t *testing.T) {

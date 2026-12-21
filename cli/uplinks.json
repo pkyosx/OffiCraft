@@ -142,34 +142,6 @@
       "skip_reason": "The send half of the raw-bytes upload above."
     },
     {
-      "id": "ocagent-diff-external-hop",
-      "source": "cli/ocagent/diff.go",
-      "callsite": "return mintExternalDiffLink(client, cfg, before, after,",
-      "kind": "seam",
-      "seam_reason": "cmdDiff's ONE conditional hop: reached only when --external asks for the signed link, and the request it performs is ocagent-diff-share-link-mint below. The default flavour returns before this line without touching the network at all."
-    },
-    {
-      "id": "ocagent-diff-share-link-mint",
-      "source": "cli/ocagent/diff.go",
-      "callsite": "req, err := http.NewRequest(http.MethodGet, reqURL, nil)",
-      "kind": "skip",
-      "skip_reason": "GET with a nil body — nothing goes out. It asks GET /api/diff/share-link to mint the EXTERNAL comparison link, and it is the ONE request `diff` can make: only the server holds the signing key, so the default (internal) link is a pure local computation and this is what --external costs."
-    },
-    {
-      "id": "ocagent-diff-share-link-mint-do",
-      "source": "cli/ocagent/diff.go",
-      "callsite": "resp, err := client.Do(req)",
-      "kind": "skip",
-      "skip_reason": "The send half of the bodyless mint GET above."
-    },
-    {
-      "id": "ocagent-diff-dispatch-hop",
-      "source": "cli/ocagent/main.go",
-      "callsite": "return cmdDiff(newNoDeadlineClient(), cfg, args[0], args[1],",
-      "kind": "seam",
-      "seam_reason": "Dispatch into cmdDiff. It sends NOTHING by default — the internal link is a pure function of the two addresses — and exactly one GET when --external asks the server to mint the signed one (ocagent-diff-share-link-mint below)."
-    },
-    {
       "id": "ocagent-attachment-download",
       "source": "cli/ocagent/download.go",
       "callsite": "req, err := http.NewRequest(http.MethodGet, reqURL, nil)",
@@ -1507,7 +1479,7 @@
     {
       "id": "ocwarden-channel-join-code",
       "source": "cli/ocwarden/channel_join.go",
-      "callsite": "req, err := http.NewRequest(http.MethodPost, \"https://officraft-station\"+channelJoinPath, bytes.NewReader(body))",
+      "callsite": "req, err := http.NewRequest(http.MethodPost, \"https://\"+shared.ChannelServerName+channelJoinPath, bytes.NewReader(body))",
       "kind": "skip",
       "skip_reason": "The join-code redemption (POST /api/machines/channel-join, ChannelJoinDTO), written straight into the join connection's TLS stream. Not yet in the schema-comparing wire harness: its body is pinned in cli/ocwarden/channel_join_test.go, the server side in server/ocserverd/api_machine_join_test.go."
     },

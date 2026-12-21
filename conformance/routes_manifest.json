@@ -477,10 +477,10 @@
   },
   {
     "auth": "gated",
-    "mcp_tool": "get_chat_attachment_share_link",
+    "mcp_tool": null,
     "method": "GET",
     "path": "/api/chat/attachments/{attachment_id}/share-link",
-    "requires": "machine"
+    "requires": "owner"
   },
   {
     "auth": "gated",
@@ -582,10 +582,10 @@
   },
   {
     "auth": "gated",
-    "mcp_tool": "get_diff_share_link",
+    "mcp_tool": null,
     "method": "GET",
     "path": "/api/diff/share-link",
-    "requires": "machine"
+    "requires": "owner"
   },
   {
     "auth": "gated",

@@ -6,38 +6,40 @@ package main
 import (
 	"reflect"
 	"testing"
+
+	"shared"
 )
 
 func TestParseDiffSide(t *testing.T) {
 	cases := []struct {
 		name string
 		raw  string
-		want diffSide
+		want shared.DiffSide
 		err  string
 	}{
 		{
 			name: "a stored attachment id is accepted as an attachment side",
 			raw:  "att-0123456789ab",
-			want: diffSide{Raw: "att-0123456789ab", AttachmentID: "att-0123456789ab"},
+			want: shared.DiffSide{Raw: "att-0123456789ab", AttachmentID: "att-0123456789ab"},
 		},
 		{
 			name: "a current document address is parsed into four fields",
 			raw:  "doc:system/global/current/body",
-			want: diffSide{Raw: "doc:system/global/current/body", Doc: &diffDocAddress{
+			want: shared.DiffSide{Raw: "doc:system/global/current/body", Doc: &shared.DiffDocAddress{
 				Kind: "system", Key: "global", At: "current", Field: "body",
 			}},
 		},
 		{
 			name: "a seed address is accepted",
 			raw:  "doc:boot/sequence/seed/head",
-			want: diffSide{Raw: "doc:boot/sequence/seed/head", Doc: &diffDocAddress{
+			want: shared.DiffSide{Raw: "doc:boot/sequence/seed/head", Doc: &shared.DiffDocAddress{
 				Kind: "boot", Key: "sequence", At: "seed", Field: "head",
 			}},
 		},
 		{
 			name: "a decimal revision id is accepted",
 			raw:  "doc:role/assistant/42/definition-md",
-			want: diffSide{Raw: "doc:role/assistant/42/definition-md", Doc: &diffDocAddress{
+			want: shared.DiffSide{Raw: "doc:role/assistant/42/definition-md", Doc: &shared.DiffDocAddress{
 				Kind: "role", Key: "assistant", At: "42", Field: "definition-md",
 			}},
 		},
@@ -87,6 +89,11 @@ func TestParseDiffSide(t *testing.T) {
 			err:  "'doc:system/../current/body' has a key that is not a usable address segment: '..'",
 		},
 		{
+			name: "a dot key is refused by name",
+			raw:  "doc:system/./current/body",
+			err:  "'doc:system/./current/body' has a key that is not a usable address segment: '.'",
+		},
+		{
 			name: "a percent escape is refused from the field segment",
 			raw:  "doc:system/global/current/body%2F",
 			err:  "'doc:system/global/current/body%2F' has a field that is not a usable address segment: 'body%2F'",
@@ -115,58 +122,6 @@ func TestParseDiffSide(t *testing.T) {
 			}
 			if errText != tc.err {
 				t.Fatalf("parseDiffSide(%q) error = %q, want %q", tc.raw, errText, tc.err)
-			}
-		})
-	}
-}
-
-func TestDiffAddrSegmentRefusal(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		raw   string
-		what  string
-		value string
-		want  string
-	}{
-		{
-			name:  "an empty segment is reported separately",
-			raw:   "doc:system//current/body",
-			what:  "key",
-			value: "",
-			want:  "'doc:system//current/body' leaves its key empty",
-		},
-		{
-			name:  "a dot segment is refused as traversal",
-			raw:   "doc:system/./current/body",
-			what:  "key",
-			value: ".",
-			want:  "'doc:system/./current/body' has a key that is not a usable address segment: '.'",
-		},
-		{
-			name:  "a double dot segment is refused as traversal",
-			raw:   "doc:system/../current/body",
-			what:  "key",
-			value: "..",
-			want:  "'doc:system/../current/body' has a key that is not a usable address segment: '..'",
-		},
-		{
-			name:  "a slash is not a usable segment character",
-			raw:   "doc:system/key/current/body/x",
-			what:  "field",
-			value: "body/x",
-			want:  "'doc:system/key/current/body/x' has a field that is not a usable address segment: 'body/x'",
-		},
-		{
-			name:  "an allowed segment has no refusal",
-			raw:   "doc:system/key/current/body",
-			what:  "field",
-			value: "body",
-			want:  "",
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := diffAddrSegmentRefusal(tc.raw, tc.what, tc.value); got != tc.want {
-				t.Fatalf("diffAddrSegmentRefusal(%q, %q, %q) = %q, want %q", tc.raw, tc.what, tc.value, got, tc.want)
 			}
 		})
 	}

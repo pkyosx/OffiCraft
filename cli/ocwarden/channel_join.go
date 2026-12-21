@@ -28,6 +28,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"shared"
 	"strings"
 	"time"
 
@@ -35,7 +36,6 @@ import (
 )
 
 const (
-	channelJoinALPN    = "officraft-join/1"
 	channelJoinPath    = "/api/machines/channel-join"
 	channelJoinTimeout = 30 * time.Second
 )
@@ -120,8 +120,8 @@ func joinTLSConfig(cert tls.Certificate, pinnedSHA []byte, gotSPKI *[]byte) *tls
 		MinVersion:         tls.VersionTLS13,
 		MaxVersion:         tls.VersionTLS13,
 		InsecureSkipVerify: true, // replaced by the digest comparison below; no CA is involved
-		NextProtos:         []string{channelJoinALPN},
-		ServerName:         "officraft-station",
+		NextProtos:         []string{shared.ChannelJoinALPN},
+		ServerName:         shared.ChannelServerName,
 		Certificates:       []tls.Certificate{cert},
 		VerifyConnection: func(cs tls.ConnectionState) error {
 			if len(cs.PeerCertificates) == 0 {
@@ -132,7 +132,7 @@ func joinTLSConfig(cert tls.Certificate, pinnedSHA []byte, gotSPKI *[]byte) *tls
 			if subtle.ConstantTimeCompare(sum[:], pinnedSHA) != 1 {
 				return errJoinServerKeyMismatch
 			}
-			if cs.NegotiatedProtocol != channelJoinALPN {
+			if cs.NegotiatedProtocol != shared.ChannelJoinALPN {
 				return errors.New("the station does not accept joining with an install command (upgrade the station)")
 			}
 			*gotSPKI = append([]byte(nil), spki...)
@@ -201,7 +201,7 @@ func joinWithCode(base string, pinnedSHA []byte, code, label, dir string) (joinR
 		return out, fmt.Errorf("encrypted channel handshake failed: %w", err)
 	}
 	body, _ := json.Marshal(map[string]string{"join_code": code, "label": label})
-	req, err := http.NewRequest(http.MethodPost, "https://officraft-station"+channelJoinPath, bytes.NewReader(body))
+	req, err := http.NewRequest(http.MethodPost, "https://"+shared.ChannelServerName+channelJoinPath, bytes.NewReader(body))
 	if err != nil {
 		return out, err
 	}

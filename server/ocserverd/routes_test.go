@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
+
+	"shared"
 )
 
 func TestVerifyDiffShareSig(t *testing.T) {
@@ -21,10 +23,10 @@ func TestVerifyDiffShareSig(t *testing.T) {
 
 	request := func(b, a, lb, la string) *http.Request {
 		q := url.Values{
-			diffParamBefore:     {b},
-			diffParamAfter:      {a},
-			diffParamLabelBefor: {lb},
-			diffParamLabelAfter: {la},
+			shared.DiffParamBefore:      {b},
+			shared.DiffParamAfter:       {a},
+			shared.DiffParamLabelBefore: {lb},
+			shared.DiffParamLabelAfter:  {la},
 		}
 		return httptest.NewRequest(http.MethodGet, "/api/diff?"+q.Encode(), nil)
 	}

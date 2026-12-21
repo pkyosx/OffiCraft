@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"shared"
 	"slices"
 	"strconv"
 	"strings"
@@ -145,13 +146,13 @@ func browserJoin(t *testing.T, base, password, totp string, browserSPKI []byte, 
 		res.stage = "client-ke3"
 		return res
 	}
-	ke3, session, _, err := cli.GenerateKE3(ke2, []byte(joinOpaqueClientID), []byte(joinOpaqueServerID))
+	ke3, session, _, err := cli.GenerateKE3(ke2, []byte(shared.ChannelOpaqueClientID), []byte(shared.ChannelServerName))
 	if err != nil {
 		res.stage = "client-ke3"
 		return res
 	}
 	transcript := joinTranscript(ke1Raw, ke2Raw, serverSPKI)
-	sealed, err := joinSeal(session, transcript, "c2s", joinClientPayload{Code: totp, Label: "test browser", PublicKey: browserSPKI})
+	sealed, err := joinSeal(session, transcript, shared.ChannelJoinToStation, joinClientPayload{Code: totp, Label: "test browser", PublicKey: browserSPKI})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +170,7 @@ func browserJoin(t *testing.T, base, password, totp string, browserSPKI []byte, 
 	var fin channelJoinFinishResultDTO
 	_ = json.Unmarshal(body, &fin)
 	raw, _ := base64.StdEncoding.DecodeString(fin.Sealed)
-	if err := joinOpen(session, transcript, "s2c", raw, &res.reply); err != nil || !bytes.Equal(res.reply.ServerPublicKey, serverSPKI) {
+	if err := joinOpen(session, transcript, shared.ChannelJoinToBrowser, raw, &res.reply); err != nil || !bytes.Equal(res.reply.ServerPublicKey, serverSPKI) {
 		res.stage = "reply"
 		return res
 	}

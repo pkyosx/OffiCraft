@@ -1076,7 +1076,14 @@ func (s *apiServer) HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(w ht
 		// Any token key counts, empty or repeated — only the first is ever read.
 		q := r.URL.Query()
 		if _, carriesToken := q[authTokenQueryParam]; carriesToken {
-			if sig := shareSigForRing(s.keys, attachmentId); sig != "" {
+			// Only the Owner trades: the Location carries a no-login link that
+			// never expires, which members may not mint. Anyone else gets the
+			// page under plain sandbox, where no script can read the token.
+			sig := ""
+			if s.principalOfRequest(r) == principalOwner {
+				sig = shareSigForRing(s.keys, attachmentId)
+			}
+			if sig != "" {
 				w.Header().Set("Cache-Control", "no-store")
 				w.Header().Set("Referrer-Policy", "no-referrer")
 				http.Redirect(w, r, "/api/chat/attachment/"+url.PathEscape(attachmentId)+"?sig="+sig, http.StatusFound)

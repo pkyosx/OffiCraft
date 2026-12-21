@@ -13,36 +13,10 @@ package main
 
 import (
 	"net/http"
-	"net/url"
 	"strconv"
-)
 
-// ⚠️ cli/ocagent/diff.go builds the internal url from these same spellings
-// and cannot import them (separate Go module); nothing compares its copy with
-// these. frontend/src/lib/diffLink.mirror.test.ts reads THIS file's source to
-// check the cockpit's copy.
-const (
-	diffPagePath        = "/diff"
-	diffParamBefore     = "before"
-	diffParamAfter      = "after"
-	diffParamLabelBefor = "label_before"
-	diffParamLabelAfter = "label_after"
-	diffParamSig        = "sig"
+	"shared"
 )
-
-func diffPageQuery(before, after, labelBefore, labelAfter, sig string) string {
-	q := url.Values{diffParamBefore: {before}, diffParamAfter: {after}}
-	for name, value := range map[string]string{
-		diffParamLabelBefor: labelBefore,
-		diffParamLabelAfter: labelAfter,
-		diffParamSig:        sig,
-	} {
-		if value != "" {
-			q.Set(name, value)
-		}
-	}
-	return q.Encode()
-}
 
 // optString never trims: a padded address resolves to nothing, so trimming
 // would accept what can never draw.
@@ -62,7 +36,7 @@ func (s *apiServer) HandleGetDiffShareLinkApiDiffShareLinkGet(
 	}
 	sig := diffSigForRing(s.keys, params.Before, params.After, labelBefore, labelAfter)
 	writeJSON(w, http.StatusOK, DiffShareLinkDTO{
-		Url: diffPagePath + "?" + diffPageQuery(params.Before, params.After, labelBefore, labelAfter, sig),
+		Url: shared.DiffPagePath + "?" + shared.DiffPageQuery(params.Before, params.After, labelBefore, labelAfter, sig),
 	})
 }
 
@@ -142,14 +116,14 @@ func diffGone(dto DiffSideDTO, reason string) DiffSideDTO {
 // diffDocContent answers in the SAME field map a retained revision carries,
 // so any two points in time are comparable. false = "this side is gone", not
 // an error.
-func (s *apiServer) diffDocContent(addr diffDocAddress) (map[string]string, bool, error) {
+func (s *apiServer) diffDocContent(addr shared.DiffDocAddress) (map[string]string, bool, error) {
 	switch addr.At {
-	case diffAtSeed:
+	case shared.DiffAtSeed:
 		return s.documentSeedContent(addr.Kind, addr.Key)
-	case diffAtCurrent:
+	case shared.DiffAtCurrent:
 		return s.currentDocumentContent(addr.Kind, addr.Key)
 	}
-	// Reachable: diffAtRevision allows up to 19 digits, past int64, so an
+	// Reachable: a revision id may have up to 19 digits, past int64, so an
 	// unparseable id is "gone" like a pruned revision.
 	id, err := strconv.ParseInt(addr.At, 10, 64)
 	if err != nil {

@@ -25,7 +25,7 @@ var planeASubcommands = []struct{ name, help string }{
 	{"download", "fetch a chat attachment blob to a local file (streaming; --out <dir>)"},
 	{"upload", "stream a local file into the attachment store (prints the att id)"},
 	{"secret", "use an owner-stored secret by id: list, show, run (env + masked output), write (0600 file); never prints a value"},
-	{"diff", "print a compare-screen link (a host-less /diff path) for two attachment ids / document versions (--external mints a no-login URL)"},
+	{"diff", "print a compare-screen link (a host-less /diff path) for two attachment ids / document versions"},
 	// guard-bash / guard-permission are wired by cli/ocwarden/spawn.go into every
 	// member's settings.json hooks, not run by hand; listed so an agent they
 	// refused can find them in --help.
@@ -125,7 +125,6 @@ func realMain(argv []string, env func(string) string, in io.Reader, out io.Write
 		fs.Usage = func() { diffUsage(out) }
 		labelBefore := fs.String("label-before", "", "column heading for the before side (default: the screen's own)")
 		labelAfter := fs.String("label-after", "", "column heading for the after side (default: the screen's own)")
-		external := fs.Bool("external", false, "mint the server-signed link that opens with no login (no expiry; ends only when its signing key is removed)")
 		if err := fs.Parse(rest); err != nil {
 			return 2
 		}
@@ -140,8 +139,7 @@ func realMain(argv []string, env func(string) string, in io.Reader, out io.Write
 			diffUsage(out)
 			return 2
 		}
-		return cmdDiff(newNoDeadlineClient(), cfg, args[0], args[1],
-			*labelBefore, *labelAfter, *external, out, os.Stderr)
+		return cmdDiff(args[0], args[1], *labelBefore, *labelAfter, out, os.Stderr)
 
 	case "secret":
 		return cmdSecret(rest, cfg, in, out, os.Stderr)

@@ -9,6 +9,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"shared"
 	"strings"
 	"sync"
 	"time"
@@ -71,7 +72,7 @@ func newChannelGateway(api *apiServer) *channelGateway {
 		// for the other ordinary ones (a warden, an older browser); only a client
 		// that offers nothing but the join protocol gets a join connection (see
 		// api_machine_join.go).
-		NextProtos:             []string{"h2", "http/1.1", channelJoinALPN},
+		NextProtos:             []string{"h2", "http/1.1", shared.ChannelJoinALPN},
 		SessionTicketsDisabled: true,
 		VerifyConnection:       g.verifyConnection,
 	}
@@ -93,7 +94,7 @@ func newChannelGateway(api *apiServer) *channelGateway {
 		// Trap: net/http closes a TLS connection whose ALPN protocol has no
 		// entry here instead of falling back to HTTP/1.1.
 		TLSNextProto: map[string]func(*http.Server, *tls.Conn, http.Handler){
-			channelJoinALPN: g.serveJoinConn,
+			shared.ChannelJoinALPN: g.serveJoinConn,
 		},
 		// Trap: a TLSNextProto without "h2" turns HTTP/2 off unless Protocols asks
 		// for it.
@@ -242,7 +243,7 @@ func (g *channelGateway) verifyConnection(cs tls.ConnectionState) error {
 	if len(cs.PeerCertificates) == 0 {
 		return errors.New("no client certificate")
 	}
-	if cs.NegotiatedProtocol == channelJoinALPN {
+	if cs.NegotiatedProtocol == shared.ChannelJoinALPN {
 		return nil
 	}
 	_, err := g.usableKey(cs.PeerCertificates[0].RawSubjectPublicKeyInfo)
@@ -264,7 +265,7 @@ func (g *channelGateway) serveInner(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "no client key")
 		return
 	}
-	if r.TLS.NegotiatedProtocol == channelJoinALPN {
+	if r.TLS.NegotiatedProtocol == shared.ChannelJoinALPN {
 		g.serveJoin(w, r)
 		return
 	}

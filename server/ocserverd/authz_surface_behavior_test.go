@@ -570,6 +570,13 @@ var authzOutsideRouteTable = map[string]string{
 		"owner's wire id; this target-specific guard cannot be expressed by the route " +
 		"table and preserves the chat-recipient boundary.",
 
+	// ── no-login links are the Owner's alone (owner rc-30d61cdbd301) ─────
+	"api_chat.go :: HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet :: s.principalOfRequest(r) == principalOwner": "" +
+		"reading a blob stays at the machine floor, but only the Owner's ?token= on an HTML " +
+		"blob is traded for a ?sig= redirect: the Location is a no-login, never-expiring link " +
+		"that members may not mint. One branch inside a read every member may make, so the " +
+		"route table has no column for it. Pinned by api_chat_test.go.",
+
 	// ── per-role document write authz (owner rc-46599297a1c4 tier ruling) ─────
 	"api_insight.go :: insightWriteAuthz :: principalAtLeast(s.principalOfRequest(r), principalAdminAgent)": "" +
 		"T-3809: the insight doc's WRITE authz is TIERED, not governance-locked — admin+ " +

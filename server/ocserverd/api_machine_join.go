@@ -1,7 +1,7 @@
 package main
 
 // Trap: the channel's TLS handshake demands a REGISTERED client key, and a new
-// machine has none. Only a connection that offers nothing but channelJoinALPN
+// machine has none. Only a connection that offers nothing but shared.ChannelJoinALPN
 // may present an unknown key, and it reaches nothing but POST
 // /api/machines/channel-join (channelGateway.serveJoin). The key registered is
 // the handshake's peer key, never a body field, so a code cannot be spent on
@@ -22,7 +22,6 @@ import (
 )
 
 const (
-	channelJoinALPN = "officraft-join/1"
 	channelJoinPath = "/api/machines/channel-join"
 
 	installCommandNeedsChannelMsg = "while enforce mode is on, generate the install command from a browser that has joined the encrypted channel"

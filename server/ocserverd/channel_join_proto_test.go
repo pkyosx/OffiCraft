@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"shared"
 	"strings"
 	"testing"
 
@@ -57,7 +58,7 @@ func joinVectorKeyMaterial() []byte {
 	g := joinOpaqueConf().AKE.Group()
 	sk := g.HashToScalar([]byte("officraft password-join vectors"), []byte("officraft-join-vectors-key"))
 	seed := sha512.Sum512([]byte("officraft password-join vectors: OPRF seed"))
-	skm := opaque.ServerKeyMaterial{Identity: []byte(joinOpaqueServerID), PrivateKey: sk,
+	skm := opaque.ServerKeyMaterial{Identity: []byte(shared.ChannelServerName), PrivateKey: sk,
 		PublicKeyBytes: g.Base().Multiply(sk).Encode(), OPRFGlobalSeed: seed[:]}
 	return skm.Encode()
 }
@@ -124,7 +125,7 @@ func TestPasswordJoinVectors(t *testing.T) {
 	})
 
 	t.Run("its seal reproduces the answer the browser opens", func(t *testing.T) {
-		got, err := joinSealWithNonce(kaSession, kaTranscript, "s2c", st.S2C[:joinGCMNonceLen], reply)
+		got, err := joinSealWithNonce(kaSession, kaTranscript, shared.ChannelJoinToBrowser, st.S2C[:joinGCMNonceLen], reply)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -165,7 +166,7 @@ func TestPasswordJoinVectors(t *testing.T) {
 		}
 		tr := joinTranscript(bv.KE1, bv.KE2, server)
 		var p joinClientPayload
-		if err := joinOpen(out.SessionSecret, tr, "c2s", bv.C2S, &p); err != nil {
+		if err := joinOpen(out.SessionSecret, tr, shared.ChannelJoinToStation, bv.C2S, &p); err != nil {
 			t.Fatalf("open browser.json's c2s: %v", err)
 		}
 		want := joinClientPayload{Code: "123456", Label: "iPhone Safari", PublicKey: browser}
@@ -193,7 +194,7 @@ func writeStationJoinVectors(t *testing.T, transcript []byte, reply joinServerPa
 	if err := json.Unmarshal([]byte(blob), &rec); err != nil {
 		t.Fatal(err)
 	}
-	s2c, err := joinSeal(kaSession, transcript, "s2c", reply)
+	s2c, err := joinSeal(kaSession, transcript, shared.ChannelJoinToBrowser, reply)
 	if err != nil {
 		t.Fatal(err)
 	}

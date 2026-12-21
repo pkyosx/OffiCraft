@@ -20,7 +20,7 @@ subcommands:
   download        fetch a chat attachment blob to a local file (streaming; --out <dir>)
   upload          stream a local file into the attachment store (prints the att id)
   secret          use an owner-stored secret by id: list, show, run (env + masked output), write (0600 file); never prints a value
-  diff            print a compare-screen link (a host-less /diff path) for two attachment ids / document versions (--external mints a no-login URL)
+  diff            print a compare-screen link (a host-less /diff path) for two attachment ids / document versions
   guard-bash      PreToolUse hook: refuse the removal shapes that stall a headless member
   guard-permission PermissionRequest hook: refuse every confirmation prompt nobody is here to answer
   model-call-report Stop / StopFailure hook: record the turn's outcome; report a failure to monitoring at once
@@ -144,7 +144,7 @@ func TestRealMain(t *testing.T) {
 			"2  --help itself, or any other flag parse error (an unknown flag); nothing\n     is killed",
 		}},
 		{"diff", []string{
-			"usage: ocagent diff <before> <after> [--label-before <text>] [--label-after <text>] [--external]\n",
+			"usage: ocagent diff <before> <after> [--label-before <text>] [--label-after <text>]\n",
 		}},
 	} {
 		t.Run("`"+tc.name+" --help` prints the subcommand's own reference, not the bare flag list", func(t *testing.T) {
@@ -173,6 +173,19 @@ func TestRealMain(t *testing.T) {
 		if out.String() != want {
 			t.Errorf("printed %q, want %q — the status line must not be printed when the "+
 				"launch itself was rejected", out.String(), want)
+		}
+	})
+
+	t.Run("diff --external is an unknown flag: exit 2, the usage, and no link", func(t *testing.T) {
+		var out bytes.Buffer
+		rc := realMain([]string{"diff", "att-0123456789ab", "att-ba9876543210", "--external"},
+			testEnv(nil), strings.NewReader(""), &out)
+		if rc != 2 {
+			t.Errorf("rc = %d, want 2", rc)
+		}
+		if got := out.String(); !strings.HasPrefix(got, "flag provided but not defined: -external\nusage: ocagent diff ") ||
+			strings.Contains(got, "/diff?after=") {
+			t.Errorf("printed %q, want the unknown-flag line, then the usage, and no link", got)
 		}
 	})
 

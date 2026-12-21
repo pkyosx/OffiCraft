@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"shared"
 	"sort"
 	"strconv"
 	"strings"
@@ -2072,7 +2073,7 @@ func TestHandleBootstrapHereApiMachinesMachineIdBootstrapHerePost(t *testing.T) 
 			if len(args) != 6 || code == "" {
 				return 1, "no join code\n", false
 			}
-			status, body := channelCall(t, joinClient(t, args[3], newTestP256Key(t), js.api.channelID.spki, channelJoinALPN),
+			status, body := channelCall(t, joinClient(t, args[3], newTestP256Key(t), js.api.channelID.spki, shared.ChannelJoinALPN),
 				"POST", channelJoinPath, "", `{"join_code":"`+code+`","label":"server host"}`)
 			if status != http.StatusOK {
 				return 1, body, false
@@ -2106,7 +2107,7 @@ func TestHandleBootstrapHereApiMachinesMachineIdBootstrapHerePost(t *testing.T) 
 		if code == "" || !reflect.DeepEqual(env, wantEnv) {
 			t.Errorf("ocwarden env: got %q, want %q with a join code (no credential: the join answers one)", env, wantEnv)
 		}
-		status, body := channelCall(t, joinClient(t, js.srv.URL, newTestP256Key(t), js.api.channelID.spki, channelJoinALPN),
+		status, body := channelCall(t, joinClient(t, js.srv.URL, newTestP256Key(t), js.api.channelID.spki, shared.ChannelJoinALPN),
 			"POST", channelJoinPath, "", `{"join_code":"`+code+`"}`)
 		if want := `{"error":{"code":"unauthorized","message":"` + joinCodeDeniedMsg + `"}}`; status != http.StatusUnauthorized || body != want {
 			t.Errorf("the code a second time: want 401 %s, got %d %s", want, status, body)

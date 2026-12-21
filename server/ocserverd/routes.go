@@ -1,6 +1,10 @@
 package main
 
-import "net/http"
+import (
+	"net/http"
+
+	"shared"
+)
 
 const (
 	authPublic = "public"
@@ -49,8 +53,8 @@ func verifyAttachmentShareSig(keys *keyring, r *http.Request, sig string) bool {
 func verifyDiffShareSig(keys *keyring, r *http.Request, sig string) bool {
 	q := r.URL.Query()
 	return verifyDiffSigAnyKey(keys,
-		q.Get(diffParamBefore), q.Get(diffParamAfter),
-		q.Get(diffParamLabelBefor), q.Get(diffParamLabelAfter), sig)
+		q.Get(shared.DiffParamBefore), q.Get(shared.DiffParamAfter),
+		q.Get(shared.DiffParamLabelBefore), q.Get(shared.DiffParamLabelAfter), sig)
 }
 
 // routeOp is what spec/openapi.json says about a route; routes_gen.go fills it.
@@ -306,12 +310,11 @@ func (routeAuths) GetChatAttachmentApiChatAttachmentAttachmentIdGet() routeAuth 
 	return Gated(principalMachine).withShareSig(verifyAttachmentShareSig)
 }
 
-// On the MCP surface on purpose: an agent must be able to hand
-// over a usable link. Minted links carry no credential and no
-// expiry, and die only with their signing key (a coarse
-// revocation) — read sharesig.go before widening this seam.
+// Owner-only by owner ruling rc-30d61cdbd301: a minted link opens with
+// no login and never expires, so only the Owner's share button may make
+// one. Same ruling for GetDiffShareLinkApiDiffShareLinkGet.
 func (routeAuths) GetChatAttachmentShareLinkApiChatAttachmentsAttachmentIdShareLinkGet() routeAuth {
-	return Gated(principalMachine)
+	return Gated(principalOwner)
 }
 func (routeAuths) ListChatAttachmentsApiChatAttachmentsGet() routeAuth {
 	return Gated(principalMachine)
@@ -337,7 +340,7 @@ func (routeAuths) ChatUnreadCountApiChatUnreadCountGet() routeAuth    { return G
 func (routeAuths) GetDiffApiDiffGet() routeAuth {
 	return Gated(principalMachine).withShareSig(verifyDiffShareSig)
 }
-func (routeAuths) GetDiffShareLinkApiDiffShareLinkGet() routeAuth { return Gated(principalMachine) }
+func (routeAuths) GetDiffShareLinkApiDiffShareLinkGet() routeAuth { return Gated(principalOwner) }
 func (routeAuths) GetReplyCardApiReplyCardsCardIdGet() routeAuth  { return Gated(principalMachine) }
 func (routeAuths) AnswerReplyCardApiReplyCardsCardIdAnswerPost() routeAuth {
 	return Gated(principalAdminAgent)

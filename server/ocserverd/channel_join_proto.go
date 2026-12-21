@@ -16,24 +16,14 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"shared"
 
 	"github.com/bytemare/opaque"
 )
 
-const (
-	joinProtoLabel = "officraft-join-v1"
-	// Bound into the OPAQUE envelope and AKE transcript on both sides.
-	joinOpaqueClientID = "owner"
-	joinOpaqueServerID = "officraft-station"
-)
-
-// joinOpaqueContext binds the AKE to this application; the wasm client sets
-// the same bytes (frontend/channelwasm/joinproto).
-const joinOpaqueContext = "officraft-join-v1"
-
 func joinOpaqueConf() *opaque.Configuration {
 	c := opaque.DefaultConfiguration()
-	c.Context = []byte(joinOpaqueContext)
+	c.Context = []byte(shared.ChannelJoinLabel)
 	return c
 }
 
@@ -48,7 +38,7 @@ func joinLP(b []byte) []byte {
 // way makes the two sides' keys differ.
 func joinTranscript(ke1, ke2, serverSPKI []byte) []byte {
 	h := sha256.New()
-	h.Write([]byte(joinProtoLabel))
+	h.Write([]byte(shared.ChannelJoinLabel))
 	for _, b := range [][]byte{ke1, ke2, serverSPKI} {
 		h.Write(joinLP(b))
 	}
@@ -56,7 +46,7 @@ func joinTranscript(ke1, ke2, serverSPKI []byte) []byte {
 }
 
 func joinKey(session, transcript []byte, dir string) ([]byte, error) {
-	return hkdf.Key(sha256.New, session, transcript, joinProtoLabel+" "+dir, 32)
+	return hkdf.Key(sha256.New, session, transcript, shared.ChannelJoinLabel+" "+dir, 32)
 }
 
 func joinSeal(session, transcript []byte, dir string, v any) ([]byte, error) {
@@ -89,7 +79,7 @@ func joinSealWithNonce(session, transcript []byte, dir string, nonce []byte, v a
 	if len(nonce) != g.NonceSize() {
 		return nil, errors.New("join seal nonce has the wrong length")
 	}
-	return g.Seal(append([]byte(nil), nonce...), nonce, pt, []byte(joinProtoLabel+" "+dir)), nil
+	return g.Seal(append([]byte(nil), nonce...), nonce, pt, []byte(shared.ChannelJoinLabel+" "+dir)), nil
 }
 
 var errJoinSealed = errors.New("sealed join payload failed authentication")
@@ -110,7 +100,7 @@ func joinOpen(session, transcript []byte, dir string, ct []byte, v any) error {
 	if len(ct) < g.NonceSize() {
 		return errJoinSealed
 	}
-	pt, err := g.Open(nil, ct[:g.NonceSize()], ct[g.NonceSize():], []byte(joinProtoLabel+" "+dir))
+	pt, err := g.Open(nil, ct[:g.NonceSize()], ct[g.NonceSize():], []byte(shared.ChannelJoinLabel+" "+dir))
 	if err != nil {
 		return errJoinSealed
 	}
