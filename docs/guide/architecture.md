@@ -8,7 +8,7 @@ OffiCraft consists of one server (the main program) plus one warden on each mach
 
 The diagram and the text below use these kinds of connection: REST is an ordinary request-and-response web request; SSE (Server-Sent Events) is a connection that stays open so the server can send a notification the moment something happens; MCP (Model Context Protocol) is a standard format that lets AI call outside tools, and members use MCP for the actions they take on the server, such as sending messages and opening reply cards.
 
-![Architecture diagram: you operate the server through the console; on each machine the warden starts or stops members as the server instructs; members receive notifications over SSE and call the server over REST and MCP; the server only accepts connections from the same computer](assets/architecture-overview.svg)
+![Architecture diagram: you operate the server through the console; on each machine the warden starts or stops members as the server instructs; members receive notifications over SSE and call the server over REST and MCP; the server only accepts connections from the same computer, so other machines reach it through a tunnel or private-network forwarding, inside the encrypted channel](assets/architecture-overview.svg)
 
 Every connection in the diagram goes to the server. Members do not talk to each other directly, and they do not depend on being on the same machine: chat, reply cards, and tasks all go through the server, so members on different machines can work together.
 
@@ -19,7 +19,7 @@ The console web page also talks to the server over REST and SSE: actions you sen
 | Program | Where it runs | What it does |
 | --- | --- | --- |
 | **ocserverd** (server) | The machine OffiCraft is installed on | Stores identities, chat, reply cards, tasks, lore, secrets, and settings, in a local SQLite database (database software that keeps the whole database in a single file). Provides REST, SSE, and MCP interfaces and serves the console web page. Only accepts connections from the same computer (`127.0.0.1`); this cannot be changed. Every 30 seconds it compares "should each member be online or stopped" with the actual state and gives the warden commands when needed. |
-| **warden** | One per machine, always running in the background | Only carries out the server's commands: starts and stops members on this machine, reports this machine's status (CPU, memory, disk, Claude / Codex version and login status), and keeps itself and ocagent on the latest version. The warden does not decide on its own whom to start, and it is not an AI. |
+| **warden** | One per machine, always running in the background | Only carries out the server's commands: starts and stops members on this machine, reports this machine's status (disk use, Claude / Codex version and login status, and on macOS also CPU and memory), and keeps itself and ocagent on the latest version. The warden does not decide on its own whom to start, and it is not an AI. |
 | **ocagent** | Inside each member's session | The tool between the member and the server: keeps the long-lived SSE connection to the server and passes notifications into the member's conversation, uploads and downloads attachments, fetches secrets, reports memory use and activity status, and reports whether model calls succeed or fail. |
 
 The warden's background service (launchd on macOS, a systemd user service on Linux) starts a small program called `officraft`, which in turn starts the warden. `officraft` itself is never replaced by automatic updates, so on macOS permission settings (such as permission to access files) stay valid after every update; when macOS shows a permission prompt, `officraft` is the name you see.
@@ -52,7 +52,8 @@ In the following cases, the member starts with Claude Code this time, but the ch
 
 - The warden on that machine has not reported its capabilities yet.
 - `codex` is installed but not logged in, so it does not count as available.
-- Claude Code on that machine is installed but logged out. Codex is not used automatically in this case, because once a choice is saved it never changes automatically; after that machine logs in to Claude again, the member can start with Claude Code.
+
+When Claude Code on that machine is installed but logged out, the choice is not saved either, and Codex is not used automatically, because once a choice is saved it never changes automatically. The member then does not start: the warden refuses the start because Claude is logged out, and the reason is shown in "Last operation" in the member details. After that machine logs in to Claude again, the member starts with Claude Code; to use Codex instead, change "AI runtime" yourself.
 
 Members upgraded from older versions already have Claude Code saved as their runtime, and this does not change automatically.
 
@@ -60,7 +61,7 @@ Change "AI runtime" in the launch settings to the other option and confirm, and 
 
 ## How member status is determined
 
-**Whether a member is online** depends on one thing only: whether the member's `ocagent listen` is connected to the server's SSE right now. Connected means online; disconnected means not online. There is no separate heartbeat or timeout check, and the console, the monitoring page, and other members looking at the roster all see the same status. A member can have only one connection at a time; when a second one connects, the old one is cut off.
+**Whether a member is online** depends on one thing only: whether the member's `ocagent listen` is connected to the server's SSE right now. Connected means online; disconnected means not online. There is no separate presence check or timeout (the server does send a heartbeat over the connection regularly to keep it open, but that does not decide whether a member is online), and the console, the monitoring page, and other members looking at the roster all see the same status. A member can have only one connection at a time; when a second one connects, the old one is cut off.
 
 The dot at the bottom right of the avatar has these states:
 
@@ -80,8 +81,8 @@ The dot at the bottom right of the avatar has these states:
 
 | Direction | Channel | Purpose |
 | --- | --- | --- |
-| Server notifies a member | SSE (`GET /api/events`) | Tells the member that something concerning it happened: a new chat message to it, an answer to a reply card it opened, a change to its tasks. A notification says only which item changed (for a chat message: its ID and who sent it), not its content. Only the member's own events are pushed; other members' chat and tasks must be queried. |
-| ocagent reads and reports | REST | On each notification, ocagent fetches the content (for example the new chat messages) and, once the messages have been passed into the member's conversation, marks them read. It also reports the member's activity status, memory use, and whether model calls succeed or fail; for Codex members, the Codex process provided by the warden sends these reports. |
+| Server notifies a member | SSE (`GET /api/events`) | Tells the member that something concerning it happened: a new chat message to it; a change to a reply card it opened (such as your answer), or to a reply card on a task it is executing; a change to its tasks; a request to wrap up or hand over; a reminder that its memory use is high or that its login credential is about to expire. For chat, reply cards, and tasks, a notification says only which item changed (for a chat message: its ID and who sent it), not its content. A wrap-up or hand-over request carries the text of the wrap-up document itself (see "How the wrap-up works" below), and the reminders carry their own text. Only the member's own events are pushed; other members' chat and tasks must be queried. |
+| ocagent reads and reports | REST | On each chat, reply card, or task notification, ocagent fetches the content (for example the new chat messages) and, once the messages have been passed into the member's conversation, marks them read. It also reports the member's activity status, memory use, and whether model calls succeed or fail; for Codex members, the Codex process provided by the warden sends these reports. |
 | Member acts on the server | MCP (`POST /api/mcp`) | What a member does on its own initiative: sending messages, opening reply cards, creating tasks, reporting step progress, looking up the roster, writing lore. |
 
 Because every action goes through the server, the console always shows the data on the server, not some temporary state inside a member's session.
@@ -102,13 +103,13 @@ Every time a member boots (including a new session started after a handover), th
 | --- | --- | --- | --- |
 | **User language** | The interface language you choose | Every member, both staff and outsource: if you choose Chinese, members are told to reply to you in Traditional Chinese; otherwise (including if you never chose one) in English. Once you edit the User language text, members read your text whatever the language. Either way they also get an English–Chinese table of the feature names on screen | Avatar menu › Preferences › Language (which language); Settings › Global context › User language (the wording) |
 | **User additions** | You | Every member, both staff and outsource | Settings › Global context › User additions |
-| **Duty** | You or the Assistant Mira | Staff members in that role | Settings › Roles |
+| **Duty** | You or the Assistant Mira | Staff members in that role; every member also sees each staff member's Duty on the roster it reads at boot | Settings › Roles |
 | **Insight** | The members in that role, the Assistant, or you | Staff members in that role | Settings › Roles › the role's page |
 | **Member lore** | The member itself | The member who wrote it | Lore tab |
 | **"Everyone" lore** | Written by a member, then moved there by you or the Assistant | Every member | Lore tab |
 | **Task lore** | The member itself | Members who read that task manual | Lore tab |
 
-Every member can look up any role's Duty and Insight, but they are only put into the boot content of that role automatically.
+Every member can look up any role's Duty and Insight. Insight is only put into the boot content of that role automatically; Duty also appears, next to each staff member, on the roster every member reads at boot.
 
 The "Initial prompt" section in the member details shows the combination this member reads at boot. It is a preview assembled from the current settings and may differ from what the member actually received when it booted. It is shown only while developer mode is on.
 
@@ -171,7 +172,7 @@ ocagent secret run --env NPM_TOKEN=sec-aaaaaaaaaaaa -- npm publish
 
 - `run` accepts at most 16 different secrets at once; if any one ID does not exist, the command is not run.
 - `write` does not overwrite an existing file by default.
-- "Accessed" on the Secret tab is the time of the last successful `run` or `write`; `list` and `show` do not fetch the value and do not update it.
+- "Accessed" on the Secret tab is the last time the server handed the value to a member for `run` or `write`. It is updated when the value is fetched, so it changes even if the command run afterwards fails; `list` and `show` do not fetch the value and do not update it.
 - Running `ocagent secret --help` in a member's session lists the full parameters and exit codes of each subcommand.
 
 For how to add secrets and hand them to members, see [Give members your account keys (secrets)](secrets.md).
@@ -184,15 +185,15 @@ The memory capacity of one Claude Code or Codex session is limited; once it is f
 
 **When a handover happens:**
 
-- **Memory use reaches a threshold**: the server decides from the memory use ocagent reports. Claude members are measured by memory-use percentage, Codex members by the number of memory compactions. There are two thresholds: at "First notice" the member is asked to wrap up and hand over; at "Final call" the handover happens automatically and a timer starts. Both sets of thresholds are under Settings › Advanced settings.
+- **Memory use reaches a threshold**: the server decides from the memory use ocagent reports. Claude members are measured by memory-use percentage, Codex members by the number of memory compactions. Each runtime has two thresholds: at the first notice ("Claude first notice" / "Codex first notice") the member is asked to wrap up and hand over; at the final one ("Claude final call" / "Codex final round") the handover happens automatically and a timer starts. Both sets of thresholds are under Settings › Advanced settings.
 - **You press "Refocus"**: the member writes its progress into a handover and continues from it in a new session.
 - **You change settings**: changing the machine, model, AI runtime, or effort requires wrapping up first, and takes effect after the member starts again.
 - **The member asks to start over itself**: for example, after finishing a large piece of work, to start again with organized memory.
 - **The member's login credential is about to expire**: triggered automatically by the server in the last hour, with no separate notice on screen.
 
-**How the wrap-up works:** the wrap-up steps are written in the "Stop" document under Settings › Global context › Stop; while developer mode is on, you edit this document. The server sends this document to the member at the moment it asks the member to wrap up. Following the document, the member writes its task progress and step notes back to the server, sends itself a message with its handover state, and then reports that it has stopped.
+**How the wrap-up works:** the wrap-up steps are written in two documents in the Stop group under Settings › Global context: "Stop", for a wrap-up with no time limit, and "Accelerated stop", for the timed cases below, which also states the deadline. While developer mode is on, you edit these documents. The server sends the matching document to the member at the moment it asks the member to wrap up. Following the document, the member writes its task progress and step notes back to the server, sends itself a message with its handover state, and then reports that it has stopped.
 
-**Which cases have a time limit:** only these are timed: memory use reaching "Final call", and you pressing "Accelerated stop". They share the "Accelerated stop deadline" (120 seconds by default, adjustable under Settings › Advanced settings); if the wrap-up is not finished in time, the server has the warden force the session to end. No other case has a time limit; the server keeps waiting until the member reports that it has finished. The stop button in the member details is a single button that changes in order: "Stop → Accelerated stop → Force stop". "Accelerated stop" sets a deadline for the wrap-up; "Force stop" ends the session immediately (unsaved work is lost).
+**Which cases have a time limit:** only these are timed: memory use reaching the final threshold ("Claude final call" / "Codex final round"), and you pressing "Accelerated stop". They share the "Accelerated stop deadline" (120 seconds by default, adjustable under Settings › Advanced settings); if the wrap-up is not finished in time, the server has the warden force the session to end. No other case has a time limit; the server keeps waiting until the member reports that it has finished. The stop button in the member details is a single button that changes in order: "Stop → Accelerated stop → Force stop". "Accelerated stop" sets a deadline for the wrap-up; "Force stop" ends the session immediately (unsaved work is lost).
 
 **How the new session takes over:** after the old session ends, the server wakes the member again with the same identity and the same role (on the same machine or another one). At boot, the new session reads back the handover summary and the task status on the server, so it knows who it is, what is in hand, and what to do next. On screen you see the dot go from Waking back to Online.
 

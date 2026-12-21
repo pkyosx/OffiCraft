@@ -27,8 +27,11 @@ flowchart TB
         wardenB -->|依 server 令起停| agentB1
     end
 
+    relay["tunnel / 私有網路轉送<br/>（加密通道穿過它）"]
+
     wardenA <-->|SSE + REST| server
-    wardenB <-->|SSE + REST| server
     agentA1 <-->|SSE 收通知 · REST + MCP 發| server
     agentA2 <-->|SSE 收通知 · REST + MCP 發| server
-    agentB1 <-->|SSE 收通知 · REST + MCP 發| server
+    wardenB <-->|SSE + REST| relay
+    agentB1 <-->|SSE 收通知 · REST + MCP 發| relay
+    relay <-->|轉到 127.0.0.1| server

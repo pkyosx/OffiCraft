@@ -26,12 +26,12 @@ This page lists what each term in the console and the user guide means, and whic
 - **Stopped**: a stop has been requested, and the member has ended. The server does not bring it back on its own.
 - **Offline**: no one asked the member to stop, but its connection dropped. If the member is set to be online, the server wakes it again automatically.
 - **Activity status**: the icon next to the name, showing whether the member is Working, Waiting, or Idle right now; before the member reports, it shows "Status unknown". Sub-agents and background waits are shown under "Runtime". See [Adding members and hiring outsource](members.md).
-- **Warning (exclamation mark)**: the exclamation mark below the member's name, before the role. It means the member has hit its usage limit, its login has expired, the server has a problem, a model call failed (with a code), or the machine it runs on is not logged in to Claude / Codex, whether or not the member is online. See [Troubleshooting and FAQ](troubleshooting.md).
+- **Warning (exclamation mark)**: the exclamation mark below the member's name, before the role. It means the member has hit its usage limit, its login has expired, the server has a problem, a model call failed (with a code), or the machine it runs on is not logged in to Claude / Codex, whether or not the member is online. A yellow mark in the same place means the member is still on the old direct connection rather than the encrypted channel; a Refocus moves it. See [Troubleshooting and FAQ](troubleshooting.md).
 - **Wake**: makes a stopped or offline member start working. "Wake" in the member details wakes it immediately.
 - **Stop / Accelerated stop / Force stop**: stages of the same button. Stop asks the member to wrap up and then end; Accelerated stop gives the wrap-up a deadline; Force stop ends it immediately, and unsaved work is lost.
 - **Refocus**: asks an online member to write its progress into a handover, end its current session, and start a new session that continues from the handover.
 - **Handover**: the member ends its current session and a new session takes over. It happens when memory use reaches a threshold, on Refocus, when settings change, when the member asks for it itself, and when its login credential is about to expire. See [Architecture and how it works](architecture.md).
-- **First notice / Final call**: the memory-use thresholds that trigger a handover. Claude members are measured by percentage, Codex members by the number of memory compactions. Under Settings › Advanced settings.
+- **First notice / Final call / Final round**: the memory-use thresholds that trigger a handover. Claude members are measured by percentage ("Claude first notice" / "Claude final call"), Codex members by the number of memory compactions ("Codex first notice" / "Codex final round"). Under Settings › Advanced settings.
 - **Memory used**: how much memory capacity the member's current session has used. Codex members also show the number of memory compactions.
 - **Runtime**: the section in the member details that shows the current status, sub-agents, and background waits. A sub-agent is an extra AI worker a member opens to split up work and handle part of it; a background wait means the member is waiting on a command or schedule running in the background.
 - **Last operation**: the result and reason of the latest wake or stop, in the member details. The reason a wake failed is recorded here.
@@ -87,8 +87,8 @@ This page lists what each term in the console and the user guide means, and whic
 - **Member lore / Task lore / Everyone**: the scope a lore entry applies to: one member, one task manual, or all members.
 - **Lore type**: Instruction conflict, Instruction supplement, Owner decision, Owner preference, Other.
 - **Pinned / Active / Retired**: the states of a lore entry. Entries collapsed to one line and tagged "Not read" on the Lore tab cannot be read by members.
-- **Global context**: documents every member reads, in the groups Boot, Stop, and Task events, under Settings › Global context. See [Settings](settings.md).
-- **User additions**: the document at the top of Global context kept for you to write to all members; developer mode does not affect it.
+- **Global context**: documents every member reads, in the groups User preferences, Boot, Stop, and Task events, under Settings › Global context. See [Settings](settings.md).
+- **User additions**: the document in the User preferences group at the top of Global context, after User language, kept for you to write to all members; developer mode does not affect it.
 - **Default content / Sync to default**: the factory content of a document; Sync to default changes the document back to its factory content.
 - **Version history**: documents in Settings keep their last few edits, which you can compare or restore. See [Settings](settings.md).
 - **Secret**: a secret value handed to a member, such as an account password or API key; also the main tab that holds them. Values are stored encrypted, and members fetch them from the server when they need them. See [Give members your account keys (secrets)](secrets.md).
