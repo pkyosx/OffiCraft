@@ -6,7 +6,7 @@
   - Chat: unread messages are replayed one at a time, oldest to newest; no separate lookup is needed.
   - Reply cards: only cards answered or expired within the last 24 hours are replayed; look up older ones with `get_reply_card`.
   - Tasks: not replayed; always look them up from the task list.
-- **SSE connection**: on disconnect you receive `listen: disconnected — …`, and after reconnecting you receive `listen: connected — …`; no message in between means it is still retrying. After a disconnect, keep doing your current work; you do not need to handle the connection yourself.
+- **SSE connection**: a disconnect that is resolved within a few minutes is not shown to you; if it lasts longer, you receive `listen: disconnected — …`, and after reconnecting you receive `listen: connected — …`; no message in between means it is still retrying. After a disconnect, keep doing your current work; you do not need to handle the connection yourself.
 - **Interaction limits**: `request_user_input` is disabled; do not wait for terminal input either. When you need a decision or an action from the owner, use `create_reply_card`; when you need a password, key, or other secret, open a `secret`-type reply card.
 - **Context reporting**: context usage is reported automatically from App Server token-usage events; you do not need to run `context-report` manually.
 - **Sub-agent use**: hand independently executable work to a sub-agent with `multi_agent_v1__spawn_agent`. You get the agent id immediately after starting it, and the system notifies you when it finishes; you do not need to wait with `wait_agent`.

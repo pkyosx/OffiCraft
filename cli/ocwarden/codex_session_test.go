@@ -601,6 +601,8 @@ func TestActionableCodexListenerLine(t *testing.T) {
 		{name: "a notice with leading whitespace", line: "   [ocagent] listen: connected", want: true},
 		{name: "mid-outage retry chatter", line: "[ocagent] listen: retry 3 in 8s"},
 		{name: "the batch marker is protocol, not transcript", line: "[ocagent] listen: batch b-17"},
+		{name: "the quiet-reconnect marker is protocol, not transcript",
+			line: "[ocagent] listen: resumed [ts=1787148244.000 local]"},
 		{name: "any other transport diagnostic", line: "[ocagent] listen: stream ended: EOF"},
 	}
 	for _, tc := range cases {
@@ -626,6 +628,8 @@ func TestCodexListenerActions(t *testing.T) {
 		{name: "a disconnect is forwarded", line: "[ocagent] listen: disconnected — EOF", forward: true},
 		{name: "giving up is forwarded", line: "[ocagent] listen: giving up", forward: true},
 		{name: "retry chatter does neither", line: "[ocagent] listen: retry 3 in 8s"},
+		{name: "the quiet-reconnect marker does neither, even before the boot connect",
+			line: "[ocagent] listen: resumed"},
 		{name: "an OffiCraft event is forwarded", line: "[chat] owner: 早安", forward: true},
 		{name: "an OffiCraft event never wakes, even before the boot connect",
 			line: "[task] ow-1 assigned", forward: true},
@@ -1490,6 +1494,30 @@ func TestCodexListenerStateHandleListenerLine(t *testing.T) {
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("the session produced %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("a quiet reconnect re-reads telemetry and opens no turn", func(t *testing.T) {
+		state := &codexListenerState{wakeSent: true}
+
+		got := run(state, "[ocagent] listen: resumed [ts=1787148244.000 local]")
+
+		want := effects{connects: 1}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("the marker produced %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("the quiet-reconnect marker never spends the post-boot wake", func(t *testing.T) {
+		// The listener prints it only after a connect, so this order is not
+		// expected; if it ever happens the boot must still be woken.
+		state := &codexListenerState{}
+
+		got := run(state, "[ocagent] listen: resumed", "[ocagent] listen: connected")
+
+		want := effects{connects: 2, turns: []string{codexPostBootWake}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("the lines produced %+v, want %+v", got, want)
 		}
 	})
 

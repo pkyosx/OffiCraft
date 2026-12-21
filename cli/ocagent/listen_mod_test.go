@@ -117,6 +117,9 @@ func TestModWriter(t *testing.T) {
 				"", "[ocagent] listen: connected — streaming http://127.0.0.1:7755/api/events\n"},
 			{"other transport chatter", "[ocagent] listen: retrying in 4s",
 				"", "[ocagent] listen: retrying in 4s\n"},
+			{"the quiet-reconnect marker, which is for the codex sidecar only",
+				shared.AgentLinePrefix + shared.NoticeResumed,
+				"", "[ocagent] listen: resumed\n"},
 			{"a blank line", "   ", "", "   \n"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {

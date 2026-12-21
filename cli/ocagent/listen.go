@@ -398,9 +398,19 @@ func handleDirectedBand(frame map[string]any, out io.Writer) {
 }
 
 type taskSnap struct {
-	status string
-	done   int
-	total  int
+	status   string
+	done     int
+	total    int
+	executor string
+}
+
+func taskSnapOf(t map[string]any) taskSnap {
+	return taskSnap{
+		status:   strOrEmpty(t["status"]),
+		done:     intField(t["progress_done"]),
+		total:    intField(t["progress_total"]),
+		executor: strings.TrimSpace(strOrEmpty(t["executor_id"])),
+	}
 }
 
 func handleTaskEvent(client httpClient, cfg Config, frame map[string]any, snaps map[string]taskSnap, trigger string, out io.Writer) {
@@ -421,11 +431,13 @@ func handleTaskEvent(client httpClient, cfg Config, frame map[string]any, snaps 
 			"read it manually (get_task)%s\n", id, status, byTrigger(trigger))
 		return
 	}
-	now := taskSnap{
-		status: strOrEmpty(t["status"]),
-		done:   intField(t["progress_done"]),
-		total:  intField(t["progress_total"]),
-	}
+	noteTask(id, t, snaps, trigger, out)
+}
+
+// noteTask records t as the member's latest sight of task id and prints what
+// moved since the previous sight.
+func noteTask(id string, t map[string]any, snaps map[string]taskSnap, trigger string, out io.Writer) {
+	now := taskSnapOf(t)
 	prev, seen := snaps[id]
 	snaps[id] = now
 	what := ""
@@ -437,7 +449,7 @@ func handleTaskEvent(client httpClient, cfg Config, frame map[string]any, snaps 
 	case now.done != prev.done || now.total != prev.total:
 		what = "step done"
 	default:
-		what = "updated" // plan/deps/priority/notes
+		what = "updated" // plan/deps/priority/notes/executor
 	}
 	if now.total > 0 {
 		what += fmt.Sprintf(" (%d/%d)", now.done, now.total)

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -57,11 +58,15 @@ func runCfg(t *testing.T) Config {
 
 // quietAPI answers the two drains a successful connect always runs, so a
 // connect test's output holds only the lines it is about.
+// The member's open tasks, as the listener lists them at every connect.
+const myOpenTasks = "/api/tasks?executor=kyle&limit=200&open=true"
+
 func quietAPI() *routedHTTP {
 	return newRoutedHTTP(map[string]string{
 		"/api/reply-cards?status=answered":              `[]`,
 		"/api/reply-cards?status=expired":               `[]`,
 		"/api/chat?recipient=kyle&unread=true&limit=50": `{"messages":[]}`,
+		myOpenTasks: `[]`,
 	})
 }
 
@@ -1030,6 +1035,7 @@ func TestConnectOnce(t *testing.T) {
 			"/api/reply-cards?status=answered",
 			"/api/reply-cards?status=expired",
 			"/api/chat?recipient=kyle&unread=true&limit=50",
+			myOpenTasks,
 		}
 		if !reflect.DeepEqual(api.asked, wantAsked) {
 			t.Errorf("asked %v, want %v", api.asked, wantAsked)
@@ -1105,6 +1111,7 @@ func TestConnectOnce(t *testing.T) {
 			"/api/reply-cards?status=answered",
 			"/api/reply-cards?status=expired",
 			"/api/chat?recipient=kyle&unread=true&limit=50",
+			myOpenTasks,
 			"/api/chat?recipient=kyle&unread=true&limit=50",
 			"/api/chat/mark-read",
 		}
@@ -1563,6 +1570,385 @@ func TestRun(t *testing.T) {
 		want := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, time.Second, 2 * time.Second}
 		if !reflect.DeepEqual(slept, want) {
 			t.Errorf("slept %v, want %v", slept, want)
+		}
+	})
+
+	// The runs below each drive a scripted station: every reply is one dial, each
+	// backoff sleep moves the hand-wound clock, and the last reply cancels the run
+	// so the loop leaves through a give-up that has nothing left to say.
+	type dial struct {
+		status int
+		sha    string
+	}
+	scriptedRun := func(t *testing.T, out io.Writer, api httpClient, dials []dial, sleepFor time.Duration,
+		afterSleep func(dialled int)) {
+		t.Helper()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		tr := &stubTransport{reply: func(n int, _ *http.Request) (*http.Response, error) {
+			if n == len(dials)-1 {
+				cancel()
+			}
+			h := http.Header{}
+			if dials[n].sha != "" {
+				h.Set(shared.StationSHAHeader, dials[n].sha)
+			}
+			return sseReply(dials[n].status, h, ""), nil
+		}}
+		l := newRunListener(t, runCfg(t), out, api, tr)
+		clock := &fixedClock{now: time.Unix(1787148244, 0)}
+		l.clock = clock.read
+		l.sleep = func(time.Duration) {
+			clock.advance(sleepFor)
+			if afterSleep != nil {
+				afterSleep(len(tr.reqs))
+			}
+		}
+
+		if rc := l.run(ctx); rc != 0 {
+			t.Errorf("exit code = %d, want 0", rc)
+		}
+	}
+	const disconnectedTail = " (retrying on the same schedule, quietly; the next transport line you see " +
+		"is either the reconnect or a give-up)\n"
+
+	t.Run("a stream back within three minutes prints neither the disconnect nor the reconnect", func(t *testing.T) {
+		var out strings.Builder
+		// Ends at 0 s, fails at 60 s, back at 120 s.
+		scriptedRun(t, &out, quietAPI(), []dial{{200, ""}, {502, ""}, {200, ""}}, time.Minute, nil)
+
+		// The marker is the codex sidecar's cue to re-read telemetry; the
+		// member-facing routes drop it.
+		want := "[ocagent] listen: connected — streaming http://station/api/events (⇒ online while held)\n" +
+			"[ocagent] listen: resumed\n"
+		if out.String() != want {
+			t.Errorf("printed %q, want only the first connect and the marker %q", out.String(), want)
+		}
+	})
+
+	t.Run("a quiet reconnect still drains chat and reply cards", func(t *testing.T) {
+		var out strings.Builder
+		api := newRoutedHTTP(map[string]string{
+			"/api/reply-cards?status=answered": `[]`,
+			"/api/reply-cards?status=expired":  `[]`,
+			"/api/chat?recipient=kyle&unread=true&limit=50": `{"messages":` +
+				`[{"id":"c1","from":"boss","to":"kyle","body":"你在嗎"}]}`,
+			myOpenTasks: `[]`,
+		})
+		scriptedRun(t, &out, api, []dial{{200, ""}, {200, ""}}, time.Minute, nil)
+
+		want := "[ocagent] listen: connected — streaming http://station/api/events (⇒ online while held)\n" +
+			"[ocagent] chat from boss (#c1): 你在嗎\n" +
+			"[ocagent] listen: resumed\n" +
+			"[ocagent] chat from boss (#c1): 你在嗎\n"
+		if out.String() != want {
+			t.Errorf("printed %q, want %q", out.String(), want)
+		}
+		wantAsked := []string{
+			"/api/reply-cards?status=answered",
+			"/api/reply-cards?status=expired",
+			"/api/chat?recipient=kyle&unread=true&limit=50",
+			myOpenTasks,
+			"/api/reply-cards?status=answered",
+			"/api/reply-cards?status=expired",
+			"/api/chat?recipient=kyle&unread=true&limit=50",
+			myOpenTasks,
+		}
+		if !reflect.DeepEqual(api.asked, wantAsked) {
+			t.Errorf("asked %v, want %v", api.asked, wantAsked)
+		}
+	})
+
+	t.Run("an outage reaching three minutes is announced at the first failed retry from then on", func(t *testing.T) {
+		var out strings.Builder
+		var printedBy3Minutes string
+		// Ends at 0 s; fails at 60, 120, 180 s; back at 240 s.
+		scriptedRun(t, &out, quietAPI(),
+			[]dial{{200, "da11eae8"}, {502, ""}, {502, ""}, {502, ""}, {200, "bb22cc33"}}, time.Minute,
+			func(dialled int) {
+				if dialled == 4 {
+					printedBy3Minutes = out.String()
+				}
+			})
+
+		connectedFirst := "[ocagent] listen: connected — streaming http://station/api/events (⇒ online while held)" +
+			" [station da11eae8]\n"
+		disconnected := "[ocagent] listen: disconnected — stream ended: <nil>" + disconnectedTail
+		if want := connectedFirst + disconnected; printedBy3Minutes != want {
+			t.Errorf("printed by the 180 s failure %q, want %q", printedBy3Minutes, want)
+		}
+		want := connectedFirst + disconnected +
+			"[ocagent] listen: connected — streaming http://station/api/events (⇒ online while held)" +
+			" [new station — was da11eae8] [station bb22cc33]\n"
+		if out.String() != want {
+			t.Errorf("printed %q, want %q", out.String(), want)
+		}
+	})
+
+	// Task deltas are not replayed, so a quiet reconnect lists the member's open
+	// tasks and prints only what moved against the list taken at the last
+	// printed connect. Dials: connected at 0 s, quiet reconnect at 60 s; the
+	// outage's task writes land in afterSleep.
+	const fixTask = `{"id":"t1","task_no":"T-be18","title":"fix the listener",` +
+		`"status":"in_progress","progress_done":2,"progress_total":5,"executor_id":"kyle"}`
+	const resumed = "[ocagent] listen: connected — streaming http://station/api/events (⇒ online while held)\n" +
+		"[ocagent] listen: resumed\n"
+	quietRunWithTasks := func(t *testing.T, before string, during func(api *routedHTTP)) (string, *routedHTTP) {
+		t.Helper()
+		var out strings.Builder
+		api := quietAPI()
+		api.routes[myOpenTasks] = before
+		scriptedRun(t, &out, api, []dial{{200, ""}, {200, ""}}, time.Minute, func(int) { during(api) })
+		return out.String(), api
+	}
+
+	t.Run("a task that moved during a quiet outage is printed once, as the live event would have", func(t *testing.T) {
+		got, _ := quietRunWithTasks(t, `[`+fixTask+`]`, func(api *routedHTTP) {
+			api.routes[myOpenTasks] = `[{"id":"t1","task_no":"T-be18","title":"fix the listener",` +
+				`"status":"in_progress","progress_done":3,"progress_total":5,"executor_id":"kyle"}]`
+		})
+
+		want := resumed + "[ocagent] task T-be18 \"fix the listener\" step done (3/5)\n"
+		if got != want {
+			t.Errorf("printed %q, want %q", got, want)
+		}
+	})
+
+	t.Run("a quiet outage that changed no task prints nothing past the marker", func(t *testing.T) {
+		got, api := quietRunWithTasks(t, `[`+fixTask+`]`, func(*routedHTTP) {})
+
+		if got != resumed {
+			t.Errorf("printed %q, want %q", got, resumed)
+		}
+		for _, asked := range api.asked {
+			if strings.HasPrefix(asked, "/api/tasks?ids=") {
+				t.Errorf("asked %q, want no refetch while every open task is still listed", asked)
+			}
+		}
+	})
+
+	t.Run("a task assigned during a quiet outage is printed as a first sight", func(t *testing.T) {
+		got, _ := quietRunWithTasks(t, `[`+fixTask+`]`, func(api *routedHTTP) {
+			api.routes[myOpenTasks] = `[` + fixTask + `,{"id":"t2","task_no":"T-c2","title":"new work",` +
+				`"status":"not_started","executor_id":"kyle"}]`
+		})
+
+		want := resumed + "[ocagent] task T-c2 \"new work\" status=not_started\n"
+		if got != want {
+			t.Errorf("printed %q, want %q", got, want)
+		}
+	})
+
+	t.Run("a task closed during a quiet outage is found by id and printed", func(t *testing.T) {
+		got, api := quietRunWithTasks(t, `[`+fixTask+`]`, func(api *routedHTTP) {
+			api.routes[myOpenTasks] = `[]`
+			api.routes["/api/tasks?ids=t1"] = `[{"id":"t1","task_no":"T-be18","title":"fix the listener",` +
+				`"status":"done","progress_done":5,"progress_total":5,"executor_id":"kyle"}]`
+		})
+
+		want := resumed + "[ocagent] task T-be18 \"fix the listener\" status in_progress → done (5/5)\n"
+		if got != want {
+			t.Errorf("printed %q, want %q", got, want)
+		}
+		if last := api.asked[len(api.asked)-1]; last != "/api/tasks?ids=t1" {
+			t.Errorf("last asked %q, want the refetch of the task that left the list", last)
+		}
+	})
+
+	const recheckFailed = "[ocagent] tasks may have changed while the stream was down, but the re-check failed (%s) — " +
+		"read your tasks manually (list_tasks)\n"
+
+	t.Run("a failed re-check list tells the member to read its tasks", func(t *testing.T) {
+		got, _ := quietRunWithTasks(t, `[`+fixTask+`]`, func(api *routedHTTP) {
+			api.status[myOpenTasks] = 503
+		})
+
+		want := resumed + fmt.Sprintf(recheckFailed, "HTTP 503")
+		if got != want {
+			t.Errorf("printed %q, want %q", got, want)
+		}
+	})
+
+	t.Run("a failed refetch of a task that left the list tells the member to read its tasks", func(t *testing.T) {
+		got, _ := quietRunWithTasks(t, `[`+fixTask+`]`, func(api *routedHTTP) {
+			api.routes[myOpenTasks] = `[]`
+		})
+
+		want := resumed + fmt.Sprintf(recheckFailed, "HTTP 404")
+		if got != want {
+			t.Errorf("printed %q, want %q", got, want)
+		}
+	})
+
+	t.Run("with no list from the printed connect the re-check says it cannot compare", func(t *testing.T) {
+		// The first connect's list failing is silent: that line already sends
+		// the member to its tasks.
+		var out strings.Builder
+		api := quietAPI()
+		api.status[myOpenTasks] = 503
+		scriptedRun(t, &out, api, []dial{{200, ""}, {200, ""}}, time.Minute, func(int) {
+			delete(api.status, myOpenTasks)
+			api.routes[myOpenTasks] = `[` + fixTask + `]`
+		})
+
+		want := resumed + fmt.Sprintf(recheckFailed, "no earlier list to compare with")
+		if out.String() != want {
+			t.Errorf("printed %q, want %q", out.String(), want)
+		}
+	})
+
+	t.Run("a member with a full page of open tasks is told the rest went unchecked", func(t *testing.T) {
+		rows := make([]string, taskRecheckLimit)
+		for i := range rows {
+			rows[i] = fmt.Sprintf(`{"id":"t%d","status":"in_progress","executor_id":"kyle"}`, i)
+		}
+		page := "[" + strings.Join(rows, ",") + "]"
+		got, _ := quietRunWithTasks(t, page, func(*routedHTTP) {})
+
+		want := resumed + fmt.Sprintf(recheckFailed, "more than 200 open tasks; only the first 200 were compared")
+		if got != want {
+			t.Errorf("printed %q, want %q", got, want)
+		}
+	})
+
+	t.Run("a printed reconnect prints no task lines and re-takes the list it compares against", func(t *testing.T) {
+		// 0 s connected; fails at 60, 120, 180 s (announced); 240 s printed
+		// reconnect; 300 s quiet reconnect.
+		var out strings.Builder
+		api := quietAPI()
+		api.routes[myOpenTasks] = `[` + fixTask + `]`
+		moved := `[{"id":"t1","task_no":"T-be18","title":"fix the listener",` +
+			`"status":"waiting_owner","progress_done":2,"progress_total":5,"executor_id":"kyle"}]`
+		scriptedRun(t, &out, api,
+			[]dial{{200, ""}, {502, ""}, {502, ""}, {502, ""}, {200, ""}, {200, ""}}, time.Minute,
+			func(dialled int) {
+				if dialled == 2 {
+					api.routes[myOpenTasks] = moved
+				}
+			})
+
+		want := "[ocagent] listen: connected — streaming http://station/api/events (⇒ online while held)\n" +
+			"[ocagent] listen: disconnected — stream ended: <nil>" + disconnectedTail +
+			"[ocagent] listen: connected — streaming http://station/api/events (⇒ online while held)\n" +
+			"[ocagent] listen: resumed\n"
+		if out.String() != want {
+			t.Errorf("printed %q, want %q", out.String(), want)
+		}
+	})
+
+	t.Run("a stream back at 2:59 is still quiet", func(t *testing.T) {
+		var out strings.Builder
+		scriptedRun(t, &out, quietAPI(), []dial{{200, ""}, {200, ""}}, 179*time.Second, nil)
+
+		want := "[ocagent] listen: connected — streaming http://station/api/events (⇒ online while held)\n" +
+			"[ocagent] listen: resumed\n"
+		if out.String() != want {
+			t.Errorf("printed %q, want %q", out.String(), want)
+		}
+	})
+
+	t.Run("a reconnect that lands past three minutes with no failed retry in between prints both lines", func(t *testing.T) {
+		var out strings.Builder
+		scriptedRun(t, &out, quietAPI(), []dial{{200, ""}, {200, ""}}, 3*time.Minute, nil)
+
+		want := "[ocagent] listen: connected — streaming http://station/api/events (⇒ online while held)\n" +
+			"[ocagent] listen: disconnected — stream ended: <nil>" + disconnectedTail +
+			"[ocagent] listen: connected — streaming http://station/api/events (⇒ online while held)\n"
+		if out.String() != want {
+			t.Errorf("printed %q, want %q", out.String(), want)
+		}
+	})
+
+	t.Run("the station verdict compares against the last connect the agent was shown", func(t *testing.T) {
+		var out strings.Builder
+		// Quiet reconnect onto a new build at 60 s, then a long outage on that build.
+		scriptedRun(t, &out, quietAPI(),
+			[]dial{{200, "da11eae8"}, {200, "bb22cc33"}, {502, ""}, {502, ""}, {502, ""}, {200, "bb22cc33"}},
+			time.Minute, nil)
+
+		want := "[ocagent] listen: connected — streaming http://station/api/events (⇒ online while held)" +
+			" [station da11eae8]\n" +
+			"[ocagent] listen: resumed\n" +
+			"[ocagent] listen: disconnected — stream ended: <nil>" + disconnectedTail +
+			"[ocagent] listen: connected — streaming http://station/api/events (⇒ online while held)" +
+			" [new station — was da11eae8] [station bb22cc33]\n"
+		if out.String() != want {
+			t.Errorf("printed %q, want %q", out.String(), want)
+		}
+	})
+
+	t.Run("giving up during a held outage prints the held disconnect and the give-up", func(t *testing.T) {
+		var out strings.Builder
+		tr := &stubTransport{reply: func(n int, _ *http.Request) (*http.Response, error) {
+			if n == 0 {
+				return sseReply(200, nil, ""), nil
+			}
+			return sseReply(502, nil, ""), nil
+		}}
+		l := newRunListener(t, runCfg(t), &out, quietAPI(), tr)
+		clock := &fixedClock{now: time.Unix(1787148244, 0)}
+		l.clock = clock.read
+		ctx, cancel := context.WithCancel(context.Background())
+		l.sleep = func(time.Duration) {
+			clock.advance(time.Second)
+			if len(tr.reqs) == 2 {
+				cancel()
+			}
+		}
+
+		l.run(ctx)
+
+		want := "[ocagent] listen: connected — streaming http://station/api/events (⇒ online while held)\n" +
+			"[ocagent] listen: disconnected — stream ended: <nil>" + disconnectedTail +
+			"[ocagent] listen: giving up — this process is shutting down. No further " +
+			"reconnect attempts from THIS listener; I am NOT still retrying.\n"
+		if out.String() != want {
+			t.Errorf("printed %q, want %q", out.String(), want)
+		}
+	})
+
+	t.Run("a refusal kill during a held outage prints the held disconnect before the refusal", func(t *testing.T) {
+		var out strings.Builder
+		tr := &stubTransport{reply: func(n int, _ *http.Request) (*http.Response, error) {
+			if n == 0 {
+				return sseReply(200, nil, ""), nil
+			}
+			return sseReply(409, nil, "stop in effect"), nil
+		}}
+		l := newRunListener(t, runCfg(t), &out, quietAPI(), tr)
+		l.clock = (&fixedClock{now: time.Unix(1787148244, 0)}).read
+		l.refusalGrace = 0
+		killed := 0
+		l.selfTerminate = func() { killed++ }
+
+		l.run(context.Background())
+
+		if killed != 1 {
+			t.Errorf("selfTerminate called %d times, want 1", killed)
+		}
+		want := "[ocagent] listen: connected — streaming http://station/api/events (⇒ online while held)\n" +
+			"[ocagent] listen: disconnected — stream ended: <nil>" + disconnectedTail +
+			"[ocagent] listen: server refused the SSE 4 consecutive times over 0s — " +
+			"fail-closed: self-terminating instead of retrying forever " +
+			"(a refused listener is a zombie, not a client with bad luck).\n" +
+			"[ocagent] listen: giving up — the server refused this listener authoritatively " +
+			"for the whole grace window. No further reconnect attempts from THIS listener; " +
+			"I am NOT still retrying.\n"
+		if out.String() != want {
+			t.Errorf("printed %q, want %q", out.String(), want)
+		}
+	})
+
+	t.Run("a failed first dial is announced at once and the first connect after it is printed", func(t *testing.T) {
+		// Also pins that the resumed marker never stands in for the first
+		// connect: the codex sidecar opens its one post-boot wake on that line.
+		var out strings.Builder
+		scriptedRun(t, &out, quietAPI(), []dial{{502, ""}, {200, ""}}, time.Second, nil)
+
+		want := "[ocagent] listen: disconnected — connect failed: unexpected status 502" + disconnectedTail +
+			"[ocagent] listen: connected — streaming http://station/api/events (⇒ online while held)\n"
+		if out.String() != want {
+			t.Errorf("printed %q, want %q", out.String(), want)
 		}
 	})
 }

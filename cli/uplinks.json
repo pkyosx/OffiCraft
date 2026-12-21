@@ -1198,9 +1198,55 @@
     {
       "id": "ocagent-run-9",
       "source": "cli/ocagent/listen_run.go",
-      "callsite": "l.drainChatNow()\n\n\tonAct := func() { activity = true }",
+      "callsite": "l.drainChatNow()\n\tif quiet {",
       "kind": "seam",
       "seam_reason": "every connect/reconnect (T-48: closes the outage gap) — hop: one of the two entrances to l.drainChatNow() (T-48 centralised them). The body-bearing send below it is the read receipt, claimed by ocagent-chat-mark-read; the wire GET is claimed by ocagent-run-6. This line itself puts nothing on the wire."
+    },
+    {
+      "id": "ocagent-run-10",
+      "source": "cli/ocagent/listen_run.go",
+      "callsite": "l.recheckTasks()",
+      "kind": "seam",
+      "seam_reason": "hop into the quiet-reconnect task re-check (listen_tasks.go); its GETs are claimed by ocagent-listen-tasks-3 and ocagent-listen-tasks-4. This line itself puts nothing on the wire."
+    },
+    {
+      "id": "ocagent-run-11",
+      "source": "cli/ocagent/listen_run.go",
+      "callsite": "l.seedTaskSnaps()",
+      "kind": "seam",
+      "seam_reason": "hop into the task baseline read on a printed connect (listen_tasks.go); its GET is claimed by ocagent-listen-tasks-4. This line itself puts nothing on the wire."
+    },
+    {
+      "id": "ocagent-listen-tasks-1",
+      "source": "cli/ocagent/listen_tasks.go",
+      "callsite": "rows, _, ok := l.listMyOpenTasks()",
+      "kind": "seam",
+      "seam_reason": "hop: baseline read of the member's open tasks; the GET is claimed by ocagent-listen-tasks-4. This line itself puts nothing on the wire."
+    },
+    {
+      "id": "ocagent-listen-tasks-2",
+      "source": "cli/ocagent/listen_tasks.go",
+      "callsite": "rows, status, ok := l.listMyOpenTasks()",
+      "kind": "seam",
+      "seam_reason": "hop: re-check read of the member's open tasks; the GET is claimed by ocagent-listen-tasks-4. This line itself puts nothing on the wire."
+    },
+    {
+      "id": "ocagent-listen-tasks-3",
+      "source": "cli/ocagent/listen_tasks.go",
+      "callsite": "status, body := getJSON(l.api, l.cfg, taskListPath+\"?\"+q.Encode(), true)\n\tlist, isList := body.([]any)",
+      "kind": "read",
+      "method": "get",
+      "path": "/api/tasks",
+      "read_reason": "reads back, by id, tasks that left the member's open list during a quiet reconnect. A GET: the query string carries the ids, nothing goes out in a body — and the frozen spec is checked to declare no requestBody for it."
+    },
+    {
+      "id": "ocagent-listen-tasks-4",
+      "source": "cli/ocagent/listen_tasks.go",
+      "callsite": "status, body := getJSON(l.api, l.cfg, taskListPath+\"?\"+q.Encode(), true)\n\tlist, ok := body.([]any)",
+      "kind": "read",
+      "method": "get",
+      "path": "/api/tasks",
+      "read_reason": "lists the member's own open tasks for the quiet-reconnect re-check. A GET: the query string carries the filter, nothing goes out in a body — and the frozen spec is checked to declare no requestBody for it."
     },
     {
       "id": "ocagent-secret-dispatch-hop",
