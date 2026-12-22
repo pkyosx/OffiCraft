@@ -112,6 +112,25 @@ func (h *windowHook) answerCardAfterRead(t *testing.T, path, cardID, armAfter st
 	}
 }
 
+// holdStepAfterRead is closeTaskAfterRead for a step: a reply card takes it
+// through the third connection once the handler has read it.
+func (h *windowHook) holdStepAfterRead(t *testing.T, path, stepID, armAfter string) {
+	t.Helper()
+	holder, err := sql.Open("sqlite", sqliteWriteDSN(path))
+	if err != nil {
+		t.Fatalf("open holder: %v", err)
+	}
+	t.Cleanup(func() { holder.Close() })
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.armAfter = armAfter
+	h.fire = func() {
+		if _, err := holder.Exec("UPDATE task_step SET status = 'waiting_owner' WHERE id = ?", stepID); err != nil {
+			t.Errorf("hold %s behind the handler: %v", stepID, err)
+		}
+	}
+}
+
 func (h *windowHook) wantFiredOnce(t *testing.T) {
 	t.Helper()
 	h.mu.Lock()
@@ -483,6 +502,32 @@ func TestSetTaskDepsDecidesFromTheRowItWrites(t *testing.T) {
 }
 
 func TestUpdateStepStatusDecidesFromTheRowItWrites(t *testing.T) {
+	for _, shape := range windowDALShapes {
+		t.Run(shape+": a step a card took after the handler read it stays held", func(t *testing.T) {
+			d, hook, path := windowDAL(t, shape)
+			api, h, _, owner := newAPITestServerOn(t, d)
+			task := dalPutTask(t, d, windowOpenTask("T-1"))
+			step := windowPendingStep("ts-1", task.ID)
+			if err := d.PutTaskStep(step); err != nil {
+				t.Fatalf("PutTaskStep: %v", err)
+			}
+			dashboard := apiTestListen(t, api, "")
+			hook.holdStepAfterRead(t, path, step.ID, "FROM task_step WHERE id")
+
+			status, data := windowJSON(t, h, "POST", "/api/tasks/T-1/steps/ts-1/status", owner, `{"status":"done"}`)
+
+			hook.wantFiredOnce(t)
+			if status != http.StatusConflict {
+				t.Fatalf("want 409, got %d (%v)", status, data)
+			}
+			apiWantError(t, data, "conflict", "illegal step transition 'waiting_owner' -> 'done'")
+			step.Status = StepStatusWaitingOwner
+			windowWantStep(t, d, step)
+			dalWantTask(t, d, task)
+			dashboard.wantFrames()
+		})
+	}
+
 	for _, shape := range windowDALShapes {
 		t.Run(shape+": a task closed after the handler read it stays closed", func(t *testing.T) {
 			d, hook, path := windowDAL(t, shape)

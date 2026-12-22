@@ -7285,9 +7285,10 @@ func TestHandleUpdateTaskStepStatusApiTasksTaskIdStepsStepIdStatusPost(t *testin
 	}
 
 	t.Run("repeating waiting_external with a new reason replaces it on the step and the task", func(t *testing.T) {
-		_, d, report, step := planTwoSteps(t)
+		api, d, report, step := planTwoSteps(t)
 		report(`{"status":"waiting_external","waiting_reason":"the vendor has not answered"}`)
 		before := readStep(t, d, step.ID)
+		dashboard := apiTestListen(t, api, "")
 
 		status, data := report(`{"status":"waiting_external","waiting_reason":"the vendor answers on Friday"}`)
 		if status != 200 {
@@ -7302,13 +7303,54 @@ func TestHandleUpdateTaskStepStatusApiTasksTaskIdStepsStepIdStatusPost(t *testin
 		if got.WaitingReason != "the vendor answers on Friday" || got.StartedTS != before.StartedTS {
 			t.Fatalf("step = %+v, want the new reason and the start time %v", got, before.StartedTS)
 		}
-
-		status, data = report(`{"status":"waiting_external"}`)
-		if status != 422 {
-			t.Fatalf("want 422, got %d (%v)", status, data)
+		task, err := d.GetTask("T-1")
+		if err != nil || task.WaitingReason != "the vendor answers on Friday" {
+			t.Fatalf("task = %+v (%v), want the new reason", task, err)
 		}
-		apiWantError(t, data, "validation_error",
-			"waiting_reason is required when reporting waiting_external")
+		dashboard.wantFrames(map[string]any{
+			"seq": apiAnyNumber, "topic": "task", "op": "patch", "ts": apiAnyNumber, "trigger": "kip",
+			"data": map[string]any{
+				"entity": "task", "key": "owner::T-1", "epoch": apiAnyNumber, "deleted": false,
+				"payload": map[string]any{"id": "T-1", "priority": "mid", "status": "waiting_external"},
+			},
+		})
+
+		for _, blank := range []string{`{"status":"waiting_external"}`, `{"status":"waiting_external","waiting_reason":"  \n"}`} {
+			status, data = report(blank)
+			if status != 422 {
+				t.Fatalf("%s: want 422, got %d (%v)", blank, status, data)
+			}
+			apiWantError(t, data, "validation_error",
+				"waiting_reason is required when reporting waiting_external")
+		}
+	})
+
+	t.Run("repeating done on a finished task answers without a second close-out notice", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		apiJSON(t, h, "POST", "/api/tasks", owner, `{"title":"Ship it","executor_member_id":"kip"}`)
+		agent := apiTestAgentToken(t, api, "kip", "")
+		apiJSON(t, h, "POST", "/api/tasks/T-1/plan", agent, `{"steps":[{"name":"Draft","dod":"a draft exists"}]}`)
+		steps, err := d.ListTaskSteps("T-1")
+		if err != nil || len(steps) != 1 {
+			t.Fatalf("ListTaskSteps: %v (%d rows)", err, len(steps))
+		}
+		path := "/api/tasks/T-1/steps/" + steps[0].ID + "/status"
+		apiJSON(t, h, "POST", path, agent, `{"status":"done"}`)
+		dashboard := apiTestListen(t, api, "")
+
+		status, data := apiJSON(t, h, "POST", path, agent, `{"status":"done"}`)
+		if status != 200 {
+			t.Fatalf("want 200, got %d (%v)", status, data)
+		}
+		apiWantBody(t, data, map[string]any{
+			"task_id": "T-1", "step_id": steps[0].ID, "step_status": "done",
+			"waiting_reason": "", "task_status": "ready_for_done", "closed_ts": nil,
+			"progress_done": 1, "progress_total": 1,
+		})
+		dashboard.wantFrames()
+		if rows, err := d.ListChat(); err != nil || len(rows) != 1 {
+			t.Fatalf("ListChat: %d rows (%v), want the one notice", len(rows), err)
+		}
 	})
 
 	t.Run("a done step cannot be reopened and answers 409 naming both ends", func(t *testing.T) {

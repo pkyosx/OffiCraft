@@ -1880,7 +1880,7 @@ func (s *apiServer) HandleReassignTaskApiTasksTaskIdReassignPost(w http.Response
 				continue
 			}
 			st.Status = StepStatusPending
-			// started_ts>0 is read system-wide as "ever entered in_progress" (migration
+			// started_ts>0 is read system-wide as "work has begun" (migration
 			// 00028's Down relies on it), so a reset step must zero it.
 			st.StartedTS = 0
 			st.FinishedTS = 0
