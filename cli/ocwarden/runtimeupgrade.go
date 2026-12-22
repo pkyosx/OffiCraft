@@ -16,7 +16,8 @@ import (
 // The runtime-upgrade relay: the owner starts a Claude Code or Codex upgrade
 // from the cockpit, the server sends runtime_upgrade, and this file runs the
 // runtime's own update command with the binary and environment members launch
-// with, reading its --version before and after.
+// with, reading its --version before and after. On a machine without the
+// runtime it runs the runtime's official installer instead.
 
 const (
 	rpcRuntimeUpgrade = "runtime_upgrade"
@@ -30,7 +31,7 @@ const (
 
 	upgradeReasonMaxRunes = 300
 
-	// upgradeTailLines bounds what is kept of the update command's output: enough
+	// upgradeTailLines bounds what is kept of a command's output: enough
 	// for Homebrew's whole notice, whatever else the update printed before it.
 	upgradeTailLines     = 64
 	upgradeTailLineRunes = 512
@@ -49,6 +50,10 @@ func startUpgradeProcess(shell, script, bin string) (*loginProc, error) {
 type upgradeTarget struct {
 	label string
 	cli   string
+	// installerURL and installerShell make up the command docs/guide/install.md
+	// gives for this runtime.
+	installerURL   string
+	installerShell string
 	// command answers the shell script that execs `<bin> <subcommand>` under the
 	// member's launch environment, and the env render it sources.
 	command func(p *loginProber, bin, renderName, subcommand string, opts claudeCommandOpts) (string, string)
@@ -69,18 +74,29 @@ type upgradeTarget struct {
 func (t upgradeTarget) updateCmd() string  { return t.cli + " update" }
 func (t upgradeTarget) versionCmd() string { return t.cli + " --version" }
 
+// installScript holds the whole download before any of it runs: piped straight
+// into the shell, an interrupted download runs the part that arrived.
+func (t upgradeTarget) installScript() (bin, subcommand string) {
+	return "/bin/sh", "-c " + shellQuote("s=$(curl -fsSL "+t.installerURL+`) && printf '%s\n' "$s" | `+t.installerShell)
+}
+
 var upgradeTargets = map[string]upgradeTarget{
 	"claude": {
 		label:           "Claude Code",
 		cli:             "claude",
+		installerURL:    "https://claude.ai/install.sh",
+		installerShell:  "bash",
 		command:         (*loginProber).claudeCommand,
 		parseVersion:    func(fields []string) string { return fields[0] },
 		unchangedReason: homebrewUnchangedReason,
 		failureReason:   func([]string) (string, bool) { return "", false },
 	},
 	"codex": {
-		label: "Codex",
-		cli:   "codex",
+		label:        "Codex",
+		cli:          "codex",
+		installerURL: "https://chatgpt.com/codex/install.sh",
+		// Without CODEX_NON_INTERACTIVE the installer offers to start Codex.
+		installerShell: "CODEX_NON_INTERACTIVE=1 sh",
 		command: func(p *loginProber, bin, renderName, subcommand string, opts claudeCommandOpts) (string, string) {
 			return p.codexCommand(renderName, "exec "+shellQuote(bin)+" "+subcommand, opts)
 		},
@@ -116,6 +132,18 @@ type upgradeRun struct {
 	done      chan struct{}
 	abandoned bool
 	timedOut  bool
+	// installing is set before the installer starts and never cleared.
+	installing bool
+}
+
+// upgradeStep is one command run on the machine: an update or an install.
+type upgradeStep struct {
+	name       string
+	bin        string
+	subcommand string
+	// failureReason explains a non-zero exit from the output; false keeps the
+	// generic reason, which quotes the last line.
+	failureReason func(output []string) (string, bool)
 }
 
 type upgradeRelay struct {
@@ -177,7 +205,7 @@ func (r *upgradeRelay) Start(upgradeID, runtime string) {
 	if cur := r.current; cur != nil {
 		r.mu.Unlock()
 		if cur.id != upgradeID {
-			r.fail(upgradeReport{UpgradeID: upgradeID}, "another "+cur.target.label+" upgrade is already in progress on this machine; wait for it to finish and try again")
+			r.fail(upgradeReport{UpgradeID: upgradeID}, "another "+cur.target.label+" install or upgrade is already in progress on this machine; wait for it to finish and try again")
 		}
 		return
 	}
@@ -197,11 +225,11 @@ func (r *upgradeRelay) run(run *upgradeRun) {
 	rep := upgradeReport{UpgradeID: run.id}
 	target := run.target
 	bin := r.resolveBin(target.cli)
+	r.prober.prepareLaunchEnv()
 	if bin == "" {
-		r.fail(rep, target.label+" is not installed on this machine")
+		r.install(run, rep)
 		return
 	}
-	r.prober.prepareLaunchEnv()
 	from, err := r.version(target, bin, run.id)
 	if err != nil {
 		r.fail(rep, "could not read the "+target.label+" version before the upgrade ("+target.versionCmd()+": "+err.Error()+"); the upgrade was not run")
@@ -213,13 +241,13 @@ func (r *upgradeRelay) run(run *upgradeRun) {
 	rep.FromVersion = from
 	rep.State = "running"
 	r.log("%s: running %s from %s", run.id, target.updateCmd(), from)
-	switch r.progress(rep) {
-	case "failed", "expired", "succeeded":
-		r.log("%s: the server already ended this upgrade; not running it", run.id)
+	if r.serverEnded(rep) {
 		return
 	}
 
-	procReason, output := r.runUpdate(run, bin)
+	procReason, output := r.runStep(run, upgradeStep{
+		name: target.updateCmd(), bin: bin, subcommand: "update", failureReason: target.failureReason,
+	})
 	if r.wasAbandoned(run) {
 		return
 	}
@@ -239,6 +267,64 @@ func (r *upgradeRelay) run(run *upgradeRun) {
 	default:
 		r.conclude(target, rep, output)
 	}
+}
+
+// serverEnded reports rep and answers whether the server had already ended
+// this upgrade, in which case nothing may run.
+func (r *upgradeRelay) serverEnded(rep upgradeReport) bool {
+	switch r.progress(rep) {
+	case "failed", "expired", "succeeded":
+		r.log("%s: the server already ended this upgrade; not running it", rep.UpgradeID)
+		return true
+	}
+	return false
+}
+
+// install reports no from_version at any point: that is how the control panel
+// tells an install from an upgrade.
+func (r *upgradeRelay) install(run *upgradeRun, rep upgradeReport) {
+	target := run.target
+	r.mu.Lock()
+	run.installing = true
+	abandoned := run.abandoned
+	r.mu.Unlock()
+	if abandoned {
+		return
+	}
+	rep.State = "running"
+	r.log("%s: installing %s", run.id, target.label)
+	if r.serverEnded(rep) {
+		return
+	}
+	name := "the " + target.label + " installer"
+	bin, subcommand := target.installScript()
+	reason, _ := r.runStep(run, upgradeStep{
+		name: name, bin: bin, subcommand: subcommand,
+		failureReason: func([]string) (string, bool) { return "", false },
+	})
+	if r.wasAbandoned(run) {
+		return
+	}
+	if r.afterUpgrade != nil {
+		r.afterUpgrade()
+	}
+	if reason != "" {
+		r.fail(rep, reason)
+		return
+	}
+	installed := r.resolveBin(target.cli)
+	if installed == "" {
+		r.fail(rep, name+" finished, but "+target.label+" is not in any place this machine's warden looks for it")
+		return
+	}
+	version, err := r.version(target, installed, run.id)
+	if err != nil {
+		r.fail(rep, name+" finished, but the installed "+target.label+" does not run ("+target.versionCmd()+": "+err.Error()+")")
+		return
+	}
+	rep.State, rep.ToVersion = "succeeded", version
+	r.log("%s: installed %s %s", run.id, target.label, version)
+	r.progress(rep)
 }
 
 func versionRaised(rep upgradeReport) bool {
@@ -269,18 +355,17 @@ func (r *upgradeRelay) conclude(target upgradeTarget, rep upgradeReport, output 
 	}
 }
 
-// runUpdate answers "" when the update command exited 0, else why it did not,
+// runStep answers "" when the command exited 0, else why it did not,
 // and the last upgradeTailLines non-blank lines it printed on either stream.
-func (r *upgradeRelay) runUpdate(run *upgradeRun, bin string) (string, []string) {
-	updateCmd := run.target.updateCmd()
-	script, rendered := run.target.command(r.prober, bin, loginRenderPrefix+run.id, "update",
+func (r *upgradeRelay) runStep(run *upgradeRun, step upgradeStep) (string, []string) {
+	script, rendered := run.target.command(r.prober, step.bin, loginRenderPrefix+run.id, step.subcommand,
 		claudeCommandOpts{selfDeleteRender: true})
-	proc, err := r.start(r.prober.shell(), script, bin)
+	proc, err := r.start(r.prober.shell(), script, step.bin)
 	if err != nil {
 		if rendered != "" {
 			_ = r.remove(rendered)
 		}
-		return updateCmd + " could not start: " + err.Error(), nil
+		return step.name + " could not start: " + err.Error(), nil
 	}
 	// Nobody can answer a prompt; a closed stdin makes one end instead of wait.
 	_ = proc.stdin.Close()
@@ -331,20 +416,20 @@ func (r *upgradeRelay) runUpdate(run *upgradeRun, bin string) (string, []string)
 	tailMu.Unlock()
 	switch {
 	case timedOut:
-		r.log("%s: %s killed at its %s cap", run.id, updateCmd, r.cap)
-		return fmt.Sprintf("%s did not finish within %s and was aborted", updateCmd, r.cap), output
+		r.log("%s: %s killed at its %s cap", run.id, step.name, r.cap)
+		return fmt.Sprintf("%s did not finish within %s and was aborted", step.name, r.cap), output
 	case waitErr != nil:
-		r.log("%s: %s exited (%v)", run.id, updateCmd, waitErr)
-		if reason, ok := run.target.failureReason(output); ok {
+		r.log("%s: %s exited (%v)", run.id, step.name, waitErr)
+		if reason, ok := step.failureReason(output); ok {
 			return clipRunes(reason, upgradeReasonMaxRunes), output
 		}
-		reason := updateCmd + " failed (" + waitErr.Error() + ")"
+		reason := step.name + " failed (" + waitErr.Error() + ")"
 		if len(output) > 0 {
 			reason += ": " + clipRunes(output[len(output)-1], upgradeReasonMaxRunes)
 		}
 		return reason, output
 	}
-	r.log("%s: %s exited 0", run.id, updateCmd)
+	r.log("%s: %s exited 0", run.id, step.name)
 	return "", output
 }
 
@@ -545,9 +630,13 @@ func (r *upgradeRelay) Abandon() {
 	r.mu.Lock()
 	run := r.current
 	var proc *loginProc
+	what := "upgrade"
 	if run != nil {
 		run.abandoned = true
 		proc = run.proc
+		if run.installing {
+			what = "install"
+		}
 	}
 	r.mu.Unlock()
 	if run == nil {
@@ -557,7 +646,7 @@ func (r *upgradeRelay) Abandon() {
 		proc.kill()
 	}
 	r.progress(upgradeReport{UpgradeID: run.id, State: "failed",
-		Reason: "the warden restarted to update itself, so the upgrade was aborted; start the upgrade again"})
+		Reason: "the warden restarted to update itself, so the " + what + " was aborted; start the " + what + " again"})
 	select {
 	case <-run.done:
 	case <-time.After(5 * time.Second):

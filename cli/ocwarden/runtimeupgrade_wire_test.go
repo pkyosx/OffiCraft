@@ -15,7 +15,9 @@ func realUpgradeReports(t *testing.T) map[string]map[string]any {
 		"running":               {UpgradeID: "ru-1", State: "running", FromVersion: "2.1.200"},
 		"succeeded":             {UpgradeID: "ru-1", State: "succeeded", FromVersion: "2.1.200", ToVersion: "2.1.290"},
 		"failed":                {UpgradeID: "ru-1", State: "failed", FromVersion: "2.1.200", ToVersion: "2.1.200", Reason: "the version did not change"},
-		"failed-before-reading": {UpgradeID: "ru-2", State: "failed", Reason: "Claude Code is not installed on this machine"},
+		"installing":            {UpgradeID: "ru-3", State: "running"},
+		"installed":             {UpgradeID: "ru-3", State: "succeeded", ToVersion: "2.1.290"},
+		"failed-before-reading": {UpgradeID: "ru-2", State: "failed", Reason: "claude update could not start"},
 	}
 	bodies := map[string]map[string]any{}
 	for name, rep := range reports {
@@ -65,7 +67,9 @@ func TestWardenRuntimeUpgradeUplinkBodies(t *testing.T) {
 		"succeeded": {"upgrade_id": "ru-1", "state": "succeeded", "from_version": "2.1.200", "to_version": "2.1.290"},
 		"failed": {"upgrade_id": "ru-1", "state": "failed", "from_version": "2.1.200", "to_version": "2.1.200",
 			"reason": "the version did not change"},
-		"failed-before-reading": {"upgrade_id": "ru-2", "state": "failed", "reason": "Claude Code is not installed on this machine"},
+		"installing":            {"upgrade_id": "ru-3", "state": "running"},
+		"installed":             {"upgrade_id": "ru-3", "state": "succeeded", "to_version": "2.1.290"},
+		"failed-before-reading": {"upgrade_id": "ru-2", "state": "failed", "reason": "claude update could not start"},
 	}
 	if !reflect.DeepEqual(cases, want) {
 		t.Errorf("upgrade report bodies =\n  %#v\nwant\n  %#v", cases, want)
