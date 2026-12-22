@@ -202,6 +202,10 @@ func (s *apiServer) HandleMachineInstallCommandApiMachinesInstallCommandPost(w h
 		writeError(w, http.StatusUnprocessableEntity, installCommandOneTargetMsg)
 		return
 	}
+	if nameHasLineBreak(name) {
+		writeError(w, http.StatusUnprocessableEntity, nameLineBreakMsg)
+		return
+	}
 	if s.channelID == nil || s.channelJoinCodes == nil {
 		writeError(w, http.StatusServiceUnavailable, channelUnavailableMsg)
 		return

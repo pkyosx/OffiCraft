@@ -520,6 +520,10 @@ func (s *apiServer) HandleHireMemberApiMembersPost(w http.ResponseWriter, r *htt
 		writeError(w, http.StatusUnprocessableEntity, "member requires a name")
 		return
 	}
+	if nameHasLineBreak(name) {
+		writeError(w, http.StatusUnprocessableEntity, nameLineBreakMsg)
+		return
+	}
 	privileged := trimmedOrEmpty(body.Kind) != "" || trimmedOrEmpty(body.RoleKey) != ""
 	if privileged && !principalAtLeast(s.principalOfRequest(r), principalAdminAgent) {
 		writeError(w, http.StatusForbidden,
@@ -787,6 +791,9 @@ func applyMemberUpdate(m *Member, body MemberUpdateDTO) (bool, error) {
 		name := trimString(*body.Name)
 		if name == "" {
 			return false, refuseInTx(http.StatusUnprocessableEntity, "member name cannot be blank")
+		}
+		if nameHasLineBreak(name) {
+			return false, refuseInTx(http.StatusUnprocessableEntity, nameLineBreakMsg)
 		}
 		m.Name = name
 	}
