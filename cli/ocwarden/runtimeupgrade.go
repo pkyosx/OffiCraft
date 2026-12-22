@@ -325,6 +325,9 @@ func (r *upgradeRelay) install(run *upgradeRun, rep upgradeReport) {
 	rep.State, rep.ToVersion = "succeeded", version
 	r.log("%s: installed %s %s", run.id, target.label, version)
 	r.progress(rep)
+	// Otherwise the machine list shows no sign-in state until the next
+	// interval check, as if there were nothing left to do.
+	r.prober.checkNow(target.cli)
 }
 
 func versionRaised(rep upgradeReport) bool {

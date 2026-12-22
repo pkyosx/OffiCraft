@@ -67,7 +67,7 @@ func escapeeAlive(t *testing.T, pidFile string) bool {
 // the version file when there is one, prints the out file on stderr and exits
 // with the code in the rc file.
 type fakeUpdater struct {
-	root, bin, version, next, noVersion, pid, sawEnv, ran, hang, out, rc, escape, escapee, chatter, late string
+	root, bin, version, next, noVersion, pid, sawEnv, ran, hang, out, rc, escape, escapee, chatter, late, calls string
 }
 
 func newFakeUpdater(t *testing.T) *fakeUpdater {
@@ -93,8 +93,10 @@ func newFakeCLI(t *testing.T, name, versionFormat string) *fakeUpdater {
 		escapee:   filepath.Join(root, "escapee-pid"),
 		chatter:   filepath.Join(root, "chatter"),
 		late:      filepath.Join(root, "late"),
+		calls:     filepath.Join(root, "calls"),
 	}
 	f.bin = stageBinary(t, filepath.Join(root, "bin", name), "#!/bin/sh\n"+
+		`echo "$*" >> '`+f.calls+`'`+"\n"+
 		`case "$1" in`+"\n"+
 		`--version)`+"\n"+
 		`  [ -f '`+f.noVersion+`' ] && { echo 'claude: broken install' >&2; exit 1; }`+"\n"+
@@ -668,6 +670,7 @@ func TestUpgradeRelayInstallsAMissingRuntime(t *testing.T) {
 		h.waitIdle(t)
 		h.wantFile(t, h.curlArgs, "-fsSL https://claude.ai/install.sh\n")
 		h.wantFile(t, h.sawEnv, "FROM_FILE=file-value CODEX_NON_INTERACTIVE=unset\n")
+		h.wantFile(t, h.fake.calls, "--version\nauth status\n")
 		if want := []string{"report running", "after", "report succeeded"}; !reflect.DeepEqual(h.seen(), want) {
 			t.Errorf("events = %v, want %v", h.seen(), want)
 		}
@@ -682,7 +685,12 @@ func TestUpgradeRelayInstallsAMissingRuntime(t *testing.T) {
 			t.Fatalf("final report = %+v, want %+v", got, want)
 		}
 		h.wantFile(t, h.curlArgs, "-fsSL https://chatgpt.com/codex/install.sh\n")
+		h.waitIdle(t)
 		h.wantFile(t, h.sawEnv, "FROM_FILE=file-value CODEX_NON_INTERACTIVE=1\n")
+		runner := h.relay.prober.runner.(*wardenRunner)
+		if want := []string{h.fake.bin + " login status"}; !reflect.DeepEqual(runner.calls, want) {
+			t.Errorf("checks after the install = %v, want %v", runner.calls, want)
+		}
 	})
 
 	t.Run("under an installer that cannot be downloaded, the relay reports failed with curl's error", func(t *testing.T) {
