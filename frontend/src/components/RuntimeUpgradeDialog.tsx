@@ -4,7 +4,7 @@ import { api } from "../api";
 import { watchFailedReads } from "../lib/failedReads";
 import { isHttpStatus, serverMessageOf } from "../api/errors";
 import { useEscapeLayer } from "../lib/useEscapeLayer";
-import type { RuntimeUpgradeView } from "../types";
+import type { RuntimeUpgradeRuntime, RuntimeUpgradeView } from "../types";
 import { AlertTriangleIcon, CheckIcon, TerminalIcon } from "./icons";
 import "./confirm-modal.css";
 import "./runtime-login.css";
@@ -13,22 +13,29 @@ import "./runtime-login.css";
  * `starting`; this is how long the dialog waits before saying so. */
 const RUNTIME_UPGRADE_START_TIMEOUT_MS = 30_000;
 
+// What a warden that can only upgrade claude reports for a codex upgrade.
+const RUNTIME_UNSUPPORTED = /^this warden can upgrade only Claude Code, not "codex"/;
+
 type Failure = { kind: "offline" } | { kind: "noResponse" } | { kind: "error"; message: string };
 
-/** Runs `claude update` on one machine through its warden and shows the
+/** Runs `claude update` or `codex update` on one machine through its warden and shows the
  * version before and after. There is no cancel: closing the dialog leaves the
  * upgrade running on the machine. */
 export function RuntimeUpgradeDialog({
   machineId,
   machineName,
+  runtime,
   onClose,
 }: {
   machineId: string;
   machineName: string;
+  runtime: RuntimeUpgradeRuntime;
   onClose: () => void;
 }) {
   const { t } = useI18n();
   const m = t.monitor.runtimeUpgrade;
+  const codex = runtime === "codex";
+  const title = codex ? m.codexTitle : m.title;
   const [attempt, setAttempt] = useState(0);
   const [upgrade, setUpgrade] = useState<RuntimeUpgradeView | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -41,7 +48,7 @@ export function RuntimeUpgradeDialog({
     setUpgrade(null);
     setFailure(null);
     api
-      .startRuntimeUpgrade(machineId, "claude")
+      .startRuntimeUpgrade(machineId, runtime)
       .then((next) => {
         if (alive) setUpgrade(next);
       })
@@ -56,7 +63,7 @@ export function RuntimeUpgradeDialog({
     return () => {
       alive = false;
     };
-  }, [machineId, attempt]);
+  }, [machineId, runtime, attempt]);
 
   useEffect(() => {
     const reads = watchFailedReads(() => refetch());
@@ -83,7 +90,7 @@ export function RuntimeUpgradeDialog({
     if (!stillStarting) return;
     const timer = window.setTimeout(() => setFailure({ kind: "noResponse" }), RUNTIME_UPGRADE_START_TIMEOUT_MS);
     return () => window.clearTimeout(timer);
-  }, [stillStarting, machineId, attempt]);
+  }, [stillStarting, machineId, runtime, attempt]);
 
   const close = useCallback(() => onClose(), [onClose]);
   useEscapeLayer(close, rootRef);
@@ -107,7 +114,7 @@ export function RuntimeUpgradeDialog({
             {machineName}
             {m.noResponseTail}
           </p>
-          <p className="runtime-login__hint">{m.noResponseCauses}</p>
+          <p className="runtime-login__hint">{codex ? m.codexNoResponseCauses : m.noResponseCauses}</p>
         </div>
       </Status>
     );
@@ -141,6 +148,14 @@ export function RuntimeUpgradeDialog({
           {upgrade.toVersion ?? t.monitor.dash}
         </p>
         <p className="runtime-login__hint">{m.runningMembersHint}</p>
+      </Status>
+    );
+  } else if (upgrade.state === "failed" && RUNTIME_UNSUPPORTED.test(upgrade.reason ?? "")) {
+    body = (
+      <Status tone="bad">
+        <p className="runtime-login__line runtime-login__line--bad" data-testid="runtime-upgrade-unsupported">
+          {m.codexNoResponseCauses}
+        </p>
       </Status>
     );
   } else if (upgrade.state === "failed") {
@@ -190,7 +205,7 @@ export function RuntimeUpgradeDialog({
       className="confirm-modal"
       role="dialog"
       aria-modal="true"
-      aria-label={m.title}
+      aria-label={title}
       data-testid="runtime-upgrade-dialog"
     >
       <div className="confirm-modal__box runtime-login__box">
@@ -199,11 +214,11 @@ export function RuntimeUpgradeDialog({
             <TerminalIcon size={17} />
           </span>
           <div className="runtime-login__head-text">
-            <div className="runtime-login__title">{m.title}</div>
+            <div className="runtime-login__title">{title}</div>
             <p className="runtime-login__subtitle" data-testid="runtime-upgrade-subtitle">
-              {m.subtitleLead}
+              {codex ? m.codexSubtitleLead : m.subtitleLead}
               {machineName}
-              {m.subtitleTail}
+              {codex ? m.codexSubtitleTail : m.subtitleTail}
             </p>
           </div>
         </div>

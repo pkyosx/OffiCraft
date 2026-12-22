@@ -105,7 +105,7 @@ const noPill = (runtime: "Claude" | "Codex") =>
   ).toEqual([]);
 
 describe("MonitorPage runtime action menu", () => {
-  it("under installed Claude and Codex, each version is its own menu trigger named after the runtime, holding its chips; Claude offers 登入 and 升級 Claude Code, Codex only 登入", async () => {
+  it("under installed Claude and Codex, each version is its own menu trigger named after the runtime, holding its chips; Claude offers 登入 and 升級 Claude Code, Codex 登入 and 升級 Codex", async () => {
     await mount({ claude: installed(false), codex: installed(true) });
     const claude = pill("Claude 2.1.300 操作");
     expect(claude.getAttribute("aria-haspopup")).toBe("menu");
@@ -123,7 +123,7 @@ describe("MonitorPage runtime action menu", () => {
     expect(codex.textContent).toBe("2.1.300");
     fireEvent.keyDown(codex, { key: "ArrowDown" });
     expect(codex.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getAllByRole("menuitem").map((el) => el.textContent)).toEqual(["登入"]);
+    expect(screen.getAllByRole("menuitem").map((el) => el.textContent)).toEqual(["登入", "升級 Codex"]);
     expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "登入" }));
   });
 

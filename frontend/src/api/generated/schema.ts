@@ -2222,16 +2222,17 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Start a Claude Code upgrade on a machine: its warden runs `claude update` and reports the version before and after.
-         * @description - Pushes the `runtime_upgrade` warden command; the warden runs the machine's own `claude update` with the claude binary and environment it launches members with, reads `claude --version` again, and reports through `POST /api/monitoring/runtime-upgrade`.
+         * Start a Claude Code or Codex upgrade on a machine: its warden runs the runtime's own update command and reports the version before and after.
+         * @description - Pushes the `runtime_upgrade` warden command; the warden runs the runtime's own update command (`claude update` or `codex update`) with the binary and environment it launches members with, reads the runtime's `--version` again, and reports through `POST /api/monitoring/runtime-upgrade`.
          *     - `succeeded` only when the version read back is newer than `from_version`; an unchanged version is `failed` with a reason.
          *     - Members already running keep their running process; a member started afterwards runs the new version.
          *     - Held in server memory only, never persisted; a server restart forgets the upgrade.
          *     - An upgrade with no warden report for 20 minutes becomes `expired`, then is dropped about 10 minutes later.
-         *     - A warden build that predates the verb ignores it and the upgrade stays `starting`; the UI gives up after 30s.
+         *     - A warden build that predates the verb ignores it and the upgrade stays `starting`; the UI gives up after 30s. One that has the verb but supports only `claude` reports a `codex` upgrade as `failed`.
+         *     - A warden runs one upgrade at a time: a second one, for either runtime, is `failed` with a reason that says so.
          *     - While an upgrade for this machine and runtime is not yet terminal, a repeat returns that upgrade instead of starting another. A repeat that finds it still `starting` sends the command to the warden again under the same id, so an owner who has since updated an old warden can retry; it answers with that upgrade even when the warden is offline, and nothing is sent then. A repeat that finds it `running` sends nothing.
          *     - No cancel.
-         *     - Admin only (403); an unknown, removed or non-machine id is a 404; an offline warden is a 409; a runtime other than `claude` is a 422.
+         *     - Admin only (403); an unknown, removed or non-machine id is a 404; an offline warden is a 409; a runtime other than `claude` or `codex` is a 422.
          */
         post: operations["handle_start_runtime_upgrade_api_machines__machine_id__runtime_upgrade_post"];
         delete?: never;
@@ -10690,26 +10691,26 @@ export interface components {
         };
         /**
          * RuntimeUpgradeDTO
-         * @description One Claude Code upgrade the server relays to a machine's warden. The warden runs `claude update` with the same claude binary and environment it launches members with, then reads `claude --version` again. `succeeded` means the version read back is newer than `from_version`. Members already running keep the process they were started with; a member started after the upgrade runs the new version. Held in server memory only and never persisted: a server restart forgets every upgrade, and an upgrade is dropped about 10 minutes after it reaches a terminal state (`succeeded`, `failed`, `expired`), after which it reads as 404. A non-terminal upgrade with no warden report for 20 minutes becomes `expired`; that is longer than the warden lets `claude update` run, so a live upgrade always gets to report its own end first. There is no cancel.
+         * @description One Claude Code or Codex upgrade the server relays to a machine's warden. The warden runs the runtime's own update command (`claude update` or `codex update`) with the same binary and environment it launches members with, then reads the runtime's `--version` again. `succeeded` means the version read back is newer than `from_version`. Members already running keep the process they were started with; a member started after the upgrade runs the new version. Held in server memory only and never persisted: a server restart forgets every upgrade, and an upgrade is dropped about 10 minutes after it reaches a terminal state (`succeeded`, `failed`, `expired`), after which it reads as 404. A non-terminal upgrade with no warden report for 20 minutes becomes `expired`; that is longer than the warden lets the update command run, so a live upgrade always gets to report its own end first. There is no cancel.
          */
         RuntimeUpgradeDTO: {
             /**
              * From Version
-             * @description The `claude --version` the warden read before running `claude update`; set from the warden's first report that carries it.
+             * @description The version the warden read before running the update command; set from the warden's first report that carries it.
              */
             from_version?: string | null;
             /** Machine Id */
             machine_id: string;
             /**
              * Reason
-             * @description Human-readable cause on `failed` or `expired`. When the version read back equals `from_version` the upgrade is `failed` and the reason says the version did not change: either it was already the latest release, or `claude update` changed a different install than the claude binary members launch with. When `claude update` said Homebrew manages the install (it then exits 0 without upgrading), the reason says so instead and names what to run on that machine: the `brew upgrade` command and its target, switching to the `claude-code@latest` cask when Homebrew's newest is below the notify-mod minimum, or that it is already Homebrew's newest.
+             * @description Human-readable cause on `failed` or `expired`. When the version read back equals `from_version` the upgrade is `failed` and the reason says the version did not change: either it was already the latest release, or the update command changed a different install than the binary members launch with; when the output of `codex update` shows it was already the latest release, the reason says only that. When `codex update` cannot tell how Codex was installed, the reason says to upgrade it on that machine the way it was installed. When `claude update` said Homebrew manages the install (it then exits 0 without upgrading), the reason says so instead and names what to run on that machine: the `brew upgrade` command and its target, switching to the `claude-code@latest` cask when Homebrew's newest is below the notify-mod minimum, or that it is already Homebrew's newest.
              */
             reason?: string | null;
             /**
              * Runtime
              * @enum {string}
              */
-            runtime: "claude";
+            runtime: "claude" | "codex";
             /**
              * Started Ts
              * @description Epoch seconds the server accepted the start, server-stamped.
@@ -10717,13 +10718,13 @@ export interface components {
             started_ts: number;
             /**
              * State
-             * @description `starting` until the warden's first report; the warden reports `running` as soon as it starts `claude update`. A warden build that predates the `runtime_upgrade` verb ignores it, so `starting` never advances and the upgrade becomes `expired` like any other silent one; the UI gives up on it after 30s and shows that the machine's warden must be updated first. A reader that does not know a value must treat it as non-terminal.
+             * @description `starting` until the warden's first report; the warden reports `running` as soon as it starts the update command. A warden build that predates the `runtime_upgrade` verb ignores it, so `starting` never advances and the upgrade becomes `expired` like any other silent one; the UI gives up on it after 30s and shows that the machine's warden must be updated first. A warden build that has the verb but supports only `claude` answers a `codex` upgrade with `failed`, and the UI shows the same message for it. A reader that does not know a value must treat it as non-terminal.
              * @enum {string}
              */
             state: "starting" | "running" | "succeeded" | "failed" | "expired";
             /**
              * To Version
-             * @description The `claude --version` the warden read after `claude update` finished; set on `succeeded`, and on `failed` when the warden could read it.
+             * @description The version the warden read after the update command finished; set on `succeeded`, and on `failed` when the warden could read it.
              */
             to_version?: string | null;
             /**
@@ -10764,14 +10765,14 @@ export interface components {
         };
         /**
          * RuntimeUpgradeStartDTO
-         * @description Which runtime to upgrade on the machine. Only `claude` is supported; any other value is a 422.
+         * @description Which runtime to upgrade on the machine. `claude` or `codex`; any other value is a 422.
          */
         RuntimeUpgradeStartDTO: {
             /**
              * Runtime
              * @enum {string}
              */
-            runtime: "claude";
+            runtime: "claude" | "codex";
         };
         /**
          * ScheduledMessageCreateDTO

@@ -8,7 +8,7 @@ import (
 )
 
 // The runtime-upgrade relay: the owner asks a machine's warden to run
-// `claude update`, the warden reports the version before and after. Held in
+// `claude update` or `codex update`, the warden reports the version before and after. Held in
 // memory only; the frame is deliberately absent from persistableCommandVerb.
 
 const wardenCmdRuntimeUpgrade = "runtime_upgrade"
@@ -21,7 +21,7 @@ const (
 	runtimeUpgradeExpired   = "expired"
 )
 
-// The idle cap must stay above the warden's own cap on `claude update`
+// The idle cap must stay above the warden's own cap on the update command
 // (cli/ocwarden/runtimeupgrade.go), so a live upgrade reports its own end first.
 const (
 	runtimeUpgradeIdleExpiry  = 20 * time.Minute
@@ -173,7 +173,7 @@ func (s *apiServer) HandleStartRuntimeUpgradeApiMachinesMachineIdRuntimeUpgradeP
 		return
 	}
 	if !body.Runtime.Valid() {
-		writeError(w, http.StatusUnprocessableEntity, "runtime must be 'claude'")
+		writeError(w, http.StatusUnprocessableEntity, "runtime must be 'claude' or 'codex'")
 		return
 	}
 	if _, err := s.resolveMachine(machineId); err != nil {

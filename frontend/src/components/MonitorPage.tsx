@@ -31,6 +31,7 @@ import type {
   MonSessionView,
   Member,
   MachineView,
+  RuntimeUpgradeRuntime,
   UninstallResultView,
   BootstrapResultView,
   CutoverEffect,
@@ -191,7 +192,10 @@ export function MonitorPage() {
     runtime: RuntimeLoginRuntime;
     loggedIn: boolean;
   } | null>(null);
-  const [upgradeTarget, setUpgradeTarget] = useState<MachineView | null>(null);
+  const [upgradeTarget, setUpgradeTarget] = useState<{
+    machine: MachineView;
+    runtime: RuntimeUpgradeRuntime;
+  } | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -716,8 +720,9 @@ export function MonitorPage() {
         )}
         {upgradeTarget && (
           <RuntimeUpgradeDialog
-            machineId={upgradeTarget.machineId}
-            machineName={upgradeTarget.displayName}
+            machineId={upgradeTarget.machine.machineId}
+            machineName={upgradeTarget.machine.displayName}
+            runtime={upgradeTarget.runtime}
             onClose={() => setUpgradeTarget(null)}
           />
         )}
@@ -734,7 +739,7 @@ export function MonitorPage() {
           uninstalling={uninstalling}
           onRename={renameMachine}
           onLogin={(machine, runtime, loggedIn) => setLoginTarget({ machine, runtime, loggedIn })}
-          onUpgrade={setUpgradeTarget}
+          onUpgrade={(machine, runtime) => setUpgradeTarget({ machine, runtime })}
           onInstall={(m) => {
             if (!m.isSelf) {
               openInstall(m);
@@ -1365,7 +1370,7 @@ export function MachinesTable({
   uninstalling: (machineId: string) => boolean;
   onRename: (machineId: string, next: string) => void | Promise<void>;
   onLogin: (machine: MachineView, runtime: RuntimeLoginRuntime, loggedIn: boolean) => void;
-  onUpgrade: (machine: MachineView) => void;
+  onUpgrade: (machine: MachineView, runtime: RuntimeUpgradeRuntime) => void;
   onInstall: (machine: MachineView) => void;
   onUninstall: (machine: MachineView) => void;
   onDelete: (machine: MachineView) => void;
@@ -1490,7 +1495,7 @@ export function MachinesTable({
                     onLogin={() =>
                       onLogin(m, "claude", hw?.runtimeCapabilities?.claude?.loggedIn === true)
                     }
-                    onUpgrade={() => onUpgrade(m)}
+                    onUpgrade={() => onUpgrade(m, "claude")}
                   />
                 </td>
                 <td
@@ -1506,6 +1511,7 @@ export function MachinesTable({
                     onLogin={() =>
                       onLogin(m, "codex", hw?.runtimeCapabilities?.codex?.loggedIn === true)
                     }
+                    onUpgrade={() => onUpgrade(m, "codex")}
                   />
                 </td>
                 {/* Hardware telemetry (joined by host). Honest dash when the
@@ -1885,8 +1891,7 @@ function RuntimeVersionTrigger({
   fallbackVersion: string | null;
   stale: boolean | null | undefined;
   onLogin: () => void;
-  /** Claude only: runs `claude update` on the machine. */
-  onUpgrade?: () => void;
+  onUpgrade: () => void;
 }) {
   const { t } = useI18n();
   const testIdPrefix = `mon-${runtime}`;
@@ -1914,16 +1919,12 @@ function RuntimeVersionTrigger({
           icon: <KeyIcon size={14} />,
           onSelect: onLogin,
         },
-        ...(onUpgrade
-          ? [
-              {
-                key: "upgrade",
-                label: t.monitor.runtimeUpgrade.upgrade,
-                icon: <DownloadIcon size={14} />,
-                onSelect: onUpgrade,
-              },
-            ]
-          : []),
+        {
+          key: "upgrade",
+          label: runtime === "codex" ? t.monitor.runtimeUpgrade.codexUpgrade : t.monitor.runtimeUpgrade.upgrade,
+          icon: <DownloadIcon size={14} />,
+          onSelect: onUpgrade,
+        },
       ]}
     >
       {cell}
