@@ -4144,7 +4144,7 @@ func TestHandlePeekResumeSummarySizeApiResumeSummarySizeGet(t *testing.T) {
 		apiWantBody(t, data, map[string]any{
 			"identity":              "owner",
 			"overview":              apiTestResumeOverview(0, 26),
-			"estimated_total_chars": 1088,
+			"estimated_total_chars": 1143,
 			"note":                  apiTestPeekNote,
 		})
 		dashboard.wantFrames()
@@ -4161,7 +4161,7 @@ func TestHandlePeekResumeSummarySizeApiResumeSummarySizeGet(t *testing.T) {
 		apiWantBody(t, data, map[string]any{
 			"identity":              "owner",
 			"overview":              apiTestResumeOverview(1, 64),
-			"estimated_total_chars": 1132,
+			"estimated_total_chars": 1194,
 			"note":                  apiTestPeekNote,
 		})
 	})
