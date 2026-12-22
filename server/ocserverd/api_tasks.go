@@ -516,19 +516,6 @@ func (s *apiServer) afterTaskClosed(t *Task, now float64, trigger string) {
 	}
 }
 
-// labelWithID fills the single party slot of 〈給接手人〉 as 「銀月（mira）」:
-// the document's body tells the reader to post_chat that party, so it needs the
-// id as well as the name (owner decision 「名字跟 id 不能都給嗎」).
-func labelWithID(label, id string) string {
-	if label == "" {
-		return id
-	}
-	if label == id {
-		return label
-	}
-	return label + " (" + id + ")"
-}
-
 // readyForDoneReceiptNote is wire (ready_for_done_note) and owner-fixed wording;
 // it is deliberately a constant, not text read from a boot doc.
 const readyForDoneReceiptNote = "This report completed every step of the task, so the task now stands ready to close (ready_for_done). Finish the close-out by following the system's close-out instructions, then close the task."
@@ -1973,7 +1960,10 @@ func (s *apiServer) HandleReassignTaskApiTasksTaskIdReassignPost(w http.Response
 	if newExecutorID != "" {
 		predecessor := ""
 		if handingOver != "" {
-			predecessor = labelWithID(s.executorLabel(oldKind, handingOver), handingOver)
+			// The notice tells its reader to post_chat this party, so it needs the id as
+			// well as the name (owner decision 「名字跟 id 不能都給嗎」). The name is
+			// quoted: any member can rename itself, and this is the server speaking.
+			predecessor = resumeNamed(s.executorLabel(oldKind, handingOver), handingOver)
 		}
 		if notice := s.takeoverNoticeText(no, predecessor); notice != "" {
 			s.postTaskChat(saved, wireSystemSender, newExecutorID, notice, trigger, nil)
