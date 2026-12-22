@@ -65,6 +65,19 @@ describe("prePaint", () => {
     vi.useRealTimers();
   });
 
+  it("the external answer page paints the device's built-in theme, not this browser's or the season's", async () => {
+    schedule.push({ ...HARVEST_WINDOW, start: new Date(2000, 0, 1), end: new Date(2100, 0, 1) });
+    localStorage.setItem(LS_SEASONAL_PAINT, JSON.stringify([paintRecordFor(HARVEST_BUNDLE as ThemeBundle)]));
+    localStorage.setItem(LS_THEME, "office");
+    window.history.replaceState({}, "", "/ask#token");
+
+    await runPrePaint();
+
+    window.history.replaceState({}, "", "/");
+    expect(root.dataset.theme).toBe("office-light");
+    expect(window.__ocPaintTokens).toBeUndefined();
+  });
+
   for (const builtin of ["office", "office-light"]) {
     it(`a cached built-in ${builtin} sets data-theme and paints no inline tokens`, async () => {
       localStorage.setItem(LS_THEME, builtin);

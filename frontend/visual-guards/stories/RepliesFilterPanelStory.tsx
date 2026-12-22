@@ -47,7 +47,8 @@ import type { ReplyCard } from "../../src/api/adapter";
 
 let seeded = false;
 let held = false;
-function seedCards([waiting, snoozed, answered]: readonly [number, number, number]) {
+type CardCounts = readonly [waiting: number, external: number, snoozed: number, answered: number];
+function seedCards([waiting, external, snoozed, answered]: CardCounts) {
   if (seeded) return;
   seeded = true;
   const now = Date.now() / 1000;
@@ -70,6 +71,17 @@ function seedCards([waiting, snoozed, answered]: readonly [number, number, numbe
   });
   let i = 0;
   for (let n = 0; n < waiting; n++) __injectMockReplyCard(card(i++, {}));
+  for (let n = 0; n < external; n++) {
+    __injectMockReplyCard(
+      card(i++, {
+        external: {
+          recipient: "Amy（PM）",
+          answeredTs: null,
+          link: `https://station.example/ask#${n}`,
+        },
+      })
+    );
+  }
   for (let n = 0; n < snoozed; n++) __injectMockReplyCard(card(i++, { snoozedUntilTs: now + 3600 }));
   for (let n = 0; n < answered; n++) {
     __injectMockReplyCard(
@@ -84,7 +96,7 @@ function seedCards([waiting, snoozed, answered]: readonly [number, number, numbe
 
 /** The 請示 page itself, in the app's content column. The panel, its field and
  * every label the guard measures come from the shipped page. `cards` seeds
- * that many waiting / snoozed / answered cards; `holdCounts` holds the
+ * that many waiting / external / snoozed / answered cards; `holdCounts` holds the
  * count read until the page calls `window.__releaseReplyCounts()`, so no count
  * is known before then. */
 export function RepliesPageStory({
@@ -93,7 +105,7 @@ export function RepliesPageStory({
   holdCounts = false,
 }: {
   theme: BuiltinThemeId;
-  cards?: readonly [number, number, number];
+  cards?: CardCounts;
   holdCounts?: boolean;
 }) {
   window.localStorage.setItem(LS_THEME, theme);

@@ -1,0 +1,84 @@
+/* The external answer page (ExternalAskPage.tsx): one reply card on its own. The
+ * card's own look is replies.css. */
+.ask {
+  /* <main> scrolls itself: the console's shell fixes html and body to the screen. */
+  height: 100%;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 24px 16px 48px;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+.ask__column {
+  max-width: 640px;
+  margin: 0 auto;
+}
+.ask .reply-card {
+  cursor: default;
+}
+.ask__note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+.ask__notice-title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.5;
+  color: var(--color-text-strong);
+}
+.ask__image-link {
+  display: block;
+  max-width: 100%;
+}
+.ask__image {
+  display: block;
+  max-width: 100%;
+  max-height: 260px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--color-overlay) 6%, transparent);
+  object-fit: contain;
+}
+.ask__file {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--color-overlay) 12%, transparent);
+  color: var(--color-text);
+  font-size: 13px;
+  text-decoration: none;
+}
+.ask__file svg {
+  flex: none;
+}
+.ask__file:hover {
+  border-color: var(--color-accent);
+}
+.ask__file-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ask__unsent {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  outline: none;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+.ask__unsent-why {
+  color: var(--color-danger);
+}
+.ask__unsent-words {
+  color: var(--color-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

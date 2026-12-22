@@ -115,10 +115,31 @@ for (const viewport of [
   });
 }
 
+test.describe(() => {
+  test.use({ hasTouch: true });
+  test("390px, touch: an opened chat card draws none of its action buttons, and the chevron ends its first line", async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    const cmp = await mount(<ChatCardTimestampStory />);
+    await cmp.getByTestId("chat-reply-card-expand").click();
+    const head = cmp.getByTestId("chat-reply-card").locator(".reply-card__head");
+    await expect(cmp.getByTestId("chat-reply-card-expire")).toHaveCount(1);
+    expect(await page.evaluate(() => matchMedia("(hover: none)").matches), "control: a touch screen").toBe(true);
+    const drawn = await head
+      .locator(".reply-card__actions button")
+      .evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().width > 1).length);
+    expect(drawn).toBe(0);
+    const headBox = (await head.boundingBox())!;
+    const foldBox = (await head.locator(".reply-card__fold").boundingBox())!;
+    expect(headBox.x + headBox.width - (foldBox.x + foldBox.width)).toBeLessThanOrEqual(2);
+  });
+});
+
 for (const width of [390, 1280]) {
   test.describe(() => {
-    test.use({ hasTouch: width <= 720 });
-    test(`${width}px${width <= 720 ? ", touch" : ""}: the chat-card expiry icon button (24px, the task card's size) sits on the card's first line just before the chevron at its right end, inside the card above a summary with an unbreakable code block, and its confirmation fits the viewport`, async ({
+    test(`${width}px, mouse: the chat-card expiry icon button (24px, the task card's size) sits on the card's first line just before the chevron at its right end, inside the card above a summary with an unbreakable code block, and its confirmation fits the viewport`, async ({
       mount,
       page,
     }) => {
@@ -132,9 +153,9 @@ for (const width of [390, 1280]) {
 
       await cmp.getByTestId("chat-reply-card-expand").click();
       const card = cmp.getByTestId("chat-reply-card");
-      const expire = card.getByRole("button", { name: "標為過期", exact: true });
+      const expire = card.getByRole("button", { name: "作廢", exact: true });
       await expect(expire).toBeVisible();
-      await expect(expire).toHaveAttribute("title", "標為過期");
+      await expect(expire).toHaveAttribute("title", "作廢");
       expect(
         await expire.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight),
         "the expiry icon fits inside its button",
@@ -142,7 +163,7 @@ for (const width of [390, 1280]) {
       const cardBox = await card.boundingBox();
       const expireBox = await expire.boundingBox();
       if (!cardBox || !expireBox) throw new Error("chat-card expiry action has no layout box");
-      expect(await page.evaluate(() => matchMedia("(hover: none)").matches), "control: a touch screen").toBe(width <= 720);
+      expect(await page.evaluate(() => matchMedia("(hover: none)").matches), "control: a mouse").toBe(false);
       const side = 24;
       expect(expireBox.width, `the expiry button ${side}px wide`).toBeCloseTo(side, 0);
       expect(expireBox.height, `the expiry button ${side}px tall`).toBeCloseTo(side, 0);
@@ -216,8 +237,8 @@ for (const width of [320, 390, 1440]) {
 }
 
 const STATUS_NAMES = {
-  zh: { waiting: "待回覆", snoozed: "已延後", answered: "已回覆", expired: "已過期" },
-  en: { waiting: "Pending", snoozed: "Snoozed", answered: "Answered", expired: "Expired" },
+  zh: { waiting: "待回覆", external: "等待外部", snoozed: "已延後", answered: "已回覆", expired: "已作廢" },
+  en: { waiting: "Pending", external: "External", snoozed: "Snoozed", answered: "Answered", expired: "Voided" },
 } as const;
 
 for (const width of [320, 390, 1440]) {
@@ -228,7 +249,7 @@ for (const width of [320, 390, 1440]) {
     }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
-      const states = ["waiting", "snoozed", "answered", "expired"] as const;
+      const states = ["waiting", "external", "snoozed", "answered", "expired"] as const;
       const cmp = await mount(<ChatCardTimestampStory states={[...states]} />);
       if (width === 1440) {
         await page.evaluate(() => {

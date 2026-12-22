@@ -802,6 +802,30 @@ export function UserClockIcon({ size = 16, className }: IconProps) {
   );
 }
 
+/** A person and an arrow away from them: handed to someone outside. */
+export function UserArrowOutIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <circle cx="9" cy="7" r="4" />
+      <path d="M2 21v-2a4 4 0 0 1 4-4h5" />
+      <path d="M14 18h8" />
+      <path d="m18.5 14.5 3.5 3.5-3.5 3.5" />
+    </svg>
+  );
+}
+
+/** The same with the arrow pointing back: taken back from them. */
+export function UserArrowInIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <circle cx="9" cy="7" r="4" />
+      <path d="M2 21v-2a4 4 0 0 1 4-4h5" />
+      <path d="M22 18h-8" />
+      <path d="m17.5 14.5-3.5 3.5 3.5 3.5" />
+    </svg>
+  );
+}
+
 export function CircleArrowOutUpRightIcon({ size = 16, className }: IconProps) {
   return (
     <svg {...base(size)} className={className}>

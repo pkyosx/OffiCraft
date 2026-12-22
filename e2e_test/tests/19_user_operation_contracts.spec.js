@@ -38,7 +38,7 @@ function chip(scope, idx) {
 // 2026-09-11「預設全部折疊」) and is READ on expand, so anything that looks INSIDE
 // a page card — the options, the composer, the 你選的 row — has to open it first.
 // The WHOLE CARD is the toggle, so the click lands on the article itself; the
-// header's own buttons (跳到原訊息 / 標為過期) do their own job instead.
+// header's own buttons (跳到原訊息 / 作廢) do their own job instead.
 //
 // 🔴 Nothing opens by itself any more (the leading 待回覆 row used to), so this
 // is a plain open — but it is still written as a retry, because a deep-linked
@@ -273,5 +273,50 @@ test.describe('user-operation contract · single card draft preservation', () =>
     const readback = await readReplyCardAs(request, memberToken, card.id);
     expect(readback.answer.option_idxs).toEqual([1]);
     expect(readback.answer.text).toBe(draft);
+  });
+
+  test('a one-tap answer on the external answer page carries the text already in its composer', async ({
+    page,
+  }) => {
+    const request = page.request;
+    const token = await ownerToken(request);
+    const member = await hireMember(request, token, uniqueName('UOC ask member'));
+    const memberToken = await mintMemberToken(request, token, member.id, 1);
+    const draft = uniqueName('外部字不能丟');
+    // A link is only made on a public https address; its token opens the page
+    // on this station's own address just as well.
+    const address = await request.put(`${BASE}/api/external-base-url`, {
+      headers: authHeaders(token),
+      data: { base_url: 'https://station.example' },
+    });
+    expect(address.status(), 'reporting the public address must succeed').toBe(200);
+    const card = await createReplyCardAs(request, memberToken, {
+      kind: 'decision',
+      summary: uniqueName('外部單選'),
+      options: options(['保留', '送出'], 1),
+      select_mode: 'single',
+      external: true,
+    });
+
+    await page.goto(`${BASE}/ask${new URL(card.external.link).hash}`);
+    const ask = page.getByTestId('ask-card');
+    await expect(ask).toHaveAttribute('data-state', 'open');
+    await ask.locator('.chat__input').fill(draft);
+    await chip(ask, 1).click();
+
+    // UOC_ASSERT id=UOC-RC-SINGLE-TAP screen=ask-page name=single_option_tap_answers_on_ask_page
+    await expect(ask, 'one tap must answer the external card').toHaveAttribute(
+      'data-state',
+      'review',
+    );
+    // UOC_ASSERT id=UOC-RC-SINGLE-DRAFT screen=ask-page name=single_option_keeps_draft_on_ask_page
+    await expect(
+      ask.getByTestId('ask-your-answer'),
+      'the external one-tap answer must keep the draft text',
+    ).toContainText(draft);
+
+    const readback = await readReplyCardAs(request, token, card.id);
+    expect(readback.external_answer.option_idxs).toEqual([1]);
+    expect(readback.external_answer.text).toBe(draft);
   });
 });

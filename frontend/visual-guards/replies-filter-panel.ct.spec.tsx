@@ -23,10 +23,10 @@
 //   (4) emptying the 編號 box is an escape from an applied filter, and 清除篩選
 //       shows only while something is filtered;
 //   (5) the shell adds no spacing of its own below the row;
-//   (6) on 請示頁 the three list label chips and the funnel / 顯示方式 hold one
-//       row inside the column at 320, either side of each language's
-//       full-label threshold, 375, 390, 393 and 1440 in both languages with
-//       4/1/3 and 99/18/23 cards — short labels below the threshold, no number
+//   (6) on 請示頁 the four list label chips and the funnel / 顯示方式 hold one
+//       row inside the column at 320, either side of the chips' own threshold
+//       and of each language's full-label threshold, 375, 390, 393 and 1440 in
+//       both languages with 4/2/1/3 and 99/12/18/23 cards — short labels below the threshold, no number
 //       on any chip; at the threshold the full labels still fit with every
 //       character 0.5px wider (a wider font) — and the selected label's count
 //       (「N 張請示卡」, 近期已回覆's with 「· 近 24 小時」) on one muted line under
@@ -107,7 +107,7 @@ async function applyId(cmp: Locator, page: Page, id: string) {
   await expect(cmp.getByTestId("replies-empty")).toBeVisible();
 }
 
-const FIELD_COUNT = { tasks: 4, replies: 4, lore: 3 };
+const FIELD_COUNT = { tasks: 4, replies: 5, lore: 3 };
 const DROPDOWN = {
   tasks: ["filter-status", "狀態"],
   replies: ["filter-priority", "任務優先序"],
@@ -371,12 +371,20 @@ test("the 篩選 shell adds no spacing of its own: the gap below the label row i
   expect(m.actual, "gap under the label row").toBeCloseTo(m.hostGap + m.headMargin, 0);
 });
 
-/** Below these widths the labels are the short ones (待回覆／稍後／已回覆,
- * Waiting / Later / Done). */
-const FULL_LABELS_FROM = { zh: 360, en: 340 };
+/** Below these widths the labels are the short ones (待回覆／外部／稍後／已回覆,
+ * Waiting / Ext. / Later / Done). */
+const FULL_LABELS_FROM = { zh: 430, en: 416 };
+/** Below this width the chips and the buttons stand closer together. */
+const WIDE_CHIPS_FROM = 360;
 const LABELS = {
-  zh: { full: ["等待回覆", "稍後再看", "近期已回覆"], short: ["待回覆", "稍後", "已回覆"] },
-  en: { full: ["Awaiting", "Later", "Answered"], short: ["Waiting", "Later", "Done"] },
+  zh: {
+    full: ["等待回覆", "等待外部", "稍後再看", "近期已回覆"],
+    short: ["待回覆", "外部", "稍後", "已回覆"],
+  },
+  en: {
+    full: ["Awaiting", "External", "Later", "Answered"],
+    short: ["Waiting", "Ext.", "Later", "Done"],
+  },
 };
 const COUNT_LINE = {
   zh: (n: number, answered: boolean) => `${n} 張請示卡${answered ? " · 近 24 小時" : ""}`,
@@ -384,28 +392,30 @@ const COUNT_LINE = {
 };
 type Box = { left: number; right: number; top: number; bottom: number; width: number; height: number };
 
-for (const cards of [[4, 1, 3], [99, 18, 23]] as const) {
+for (const cards of [[4, 2, 1, 3], [99, 12, 18, 23]] as const) {
   for (const width of [
     320,
+    WIDE_CHIPS_FROM - 1,
+    WIDE_CHIPS_FROM,
+    375,
+    390,
+    393,
     FULL_LABELS_FROM.en - 1,
     FULL_LABELS_FROM.en,
     FULL_LABELS_FROM.zh - 1,
     FULL_LABELS_FROM.zh,
-    375,
-    390,
-    393,
     1440,
   ]) {
     for (const language of ["zh", "en"] as const) {
       const full = width >= FULL_LABELS_FROM[language];
-      test(`width ${width}, ${language}, ${cards.join("/")} cards: the three list label chips, the 篩選 and 顯示方式 buttons hold one row inside the column, ${full ? "full" : "short"} labels whole with no number, separate chips with a gap, and each label's count on one line under the row (近期已回覆's with its 24h note), and the row names no sort`, async ({
+      test(`width ${width}, ${language}, ${cards.join("/")} cards: the four list label chips, the 篩選 and 顯示方式 buttons hold one row inside the column, ${full ? "full" : "short"} labels whole with no number, separate chips with a gap, and each label's count on one line under the row (近期已回覆's with its 24h note), and the row names no sort`, async ({
         mount,
         page,
       }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
         const cmp = await mount(<RepliesPageStory theme="office" cards={cards} />);
-        await expect(cmp.getByRole("tab")).toHaveCount(3);
+        await expect(cmp.getByRole("tab")).toHaveCount(4);
         await expect(cmp.getByTestId("replies-count-line")).toHaveText(COUNT_LINE[language](cards[0], false));
 
         const m = await cmp.evaluate((root: HTMLElement) => {
@@ -481,7 +491,7 @@ for (const cards of [[4, 1, 3], [99, 18, 23]] as const) {
         expect(m.tabs[1].fill).not.toBe(m.activeFill);
         expect(m.headText).not.toContain(language === "zh" ? "開卡時間" : "Opened");
 
-        const views = ["waiting", "snoozed", "answered"] as const;
+        const views = ["waiting", "external", "snoozed", "answered"] as const;
         let firstLine: Box | null = null;
         for (const [i, v] of views.entries()) {
           await cmp.getByTestId(`replies-tab-${v}`).click();
@@ -539,7 +549,7 @@ for (const cards of [[4, 1, 3], [99, 18, 23]] as const) {
   }
 }
 
-for (const cards of [[4, 1, 3], [99, 18, 23]] as const) {
+for (const cards of [[4, 2, 1, 3], [99, 12, 18, 23]] as const) {
   for (const language of ["zh", "en"] as const) {
     test(`width ${FULL_LABELS_FROM[language]}, ${language}, ${cards.join("/")} cards, every character 0.5px wider: the full labels are still whole on the buttons' row`, async ({
       mount,
@@ -548,7 +558,7 @@ for (const cards of [[4, 1, 3], [99, 18, 23]] as const) {
       await page.setViewportSize({ width: FULL_LABELS_FROM[language], height: 900 });
       await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
       const cmp = await mount(<RepliesPageStory theme="office" cards={cards} />);
-      await expect(cmp.getByRole("tab")).toHaveCount(3);
+      await expect(cmp.getByRole("tab")).toHaveCount(4);
       await page.addStyleTag({ content: "* { letter-spacing: 0.5px !important; }" });
       const m = await cmp.evaluate((root: HTMLElement) => {
         const mid = (el: Element) => {
@@ -582,8 +592,8 @@ for (const language of ["zh", "en"] as const) {
   }) => {
     await page.setViewportSize({ width: 390, height: 900 });
     await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
-    const cmp = await mount(<RepliesPageStory theme="office" cards={[4, 1, 3]} holdCounts />);
-    await expect(cmp.getByRole("tab")).toHaveCount(3);
+    const cmp = await mount(<RepliesPageStory theme="office" cards={[4, 2, 1, 3]} holdCounts />);
+    await expect(cmp.getByRole("tab")).toHaveCount(4);
     await expect(cmp.getByTestId("replies-count-line")).toHaveText("");
     const measure = () =>
       cmp.evaluate((root: HTMLElement) => {
@@ -705,7 +715,7 @@ for (const width of [320, 360, 375, 390, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
         const replies = await mount(<AppPageStory page="replies" theme="office" wide={width > 1040} />);
-        await expect(replies.getByRole("tab")).toHaveCount(3);
+        await expect(replies.getByRole("tab")).toHaveCount(4);
         const replyStyle = await headChipStyle(replies, '[role="tab"]');
         await replies.unmount();
 

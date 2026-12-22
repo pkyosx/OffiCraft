@@ -52,8 +52,8 @@ async function contentFits(l: Locator): Promise<boolean> {
 }
 
 const HEAD_BUTTONS = {
-  zh: { jump: "跳到原訊息", snooze: "稍後再看", expire: "標為過期", unsnooze: "取消延後" },
-  en: { jump: "View in chat", snooze: "Later", expire: "Mark expired", unsnooze: "Bring back now" },
+  zh: { jump: "跳到原訊息", snooze: "稍後再看", expire: "作廢", unsnooze: "取消延後" },
+  en: { jump: "View in chat", snooze: "Later", expire: "Void", unsnooze: "Bring back now" },
 };
 
 /** Whether a cut line ends in 「…」: the line is captured as drawn and again
@@ -297,7 +297,7 @@ async function noPageOverflow(page: Page) {
   expect(m.scroll, "the page does not scroll sideways").toBeLessThanOrEqual(m.client);
 }
 
-test("width 1440: 跳到原訊息, 稍後再看, 標為過期 and 複製整張卡片內容 sit together on one line in the head, 34px apart centre to centre (24px buttons, the task card's size, 10px apart), each icon inside its own button, clear of each other and of the waited stamp, and the 相關任務 row with its task-number chip stays inside its card", async ({
+test("width 1440: 跳到原訊息, 稍後再看, 作廢 and 複製整張卡片內容 sit together on one line in the head, 34px apart centre to centre (24px buttons, the task card's size, 10px apart), each icon inside its own button, clear of each other and of the waited stamp, and the 相關任務 row with its task-number chip stays inside its card", async ({
   mount,
   page,
 }) => {
@@ -469,7 +469,7 @@ for (const width of [320, 390, 1440]) {
 
 for (const width of [1440, 1728]) {
   for (const language of ["zh", "en"]) {
-    test(`width ${width}, ${language}: the waited stamp is a pill of one width on every card — an hourglass and one unit, the full wait in its title and accessible name — so 跳到原訊息 and 標為過期 sit at the same x on every waiting card; the snoozed card's pill is the 稍後再看 clock and MM/DD, the full return time in its title and name, and fits the same width`, async ({
+    test(`width ${width}, ${language}: the waited stamp is a pill of one width on every card — an hourglass and one unit, the full wait in its title and accessible name — so 跳到原訊息 and 作廢 sit at the same x on every waiting card; the snoozed card's pill is the 稍後再看 clock and MM/DD, the full return time in its title and name, and fits the same width`, async ({
       mount,
       page,
     }) => {
@@ -503,7 +503,7 @@ for (const width of [1440, 1728]) {
         expireLefts.push((await box(card.getByRole("button", { name: label.expire, exact: true }))).left);
       }
       expect(Math.max(...jumpLefts) - Math.min(...jumpLefts), `跳到原訊息 lefts ${jumpLefts}`).toBeLessThanOrEqual(0.5);
-      expect(Math.max(...expireLefts) - Math.min(...expireLefts), `標為過期 lefts ${expireLefts}`).toBeLessThanOrEqual(0.5);
+      expect(Math.max(...expireLefts) - Math.min(...expireLefts), `作廢 lefts ${expireLefts}`).toBeLessThanOrEqual(0.5);
 
       await selectTab(page, "snoozed", "click");
       const snoozed = cmp.getByTestId("snoozed-card");
@@ -728,7 +728,7 @@ for (const [width, height] of [
   test.describe(() => {
     test.use({ hasTouch: true });
 
-    test(`width ${width}, touch: a long press on a card opens the chat's sheet with the head's actions, each with its head icon, in the order 跳到原訊息・稍後再看・標為過期・複製整張卡片內容・選取文字 on a waiting card and 跳到原訊息・複製整張卡片內容・選取文字 on an answered one, never 回覆這則 (the answer box is on the card) — and neither folds the card nor selects its words; an answered card's head draws no buttons`, async ({
+    test(`width ${width}, touch: a long press on a card opens the chat's sheet with the head's actions, each with its head icon, in the order 跳到原訊息・稍後再看・作廢・複製整張卡片內容・選取文字 on a waiting card and 跳到原訊息・複製整張卡片內容・選取文字 on an answered one, never 回覆這則 (the answer box is on the card) — and neither folds the card nor selects its words; an answered card's head draws no buttons`, async ({
       mount,
       page,
     }) => {
@@ -747,10 +747,10 @@ for (const [width, height] of [
 
       await touch(page, await centreOf(card.locator(".reply-card__summary")), { holdMs: 700 });
       await expect(menu).toBeVisible();
-      await expect(menu.getByRole("menuitem")).toHaveText(["跳到原訊息", "稍後再看", "標為過期", "複製整張卡片內容", "選取文字"]);
+      await expect(menu.getByRole("menuitem")).toHaveText(["轉外部", "跳到原訊息", "稍後再看", "作廢", "複製整張卡片內容", "選取文字"]);
       await expect(menu.getByTestId("chat-msg-menu-reply")).toHaveCount(0);
       // The head button's own glyph, not a look-alike.
-      for (const [key, name] of [["jump", "跳到原訊息"], ["snooze", "稍後再看"], ["expire", "標為過期"]] as const) {
+      for (const [key, name] of [["jump", "跳到原訊息"], ["snooze", "稍後再看"], ["expire", "作廢"]] as const) {
         const glyph = (l: Locator) => l.locator("svg").evaluate((svg) => svg.innerHTML);
         expect(await glyph(menu.getByTestId(`chat-msg-menu-${key}`)), `${name}'s icon`).toBe(
           await glyph(card.getByRole("button", { name, exact: true })),
@@ -1008,7 +1008,7 @@ for (const [width, height] of [
       await mountDesk(mount, page, width, height);
       const card = cardOf(page, "rc-desk-secret");
       await touch(page, await centreOf(card.locator(".reply-card__summary")), { holdMs: 700 });
-      await expect(page.getByTestId("chat-msg-menu").getByRole("menuitem")).toHaveText(["跳到原訊息", "稍後再看", "標為過期", "複製整張卡片內容", "選取文字"]);
+      await expect(page.getByTestId("chat-msg-menu").getByRole("menuitem")).toHaveText(["轉外部", "跳到原訊息", "稍後再看", "作廢", "複製整張卡片內容", "選取文字"]);
       await touch(page, { x: 4, y: 4 }, { holdMs: 50 });
       await expect(page.getByTestId("chat-msg-menu")).toHaveCount(0);
       await touch(page, await centreOf(card.locator(".reply-card__summary")), { holdMs: 80 });
@@ -1028,7 +1028,7 @@ for (const [width, height] of [
       await expect(masked).toHaveValue("hunter2-secret");
     });
 
-    test(`width ${width}, touch: the sheet's 稍後再看 opens the head's 稍後再看 menu as a bottom sheet with every preset on screen, and a preset moves the card to 稍後再看; there the sheet offers 取消延後, which brings it back; 標為過期 opens the head's confirmation on screen; 跳到原訊息 goes to the chat`, async ({
+    test(`width ${width}, touch: the sheet's 稍後再看 opens the head's 稍後再看 menu as a bottom sheet with every preset on screen, and a preset moves the card to 稍後再看; there the sheet offers 取消延後, which brings it back; 作廢 opens the head's confirmation on screen; 跳到原訊息 goes to the chat`, async ({
       mount,
       page,
     }) => {
@@ -1059,7 +1059,7 @@ for (const [width, height] of [
       const snoozed = page.locator('[data-testid="snoozed-card"][data-reply-card-id="rc-desk-q"]');
       await expect(snoozed).toHaveCount(1);
       await press("rc-desk-q");
-      await expect(menu.getByRole("menuitem")).toHaveText(["跳到原訊息", "取消延後", "標為過期", "複製整張卡片內容", "選取文字"]);
+      await expect(menu.getByRole("menuitem")).toHaveText(["轉外部", "跳到原訊息", "取消延後", "作廢", "複製整張卡片內容", "選取文字"]);
       await page.getByTestId("chat-msg-menu-unsnooze").tap();
       await expect(snoozed).toHaveCount(0);
       await selectTab(page, "waiting", "tap");
@@ -1069,7 +1069,7 @@ for (const [width, height] of [
       await page.getByTestId("chat-msg-menu-expire").tap();
       const confirm = page.getByTestId("expire-confirm-btn");
       await expect(confirm).toBeVisible();
-      expect(inside(await box(confirm), view), "標為過期's confirm button on screen").toBe(true);
+      expect(inside(await box(confirm), view), "作廢's confirm button on screen").toBe(true);
       await confirm.tap();
       await expect(page.locator('[data-testid="waiting-card"][data-reply-card-id="rc-desk-1"]')).toHaveCount(0);
 

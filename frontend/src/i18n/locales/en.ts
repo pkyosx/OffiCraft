@@ -628,12 +628,14 @@ export const en: Dict = {
   // has no copy of its own — the field labels live under `tasks.*` / `replies.*`
   // because each page words its own.
   replies: {
-    // The three list labels. tabSnoozed is the same word as the snooze action.
+    // The list labels. tabSnoozed is the same word as the snooze action.
     tabsLabel: "Reply cards",
     tabWaiting: "Awaiting",
+    tabExternal: "External",
     tabSnoozed: "Later",
     tabAnswered: "Answered",
     tabWaitingShort: "Waiting",
+    tabExternalShort: "Ext.",
     tabSnoozedShort: "Later",
     tabAnsweredShort: "Done",
     tabAnsweredHint: "last 24h",
@@ -641,6 +643,7 @@ export const en: Dict = {
     listedCountMany: "cards",
     empty: "✓ No pending asks",
     emptyFiltered: "No asks match the current filter",
+    emptyExternal: "No reply cards are waiting for someone outside",
     emptySnoozed: "No reply cards set aside for later",
     emptyAnswered: "No reply cards answered in the last 24 hours",
     // The 開卡人 axis (T-118). Wording mirrors the 任務頁 executor dropdown:
@@ -653,6 +656,10 @@ export const en: Dict = {
     // overturned rule; zh.ts carried the correction and en.ts did not.
     filterOpenerNoun: "Opener",
     filterOpenerAll: "All openers",
+    filterAnswererNoun: "Answered by",
+    filterAnswererAll: "Anyone",
+    filterAnswererMe: "Me",
+    filterAnswererExternal: "External",
     filterIdLabel: "Reply-card id",
     clearFilters: "Clear filters",
     filterDialogTitle: "Filter reply cards",
@@ -679,30 +686,24 @@ export const en: Dict = {
     // 09:05) — no relative time, no "Today" special case.
     openedAtLabel: "Opened",
     handledAtLabel: "Handled at",
-    // Mark expired (terminal; not an answer; no undo) — the button opens a
-    // double-confirm. The "owner/admin-agent since T-6020" framing is still
-    // true as history, but T-1b88 (owner 2026-08-07, card rc-3ff94b116970)
-    // widened the API to the card's own AUTHOR as well: an agent may retire the
-    // unanswered card IT opened. This cockpit button is still the owner's
-    // entry point and its behaviour did not change. NOTE the STRINGS did: the
-    // expired-card note and the 'recently handled' subtitle used to say "you"
-    // marked it expired, and an author-withdrawn card lands in the same pane —
-    // a card carries no presser field, so the cockpit cannot tell them apart
-    // and the wording no longer claims who pressed it.
-    expire: "Mark expired",
-    expireConfirmTitleLead: 'Mark "',
-    expireConfirmTitleTail: '" as expired?',
+    // Void (terminal; not an answer; no undo) — the button opens a double-confirm.
+    // A card its own author voided shows here too and carries no presser field, so
+    // the note does not say who did it.
+    expire: "Void",
+    expireConfirmTitleLead: 'Void "',
+    expireConfirmTitleTail: '"?',
     expireConfirmBody: "This can't be undone.",
-    expireError: "Marking expired failed. Please try again.",
-    expiredTag: "Expired",
-    expiredNote:
-      "Expired without an answer; the member will re-ask if it still matters",
+    expireError: "Voiding failed. Please try again.",
+    expiredTag: "Voided",
+    expiredNote: "Voided without an answer; the member will ask again if it still matters",
     secretInputLabel: "What to hand to the member",
     secretPlaceholder: "Paste the secret",
     secretSend: "Send secret",
     secretProvideError: "Sending failed. What you entered is still in the box; please send it again.",
     secretProvidedTag: "Provided",
     secretRetrievedTag: "Retrieved",
+    // The secret was not retrieved in time; nobody voided the card.
+    secretLapsedTag: "Expired",
     secretExpiredTag: "No longer valid",
     secretExpiredNote: "There is nothing to retrieve; the member opens a new card if it is still needed",
     aiPick: "AI pick",
@@ -720,7 +721,7 @@ export const en: Dict = {
     inputPlaceholder: "Type a reply…",
     answerError: "Reply failed. Please try again.",
     answerStale:
-      "This card can no longer be answered — its task has closed, or the card was already handled. If it is still listed, close it with “Mark expired” on the card.",
+      "This card can no longer be answered — its task has closed, or the card was already handled. If it is still listed, close it with “Void” on the card.",
     viewOptions: "View original options",
     collapseOptions: "Collapse options",
     currentTag: "current",
@@ -764,10 +765,64 @@ export const en: Dict = {
     snoozeInvalid: "Enter a whole number, 1 or more",
     snoozeTooFar: "90 days at most",
     snoozeError: "Couldn't snooze. Please try again.",
-    snoozeStale: "This card was already answered or expired, so it can't be snoozed.",
+    snoozeStale: "This card was already answered or voided, so it can't be snoozed.",
     unsnooze: "Bring back now",
     unsnoozeError: "Couldn't bring it back. Please try again.",
-    unsnoozeStale: "This card was already answered or expired, so there is nothing to bring back.",
+    unsnoozeStale: "This card was already answered or voided, so there is nothing to bring back.",
+    // External reply cards: someone outside OffiCraft answers through a link.
+    makeExternal: "Make external",
+    makeExternalTitle: "Let someone outside answer",
+    makeExternalApply: "Convert",
+    makeExternalError: "Converting failed. Please try again.",
+    makeExternalNeedsAddress:
+      "This station has no address other people can open yet. Open the console on its public https address, then make the card external.",
+    externalRecipientLabel: "Answered by",
+    externalRecipientOptional: "Who answers (optional)",
+    externalRecipientEdit: "Change who answers",
+    externalRecipientSave: "Save",
+    externalRecipientError: "Saving failed. Please try again.",
+    copyExternalLink: "Copy external link",
+    turnBack: "Turn back",
+    turnBackTitleLead: 'Turn "',
+    turnBackTitleTail: '" back into an ordinary reply card?',
+    turnBackBody: "The external link and its attachments stop working at once.",
+    turnBackError: "Turning back failed. Please try again.",
+    externalExpireConfirmBody:
+      "The external link and its attachments stop working at once. This can't be undone.",
+    revokeLinkTitleLead: 'Void the external link of "',
+    revokeLinkTitleTail: '"?',
+    revokeLinkBody:
+      "The other person can no longer open this card or its attachments. The reply already sent stays as it is.",
+    revokeLinkError: "Voiding the link failed. Please try again.",
+    externalAnswerTag: "External reply",
+    confirmExternal: "Confirm and send",
+    confirmExternalError: "Confirming failed. Please try again.",
+    externalStale: "This card has just changed. Check what it says now.",
+  },
+  // The page someone outside opens from a link. The reader has no account and
+  // does not know OffiCraft's own words.
+  ask: {
+    pageTitle: "Answer a question",
+    memberRole: "AI member",
+    attachments: "Attachments",
+    statusLabel: "Status",
+    statusReview: "Under review",
+    statusConfirmed: "Confirmed",
+    finalDecision: "Final decision",
+    tooLongLead: "At most",
+    tooLongTail: "characters",
+    sendError: "Sending failed. What you entered is still here; please send it again.",
+    loading: "Loading…",
+    closedTitle: "This link no longer works",
+    closedNote: "If a reply is still needed, ask the person who sent you the link for a new one.",
+    throttledTitle: "Opened too often",
+    throttledNote: "Please wait a minute and try again.",
+    failedTitle: "This page can't load right now",
+    failedNote: "Check your connection and try again.",
+    retry: "Try again",
+    takenNote: "Your reply was not sent, because someone answered before you did.",
+    notSentNote: "Your reply was not sent.",
+    unsentWordsLabel: "What you entered:",
   },
   office: {
     membersTitle: "Office members",
@@ -2038,6 +2093,7 @@ export const en: Dict = {
       cardPickedTag: "Picked",
       cardAnswerTextLabel: "Free text",
       cardAnswerExcerptLabel: "Quoted passage",
+      cardExternalTextCharsLabel: "Characters written (the member's snapshot leaves out the text)",
       cardAnsweredAtLabel: "Answered at",
       cardUnanswered: "Not answered yet",
       cardAttachmentsLabel: "Attachments",

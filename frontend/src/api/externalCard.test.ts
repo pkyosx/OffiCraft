@@ -1,0 +1,156 @@
+// The external answer page's calls, and the owner's half of an external card, as
+// they leave the browser.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setToken } from "./auth";
+import { httpApi } from "./http";
+
+const WIRE_CARD = {
+  state: "confirmed",
+  kind: "decision",
+  from_name: "Mira",
+  summary: "Keep it?",
+  body: "Why",
+  options: [{ text: "Keep", ai_pick: true }, { text: "Drop" }],
+  select_mode: "single",
+  attachments: [{ id: "att-1", filename: "a.html", mime: "text/html", is_image: false }],
+  text_max_chars: 2000,
+  handled_ts: 1793000000,
+  external_answer: { option_idxs: [1], text: "", secret_provided: false },
+  owner_answer: { option_idxs: null, text: "Keep it for now" },
+};
+
+const sent: { method: string; url: string; auth: string | null; body: unknown }[] = [];
+let answer: { status: number; body: unknown };
+
+beforeEach(() => {
+  sent.length = 0;
+  answer = { status: 200, body: WIRE_CARD };
+  localStorage.clear();
+  // The owner opening the link in the browser he is signed in on.
+  setToken("owner-token");
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const req = input instanceof Request ? input : new Request(new URL(String(input), "http://localhost"), init);
+    const text = await req.text();
+    const url = new URL(req.url);
+    sent.push({
+      method: req.method,
+      url: url.pathname + url.search,
+      auth: req.headers.get("Authorization"),
+      body: text ? JSON.parse(text) : null,
+    });
+    return new Response(JSON.stringify(answer.body), {
+      status: answer.status,
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
+
+describe("the external person's calls", () => {
+  it("reads the card with no sign-in, and points its attachments at the card's own route", async () => {
+    expect(await httpApi.getExternalCard("tok/1")).toEqual({
+      state: "confirmed",
+      kind: "decision",
+      fromName: "Mira",
+      summary: "Keep it?",
+      body: "Why",
+      options: [
+        { text: "Keep", aiPick: true },
+        { text: "Drop", aiPick: false },
+      ],
+      selectMode: "single",
+      attachments: [
+        {
+          id: "att-1",
+          filename: "a.html",
+          mime: "text/html",
+          isImage: false,
+          url: "/api/external-cards/tok%2F1/attachments/att-1",
+        },
+      ],
+      textMaxChars: 2000,
+      handledTs: 1793000000,
+      externalAnswer: { optionIdxs: [1], text: "", secretProvided: false },
+      ownerAnswer: { optionIdxs: null, text: "Keep it for now", secretProvided: false },
+    });
+    expect(sent).toEqual([{ method: "GET", url: "/api/external-cards/tok%2F1", auth: null, body: null }]);
+  });
+
+  it("answers with no sign-in", async () => {
+    answer = { status: 200, body: { state: "review" } };
+    await httpApi.answerExternalCard("tok", { optionIdxs: [1] });
+    await httpApi.answerExternalCard("tok", { text: "later" });
+    await httpApi.provideExternalCardSecret("tok", "key-1");
+    expect(sent).toEqual([
+      { method: "POST", url: "/api/external-cards/tok/answer", auth: null, body: { option_idxs: [1], text: "" } },
+      { method: "POST", url: "/api/external-cards/tok/answer", auth: null, body: { option_idxs: null, text: "later" } },
+      { method: "POST", url: "/api/external-cards/tok/secret", auth: null, body: { value: "key-1" } },
+    ]);
+  });
+
+  it("rejects with the status, names no token, and leaves the browser's own sign-in alone", async () => {
+    answer = { status: 401, body: { error: { code: "unauthorized", message: "no" } } };
+    await expect(httpApi.getExternalCard("secret-token")).rejects.toMatchObject({
+      status: 401,
+      message: "http 401 for GET /api/external-cards/{token}",
+    });
+    expect(localStorage.getItem("oc_token")).toBe("owner-token");
+  });
+});
+
+describe("the owner's calls", () => {
+  it("hands a card to someone outside, and renames who is asked", async () => {
+    const wire = { id: "rc-1", recipient: "Amy", link: "https://station.example/ask#t" };
+    answer = { status: 200, body: wire };
+    expect(await httpApi.makeReplyCardExternal("rc-1", "Amy")).toEqual(wire);
+    expect(await httpApi.setReplyCardExternalRecipient("rc-1", "")).toEqual(wire);
+    expect(sent.map(({ method, url, auth, body }) => [method, url, auth, body])).toEqual([
+      ["POST", "/api/reply-cards/rc-1/external", "Bearer owner-token", { recipient: "Amy" }],
+      ["PATCH", "/api/reply-cards/rc-1/external", "Bearer owner-token", { recipient: "" }],
+    ]);
+  });
+
+  it("turns a card back, stops a link and confirms an answer, each answering with the card's transition", async () => {
+    answer = {
+      status: 200,
+      body: { id: "rc-1", status: "answered", answer: null, answered_ts: 9, expired_ts: null },
+    };
+    const want = { id: "rc-1", status: "answered", answer: null, answeredTs: 9, expiredTs: null };
+    expect(await httpApi.turnBackExternalReplyCard("rc-1")).toMatchObject(want);
+    expect(await httpApi.revokeExternalLink("rc-1")).toMatchObject(want);
+    expect(await httpApi.confirmExternalAnswer("rc-1")).toMatchObject(want);
+    expect(sent.map(({ method, url }) => `${method} ${url}`)).toEqual([
+      "DELETE /api/reply-cards/rc-1/external",
+      "DELETE /api/reply-cards/rc-1/external-link",
+      "POST /api/reply-cards/rc-1/external-answer/confirm",
+    ]);
+  });
+
+  it("reports the console's public address", async () => {
+    answer = { status: 200, body: { base_url: "https://station.example" } };
+    await httpApi.putExternalBaseUrl("https://station.example");
+    expect(sent).toEqual([
+      {
+        method: "PUT",
+        url: "/api/external-base-url",
+        auth: "Bearer owner-token",
+        body: { base_url: "https://station.example" },
+      },
+    ]);
+  });
+
+  it("reads the external history one page at a time", async () => {
+    answer = { status: 200, body: [] };
+    await httpApi.listExternalReplyCards("answered", { limit: 30 });
+    await httpApi.listExternalReplyCards("expired", { limit: 30, beforeId: "rc-9" });
+    expect(sent.map((r) => r.url)).toEqual([
+      "/api/reply-cards?status=answered&external=true&limit=30",
+      "/api/reply-cards?status=expired&external=true&limit=30&before_id=rc-9",
+    ]);
+  });
+});

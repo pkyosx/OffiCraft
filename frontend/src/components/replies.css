@@ -50,7 +50,7 @@
  * buttons. ⚠️ The thresholds sit well above where the full labels just fit
  * locally: the CI runner's fonts are wider, so a threshold at the local fit
  * overflows there. */
-@media (max-width: 359px) {
+@media (max-width: 429px) {
   .replies__tabs[data-locale="zh"] .replies__tab-label-full {
     display: none;
   }
@@ -58,7 +58,7 @@
     display: inline;
   }
 }
-@media (max-width: 339px) {
+@media (max-width: 415px) {
   .replies__tabs[data-locale="en"] .replies__tab-label-full {
     display: none;
   }
@@ -129,6 +129,9 @@
 }
 .reply-card__status-icon--waiting {
   color: var(--color-step-waiting-owner);
+}
+.reply-card__status-icon--external {
+  color: var(--color-step-waiting-external);
 }
 .reply-card__status-icon--answered {
   color: var(--color-step-done);
@@ -215,26 +218,24 @@
   margin-left: 4px;
 }
 @media (hover: none) {
-  /* A touch-only screen draws none of the 請示 page's head buttons: they are
-   * all in the card's long-press menu (RepliesPage `pressMenuItems`), and the
-   * name column takes the whole line. Like the chat's toolbar they stay in the
+  /* A touch-only screen draws none of a card's head buttons: they are all in
+   * the card's long-press menu, and the name column takes the whole line. Like the chat's toolbar they stay in the
    * accessibility tree and come back when the keyboard reaches one. The
    * wrapper leaves the flow (the head's full height at its right end, the
    * head being one line) so that a failed copy from the menu still shows its
    * 複製失敗 there, centred on the stamp: over it for the second or two it
    * shows, without moving the stamp or the name. */
-  .replies .reply-card__head {
+  .reply-card__head {
     position: relative;
   }
-  .replies .reply-card__head .reply-card__actions:not(:has(:focus-visible)) {
+  .reply-card__head .reply-card__actions:not(:has(:focus-visible)) {
     position: absolute;
     top: 0;
     right: 0;
     bottom: 0;
     pointer-events: none;
   }
-  .replies
-    .reply-card__head
+  .reply-card__head
     .reply-card__actions:not(:has(:focus-visible))
     button.card-head__icon-btn {
     position: absolute;
@@ -246,7 +247,7 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .replies .reply-card__head .reply-card__copy .chat__msg-copy-status--failed {
+  .reply-card__head .reply-card__copy .chat__msg-copy-status--failed {
     position: absolute;
     top: 50%;
     right: 0;
@@ -760,6 +761,15 @@
   color: var(--color-accent);
   border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
 }
+.reply-card__redecide--primary {
+  border-color: transparent;
+  background: var(--color-accent-cta-bg);
+  color: var(--color-accent);
+}
+.reply-card__redecide:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .reply-card__cancel {
   align-self: flex-start;
   padding: 6px 12px;
@@ -817,6 +827,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+}
+@media (max-width: 720px) and (hover: hover) {
   /* 複製失敗 lies over the name beside the buttons instead of widening their
    * row, which would narrow the name column (or at 320px push the buttons onto
    * the next line) while it shows. */
@@ -907,7 +919,7 @@
 }
 
 /* ---- 稍後再看 ---- */
-.reply-snooze {
+.reply-action-pop {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -916,7 +928,7 @@
   color: var(--color-text);
   font-size: 13px;
 }
-.reply-snooze--pop {
+.reply-action-pop--anchored {
   position: fixed;
   z-index: 40;
   width: 300px;
@@ -926,7 +938,7 @@
   border: 1px solid color-mix(in srgb, var(--color-overlay) 8%, transparent);
   box-shadow: 0 10px 30px color-mix(in srgb, var(--color-shadow) 45%, transparent);
 }
-.reply-snooze__backdrop {
+.reply-action-pop__backdrop {
   position: fixed;
   inset: 0;
   z-index: 60;
@@ -934,7 +946,7 @@
   align-items: flex-end;
   background: color-mix(in srgb, var(--color-backdrop) 45%, transparent);
 }
-.reply-snooze--sheet {
+.reply-action-pop--sheet {
   width: 100%;
   max-height: 80%;
   overflow-y: auto;
@@ -942,13 +954,13 @@
   padding-bottom: calc(12px + env(safe-area-inset-bottom));
   border-radius: 14px 14px 0 0;
 }
-.reply-snooze__head {
+.reply-action-pop__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
-.reply-snooze__title {
+.reply-action-pop__title {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--color-text-muted);
@@ -973,7 +985,7 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.reply-snooze--sheet .reply-snooze__preset {
+.reply-action-pop--sheet .reply-snooze__preset {
   min-height: 44px;
 }
 .reply-snooze__preset:hover:not(:disabled) {

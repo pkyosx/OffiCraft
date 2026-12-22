@@ -53,6 +53,15 @@ function cardInState(state: ReplyCardState): ReplyCard {
   switch (state) {
     case "waiting":
       return base;
+    case "external":
+      return {
+        ...base,
+        external: {
+          recipient: "Amy（PM）",
+          answeredTs: null,
+          link: "https://station.example/ask#0",
+        },
+      };
     case "snoozed":
       return { ...base, snoozedUntilTs: now + 3600 };
     case "answered":

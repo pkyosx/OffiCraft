@@ -87,6 +87,10 @@ import type {
   ReplyCardRow,
   ReplyCardWriteReceipt,
   ReplyCardSnoozeReceipt,
+  ReplyCardExternalReceipt,
+  ReplyCardExternalAnswerView,
+  ExternalCardView,
+  ExternalCardAnswerInput,
   ReplyCardAnswerInput,
   ReplyCardCounts,
   RolePatch,
@@ -285,6 +289,7 @@ import { mockApiError } from "./errorCodes";
 import { CHAT_SEARCH_PAGE_SIZE } from "./adapter";
 import { chatBodyMatches } from "../lib/chatSearch";
 import { isIpHost } from "../lib/webauthn";
+import { isLoopbackHost } from "../lib/httpsRedirect";
 import { isLoreType } from "./loreType";
 import { formatDiffUrl, type DiffParams } from "../lib/diffLink";
 import { attachmentMimeForName } from "../lib/attachmentMime";
@@ -1807,6 +1812,68 @@ function mockSnoozeOf(card: ReplyCard): number | null {
     : null;
 }
 
+/** Mirrors the server's caps on an external card. */
+const MOCK_EXTERNAL_TEXT_MAX_CHARS = 2000;
+const MOCK_EXTERNAL_READS_PER_MINUTE = 60;
+const MOCK_EXTERNAL_RECIPIENT_MAX_CHARS = 80;
+let mockExternalReads = new Map<string, number[]>();
+/** Mock mode runs on localhost, whose address the console never reports. */
+const MOCK_EXTERNAL_BASE_URL = "https://officraft.example.com";
+let mockExternalBaseUrl: string | null = MOCK_EXTERNAL_BASE_URL;
+
+/** Test-only: the public address the station knows, or null for none yet. */
+export function __setMockExternalBaseUrl(url: string | null): void {
+  mockExternalBaseUrl = url;
+}
+
+function mockRecipient(path: string, recipient: string): string {
+  const name = recipient.trim();
+  if ([...name].length > MOCK_EXTERNAL_RECIPIENT_MAX_CHARS || name.includes("\n")) {
+    throw mockApiError(`http 400 for ${path}`, 400, "recipient must be one line of at most 80 characters");
+  }
+  return name;
+}
+
+function mockAwaitsExternal(card: ReplyCard): boolean {
+  return card.status === "waiting" && card.external != null && !card.externalAnswer;
+}
+
+/** The store keeps a card's link for good, so its token still finds the card once
+ * it stopped working; a read shows it only while it works. */
+let mockRevokedLinks = new Set<string>();
+
+function mockLinkWorks(card: ReplyCard): boolean {
+  if (!card.external?.link || card.status === "expired" || mockRevokedLinks.has(card.id)) return false;
+  return !TERMINAL_TASK_STATUSES.has(mockTaskRefOf(card)?.status ?? "");
+}
+
+function mockExternalOf(card: ReplyCard): ReplyCard["external"] {
+  const ext = card.external ?? null;
+  if (!ext) return null;
+  return { ...ext, link: mockLinkWorks(card) ? ext.link : null };
+}
+
+function mockExternalCardByToken(token: string, path: string): ReplyCard {
+  const card = replyCards.find((c) => c.external?.link?.split("#")[1] === token);
+  if (!card) throw mockApiError(`http 404 for ${path}`, 404, "unknown link");
+  return card;
+}
+
+function mockExternalState(card: ReplyCard): ExternalCardView["state"] {
+  if (!mockLinkWorks(card)) return "closed";
+  if (card.status === "answered") return "confirmed";
+  return card.externalAnswer ? "review" : "open";
+}
+
+/** The one answer a link takes, stored for the owner to confirm. */
+function mockStoreExternalAnswer(card: ReplyCard, answer: ReplyCardExternalAnswerView): void {
+  card.external = { ...card.external!, answeredTs: Date.now() / 1000 };
+  card.externalAnswer = answer;
+  card.snoozedUntilTs = null;
+  mockHoldOnOwner(card.id);
+  emitTopic("reply_card");
+}
+
 /** Read-time join mirroring the server's TaskRefDTO: the named task's CURRENT
  * title, status, priority and due date, so a task edit shows on the next card read. A
  * ref whose task is not in the mock store keeps what it was injected with. */
@@ -1844,19 +1911,73 @@ function mockReleaseCardHold(id: string): void {
     const step = task.steps.find((st) => st.replyCardId === id);
     if (!step) continue;
     if (TERMINAL_TASK_STATUSES.has(task.status)) break; // orphan: closed task untouched
-    if (step.status === "waiting_owner") step.status = "in_progress";
+    if (step.status === "waiting_owner" || step.status === "waiting_external") {
+      step.status = "in_progress";
+    }
     const anotherWaiting = replyCards.some(
       (c) =>
         c.id !== id &&
         c.status === "waiting" &&
         task.steps.some((st) => st.replyCardId === c.id)
     );
-    if (task.status === "waiting_owner" && !anotherWaiting) {
+    if (
+      (task.status === "waiting_owner" || task.status === "waiting_external") &&
+      !anotherWaiting
+    ) {
       task.status = "in_progress";
     }
     emitTopic("task");
     break;
   }
+}
+
+/** A card handed to someone outside no longer waits on the owner, and neither do
+ * the step and task it holds; once answered, all three wait on the owner again. */
+function mockHoldOnOwner(id: string): void {
+  for (const task of tasks) {
+    const step = task.steps.find((st) => st.replyCardId === id);
+    if (!step) continue;
+    if (step.status === "waiting_external") {
+      step.status = "waiting_owner";
+      task.status = "waiting_owner";
+    }
+    emitTopic("task");
+    break;
+  }
+}
+
+function mockHoldOnExternal(id: string): void {
+  for (const task of tasks) {
+    const step = task.steps.find((st) => st.replyCardId === id);
+    if (!step) continue;
+    if (step.status === "waiting_owner") step.status = "waiting_external";
+    if (
+      task.status === "waiting_owner" &&
+      !task.steps.some((st) => st.status === "waiting_owner")
+    ) {
+      task.status = "waiting_external";
+    }
+    emitTopic("task");
+    break;
+  }
+}
+
+function mockReplyCardRowOf(c: ReplyCard): ReplyCardRow {
+  return {
+    id: c.id,
+    from: c.from,
+    kind: c.kind,
+    summary: c.summary,
+    status: c.status,
+    createdTs: c.createdTs,
+    answeredTs: c.answeredTs,
+    expiredTs: c.expiredTs ?? null,
+    task: mockTaskRefOf(c),
+    snoozedUntilTs: mockSnoozeOf(c),
+    secret: c.secret ?? null,
+    external: mockExternalOf(c),
+    ownerAnswered: c.answer !== null,
+  };
 }
 
 function mockReplyCardWriteReceipt(card: ReplyCard): ReplyCardWriteReceipt {
@@ -4382,6 +4503,9 @@ const mockApiImpl = {
             stepId: s.id,
             stepName: s.name,
             cardId: s.replyCardId,
+            answeredExternally: replyCards.some(
+              (c) => c.id === s.replyCardId && c.externalAnswer != null && c.answer === null
+            ),
           }));
         return {
           id: t.id,
@@ -5032,20 +5156,8 @@ const mockApiImpl = {
     // whole cards, so returning them here would hand mock-mode a body and an
     // options list the real list has not carried since `?view=full` was removed
     // — and the cockpit would render against fields that are only ever there in
-    // the mock. `rowOf` is the parity seam; keep it.
-    const rowOf = (c: ReplyCard): ReplyCardRow => ({
-      id: c.id,
-      from: c.from,
-      kind: c.kind,
-      summary: c.summary,
-      status: c.status,
-      createdTs: c.createdTs,
-      answeredTs: c.answeredTs,
-      expiredTs: c.expiredTs ?? null,
-      task: mockTaskRefOf(c),
-      snoozedUntilTs: mockSnoozeOf(c),
-      secret: c.secret ?? null,
-    });
+    // the mock. `mockReplyCardRowOf` is the parity seam; keep it.
+    const rowOf = mockReplyCardRowOf;
     const cutoff = Date.now() / 1000 - 24 * 3600;
     if (status === "waiting") {
       return replyCards
@@ -5070,6 +5182,23 @@ const mockApiImpl = {
       .map(rowOf);
   },
 
+  async listExternalReplyCards(
+    status: "answered" | "expired",
+    page: { limit: number; beforeId?: string },
+  ): Promise<ReplyCardRow[]> {
+    const stamp = (c: ReplyCard) => (status === "expired" ? c.expiredTs : c.answeredTs) ?? 0;
+    const pane = replyCards
+      .filter((c) => c.status === status && c.external && (status === "expired" || c.answer === null))
+      .sort((a, b) => stamp(b) - stamp(a));
+    let from = 0;
+    if (page.beforeId) {
+      const at = pane.findIndex((c) => c.id === page.beforeId);
+      if (at < 0) throw mockApiError("http 404 for GET /api/reply-cards", 404, "before_id is not in this list");
+      from = at + 1;
+    }
+    return pane.slice(from, from + page.limit).map(mockReplyCardRowOf);
+  },
+
   async getReplyCard(id: string): Promise<ReplyCard> {
     // The single-card read behind B3's inline chat card (mirrors
     // handle_get_reply_card): unknown id → 404. Clone so callers never mutate
@@ -5079,7 +5208,177 @@ const mockApiImpl = {
       ...card,
       task: mockTaskRefOf(card),
       snoozedUntilTs: mockSnoozeOf(card),
+      external: mockExternalOf(card),
     });
+  },
+
+  async makeReplyCardExternal(id: string, recipient: string): Promise<ReplyCardExternalReceipt> {
+    const path = `POST /api/reply-cards/${id}/external`;
+    const card = findReplyCard(id);
+    const name = mockRecipient(path, recipient);
+    if (card.external || card.status !== "waiting" || !mockExternalBaseUrl) {
+      throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' cannot be handed to someone outside`);
+    }
+    const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) =>
+      b.toString(16).padStart(2, "0"),
+    ).join("");
+    const link = `${mockExternalBaseUrl}/ask#${token}`;
+    card.external = { recipient: name, answeredTs: null, link };
+    mockRevokedLinks.delete(id);
+    card.snoozedUntilTs = null;
+    mockHoldOnExternal(id);
+    emitTopic("reply_card");
+    return { id, recipient: name, link };
+  },
+
+  async setReplyCardExternalRecipient(id: string, recipient: string): Promise<ReplyCardExternalReceipt> {
+    const path = `PATCH /api/reply-cards/${id}/external`;
+    const card = findReplyCard(id);
+    const name = mockRecipient(path, recipient);
+    if (!mockAwaitsExternal(card)) {
+      throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' does not wait for someone outside`);
+    }
+    card.external = { ...card.external!, recipient: name };
+    emitTopic("reply_card");
+    return { id, recipient: name, link: mockExternalOf(card)!.link };
+  },
+
+  async turnBackExternalReplyCard(id: string): Promise<ReplyCardWriteReceipt> {
+    const path = `DELETE /api/reply-cards/${id}/external`;
+    const card = findReplyCard(id);
+    if (!mockAwaitsExternal(card)) {
+      throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' does not wait for someone outside`);
+    }
+    card.external = null;
+    mockHoldOnOwner(id);
+    emitTopic("reply_card");
+    return mockReplyCardWriteReceipt(card);
+  },
+
+  async revokeExternalLink(id: string): Promise<ReplyCardWriteReceipt> {
+    const path = `DELETE /api/reply-cards/${id}/external-link`;
+    const card = findReplyCard(id);
+    if (card.status !== "answered" || !mockLinkWorks(card)) {
+      throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' has no working link to stop`);
+    }
+    mockRevokedLinks.add(id);
+    emitTopic("reply_card");
+    return mockReplyCardWriteReceipt(card);
+  },
+
+  async putExternalBaseUrl(baseUrl: string): Promise<void> {
+    const url = new URL(baseUrl);
+    if (url.protocol !== "https:" || isLoopbackHost(url.host)) {
+      throw mockApiError("http 400 for PUT /api/external-base-url", 400, "base_url must be a public https origin");
+    }
+    mockExternalBaseUrl = url.origin;
+  },
+
+  async getExternalCard(token: string): Promise<ExternalCardView> {
+    const path = "GET /api/external-cards/{token}";
+    const card = mockExternalCardByToken(token, path);
+    const now = Date.now();
+    const recent = (mockExternalReads.get(token) ?? []).filter((ts) => ts > now - 60_000);
+    if (recent.length >= MOCK_EXTERNAL_READS_PER_MINUTE) {
+      throw mockApiError(`http 429 for ${path}`, 429, "this link is read too often");
+    }
+    mockExternalReads.set(token, [...recent, now]);
+    const state = mockExternalState(card);
+    const content = {
+      state,
+      kind: card.kind as ExternalCardView["kind"],
+      fromName: "",
+      summary: "",
+      body: "",
+      options: [],
+      selectMode: "single" as const,
+      attachments: [],
+      textMaxChars: 0,
+      handledTs: null,
+      externalAnswer: null,
+      ownerAnswer: null,
+    };
+    if (state === "closed") return content;
+    return structuredClone({
+      ...content,
+      fromName: wireMembers.find((m) => m.id === card.from)?.name ?? card.from,
+      summary: card.summary,
+      body: card.body,
+      options: card.options,
+      selectMode: card.selectMode,
+      attachments: card.attachments.map(({ id, filename, mime, isImage, url }) => ({
+        id,
+        filename,
+        mime,
+        isImage,
+        url,
+      })),
+      textMaxChars: MOCK_EXTERNAL_TEXT_MAX_CHARS,
+      handledTs: state === "confirmed" ? card.answeredTs : null,
+      externalAnswer: card.externalAnswer ?? null,
+      ownerAnswer: card.answer && {
+        optionIdxs: card.answer.optionIdxs,
+        text: card.answer.text,
+        secretProvided: card.kind === "secret" && !card.answer.text,
+      },
+    });
+  },
+
+  async answerExternalCard(token: string, answer: ExternalCardAnswerInput): Promise<void> {
+    const path = "POST /api/external-cards/{token}/answer";
+    const card = mockExternalCardByToken(token, path);
+    if (mockExternalState(card) !== "open") {
+      throw mockApiError(`http 409 for ${path}`, 409, "this card can no longer be answered");
+    }
+    const idxs = storedOptionIdxs(answer.optionIdxs ?? []);
+    const text = (answer.text ?? "").trim();
+    if (
+      (idxs.length === 0 && !text) ||
+      idxs.some((i) => !card.options[i]) ||
+      (card.selectMode !== "multi" && idxs.length > 1) ||
+      [...text].length > MOCK_EXTERNAL_TEXT_MAX_CHARS
+    ) {
+      throw mockApiError(`http 400 for ${path}`, 400, "not an answer this card takes");
+    }
+    mockStoreExternalAnswer(card, { optionIdxs: idxs.length > 0 ? idxs : null, text, secretProvided: false });
+  },
+
+  async provideExternalCardSecret(token: string, value: string): Promise<void> {
+    // 🔴 As in provideReplyCardSecret, the value is dropped here.
+    const path = "POST /api/external-cards/{token}/secret";
+    const card = mockExternalCardByToken(token, path);
+    if (card.kind !== "secret" || mockExternalState(card) !== "open") {
+      throw mockApiError(`http 409 for ${path}`, 409, "this card takes no value now");
+    }
+    if (value === "") throw mockApiError(`http 400 for ${path}`, 400, "value must not be empty");
+    mockStoreExternalAnswer(card, { optionIdxs: null, text: "", secretProvided: true });
+  },
+
+  async confirmExternalAnswer(id: string): Promise<ReplyCardWriteReceipt> {
+    const path = `POST /api/reply-cards/${id}/external-answer/confirm`;
+    const card = findReplyCard(id);
+    if (card.status !== "waiting" || !card.externalAnswer) {
+      throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' has no external answer to confirm`);
+    }
+    card.status = "answered";
+    card.answeredTs = Date.now() / 1000;
+    card.answer = null;
+    card.snoozedUntilTs = null;
+    if (card.secret) {
+      card.secret = card.externalAnswer.secretProvided
+        ? {
+            state: "provided",
+            providedTs: card.answeredTs,
+            retrievedTs: null,
+            expiresTs:
+              card.answeredTs +
+              (mockServerSettings.secret_card_unretrieved_ttl_secs ?? SECRET_CARD_UNRETRIEVED_TTL_SECS_DEFAULT),
+          }
+        : { ...card.secret, state: "replied" };
+    }
+    mockReleaseCardHold(card.id);
+    emitTopic("reply_card");
+    return mockReplyCardWriteReceipt(card);
   },
 
   async getReplyCardCount(): Promise<ReplyCardCounts> {
@@ -5093,7 +5392,7 @@ const mockApiImpl = {
       .filter((ts): ts is number => ts !== null);
     return {
       waiting: replyCards.filter(
-        (c) => c.status === "waiting" && mockSnoozeOf(c) === null
+        (c) => c.status === "waiting" && mockSnoozeOf(c) === null && !mockAwaitsExternal(c)
       ).length,
       waitingNextChangeTs: snoozes.length ? Math.min(...snoozes) : null,
       answered: replyCards.filter(
@@ -5181,7 +5480,7 @@ const mockApiImpl = {
   },
 
   async expireReplyCard(id: string): Promise<ReplyCardWriteReceipt> {
-    // 標為過期 (mirrors handle_expire_reply_card): only a WAITING card can
+    // 作廢 (mirrors handle_expire_reply_card): only a WAITING card can
     // expire — answered/expired → 409; terminal, NOT an answer (the answer
     // stays null). ⚠️ The server has one rung this mock does not: since T-1b88
     // it refuses a caller who is not the card's author with 403 BEFORE it looks
@@ -9377,6 +9676,9 @@ export function __resetMock(): void {
   chatReplyExcerpts = new Map();
   chatReads.clear();
   replyCards = [];
+  mockExternalReads = new Map();
+  mockRevokedLinks = new Set();
+  mockExternalBaseUrl = MOCK_EXTERNAL_BASE_URL;
   tasks = [];
   artifactVersions = new Map();
   outsourceWorkers = [];

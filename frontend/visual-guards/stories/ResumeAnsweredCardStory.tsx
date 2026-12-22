@@ -32,6 +32,7 @@ const RESUME_ANSWERED_CARD_STEPS = [
     stepId: "step-answered",
     stepName: "先讀 owner 回覆，再決定下一步並保留可調整方案",
     cardId: "rc-answered-card-with-a-long-stable-id",
+    answeredExternally: false,
   },
 ];
 

@@ -87,11 +87,13 @@ const ANSWERED_CARD_STEPS: NonNullable<WireResumeTask["answered_card_steps"]> = 
     step_id: "step-answered-1",
     step_name: "先讀 owner 回覆",
     card_id: "rc-answered-1",
+    answered_externally: false,
   },
   {
     step_id: "step-answered-2",
     step_name: "依回覆調整方案",
     card_id: "rc-answered-2",
+    answered_externally: true,
   },
 ];
 
@@ -393,6 +395,7 @@ const ANSWERED_CARD_STEP_WIRE_TO_VIEW = {
   step_id: "stepId",
   step_name: "stepName",
   card_id: "cardId",
+  answered_externally: "answeredExternally",
 } as const;
 
 function assertWireKeysAreMapped(
@@ -924,12 +927,37 @@ describe("ResumeSummaryCard renders the SAME snapshot the agent receives", () =>
     for (const [i, step] of WIRE.tasks![0].answered_card_steps!.entries()) {
       expect(rows[i]).toContain(step.step_name);
       expect(rows[i]).toContain(step.card_id);
+      expect(rows[i].includes(zh.replies.externalAnswerTag)).toBe(
+        step.answered_externally,
+      );
     }
     // The task remains in its server-reported working state. The pointer is
     // not a verdict that the answer approved the step or that work is done.
     expect(txt(u.getByTestId("mp-resume-task-answered-card").parentElement)).toContain(
       WIRE.tasks![0].status,
     );
+  });
+
+  it("shows an outside answer as the member gets it: the notice, the picks and the text's length", async () => {
+    const snapshot = structuredClone(WIRE);
+    const card = snapshot.chat![0].card!;
+    card.answer_option_idxs = null;
+    card.answer_text = "";
+    card.answer_reply_excerpt = "";
+    card.external_answer = {
+      notice: "Written by someone outside.",
+      option_idxs: [1],
+      text_chars: 28,
+      secret_provided: false,
+    };
+    OVERRIDE.value = toMemberResumeSummary(snapshot);
+    const u = await open();
+    expect(txt(u.getByTestId("mp-resume-card-external-answer"))).toBe(
+      `Written by someone outside.${R.cardExternalTextCharsLabel} 28`,
+    );
+    expect(
+      u.getAllByTestId("mp-resume-card-option").map((o) => o.getAttribute("data-picked")),
+    ).toEqual(["false", "true"]);
   });
 
   it("keeps every section NAMED even while its body is folded away", async () => {

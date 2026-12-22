@@ -668,12 +668,14 @@ export const zh = {
   // 與 `replies.*`，兩頁各自措辭。漏斗左邊的「5 個任務」（owner 2026-11-28）不是
   // 那條摘要列復活：它只有一個數字、沒有「已篩選」，詞條在各頁的 `listedCount*`。
   replies: {
-    // 清單上方的三個標籤。tabSnoozed 跟延後動作同一個詞。
+    // 清單上方的標籤。tabSnoozed 跟延後動作同一個詞。
     tabsLabel: "請示卡",
     tabWaiting: "等待回覆",
+    tabExternal: "等待外部",
     tabSnoozed: "稍後再看",
     tabAnswered: "近期已回覆",
     tabWaitingShort: "待回覆",
+    tabExternalShort: "外部",
     tabSnoozedShort: "稍後",
     tabAnsweredShort: "已回覆",
     tabAnsweredHint: "近 24 小時",
@@ -685,6 +687,7 @@ export const zh = {
     // 這句是「還有卡,只是沒有一張符合」——沿用任務頁 emptyNone/emptyFiltered
     // 的同一個分法。
     emptyFiltered: "沒有符合篩選條件的請示",
+    emptyExternal: "沒有等外部的人回答的請示卡",
     emptySnoozed: "沒有稍後再看的請示卡",
     emptyAnswered: "最近 24 小時沒有已回覆的請示卡",
     // 開卡人軸（T-118，owner 2026-09-06 c-782404ee53d8）。用詞跟任務頁的負責人
@@ -694,6 +697,10 @@ export const zh = {
     // 生效的無限制，全集合只是當下那批名字的快照。
     filterOpenerNoun: "開卡人",
     filterOpenerAll: "所有開卡人",
+    filterAnswererNoun: "回答者",
+    filterAnswererAll: "所有回答者",
+    filterAnswererMe: "我",
+    filterAnswererExternal: "外部",
     filterIdLabel: "請示卡編號",
     clearFilters: "清除篩選",
     filterDialogTitle: "篩選請示卡",
@@ -717,26 +724,23 @@ export const zh = {
     // 開卡/處理時間一律絕對時間含日期(如 7/13 09:05),不用相對或「今天」。
     openedAtLabel: "開卡",
     handledAtLabel: "處理時間",
-    // 標為過期(終態、不是回答、不可復原)——按鈕開二次確認。
-    // ⚠️「owner 專用」這句在本包之前就已經是假話,不是本包造成的:T-6020(owner
-    // 2026-07-26)起 admin 助理也按得動;owner 2026-08-07 於卡 rc-3ff94b116970
-    // (T-1b88)又把「該卡的作者本人」加進 API 層(自己開的、還沒被回答的卡自己撤得回)。
-    // 座艙這顆鈕仍然是 owner 面的入口,行為沒變。⚠️ 但**字串**改了:過期卡的說明與
-    // 「近期已處理」副標原本用第一人稱寫「你標的」,而作者自撤的卡也顯示在同一處
-    // ——卡上沒有「誰按的」欄位,前端分辨不了,所以措辭改成中性、不宣稱按的人是誰。
-    expire: "標為過期",
-    expireConfirmTitleLead: "將「",
-    expireConfirmTitleTail: "」標為過期？",
+    // 作廢（終態、不是回答、不可復原）——按鈕開二次確認。成員自己作廢的卡也顯示在
+    // 這裡，卡上沒有「誰按的」欄位，所以說明不寫是誰作廢的。
+    expire: "作廢",
+    expireConfirmTitleLead: "把「",
+    expireConfirmTitleTail: "」作廢？",
     expireConfirmBody: "無法復原。",
-    expireError: "標為過期失敗，請稍後重試",
-    expiredTag: "已過期",
-    expiredNote: "未被回答、已標為過期;若問題還在,成員會重新開卡",
+    expireError: "作廢失敗，請稍後重試",
+    expiredTag: "已作廢",
+    expiredNote: "沒有回答就作廢了；若問題還在，成員會重新開卡",
     secretInputLabel: "要交給成員的內容",
     secretPlaceholder: "貼上密鑰",
     secretSend: "送出密鑰",
     secretProvideError: "送出失敗，內容還留在框裡，請再送一次",
     secretProvidedTag: "已提供",
     secretRetrievedTag: "已取得",
+    // 密鑰放到期限沒人取得，不是有人作廢這張卡。
+    secretLapsedTag: "已過期",
     secretExpiredTag: "已失效",
     secretExpiredNote: "沒有可以取得的內容；若還需要，成員會重新開卡",
     // 帶 ai_pick 的那個選項才是 AI 的建議;位置不再有任何意義。
@@ -760,7 +764,7 @@ export const zh = {
     answerError: "回覆失敗，請稍後重試",
     // T-4166:409 不是暫時性失敗——這張卡已經不能再回覆了（任務已結束，或卡片
     // 已被處理）。叫使用者「稍後重試」是把他推上一條重試一百次都會失敗的路。
-    answerStale: "這張卡已失效，無法回覆:它的任務已結束，或卡片已被處理。若仍列在待回覆，請用卡片上的「標為過期」收掉它。",
+    answerStale: "這張卡已失效，無法回覆:它的任務已結束，或卡片已被處理。若仍列在待回覆，請用卡片上的「作廢」收掉它。",
     // 已回覆卡:展開當初選項/重新決定
     viewOptions: "查看當初選項",
     collapseOptions: "收合選項",
@@ -807,10 +811,61 @@ export const zh = {
     snoozeInvalid: "請輸入 1 以上的整數",
     snoozeTooFar: "最多只能延後 90 天",
     snoozeError: "延後失敗，請稍後重試",
-    snoozeStale: "這張卡已經回覆或標為過期，不能再延後",
+    snoozeStale: "這張卡已經回覆或作廢，不能再延後",
     unsnooze: "取消延後",
     unsnoozeError: "取消延後失敗，請稍後重試",
-    unsnoozeStale: "這張卡已經回覆或標為過期，不用再取消延後",
+    unsnoozeStale: "這張卡已經回覆或作廢，不用再取消延後",
+    // 外部請示卡：由 OffiCraft 以外的人用連結回答。
+    makeExternal: "轉外部",
+    makeExternalTitle: "轉給外部回答",
+    makeExternalApply: "轉換",
+    makeExternalError: "轉外部失敗，請稍後重試",
+    makeExternalNeedsAddress:
+      "站台還沒有別人打得開的網址。請改用對外的 https 網址打開主控台，再轉外部。",
+    externalRecipientLabel: "由誰回覆",
+    externalRecipientOptional: "由誰回覆（選填）",
+    externalRecipientEdit: "修改由誰回覆",
+    externalRecipientSave: "儲存",
+    externalRecipientError: "儲存失敗，請稍後重試",
+    copyExternalLink: "複製外部連結",
+    turnBack: "轉回",
+    turnBackTitleLead: "把「",
+    turnBackTitleTail: "」轉回一般請示卡？",
+    turnBackBody: "對外連結和附件會立刻失效。",
+    turnBackError: "轉回失敗，請稍後重試",
+    externalExpireConfirmBody: "對外連結和附件會立刻失效，無法復原。",
+    revokeLinkTitleLead: "把「",
+    revokeLinkTitleTail: "」的對外連結作廢？",
+    revokeLinkBody: "對方會打不開這張卡和附件，已經送出的回覆不變。",
+    revokeLinkError: "對外連結作廢失敗，請稍後重試",
+    externalAnswerTag: "外部回覆",
+    confirmExternal: "確認送出",
+    confirmExternalError: "確認送出失敗，請稍後重試",
+    externalStale: "這張卡剛才已經有變更，請先看最新的內容",
+  },
+  // 外部的人打開連結看到的頁面。讀者沒有帳號，也不認識 OffiCraft 的用詞。
+  ask: {
+    pageTitle: "回答問題",
+    memberRole: "AI 成員",
+    attachments: "附件",
+    statusLabel: "狀態",
+    statusReview: "審核中",
+    statusConfirmed: "已確認",
+    finalDecision: "最後決定",
+    tooLongLead: "最多",
+    tooLongTail: "字",
+    sendError: "送出失敗，你填的內容還在，請再送一次。",
+    loading: "載入中…",
+    closedTitle: "這個連結已經失效",
+    closedNote: "如果還需要回覆，請傳連結給你的人給你新的連結。",
+    throttledTitle: "開啟得太頻繁",
+    throttledNote: "請等一分鐘再試。",
+    failedTitle: "暫時打不開",
+    failedNote: "請檢查網路連線，再試一次。",
+    retry: "再試一次",
+    takenNote: "你的回覆沒有送出，因為已經有人先回答了。",
+    notSentNote: "你的回覆沒有送出。",
+    unsentWordsLabel: "你填的內容：",
   },
   office: {
     membersTitle: "辦公室成員",
@@ -2077,6 +2132,7 @@ export const zh = {
       cardPickedTag: "已選",
       cardAnswerTextLabel: "補充文字",
       cardAnswerExcerptLabel: "引用原文",
+      cardExternalTextCharsLabel: "對方寫的字數（成員的摘要不含原文）",
       cardAnsweredAtLabel: "回覆於",
       cardUnanswered: "尚未回覆",
       cardAttachmentsLabel: "附件",

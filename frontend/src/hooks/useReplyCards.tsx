@@ -109,11 +109,18 @@ import type {
   ReplyCardRow,
   ReplyCardWriteReceipt,
   ReplyCardAnswerInput,
+  ReplyCardExternalReceipt,
 } from "../api/adapter";
 import { api } from "../api";
 import { useFailedReadWatch, useFailedReads } from "./useFailedReadWatch";
 import { createDeltaSink, type DeltaBatch } from "../lib/deltaSink";
-import { mergeReplyCardRowWrite } from "../lib/replyCardReceipt";
+import {
+  mergeReplyCardExternal,
+  mergeReplyCardRowWrite,
+  withoutExternalLink,
+} from "../lib/replyCardReceipt";
+import { awaitsConfirmation, awaitsExternal } from "../lib/externalCard";
+import { turnReplyCardExternal } from "../lib/turnReplyCardExternal";
 import { MAX_TIMEOUT_MS } from "./useNowSeconds";
 
 /** A handled card's pane stamp: answeredTs on an answered card, expiredTs on
@@ -123,11 +130,24 @@ function handledTs(c: ReplyCardRow): number {
 }
 
 interface UseReplyCards {
-  /** Cards still waiting for the owner and not snoozed — server-ordered
+  /** Cards still waiting for the owner (an external answer he has yet to confirm
+   * included) and not snoozed — server-ordered
    * LONGEST-WAITING FIRST. This IS the single authoritative waiting source: the
    * nav badge counts its length, the page renders it, the title reads its
    * length. */
   waiting: ReplyCardRow[];
+  /** External cards waiting for the person outside, newest first, and not
+   * snoozed. */
+  awaitingExternal: ReplyCardRow[];
+  /** Hand a waiting card to someone outside. Like the other external writes it
+   * resolves once the write landed and is shown. */
+  makeExternal: (id: string, recipient: string) => Promise<ReplyCardExternalReceipt>;
+  renameExternal: (id: string, recipient: string) => Promise<ReplyCardExternalReceipt>;
+  turnBackExternal: (id: string) => Promise<void>;
+  /** Stop the link of an answered external card. */
+  revokeExternalLink: (id: string) => Promise<void>;
+  /** Pass an external person's answer on to the member. */
+  confirmExternal: (id: string) => Promise<void>;
   /** Waiting cards the owner put aside with 稍後再看, soonest back first. A card
    * moves back into `waiting` by itself at its `snoozedUntilTs`. */
   snoozed: ReplyCardRow[];
@@ -166,7 +186,7 @@ interface UseReplyCards {
   /** Revise an ANSWERED card's answer (重新決定). Same resolve semantics as
    * `answer`. */
   reanswer: (id: string, input: ReplyCardAnswerInput) => Promise<void>;
-  /** Mark a WAITING card expired (標為過期 — terminal, not an answer). Same
+  /** Mark a WAITING card expired (作廢 — terminal, not an answer). Same
    * resolve semantics as `answer`. */
   expire: (id: string) => Promise<void>;
   /** Provide a WAITING `secret` card's value. Same resolve semantics as `answer`;
@@ -280,7 +300,13 @@ function useReplyCardsState(): UseReplyCards {
           const row = next.find((c) => c.id === id);
           const listed = row?.snoozedUntilTs ?? null;
           // A held snooze that has run out says the same as no snooze.
-          if (!row || listed === held || (held !== null && held <= nowTs)) {
+          // An external answer ends a snooze on the server.
+          if (
+            !row ||
+            listed === held ||
+            (held !== null && held <= nowTs) ||
+            awaitsConfirmation(row)
+          ) {
             snoozeHolds.delete(id);
           }
         }
@@ -584,13 +610,84 @@ function useReplyCardsState(): UseReplyCards {
     setClock(Date.now() / 1000);
   }, []);
 
-  const { visibleWaiting, snoozed } = useMemo(() => {
+  const confirmExternal = useCallback(
+    async (id: string) => {
+      adoptWrite(await api.confirmExternalAnswer(id));
+    },
+    [adoptWrite]
+  );
+
+  /** Fold a write that leaves the card waiting. Not held like the writes above:
+   * nothing in a snapshot tells a list read before this write from one read after
+   * another window's. A new read supersedes whatever was in flight; its failure
+   * retries itself. */
+  const foldWaiting = useCallback(
+    (id: string, fold: (row: ReplyCardRow) => ReplyCardRow) => {
+      const next = waitingRef.current.map((c) => (c.id === id ? fold(c) : c));
+      waitingRef.current = next;
+      setWaiting(next);
+      void refetchWaiting().catch((e) =>
+        console.warn("useReplyCards: refetch after an external write failed", e)
+      );
+    },
+    [refetchWaiting]
+  );
+
+  const makeExternal = useCallback(
+    async (id: string, recipient: string) => {
+      const receipt = await turnReplyCardExternal(id, recipient);
+      heldSnoozeRef.current.delete(id);
+      foldWaiting(id, (c) => ({ ...mergeReplyCardExternal(c, receipt), snoozedUntilTs: null }));
+      return receipt;
+    },
+    [foldWaiting]
+  );
+
+  const renameExternal = useCallback(
+    async (id: string, recipient: string) => {
+      const receipt = await api.setReplyCardExternalRecipient(id, recipient);
+      foldWaiting(id, (c) => mergeReplyCardExternal(c, receipt));
+      return receipt;
+    },
+    [foldWaiting]
+  );
+
+  const turnBackExternal = useCallback(
+    async (id: string) => {
+      await api.turnBackExternalReplyCard(id);
+      foldWaiting(id, (c) => ({ ...c, external: null }));
+    },
+    [foldWaiting]
+  );
+
+  const revokeExternalLink = useCallback(
+    async (id: string) => {
+      await api.revokeExternalLink(id);
+      const held = adoptedHandledRef.current.get(id);
+      if (held) adoptedHandledRef.current.set(id, withoutExternalLink(held));
+      const next = handledRef.current.map((c) => (c.id === id ? withoutExternalLink(c) : c));
+      handledRef.current = next;
+      setHandled(next);
+      if (handledLoadedRef.current) {
+        void refetchHandled().catch((e) =>
+          console.warn("useReplyCards: refetch after revoking a link failed", e)
+        );
+      }
+    },
+    [refetchHandled]
+  );
+
+  const { visibleWaiting, snoozed, awaitingExternal } = useMemo(() => {
     const isSnoozed = (c: ReplyCardRow) => (c.snoozedUntilTs ?? 0) > clock;
+    const inView = waiting.filter((c) => !isSnoozed(c));
     return {
-      visibleWaiting: waiting.filter((c) => !isSnoozed(c)),
+      visibleWaiting: inView.filter((c) => !awaitsExternal(c)),
       snoozed: waiting
         .filter(isSnoozed)
         .sort((a, b) => (a.snoozedUntilTs ?? 0) - (b.snoozedUntilTs ?? 0)),
+      awaitingExternal: inView
+        .filter(awaitsExternal)
+        .sort((a, b) => b.createdTs - a.createdTs),
     };
   }, [waiting, clock]);
 
@@ -620,6 +717,12 @@ function useReplyCardsState(): UseReplyCards {
 
   return {
     waiting: visibleWaiting,
+    awaitingExternal,
+    makeExternal,
+    renameExternal,
+    turnBackExternal,
+    revokeExternalLink,
+    confirmExternal,
     snoozed,
     snooze,
     handled,
@@ -652,7 +755,8 @@ export function useReplyCards(): UseReplyCards {
  * and the list can never show different numbers. MUST be used under a
  * <ReplyCardsProvider>. */
 export function useReplyCardWaitingCount(): number {
-  // Snoozed cards are not in `waiting`, matching the server's badge count.
+  // Snoozed cards and those waiting for someone outside are not in `waiting`, matching the
+  // server's badge count.
   return useReplyCards().waiting.length;
 }
 
@@ -670,4 +774,12 @@ export function useReplyCardWaitingCountFrom(openerId: string): number {
 export function useReplyCardSnoozed(id: string): boolean {
   const ctx = useContext(ReplyCardsContext);
   return ctx ? ctx.snoozed.some((c) => c.id === id) : false;
+}
+
+/** The list's row of a card still waiting, for a card face that has not read the
+ * card. Undefined without a provider, like its sibling above. */
+export function useWaitingReplyCardRow(id: string): ReplyCardRow | undefined {
+  const ctx = useContext(ReplyCardsContext);
+  const isIt = (c: ReplyCardRow) => c.id === id;
+  return ctx?.waiting.find(isIt) ?? ctx?.awaitingExternal.find(isIt) ?? ctx?.snoozed.find(isIt);
 }

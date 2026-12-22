@@ -61,3 +61,13 @@
     padding: 0 8px;
   }
 }
+/* The 請示頁's four short labels do not fit beside the buttons on a 320px screen
+ * at the padding above; the 任務頁 keeps the same chip. */
+@media (max-width: 359px) {
+  .list-head__tools {
+    gap: 4px;
+  }
+  .list-head__choices .choice-chip {
+    padding: 0 5px;
+  }
+}

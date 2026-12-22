@@ -125,6 +125,7 @@ import type {
   WireReplyCardOption,
   WireReplyCardCount,
   WireReplyCardSnoozeReceipt,
+  WireReplyCardExternalReceipt,
   WireTaskRef,
   WireWebhookEndpoint,
   WireWebhookRequestLog,
@@ -163,6 +164,8 @@ import type {
   ReplyCardOption,
   ReplyCardCounts,
   ReplyCardSnoozeReceipt,
+  ReplyCardExternalReceipt,
+  ReplyCardExternalView,
   TaskRefView,
   ServerSettingsView,
   OnboardingReportView,
@@ -540,6 +543,16 @@ export function toChatInlineReplyCard(
       : {}),
     answeredTs: w.answered_ts ?? 0,
     answeredAtDisplay: w.answered_at_display ?? "",
+    ...(w.external_answer
+      ? {
+          externalAnswer: {
+            notice: w.external_answer.notice,
+            optionIdxs: w.external_answer.option_idxs,
+            textChars: w.external_answer.text_chars,
+            secretProvided: w.external_answer.secret_provided,
+          },
+        }
+      : {}),
   };
 }
 
@@ -612,10 +625,20 @@ function toReplyCardSecret(w: WireReplyCardRow["secret"]): ReplyCardSecretView |
   };
 }
 
+function toReplyCardExternal(
+  w: WireReplyCard["external"],
+): ReplyCardExternalView | null {
+  return w ? { recipient: w.recipient, answeredTs: w.answered_ts, link: w.link } : null;
+}
+
+export function toReplyCardExternalReceipt(w: WireReplyCardExternalReceipt): ReplyCardExternalReceipt {
+  return { id: w.id, recipient: w.recipient, link: w.link };
+}
+
 /** Map one wire LIGHT list row → the view-model `ReplyCardRow`. It maps only
  * what the pane draws collapsed (title, who asked, status + its stamps, the
- * task ref); the answered row's decision digest is deliberately dropped —
- * nothing renders it, and the expanded card is a full `getReplyCard` read.
+ * task ref); the answered row's decision digest is deliberately dropped but for
+ * whether there is one — nothing renders it, and the expanded card is a full `getReplyCard` read.
  *
  * 🔴 DO NOT "COMPLETE" THIS INTO A `ReplyCard`. The wire has no body, no option
  * text and no chat anchor here; filling those with "" / [] would produce an
@@ -633,6 +656,8 @@ export function toReplyCardRow(w: WireReplyCardRow): ReplyCardRow {
     task: w.task ? toTaskRef(w.task) : null,
     snoozedUntilTs: w.snoozed_until_ts ?? null,
     secret: toReplyCardSecret(w.secret),
+    external: toReplyCardExternal(w.external),
+    ownerAnswered: w.answer != null,
   };
 }
 
@@ -661,6 +686,14 @@ export function toReplyCard(w: WireReplyCard): ReplyCard {
     chatMessageId: w.chat_message_id,
     snoozedUntilTs: w.snoozed_until_ts ?? null,
     secret: toReplyCardSecret(w.secret),
+    external: toReplyCardExternal(w.external),
+    externalAnswer: w.external_answer
+      ? {
+          optionIdxs: w.external_answer.option_idxs,
+          text: w.external_answer.text ?? "",
+          secretProvided: w.external_answer.secret_provided,
+        }
+      : null,
     // The task the ask was armed from (SPEC §3.6 請示 → 任務): the honest null
     // for a pure chat ask — the UI then shows no task info and no jump.
     task: w.task ? toTaskRef(w.task) : null,
@@ -2377,6 +2410,7 @@ export function toResumeAnsweredCardStep(
     stepId: w.step_id,
     stepName: w.step_name,
     cardId: w.card_id,
+    answeredExternally: w.answered_externally,
   };
 }
 

@@ -5,4 +5,7 @@ export {
   ClockIcon as SnoozeActionIcon,
   UnsnoozeIcon as UnsnoozeActionIcon,
   ExpireIcon as ExpireActionIcon,
+  UserArrowOutIcon as MakeExternalActionIcon,
+  UserArrowInIcon as TurnBackActionIcon,
+  ShareArrowIcon as CopyExternalLinkActionIcon,
 } from "./icons";

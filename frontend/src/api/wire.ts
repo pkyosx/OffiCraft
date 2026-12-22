@@ -179,6 +179,16 @@ export type WireReplyCardCount = components["schemas"]["ReplyCardCountDTO"];
 export type WireReplyCardSnoozeReceipt =
   components["schemas"]["ReplyCardSnoozeReceiptDTO"];
 
+/** Mirrors `ReplyCardExternalReceiptDTO`: what handing a card to someone
+ * outside, or renaming who it asks, answers. */
+export type WireReplyCardExternalReceipt =
+  components["schemas"]["ReplyCardExternalReceiptDTO"];
+
+/** Mirrors `ExternalCardDTO`: a card as the holder of its link reads it. */
+export type WireExternalCard = components["schemas"]["ExternalCardDTO"];
+export type WireExternalCardAnswerPost =
+  components["schemas"]["ExternalCardAnswerPostDTO"];
+
 // ── Tasks (M3 任務卡 wire) ────────────────────────────────────────────────────
 
 /** Mirrors `TaskDTO`: one task (a multi-node workflow with a DoD). `status` is
@@ -415,8 +425,8 @@ export type WireResumeOverview = components["schemas"]["ResumeOverviewDTO"];
 /** Mirrors `ResumeTaskDTO`: one LIGHT open-task row inside a resume snapshot
  * (task_no/title/type_key/status/priority/current node/progress; NO steps,
  * NO DoD text — `get_task` pulls the detail). The optional
- * `answered_card_steps` list is a pointer to cards already answered by the
- * owner, not a completion verdict. */
+ * `answered_card_steps` list is a pointer to cards already answered, not a
+ * completion verdict. */
 export type WireResumeTask = components["schemas"]["ResumeTaskDTO"];
 
 /** Mirrors `ResumeAnsweredCardStepDTO`: one in-progress step whose latest

@@ -16,6 +16,8 @@ import { isBuiltinTheme } from "../lib/themeBundleCore";
 import { SEASONAL_SCHEDULE, activeSeasonalWindow, seasonalPickAt } from "../lib/seasonalSchedule";
 import { activeScheduleEntry } from "../lib/themeSchedule";
 import { httpsRedirectTarget } from "../lib/httpsRedirect";
+import { externalAskToken } from "../lib/externalCard";
+import { visitorTheme } from "../lib/visitorTheme";
 
 declare global {
   interface Window {
@@ -42,7 +44,9 @@ try {
     readKey(LS_SEASONAL_THEME) !== "false"
       ? activeSeasonalWindow(now, SEASONAL_SCHEDULE)
       : null;
-  if (seasonal) {
+  if (externalAskToken(window.location) !== null) {
+    document.documentElement.dataset.theme = visitorTheme();
+  } else if (seasonal) {
     // Inside the window the display theme is not what React will show, so its
     // picture is never painted here — only the seasonal one (this day part's),
     // or nothing.

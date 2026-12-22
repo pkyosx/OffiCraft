@@ -127,7 +127,7 @@ describe("請示 ID 篩選 (T-118)", () => {
     expect(getByRole("dialog", { name: "篩選請示卡" })).toBe(getByTestId("replies-filter-pop"));
     expect(
       [...document.querySelectorAll(".filter-panel__label")].map((el) => el.textContent)
-    ).toEqual(["請示卡編號", "開卡人", "任務優先序", "任務到期"]);
+    ).toEqual(["請示卡編號", "開卡人", "回答者", "任務優先序", "任務到期"]);
     expect(((await findByTestId("filter-reply-card-id")) as HTMLInputElement).value).toBe("rc-bbb");
   });
 

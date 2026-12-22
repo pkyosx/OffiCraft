@@ -1,0 +1,44 @@
+/* External reply cards (ReplyCardExternal.tsx): who is asked, and the box that
+ * asks for it. */
+.reply-external__who {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.reply-external__recipient {
+  min-width: 0;
+  /* Free text that may hold a token with no break opportunity. */
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+}
+/* The row keeps the height of a line of text. */
+.reply-external__edit {
+  margin: -4px 0;
+}
+.reply-external__form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.reply-external__form-label {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.reply-external__form-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.reply-external__form-row .reply-card__redecide {
+  align-self: center;
+  white-space: nowrap;
+}
+.reply-action-pop--sheet .reply-external__form {
+  padding: 0 10px 18px;
+}
+.reply-external__decide {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}

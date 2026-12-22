@@ -226,9 +226,9 @@ const REGISTRY = [
   {
     file: "components/ChatReplyCard.tsx",
     kind: "await",
-    count: 8,
+    count: 7,
     verdict:
-      "refetch / doAnswer / doReanswer / doExpire / doProvideSecret and the re-read after it; local writes die with the keyed row on room switch",
+      "refetch / doAnswer / doReanswer / doProvideSecret and the re-read after it; local writes die with the keyed row on room switch",
   },
   {
     file: "components/ChatReplyCard.tsx",
@@ -244,11 +244,60 @@ const REGISTRY = [
     verdict: "card SSE; unsubscribed in the effect cleanup",
   },
   {
+    file: "components/ReplyCardExternal.tsx",
+    kind: "await",
+    count: 1,
+    verdict:
+      "submitting who answers: writes only the open box's own busy and error state",
+  },
+  {
+    file: "components/InlineReplyCardActions.tsx",
+    kind: "await",
+    count: 11,
+    verdict:
+      "voiding a card and handing it to someone outside, renaming, turning back, confirming and revoking: each folds its receipt by card id into the one keyed card it was pressed on, and a refused one only reads that card again",
+  },
+  {
+    file: "components/ReplyCardActionPopover.tsx",
+    kind: "addEventListener",
+    count: 1,
+    verdict:
+      "pointerdown outside the open popover; removed in the effect cleanup",
+  },
+  {
+    file: "lib/turnReplyCardExternal.ts",
+    kind: ".then/.catch/.finally",
+    count: 1,
+    verdict:
+      "turns a failed read of the card into 'not refused for the address'; writes nothing",
+  },
+  {
+    file: "lib/turnReplyCardExternal.ts",
+    kind: "await",
+    count: 4,
+    verdict:
+      "returns the receipt to its caller, which folds it by card id",
+  },
+  {
+    file: "lib/publicAddressReport.ts",
+    kind: ".then/.catch/.finally",
+    count: 1,
+    verdict:
+      "logs a failed report; the next page load sends it again",
+  },
+  {
+    file: "lib/publicAddressReport.ts",
+    kind: "await",
+    count: 2,
+    verdict:
+      "remembers in this browser the address the station took; no screen shows it",
+  },
+  {
     file: "components/ReplyCardBody.tsx",
     kind: "await",
-    count: 3,
+    count: 4,
     verdict:
-      "secret send (keyed row / keyed card), the outbox's already-answered check, which reads the card by its own id and writes nothing, and the outbox's answer deliver, whose 409 only discards that message from the card's own draft key by its client id",
+      "secret send (keyed row / keyed card), the outbox's already-answered check, which reads the card by its own id and writes nothing, and the outbox's answer deliver, whose 409 only discards that message from the card's own draft key by its client id; confirming an external answer writes only its own buttons' busy state",
   },
   {
     file: "lib/outbox.ts",
@@ -745,16 +794,16 @@ const REGISTRY = [
   {
     file: "hooks/useReplyCards.tsx",
     kind: ".then/.catch/.finally",
-    count: 7,
+    count: 9,
     verdict:
-      "the 請示卡 waiting/handled lists; mounted once app-wide (AuthGate) and read through a provider, so a landing writes the one global snapshot, never one room's value into another. The chat surface only reads it (the inline tag's 已延後). Refetches commit only while their generation ticket is the latest (waitingGenRef/handledGenRef); the initial-load landing is gated by `alive`. Two only swallow the rejection of those same refetches when a return to the page sends them again",
+      "the 請示卡 waiting/handled lists; mounted once app-wide (AuthGate) and read through a provider, so a landing writes the one global snapshot, never one room's value into another. The chat surface only reads it (the inline tag's 已延後). Refetches commit only while their generation ticket is the latest (waitingGenRef/handledGenRef); the initial-load landing is gated by `alive`. Two only swallow the rejection of those same refetches when a return to the page sends them again, and two that of the re-read after an external card's write",
   },
   {
     file: "hooks/useReplyCards.tsx",
     kind: "await",
-    count: 9,
+    count: 14,
     verdict:
-      "the same global lists: the refetches' awaits land behind their generation tickets, and the owner-write awaits adopt the server's receipt by card id (held until a snapshot agrees), so nothing written belongs to a conversation",
+      "the same global lists: the refetches' awaits land behind their generation tickets, and the owner-write awaits adopt the server's receipt by card id (held until a snapshot agrees; those that leave the card waiting, and the end of a link, are followed by a new read instead), so nothing written belongs to a conversation",
   },
   {
     file: "hooks/useReplyCards.tsx",

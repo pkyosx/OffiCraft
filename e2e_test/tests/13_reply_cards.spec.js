@@ -208,7 +208,7 @@ async function expandChatCard(chatCard) {
 // 2026-09-11「預設全部折疊」) and is READ on expand, so anything that looks INSIDE
 // a page card — the options, the composer, the 你選的 row — has to open it first.
 // The WHOLE CARD is the toggle, so the click lands on the article itself; the
-// header's own buttons (跳到原訊息 / 標為過期) do their own job instead.
+// header's own buttons (跳到原訊息 / 作廢) do their own job instead.
 //
 // 🔴 Nothing opens by itself any more (the leading 待回覆 row used to), so this
 // is a plain open — but it is still written as a retry, because a deep-linked

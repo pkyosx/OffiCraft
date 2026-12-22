@@ -172,7 +172,7 @@ describe("ChatReplyCard", () => {
     );
   });
 
-  it("renders inline in the chat thread as a card: the first line (state icon, its id, 標為過期, chevron), the title, the 相關任務 row and the line under it, chips (the ai_pick one tagged) + composer, no close/skip", async () => {
+  it("renders inline in the chat thread as a card: the first line (state icon, its id, 作廢, chevron), the title, the 相關任務 row and the line under it, chips (the ai_pick one tagged) + composer, no close/skip", async () => {
     __injectMockReplyCard(
       mkCard({ id: "rc-83935a1b2c3d", task: { id: "T-9", typeKey: "", title: "寄信", priority: "high", dueTs: null, dueSoonLeadMinutes: null } }),
     );
@@ -217,7 +217,7 @@ describe("ChatReplyCard", () => {
       [...head.querySelectorAll("[data-testid], .reply-card__fold")].map(
         (el) => el.getAttribute("data-testid") ?? el.className,
       ),
-    ).toEqual(["reply-status-icon", "reply-card-id", "chat-reply-card-expire", "reply-card__fold reply-card__fold--open"]);
+    ).toEqual(["reply-status-icon", "reply-card-id", "make-external-card", "chat-reply-card-expire", "reply-card__fold reply-card__fold--open"]);
     expect(head.querySelector('[data-testid="reply-status-icon"]')!.getAttribute("data-state")).toBe("waiting");
     expect(head.querySelector('[data-testid="reply-card-id"]')!.textContent).toBe("#rc-83935a");
     const summary = head.nextElementSibling!;
@@ -279,12 +279,12 @@ describe("ChatReplyCard", () => {
       '[data-testid="chat-reply-card"]',
     )!;
 
-    const button = await findByRole("button", { name: "標為過期" });
-    expect(button.getAttribute("title")).toBe("標為過期");
+    const button = await findByRole("button", { name: "作廢" });
+    expect(button.getAttribute("title")).toBe("作廢");
     fireEvent.click(button);
     const modal = await findByTestId("expire-confirm");
-    expect(modal.textContent).toBe("將「要幫你寄出這封信嗎？」標為過期？無法復原。取消標為過期");
-    expect(screen.getByRole("dialog", { name: "將「要幫你寄出這封信嗎？」標為過期？" })).toBe(modal);
+    expect(modal.textContent).toBe("把「要幫你寄出這封信嗎？」作廢？無法復原。取消作廢");
+    expect(screen.getByRole("dialog", { name: "把「要幫你寄出這封信嗎？」作廢？" })).toBe(modal);
     expect(card.getAttribute("aria-expanded")).toBe("true");
     expect(expire).not.toHaveBeenCalled();
 
@@ -295,7 +295,7 @@ describe("ChatReplyCard", () => {
     await waitFor(() =>
       expect(queryByTestId("chat-reply-card-expire")).toBeNull(),
     );
-    expect(container.textContent).toContain("已過期");
+    expect(container.textContent).toContain("已作廢");
     expire.mockRestore();
   });
 
@@ -313,7 +313,7 @@ describe("ChatReplyCard", () => {
         fireEvent.click(await findByTestId("expire-confirm-btn"));
       });
 
-      expect(await findByText("標為過期失敗，請稍後重試")).toBeTruthy();
+      expect(await findByText("作廢失敗，請稍後重試")).toBeTruthy();
       expect(queryByTestId("expire-confirm")).toBeNull();
       expect(await findByTestId("chat-reply-card-expire")).toBeTruthy();
     },
@@ -651,7 +651,7 @@ describe("ChatReplyCard", () => {
 
   it.each([
     ["answered", "answered 已回覆"],
-    ["expired", "expired 已過期"],
+    ["expired", "expired 已作廢"],
   ] as const)("a %s card whose id the provider still lists as snoozed shows %s, not 已延後", async (status, tag) => {
     __injectMockReplyCard(mkCard({ id: "rc-1", snoozedUntilTs: Date.now() / 1000 + 3600 }));
     render(
@@ -687,13 +687,13 @@ describe("ChatReplyCard", () => {
     await waitFor(() => expect(stubStatusOf("rc-1")).toBe("answered 已回覆"));
   });
 
-  it("an EXPIRED-hinted card is collapsed, marked 已過期 by its status icon, fetches nothing, and shows 處理時間 once expanded", async () => {
+  it("an EXPIRED-hinted card is collapsed, marked 已作廢 by its status icon, fetches nothing, and shows 處理時間 once expanded", async () => {
     __injectMockReplyCard(mkCard({ status: "expired", expiredTs: Date.now() / 1000 - 60 }));
     const getSpy = vi.spyOn(api, "getReplyCard");
     const { findByTestId } = renderHinted("expired");
 
     const stub = await findByTestId("chat-reply-card-expand");
-    expect(stubStatusOf()).toBe("expired 已過期");
+    expect(stubStatusOf()).toBe("expired 已作廢");
     expect(getSpy).not.toHaveBeenCalled();
 
     fireEvent.click(stub);

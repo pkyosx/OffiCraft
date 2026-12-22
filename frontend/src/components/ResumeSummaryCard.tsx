@@ -356,7 +356,9 @@ export function ChatRow({
                 // multi-select answer that drew one 已選 (or none) would read
                 // as a decision the owner never made. `answerOptionIdxs` is
                 // null while unanswered / answered with free text only.
-                const picked = (card.answerOptionIdxs ?? []).includes(i);
+                const picked = (
+                  card.externalAnswer?.optionIdxs ?? card.answerOptionIdxs ?? []
+                ).includes(i);
                 return (
                   <span
                     className="mp-resume__cardoption"
@@ -385,6 +387,20 @@ export function ChatRow({
                   </span>
                 );
               })}
+            </div>
+          )}
+          {card.externalAnswer && (
+            <div data-testid="mp-resume-card-external-answer">
+              <div>{card.externalAnswer.notice}</div>
+              {card.externalAnswer.secretProvided && <div>{t.replies.secretProvidedTag}</div>}
+              {card.externalAnswer.textChars > 0 && (
+                <div>
+                  <span className="mp-resume__generatedlabel">
+                    {r.cardExternalTextCharsLabel}
+                  </span>{" "}
+                  {card.externalAnswer.textChars}
+                </div>
+              )}
             </div>
           )}
           {card.answerReplyExcerpt && (
@@ -828,6 +844,11 @@ export function ResumeSummaryCard({ agentId }: { agentId: string }) {
                               <code className="mp-resume__answeredcardid">
                                 {step.cardId}
                               </code>
+                              {step.answeredExternally && (
+                                <span className="mp-resume__cardtag">
+                                  {t.replies.externalAnswerTag}
+                                </span>
+                              )}
                             </div>
                           ))}
                         </div>

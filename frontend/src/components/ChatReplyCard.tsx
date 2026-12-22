@@ -23,7 +23,7 @@
 // lives. Until T-48 the clearer was a side effect of the listing itself; the
 // dot's rule did not change when the mechanism did.
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type MutableRefObject } from "react";
 import { useI18n } from "../i18n";
 import type {
   ReplyCard,
@@ -33,8 +33,16 @@ import type {
 import { api } from "../api";
 import { useFailedReadWatch } from "../hooks/useFailedReadWatch";
 import { useHashRoute } from "../lib/hashRoute";
-import { useReplyCardSnoozed } from "../hooks/useReplyCards";
-import { mergeReplyCardWrite, secretCardMayStillChange } from "../lib/replyCardReceipt";
+import { useReplyCardSnoozed, useWaitingReplyCardRow } from "../hooks/useReplyCards";
+import {
+  mergeReplyCardWrite,
+  secretLapsed,
+  settledCardMayStillChange,
+} from "../lib/replyCardReceipt";
+import { awaitsExternal } from "../lib/externalCard";
+import { ReplyCardRecipientRow } from "./ReplyCardExternal";
+import { useInlineReplyCardActions } from "./InlineReplyCardActions";
+import type { PressMenuItem } from "./ChatMessagePressMenu";
 import { Markdown } from "./Markdown";
 import {
   ReplyCardAnsweredBody,
@@ -51,9 +59,7 @@ import {
 import { useDueSoonLeadMinutes } from "../hooks/useDueSoonLeadMinutes";
 import { formatAbsolute } from "../lib/dateFormat";
 import type { DocCommentRecipient } from "../lib/docComments";
-import { ConfirmModal } from "./ConfirmModal";
 import { ChevronRightIcon } from "./icons";
-import { ExpireActionIcon } from "./replyCardActionIcons";
 import { TERMINAL_TASK_STATUSES } from "../lib/taskStatus";
 import "./replies.css";
 import "./card-head.css";
@@ -67,6 +73,7 @@ export function ChatReplyCard({
   expandWhen = false,
   selecting = false,
   keepOpenAfterSelecting = false,
+  pressItemsRef,
 }: {
   replyCardId: string;
   /** The carrying message's body (the server posts the card's summary as the
@@ -75,7 +82,7 @@ export function ChatReplyCard({
    * for a not-yet-expanded answered card (no card fetched yet). */
   fallbackSummary: string;
   /** The carrying message's read-time `reply_card_status` hint — what the
-   * collapsed stub labels itself with (待回覆 / 已回覆 / 已過期) before any card
+   * collapsed stub labels itself with (待回覆 / 已回覆 / 已作廢) before any card
    * has been fetched. Null/undefined (unknown) is treated as 待回覆; the first
    * expand replaces it with the card's own status. */
   initialStatus?: ReplyCard["status"] | null;
@@ -91,14 +98,15 @@ export function ChatReplyCard({
   selecting?: boolean;
   /** The mode ended with 回覆 into this card's answer box, which needs it open. */
   keepOpenAfterSelecting?: boolean;
+  /** Where the card leaves, by its id, what it offers in the long-press menu of
+   * the message it rides in: a touch-only screen draws no buttons on the card. */
+  pressItemsRef?: MutableRefObject<Map<string, PressMenuItem[]>>;
 }) {
-  const { t, msg } = useI18n();
+  const { t } = useI18n();
   const [, setRoute] = useHashRoute();
   const [card, setCard] = useState<ReplyCard | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [expireConfirmOpen, setExpireConfirmOpen] = useState(false);
-  const [expireBusy, setExpireBusy] = useState(false);
   // 🔴 EVERY CARD MOUNTS COLLAPSED, AND THAT IS WHAT REMOVED THE SHIFT (T-48,
   // owner 2026-09-04). It used to be only the terminal-hinted ones: a waiting
   // card mounted EXPANDED and empty, painted at its collapsed height, fetched,
@@ -134,6 +142,7 @@ export function ChatReplyCard({
   // when the card is answered from another surface.
   const statusRef = useRef<ReplyCard["status"] | null>(initialStatus ?? null);
   const snoozed = useReplyCardSnoozed(replyCardId);
+  const waitingRow = useWaitingReplyCardRow(replyCardId);
   const stubIconId = useId();
   const cardRef = useRef(card);
   cardRef.current = card;
@@ -239,7 +248,7 @@ export function ChatReplyCard({
       if (topic !== "reply_card") return;
       if (
         (statusRef.current === "answered" || statusRef.current === "expired") &&
-        !secretCardMayStillChange(cardRef.current)
+        !settledCardMayStillChange(cardRef.current)
       )
         return;
       refetch().catch((e) =>
@@ -328,11 +337,11 @@ export function ChatReplyCard({
   }
 
   // The receipt has no `secret` block, so the deadline only comes with a re-read.
-  async function refetchAfterSecretWrite() {
+  async function refetchAfterWrite() {
     try {
       await refetch();
     } catch (e) {
-      console.warn("ChatReplyCard: post-write refetch failed (the write was recorded)", e);
+      console.warn("ChatReplyCard: refetch after a write failed", e);
     }
   }
 
@@ -345,24 +354,37 @@ export function ChatReplyCard({
       setActionError(t.replies.secretProvideError);
       throw e;
     }
-    await refetchAfterSecretWrite();
+    await refetchAfterWrite();
   }
 
-  async function doExpire() {
-    if (!card) return;
-    setExpireBusy(true);
-    try {
-      mergeWrite(await api.expireReplyCard(replyCardId));
-      setActionError(null);
-      setExpireConfirmOpen(false);
-    } catch (e) {
-      console.warn("ChatReplyCard: expire failed", e);
-      setActionError(t.replies.expireError);
-      setExpireConfirmOpen(false);
-    } finally {
-      setExpireBusy(false);
-    }
-  }
+  const actions = useInlineReplyCardActions({
+    cardId: replyCardId,
+    card: card ?? waitingRow,
+    expireTestId: "chat-reply-card-expire",
+    onWrite: (fold) => {
+      ++readGenRef.current;
+      const next = cardRef.current ? fold(cardRef.current) : null;
+      if (!next) return;
+      cardRef.current = next;
+      statusRef.current = next.status;
+      setCard(next);
+    },
+    reread: refetchAfterWrite,
+    onError: setActionError,
+  });
+  useEffect(() => {
+    const items = pressItemsRef?.current;
+    if (!items) return;
+    items.set(replyCardId, actions.pressItems);
+    return () => void items.delete(replyCardId);
+  });
+
+  const stateOf = (status: ReplyCard["status"]): ReplyCardState => {
+    if (status !== "waiting") return status;
+    if (snoozed) return "snoozed";
+    const facts = card ?? waitingRow;
+    return facts && awaitsExternal(facts) ? "external" : "waiting";
+  };
 
   // Collapsed stub — what EVERY card shows until it is opened (owner
   // 2026-09-04): the ask's summary (the carrying message's own body) + the
@@ -372,8 +394,7 @@ export function ChatReplyCard({
   // `card` first and the message hint only until then.
   if (!expanded) {
     const stubStatus = card?.status ?? initialStatus ?? "waiting";
-    const stubState: ReplyCardState =
-      stubStatus === "waiting" ? (snoozed ? "snoozed" : "waiting") : stubStatus;
+    const stubState = stateOf(stubStatus);
     return (
       <div
         className="reply-card reply-card--chat reply-card--collapsed"
@@ -397,13 +418,14 @@ export function ChatReplyCard({
             {fallbackSummary}
           </span>
         </button>
+        {actionError && <div className="reply-card__error">{actionError}</div>}
+        {actions.dialogs(true)}
       </div>
     );
   }
 
   const shownStatus = card?.status ?? initialStatus ?? "waiting";
-  const headState =
-    shownStatus === "waiting" ? (snoozed ? "snoozed" : "waiting") : shownStatus;
+  const headState = stateOf(shownStatus);
   // A secret card shows no time (owner).
   const handledTs =
     card && card.status !== "waiting" && card.kind !== "secret"
@@ -456,22 +478,11 @@ export function ChatReplyCard({
         {/* The same first line, title and meta rows as the 請示 page's card
          * (shared components). No 開卡人 row: the room is the asker's. */}
           <header className="reply-card__head">
-            <ReplyCardStatusIcon state={headState} />
+            <ReplyCardStatusIcon state={headState} lapsed={secretLapsed(card)} />
             <ReplyCardIdChip id={replyCardId} />
             <div className="reply-card__head-end">
               <div className="reply-card__actions">
-                {card?.status === "waiting" && (
-                  <button
-                    type="button"
-                    className="card-head__icon-btn"
-                    data-testid="chat-reply-card-expire"
-                    aria-label={t.replies.expire}
-                    title={t.replies.expire}
-                    onClick={() => setExpireConfirmOpen(true)}
-                  >
-                    <ExpireActionIcon size={14} />
-                  </button>
-                )}
+                {actions.buttons}
               </div>
               <span className="reply-card__fold reply-card__fold--open" aria-hidden="true">
                 <ChevronRightIcon size={14} />
@@ -479,9 +490,10 @@ export function ChatReplyCard({
             </div>
           </header>
           {summaryNode}
-          {(card?.task || handledTs !== null) && (
+          {card && (card.task || awaitsExternal(card) || handledTs !== null) && (
             <div className="card-meta">
-              {card?.task && (
+              <ReplyCardRecipientRow card={card} onRename={actions.rename} />
+              {card.task && (
                 <ChatReplyCardTaskRow
                   task={card.task}
                   onJump={() => setRoute({ page: "tasks", taskId: card.task!.id })}
@@ -514,6 +526,7 @@ export function ChatReplyCard({
                   card={card}
                   onAnswer={doAnswer}
                   onProvideSecret={doProvideSecret}
+                  onConfirmExternal={actions.confirmExternal}
                   // This body only exists after the owner pressed the row open.
                   autoFocusSecret
                 />
@@ -528,20 +541,7 @@ export function ChatReplyCard({
             </div>
           )}
         </div>
-        {expireConfirmOpen && card?.status === "waiting" && (
-          <ConfirmModal
-            testId="expire-confirm"
-            confirmTestId="expire-confirm-btn"
-            title={msg.replyExpireConfirmTitle(card.summary)}
-            body={t.replies.expireConfirmBody}
-            cancelLabel={t.common.cancel}
-            confirmLabel={t.replies.expire}
-            busy={expireBusy}
-            danger
-            onCancel={() => setExpireConfirmOpen(false)}
-            onConfirm={() => void doExpire()}
-          />
-        )}
+        {actions.dialogs(false)}
       </>
     </ReplyCardLinkComments>
   );

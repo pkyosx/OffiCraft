@@ -43,13 +43,14 @@ This page lists what each term in the console and the user guide means, and whic
 
 - **Reply card**: a card a member opens when it needs your decision. One card is one question, with background and options; it appears in the Ask tab and in chat. See [Assigning work and answering reply cards](daily.md).
 - **Later**: sets an unanswered reply card aside. It moves to the "Later" label on the Ask page (in chat it is tagged "Snoozed"), and at the time you pick it moves back to "Awaiting" on its own. It is still unanswered, but the number on the Ask tab leaves it out, and the member who opened it is not notified.
+- **External reply card**: a reply card for someone other than you, who answers through a link without an account. Until that person answers, it is under the "External" label on the Ask page; after that you confirm the answer, or decide yourself, before the member gets it. See "External reply cards" in [Interface](interface.md).
 - **Secret reply card**: a reply card in which a member asks you for a secret value. Only the member who opened the card can retrieve the value you enter; it is deleted automatically some time after it is retrieved, or if no one ever retrieves it. See [Give members your account keys (secrets)](secrets.md).
 - **Suggested replies**: preset sentences below the input box that you can drop in with one tap. The chat has one set for each member, plus one set shared by all members; reply cards, task messages, and lore messages each have their own set too, and so does every task manual. A reply card's reply box lists, in order, the set from the manual of the task the card belongs to, the set for the member who opened the card, and the reply-card set; a task card's message box lists the task manual's set first, then the task-message set; an outsource member's chat lists the set from the manual of its task first, then the member's own set and the shared set. See [Settings](settings.md).
 - **Deleting a message**: you can delete an ordinary chat message you sent within the last 24 hours; its place then shows "This message was deleted".
 - **Single choice / multiple choice**: a card whose options are numbered is single choice, and tapping an option sends it; a card whose options have tick boxes is multiple choice, and you send it after ticking.
 - **AI pick**: the label on the option the member recommends.
 - **Change my decision**: changes the answer of a reply card you have already answered.
-- **Mark expired**: ends a reply card without answering it. The member is notified and may open a new card.
+- **Void**: ends a reply card without answering it. The member is notified and may open a new card. On an answered external reply card it ends only the link.
 - **Quoted passage**: a piece of the card's text you quote when answering a reply card.
 - **Reply / Reply to this part**: in chat, quotes a whole message, or only a passage you selected, in your reply.
 - **Mention (@)**: type `@` in the input box of chat, a task card, or a reply card to pick a member or outsource member. The person mentioned gets no extra notification.
