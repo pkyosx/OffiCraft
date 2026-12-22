@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
@@ -11,10 +12,10 @@ import (
 
 // apiTestResumeTool calls resume_summary the way an agent does and returns the
 // whole tool result.
-func apiTestResumeTool(t *testing.T, h http.Handler, credential string) (text string, result map[string]any) {
+func apiTestResumeTool(t *testing.T, h http.Handler, credential, arguments string) (text string, result map[string]any) {
 	t.Helper()
 	status, data := apiMCP(t, h, credential,
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"resume_summary","arguments":{}}}`)
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"resume_summary","arguments":`+arguments+`}}`)
 	if status != 200 {
 		t.Fatalf("tools/call: want 200, got %d (%v)", status, data)
 	}
@@ -39,7 +40,7 @@ func TestResumeSummaryToolText(t *testing.T) {
 		}
 		apiJSON(t, h, "POST", "/api/tasks", owner, `{"title":"Ship it","executor_member_id":"kip"}`)
 
-		text, result := apiTestResumeTool(t, h, agent)
+		text, result := apiTestResumeTool(t, h, agent, `{}`)
 		if _, has := result["structuredContent"]; has || result["isError"] != false {
 			t.Fatalf("result = %#v, want text only and no error", result)
 		}
@@ -50,11 +51,36 @@ func TestResumeSummaryToolText(t *testing.T) {
 		apiWantValue(t, "estimated_total_chars", peek["estimated_total_chars"], utf8.RuneCountInString(text))
 	})
 
-	t.Run("the route keeps answering JSON to every other caller", func(t *testing.T) {
+	t.Run("the peek sizes the text with delete notices when asked to", func(t *testing.T) {
+		api, h, _, owner := newAPITestServer(t)
+		api.loopback = h
+		agent := apiTestAgentToken(t, api, "kip", "")
+		apiTestDelete(t, h, owner, apiTestPostChat(t, h, owner, `{"to":"kip","body":"the secret plan"}`))
+
+		without, _ := apiTestResumeTool(t, h, agent, `{}`)
+		with, _ := apiTestResumeTool(t, h, agent, `{"include_delete_notices":"true"}`)
+		if len(with) <= len(without) {
+			t.Fatalf("text with notices = %d bytes, want more than %d without", len(with), len(without))
+		}
+		_, peek := apiJSON(t, h, "GET", "/api/resume-summary-size?include_delete_notices=true", agent, "")
+		apiWantValue(t, "estimated_total_chars", peek["estimated_total_chars"], utf8.RuneCountInString(with))
+	})
+
+	t.Run("the route answers JSON to every caller that does not ask for text alone", func(t *testing.T) {
 		api, h, _, _ := newAPITestServer(t)
-		status, data := apiJSON(t, h, "GET", "/api/resume-summary", apiTestAgentToken(t, api, "kip", ""), "")
-		if status != 200 || data["identity"] != "kip" || data["roster"] == nil {
-			t.Fatalf("got %d %v, want the JSON snapshot", status, data)
+		agent := apiTestAgentToken(t, api, "kip", "")
+		for _, accept := range []string{"", "*/*", "application/json", "application/json, text/plain, */*"} {
+			req := httptest.NewRequest("GET", "/api/resume-summary", nil)
+			req.Header.Set("Authorization", "Bearer "+agent)
+			if accept != "" {
+				req.Header.Set("Accept", accept)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			var data map[string]any
+			if err := json.Unmarshal(rec.Body.Bytes(), &data); err != nil || rec.Code != 200 || data["identity"] != "kip" || data["roster"] == nil {
+				t.Fatalf("Accept %q: got %d %.80q, want the JSON snapshot", accept, rec.Code, rec.Body.String())
+			}
 		}
 	})
 }
