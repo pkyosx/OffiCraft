@@ -212,10 +212,18 @@ func (r *upgradeRelay) Start(upgradeID, runtime string) {
 	run := &upgradeRun{id: upgradeID, target: target, done: make(chan struct{})}
 	r.current = run
 	r.mu.Unlock()
-	go r.run(run)
+	go func() {
+		// Otherwise the machine list shows no sign-in state until the next
+		// interval check, as if there were nothing left to do. After the run has
+		// ended, so a slow check does not refuse the next install.
+		if installed := r.run(run); installed {
+			r.prober.checkNow(target.cli)
+		}
+	}()
 }
 
-func (r *upgradeRelay) run(run *upgradeRun) {
+// run answers whether it installed a runtime the machine did not have.
+func (r *upgradeRelay) run(run *upgradeRun) (installed bool) {
 	defer func() {
 		r.mu.Lock()
 		r.current = nil
@@ -227,29 +235,28 @@ func (r *upgradeRelay) run(run *upgradeRun) {
 	bin := r.resolveBin(target.cli)
 	r.prober.prepareLaunchEnv()
 	if bin == "" {
-		r.install(run, rep)
-		return
+		return r.install(run, rep)
 	}
 	from, err := r.version(target, bin, run.id)
 	if err != nil {
 		r.fail(rep, "could not read the "+target.label+" version before the upgrade ("+target.versionCmd()+": "+err.Error()+"); the upgrade was not run")
-		return
+		return false
 	}
 	if r.wasAbandoned(run) {
-		return
+		return false
 	}
 	rep.FromVersion = from
 	rep.State = "running"
 	r.log("%s: running %s from %s", run.id, target.updateCmd(), from)
 	if r.serverEnded(rep) {
-		return
+		return false
 	}
 
 	procReason, output := r.runStep(run, upgradeStep{
 		name: target.updateCmd(), bin: bin, subcommand: "update", failureReason: target.failureReason,
 	})
 	if r.wasAbandoned(run) {
-		return
+		return false
 	}
 	if r.afterUpgrade != nil {
 		r.afterUpgrade()
@@ -267,6 +274,7 @@ func (r *upgradeRelay) run(run *upgradeRun) {
 	default:
 		r.conclude(target, rep, output)
 	}
+	return false
 }
 
 // serverEnded reports rep and answers whether the server had already ended
@@ -282,19 +290,19 @@ func (r *upgradeRelay) serverEnded(rep upgradeReport) bool {
 
 // install reports no from_version at any point: that is how the control panel
 // tells an install from an upgrade.
-func (r *upgradeRelay) install(run *upgradeRun, rep upgradeReport) {
+func (r *upgradeRelay) install(run *upgradeRun, rep upgradeReport) bool {
 	target := run.target
 	r.mu.Lock()
 	run.installing = true
 	abandoned := run.abandoned
 	r.mu.Unlock()
 	if abandoned {
-		return
+		return false
 	}
 	rep.State = "running"
 	r.log("%s: installing %s", run.id, target.label)
 	if r.serverEnded(rep) {
-		return
+		return false
 	}
 	name := "the " + target.label + " installer"
 	bin, subcommand := target.installScript()
@@ -303,31 +311,29 @@ func (r *upgradeRelay) install(run *upgradeRun, rep upgradeReport) {
 		failureReason: func([]string) (string, bool) { return "", false },
 	})
 	if r.wasAbandoned(run) {
-		return
+		return false
 	}
 	if r.afterUpgrade != nil {
 		r.afterUpgrade()
 	}
 	if reason != "" {
 		r.fail(rep, reason)
-		return
+		return false
 	}
 	installed := r.resolveBin(target.cli)
 	if installed == "" {
 		r.fail(rep, name+" finished, but "+target.label+" is not in any place this machine's warden looks for it")
-		return
+		return false
 	}
 	version, err := r.version(target, installed, run.id)
 	if err != nil {
 		r.fail(rep, name+" finished, but the installed "+target.label+" does not run ("+target.versionCmd()+": "+err.Error()+")")
-		return
+		return false
 	}
 	rep.State, rep.ToVersion = "succeeded", version
 	r.log("%s: installed %s %s", run.id, target.label, version)
 	r.progress(rep)
-	// Otherwise the machine list shows no sign-in state until the next
-	// interval check, as if there were nothing left to do.
-	r.prober.checkNow(target.cli)
+	return true
 }
 
 func versionRaised(rep upgradeReport) bool {

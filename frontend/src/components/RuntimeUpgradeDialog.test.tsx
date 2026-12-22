@@ -338,4 +338,31 @@ describe("RuntimeUpgradeDialog installing a missing runtime", () => {
     await emit(upgrade({ runtime: "codex", state: "succeeded", toVersion: "0.179.0" }));
     expect(text("runtime-upgrade-succeeded")).toBe("安裝完成：0.179.0");
   });
+
+  it("under an upgrade that ran as an install and failed, it stays an install", async () => {
+    mount(undefined, "codex", "upgrade");
+    await flush();
+    await emit(upgrade({ runtime: "codex", state: "running" }));
+    await emit(upgrade({ runtime: "codex", state: "failed", reason: "the Codex installer failed (exit status 1)" }));
+    expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("安裝 Codex");
+  });
+
+  it("under a failed install tried again on a machine that has the runtime by then, it becomes an upgrade", async () => {
+    mount(undefined, "codex", "upgrade");
+    await flush();
+    await emit(upgrade({ runtime: "codex", state: "running" }));
+    await emit(upgrade({ runtime: "codex", state: "failed", reason: "the Codex installer failed (exit status 1)" }));
+    fireEvent.click(screen.getByTestId("runtime-upgrade-restart"));
+    await flush();
+    await emit(upgrade({ runtime: "codex", state: "running", fromVersion: "0.171.0" }));
+    await emit(upgrade({ runtime: "codex", state: "failed", reason: "could not read the version" }));
+    expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("升級 Codex");
+  });
+
+  it("under an upgrade that failed before it ran, it stays an upgrade", async () => {
+    mount(undefined, "codex", "upgrade");
+    await flush();
+    await emit(upgrade({ runtime: "codex", state: "failed", reason: "could not read the Codex version before the upgrade" }));
+    expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("升級 Codex");
+  });
 });

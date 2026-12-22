@@ -21,11 +21,12 @@ const INSTALL_UNSUPPORTED = /^(Claude Code|Codex) is not installed on this machi
 
 /** A warden installs when the runtime is missing and upgrades when it is not,
  * whatever the machine list showed. Once it has started, `fromVersion` says
- * which it is doing: an install has none. */
-function isInstall(asked: "install" | "upgrade", upgrade: RuntimeUpgradeView | null): boolean {
+ * which it is doing: an install has none. A failure without one tells neither,
+ * so `ranInstall` carries what was seen running. */
+function isInstall(asked: "install" | "upgrade", ranInstall: boolean, upgrade: RuntimeUpgradeView | null): boolean {
   if (upgrade?.fromVersion != null) return false;
   if (upgrade?.state === "running" || upgrade?.state === "succeeded") return true;
-  return asked === "install";
+  return ranInstall || asked === "install";
 }
 
 type Failure = { kind: "offline" } | { kind: "noResponse" } | { kind: "error"; message: string };
@@ -57,7 +58,9 @@ export function RuntimeUpgradeDialog({
   const [failure, setFailure] = useState<Failure | null>(null);
   const upgradeRef = useRef<RuntimeUpgradeView | null>(null);
   upgradeRef.current = upgrade;
-  const installing = isInstall(asked, upgrade);
+  const ranInstallRef = useRef(false);
+  const installing = isInstall(asked, ranInstallRef.current, upgrade);
+  if (upgrade?.state === "running") ranInstallRef.current = installing;
   const m = t.monitor.runtimeUpgrade;
   const i = t.monitor.runtimeInstall;
   const w = installing ? i : m;

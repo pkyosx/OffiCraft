@@ -728,7 +728,9 @@ export function MonitorPage() {
             onSignIn={() => {
               const { machine, runtime } = upgradeTarget;
               setUpgradeTarget(null);
-              setLoginTarget({ machine, runtime, loggedIn: false });
+              // Credentials from an earlier install may still be on the machine.
+              const loggedIn = hwByHost.get(machine.machineId)?.runtimeCapabilities?.[runtime]?.loggedIn === true;
+              setLoginTarget({ machine, runtime, loggedIn });
             }}
             onClose={() => setUpgradeTarget(null)}
           />

@@ -12,6 +12,7 @@ const getMonitoring = vi.fn(async () => ({
 }));
 const startRuntimeUpgrade = vi.fn();
 const startRuntimeLogin = vi.fn();
+const listeners = new Set<(topic: string) => void>();
 
 vi.mock("../api", () => ({
   api: {
@@ -35,7 +36,10 @@ vi.mock("../api", () => ({
     startRuntimeUpgrade: (...a: unknown[]) => startRuntimeUpgrade(...a),
     startRuntimeLogin: (...a: unknown[]) => startRuntimeLogin(...a),
     getRuntimeUpgrade: () => Promise.reject(new Error("unused")),
-    subscribeEvents: () => () => {},
+    subscribeEvents: (cb: (topic: string) => void) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
   },
 }));
 
@@ -104,7 +108,10 @@ beforeEach(() => {
   startRuntimeUpgrade.mockReset().mockReturnValue(new Promise(() => {}));
   startRuntimeLogin.mockReset().mockReturnValue(new Promise(() => {}));
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("MonitorPage runtime upgrade", () => {
   it("under 升級 Claude Code in the Claude menu, the upgrade dialog opens for that machine and starts a claude upgrade", async () => {
@@ -150,6 +157,43 @@ describe("MonitorPage runtime upgrade", () => {
     expect(startRuntimeLogin).toHaveBeenCalledWith("m-box", runtime);
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
     expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe(runtime === "codex" ? "登入 Codex" : "登入 Claude");
+  });
+
+  it.each([
+    { left: "still signed in from an earlier install", loggedIn: true, hints: 1 },
+    { left: "not signed in", loggedIn: false, hints: 0 },
+  ])("under a finished install that is $left, the sign-in says it replaces the account $hints times", async ({ loggedIn, hints }) => {
+    startRuntimeUpgrade.mockReset().mockResolvedValue({
+      upgradeId: "ru-1",
+      machineId: "m-box",
+      runtime: "codex",
+      state: "succeeded",
+      fromVersion: null,
+      toVersion: "9.9.9",
+      reason: null,
+      startedTs: 1_800_000_000,
+      updatedTs: 1_800_000_000,
+    });
+    const missing = { installed: false, loggedIn: null, version: null, belowNotifyMinimum: null };
+    await mount(card({ claude: claude(false), codex: missing }));
+    fireEvent.click(screen.getByRole("button", { name: "Codex 未安裝 操作" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "安裝 Codex" }));
+    const signIn = await screen.findByTestId("runtime-install-sign-in");
+    const installed = { ...codex, loggedIn, version: "9.9.9" };
+    getMonitoring.mockResolvedValue({
+      accounts: [],
+      sessions: [],
+      machines: [card({ claude: claude(false), codex: installed })],
+    });
+    // The page spaces its monitoring reads seconds apart.
+    vi.useFakeTimers();
+    await act(async () => {
+      listeners.forEach((cb) => cb("monitoring"));
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(screen.getByTestId("mon-codex-version").textContent).toContain("9.9.9");
+    fireEvent.click(signIn);
+    expect(screen.queryAllByTestId("runtime-login-replace-hint")).toHaveLength(hints);
   });
 
   it("under a Claude version below the notification minimum, the Claude cell shows 版本太舊; at or above it, or unknown, it does not; Codex renders the same field the same way", async () => {

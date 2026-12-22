@@ -566,7 +566,8 @@ export type RuntimeUpgradeRuntime = "claude" | "codex";
  * build does not know is read as still in flight. */
 export type RuntimeUpgradeState = "starting" | "running" | "succeeded" | "failed" | "expired";
 
-/** One Claude Code or Codex upgrade the server relays to a machine's warden. Memory-only
+/** One Claude Code or Codex upgrade, or install where it is missing, the server
+ * relays to a machine's warden. Memory-only
  * on the server: a restart or ~10 minutes after it ends, it reads as 404. */
 export interface RuntimeUpgradeView {
   upgradeId: string;
