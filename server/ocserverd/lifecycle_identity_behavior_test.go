@@ -1022,6 +1022,11 @@ var identityGateLedger = map[string]string{
 		"silently become addressable; the pairing is what makes 外包＝正職 true here.",
 	"api_chat.go :: resolveChatRecipientOn :: m.Kind != KindOutsource": "" +
 		"the other arm of that same both-kinds-allowed test; see above.",
+	"resume_text.go :: resumeTextRoster :: m.Kind != KindOutsource": "" +
+		"a display projection of a content difference the owner ruled: in the wake " +
+		"snapshot a staff row carries the duty and an outsource row the task it is on " +
+		"(rc-4e98c0481852, rc-a02d8bc7fe23, confirmed for the text form in " +
+		"rc-8bd140e07068). Every member is printed, with id, presence and machine alike.",
 	"api_chat.go :: resumeFloorParts :: m.Kind == machineKind": "" +
 		"the resume/floor projection puts warden rows in the MACHINE block, never in " +
 		"the roster — a warden row IS a machine, not a colleague.",

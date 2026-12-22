@@ -1228,7 +1228,7 @@ func (s *apiServer) HandleMcpApiMcpPost(w http.ResponseWriter, r *http.Request) 
 			rpcResult(w, id, callToolResult(status, withToolUsageHint(name, status, raw)))
 			return
 		}
-		status, raw, err := s.loopbackCall(r, spec.Method, reqPath, rawQuery, body)
+		status, raw, err := s.loopbackCall(r, mcpResultAccept(name), spec.Method, reqPath, rawQuery, body)
 		if err != nil {
 			rpcError(w, id, rpcInternalError, "tool call failed: "+err.Error())
 			return

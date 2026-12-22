@@ -3630,23 +3630,23 @@ func TestResumeChatMessageDTO(t *testing.T) {
 
 		got, err := api.resumeChatMessageDTO("mira", ChatMessage{
 			ID: "c-000000000003", Sender: "kip", Recipient: "zed",
-			Body: strings.Repeat("字", 122), TS: 1700000000,
+			Body: strings.Repeat("字", 172), TS: 1700000000,
 		}, nil, nil)
 		if err != nil {
 			t.Fatalf("resumeChatMessageDTO: %v", err)
 		}
-		if got.Body != strings.Repeat("字", 122) || got.BodyOmittedChars != 0 {
+		if got.Body != strings.Repeat("字", 172) || got.BodyOmittedChars != 0 {
 			t.Fatalf("body = %q, omitted %d", got.Body, got.BodyOmittedChars)
 		}
 
 		got, err = api.resumeChatMessageDTO("mira", ChatMessage{
 			ID: "c-000000000004", Sender: "kip", Recipient: "zed",
-			Body: strings.Repeat("字", 123), TS: 1700000000,
+			Body: strings.Repeat("字", 173), TS: 1700000000,
 		}, nil, nil)
 		if err != nil {
 			t.Fatalf("resumeChatMessageDTO: %v", err)
 		}
-		if got.Body != strings.Repeat("字", 120)+"…" || got.BodyOmittedChars != 3 {
+		if got.Body != strings.Repeat("字", 120)+"…" || got.BodyOmittedChars != 53 {
 			t.Fatalf("body = %q, omitted %d", got.Body, got.BodyOmittedChars)
 		}
 	})
@@ -3654,7 +3654,7 @@ func TestResumeChatMessageDTO(t *testing.T) {
 	t.Run("a card the subject asked is folded in place; one it merely answered leaves only the status", func(t *testing.T) {
 		api, _, _, _ := newAPITestServer(t)
 		cards := map[string]ReplyCard{"rc-1": {
-			ID: "rc-1", FromMember: "mira", Status: "answered",
+			ID: "rc-1", FromMember: "mira", Status: "answered", ChatMessageID: "c-000000000005",
 			Options:          []ReplyCardOption{{Text: "出"}, {Text: "不出"}},
 			AnswerOptionIdxs: []int{0}, AnswerText: "就出", AnsweredTS: 1700000000,
 			AnswerReplyExcerpt: "請示",
@@ -3690,6 +3690,56 @@ func TestResumeChatMessageDTO(t *testing.T) {
 		if got.ReplyCardStatus != "answered" || got.Card != nil {
 			t.Fatalf("someone else's card: status %q, card %#v", got.ReplyCardStatus, got.Card)
 		}
+
+		msg.ID, msg.Sender, msg.Recipient = "c-000000000006", "kip", "mira"
+		got, err = api.resumeChatMessageDTO("mira", msg, nil, cards)
+		if err != nil {
+			t.Fatalf("resumeChatMessageDTO: %v", err)
+		}
+		if got.ReplyCardStatus != "" || got.Card != nil {
+			t.Fatalf("a message that did not open the card: status %q, card %#v", got.ReplyCardStatus, got.Card)
+		}
+
+		msg.Sender, msg.Recipient = "mira", "kip"
+		got, err = api.resumeChatMessageDTO("kip", msg, nil, cards)
+		if err != nil {
+			t.Fatalf("resumeChatMessageDTO: %v", err)
+		}
+		if got.ReplyCardStatus != "" {
+			t.Fatalf("a later message by the card's own author: status %q", got.ReplyCardStatus)
+		}
+	})
+
+	t.Run("an answered secret card says whether the owner gave a value and whether it can still be fetched", func(t *testing.T) {
+		api, _, _, _ := newAPITestServer(t)
+		at := resumeShortTime(resumeDisplayTime(1700000000))
+		for name, tc := range map[string]struct {
+			card ReplyCard
+			want string
+		}{
+			"not fetched yet": {ReplyCard{SecretProvidedTS: 1700000000, SecretDestroyAfterTS: 1700009999},
+				"value provided, get it with ocagent secret"},
+			"fetched and still kept": {ReplyCard{SecretProvidedTS: 1700000000, SecretRetrievedTS: 1700000001, SecretDestroyAfterTS: 1700009999},
+				"value provided, get it with ocagent secret"},
+			"fetched and destroyed": {ReplyCard{SecretProvidedTS: 1700000000, SecretRetrievedTS: 1700000001},
+				"value provided, already destroyed"},
+			"answered with a message instead": {ReplyCard{AnswerText: "why?"},
+				`no option picked, wrote "why?"`},
+		} {
+			tc.card.ID, tc.card.FromMember, tc.card.Kind = "rc-1", "mira", replyCardKindSecret
+			tc.card.Status, tc.card.ChatMessageID, tc.card.AnsweredTS = "answered", "c-000000000007", 1700000000
+			got, err := api.resumeChatMessageDTO("mira", ChatMessage{
+				ID: "c-000000000007", Sender: "mira", Recipient: "owner", Body: "key?",
+				TS: 1700000000, Meta: map[string]any{"reply_card_id": "rc-1"},
+			}, nil, map[string]ReplyCard{"rc-1": tc.card})
+			if err != nil {
+				t.Fatalf("%s: resumeChatMessageDTO: %v", name, err)
+			}
+			want := "[reply card rc-1, answered " + at + ": " + tc.want + "]"
+			if line := resumeTextChatCard(got); line != want {
+				t.Errorf("%s: line = %q, want %q", name, line, want)
+			}
+		}
 	})
 
 	t.Run("a reply carries its quote, resolved through the snapshot's own name table, and its excerpt only inside that quote", func(t *testing.T) {
@@ -3720,10 +3770,9 @@ func TestResumeChatMessageDTO(t *testing.T) {
 func TestResumeChatCollapseIsWorthIt(t *testing.T) {
 	t.Run("a fold is worth it only when it saves strictly more than the marker it costs", func(t *testing.T) {
 		for omitted, want := range map[int]bool{
-			0: false, 1: false, 2: false, 3: true, 9: true,
-			10: true, 100: true, 1000: true,
+			0: false, 9: false, 52: false, 53: true, 100: true, 1000: true,
 		} {
-			if got := resumeChatCollapseIsWorthIt(omitted); got != want {
+			if got := resumeChatCollapseIsWorthIt(omitted, "c-000000000001"); got != want {
 				t.Fatalf("resumeChatCollapseIsWorthIt(%d) = %v, want %v", omitted, got, want)
 			}
 		}
@@ -4175,7 +4224,7 @@ func TestMachinesChars(t *testing.T) {
 }
 
 func TestHandlePeekResumeSummarySizeApiResumeSummarySizeGet(t *testing.T) {
-	t.Run("the peek reports the caller's overview and the sum of the blocks the snapshot carries", func(t *testing.T) {
+	t.Run("the peek reports the caller's overview and the length of the text snapshot", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		dashboard := apiTestListen(t, api, "")
 
@@ -4186,7 +4235,7 @@ func TestHandlePeekResumeSummarySizeApiResumeSummarySizeGet(t *testing.T) {
 		apiWantBody(t, data, map[string]any{
 			"identity":              "owner",
 			"overview":              apiTestResumeOverview(0, 26),
-			"estimated_total_chars": 626,
+			"estimated_total_chars": 1268,
 			"note":                  apiTestPeekNote,
 		})
 		dashboard.wantFrames()
@@ -4203,7 +4252,7 @@ func TestHandlePeekResumeSummarySizeApiResumeSummarySizeGet(t *testing.T) {
 		apiWantBody(t, data, map[string]any{
 			"identity":              "owner",
 			"overview":              apiTestResumeOverview(1, 64),
-			"estimated_total_chars": 664,
+			"estimated_total_chars": 1319,
 			"note":                  apiTestPeekNote,
 		})
 	})
@@ -4557,6 +4606,6 @@ func apiWantWallClock(t *testing.T, path, got string) {
 
 const apiTestResumeNote = "This is a **boot snapshot**, not the complete data.\nChat: only the most recent exchanges, collected by **characters** (not by message count) until no more fit, ordered oldest to newest. Each message carries the sender's and recipient's names and a time with its time zone (read it against `generated_at` at the top); a reply card, if any, is attached.\nThere are two kinds of \"incomplete\", and they mean different things — do not mix them up:\n· `body_omitted_chars` > 0 = **this message is here, only folded short**; the number is how many characters were folded away, and this is a certain fact (handoffs you wrote to yourself, and your exchanges with the owner — both what they said and what you said to them — are never folded). To see the full text, put that message's `id` in `get_chat`'s `ids`.\n· `chat_earlier_omitted` = **whole messages may be missing**. This is \"may\", not \"are\": that thread was cut at a read or character limit and nobody has looked past the cut, so it is marked even when nothing older actually exists. It carries its own instructions for fetching them.\nTasks: compact rows only, no plan details. In them, `answered_card_steps` = **this step is sitting on a card the owner has already answered, but nobody has picked the answer up yet** (`overview`'s `steps_on_answered_card` = how many steps are stuck this way **among the rows this snapshot carries**, not the total across all your tasks: the task rows carry only the few most recently updated tasks, so when you hold many tasks, older ones stuck this way neither appear here nor are counted — 0 does not mean none; to be sure, use `list_tasks` / `list_reply_cards`) — that does not mean the step is done; their answer may be a rejection or a request to redo the work, so read the answer in full with `get_reply_card` before deciding how to proceed. Roster: everyone in the studio with their status, machine and duties (long text is truncated; `…` marks the cut). Machines: the machine list, and which one you are on.\nLook at `overview`'s counts and sizes first, then decide what to pull: a single task with `get_task` (hand one with a very large `detail_chars` to a sub-agent to pull), your cards with `list_reply_cards` (remember to pass `limit`), and more chat or tasks with `list_chat` / `list_tasks`."
 
-const apiTestPeekNote = "Size-only preview of resume_summary — counts/sizes ONLY, no chat or task content. estimated_total_chars is exactly chat_chars + tasks_detail_chars + roster_chars + machines_chars + steps_on_answered_card_chars, all five reported in overview: the WHOLE chat block as the snapshot renders it (chat_chars is the rendered block's cost, NOT the sum of the message bodies), plus the plan text its task rows omit, the two studio-floor blocks, and the answered-card pointers its task rows carry. steps_on_answered_card > 0 means that many steps AMONG THE FEW MOST-RECENTLY-UPDATED TASKS the snapshot carries — not across all your tasks — are sitting on a reply card the owner ALREADY answered while the step is still in_progress, and nobody has acted on the answer yet; pull resume_summary (or the cards) and read it before anything else. It is a FLOOR, not a total: the task block is capped at the most recently updated tasks, so when you hold more tasks than that cap, an older task stuck on an answered card is not counted here and 0 does not prove there is none — use list_tasks / list_reply_cards to be sure. So it is what pulling the snapshot actually costs. Use it to decide: if small (rule of thumb < 20000 chars, ≈ 5k tokens) call resume_summary directly in your main session; if large, spawn a cheap sub-agent (e.g. haiku) to call resume_summary and return a compressed digest, so the full payload never burns your own context."
+const apiTestPeekNote = "Counts and sizes only. estimated_total_chars is the number of characters resume_summary returns to you right now; it changes only if something new arrives in between."
 
 const apiTestSeedAssistantDuty = "The Owner's assistant and the studio's default point of contact.\n\n- **Not sure whom to ask**: come to me first; I will assess it and arrange the follow-up.\n- **How OffiCraft works**: how to use it, what the rules are, where an operation lives — you can ask me about any of it.\n- **Operations you cannot perform**: my permissions are broader than a regular member's; within my permissions I can perform them on your behalf. For anything only the Owner can decide, I will organize it and open a card that goes in front of them."

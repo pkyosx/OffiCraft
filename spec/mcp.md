@@ -121,6 +121,8 @@ The sub-response `(status, raw_body)` wraps into a `CallToolResult`:
   cap, carries it too. Everything else in the envelope stays as the route wrote it, and
   the sentence MUST NOT appear on any other status or code or on the REST response
   itself (only `tools/call` adds it).
+- `resume_summary` calls its route with `Accept: text/plain`, so its successful body is plain
+  text; every other tool asks for `application/json`.
 - `isError` MUST be `status >= 400`. A 4xx/5xx from the route (401/403/404/409/422 …) is a
   **successful JSON-RPC result with `isError: true`** — never a JSON-RPC error.
 - `structuredContent` MUST be present **iff** the body parses as a JSON **object**. A

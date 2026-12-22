@@ -5979,7 +5979,7 @@ const mockApiImpl = {
           oldKind === "outsource"
             ? `Outsource ${outsourceWorkers.find((w) => w.id === oldExecutor)?.codename ?? oldExecutor}`
             : wireMembers.find((m) => m.id === oldExecutor)?.name || oldExecutor;
-        predecessor = label === oldExecutor ? label : `${label} (${oldExecutor})`;
+        predecessor = label === oldExecutor ? label : `"${label}" (${oldExecutor})`;
       }
       chatLog.push({
         id: `mock-reassign-new-${stamp}`,
