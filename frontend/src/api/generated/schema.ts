@@ -2737,7 +2737,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The SAME bounded wake snapshot as resume_summary, for a TARGET member (member_id) instead of the caller — control-others, admin_agent+ only (owner-scope or role=assistant); an ordinary agent gets 403. Same identity/chat/light-task-rows/roster/machines/overview/note shape, assembled by the identical resumeSnapshotParts function (so the roster and machine blocks cannot drift from what that member would get on waking; note that machines.you_are_on resolves for the TARGET member, not for you); resume_summary itself is unchanged and still identity-locked to the caller. The owner's delete notices are left out of the chat block unless include_delete_notices=true.
+         * The SAME bounded wake snapshot as resume_summary, for a TARGET member (member_id) instead of the caller — control-others, admin_agent+ only (owner-scope or role=assistant); an ordinary agent gets 403. Same identity/chat/light-task-rows/roster/machines/overview/note shape, assembled by the identical resumeSnapshotParts function (so the roster and machine blocks cannot drift from what that member would get on waking; note that machines.you_are_on resolves for the TARGET member, not for you); this tool answers JSON, while resume_summary answers plain text and is identity-locked to the caller. The owner's delete notices are left out of the chat block unless include_delete_notices=true.
          * @description - The same bounded wake snapshot as your own resume summary, but for another member.
          *     - Owner or admin only; an ordinary agent gets a 403.
          *     - 404 if `member_id` does not resolve to a live roster member.
@@ -3396,8 +3396,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Bounded LIGHT wake snapshot for the caller (identity-locked; recent chat + light open-task rows + size overview — peek sizes first, pull detail via get_task). CHAT is packed newest-first under a CHARACTER BUDGET, not a fixed message count, and stopping at the last message that still fits; each message carries from_name/to_name beside the ids and ts_display (full date + time + zone offset) beside the epoch ts, and folds in its reply card as `card` when it has one — read every ts_display against the top-level `generated_at`. TWO DIFFERENT things can be missing and they are marked DIFFERENTLY: `body_omitted_chars` > 0 means THAT message is here with that many characters COLLAPSED away (another agent's line — the owner's line and your own hand-off notes to yourself are carried in full), re-read it with get_chat; `chat_earlier_omitted` is the other kind and it is a MAYBE, not a fact: that line was cut at a read or budget limit and nothing looked past the cut, so whole messages may be missing from this payload entirely — it is raised even when there is in fact nothing older. Its hint tells you how to CHECK and fetch them. The two are asymmetric ON PURPOSE: the collapse marker is CERTAIN (that message IS here, shortened, exact count); this one is not, and only the fetch settles it. Also carries the STUDIO FLOOR you wake up onto: roster (every member and outsource member, each with online/offline status, the machine it runs on, and its duty capped at 1000 chars with `…` marking a cut, the cap applied after the doc's own leading title line is removed — who to ask for help; no insight by owner ruling. Outsource members additionally carry their bound task's status, waiting_reason, and step progress (progress_done/progress_total) — members leave these at their zero value; an outsource member's 0/0 is ambiguous (a task with no steps yet, or no task at all) and task_status is what tells them apart, non-empty vs empty) and machines (the machine list plus you_are_on, your server-recorded machine binding — never derive it from a hostname). The owner's delete notices are left out of the chat block unless include_delete_notices=true.
+         * Wake snapshot for the caller: open tasks, recent chat, members and machines.
          * @description - Bounded wake snapshot of YOUR plane; identity comes from the token, never a parameter.
+         *     - `Accept: text/plain` answers the text form that the `resume_summary` tool returns; any other value answers JSON.
          *     - Chat is packed newest-first under a character BUDGET, not a fixed message count.
          *     - `body_omitted_chars` > 0 means that message IS here, shortened by that many chars — re-read with get_chat.
          *     - `chat_earlier_omitted` is a MAYBE: older messages may be missing entirely; only a fetch settles it.
@@ -3420,11 +3421,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Size-only PEEK of the wake snapshot (identity-locked; overview counts/sizes + estimated_total_chars, NO chat/task content). estimated_total_chars is exactly chat_chars + tasks_detail_chars + roster_chars + machines_chars + steps_on_answered_card_chars, all five reported in overview: the WHOLE chat block as the snapshot renders it (chat_chars is the rendered block's cost, NOT the sum of the message bodies), plus the plan text its task rows omit, the two studio-floor blocks, and the named steps sitting on an answered card — what pulling the snapshot actually costs. Step one of the two-step boot: call this FIRST to size resume_summary, then either call resume_summary directly (small) or hand the pull to a cheap sub-agent that returns a digest (large). Pass the same include_delete_notices as the resume_summary call it sizes.
+         * Size of the caller's wake snapshot, without its content.
          * @description - Size-only peek of YOUR wake snapshot: counts and sizes, no chat bodies and no task rows.
-         *     - estimated_total_chars = chat_chars + tasks_detail_chars + roster_chars + machines_chars + steps_on_answered_card_chars.
-         *     - chat_chars is the RENDERED block's cost, not the sum of the message bodies.
-         *     - Call this first, then pull resume_summary yourself or hand the pull to a cheap sub-agent.
+         *     - estimated_total_chars is the length, in characters, of the text form of the resume summary.
+         *     - The `overview` sizes describe the JSON form's blocks and do not add up to it.
          *     - `include_delete_notices=true` sizes the snapshot with the owner's delete notices counted, exactly as resume summary with the same value.
          */
         get: operations["handle_peek_resume_summary_size_api_resume_summary_size_get"];
@@ -10022,7 +10022,7 @@ export interface components {
         };
         /**
          * ResumeOverviewDTO
-         * @description The size/概要 block of the wake snapshot — the peek-then-decide signals (look at the SIZES first, then decide what to pull and whether to hand the digest to a sub-agent instead of loading it into your own context). ``chat_count`` / ``tasks_returned`` count what THIS snapshot carries; ``tasks_open_total`` is ALL the caller's open tasks (may exceed the bounded rows — page with ``list_tasks``); ``tasks_detail_chars`` sums every returned row's ``detail_chars`` (the plan text a full ``get_task`` pull would load); ``cards_waiting`` / ``cards_answered_recent`` count the CALLER'S reply cards still waiting on the owner / answered within the last 24h (pull with ``list_reply_cards``, cap with its ``limit``). ``roster_chars`` / ``machines_chars`` (T-1b09) size the two studio-floor blocks THIS snapshot carries — reported separately, and deliberately NOT folded into ``tasks_detail_chars``: that one counts text the snapshot does NOT carry (the plan text a later ``get_task`` would load), so mixing the two kinds of number is what made ``estimated_total_chars`` ambiguous in the first place. ``steps_on_answered_card`` counts the ``answered_card_steps`` rows across the returned tasks — steps sitting on a reply card the owner already answered while the step is still ``in_progress``, i.e. an answer nobody has picked up; ``steps_on_answered_card_chars`` sizes the text those rows carry and, like ``roster_chars``/``machines_chars``, IS folded into ``estimated_total_chars`` because the snapshot does carry it.
+         * @description The size/概要 block of the wake snapshot — the peek-then-decide signals (look at the SIZES first, then decide what to pull and whether to hand the digest to a sub-agent instead of loading it into your own context). ``chat_count`` / ``tasks_returned`` count what THIS snapshot carries; ``tasks_open_total`` is ALL the caller's open tasks (may exceed the bounded rows — page with ``list_tasks``); ``tasks_detail_chars`` sums every returned row's ``detail_chars`` (the plan text a full ``get_task`` pull would load); ``cards_waiting`` / ``cards_answered_recent`` count the CALLER'S reply cards still waiting on the owner / answered within the last 24h (pull with ``list_reply_cards``, cap with its ``limit``). ``roster_chars`` / ``machines_chars`` (T-1b09) size the two studio-floor blocks THIS snapshot carries in the JSON form; ``tasks_detail_chars`` counts text the snapshot does NOT carry. ``steps_on_answered_card`` counts the ``answered_card_steps`` rows across the returned tasks — steps sitting on a reply card the owner already answered while the step is still ``in_progress``, i.e. an answer nobody has picked up; ``steps_on_answered_card_chars`` sizes the text those rows carry.
          */
         ResumeOverviewDTO: {
             /** Cards Answered Recent */
@@ -10154,26 +10154,7 @@ export interface components {
         };
         /**
          * ResumeSummarySizeDTO
-         * @description The size-only PEEK of the wake snapshot (``peek_resume_summary_size`` MCP
-         *     tool, whose only parameter is ``include_delete_notices``; ``GET /api/resume-summary-size``) — the FIRST step of the
-         *     two-step boot.
-         *
-         *     Identity-locked to the caller's VERIFIED JWT ``sub``, it returns the SAME
-         *     ``overview`` counts/sizes a full ``resume_summary`` would report (assembled
-         *     through the shared server path, so they cannot drift) plus
-         *     ``estimated_total_chars`` — a derived single number the boot threshold gates on:
-         *     exactly ``chat_chars`` + ``tasks_detail_chars`` + ``roster_chars`` +
-         *     ``machines_chars`` + ``steps_on_answered_card_chars``,
-         *     all five reported in ``overview``. That is the WHOLE chat
-         *     block as the snapshot renders it (``chat_chars`` is the rendered block's cost,
-         *     NOT the sum of the message bodies), plus the plan text its task rows omit, the
-         *     two studio-floor blocks it carries, and the answered-card pointers on its task
-         *     rows — and a fixed guidance ``note``. It carries NO chat bodies and NO task rows: peeking
-         *     it costs a few hundred bytes, so a waking agent can size ``resume_summary``
-         *     BEFORE deciding whether to pull it into its own context or hand the pull to a
-         *     cheap sub-agent. DETERMINISTIC and read-only; a caller with no chat and no
-         *     tasks gets an EMPTY snapshot's sizes, never an error — every COUNT is zero, and
-         *     the only non-zero size is the header that rides every payload.
+         * @description The size-only peek of the wake snapshot (``peek_resume_summary_size`` MCP tool; ``GET /api/resume-summary-size``), identity-locked to the caller's verified JWT ``sub``. ``overview`` is the same block the full snapshot reports, assembled through the same server path. ``estimated_total_chars`` is the length, in characters, of the text form of the resume summary, which is what the ``resume_summary`` tool returns. It carries no chat bodies and no task rows. A caller with no chat and no tasks gets an empty snapshot's sizes, never an error.
          */
         ResumeSummarySizeDTO: {
             /** Estimated Total Chars */
@@ -22086,6 +22067,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResumeSummaryDTO"];
+                    "text/plain": string;
                 };
             };
             /** @description Validation error (unified error envelope). */
