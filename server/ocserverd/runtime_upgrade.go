@@ -8,7 +8,8 @@ import (
 )
 
 // The runtime-upgrade relay: the owner asks a machine's warden to run
-// `claude update` or `codex update`, the warden reports the version before and after. Held in
+// `claude update` or `codex update`, or the official installer when the machine
+// lacks the runtime, and the warden reports the version before and after. Held in
 // memory only; the frame is deliberately absent from persistableCommandVerb.
 
 const wardenCmdRuntimeUpgrade = "runtime_upgrade"
