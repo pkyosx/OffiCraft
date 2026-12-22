@@ -157,7 +157,20 @@ func (rec *loopbackRecorder) Write(b []byte) (int, error) {
 	return rec.body.Write(b)
 }
 
-func (s *apiServer) loopbackCall(r *http.Request, method, reqPath, rawQuery string, body []byte) (int, []byte, error) {
+const mimeTextPlain = "text/plain"
+
+// Every tool result is the route's JSON except these, whose route also has a
+// text form that costs an agent far fewer characters to read.
+var mcpTextResultTools = map[string]bool{"resume_summary": true}
+
+func mcpResultAccept(tool string) string {
+	if mcpTextResultTools[tool] {
+		return mimeTextPlain
+	}
+	return "application/json"
+}
+
+func (s *apiServer) loopbackCall(r *http.Request, accept, method, reqPath, rawQuery string, body []byte) (int, []byte, error) {
 	if s.loopback == nil {
 		return 0, nil, errors.New("loopback handler not wired")
 	}
@@ -174,7 +187,7 @@ func (s *apiServer) loopbackCall(r *http.Request, method, reqPath, rawQuery stri
 		Host:       "loopback",
 		RemoteAddr: "loopback:0",
 	}).WithContext(r.Context())
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", accept)
 	if auth := r.Header.Get("Authorization"); auth != "" {
 		req.Header.Set("Authorization", auth)
 	}

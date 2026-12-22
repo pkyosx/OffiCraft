@@ -58,7 +58,7 @@ const (
 
 	resumeNote = "This is a **boot snapshot**, not the complete data.\nChat: only the most recent exchanges, collected by **characters** (not by message count) until no more fit, ordered oldest to newest. Each message carries the sender's and recipient's names and a time with its time zone (read it against `generated_at` at the top); a reply card, if any, is attached.\nThere are two kinds of \"incomplete\", and they mean different things — do not mix them up:\n· `body_omitted_chars` > 0 = **this message is here, only folded short**; the number is how many characters were folded away, and this is a certain fact (handoffs you wrote to yourself, and your exchanges with the owner — both what they said and what you said to them — are never folded). To see the full text, put that message's `id` in `get_chat`'s `ids`.\n· `chat_earlier_omitted` = **whole messages may be missing**. This is \"may\", not \"are\": that thread was cut at a read or character limit and nobody has looked past the cut, so it is marked even when nothing older actually exists. It carries its own instructions for fetching them.\nTasks: compact rows only, no plan details. In them, `answered_card_steps` = **this step is sitting on a card the owner has already answered, but nobody has picked the answer up yet** (`overview`'s `steps_on_answered_card` = how many steps are stuck this way **among the rows this snapshot carries**, not the total across all your tasks: the task rows carry only the few most recently updated tasks, so when you hold many tasks, older ones stuck this way neither appear here nor are counted — 0 does not mean none; to be sure, use `list_tasks` / `list_reply_cards`) — that does not mean the step is done; their answer may be a rejection or a request to redo the work, so read the answer in full with `get_reply_card` before deciding how to proceed. Roster: everyone in the studio with their status, machine and duties (long text is truncated; `…` marks the cut). Machines: the machine list, and which one you are on.\nLook at `overview`'s counts and sizes first, then decide what to pull: a single task with `get_task` (hand one with a very large `detail_chars` to a sub-agent to pull), your cards with `list_reply_cards` (remember to pass `limit`), and more chat or tasks with `list_chat` / `list_tasks`."
 
-	peekNote              = "Size-only preview of resume_summary — counts/sizes ONLY, no chat or task content. estimated_total_chars is exactly chat_chars + tasks_detail_chars + roster_chars + machines_chars + steps_on_answered_card_chars, all five reported in overview: the WHOLE chat block as the snapshot renders it (chat_chars is the rendered block's cost, NOT the sum of the message bodies), plus the plan text its task rows omit, the two studio-floor blocks, and the answered-card pointers its task rows carry. steps_on_answered_card > 0 means that many steps AMONG THE FEW MOST-RECENTLY-UPDATED TASKS the snapshot carries — not across all your tasks — are sitting on a reply card the owner ALREADY answered while the step is still in_progress, and nobody has acted on the answer yet; pull resume_summary (or the cards) and read it before anything else. It is a FLOOR, not a total: the task block is capped at the most recently updated tasks, so when you hold more tasks than that cap, an older task stuck on an answered card is not counted here and 0 does not prove there is none — use list_tasks / list_reply_cards to be sure. So it is what pulling the snapshot actually costs. Use it to decide: if small (rule of thumb < 20000 chars, ≈ 5k tokens) call resume_summary directly in your main session; if large, spawn a cheap sub-agent (e.g. haiku) to call resume_summary and return a compressed digest, so the full payload never burns your own context."
+	peekNote              = "Counts and sizes only. estimated_total_chars is the number of characters resume_summary returns to you right now; it changes only if something new arrives in between."
 	attachmentOctetStream = "application/octet-stream"
 	// 4000 was calibrated on a 3,882-message send-side survey (2026-07): agent↔owner
 	// p99 1,683; agent↔agent p99 4,894, the blocked tail being material pasted inline.
@@ -1250,6 +1250,12 @@ func (s *apiServer) HandleResumeSummaryApiResumeSummaryGet(w http.ResponseWriter
 		internalError(w, err)
 		return
 	}
+	if r.Header.Get("Accept") == mimeTextPlain {
+		w.Header().Set("Content-Type", mimeTextPlain+"; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(renderResumeText(actor, snap)))
+		return
+	}
 	writeJSON(w, http.StatusOK, resumeSummaryDTO{
 		Identity:           &actor,
 		GeneratedAt:        snap.GeneratedAt,
@@ -1402,7 +1408,7 @@ func (s *apiServer) resumeChatMessageDTO(subject string, m ChatMessage, names ma
 	if !resumeChatCarriesFullBody(subject, m) {
 		if r := []rune(d.Body); len(r) > resumeChatOtherPreview {
 			omitted := len(r) - resumeChatOtherPreview
-			if resumeChatCollapseIsWorthIt(omitted) {
+			if resumeChatCollapseIsWorthIt(omitted, m.ID) {
 				d.BodyOmittedChars = omitted
 				d.Body = string(r[:resumeChatOtherPreview]) + "…"
 			}
@@ -1430,12 +1436,10 @@ func (s *apiServer) resumeChatMessageDTO(subject string, m ChatMessage, names ma
 	return d, nil
 }
 
-// Fold only when the saving strictly exceeds the marker's own cost (owner
-// 2026-08-13: 「省不到就不要折」); that cost mirrors resumeChatMessageChars' billing.
-func resumeChatCollapseIsWorthIt(omitted int) bool {
-	markerCost := 1 +
-		len(strconv.Itoa(omitted))
-	return omitted > markerCost
+// Fold only when the saving strictly exceeds what the fold adds to the text
+// snapshot: the "…" and the marker (owner 2026-08-13: 「省不到就不要折」).
+func resumeChatCollapseIsWorthIt(omitted int, messageID string) bool {
+	return omitted > 1+utf8.RuneCountInString(resumeFoldMarker(omitted, messageID))
 }
 
 // No id-shaped field is billed — a rule for every such field, present and future.
@@ -1730,17 +1734,13 @@ func (s *apiServer) HandlePeekResumeSummarySizeApiResumeSummarySizeGet(w http.Re
 		internalError(w, err)
 		return
 	}
-	overview := snap.Overview
 	writeJSON(w, http.StatusOK, resumeSummarySizeDTO{
 		Identity: &actor,
-		Overview: overview,
-		// Every block serialised into the payload is an addend, plus tasks_detail_chars
-		// (plan text the caller would have to fetch). ⚠️ Nothing catches a new block left
-		// out of this sum — add its addend and assertion by hand.
-		EstimatedTotalChars: overview.ChatChars + overview.TasksDetailChars +
-			overview.RosterChars + overview.MachinesChars +
-			overview.StepsOnAnsweredCardChars,
-		Note: peekNote,
+		Overview: snap.Overview,
+		// The length of the text itself, not a sum of parts that a new block can
+		// be left out of.
+		EstimatedTotalChars: resumeTextChars(actor, snap),
+		Note:                peekNote,
 	})
 }
 
