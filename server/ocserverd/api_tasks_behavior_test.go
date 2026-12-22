@@ -2597,7 +2597,7 @@ func TestPeekResumeSummarySizeEmptyCallerCountsAreZeroButHeaderIsNot(t *testing.
 	peek := peekResumeSize(t, api, "m-nobody")
 	headerChars := len([]rune(resumeSnapshot(t, api, "m-nobody").GeneratedAt))
 	want := resumeOverviewDTO{ChatChars: headerChars}
-	if peek.Overview != want || peek.EstimatedTotalChars != 519 {
+	if peek.Overview != want || peek.EstimatedTotalChars != 603 {
 		t.Fatalf("empty caller must peek an empty snapshot: %+v", peek)
 	}
 	if peek.Note == "" {

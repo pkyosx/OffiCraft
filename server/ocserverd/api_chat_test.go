@@ -3613,7 +3613,7 @@ func TestResumeChatMessageDTO(t *testing.T) {
 	t.Run("a card the subject asked is folded in place; one it merely answered leaves only the status", func(t *testing.T) {
 		api, _, _, _ := newAPITestServer(t)
 		cards := map[string]ReplyCard{"rc-1": {
-			ID: "rc-1", FromMember: "mira", Status: "answered",
+			ID: "rc-1", FromMember: "mira", Status: "answered", ChatMessageID: "c-000000000005",
 			Options:          []ReplyCardOption{{Text: "出"}, {Text: "不出"}},
 			AnswerOptionIdxs: []int{0}, AnswerText: "就出", AnsweredTS: 1700000000,
 			AnswerReplyExcerpt: "請示",
@@ -3648,6 +3648,15 @@ func TestResumeChatMessageDTO(t *testing.T) {
 		}
 		if got.ReplyCardStatus != "answered" || got.Card != nil {
 			t.Fatalf("someone else's card: status %q, card %#v", got.ReplyCardStatus, got.Card)
+		}
+
+		msg.ID, msg.Sender, msg.Recipient = "c-000000000006", "kip", "mira"
+		got, err = api.resumeChatMessageDTO("mira", msg, nil, cards)
+		if err != nil {
+			t.Fatalf("resumeChatMessageDTO: %v", err)
+		}
+		if got.ReplyCardStatus != "" || got.Card != nil {
+			t.Fatalf("a message that did not open the card: status %q, card %#v", got.ReplyCardStatus, got.Card)
 		}
 	})
 
@@ -4144,7 +4153,7 @@ func TestHandlePeekResumeSummarySizeApiResumeSummarySizeGet(t *testing.T) {
 		apiWantBody(t, data, map[string]any{
 			"identity":              "owner",
 			"overview":              apiTestResumeOverview(0, 26),
-			"estimated_total_chars": 1156,
+			"estimated_total_chars": 1240,
 			"note":                  apiTestPeekNote,
 		})
 		dashboard.wantFrames()
@@ -4161,7 +4170,7 @@ func TestHandlePeekResumeSummarySizeApiResumeSummarySizeGet(t *testing.T) {
 		apiWantBody(t, data, map[string]any{
 			"identity":              "owner",
 			"overview":              apiTestResumeOverview(1, 64),
-			"estimated_total_chars": 1207,
+			"estimated_total_chars": 1291,
 			"note":                  apiTestPeekNote,
 		})
 	})

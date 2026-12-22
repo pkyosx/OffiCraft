@@ -1415,7 +1415,10 @@ func (s *apiServer) resumeChatMessageDTO(subject string, m ChatMessage, names ma
 		}
 	}
 	if id := replyCardIDFromMeta(m.Meta); id != "" {
-		if c, ok := cards[id]; ok {
+		// Any sender can put any card's id in meta. Only the message that opened the
+		// card carries it, or the owner's answer reads as an answer to someone else's
+		// question.
+		if c, ok := cards[id]; ok && c.ChatMessageID == m.ID {
 			d.ReplyCardStatus = c.Status
 			if c.FromMember == subject {
 				options := c.Options
