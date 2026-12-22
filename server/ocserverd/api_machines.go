@@ -550,6 +550,10 @@ func (s *apiServer) HandleOnboardMachineApiMachinesPost(w http.ResponseWriter, r
 		writeError(w, http.StatusUnprocessableEntity, "display_name is required")
 		return
 	}
+	if nameHasLineBreak(displayName) {
+		writeError(w, http.StatusUnprocessableEntity, nameLineBreakMsg)
+		return
+	}
 	// ttl_days remains accepted for wire compatibility; the lifetime does not
 	// come from it.
 	member := Member{
@@ -1177,6 +1181,10 @@ func (s *apiServer) HandleUpdateMachineApiMachinesMachineIdPatch(w http.Response
 	name := trimString(*body.DisplayName)
 	if name == "" {
 		writeError(w, http.StatusUnprocessableEntity, "display_name cannot be blank")
+		return
+	}
+	if nameHasLineBreak(name) {
+		writeError(w, http.StatusUnprocessableEntity, nameLineBreakMsg)
 		return
 	}
 	alias := MachineAlias{MachineID: machineId, DisplayName: name}

@@ -231,6 +231,16 @@ func ValidateAccountAlias(a AccountAlias) error {
 	return nil
 }
 
+const nameLineBreakMsg = "a name must stay on one line: remove the line break"
+
+// Any member can rename members and machines, and the server's own notices print
+// those names as typed: a line break lets a name start a line of its own that reads
+// as the server speaking. Checked where a name comes in, not on every write of the
+// row: a name saved earlier must not block the member's lifecycle.
+func nameHasLineBreak(name string) bool {
+	return strings.ContainsAny(name, "\n\r\v\f\u0085\u2028\u2029")
+}
+
 func ValidateMachineAlias(a MachineAlias) error {
 	if a.MachineID == "" {
 		return errors.New("machine alias requires a non-empty machine_id")

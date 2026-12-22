@@ -165,6 +165,10 @@ func (s *apiServer) HandleCreateRoleApiRolesPost(w http.ResponseWriter, r *http.
 		}
 	}
 	memberName := trimmedOrEmpty(body.MemberName)
+	if nameHasLineBreak(memberName) {
+		writeError(w, http.StatusUnprocessableEntity, nameLineBreakMsg)
+		return
+	}
 	if memberName == "" {
 		members, err := s.dal.ListMembers()
 		if err != nil {
