@@ -453,7 +453,7 @@ func TestUpgradeRelay(t *testing.T) {
 		h.relay.Start("ru-a", "claude")
 		h.relay.Start("ru-b", "claude")
 		if got, want := h.next(t), (upgradeReport{UpgradeID: "ru-b", State: "failed",
-			Reason: "another Claude Code upgrade is already in progress on this machine; wait for it to finish and try again"}); got != want {
+			Reason: "another Claude Code install or upgrade is already in progress on this machine; wait for it to finish and try again"}); got != want {
 			t.Fatalf("report = %+v, want %+v", got, want)
 		}
 		h.wantNoReport(t)
@@ -468,16 +468,6 @@ func TestUpgradeRelay(t *testing.T) {
 		}
 		if h.fake.updateRan() {
 			t.Error("claude update ran for an unknown runtime")
-		}
-	})
-
-	t.Run("under no claude on the machine, the relay reports failed", func(t *testing.T) {
-		h := newUpgradeHarness(t)
-		h.relay.resolveBin = func(string) string { return "" }
-		h.relay.Start("ru-8", "claude")
-		if got, want := h.next(t), (upgradeReport{UpgradeID: "ru-8", State: "failed",
-			Reason: "Claude Code is not installed on this machine"}); got != want {
-			t.Fatalf("report = %+v, want %+v", got, want)
 		}
 	})
 }
@@ -606,24 +596,198 @@ func TestUpgradeRelayForCodex(t *testing.T) {
 		h.next(t)
 		h.relay.Start("ru-b", "claude")
 		if got, want := h.next(t), (upgradeReport{UpgradeID: "ru-b", State: "failed",
-			Reason: "another Codex upgrade is already in progress on this machine; wait for it to finish and try again"}); got != want {
+			Reason: "another Codex install or upgrade is already in progress on this machine; wait for it to finish and try again"}); got != want {
+			t.Fatalf("report = %+v, want %+v", got, want)
+		}
+		h.wantNoReport(t)
+	})
+}
+
+// uninstall takes the fake CLI off the machine and makes script the installer;
+// the CLI's path is passed to it as $CLI and a working copy as $COPY.
+func (h *upgradeHarness) uninstall(t *testing.T, script string) {
+	t.Helper()
+	copied := h.fake.bin + ".download"
+	if err := os.Rename(h.fake.bin, copied); err != nil {
+		t.Fatal(err)
+	}
+	h.relay.resolveBin = func(string) string {
+		if isExecutableFile(h.fake.bin) {
+			return h.fake.bin
+		}
+		return ""
+	}
+	h.relay.installScript = func(upgradeTarget) string {
+		return "CLI='" + h.fake.bin + "'; COPY='" + copied + "'; " + script
+	}
+}
+
+func TestUpgradeRelayInstallsAMissingRuntime(t *testing.T) {
+	runtimes := []struct {
+		runtime, label, version string
+		harness                 func(*testing.T) *upgradeHarness
+	}{
+		{"claude", "Claude Code", "2.1.200", newUpgradeHarness},
+		{"codex", "Codex", "0.171.0", newCodexUpgradeHarness},
+	}
+	for _, rt := range runtimes {
+		t.Run("under no "+rt.runtime+" on the machine, the relay runs the installer in the member's environment and reports the installed version", func(t *testing.T) {
+			h := rt.harness(t)
+			h.relay.prober.captureEnv = func() (string, error) { return "FROM_RC=rc-value\x00", nil }
+			h.uninstall(t, `printf '%s %s' "$FROM_FILE" "$FROM_RC" > '`+h.fake.sawEnv+`'; /bin/cp "$COPY" "$CLI"`)
+			h.relay.Start("ru-i", rt.runtime)
+			if got, want := h.next(t), (upgradeReport{UpgradeID: "ru-i", State: "running"}); got != want {
+				t.Fatalf("first report = %+v, want %+v", got, want)
+			}
+			if got, want := h.next(t), (upgradeReport{UpgradeID: "ru-i", State: "succeeded", ToVersion: rt.version}); got != want {
+				t.Fatalf("second report = %+v, want %+v", got, want)
+			}
+			h.waitIdle(t)
+			if want := []string{"report running", "after", "report succeeded"}; !reflect.DeepEqual(h.seen(), want) {
+				t.Errorf("events = %v, want %v", h.seen(), want)
+			}
+			if raw, _ := os.ReadFile(h.fake.sawEnv); string(raw) != "file-value rc-value" {
+				t.Errorf("the installer saw %q, want file-value from the member env file and rc-value from the user's shell", raw)
+			}
+			h.wantRendersGone(t)
+		})
+
+		for _, tc := range []struct{ name, script, want string }{
+			{"an installer that exits non-zero is reported with the exit and the last line it printed",
+				`echo 'curl: (6) Could not resolve host' >&2; exit 6`,
+				"the " + rt.label + " installer failed (exit status 6): curl: (6) Could not resolve host"},
+			{"an installer that leaves nothing where members look says so", `:`,
+				"the " + rt.label + " installer finished, but " + rt.runtime + " is not where members on this machine look for it"},
+			{"an installed CLI whose version cannot be read says so",
+				`/bin/cp "$COPY" "$CLI"; : > "${CLI%/bin/*}/noversion"`,
+				"the " + rt.label + " installer finished, but its version could not be read (" + rt.runtime + " --version: exit status 1)"},
+		} {
+			t.Run(rt.runtime+": "+tc.name, func(t *testing.T) {
+				h := rt.harness(t)
+				h.uninstall(t, tc.script)
+				h.relay.Start("ru-i", rt.runtime)
+				h.next(t)
+				if got, want := h.next(t), (upgradeReport{UpgradeID: "ru-i", State: "failed", Reason: tc.want}); got != want {
+					t.Fatalf("final report = %+v, want %+v", got, want)
+				}
+				h.waitIdle(t)
+				h.wantRendersGone(t)
+			})
+		}
+	}
+
+	t.Run("under an installer still running at the cap, it is killed and reported failed with the cap", func(t *testing.T) {
+		h := newCodexUpgradeHarness(t)
+		h.relay.cap = time.Second
+		h.uninstall(t, `/bin/sleep 30`)
+		h.relay.Start("ru-t", "codex")
+		h.next(t)
+		if got, want := h.next(t), (upgradeReport{UpgradeID: "ru-t", State: "failed",
+			Reason: "the Codex installer did not finish within 1s and was aborted"}); got != want {
+			t.Fatalf("final report = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("under a server that answers running with expired, the installer is not run", func(t *testing.T) {
+		h := newUpgradeHarness(t)
+		h.uninstall(t, `/bin/cp "$COPY" "$CLI"`)
+		h.answer = func(upgradeReport) string { return "expired" }
+		h.relay.Start("ru-e", "claude")
+		h.next(t)
+		h.waitIdle(t)
+		h.wantNoReport(t)
+		if isExecutableFile(h.fake.bin) {
+			t.Error("the installer ran for an upgrade the server had already ended")
+		}
+	})
+}
+
+// The PATH holds only the fakes and HOME is temporary. A command that names a
+// program by its absolute path would get past the fakes and run for real.
+func TestOfficialInstallCommands(t *testing.T) {
+	runtimes := []struct {
+		runtime, label, version, wantCall string
+		harness                           func(*testing.T) *upgradeHarness
+	}{
+		{"claude", "Claude Code", "2.1.200", "curl -fsSL https://claude.ai/install.sh\nbash noninteractive=unset\n", newUpgradeHarness},
+		{"codex", "Codex", "0.171.0", "curl -fsSL https://chatgpt.com/codex/install.sh\nsh noninteractive=1\n", newCodexUpgradeHarness},
+	}
+	for _, rt := range runtimes {
+		stage := func(t *testing.T, curlExit string) (*upgradeHarness, string) {
+			h := rt.harness(t)
+			t.Setenv("HOME", t.TempDir())
+			h.uninstall(t, "")
+			h.relay.installScript = func(target upgradeTarget) string { return target.installScript }
+			calls := filepath.Join(h.fake.root, "calls")
+			path := filepath.Join(h.fake.root, "fake-path")
+			stageBinary(t, filepath.Join(path, "curl"), "#!/bin/sh\n"+
+				`echo "curl $*" >> '`+calls+"'\n"+
+				`echo "/bin/cp '`+h.fake.bin+`.download' '`+h.fake.bin+`'"`+"\n"+
+				`[ `+curlExit+` = 0 ] || echo 'curl: (18) transfer closed' >&2`+"\n"+
+				"exit "+curlExit+"\n")
+			for _, shell := range []string{"bash", "sh"} {
+				stageBinary(t, filepath.Join(path, shell), "#!/bin/sh\n"+
+					`echo "`+shell+` noninteractive=${CODEX_NON_INTERACTIVE-unset}" >> '`+calls+"'\n"+
+					`exec /bin/sh "$@"`+"\n")
+			}
+			h.fake.write(t, h.relay.prober.envFile, "PATH="+path+"\n")
+			return h, calls
+		}
+
+		t.Run(rt.runtime+": the vendor's script is downloaded and run without prompts", func(t *testing.T) {
+			h, calls := stage(t, "0")
+			h.relay.Start("ru-i", rt.runtime)
+			h.next(t)
+			if got, want := h.next(t), (upgradeReport{UpgradeID: "ru-i", State: "succeeded", ToVersion: rt.version}); got != want {
+				t.Fatalf("final report = %+v, want %+v", got, want)
+			}
+			if raw, _ := os.ReadFile(calls); string(raw) != rt.wantCall {
+				t.Errorf("calls = %q, want %q", raw, rt.wantCall)
+			}
+		})
+
+		t.Run(rt.runtime+": a download cut short is reported failed and none of it is run", func(t *testing.T) {
+			h, _ := stage(t, "18")
+			h.relay.Start("ru-i", rt.runtime)
+			h.next(t)
+			if got, want := h.next(t), (upgradeReport{UpgradeID: "ru-i", State: "failed",
+				Reason: "the " + rt.label + " installer failed (exit status 18): curl: (18) transfer closed"}); got != want {
+				t.Fatalf("final report = %+v, want %+v", got, want)
+			}
+			if isExecutableFile(h.fake.bin) {
+				t.Error("a partly downloaded installer was run")
+			}
+		})
+	}
+}
+
+func TestUpdaterExecAbandonsARunningUpgrade(t *testing.T) {
+	t.Run("under a running installer, the self-update exec first kills it and reports it failed once", func(t *testing.T) {
+		h := newUpgradeHarness(t)
+		h.uninstall(t, `echo $$ > '`+h.fake.pid+`.part'; /bin/mv '`+h.fake.pid+`.part' '`+h.fake.pid+`'; /bin/sleep 30`)
+		h.relay.Start("ru-x", "claude")
+		h.next(t)
+		deadline := time.Now().Add(10 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, err := os.Stat(h.fake.pid); err == nil {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if !h.fake.alive(t) {
+			t.Fatal("control: the installer is not running")
+		}
+		h.relay.Abandon()
+		if h.fake.alive(t) {
+			t.Error("the installer is still running after Abandon")
+		}
+		if got, want := h.next(t), (upgradeReport{UpgradeID: "ru-x", State: "failed",
+			Reason: "the warden restarted to update itself, so this was aborted; start it again"}); got != want {
 			t.Fatalf("report = %+v, want %+v", got, want)
 		}
 		h.wantNoReport(t)
 	})
 
-	t.Run("under no codex on the machine, the relay reports failed", func(t *testing.T) {
-		h := newCodexUpgradeHarness(t)
-		h.relay.resolveBin = func(string) string { return "" }
-		h.relay.Start("ru-n", "codex")
-		if got, want := h.next(t), (upgradeReport{UpgradeID: "ru-n", State: "failed",
-			Reason: "Codex is not installed on this machine"}); got != want {
-			t.Fatalf("report = %+v, want %+v", got, want)
-		}
-	})
-}
-
-func TestUpdaterExecAbandonsARunningUpgrade(t *testing.T) {
 	t.Run("under a running claude update, the self-update exec first kills it and reports it failed", func(t *testing.T) {
 		h := newUpgradeHarness(t)
 		h.fake.write(t, h.fake.hang, "")
@@ -650,7 +814,7 @@ func TestUpdaterExecAbandonsARunningUpgrade(t *testing.T) {
 			t.Errorf("update process alive at exec = %v, want [false]", aliveAtExec)
 		}
 		if got, want := h.next(t), (upgradeReport{UpgradeID: "ru-x", State: "failed",
-			Reason: "the warden restarted to update itself, so the upgrade was aborted; start the upgrade again"}); got != want {
+			Reason: "the warden restarted to update itself, so this was aborted; start it again"}); got != want {
 			t.Fatalf("report = %+v, want %+v", got, want)
 		}
 		h.wantNoReport(t)

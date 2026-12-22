@@ -628,7 +628,10 @@ data: {"topic":"warden-command","data":{"rpc":"start","args":{"member_id":"m-1a2
     runtime's own update command (`claude update` or `codex update`) with the binary and
     environment it launches members with, read the runtime's `--version` before and after, and
     report through `POST /api/monitoring/runtime-upgrade` (`running`,
-    then `succeeded` or `failed`). `runtime` is `claude` or `codex`; a warden that
+    then `succeeded` or `failed`). When the machine has no such runtime, the warden runs the
+    vendor's official installer under that environment instead and reports the installed
+    version, with no version before; a warden that cannot install answers `failed`, naming the
+    runtime as not installed. `runtime` is `claude` or `codex`; a warden that
     supports only `claude` answers a `codex` one with `failed`. Members already running keep
     their process. `member_id` is informational addressing only, as with `update`. At-most-once
     and never durably mirrored: a lost frame leaves the upgrade `starting` until the UI gives

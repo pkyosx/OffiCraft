@@ -5,7 +5,7 @@
 // dot) — the widest 機器 cell of those three. Codex's 版本太舊 is not something
 // the server sends today (below_notify_minimum is Claude's alone); it is here
 // because both columns render the same fields the same way and must fit them.
-// More on request: a row whose Claude carries 版本太舊 alone, rows where only
+// More on request: a row whose Codex is not installed, one whose Claude carries 版本太舊 alone, rows where only
 // Claude or only Codex carries both chips, one whose Codex was never probed,
 // a remote machine
 // with a real-length name and id, and one with a name longer than 機器's cap,
@@ -97,6 +97,7 @@ export type MachinesLayoutState =
   | "claude2"
   | "codex2"
   | "nocodex"
+  | "missing"
   | "tiny"
   | "zerologs";
 
@@ -217,6 +218,17 @@ const rows: Record<MachinesLayoutState, { machine: MachineView; hw: MonMachineVi
     machine,
     hw: { ...hardware, runtimeCapabilities: { claude: hardware.runtimeCapabilities!.claude } },
   },
+  // Codex not installed on an online machine: 未安裝 is the trigger of its install menu.
+  missing: {
+    machine,
+    hw: {
+      ...hardware,
+      runtimeCapabilities: {
+        ...hardware.runtimeCapabilities,
+        codex: { installed: false, loggedIn: null, version: null },
+      },
+    },
+  },
   stale: {
     machine: { ...machine, online: false, claudeVersion: "2.1.286", cutoverEffect: "not_effective" },
     hw: {
@@ -287,6 +299,7 @@ export function MonitorMachinesLayoutStory({
         onRename={noop}
         onLogin={noop}
         onUpgrade={noop}
+        onInstallRuntime={noop}
         onInstall={noop}
         onUninstall={noop}
         onDelete={noop}

@@ -155,11 +155,13 @@ describe("MonitorPage runtime action menu", () => {
     expect(screen.queryByTestId("runtime-login-replace-hint")).toBeNull();
   });
 
-  it("under a Codex reported not installed, its cell is plain text while Claude's is a trigger", async () => {
+  it("under a Codex reported not installed on an online machine, its menu offers only 安裝 Codex", async () => {
     await mount({ claude: installed(true), codex: { installed: false, loggedIn: null, version: null } });
     expect(pill("Claude 2.1.300 操作")).toBeTruthy();
-    noPill("Codex");
-    expect(screen.getByTestId("mon-codex-version").textContent).toBe("未安裝");
+    const codex = pill("Codex 未安裝 操作");
+    expect(codex.textContent).toBe("未安裝");
+    fireEvent.click(codex);
+    expect(screen.getAllByRole("menuitem").map((el) => el.textContent)).toEqual(["安裝 Codex"]);
   });
 
   it("under 登入, the sign-in dialog opens for that machine", async () => {
@@ -171,10 +173,12 @@ describe("MonitorPage runtime action menu", () => {
     expect(screen.getByTestId("runtime-login-replace-hint")).toBeTruthy();
   });
 
-  it("under a Claude reported not installed, its cell is plain text", async () => {
+  it("under a Claude reported not installed on an online machine, its menu offers only 安裝 Claude Code", async () => {
     await mount({ claude: { installed: false, loggedIn: null, version: null }, codex: installed(true) });
-    expect(screen.getByTestId("mon-claude-version").textContent).toBe("未安裝");
-    noPill("Claude");
+    const claude = pill("Claude 未安裝 操作");
+    expect(claude.textContent).toBe("未安裝");
+    fireEvent.click(claude);
+    expect(screen.getAllByRole("menuitem").map((el) => el.textContent)).toEqual(["安裝 Claude Code"]);
     expect(pill("Codex 2.1.300 操作")).toBeTruthy();
   });
 

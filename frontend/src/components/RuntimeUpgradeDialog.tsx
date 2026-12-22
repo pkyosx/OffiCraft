@@ -16,26 +16,30 @@ const RUNTIME_UPGRADE_START_TIMEOUT_MS = 30_000;
 // What a warden that can only upgrade claude reports for a codex upgrade.
 const RUNTIME_UNSUPPORTED = /^this warden can upgrade only Claude Code, not "codex"/;
 
+// What a warden that cannot install reports for a runtime the machine lacks.
+const INSTALL_UNSUPPORTED = /^(Claude Code|Codex) is not installed on this machine$/;
+
 type Failure = { kind: "offline" } | { kind: "noResponse" } | { kind: "error"; message: string };
 
 /** Runs `claude update` or `codex update` on one machine through its warden and shows the
- * version before and after. There is no cancel: closing the dialog leaves the
- * upgrade running on the machine. */
+ * version before and after; with `install`, for a machine without that runtime, the
+ * warden runs the official installer instead. There is no cancel: closing the dialog
+ * leaves it running on the machine. */
 export function RuntimeUpgradeDialog({
   machineId,
   machineName,
   runtime,
+  install,
   onClose,
 }: {
   machineId: string;
   machineName: string;
   runtime: RuntimeUpgradeRuntime;
+  install: boolean;
   onClose: () => void;
 }) {
   const { t } = useI18n();
-  const m = t.monitor.runtimeUpgrade;
-  const codex = runtime === "codex";
-  const title = codex ? m.codexTitle : m.title;
+  const m = dialogText(t, runtime, install);
   const [attempt, setAttempt] = useState(0);
   const [upgrade, setUpgrade] = useState<RuntimeUpgradeView | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -114,7 +118,7 @@ export function RuntimeUpgradeDialog({
             {machineName}
             {m.noResponseTail}
           </p>
-          <p className="runtime-login__hint">{codex ? m.codexNoResponseCauses : m.noResponseCauses}</p>
+          <p className="runtime-login__hint">{m.unsupported}</p>
         </div>
       </Status>
     );
@@ -143,18 +147,22 @@ export function RuntimeUpgradeDialog({
       <Status tone="good">
         <p className="runtime-login__line runtime-login__line--good" data-testid="runtime-upgrade-succeeded">
           {m.succeededLead}
-          {upgrade.fromVersion ?? t.monitor.dash}
-          {m.arrow}
+          {!install && (
+            <>
+              {upgrade.fromVersion ?? t.monitor.dash}
+              {t.monitor.runtimeUpgrade.arrow}
+            </>
+          )}
           {upgrade.toVersion ?? t.monitor.dash}
         </p>
-        <p className="runtime-login__hint">{m.runningMembersHint}</p>
+        <p className="runtime-login__hint">{m.succeededHint}</p>
       </Status>
     );
-  } else if (upgrade.state === "failed" && RUNTIME_UNSUPPORTED.test(upgrade.reason ?? "")) {
+  } else if (upgrade.state === "failed" && wardenTooOld(upgrade.reason ?? "", install)) {
     body = (
       <Status tone="bad">
         <p className="runtime-login__line runtime-login__line--bad" data-testid="runtime-upgrade-unsupported">
-          {m.codexNoResponseCauses}
+          {m.unsupported}
         </p>
       </Status>
     );
@@ -165,7 +173,7 @@ export function RuntimeUpgradeDialog({
           <p className="runtime-login__line runtime-login__line--bad">{m.failedHeading}</p>
           {upgrade.reason && (
             <p className="runtime-login__cli" data-testid="runtime-upgrade-reason">
-              {m.reasonLead}
+              {t.monitor.runtimeUpgrade.reasonLead}
               {upgrade.reason}
             </p>
           )}
@@ -190,7 +198,7 @@ export function RuntimeUpgradeDialog({
         </p>
         {upgrade.fromVersion && (
           <p className="runtime-login__hint" data-testid="runtime-upgrade-from">
-            {m.fromLead}
+            {t.monitor.runtimeUpgrade.fromLead}
             {upgrade.fromVersion}
           </p>
         )}
@@ -205,7 +213,7 @@ export function RuntimeUpgradeDialog({
       className="confirm-modal"
       role="dialog"
       aria-modal="true"
-      aria-label={title}
+      aria-label={m.title}
       data-testid="runtime-upgrade-dialog"
     >
       <div className="confirm-modal__box runtime-login__box">
@@ -214,11 +222,11 @@ export function RuntimeUpgradeDialog({
             <TerminalIcon size={17} />
           </span>
           <div className="runtime-login__head-text">
-            <div className="runtime-login__title">{title}</div>
+            <div className="runtime-login__title">{m.title}</div>
             <p className="runtime-login__subtitle" data-testid="runtime-upgrade-subtitle">
-              {codex ? m.codexSubtitleLead : m.subtitleLead}
+              {m.subtitleLead}
               {machineName}
-              {codex ? m.codexSubtitleTail : m.subtitleTail}
+              {m.subtitleTail}
             </p>
           </div>
         </div>
@@ -235,12 +243,38 @@ export function RuntimeUpgradeDialog({
             </button>
           )}
           <button type="button" className="confirm-modal__btn" data-testid="runtime-upgrade-close" onClick={close}>
-            {m.close}
+            {t.monitor.runtimeUpgrade.close}
           </button>
         </div>
       </div>
     </div>
   );
+}
+
+function wardenTooOld(reason: string, install: boolean): boolean {
+  return RUNTIME_UNSUPPORTED.test(reason) || (install && INSTALL_UNSUPPORTED.test(reason));
+}
+
+function dialogText(t: ReturnType<typeof useI18n>["t"], runtime: RuntimeUpgradeRuntime, install: boolean) {
+  const codex = runtime === "codex";
+  if (install) {
+    const m = t.monitor.runtimeInstall;
+    return {
+      ...m,
+      title: codex ? m.codexTitle : m.claudeTitle,
+      succeededHint: m.signInHint,
+      unsupported: codex ? m.codexUnsupported : m.claudeUnsupported,
+    };
+  }
+  const m = t.monitor.runtimeUpgrade;
+  return {
+    ...m,
+    title: codex ? m.codexTitle : m.title,
+    subtitleLead: codex ? m.codexSubtitleLead : m.subtitleLead,
+    subtitleTail: codex ? m.codexSubtitleTail : m.subtitleTail,
+    succeededHint: m.runningMembersHint,
+    unsupported: codex ? m.codexNoResponseCauses : m.noResponseCauses,
+  };
 }
 
 function Status({ tone, children }: { tone: "busy" | "good" | "bad"; children: React.ReactNode }) {

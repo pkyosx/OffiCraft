@@ -325,7 +325,7 @@ for (const [language, together] of [
   ["zh", true],
   ["en", true],
 ] as const) {
-  test(`${language}, ${together ? "one table" : "a table per row"}: a row with one or two marks per cell is no taller than a plain one`, async ({
+  test(`${language}, ${together ? "one table" : "a table per row"}: a row with one or two marks per cell, or a not-installed runtime, is no taller than a plain one`, async ({
     mount,
     page,
   }) => {
@@ -334,7 +334,7 @@ for (const [language, together] of [
     // A plain row both first and last: a table's last row draws no bottom
     // border, so each row is held to the plain row in the same position.
     await mount(
-      <MonitorMachinesLayoutStory states={["normal", "old", "chips", "stale", "claude2", "codex2", "normal"]} together={together} />
+      <MonitorMachinesLayoutStory states={["normal", "old", "chips", "stale", "claude2", "codex2", "missing", "normal"]} together={together} />
     );
     const rows = await page.evaluate(() =>
       Array.from(document.querySelectorAll("[data-state] tbody tr")).map((tr) => ({
@@ -342,8 +342,8 @@ for (const [language, together] of [
         height: tr.getBoundingClientRect().height,
       }))
     );
-    expect(rows).toHaveLength(7);
-    const plain = (last: boolean) => (last ? rows[6] : rows[0]).height;
+    expect(rows).toHaveLength(8);
+    const plain = (last: boolean) => (last ? rows[7] : rows[0]).height;
     expect(rows.map((r) => r.height), "every row as tall as a plain one").toEqual(rows.map((r) => plain(r.last)));
   });
 }
@@ -1492,6 +1492,8 @@ for (const [language, state] of [
   ["en", "normal"],
   ["zh", "old"],
   ["en", "old"],
+  ["zh", "missing"],
+  ["en", "missing"],
 ] as const) {
   test(`${language}, at 996px (the 1280px desktop) the ${state} 伺服器這一台 row fits with 48px to spare and 磁碟 inside the frame`, async ({
     mount,

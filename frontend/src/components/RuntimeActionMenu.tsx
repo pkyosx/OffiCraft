@@ -34,7 +34,7 @@ export interface RuntimeActionItem {
 }
 
 /** A machine row's value made into the trigger of its action menu: a runtime's
- * version and chips, or the machine's name. `children` sit inside a quiet pill
+ * version and chips, a runtime that is not installed, or the machine's name. `children` sit inside a quiet pill
  * with a chevron; given as a function, they place the chevron themselves.
  * `label` is the trigger's accessible name and must contain the visible text and say what the menu is for, since the text alone does not
  * say which column it is in. The popup is portalled to <body> with fixed positioning (the

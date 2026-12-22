@@ -84,8 +84,8 @@ const claude = (belowNotifyMinimum: boolean | null) => ({
 });
 const codex = { installed: true, loggedIn: true, version: "0.52.0", belowNotifyMinimum: true };
 
-async function mount(machine: MonMachineView) {
-  listMachines.mockResolvedValue([row]);
+async function mount(machine: MonMachineView, online = true) {
+  listMachines.mockResolvedValue([{ ...row, online }]);
   getMonitoring.mockResolvedValue({ accounts: [], sessions: [], machines: [machine] });
   render(
     <I18nProvider>
@@ -121,10 +121,31 @@ describe("MonitorPage runtime upgrade", () => {
     expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("升級 Codex");
   });
 
-  it("under a machine without Codex, the Codex cell has no menu", async () => {
-    await mount(card({ claude: claude(false), codex: { ...codex, installed: false, version: null } }));
-    expect(screen.getByRole("button", { name: "Claude 2.1.200 操作" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^Codex/ })).toBeNull();
+  it.each([
+    { runtime: "claude", menu: "Claude 未安裝 操作", title: "安裝 Claude Code" },
+    { runtime: "codex", menu: "Codex 未安裝 操作", title: "安裝 Codex" },
+  ] as const)("under an online machine without $runtime, 安裝 in the 未安裝 menu opens the install dialog and starts it", async ({ runtime, menu, title }) => {
+    const missing = { installed: false, loggedIn: null, version: null };
+    await mount(card({ claude: claude(false), codex, [runtime]: missing }));
+    fireEvent.click(screen.getByRole("button", { name: menu }));
+    fireEvent.click(screen.getByRole("menuitem", { name: title }));
+    expect(startRuntimeUpgrade).toHaveBeenCalledWith("m-box", runtime);
+    expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe(title);
+    expect(screen.getByTestId("runtime-upgrade-preparing").textContent).toBe("正在請 工作站 開始安裝…");
+  });
+
+  it("under an online machine whose stale report has no Codex, the 未安裝 menu still offers 安裝 Codex and holds the stale mark", async () => {
+    await mount(card({ claude: claude(false), codex: { installed: false, loggedIn: null, version: null } }, true));
+    const trigger = screen.getByRole("button", { name: "Codex 未安裝 操作" });
+    expect(trigger.textContent).toBe("未安裝過期");
+    fireEvent.click(trigger);
+    expect(screen.getAllByRole("menuitem").map((el) => el.textContent)).toEqual(["安裝 Codex"]);
+  });
+
+  it("under an offline machine without Codex, the Codex cell says 未安裝 and has no menu", async () => {
+    await mount(card({ claude: claude(false), codex: { installed: false, loggedIn: null, version: null } }, true), false);
+    expect(screen.getByTestId("mon-codex-version").textContent).toBe("未安裝過期");
+    expect(screen.queryAllByRole("button", { name: /^Codex/ })).toEqual([]);
   });
 
   it("under a Claude version below the notification minimum, the Claude cell shows 版本太舊; at or above it, or unknown, it does not; Codex renders the same field the same way", async () => {

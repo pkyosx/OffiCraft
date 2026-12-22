@@ -4218,9 +4218,9 @@ type RuntimeLoginWarningDTO struct {
 // RuntimeLoginWarningDTORuntime defines model for RuntimeLoginWarningDTO.Runtime.
 type RuntimeLoginWarningDTORuntime string
 
-// RuntimeUpgradeDTO One Claude Code or Codex upgrade the server relays to a machine's warden. The warden runs the runtime's own update command (`claude update` or `codex update`) with the same binary and environment it launches members with, then reads the runtime's `--version` again. `succeeded` means the version read back is newer than `from_version`. Members already running keep the process they were started with; a member started after the upgrade runs the new version. Held in server memory only and never persisted: a server restart forgets every upgrade, and an upgrade is dropped about 10 minutes after it reaches a terminal state (`succeeded`, `failed`, `expired`), after which it reads as 404. A non-terminal upgrade with no warden report for 20 minutes becomes `expired`; that is longer than the warden lets the update command run, so a live upgrade always gets to report its own end first. There is no cancel.
+// RuntimeUpgradeDTO One Claude Code or Codex upgrade, or install on a machine that lacks it, the server relays to a machine's warden. For an install the warden runs the vendor's official installer, and `succeeded` means the version could be read afterwards. For an upgrade the warden runs the runtime's own update command (`claude update` or `codex update`) with the same binary and environment it launches members with, then reads the runtime's `--version` again; `succeeded` means the version read back is newer than `from_version`. Members already running keep the process they were started with; a member started after the upgrade runs the new version. Held in server memory only and never persisted: a server restart forgets every upgrade, and an upgrade is dropped about 10 minutes after it reaches a terminal state (`succeeded`, `failed`, `expired`), after which it reads as 404. A non-terminal upgrade with no warden report for 20 minutes becomes `expired`; that is longer than the warden lets the update command or installer run, so a live upgrade always gets to report its own end first. There is no cancel.
 type RuntimeUpgradeDTO struct {
-	// FromVersion The version the warden read before running the update command; set from the warden's first report that carries it.
+	// FromVersion The version the warden read before running the update command; set from the warden's first report that carries it. Null when the warden installed the runtime because the machine had none.
 	FromVersion *string `json:"from_version,omitempty"`
 	MachineId   string  `json:"machine_id"`
 
@@ -4231,10 +4231,10 @@ type RuntimeUpgradeDTO struct {
 	// StartedTs Epoch seconds the server accepted the start, server-stamped.
 	StartedTs float64 `json:"started_ts"`
 
-	// State `starting` until the warden's first report; the warden reports `running` as soon as it starts the update command. A warden build that predates the `runtime_upgrade` verb ignores it, so `starting` never advances and the upgrade becomes `expired` like any other silent one; the UI gives up on it after 30s and shows that the machine's warden must be updated first. A warden build that has the verb but supports only `claude` answers a `codex` upgrade with `failed`, and the UI shows the same message for it. A reader that does not know a value must treat it as non-terminal.
+	// State `starting` until the warden's first report; the warden reports `running` as soon as it starts the update command or installer. A warden build that predates the `runtime_upgrade` verb ignores it, so `starting` never advances and the upgrade becomes `expired` like any other silent one; the UI gives up on it after 30s and shows that the machine's warden must be updated first. A warden build that has the verb but supports only `claude` answers a `codex` upgrade with `failed`, and the UI shows the same message for it; so does one that cannot install, for a machine without the runtime. A reader that does not know a value must treat it as non-terminal.
 	State RuntimeUpgradeDTOState `json:"state"`
 
-	// ToVersion The version the warden read after the update command finished; set on `succeeded`, and on `failed` when the warden could read it.
+	// ToVersion The version the warden read after the update command or installer finished; set on `succeeded`, and on `failed` when the warden could read it.
 	ToVersion *string `json:"to_version,omitempty"`
 
 	// UpdatedTs Epoch seconds of the last state change, server-stamped.
@@ -4245,12 +4245,12 @@ type RuntimeUpgradeDTO struct {
 // RuntimeUpgradeDTORuntime defines model for RuntimeUpgradeDTO.Runtime.
 type RuntimeUpgradeDTORuntime string
 
-// RuntimeUpgradeDTOState `starting` until the warden's first report; the warden reports `running` as soon as it starts the update command. A warden build that predates the `runtime_upgrade` verb ignores it, so `starting` never advances and the upgrade becomes `expired` like any other silent one; the UI gives up on it after 30s and shows that the machine's warden must be updated first. A warden build that has the verb but supports only `claude` answers a `codex` upgrade with `failed`, and the UI shows the same message for it. A reader that does not know a value must treat it as non-terminal.
+// RuntimeUpgradeDTOState `starting` until the warden's first report; the warden reports `running` as soon as it starts the update command or installer. A warden build that predates the `runtime_upgrade` verb ignores it, so `starting` never advances and the upgrade becomes `expired` like any other silent one; the UI gives up on it after 30s and shows that the machine's warden must be updated first. A warden build that has the verb but supports only `claude` answers a `codex` upgrade with `failed`, and the UI shows the same message for it; so does one that cannot install, for a machine without the runtime. A reader that does not know a value must treat it as non-terminal.
 type RuntimeUpgradeDTOState string
 
-// RuntimeUpgradeReportDTO A warden's progress report for one runtime upgrade. The warden decides `succeeded` or `failed` by comparing the version it read back with the one it read before, as dotted numbers. Held in server memory only, like the upgrade itself.
+// RuntimeUpgradeReportDTO A warden's progress report for one runtime upgrade. For an upgrade the warden decides `succeeded` or `failed` by comparing the version it read back with the one it read before, as dotted numbers; for an install, by whether it can read a version afterwards. Held in server memory only, like the upgrade itself.
 type RuntimeUpgradeReportDTO struct {
-	// FromVersion Send with `running` and every later report once read.
+	// FromVersion Send with `running` and every later report once read; absent for an install.
 	FromVersion *string `json:"from_version,omitempty"`
 
 	// Reason Send with `failed`.
@@ -4265,7 +4265,7 @@ type RuntimeUpgradeReportDTO struct {
 // RuntimeUpgradeReportDTOState defines model for RuntimeUpgradeReportDTO.State.
 type RuntimeUpgradeReportDTOState string
 
-// RuntimeUpgradeStartDTO Which runtime to upgrade on the machine. `claude` or `codex`; any other value is a 422.
+// RuntimeUpgradeStartDTO Which runtime to upgrade on the machine, or to install when the machine has none. `claude` or `codex`; any other value is a 422.
 type RuntimeUpgradeStartDTO struct {
 	Runtime RuntimeUpgradeStartDTORuntime `json:"runtime"`
 }
@@ -7326,7 +7326,7 @@ type ServerInterface interface {
 	// Submit the sign-in code for a runtime login.
 	// (POST /api/machines/{machine_id}/runtime-login/{login_id}/code)
 	HandleSubmitRuntimeLoginCodeApiMachinesMachineIdRuntimeLoginLoginIdCodePost(w http.ResponseWriter, r *http.Request, machineId string, loginId string)
-	// Start a Claude Code or Codex upgrade on a machine: its warden runs the runtime's own update command and reports the version before and after.
+	// Start a Claude Code or Codex upgrade on a machine, or an install when the machine has none: its warden runs the runtime's own update command or the vendor's installer and reports the version.
 	// (POST /api/machines/{machine_id}/runtime-upgrade)
 	HandleStartRuntimeUpgradeApiMachinesMachineIdRuntimeUpgradePost(w http.ResponseWriter, r *http.Request, machineId string)
 	// Read a runtime upgrade's current state.

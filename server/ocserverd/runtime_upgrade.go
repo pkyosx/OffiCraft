@@ -8,8 +8,9 @@ import (
 )
 
 // The runtime-upgrade relay: the owner asks a machine's warden to run
-// `claude update` or `codex update`, the warden reports the version before and after. Held in
-// memory only; the frame is deliberately absent from persistableCommandVerb.
+// `claude update` or `codex update`, or the vendor's installer when the machine
+// lacks that runtime, and the warden reports the versions. Held in memory only;
+// the frame is deliberately absent from persistableCommandVerb.
 
 const wardenCmdRuntimeUpgrade = "runtime_upgrade"
 
@@ -21,7 +22,7 @@ const (
 	runtimeUpgradeExpired   = "expired"
 )
 
-// The idle cap must stay above the warden's own cap on the update command
+// The idle cap must stay above the warden's own cap on the update or installer
 // (cli/ocwarden/runtimeupgrade.go), so a live upgrade reports its own end first.
 const (
 	runtimeUpgradeIdleExpiry  = 20 * time.Minute
