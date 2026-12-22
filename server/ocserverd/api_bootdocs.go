@@ -150,7 +150,7 @@ var bootDocRegistry = []bootDocReg{{
 	DocName: func(string) string { return "task reassignment document (to the successor)" },
 	Cap:     func(s *apiServer) int { return s.taskEventCap() },
 	// 🔴 No {note} (owner, rc-0c36d8739b8f: 「拿掉 —— 交接備註只留在任務上」).
-	// {predecessor} is ONE slot carrying name and id, e.g. 「銀月（mira）」 (owner's
+	// {predecessor} is ONE slot carrying name and id, e.g. `"銀月" (mira)` (owner's
 	// decision 1): the body's first instruction is to post_chat the predecessor.
 	Split: true,
 	Join:  "\n\n",
