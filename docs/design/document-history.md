@@ -181,7 +181,7 @@ owner 逐項拍板，實作對應如下（碼在 `frontend/src/components/DiffVi
 ## seeds 為什麼沒有教這兩個讀取工具
 
 `get_document_seed` 有新工具，但沒有新的 agent 流程，所以根目錄 `AGENTS.md` 規則 9(c)（改到 agent 會用的東西要同批改 `seeds/`）
-這一次落在「不需要同批改」那邊 —— 判準不是「有沒有加工具」而是「agent 要不要學新做法」。附錄 A 明文叫 agent
-**別背固定清單、一律以 `tools/list` 為權威**，而 seeds 從來沒有列舉過 `list_document_history`（`get_document_seed`
+這一次落在「不需要同批改」那邊 —— 判準不是「有沒有加工具」而是「agent 要不要學新做法」。系統互動 §5 明文叫 agent
+**以每個工具目前的 schema 為準**，而 seeds 從來沒有列舉過 `list_document_history`（`get_document_seed`
 與它同形、同地板、同一種用法），所以沒有任何一句 seed 因為這個工具變成假話。對照組是當時的 `get_chat_attachment_share_link`（後來依 owner 裁定撤出 MCP，只剩 Owner 的分享鈕能鑄）：
 那次**必須**改 seeds，因為它教的是一條 agent 原本不會做的新動作（簽連結、自己前綴 origin）。

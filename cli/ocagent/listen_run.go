@@ -477,8 +477,8 @@ func (l *listener) run(ctx context.Context) int {
 					l.refusals, l.clock().Sub(l.firstRefusalAt).Round(time.Second))
 				// 🔴 Give-up line BEFORE the kill: a successful selfTerminate SIGHUPs
 				// this process and never returns (suicide.go), and
-				// seeds/boot_sequence.md tells the fleet that no give-up line means
-				// 「還在試」.
+				// seeds/boot_sequence.md tells the fleet that only this line means
+				// the connection has stopped.
 				rc := l.stopRetrying("the server refused this listener authoritatively " +
 					"for the whole grace window")
 				if l.selfTerminate != nil {

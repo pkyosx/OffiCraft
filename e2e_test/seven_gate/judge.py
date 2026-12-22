@@ -560,11 +560,7 @@ def judge(scene, samples, peer_traces=None):
     #         TaskProgress both SKIP them. A superseded row therefore sits BEFORE
     #         later done rows, and a prefix test fails after any replan — and the
     #         boot context teaches agents to replan (seeds/system_interaction.md
-    #         §3.3, 「計畫送出之後要改，先分清楚是『改一步』還是『重新規劃』」).
-    #         ⚠️ The sentence quoted here until T-228 (「重新規劃——用 submit_plan
-    #         重交 plan」) was not in that file, and a grep for it across seeds/
-    #         and docs/ finds nothing — so the quote had already gone stale
-    #         before this ticket touched it, with nothing to say so.
+    #         §3.2, 「Keep unfinished steps true to the real path」).
     #       * PARALLEL. SPEC §3.1: every step row is one leaf and parallel items
     #         are separate rows, so nodes in a parallel group finish in whatever
     #         order they finish. An order test calls that "back-filled".

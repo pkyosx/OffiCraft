@@ -196,11 +196,12 @@ The cockpit's Global Context editor remains a single shared owner-additions bloc
 read-only Claude and Codex Boot Sequence variants are shown together in the preview. A
 worker is handed exactly one of those two variants — the one for the runtime it is
 actually running — and that seed's own execution-environment section is where the
-listener owner, the interactive-question guard and the context-telemetry mechanics come
-from. Thus no recipient is asked to ignore another provider's instructions.
+listener owner and the interactive-question guard come from. Context telemetry needs
+nothing from the member on either runtime, so neither seed mentions it. Thus no
+recipient is asked to ignore another provider's instructions.
 
-T-4595 removed the hand-written outsource-only tail that used to carry those same three
-bullets after the seed. It was a second copy of one instruction for an audience staff does
+T-4595 removed the hand-written outsource-only tail that used to carry the runtime
+notes after the seed. It was a second copy of one instruction for an audience staff does
 not have, and two copies can only drift; the earlier regression in this area was a codex
 worker being handed the Claude seed, which is the same failure one level up.
 
