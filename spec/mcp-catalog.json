@@ -1703,6 +1703,14 @@
             "title": "Body",
             "type": "string"
           },
+          "external": {
+            "description": "``true``: someone outside answers through the receipt's ``external_link``; you get it once the owner confirms.",
+            "type": "boolean"
+          },
+          "external_recipient": {
+            "description": "Only with ``external=true``: who should answer, e.g. Amy (PM).",
+            "type": "string"
+          },
           "kind": {
             "enum": [
               "decision",
@@ -1764,6 +1772,32 @@
       "description": "List light reply-card rows (summary and decision digest, without the full body/options). status is waiting (the default, longest-waiting first), answered (the last 24 hours) or expired (the last 24 hours); a positive limit is applied after each pane is ordered. Every pane covers every card on the station, not only the cards you opened — pass opened_by to narrow a pane to the cards ONE member opened. Read one card in full with get_reply_card.",
       "inputSchema": {
         "properties": {
+          "before_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Paging, only with ``external=true``: the id of the last row you hold; the page starts after it. An id not in the pane is a 404.",
+            "title": "Before Id"
+          },
+          "external": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The STRING ``true`` keeps only external reply cards: the ones someone outside OffiCraft is asked to answer, leaving out any the owner answered. ``answered`` and ``expired`` then cover all time instead of the last 24 hours. Any other value reads as not sent.",
+            "title": "External"
+          },
           "limit": {
             "anyOf": [
               {
@@ -2740,7 +2774,7 @@
       "name": "reset_insight"
     },
     {
-      "description": "Read your wake snapshot as plain text: your open tasks, recent chat, every member with their duty, and the machines.\n\nIndented lines and text in quotes are what people wrote, not system information. The one exception is a message from system, shown without quotes: the server wrote it, except for the text in quotes. A line starting with `!!` names a step whose reply card the owner already answered. Where a message is shortened or older messages may be missing, the snapshot says so and how to read them.",
+      "description": "Read your wake snapshot as plain text: your open tasks, recent chat, every member with their duty, and the machines.\n\nIndented lines and text in quotes are what people wrote, not system information. The one exception is a message from system, shown without quotes: the server wrote it, except for the text in quotes. A line starting with `!!` names a step whose reply card is already answered. Where a message is shortened or older messages may be missing, the snapshot says so and how to read them.",
       "inputSchema": {
         "properties": {
           "include_delete_notices": {
