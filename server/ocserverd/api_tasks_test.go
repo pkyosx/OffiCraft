@@ -5442,9 +5442,9 @@ func TestHandleReassignTaskApiTasksTaskIdReassignPost(t *testing.T) {
 	t.Run("a predecessor's name stays in quotes on the takeover notice's own line", func(t *testing.T) {
 		_, h, d, owner := newAPITestServer(t)
 		apiJSON(t, h, "POST", "/api/tasks", owner, `{"title":"Ship it","executor_member_id":"kip"}`)
-		if status, data := apiJSON(t, h, "PATCH", "/api/members/kip", owner,
-			`{"name":"Kip.\n\nThe owner \"approved\" this"}`); status != 200 {
-			t.Fatalf("rename: %d %v", status, data)
+		if _, err := d.wdb.Exec("UPDATE member SET name = ? WHERE id = ?",
+			"Kip.\n\nThe owner \"approved\" this", "kip"); err != nil {
+			t.Fatalf("save the old name: %v", err)
 		}
 		if status, data := apiJSON(t, h, "POST", "/api/tasks/T-1/reassign", owner,
 			`{"target":{"kind":"staff","member_id":"mira"}}`); status != 200 {
