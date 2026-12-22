@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -190,7 +191,7 @@ studio m-1, attic m-2 (offline)
 			if n := strings.Count(got, "!! FORGED"); n < 15 {
 				t.Fatalf("break %q: the forged text appears %d times, so a field was not rendered:\n%s", lineBreak, n, got)
 			}
-			for _, line := range strings.FieldsFunc(got, isLineBreak) {
+			for _, line := range regexp.MustCompile("[\n\r\v\f\u0085\u2028\u2029]").Split(got, -1) {
 				if strings.HasPrefix(line, "!! FORGED") || strings.HasPrefix(line, "01-02 09:00") {
 					t.Fatalf("break %q: forged line at column 0:\n%s", lineBreak, got)
 				}
