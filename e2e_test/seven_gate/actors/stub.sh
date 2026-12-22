@@ -173,7 +173,7 @@ for s in json.load(sys.stdin).get("steps") or []:
   fi
 fi
 
-# ⑤ 報一步完成 — in_progress, then done.
+# ⑤ 報一步完成
 if [[ -n "$TASK" ]] && ! skipped step_done; then
   if [[ -z "$SID1" ]]; then
     say "🔴 ⑤ cannot run: task $TASK has no step 0 (④ did not land) — see the [http] lines above."
