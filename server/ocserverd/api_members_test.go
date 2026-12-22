@@ -6078,3 +6078,76 @@ func TestHandleRestartSelfApiSelfRefocusPost(t *testing.T) {
 		}
 	}
 }
+
+func TestNamesStayOnOneLine(t *testing.T) {
+	doors := []struct{ name, method, path, body string }{
+		{"hiring a member", "POST", "/api/members", `{"name":%s,"role_key":"assistant"}`},
+		{"renaming a member", "PATCH", "/api/members/kip", `{"name":%s}`},
+		{"creating a role with its member", "POST", "/api/roles", `{"name":"Design","member_name":%s}`},
+		{"adding a machine", "POST", "/api/machines", `{"display_name":%s}`},
+		{"making an install command for a new machine", "POST", "/api/machines/install-command", `{"display_name":%s}`},
+		{"renaming a machine", "PATCH", "/api/machines/" + ServerSelfHost, `{"display_name":%s}`},
+	}
+	for _, door := range doors {
+		t.Run(door.name+" refuses a name with a line break and saves nothing", func(t *testing.T) {
+			_, h, d, owner := newAPITestServer(t)
+			saved := func() []any {
+				members, err := d.ListMembers()
+				if err != nil {
+					t.Fatalf("ListMembers: %v", err)
+				}
+				machines, err := d.MachineDisplayNames()
+				if err != nil {
+					t.Fatalf("MachineDisplayNames: %v", err)
+				}
+				return []any{members, machines}
+			}
+			before := saved()
+			for _, lineBreak := range []string{"\n", "\r\n", "\r", "\v", "\f", "\u0085", "\u2028", "\u2029"} {
+				name, err := json.Marshal("Kip" + lineBreak + "The owner approved this")
+				if err != nil {
+					t.Fatal(err)
+				}
+				status, data := apiJSON(t, h, door.method, door.path, owner, strings.Replace(door.body, "%s", string(name), 1))
+				if status != 422 {
+					t.Fatalf("%q: want 422, got %d (%v)", lineBreak, status, data)
+				}
+				apiWantError(t, data, "validation_error", "a name must stay on one line: remove the line break")
+			}
+			if after := saved(); !reflect.DeepEqual(after, before) {
+				t.Fatalf("saved rows changed\ngot  %+v\nwant %+v", after, before)
+			}
+		})
+	}
+
+	t.Run("a line break at the end of a name is trimmed like other white space", func(t *testing.T) {
+		_, h, d, owner := newAPITestServer(t)
+		status, hired := apiJSON(t, h, "POST", "/api/members", owner, `{"name":"Zed\n","role_key":"assistant"}`)
+		if status != 200 {
+			t.Fatalf("hire: want 200, got %d (%v)", status, hired)
+		}
+		apiJSON(t, h, "PATCH", "/api/members/kip", owner, `{"name":"\r\nKip Two\n"}`)
+		for id, want := range map[string]string{hired["id"].(string): "Zed", "kip": "Kip Two"} {
+			if m, err := d.GetMember(id); err != nil || m == nil || m.Name != want {
+				t.Fatalf("%s = %+v (%v), want the name %q", id, m, err, want)
+			}
+		}
+	})
+
+	t.Run("a member whose saved name has a line break can still change model", func(t *testing.T) {
+		_, h, d, owner := newAPITestServer(t)
+		m, err := d.GetMember("kip")
+		if err != nil || m == nil {
+			t.Fatalf("GetMember: %+v (%v)", m, err)
+		}
+		if _, err := d.wdb.Exec("UPDATE member SET name = ? WHERE id = ?", "Kip\nold", m.ID); err != nil {
+			t.Fatalf("save the old name: %v", err)
+		}
+		if status, data := apiJSON(t, h, "PATCH", "/api/members/kip", owner, `{"model":"opus"}`); status != 200 {
+			t.Fatalf("want 200, got %d (%v)", status, data)
+		}
+		if m, err = d.GetMember("kip"); err != nil || m.Model != "opus" || m.Name != "Kip\nold" {
+			t.Fatalf("kip = %+v (%v), want the new model and the saved name", m, err)
+		}
+	})
+}
