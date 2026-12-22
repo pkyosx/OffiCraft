@@ -3710,6 +3710,38 @@ func TestResumeChatMessageDTO(t *testing.T) {
 		}
 	})
 
+	t.Run("an answered secret card says whether the owner gave a value and whether it can still be fetched", func(t *testing.T) {
+		api, _, _, _ := newAPITestServer(t)
+		at := resumeShortTime(resumeDisplayTime(1700000000))
+		for name, tc := range map[string]struct {
+			card ReplyCard
+			want string
+		}{
+			"not fetched yet": {ReplyCard{SecretProvidedTS: 1700000000, SecretDestroyAfterTS: 1700009999},
+				"value provided, get it with ocagent secret"},
+			"fetched and still kept": {ReplyCard{SecretProvidedTS: 1700000000, SecretRetrievedTS: 1700000001, SecretDestroyAfterTS: 1700009999},
+				"value provided, get it with ocagent secret"},
+			"fetched and destroyed": {ReplyCard{SecretProvidedTS: 1700000000, SecretRetrievedTS: 1700000001},
+				"value provided, already destroyed"},
+			"answered with a message instead": {ReplyCard{AnswerText: "why?"},
+				`no option picked, wrote "why?"`},
+		} {
+			tc.card.ID, tc.card.FromMember, tc.card.Kind = "rc-1", "mira", replyCardKindSecret
+			tc.card.Status, tc.card.ChatMessageID, tc.card.AnsweredTS = "answered", "c-000000000007", 1700000000
+			got, err := api.resumeChatMessageDTO("mira", ChatMessage{
+				ID: "c-000000000007", Sender: "mira", Recipient: "owner", Body: "key?",
+				TS: 1700000000, Meta: map[string]any{"reply_card_id": "rc-1"},
+			}, nil, map[string]ReplyCard{"rc-1": tc.card})
+			if err != nil {
+				t.Fatalf("%s: resumeChatMessageDTO: %v", name, err)
+			}
+			want := "[reply card rc-1, answered " + at + ": " + tc.want + "]"
+			if line := resumeTextChatCard(got); line != want {
+				t.Errorf("%s: line = %q, want %q", name, line, want)
+			}
+		}
+	})
+
 	t.Run("a reply carries its quote, resolved through the snapshot's own name table, and its excerpt only inside that quote", func(t *testing.T) {
 		api, h, d, owner := newAPITestServer(t)
 		_, first := apiJSON(t, h, "POST", "/api/chat", owner, `{"to":"mira","body":"the original"}`)

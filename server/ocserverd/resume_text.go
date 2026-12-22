@@ -244,9 +244,14 @@ func resumeTextChatCard(m chatMessageDTO) string {
 			picked = append(picked, resumeQuote(c.Options[i].Text))
 		}
 	}
-	if len(picked) == 0 {
+	switch {
+	case c.SecretLive:
+		line += "value provided, get it with ocagent secret"
+	case c.SecretProvided:
+		line += "value provided, already destroyed"
+	case len(picked) == 0:
 		line += "no option picked"
-	} else {
+	default:
 		line += strings.Join(picked, " / ")
 	}
 	if c.AnswerReplyExcerpt != "" {

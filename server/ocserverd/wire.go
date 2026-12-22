@@ -564,6 +564,11 @@ type chatInlineReplyCardDTO struct {
 	AnsweredTS         float64 `json:"answered_ts"`
 
 	AnsweredAtDisplay string `json:"answered_at_display"`
+
+	// Text snapshot only: a provided value leaves no option and no text, so
+	// without these the card reads as unanswered.
+	SecretProvided bool `json:"-"`
+	SecretLive     bool `json:"-"`
 }
 
 type chatMessageDTO struct {
