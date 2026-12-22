@@ -13,10 +13,10 @@ import (
 	"unicode/utf8"
 )
 
-// The runtime-upgrade relay: the owner starts a Claude Code upgrade from the
-// cockpit, the server sends runtime_upgrade, and this file runs `claude update`
-// with the claude binary and environment members launch with, reading
-// `claude --version` before and after.
+// The runtime-upgrade relay: the owner starts a Claude Code or Codex upgrade
+// from the cockpit, the server sends runtime_upgrade, and this file runs the
+// runtime's own update command with the binary and environment members launch
+// with, reading its --version before and after.
 
 const (
 	rpcRuntimeUpgrade = "runtime_upgrade"
@@ -30,7 +30,7 @@ const (
 
 	upgradeReasonMaxRunes = 300
 
-	// upgradeTailLines bounds what is kept of `claude update`'s output: enough
+	// upgradeTailLines bounds what is kept of the update command's output: enough
 	// for Homebrew's whole notice, whatever else the update printed before it.
 	upgradeTailLines     = 64
 	upgradeTailLineRunes = 512
@@ -43,6 +43,47 @@ func refuseRealUpgradeInTest(bin string) {
 func startUpgradeProcess(shell, script, bin string) (*loginProc, error) {
 	refuseRealUpgradeInTest(bin)
 	return startGroupProcess(shell, script)
+}
+
+// upgradeTarget is what differs between the runtimes an upgrade can run for.
+type upgradeTarget struct {
+	label string
+	cli   string
+	// command answers the shell script that execs `<bin> <subcommand>` under the
+	// member's launch environment, and the env render it sources.
+	command func(p *loginProber, bin, renderName, subcommand string, opts claudeCommandOpts) (string, string)
+	// parseVersion picks the version out of the non-empty fields of `--version`.
+	parseVersion func(fields []string) string
+	// unchangedReason explains an unchanged version from the update's output;
+	// false keeps the generic reason.
+	unchangedReason func(output []string, version string) (string, bool)
+	// failureReason explains a non-zero exit from the update's output; false
+	// keeps the generic reason, which quotes the last line.
+	failureReason func(output []string) (string, bool)
+}
+
+func (t upgradeTarget) updateCmd() string  { return t.cli + " update" }
+func (t upgradeTarget) versionCmd() string { return t.cli + " --version" }
+
+var upgradeTargets = map[string]upgradeTarget{
+	"claude": {
+		label:           "Claude Code",
+		cli:             "claude",
+		command:         (*loginProber).claudeCommand,
+		parseVersion:    func(fields []string) string { return fields[0] },
+		unchangedReason: homebrewUnchangedReason,
+		failureReason:   func([]string) (string, bool) { return "", false },
+	},
+	"codex": {
+		label: "Codex",
+		cli:   "codex",
+		command: func(p *loginProber, bin, renderName, subcommand string, opts claudeCommandOpts) (string, string) {
+			return p.codexCommand(renderName, "exec "+shellQuote(bin)+" "+subcommand, opts)
+		},
+		parseVersion:    func(fields []string) string { return fields[len(fields)-1] },
+		unchangedReason: codexUnchangedReason,
+		failureReason:   codexUpdateFailureReason,
+	},
 }
 
 type UpgradeSeam interface {
@@ -64,6 +105,7 @@ type upgradeReporter func(upgradeReport) string
 
 type upgradeRun struct {
 	id        string
+	target    upgradeTarget
 	proc      *loginProc
 	done      chan struct{}
 	abandoned bool
@@ -74,10 +116,10 @@ type upgradeRelay struct {
 	prober     *loginProber
 	progress   upgradeReporter
 	start      loginStarter
-	resolveBin func() string
+	resolveBin func(runtime string) string
 	remove     func(string) error
 	cap        time.Duration
-	// afterUpgrade runs once `claude update` has ended, however it ended, so
+	// afterUpgrade runs once the update command has ended, however it ended, so
 	// the next heartbeat reads the version again instead of the cached one.
 	afterUpgrade func()
 	logf         func(string, ...any)
@@ -89,10 +131,15 @@ type upgradeRelay struct {
 func newUpgradeRelay(prober *loginProber, progress upgradeReporter, afterUpgrade func(),
 	logf func(string, ...any)) *upgradeRelay {
 	return &upgradeRelay{
-		prober:       prober,
-		progress:     progress,
-		start:        startUpgradeProcess,
-		resolveBin:   func() string { return resolveClaudeBin(prober.env) },
+		prober:   prober,
+		progress: progress,
+		start:    startUpgradeProcess,
+		resolveBin: func(runtime string) string {
+			if runtime == "codex" {
+				return resolveCodexBin(prober.env)
+			}
+			return resolveClaudeBin(prober.env)
+		},
 		remove:       prober.remove,
 		cap:          upgradeProcessCap,
 		afterUpgrade: afterUpgrade,
@@ -115,19 +162,20 @@ func (r *upgradeRelay) fail(rep upgradeReport, reason string) {
 // Start returns at once: the update runs on its own goroutine, never on the
 // command reader's.
 func (r *upgradeRelay) Start(upgradeID, runtime string) {
-	if runtime != "claude" {
-		r.fail(upgradeReport{UpgradeID: upgradeID}, fmt.Sprintf("this warden can upgrade only Claude Code, not %q", runtime))
+	target, ok := upgradeTargets[runtime]
+	if !ok {
+		r.fail(upgradeReport{UpgradeID: upgradeID}, fmt.Sprintf("this warden can upgrade only Claude Code and Codex, not %q", runtime))
 		return
 	}
 	r.mu.Lock()
 	if cur := r.current; cur != nil {
 		r.mu.Unlock()
 		if cur.id != upgradeID {
-			r.fail(upgradeReport{UpgradeID: upgradeID}, "another Claude Code upgrade is already in progress on this machine; wait for it to finish and try again")
+			r.fail(upgradeReport{UpgradeID: upgradeID}, "another "+cur.target.label+" upgrade is already in progress on this machine; wait for it to finish and try again")
 		}
 		return
 	}
-	run := &upgradeRun{id: upgradeID, done: make(chan struct{})}
+	run := &upgradeRun{id: upgradeID, target: target, done: make(chan struct{})}
 	r.current = run
 	r.mu.Unlock()
 	go r.run(run)
@@ -141,15 +189,16 @@ func (r *upgradeRelay) run(run *upgradeRun) {
 		close(run.done)
 	}()
 	rep := upgradeReport{UpgradeID: run.id}
-	bin := r.resolveBin()
+	target := run.target
+	bin := r.resolveBin(target.cli)
 	if bin == "" {
-		r.fail(rep, "Claude Code is not installed on this machine")
+		r.fail(rep, target.label+" is not installed on this machine")
 		return
 	}
 	r.prober.prepareLaunchEnv()
-	from, err := r.claudeVersion(bin, run.id)
+	from, err := r.version(target, bin, run.id)
 	if err != nil {
-		r.fail(rep, "could not read the Claude Code version before the upgrade (claude --version: "+err.Error()+"); the upgrade was not run")
+		r.fail(rep, "could not read the "+target.label+" version before the upgrade ("+target.versionCmd()+": "+err.Error()+"); the upgrade was not run")
 		return
 	}
 	if r.wasAbandoned(run) {
@@ -157,7 +206,7 @@ func (r *upgradeRelay) run(run *upgradeRun) {
 	}
 	rep.FromVersion = from
 	rep.State = "running"
-	r.log("%s: running claude update from %s", run.id, from)
+	r.log("%s: running %s from %s", run.id, target.updateCmd(), from)
 	switch r.progress(rep) {
 	case "failed", "expired", "succeeded":
 		r.log("%s: the server already ended this upgrade; not running it", run.id)
@@ -171,7 +220,7 @@ func (r *upgradeRelay) run(run *upgradeRun) {
 	if r.afterUpgrade != nil {
 		r.afterUpgrade()
 	}
-	to, verr := r.claudeVersion(bin, run.id)
+	to, verr := r.version(target, bin, run.id)
 	if verr == nil {
 		rep.ToVersion = to
 	}
@@ -179,45 +228,46 @@ func (r *upgradeRelay) run(run *upgradeRun) {
 	case procReason != "":
 		r.fail(rep, procReason)
 	case verr != nil:
-		r.fail(rep, "claude update finished, but the Claude Code version after the upgrade could not be read (claude --version: "+verr.Error()+")")
+		r.fail(rep, target.updateCmd()+" finished, but the "+target.label+" version after the upgrade could not be read ("+target.versionCmd()+": "+verr.Error()+")")
 	default:
-		r.conclude(rep, output)
+		r.conclude(target, rep, output)
 	}
 }
 
-func (r *upgradeRelay) conclude(rep upgradeReport, output []string) {
+func (r *upgradeRelay) conclude(target upgradeTarget, rep upgradeReport, output []string) {
 	have, okTo := parseDottedVersion(rep.ToVersion)
 	had, okFrom := parseDottedVersion(rep.FromVersion)
 	switch {
 	case !okTo || !okFrom:
-		r.fail(rep, fmt.Sprintf("could not parse the version Claude Code reported (before the upgrade %s, after %s), so whether it upgraded cannot be told", rep.FromVersion, rep.ToVersion))
+		r.fail(rep, fmt.Sprintf("could not parse the version %s reported (before the upgrade %s, after %s), so whether it upgraded cannot be told", target.label, rep.FromVersion, rep.ToVersion))
 	case compareCodexModelVersions(have, had) > 0:
 		rep.State = "succeeded"
 		r.log("%s: succeeded %s -> %s", rep.UpgradeID, rep.FromVersion, rep.ToVersion)
 		r.progress(rep)
 	case compareCodexModelVersions(have, had) == 0:
-		if reason, ok := homebrewUnchangedReason(output, rep.ToVersion); ok {
+		if reason, ok := target.unchangedReason(output, rep.ToVersion); ok {
 			r.fail(rep, reason)
 			return
 		}
 		r.fail(rep, "the version did not change (still "+rep.ToVersion+"): it may already be the latest, "+
-			"or claude update upgraded a different copy of Claude Code than the one members use")
+			"or "+target.updateCmd()+" upgraded a different copy of "+target.label+" than the one members use")
 	default:
 		r.fail(rep, "the version after the upgrade, "+rep.ToVersion+", is older than the one before it, "+rep.FromVersion)
 	}
 }
 
-// runUpdate answers "" when `claude update` exited 0, else why it did not,
+// runUpdate answers "" when the update command exited 0, else why it did not,
 // and the last upgradeTailLines non-blank lines it printed on either stream.
 func (r *upgradeRelay) runUpdate(run *upgradeRun, bin string) (string, []string) {
-	script, rendered := r.prober.claudeCommand(bin, loginRenderPrefix+run.id, "update",
+	updateCmd := run.target.updateCmd()
+	script, rendered := run.target.command(r.prober, bin, loginRenderPrefix+run.id, "update",
 		claudeCommandOpts{selfDeleteRender: true})
 	proc, err := r.start(r.prober.shell(), script, bin)
 	if err != nil {
 		if rendered != "" {
 			_ = r.remove(rendered)
 		}
-		return "claude update could not start: " + err.Error(), nil
+		return updateCmd + " could not start: " + err.Error(), nil
 	}
 	// Nobody can answer a prompt; a closed stdin makes one end instead of wait.
 	_ = proc.stdin.Close()
@@ -270,17 +320,20 @@ func (r *upgradeRelay) runUpdate(run *upgradeRun, bin string) (string, []string)
 	tailMu.Unlock()
 	switch {
 	case timedOut:
-		r.log("%s: claude update killed at its %s cap", run.id, r.cap)
-		return fmt.Sprintf("claude update did not finish within %s and was aborted", r.cap), output
+		r.log("%s: %s killed at its %s cap", run.id, updateCmd, r.cap)
+		return fmt.Sprintf("%s did not finish within %s and was aborted", updateCmd, r.cap), output
 	case waitErr != nil:
-		r.log("%s: claude update exited (%v)", run.id, waitErr)
-		reason := "claude update failed (" + waitErr.Error() + ")"
+		r.log("%s: %s exited (%v)", run.id, updateCmd, waitErr)
+		if reason, ok := run.target.failureReason(output); ok {
+			return clipRunes(reason, upgradeReasonMaxRunes), output
+		}
+		reason := updateCmd + " failed (" + waitErr.Error() + ")"
 		if len(output) > 0 {
 			reason += ": " + clipRunes(output[len(output)-1], upgradeReasonMaxRunes)
 		}
 		return reason, output
 	}
-	r.log("%s: claude update exited 0", run.id)
+	r.log("%s: %s exited 0", run.id, updateCmd)
 	return "", output
 }
 
@@ -365,19 +418,81 @@ func homebrewUnchangedReason(output []string, current string) (string, bool) {
 	return "this machine's Claude Code is managed by Homebrew, so the control panel cannot upgrade it directly; upgrade it with Homebrew on this machine", true
 }
 
+// The lines `codex update` and the installers it runs print, as measured with
+// Codex 0.171.0 to 0.179.0. A line that changes only loses its specific reason.
+var (
+	codexResolvedLine   = regexp.MustCompile(`Resolved version: ([0-9][0-9A-Za-z.+-]*)$`)
+	codexBrewLatestLine = regexp.MustCompile(`(?i)latest version is already installed`)
+	codexUndetectedLine = regexp.MustCompile(`Could not detect the Codex installation method`)
+	codexDeniedLine     = regexp.MustCompile(`(?i)\bEACCES\b|permission denied`)
+	codexUpdaterLine    = regexp.MustCompile("^Updating Codex via `([a-z]+) ")
+	codexNoUpdaterLine  = regexp.MustCompile(`^Error: No such file or directory \(os error 2\)$`)
+	codexWrapperLine    = regexp.MustCompile("^Error: `.*` failed with status ")
+	codexNpmErrorLine   = regexp.MustCompile(`^npm error (\w*Error: .+)$`)
+)
+
+func codexUnchangedReason(output []string, version string) (string, bool) {
+	for _, line := range output {
+		if m := codexResolvedLine.FindStringSubmatch(line); m != nil && m[1] == version {
+			return "Codex is already the latest version (" + version + ")", true
+		}
+		if codexBrewLatestLine.MatchString(line) {
+			return "this machine's Codex is managed by Homebrew and is already the newest version on Homebrew (" + version + ")", true
+		}
+	}
+	return "", false
+}
+
+// codexUpdateFailureReason exists because the last line `codex update` prints
+// names only the installer's exit status; the cause is further up.
+func codexUpdateFailureReason(output []string) (string, bool) {
+	var updater, npmError, last string
+	denied, noUpdater := false, false
+	for _, line := range output {
+		switch {
+		case codexUndetectedLine.MatchString(line):
+			return "codex update cannot tell how Codex was installed on this machine; on this machine upgrade it the way it was installed", true
+		case codexNoUpdaterLine.MatchString(line):
+			noUpdater = true
+		case codexWrapperLine.MatchString(line):
+			continue
+		}
+		if m := codexUpdaterLine.FindStringSubmatch(line); m != nil {
+			updater = m[1]
+			continue
+		}
+		if m := codexNpmErrorLine.FindStringSubmatch(line); m != nil && npmError == "" {
+			npmError = m[1]
+		}
+		denied = denied || codexDeniedLine.MatchString(line)
+		last = line
+	}
+	switch {
+	case denied:
+		return "codex update has no permission to replace the Codex on this machine; on this machine upgrade it with the account that installed it", true
+	case noUpdater && updater != "":
+		return "codex update needs `" + updater + "`, which members on this machine cannot find; on this machine upgrade Codex the way it was installed", true
+	case npmError != "":
+		return "codex update failed: " + npmError, true
+	case last != "":
+		return "codex update failed: " + last, true
+	}
+	return "", false
+}
+
 func (r *upgradeRelay) wasAbandoned(run *upgradeRun) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return run.abandoned
 }
 
-// claudeVersion reads `claude --version` through the same launch prologue a
-// member's claude runs under.
-func (r *upgradeRelay) claudeVersion(bin, upgradeID string) (string, error) {
+// version reads the runtime's `--version` through the same launch prologue a
+// member's runs under.
+func (r *upgradeRelay) version(target upgradeTarget, bin, upgradeID string) (string, error) {
 	if r.prober.keep == nil {
 		return "", errors.New("this warden has no runner that can run the version query")
 	}
-	script, rendered := r.prober.claudeCommand(bin, loginRenderPrefix+upgradeID, "--version", claudeCommandOpts{})
+	script, rendered := target.command(r.prober, bin, loginRenderPrefix+upgradeID, "--version", claudeCommandOpts{})
 	out, err := r.prober.keep.RunKeepStdout(r.prober.shell(), "-c", script)
 	if rendered != "" {
 		_ = r.remove(rendered)
@@ -389,7 +504,7 @@ func (r *upgradeRelay) claudeVersion(bin, upgradeID string) (string, error) {
 	if len(fields) == 0 {
 		return "", errors.New("no output")
 	}
-	return fields[0], nil
+	return target.parseVersion(fields), nil
 }
 
 func clipRunes(s string, n int) string {
@@ -399,7 +514,7 @@ func clipRunes(s string, n int) string {
 	return string([]rune(s)[:n]) + "…"
 }
 
-// Abandon kills a running `claude update` before the warden execs itself in
+// Abandon kills a running update before the warden execs itself in
 // place: the exec would orphan it and nobody would report its end.
 func (r *upgradeRelay) Abandon() {
 	r.mu.Lock()

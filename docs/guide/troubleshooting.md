@@ -123,7 +123,7 @@ For the third case, sign in to Codex under Monitor › Machines and change "AI r
 
 ### Last operation says Codex has no model in some family
 
-The Codex model family set for the member cannot be found in that machine's Codex version, or the OffiCraft program on that machine is too old to recognize the model family. Either update Codex or OffiCraft on that machine, or change the member in Member details to a model that machine can use.
+The Codex model family set for the member cannot be found in that machine's Codex version, or the OffiCraft program on that machine is too old to recognize the model family. Either update Codex on that machine ("Upgrade Codex" in the version-number menu of the Codex column under Monitor › Machines), update OffiCraft on it, or change the member in Member details to a model that machine can use.
 
 ### Last operation says notify_claude_too_old
 

@@ -715,9 +715,9 @@ def test_runtime_login_relay_flow(base_url, client, owner_token, fresh_machine) 
 def test_runtime_upgrade_relay_flow(base_url, client, owner_token, fresh_machine) -> None:
     """The runtime-upgrade relay end to end over HTTP + the warden's own stream:
     the owner's start reaches that warden as runtime_upgrade, a repeat start
-    answers the same upgrade and sends nothing more, the warden's reports are
+    answers the same upgrade and sends its command again, the warden's reports are
     read back by the owner, another machine's warden cannot report on it, a
-    non-claude runtime is refused, and a terminal state is sticky."""
+    unknown runtime is refused, a codex start is a separate upgrade, and a terminal state is sticky."""
     machine = fresh_machine()
     other = fresh_machine()
     warden_token = mint_member_token(client, owner_token, machine, ttl_days=1)
@@ -729,7 +729,7 @@ def test_runtime_upgrade_relay_flow(base_url, client, owner_token, fresh_machine
         assert warden.status_code == 200, warden.error_body
         warden.wait_for(lambda ev: ev["comment"] == "connected")
 
-        r = client.post(base, json={"runtime": "codex"}, headers=owner)
+        r = client.post(base, json={"runtime": "gemini"}, headers=owner)
         assert r.status_code == 422, r.text
 
         r = client.post(base, json={"runtime": "claude"}, headers=owner)
@@ -749,6 +749,18 @@ def test_runtime_upgrade_relay_flow(base_url, client, owner_token, fresh_machine
         r = client.post(base, json={"runtime": "claude"}, headers=owner)
         assert r.status_code == 200, r.text
         assert r.json()["upgrade_id"] == upgrade_id, r.json()
+        repeated = warden.wait_for_command(machine)["frame"]
+        assert repeated["data"] == frame["data"], repeated
+
+        r = client.post(base, json={"runtime": "codex"}, headers=owner)
+        assert r.status_code == 200, r.text
+        codex_id = r.json()["upgrade_id"]
+        assert (r.json()["runtime"], codex_id != upgrade_id) == ("codex", True), r.json()
+        frame = warden.wait_for_command(machine)["frame"]
+        assert frame["data"] == {
+            "rpc": "runtime_upgrade",
+            "args": {"member_id": machine, "upgrade_id": codex_id, "runtime": "codex"},
+        }, frame
 
         r = client.post("/api/monitoring/runtime-upgrade",
                         json={"upgrade_id": upgrade_id, "state": "succeeded", "to_version": "9.9.9"},

@@ -3059,10 +3059,10 @@ export interface Api {
   cancelRuntimeLogin(machineId: string, loginId: string): Promise<RuntimeLoginView>;
 
   /**
-   * Claude Code upgrade on a machine (`POST /api/machines/{machine_id}/runtime-upgrade`
+   * Claude Code or Codex upgrade on a machine (`POST /api/machines/{machine_id}/runtime-upgrade`
    * and its `/{upgrade_id}`). Memory-only on the server, signalled on SSE topic
    * `runtime_upgrade`; the caller refetches with `getRuntimeUpgrade`. Start
-   * answers the upgrade already in flight for that machine instead of a new one;
+   * answers the upgrade already in flight for that machine and runtime instead of a new one;
    * an offline warden is a 409. There is no cancel.
    */
   startRuntimeUpgrade(machineId: string, runtime: RuntimeUpgradeRuntime): Promise<RuntimeUpgradeView>;

@@ -147,6 +147,27 @@ func TestRuntimeUpgradeStart(t *testing.T) {
 		}}))
 	})
 
+	t.Run("under a claude upgrade in flight, a codex start is its own upgrade and sends its own frame", func(t *testing.T) {
+		f := newUpgradeFixture(t)
+		claudeID := f.startUpgrade(t)
+		drainFrames(t, f.api, loginMachine)
+		status, data := apiJSON(t, f.h, "POST", upgradeStartPath, f.owner, `{"runtime":"codex"}`)
+		if status != http.StatusOK {
+			t.Fatalf("codex start: %d %v", status, data)
+		}
+		want := upgradeBody(apiAnyString, "starting", nil, nil, nil, loginEpoch, loginEpoch)
+		want["runtime"] = "codex"
+		apiWantBody(t, data, want)
+		id := data["upgrade_id"].(string)
+		if id == claudeID {
+			t.Fatalf("the codex start answered the claude upgrade (%s)", claudeID)
+		}
+		apiWantValue(t, "frames", any(drainFrames(t, f.api, loginMachine)), any([]drainedFrame{{
+			Topic: "warden-command", RPC: "runtime_upgrade",
+			Args: map[string]any{"member_id": loginMachine, "upgrade_id": id, "runtime": "codex"},
+		}}))
+	})
+
 	t.Run("under an admin agent caller, the start is allowed", func(t *testing.T) {
 		f := newUpgradeFixture(t)
 		admin := apiTestPrincipalToken(t, f.api, f.dal, principalAdminAgent, "adm-1")
@@ -198,15 +219,13 @@ func TestRuntimeUpgradeStart(t *testing.T) {
 		}
 	})
 
-	t.Run("under runtime codex or one the server does not know, the start is 422 and nothing is sent", func(t *testing.T) {
+	t.Run("under a runtime the server does not know, the start is 422 and nothing is sent", func(t *testing.T) {
 		f := newUpgradeFixture(t)
-		for _, runtime := range []string{"codex", "gemini"} {
-			status, data := apiJSON(t, f.h, "POST", upgradeStartPath, f.owner, `{"runtime":"`+runtime+`"}`)
-			if status != http.StatusUnprocessableEntity {
-				t.Fatalf("%s start: want 422, got %d %v", runtime, status, data)
-			}
-			apiWantError(t, data, "validation_error", "runtime must be 'claude'")
+		status, data := apiJSON(t, f.h, "POST", upgradeStartPath, f.owner, `{"runtime":"gemini"}`)
+		if status != http.StatusUnprocessableEntity {
+			t.Fatalf("start: want 422, got %d %v", status, data)
 		}
+		apiWantError(t, data, "validation_error", "runtime must be 'claude' or 'codex'")
 		wantNoWardenFrames(t, f, loginMachine)
 		f.dashboard.wantFrames()
 	})

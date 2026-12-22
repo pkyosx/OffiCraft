@@ -103,7 +103,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("MonitorPage Claude upgrade", () => {
+describe("MonitorPage runtime upgrade", () => {
   it("under 升級 Claude Code in the Claude menu, the upgrade dialog opens for that machine and starts a claude upgrade", async () => {
     await mount(card({ claude: claude(true), codex }));
     fireEvent.click(screen.getByRole("button", { name: "Claude 2.1.200 操作" }));
@@ -111,6 +111,20 @@ describe("MonitorPage Claude upgrade", () => {
     expect(startRuntimeUpgrade).toHaveBeenCalledWith("m-box", "claude");
     expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("升級 Claude Code");
     expect(screen.getByTestId("runtime-upgrade-preparing").textContent).toBe("正在請 工作站 開始升級…");
+  });
+
+  it("under 升級 Codex in the Codex menu, the upgrade dialog opens for that machine and starts a codex upgrade", async () => {
+    await mount(card({ claude: claude(false), codex }));
+    fireEvent.click(screen.getByRole("button", { name: "Codex 0.52.0 操作" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "升級 Codex" }));
+    expect(startRuntimeUpgrade).toHaveBeenCalledWith("m-box", "codex");
+    expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("升級 Codex");
+  });
+
+  it("under a machine without Codex, the Codex cell has no menu", async () => {
+    await mount(card({ claude: claude(false), codex: { ...codex, installed: false, version: null } }));
+    expect(screen.getByRole("button", { name: "Claude 2.1.200 操作" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Codex/ })).toBeNull();
   });
 
   it("under a Claude version below the notification minimum, the Claude cell shows 版本太舊; at or above it, or unknown, it does not; Codex renders the same field the same way", async () => {

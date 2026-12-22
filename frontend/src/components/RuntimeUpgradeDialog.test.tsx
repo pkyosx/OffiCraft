@@ -51,10 +51,10 @@ async function emit(next: RuntimeUpgradeView, topic = "runtime_upgrade") {
   await flush();
 }
 
-function mount(onClose: () => void = () => {}) {
+function mount(onClose: () => void = () => {}, runtime: RuntimeUpgradeView["runtime"] = "claude") {
   return render(
     <I18nProvider>
-      <RuntimeUpgradeDialog machineId="m-box" machineName="工作站" onClose={onClose} />
+      <RuntimeUpgradeDialog machineId="m-box" machineName="工作站" runtime={runtime} onClose={onClose} />
     </I18nProvider>
   );
 }
@@ -89,6 +89,33 @@ describe("RuntimeUpgradeDialog", () => {
     expect(text("runtime-upgrade-succeeded")).toBe("升級完成：2.1.200 → 2.1.300");
     expect(screen.getByText("已在執行的成員繼續使用原本的版本，之後啟動的成員才會用新版本")).toBeTruthy();
     expect(screen.queryByTestId("runtime-upgrade-restart")).toBeNull();
+  });
+
+  it("under runtime codex, it starts a codex upgrade and names codex update, and the 30s give-up names Codex", async () => {
+    vi.useFakeTimers();
+    mount(undefined, "codex");
+    expect(startRuntimeUpgrade).toHaveBeenCalledWith("m-box", "codex");
+    await flush();
+    expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("升級 Codex");
+    expect(text("runtime-upgrade-subtitle")).toBe("在 工作站 上執行 codex update，升級成員使用的 Codex");
+    await act(async () => {
+      vi.advanceTimersByTime(30_000);
+    });
+    expect(text("runtime-upgrade-no-response")).toBe(
+      "工作站 沒有回應升級要求這台機器上的 warden 版本太舊，還不支援從這裡升級 Codex；請先更新這台機器的 warden。"
+    );
+  });
+
+  it("under a warden that can only upgrade claude, a codex upgrade says the warden must be updated first", async () => {
+    mount(undefined, "codex");
+    await flush();
+    await emit(
+      upgrade({ runtime: "codex", state: "failed", reason: 'this warden can upgrade only Claude Code, not "codex"' })
+    );
+    expect(text("runtime-upgrade-unsupported")).toBe(
+      "這台機器上的 warden 版本太舊，還不支援從這裡升級 Codex；請先更新這台機器的 warden。"
+    );
+    expect(screen.getByTestId("runtime-upgrade-restart")).toBeTruthy();
   });
 
   it("under a signal on another topic, it does not refetch", async () => {

@@ -518,12 +518,15 @@ func (e RuntimeLoginWarningDTORuntime) Valid() bool {
 // Defines values for RuntimeUpgradeDTORuntime.
 const (
 	RuntimeUpgradeDTORuntimeClaude RuntimeUpgradeDTORuntime = "claude"
+	RuntimeUpgradeDTORuntimeCodex  RuntimeUpgradeDTORuntime = "codex"
 )
 
 // Valid indicates whether the value is a known member of the RuntimeUpgradeDTORuntime enum.
 func (e RuntimeUpgradeDTORuntime) Valid() bool {
 	switch e {
 	case RuntimeUpgradeDTORuntimeClaude:
+		return true
+	case RuntimeUpgradeDTORuntimeCodex:
 		return true
 	default:
 		return false
@@ -581,12 +584,15 @@ func (e RuntimeUpgradeReportDTOState) Valid() bool {
 // Defines values for RuntimeUpgradeStartDTORuntime.
 const (
 	RuntimeUpgradeStartDTORuntimeClaude RuntimeUpgradeStartDTORuntime = "claude"
+	RuntimeUpgradeStartDTORuntimeCodex  RuntimeUpgradeStartDTORuntime = "codex"
 )
 
 // Valid indicates whether the value is a known member of the RuntimeUpgradeStartDTORuntime enum.
 func (e RuntimeUpgradeStartDTORuntime) Valid() bool {
 	switch e {
 	case RuntimeUpgradeStartDTORuntimeClaude:
+		return true
+	case RuntimeUpgradeStartDTORuntimeCodex:
 		return true
 	default:
 		return false
@@ -4212,23 +4218,23 @@ type RuntimeLoginWarningDTO struct {
 // RuntimeLoginWarningDTORuntime defines model for RuntimeLoginWarningDTO.Runtime.
 type RuntimeLoginWarningDTORuntime string
 
-// RuntimeUpgradeDTO One Claude Code upgrade the server relays to a machine's warden. The warden runs `claude update` with the same claude binary and environment it launches members with, then reads `claude --version` again. `succeeded` means the version read back is newer than `from_version`. Members already running keep the process they were started with; a member started after the upgrade runs the new version. Held in server memory only and never persisted: a server restart forgets every upgrade, and an upgrade is dropped about 10 minutes after it reaches a terminal state (`succeeded`, `failed`, `expired`), after which it reads as 404. A non-terminal upgrade with no warden report for 20 minutes becomes `expired`; that is longer than the warden lets `claude update` run, so a live upgrade always gets to report its own end first. There is no cancel.
+// RuntimeUpgradeDTO One Claude Code or Codex upgrade the server relays to a machine's warden. The warden runs the runtime's own update command (`claude update` or `codex update`) with the same binary and environment it launches members with, then reads the runtime's `--version` again. `succeeded` means the version read back is newer than `from_version`. Members already running keep the process they were started with; a member started after the upgrade runs the new version. Held in server memory only and never persisted: a server restart forgets every upgrade, and an upgrade is dropped about 10 minutes after it reaches a terminal state (`succeeded`, `failed`, `expired`), after which it reads as 404. A non-terminal upgrade with no warden report for 20 minutes becomes `expired`; that is longer than the warden lets the update command run, so a live upgrade always gets to report its own end first. There is no cancel.
 type RuntimeUpgradeDTO struct {
-	// FromVersion The `claude --version` the warden read before running `claude update`; set from the warden's first report that carries it.
+	// FromVersion The version the warden read before running the update command; set from the warden's first report that carries it.
 	FromVersion *string `json:"from_version,omitempty"`
 	MachineId   string  `json:"machine_id"`
 
-	// Reason Human-readable cause on `failed` or `expired`. When the version read back equals `from_version` the upgrade is `failed` and the reason says the version did not change: either it was already the latest release, or `claude update` changed a different install than the claude binary members launch with. When `claude update` said Homebrew manages the install (it then exits 0 without upgrading), the reason says so instead and names what to run on that machine: the `brew upgrade` command and its target, switching to the `claude-code@latest` cask when Homebrew's newest is below the notify-mod minimum, or that it is already Homebrew's newest.
+	// Reason Human-readable cause on `failed` or `expired`. When the version read back equals `from_version` the upgrade is `failed` and the reason says the version did not change: either it was already the latest release, or the update command changed a different install than the binary members launch with; when the output of `codex update` shows it was already the latest release, the reason says only that. When `codex update` cannot tell how Codex was installed, the reason says to upgrade it on that machine the way it was installed. When `claude update` said Homebrew manages the install (it then exits 0 without upgrading), the reason says so instead and names what to run on that machine: the `brew upgrade` command and its target, switching to the `claude-code@latest` cask when Homebrew's newest is below the notify-mod minimum, or that it is already Homebrew's newest.
 	Reason  *string                  `json:"reason,omitempty"`
 	Runtime RuntimeUpgradeDTORuntime `json:"runtime"`
 
 	// StartedTs Epoch seconds the server accepted the start, server-stamped.
 	StartedTs float64 `json:"started_ts"`
 
-	// State `starting` until the warden's first report; the warden reports `running` as soon as it starts `claude update`. A warden build that predates the `runtime_upgrade` verb ignores it, so `starting` never advances and the upgrade becomes `expired` like any other silent one; the UI gives up on it after 30s and shows that the machine's warden must be updated first. A reader that does not know a value must treat it as non-terminal.
+	// State `starting` until the warden's first report; the warden reports `running` as soon as it starts the update command. A warden build that predates the `runtime_upgrade` verb ignores it, so `starting` never advances and the upgrade becomes `expired` like any other silent one; the UI gives up on it after 30s and shows that the machine's warden must be updated first. A warden build that has the verb but supports only `claude` answers a `codex` upgrade with `failed`, and the UI shows the same message for it. A reader that does not know a value must treat it as non-terminal.
 	State RuntimeUpgradeDTOState `json:"state"`
 
-	// ToVersion The `claude --version` the warden read after `claude update` finished; set on `succeeded`, and on `failed` when the warden could read it.
+	// ToVersion The version the warden read after the update command finished; set on `succeeded`, and on `failed` when the warden could read it.
 	ToVersion *string `json:"to_version,omitempty"`
 
 	// UpdatedTs Epoch seconds of the last state change, server-stamped.
@@ -4239,7 +4245,7 @@ type RuntimeUpgradeDTO struct {
 // RuntimeUpgradeDTORuntime defines model for RuntimeUpgradeDTO.Runtime.
 type RuntimeUpgradeDTORuntime string
 
-// RuntimeUpgradeDTOState `starting` until the warden's first report; the warden reports `running` as soon as it starts `claude update`. A warden build that predates the `runtime_upgrade` verb ignores it, so `starting` never advances and the upgrade becomes `expired` like any other silent one; the UI gives up on it after 30s and shows that the machine's warden must be updated first. A reader that does not know a value must treat it as non-terminal.
+// RuntimeUpgradeDTOState `starting` until the warden's first report; the warden reports `running` as soon as it starts the update command. A warden build that predates the `runtime_upgrade` verb ignores it, so `starting` never advances and the upgrade becomes `expired` like any other silent one; the UI gives up on it after 30s and shows that the machine's warden must be updated first. A warden build that has the verb but supports only `claude` answers a `codex` upgrade with `failed`, and the UI shows the same message for it. A reader that does not know a value must treat it as non-terminal.
 type RuntimeUpgradeDTOState string
 
 // RuntimeUpgradeReportDTO A warden's progress report for one runtime upgrade. The warden decides `succeeded` or `failed` by comparing the version it read back with the one it read before, as dotted numbers. Held in server memory only, like the upgrade itself.
@@ -4259,7 +4265,7 @@ type RuntimeUpgradeReportDTO struct {
 // RuntimeUpgradeReportDTOState defines model for RuntimeUpgradeReportDTO.State.
 type RuntimeUpgradeReportDTOState string
 
-// RuntimeUpgradeStartDTO Which runtime to upgrade on the machine. Only `claude` is supported; any other value is a 422.
+// RuntimeUpgradeStartDTO Which runtime to upgrade on the machine. `claude` or `codex`; any other value is a 422.
 type RuntimeUpgradeStartDTO struct {
 	Runtime RuntimeUpgradeStartDTORuntime `json:"runtime"`
 }
@@ -7320,7 +7326,7 @@ type ServerInterface interface {
 	// Submit the sign-in code for a runtime login.
 	// (POST /api/machines/{machine_id}/runtime-login/{login_id}/code)
 	HandleSubmitRuntimeLoginCodeApiMachinesMachineIdRuntimeLoginLoginIdCodePost(w http.ResponseWriter, r *http.Request, machineId string, loginId string)
-	// Start a Claude Code upgrade on a machine: its warden runs `claude update` and reports the version before and after.
+	// Start a Claude Code or Codex upgrade on a machine: its warden runs the runtime's own update command and reports the version before and after.
 	// (POST /api/machines/{machine_id}/runtime-upgrade)
 	HandleStartRuntimeUpgradeApiMachinesMachineIdRuntimeUpgradePost(w http.ResponseWriter, r *http.Request, machineId string)
 	// Read a runtime upgrade's current state.

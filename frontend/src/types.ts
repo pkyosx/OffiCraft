@@ -559,14 +559,14 @@ export interface RuntimeLoginView {
   updatedTs: number;
 }
 
-export type RuntimeUpgradeRuntime = "claude";
+export type RuntimeUpgradeRuntime = "claude" | "codex";
 
 /** `RuntimeUpgradeDTO.state`. `starting` never advances on a warden that
  * predates the upgrade verb, so the UI gives up on it after 30s. A state this
  * build does not know is read as still in flight. */
 export type RuntimeUpgradeState = "starting" | "running" | "succeeded" | "failed" | "expired";
 
-/** One Claude Code upgrade the server relays to a machine's warden. Memory-only
+/** One Claude Code or Codex upgrade the server relays to a machine's warden. Memory-only
  * on the server: a restart or ~10 minutes after it ends, it reads as 404. */
 export interface RuntimeUpgradeView {
   upgradeId: string;

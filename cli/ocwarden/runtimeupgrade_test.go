@@ -60,7 +60,7 @@ func escapeeAlive(t *testing.T, pidFile string) bool {
 	return syscall.Kill(pid, 0) == nil
 }
 
-// fakeUpdater is a stand-in for the claude CLI's version and update commands:
+// fakeUpdater is a stand-in for the claude or codex CLI's version and update commands:
 // `--version` prints the version file (exit 1 when the noversion file exists);
 // `update` records its pid and the FROM_FILE it was started with, prints a
 // line, sleeps when the hang file exists, copies the next-version file over
@@ -71,6 +71,11 @@ type fakeUpdater struct {
 }
 
 func newFakeUpdater(t *testing.T) *fakeUpdater {
+	t.Helper()
+	return newFakeCLI(t, "claude", "%s (Claude Code)")
+}
+
+func newFakeCLI(t *testing.T, name, versionFormat string) *fakeUpdater {
 	t.Helper()
 	root := t.TempDir()
 	f := &fakeUpdater{
@@ -89,11 +94,11 @@ func newFakeUpdater(t *testing.T) *fakeUpdater {
 		chatter:   filepath.Join(root, "chatter"),
 		late:      filepath.Join(root, "late"),
 	}
-	f.bin = stageBinary(t, filepath.Join(root, "bin", "claude"), "#!/bin/sh\n"+
+	f.bin = stageBinary(t, filepath.Join(root, "bin", name), "#!/bin/sh\n"+
 		`case "$1" in`+"\n"+
 		`--version)`+"\n"+
 		`  [ -f '`+f.noVersion+`' ] && { echo 'claude: broken install' >&2; exit 1; }`+"\n"+
-		`  printf '%s (Claude Code)\n' "$(/bin/cat '`+f.version+`')"; exit 0;;`+"\n"+
+		`  printf '`+versionFormat+`\n' "$(/bin/cat '`+f.version+`')"; exit 0;;`+"\n"+
 		`update)`+"\n"+
 		`  echo $$ > '`+f.pid+`'`+"\n"+
 		`  printf '%s' "${FROM_FILE-unset}" > '`+f.sawEnv+`'`+"\n"+
@@ -150,10 +155,22 @@ type upgradeHarness struct {
 
 func newUpgradeHarness(t *testing.T) *upgradeHarness {
 	t.Helper()
-	h := &upgradeHarness{fake: newFakeUpdater(t), reports: make(chan upgradeReport, 16)}
+	return newHarnessFor(t, newFakeUpdater(t), "OC_CLAUDE_BIN")
+}
+
+func newCodexUpgradeHarness(t *testing.T) *upgradeHarness {
+	t.Helper()
+	h := newHarnessFor(t, newFakeCLI(t, "codex", "codex-cli %s"), "OC_CODEX_BIN")
+	h.fake.write(t, h.fake.version, "0.171.0")
+	return h
+}
+
+func newHarnessFor(t *testing.T, fake *fakeUpdater, binVar string) *upgradeHarness {
+	t.Helper()
+	h := &upgradeHarness{fake: fake, reports: make(chan upgradeReport, 16)}
 	t.Setenv("PATH", filepath.Join(h.fake.root, "no-binaries-here"))
 	home := filepath.Join(h.fake.root, "home")
-	env := envMap(map[string]string{"HOME": home, "OC_CLAUDE_BIN": h.fake.bin})
+	env := envMap(map[string]string{"HOME": home, binVar: h.fake.bin})
 	prober := newLoginProber(env, &wardenRunner{}, shellKeep{}, "linux", &launchEnvCache{}, nil)
 	prober.claudeHome = claudeHome{Home: home}
 	prober.agentHome = filepath.Join(h.fake.root, "agents")
@@ -430,24 +447,120 @@ func TestUpgradeRelay(t *testing.T) {
 		h.wantNoReport(t)
 	})
 
-	t.Run("under a runtime other than claude, the relay reports failed and runs nothing", func(t *testing.T) {
+	t.Run("under a runtime it does not know, the relay reports failed and runs nothing", func(t *testing.T) {
 		h := newUpgradeHarness(t)
-		h.relay.Start("ru-7", "codex")
+		h.relay.Start("ru-7", "gemini")
 		if got, want := h.next(t), (upgradeReport{UpgradeID: "ru-7", State: "failed",
-			Reason: `this warden can upgrade only Claude Code, not "codex"`}); got != want {
+			Reason: `this warden can upgrade only Claude Code and Codex, not "gemini"`}); got != want {
 			t.Fatalf("report = %+v, want %+v", got, want)
 		}
 		if h.fake.updateRan() {
-			t.Error("claude update ran for a codex upgrade")
+			t.Error("claude update ran for an unknown runtime")
 		}
 	})
 
 	t.Run("under no claude on the machine, the relay reports failed", func(t *testing.T) {
 		h := newUpgradeHarness(t)
-		h.relay.resolveBin = func() string { return "" }
+		h.relay.resolveBin = func(string) string { return "" }
 		h.relay.Start("ru-8", "claude")
 		if got, want := h.next(t), (upgradeReport{UpgradeID: "ru-8", State: "failed",
 			Reason: "Claude Code is not installed on this machine"}); got != want {
+			t.Fatalf("report = %+v, want %+v", got, want)
+		}
+	})
+}
+
+func TestUpgradeRelayForCodex(t *testing.T) {
+	const standalone = "Updating Codex via `sh -c 's=$(curl -fsSL https://chatgpt.com/codex/install.sh) && CODEX_NON_INTERACTIVE=1 eval \"$s\"'`...\n"
+	const npm = "Updating Codex via `npm install -g @openai/codex`...\n"
+
+	t.Run("under an update that raises the version, the relay reports running with the old version, then succeeded with both, under the member's environment", func(t *testing.T) {
+		h := newCodexUpgradeHarness(t)
+		h.fake.write(t, h.fake.next, "0.179.0")
+		h.relay.Start("ru-1", "codex")
+		if got, want := h.next(t), (upgradeReport{UpgradeID: "ru-1", State: "running", FromVersion: "0.171.0"}); got != want {
+			t.Fatalf("first report = %+v, want %+v", got, want)
+		}
+		if got, want := h.next(t), (upgradeReport{UpgradeID: "ru-1", State: "succeeded",
+			FromVersion: "0.171.0", ToVersion: "0.179.0"}); got != want {
+			t.Fatalf("second report = %+v, want %+v", got, want)
+		}
+		h.waitIdle(t)
+		if want := []string{"report running", "after", "report succeeded"}; !reflect.DeepEqual(h.seen(), want) {
+			t.Errorf("events = %v, want %v", h.seen(), want)
+		}
+		if raw, _ := os.ReadFile(h.fake.sawEnv); string(raw) != "file-value" {
+			t.Errorf("codex update saw FROM_FILE=%q, want the member env file's file-value", raw)
+		}
+		h.wantRendersGone(t)
+	})
+
+	// Every output below is what `codex update` printed when run against an
+	// isolated install, except the Homebrew one, which is `brew upgrade --cask codex`.
+	for _, tc := range []struct{ name, out, rc, want string }{
+		{"a standalone install already at the resolved version says it is the latest",
+			standalone + "==> Updating Codex CLI\n==> Resolved version: 0.171.0\nCodex CLI 0.171.0 installed successfully.\n", "0",
+			"Codex is already the latest version (0.171.0)"},
+		{"an installer that resolved another version keeps the reason about a different copy",
+			standalone + "==> Resolved version: 0.179.0\n", "0",
+			"the version did not change (still 0.171.0): it may already be the latest, or codex update upgraded a different copy of Codex than the one members use"},
+		{"Homebrew already at its newest says so",
+			"Warning: Not upgrading codex, the latest version is already installed\n", "0",
+			"this machine's Codex is managed by Homebrew and is already the newest version on Homebrew (0.171.0)"},
+		{"npm, which does not say whether it was the latest, gets the generic unchanged reason",
+			npm + "changed 2 packages in 2s\n", "0",
+			"the version did not change (still 0.171.0): it may already be the latest, or codex update upgraded a different copy of Codex than the one members use"},
+		{"an install codex cannot recognize says to upgrade it the way it was installed",
+			"Error: Could not detect the Codex installation method. Please update manually: https://developers.openai.com/codex/cli/\n", "1",
+			"codex update cannot tell how Codex was installed on this machine; on this machine upgrade it the way it was installed"},
+		{"npm without write permission names the permission",
+			npm + "npm error code EACCES\nnpm error syscall rename\nnpm error Error: EACCES: permission denied, rename '/a' -> '/b'\n" +
+				"npm error A complete log of this run can be found in: /x.log\nError: `npm install -g @openai/codex` failed with status exit status: 243\n", "1",
+			"codex update has no permission to replace the Codex on this machine; on this machine upgrade it with the account that installed it"},
+		{"npm missing from the members' PATH names npm",
+			npm + "Error: No such file or directory (os error 2)\n", "1",
+			"codex update needs `npm`, which members on this machine cannot find; on this machine upgrade Codex the way it was installed"},
+		{"npm without a network quotes npm's own error, not its log hint",
+			npm + "npm error code ECONNREFUSED\nnpm error FetchError: request to http://127.0.0.1:9/@openai%2fcodex failed, reason: connect ECONNREFUSED 127.0.0.1:9\n" +
+				"npm error A complete log of this run can be found in: /x.log\nError: `npm install -g @openai/codex` failed with status exit status: 1\n", "1",
+			"codex update failed: FetchError: request to http://127.0.0.1:9/@openai%2fcodex failed, reason: connect ECONNREFUSED 127.0.0.1:9"},
+		{"the standalone installer without a network quotes curl, not the wrapper's exit status",
+			standalone + "curl: (7) Failed to connect to chatgpt.com port 443 after 0 ms: Couldn't connect to server\n" +
+				"Error: `sh -c 's=$(curl)'` failed with status exit status: 7\n", "1",
+			"codex update failed: curl: (7) Failed to connect to chatgpt.com port 443 after 0 ms: Couldn't connect to server"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newCodexUpgradeHarness(t)
+			h.fake.write(t, h.fake.out, tc.out)
+			h.fake.write(t, h.fake.rc, tc.rc)
+			h.relay.Start("ru-c", "codex")
+			h.next(t)
+			if got, want := h.next(t), (upgradeReport{UpgradeID: "ru-c", State: "failed",
+				FromVersion: "0.171.0", ToVersion: "0.171.0", Reason: tc.want}); got != want {
+				t.Fatalf("final report = %+v, want %+v", got, want)
+			}
+		})
+	}
+
+	t.Run("under a claude start while codex upgrades, the claude one is reported failed naming the Codex upgrade", func(t *testing.T) {
+		h := newCodexUpgradeHarness(t)
+		h.fake.write(t, h.fake.hang, "")
+		h.relay.Start("ru-a", "codex")
+		h.next(t)
+		h.relay.Start("ru-b", "claude")
+		if got, want := h.next(t), (upgradeReport{UpgradeID: "ru-b", State: "failed",
+			Reason: "another Codex upgrade is already in progress on this machine; wait for it to finish and try again"}); got != want {
+			t.Fatalf("report = %+v, want %+v", got, want)
+		}
+		h.wantNoReport(t)
+	})
+
+	t.Run("under no codex on the machine, the relay reports failed", func(t *testing.T) {
+		h := newCodexUpgradeHarness(t)
+		h.relay.resolveBin = func(string) string { return "" }
+		h.relay.Start("ru-n", "codex")
+		if got, want := h.next(t), (upgradeReport{UpgradeID: "ru-n", State: "failed",
+			Reason: "Codex is not installed on this machine"}); got != want {
 			t.Fatalf("report = %+v, want %+v", got, want)
 		}
 	})

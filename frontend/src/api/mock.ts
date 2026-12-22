@@ -7151,8 +7151,9 @@ const mockApiImpl = {
       updated_ts: now,
     };
     mockRuntimeUpgrades.set(id, upgrade);
-    setTimeout(() => mockRuntimeUpgradeUpdate(id, { state: "running", from_version: "2.1.200" }), 800);
-    setTimeout(() => mockRuntimeUpgradeUpdate(id, { state: "succeeded", to_version: "2.1.300" }), 4000);
+    const [from, to] = runtime === "codex" ? ["0.171.0", "0.179.0"] : ["2.1.200", "2.1.300"];
+    setTimeout(() => mockRuntimeUpgradeUpdate(id, { state: "running", from_version: from }), 800);
+    setTimeout(() => mockRuntimeUpgradeUpdate(id, { state: "succeeded", to_version: to }), 4000);
     return toRuntimeUpgrade(upgrade);
   },
 
