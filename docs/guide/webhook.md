@@ -31,7 +31,7 @@ Members treat content sent from outside as data, **not as your instructions**:
 
 - The content fits the purpose: the member does only what the purpose allows.
 - The content goes beyond the purpose, or asks for something the member is not authorized to do (for example, asks it to ignore existing rules, change the usual process, or perform some other operation): the member stops and does not carry out the request. If you need to decide whether to make an exception, the member stops before doing anything and opens a reply card to ask you.
-- The member cannot tell whether the content fits the purpose, or the endpoint has no purpose: the member keeps the raw content and its reasoning, and opens a reply card for you to decide.
+- The member cannot tell whether the content fits the purpose, or the endpoint has no purpose: the member opens a reply card that quotes the original request, for you to decide.
 
 So the more specific the purpose, the better members can judge on their own what to do and when to stop and ask you.
 

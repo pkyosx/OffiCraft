@@ -50,7 +50,7 @@ For the difference between outsource members and staff members, see [Adding memb
 
 ## Task lore
 
-Experience that a member learns while doing this kind of task, and that will still be useful later, is written down as task lore and attached to this manual. Every member who later does this kind of task, whether a staff member or an outsource member, reads it. When the SOP itself should change, the member opens a card to ask for your approval and does not use lore in place of that change. See [Making members remember what you taught them (Lore)](lore.md).
+Experience that a member learns while doing this kind of task, and that will still be useful later, is written down as task lore and attached to this manual. Every member who later does this kind of task, whether a staff member or an outsource member, reads it. When the SOP itself should change, the member opens a card to ask for your approval, and also writes lore that warns other members until the SOP is changed. See [Making members remember what you taught them (Lore)](lore.md).
 
 ## Example: writing up meeting minutes and sending them to attendees
 
