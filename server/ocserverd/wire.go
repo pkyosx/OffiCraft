@@ -1214,11 +1214,8 @@ type resumeOverviewDTO struct {
 	CardsWaiting        int `json:"cards_waiting"`
 	CardsAnsweredRecent int `json:"cards_answered_recent"`
 
-	RosterChars   int `json:"roster_chars"`
-	MachinesChars int `json:"machines_chars"`
-	// 🔴 estimated_total_chars rule (missed twice): text the snapshot CARRIES is
-	// an addend (roster_chars, machines_chars, steps_on_answered_card_chars); text
-	// the caller would have to FETCH (tasks_detail_chars) is not.
+	RosterChars              int `json:"roster_chars"`
+	MachinesChars            int `json:"machines_chars"`
 	StepsOnAnsweredCard      int `json:"steps_on_answered_card"`
 	StepsOnAnsweredCardChars int `json:"steps_on_answered_card_chars"`
 }

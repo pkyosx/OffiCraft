@@ -2495,7 +2495,7 @@ func peekResumeSize(t *testing.T, api *apiServer, sub string) resumeSummarySizeD
 // TestPeekResumeSummarySizeIsLightAndConsistent pins the two-step boot's step
 // one (T-7974): the peek carries the SAME overview counts a full resume_summary
 // reports (assembled through the shared resumeSnapshotParts, so they cannot
-// drift), a derived estimated_total_chars, and NO content of any kind — not the
+// drift), estimated_total_chars, and NO content of any kind — not the
 // chat bodies, not the task rows, not step/DoD detail.
 func TestPeekResumeSummarySizeIsLightAndConsistent(t *testing.T) {
 	api := newTasksTestServer(t)
@@ -2555,14 +2555,6 @@ func TestPeekResumeSummarySizeIsLightAndConsistent(t *testing.T) {
 	if peek.Overview.ChatChars != wantChatChars {
 		t.Fatalf("chat_chars: want %d, got %d", wantChatChars, peek.Overview.ChatChars)
 	}
-	// estimated_total_chars = the whole chat block (chat_chars, whose exact
-	// composition is asserted just above from the code's own addends rather
-	// than restated in prose) + the plan text the rows omit.
-	wantEstimate := peek.Overview.ChatChars + peek.Overview.TasksDetailChars
-	if peek.EstimatedTotalChars != wantEstimate {
-		t.Fatalf("estimated_total_chars: want %d, got %d",
-			wantEstimate, peek.EstimatedTotalChars)
-	}
 	if peek.Overview.TasksDetailChars == 0 {
 		t.Fatalf("the seeded plan must contribute detail_chars: %+v", peek.Overview)
 	}
@@ -2591,16 +2583,14 @@ func TestPeekResumeSummarySizeIsLightAndConsistent(t *testing.T) {
 // degrade path:
 // a caller with no chat and no tasks peeks an EMPTY snapshot, never an error.
 //
-// "Empty" is not literally zero characters any more: the payload still carries
-// its own generated_at header, and the estimate would be lying if it pretended
-// otherwise. Every COUNT is still zero, and the only non-zero size is exactly
-// that header — asserted against the header's own length, not a magic number.
+// "Empty" is not zero characters: the text snapshot still says who, when and
+// where. Every COUNT is zero.
 func TestPeekResumeSummarySizeEmptyCallerCountsAreZeroButHeaderIsNot(t *testing.T) {
 	api := newTasksTestServer(t)
 	peek := peekResumeSize(t, api, "m-nobody")
 	headerChars := len([]rune(resumeSnapshot(t, api, "m-nobody").GeneratedAt))
 	want := resumeOverviewDTO{ChatChars: headerChars}
-	if peek.Overview != want || peek.EstimatedTotalChars != headerChars {
+	if peek.Overview != want || peek.EstimatedTotalChars != 474 {
 		t.Fatalf("empty caller must peek an empty snapshot: %+v", peek)
 	}
 	if peek.Note == "" {

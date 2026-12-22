@@ -284,7 +284,7 @@ func TestLoopbackCall(t *testing.T) {
 			_, _ = w.Write([]byte("created"))
 		})}
 
-		status, body, err := api.loopbackCall(original, http.MethodPatch, "/api/items/../members/kip", "fields=light", requestBody)
+		status, body, err := api.loopbackCall(original, "application/json", http.MethodPatch, "/api/items/../members/kip", "fields=light", requestBody)
 		if err != nil {
 			t.Fatalf("loopbackCall: %v", err)
 		}
@@ -305,7 +305,7 @@ func TestLoopbackCall(t *testing.T) {
 		})}
 
 		original := httptest.NewRequest(http.MethodPost, "/api/mcp", nil)
-		status, body, err := api.loopbackCall(original, http.MethodGet, "/api/health", "", nil)
+		status, body, err := api.loopbackCall(original, "application/json", http.MethodGet, "/api/health", "", nil)
 		if err != nil {
 			t.Fatalf("loopbackCall: %v", err)
 		}
@@ -316,7 +316,7 @@ func TestLoopbackCall(t *testing.T) {
 
 	t.Run("without a wired handler it returns an internal error", func(t *testing.T) {
 		api := &apiServer{}
-		_, _, err := api.loopbackCall(httptest.NewRequest(http.MethodPost, "/api/mcp", nil), http.MethodGet, "/api/health", "", nil)
+		_, _, err := api.loopbackCall(httptest.NewRequest(http.MethodPost, "/api/mcp", nil), "application/json", http.MethodGet, "/api/health", "", nil)
 		if err == nil || err.Error() != "loopback handler not wired" {
 			t.Fatalf("error = %v, want loopback handler not wired", err)
 		}
