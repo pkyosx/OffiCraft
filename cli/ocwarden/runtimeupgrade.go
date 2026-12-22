@@ -60,6 +60,10 @@ type upgradeTarget struct {
 	// failureReason explains a non-zero exit from the update's output; false
 	// keeps the generic reason, which quotes the last line.
 	failureReason func(output []string) (string, bool)
+	// failsAfterUpgrading marks an update that can exit non-zero once the CLI
+	// itself is upgraded: `codex update` then also updates its background
+	// server, which members do not use.
+	failsAfterUpgrading bool
 }
 
 func (t upgradeTarget) updateCmd() string  { return t.cli + " update" }
@@ -83,6 +87,8 @@ var upgradeTargets = map[string]upgradeTarget{
 		parseVersion:    func(fields []string) string { return fields[len(fields)-1] },
 		unchangedReason: codexUnchangedReason,
 		failureReason:   codexUpdateFailureReason,
+
+		failsAfterUpgrading: true,
 	},
 }
 
@@ -224,8 +230,9 @@ func (r *upgradeRelay) run(run *upgradeRun) {
 	if verr == nil {
 		rep.ToVersion = to
 	}
+	upgradedAnyway := target.failsAfterUpgrading && !r.hasTimedOut(run) && versionRaised(rep)
 	switch {
-	case procReason != "":
+	case procReason != "" && !upgradedAnyway:
 		r.fail(rep, procReason)
 	case verr != nil:
 		r.fail(rep, target.updateCmd()+" finished, but the "+target.label+" version after the upgrade could not be read ("+target.versionCmd()+": "+verr.Error()+")")
@@ -234,13 +241,19 @@ func (r *upgradeRelay) run(run *upgradeRun) {
 	}
 }
 
+func versionRaised(rep upgradeReport) bool {
+	have, okTo := parseDottedVersion(rep.ToVersion)
+	had, okFrom := parseDottedVersion(rep.FromVersion)
+	return okTo && okFrom && compareCodexModelVersions(have, had) > 0
+}
+
 func (r *upgradeRelay) conclude(target upgradeTarget, rep upgradeReport, output []string) {
 	have, okTo := parseDottedVersion(rep.ToVersion)
 	had, okFrom := parseDottedVersion(rep.FromVersion)
 	switch {
 	case !okTo || !okFrom:
 		r.fail(rep, fmt.Sprintf("could not parse the version %s reported (before the upgrade %s, after %s), so whether it upgraded cannot be told", target.label, rep.FromVersion, rep.ToVersion))
-	case compareCodexModelVersions(have, had) > 0:
+	case versionRaised(rep):
 		rep.State = "succeeded"
 		r.log("%s: succeeded %s -> %s", rep.UpgradeID, rep.FromVersion, rep.ToVersion)
 		r.progress(rep)
@@ -312,9 +325,7 @@ func (r *upgradeRelay) runUpdate(run *upgradeRun, bin string) (string, []string)
 	if rendered != "" {
 		_ = r.remove(rendered)
 	}
-	r.mu.Lock()
-	timedOut := run.timedOut
-	r.mu.Unlock()
+	timedOut := r.hasTimedOut(run)
 	tailMu.Lock()
 	output := append([]string(nil), tail...)
 	tailMu.Unlock()
@@ -419,7 +430,7 @@ func homebrewUnchangedReason(output []string, current string) (string, bool) {
 }
 
 // The lines `codex update` and the installers it runs print, as measured with
-// Codex 0.171.0 to 0.179.0. A line that changes only loses its specific reason.
+// Codex 0.125.0 to 0.179.0. A line that changes only loses its specific reason.
 var (
 	codexResolvedLine   = regexp.MustCompile(`Resolved version: ([0-9][0-9A-Za-z.+-]*)$`)
 	codexBrewLatestLine = regexp.MustCompile(`(?i)latest version is already installed`)
@@ -428,7 +439,12 @@ var (
 	codexUpdaterLine    = regexp.MustCompile("^Updating Codex via `([a-z]+) ")
 	codexNoUpdaterLine  = regexp.MustCompile(`^Error: No such file or directory \(os error 2\)$`)
 	codexWrapperLine    = regexp.MustCompile("^Error: `.*` failed with status ")
-	codexNpmErrorLine   = regexp.MustCompile(`^npm error (\w*Error: .+)$`)
+	// A Codex without the update subcommand takes the word as a prompt and
+	// opens its terminal UI.
+	codexNoUpdateLine = regexp.MustCompile(`^Error: stdin is not a terminal$`)
+	codexNpmErrorLine = regexp.MustCompile(`^npm (?:error|ERR!) (.+)$`)
+	// npm prints these around the line that says what went wrong.
+	codexNpmDetailLine = regexp.MustCompile(`^(?:code|errno|syscall|path|dest) |^A complete log of this run`)
 )
 
 func codexUnchangedReason(output []string, version string) (string, bool) {
@@ -452,6 +468,8 @@ func codexUpdateFailureReason(output []string) (string, bool) {
 		switch {
 		case codexUndetectedLine.MatchString(line):
 			return "codex update cannot tell how Codex was installed on this machine; on this machine upgrade it the way it was installed", true
+		case codexNoUpdateLine.MatchString(line):
+			return "this machine's Codex is too old to upgrade itself; on this machine upgrade it the way it was installed", true
 		case codexNoUpdaterLine.MatchString(line):
 			noUpdater = true
 		case codexWrapperLine.MatchString(line):
@@ -461,7 +479,7 @@ func codexUpdateFailureReason(output []string) (string, bool) {
 			updater = m[1]
 			continue
 		}
-		if m := codexNpmErrorLine.FindStringSubmatch(line); m != nil && npmError == "" {
+		if m := codexNpmErrorLine.FindStringSubmatch(line); m != nil && npmError == "" && !codexNpmDetailLine.MatchString(m[1]) {
 			npmError = m[1]
 		}
 		denied = denied || codexDeniedLine.MatchString(line)
@@ -478,6 +496,12 @@ func codexUpdateFailureReason(output []string) (string, bool) {
 		return "codex update failed: " + last, true
 	}
 	return "", false
+}
+
+func (r *upgradeRelay) hasTimedOut(run *upgradeRun) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return run.timedOut
 }
 
 func (r *upgradeRelay) wasAbandoned(run *upgradeRun) bool {

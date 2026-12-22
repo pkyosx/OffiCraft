@@ -524,6 +524,19 @@ func TestUpgradeRelayForCodex(t *testing.T) {
 			npm + "npm error code ECONNREFUSED\nnpm error FetchError: request to http://127.0.0.1:9/@openai%2fcodex failed, reason: connect ECONNREFUSED 127.0.0.1:9\n" +
 				"npm error A complete log of this run can be found in: /x.log\nError: `npm install -g @openai/codex` failed with status exit status: 1\n", "1",
 			"codex update failed: FetchError: request to http://127.0.0.1:9/@openai%2fcodex failed, reason: connect ECONNREFUSED 127.0.0.1:9"},
+		{"npm that cannot resolve the registry's name quotes the request that failed",
+			npm + "npm error code ENOTFOUND\nnpm error syscall getaddrinfo\nnpm error errno ENOTFOUND\n" +
+				"npm error network request to https://registry.invalid/@openai%2fcodex failed, reason: getaddrinfo ENOTFOUND registry.invalid\n" +
+				"npm error network This is a problem related to network connectivity.\n" +
+				"npm error A complete log of this run can be found in: /x.log\nError: `npm install -g @openai/codex` failed with status exit status: 1\n", "1",
+			"codex update failed: network request to https://registry.invalid/@openai%2fcodex failed, reason: getaddrinfo ENOTFOUND registry.invalid"},
+		{"npm that finds no such package quotes the 404",
+			npm + "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/@openai%2fcodex - Not found\nnpm error 404\n" +
+				"npm error A complete log of this run can be found in: /x.log\nError: `npm install -g @openai/codex` failed with status exit status: 1\n", "1",
+			"codex update failed: 404 Not Found - GET https://registry.npmjs.org/@openai%2fcodex - Not found"},
+		{"a Codex without the update subcommand says it is too old to upgrade itself",
+			"Error: stdin is not a terminal\n", "1",
+			"this machine's Codex is too old to upgrade itself; on this machine upgrade it the way it was installed"},
 		{"the standalone installer without a network quotes curl, not the wrapper's exit status",
 			standalone + "curl: (7) Failed to connect to chatgpt.com port 443 after 0 ms: Couldn't connect to server\n" +
 				"Error: `sh -c 's=$(curl)'` failed with status exit status: 7\n", "1",
@@ -541,6 +554,34 @@ func TestUpgradeRelayForCodex(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("under an update that raises the version but exits non-zero, the relay reports succeeded", func(t *testing.T) {
+		h := newCodexUpgradeHarness(t)
+		h.fake.write(t, h.fake.next, "0.179.0")
+		h.fake.write(t, h.fake.rc, "1")
+		h.relay.Start("ru-s", "codex")
+		h.next(t)
+		if got, want := h.next(t), (upgradeReport{UpgradeID: "ru-s", State: "succeeded",
+			FromVersion: "0.171.0", ToVersion: "0.179.0"}); got != want {
+			t.Fatalf("final report = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("under an update that raises the version but is killed at the cap, the relay reports failed with the cap", func(t *testing.T) {
+		h := newCodexUpgradeHarness(t)
+		h.relay.cap = time.Second
+		h.fake.write(t, h.fake.hang, "")
+		h.answer = func(rep upgradeReport) string {
+			h.fake.write(t, h.fake.version, "0.179.0")
+			return rep.State
+		}
+		h.relay.Start("ru-t", "codex")
+		h.next(t)
+		if got, want := h.next(t), (upgradeReport{UpgradeID: "ru-t", State: "failed", FromVersion: "0.171.0",
+			ToVersion: "0.179.0", Reason: "codex update did not finish within 1s and was aborted"}); got != want {
+			t.Fatalf("final report = %+v, want %+v", got, want)
+		}
+	})
 
 	t.Run("under a claude start while codex upgrades, the claude one is reported failed naming the Codex upgrade", func(t *testing.T) {
 		h := newCodexUpgradeHarness(t)
