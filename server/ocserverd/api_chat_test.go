@@ -3699,6 +3699,15 @@ func TestResumeChatMessageDTO(t *testing.T) {
 		if got.ReplyCardStatus != "" || got.Card != nil {
 			t.Fatalf("a message that did not open the card: status %q, card %#v", got.ReplyCardStatus, got.Card)
 		}
+
+		msg.Sender, msg.Recipient = "mira", "kip"
+		got, err = api.resumeChatMessageDTO("kip", msg, nil, cards)
+		if err != nil {
+			t.Fatalf("resumeChatMessageDTO: %v", err)
+		}
+		if got.ReplyCardStatus != "" {
+			t.Fatalf("a later message by the card's own author: status %q", got.ReplyCardStatus)
+		}
 	})
 
 	t.Run("a reply carries its quote, resolved through the snapshot's own name table, and its excerpt only inside that quote", func(t *testing.T) {
@@ -4194,7 +4203,7 @@ func TestHandlePeekResumeSummarySizeApiResumeSummarySizeGet(t *testing.T) {
 		apiWantBody(t, data, map[string]any{
 			"identity":              "owner",
 			"overview":              apiTestResumeOverview(0, 26),
-			"estimated_total_chars": 1240,
+			"estimated_total_chars": 1268,
 			"note":                  apiTestPeekNote,
 		})
 		dashboard.wantFrames()
@@ -4211,7 +4220,7 @@ func TestHandlePeekResumeSummarySizeApiResumeSummarySizeGet(t *testing.T) {
 		apiWantBody(t, data, map[string]any{
 			"identity":              "owner",
 			"overview":              apiTestResumeOverview(1, 64),
-			"estimated_total_chars": 1291,
+			"estimated_total_chars": 1319,
 			"note":                  apiTestPeekNote,
 		})
 	})
