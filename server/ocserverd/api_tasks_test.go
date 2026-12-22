@@ -7046,7 +7046,7 @@ func TestHandleUpdateTaskStepStatusApiTasksTaskIdStepsStepIdStatusPost(t *testin
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
 		apiWantError(t, data, "validation_error",
-			"waiting_reason is required when entering waiting_external")
+			"waiting_reason is required when reporting waiting_external")
 		dashboard.wantFrames()
 	})
 
@@ -7158,22 +7158,185 @@ func TestHandleUpdateTaskStepStatusApiTasksTaskIdStepsStepIdStatusPost(t *testin
 		bystander.wantFrames()
 	})
 
-	t.Run("a transition the step machine does not allow answers 409 naming both ends", func(t *testing.T) {
-		api, h, _, owner := newAPITestServer(t)
+	planTwoSteps := func(t *testing.T) (*apiServer, *DAL, func(body string) (int, map[string]any), TaskStep) {
+		api, h, d, owner := newAPITestServer(t)
 		apiJSON(t, h, "POST", "/api/tasks", owner, `{"title":"Ship it","executor_member_id":"kip"}`)
 		agent := apiTestAgentToken(t, api, "kip", "")
 		apiJSON(t, h, "POST", "/api/tasks/T-1/plan", agent,
-			`{"steps":[{"name":"Draft","dod":"a draft exists"}]}`)
-		_, planned := apiJSON(t, h, "GET", "/api/tasks/T-1", owner, "")
-		stepID, _ := planned["steps"].([]any)[0].(map[string]any)["id"].(string)
+			`{"steps":[{"name":"Draft","dod":"a draft exists"},{"name":"Review","dod":"a review is signed off"}]}`)
+		steps, err := d.ListTaskSteps("T-1")
+		if err != nil || len(steps) != 2 {
+			t.Fatalf("ListTaskSteps: %v (%d rows)", err, len(steps))
+		}
+		report := func(body string) (int, map[string]any) {
+			t.Helper()
+			return apiJSON(t, h, "POST", "/api/tasks/T-1/steps/"+steps[0].ID+"/status", agent, body)
+		}
+		return api, d, report, steps[0]
+	}
+	readStep := func(t *testing.T, d *DAL, id string) TaskStep {
+		t.Helper()
+		st, err := d.GetTaskStep(id)
+		if err != nil || st == nil {
+			t.Fatalf("GetTaskStep(%s): %v, %v", id, st, err)
+		}
+		return *st
+	}
 
-		status, data := apiJSON(t, h, "POST", "/api/tasks/T-1/steps/"+stepID+"/status", agent,
-			`{"status":"done"}`)
+	t.Run("a pending step reported done completes without a start time", func(t *testing.T) {
+		_, d, report, step := planTwoSteps(t)
+
+		status, data := report(`{"status":"done"}`)
+		if status != 200 {
+			t.Fatalf("want 200, got %d (%v)", status, data)
+		}
+		apiWantBody(t, data, map[string]any{
+			"task_id": "T-1", "step_id": step.ID, "step_status": "done",
+			"waiting_reason": "", "task_status": "in_progress", "closed_ts": nil,
+			"progress_done": 1, "progress_total": 2,
+		})
+		got := readStep(t, d, step.ID)
+		if got.Status != "done" || got.StartedTS != 0 || got.FinishedTS <= 0 {
+			t.Fatalf("step = %+v, want done with no start time and a finish time", got)
+		}
+	})
+
+	t.Run("a pending step reported waiting_external starts then and completes directly", func(t *testing.T) {
+		_, d, report, step := planTwoSteps(t)
+
+		status, data := report(`{"status":"waiting_external","waiting_reason":"the vendor has not answered"}`)
+		if status != 200 {
+			t.Fatalf("want 200, got %d (%v)", status, data)
+		}
+		apiWantBody(t, data, map[string]any{
+			"task_id": "T-1", "step_id": step.ID, "step_status": "waiting_external",
+			"waiting_reason": "the vendor has not answered", "task_status": "waiting_external",
+			"closed_ts": nil, "progress_done": 0, "progress_total": 2,
+		})
+		waiting := readStep(t, d, step.ID)
+		if waiting.StartedTS <= 0 || waiting.FinishedTS != 0 {
+			t.Fatalf("step = %+v, want a start time and no finish time", waiting)
+		}
+
+		status, data = report(`{"status":"done"}`)
+		if status != 200 {
+			t.Fatalf("want 200, got %d (%v)", status, data)
+		}
+		apiWantBody(t, data, map[string]any{
+			"task_id": "T-1", "step_id": step.ID, "step_status": "done",
+			"waiting_reason": "", "task_status": "in_progress", "closed_ts": nil,
+			"progress_done": 1, "progress_total": 2,
+		})
+		done := readStep(t, d, step.ID)
+		if done.StartedTS != waiting.StartedTS || done.FinishedTS <= 0 || done.WaitingReason != "" {
+			t.Fatalf("step = %+v, want the start time kept, a finish time and no reason", done)
+		}
+	})
+
+	for _, tc := range []struct{ status, body, reason, taskStatus string }{
+		{"pending", `{"status":"pending"}`, "", "not_started"},
+		{"in_progress", `{"status":"in_progress"}`, "", "in_progress"},
+		{"waiting_external", `{"status":"waiting_external","waiting_reason":"the vendor has not answered"}`,
+			"the vendor has not answered", "waiting_external"},
+		{"done", `{"status":"done"}`, "", "in_progress"},
+	} {
+		t.Run("repeating "+tc.status+" succeeds and leaves the step and task as they were", func(t *testing.T) {
+			api, d, report, step := planTwoSteps(t)
+			step.Status, step.WaitingReason = tc.status, tc.reason
+			step.StartedTS, step.FinishedTS = 100, 0
+			if tc.status == "done" {
+				step.FinishedTS = 200
+			}
+			if err := d.PutTaskStep(step); err != nil {
+				t.Fatalf("PutTaskStep: %v", err)
+			}
+			task, err := d.GetTask("T-1")
+			if err != nil {
+				t.Fatalf("GetTask: %v", err)
+			}
+			task.Status, task.WaitingReason, task.UpdatedTS = tc.taskStatus, tc.reason, 300
+			if err := d.PutTask(*task); err != nil {
+				t.Fatalf("PutTask: %v", err)
+			}
+			dashboard := apiTestListen(t, api, "")
+
+			status, data := report(tc.body)
+			if status != 200 {
+				t.Fatalf("want 200, got %d (%v)", status, data)
+			}
+			progressDone := 0
+			if tc.status == "done" {
+				progressDone = 1
+			}
+			apiWantBody(t, data, map[string]any{
+				"task_id": "T-1", "step_id": step.ID, "step_status": tc.status,
+				"waiting_reason": tc.reason, "task_status": tc.taskStatus, "closed_ts": nil,
+				"progress_done": progressDone, "progress_total": 2,
+			})
+			if got := readStep(t, d, step.ID); !reflect.DeepEqual(got, step) {
+				t.Fatalf("step = %+v, want it untouched: %+v", got, step)
+			}
+			after, err := d.GetTask("T-1")
+			if err != nil || after.UpdatedTS != 300 {
+				t.Fatalf("task = %+v (%v), want updated_ts 300", after, err)
+			}
+			dashboard.wantFrames()
+		})
+	}
+
+	t.Run("repeating waiting_external with a new reason replaces it on the step and the task", func(t *testing.T) {
+		_, d, report, step := planTwoSteps(t)
+		report(`{"status":"waiting_external","waiting_reason":"the vendor has not answered"}`)
+		before := readStep(t, d, step.ID)
+
+		status, data := report(`{"status":"waiting_external","waiting_reason":"the vendor answers on Friday"}`)
+		if status != 200 {
+			t.Fatalf("want 200, got %d (%v)", status, data)
+		}
+		apiWantBody(t, data, map[string]any{
+			"task_id": "T-1", "step_id": step.ID, "step_status": "waiting_external",
+			"waiting_reason": "the vendor answers on Friday", "task_status": "waiting_external",
+			"closed_ts": nil, "progress_done": 0, "progress_total": 2,
+		})
+		got := readStep(t, d, step.ID)
+		if got.WaitingReason != "the vendor answers on Friday" || got.StartedTS != before.StartedTS {
+			t.Fatalf("step = %+v, want the new reason and the start time %v", got, before.StartedTS)
+		}
+
+		status, data = report(`{"status":"waiting_external"}`)
+		if status != 422 {
+			t.Fatalf("want 422, got %d (%v)", status, data)
+		}
+		apiWantError(t, data, "validation_error",
+			"waiting_reason is required when reporting waiting_external")
+	})
+
+	t.Run("a done step cannot be reopened and answers 409 naming both ends", func(t *testing.T) {
+		_, _, report, _ := planTwoSteps(t)
+		report(`{"status":"done"}`)
+
+		status, data := report(`{"status":"in_progress"}`)
 		if status != 409 {
 			t.Fatalf("want 409, got %d (%v)", status, data)
 		}
-		apiWantError(t, data, "conflict", "illegal step transition 'pending' -> 'done'")
+		apiWantError(t, data, "conflict", "illegal step transition 'done' -> 'in_progress'")
 	})
+
+	for _, to := range []string{"pending", "in_progress", "waiting_external", "done"} {
+		t.Run("a step waiting on a reply card reported "+to+" answers 409", func(t *testing.T) {
+			_, d, report, step := planTwoSteps(t)
+			step.Status, step.ReplyCardID = "waiting_owner", "rc-1"
+			if err := d.PutTaskStep(step); err != nil {
+				t.Fatalf("PutTaskStep: %v", err)
+			}
+
+			status, data := report(`{"status":"` + to + `","waiting_reason":"the vendor has not answered"}`)
+			if status != 409 {
+				t.Fatalf("want 409, got %d (%v)", status, data)
+			}
+			apiWantError(t, data, "conflict", "illegal step transition 'waiting_owner' -> '"+to+"'")
+		})
+	}
 
 	t.Run("reporting waiting_owner answers 400 because only a reply card opens that hold", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)

@@ -2633,14 +2633,14 @@ func (s *apiServer) HandleUpdateTaskStepStatusApiTasksTaskIdStepsStepIdStatusPos
 		reason = trimmedOrEmpty(body.WaitingReason)
 		if reason == "" {
 			writeError(w, http.StatusUnprocessableEntity,
-				"waiting_reason is required when entering waiting_external")
+				"waiting_reason is required when reporting waiting_external")
 			return
 		}
 	}
 	now := nowSecs()
 	var savedTask Task
 	var savedStep TaskStep
-	var arrived bool
+	var arrived, unchanged bool
 	err = s.dal.inTx(func(tx *writeTx) error {
 		cur, err := openTaskToDriveOn(tx, r, taskId)
 		if err != nil {
@@ -2656,9 +2656,14 @@ func (s *apiServer) HandleUpdateTaskStepStatusApiTasksTaskIdStepsStepIdStatusPos
 		if err := stepTransitionRefusal(*st, status); err != nil {
 			return err
 		}
+		if st.Status == status && st.WaitingReason == reason {
+			unchanged = true
+			savedTask, savedStep = *cur, *st
+			return nil
+		}
 		st.WaitingReason = reason
 		st.Status = status
-		if status == StepStatusInProgress && st.StartedTS == 0 {
+		if (status == StepStatusInProgress || status == StepStatusWaitingExternal) && st.StartedTS == 0 {
 			st.StartedTS = now
 		}
 		if status == StepStatusDone {
@@ -2682,7 +2687,9 @@ func (s *apiServer) HandleUpdateTaskStepStatusApiTasksTaskIdStepsStepIdStatusPos
 		writeTxError(w, err)
 		return
 	}
-	s.announceDerivedTask(savedTask, arrived, requestTrigger(r))
+	if !unchanged {
+		s.announceDerivedTask(savedTask, arrived, requestTrigger(r))
+	}
 	s.writeTaskStepStatusReceipt(w, savedTask, savedStep, arrived)
 }
 

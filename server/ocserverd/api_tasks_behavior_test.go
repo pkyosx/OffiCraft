@@ -192,10 +192,17 @@ func TestCanAgentStepTransitionFullTable(t *testing.T) {
 		StepStatusWaitingExternal, StepStatusDone, StepStatusSuperseded,
 	}
 	legal := map[[2]string]bool{
-		{StepStatusPending, StepStatusInProgress}:         true,
-		{StepStatusInProgress, StepStatusDone}:            true,
-		{StepStatusInProgress, StepStatusWaitingExternal}: true, // T-9ca5: step blocks on the outside world
-		{StepStatusWaitingExternal, StepStatusInProgress}: true, // T-9ca5: external condition landed
+		{StepStatusPending, StepStatusPending}:                 true,
+		{StepStatusPending, StepStatusInProgress}:              true,
+		{StepStatusPending, StepStatusWaitingExternal}:         true,
+		{StepStatusPending, StepStatusDone}:                    true,
+		{StepStatusInProgress, StepStatusInProgress}:           true,
+		{StepStatusInProgress, StepStatusWaitingExternal}:      true,
+		{StepStatusInProgress, StepStatusDone}:                 true,
+		{StepStatusWaitingExternal, StepStatusInProgress}:      true,
+		{StepStatusWaitingExternal, StepStatusWaitingExternal}: true,
+		{StepStatusWaitingExternal, StepStatusDone}:            true,
+		{StepStatusDone, StepStatusDone}:                       true,
 	}
 	// Step twin of the task table: waiting_owner is off both sides (T-68b7) —
 	// the card answer restores the step to in_progress, not an agent report.
@@ -321,7 +328,7 @@ func submitPlan(t *testing.T, api *apiServer, taskID, executor string, steps []m
 
 // reportStepStatus posts one step status report as the executor and returns the
 // recorder (the caller asserts the code). waitingReason rides along only when
-// non-empty (required when entering waiting_external, T-9ca5).
+// non-empty (required when reporting waiting_external, T-9ca5).
 func reportStepStatus(t *testing.T, api *apiServer, taskID, stepID, executor, status, waitingReason string) *httptest.ResponseRecorder {
 	t.Helper()
 	body := map[string]any{"status": status}
