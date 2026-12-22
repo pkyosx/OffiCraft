@@ -23,6 +23,8 @@ For a full description of every field, see "Monitor" in [Interface reference](in
 - **Sign in**: sign this machine in to a Claude or Codex account. Members on this machine then use that account. If the machine is already signed in, it switches to the newly signed-in account once you finish.
 - **Upgrade Claude Code** (Claude column) or **Upgrade Codex** (Codex column): upgrade the Claude Code or Codex that members on this machine use. Members already running keep their version until they are started again.
 
+If a machine does not have Claude Code or Codex, its column shows "not installed" and an "Install" button. The button runs the official installer on that machine and installs the latest version. When it finishes, choose "Sign in" in the same window; members can use Claude Code or Codex on that machine only after it is signed in.
+
 ## When an account runs out
 
 When an account's usage runs out, an exclamation mark appears next to the name of every member using that account, with the reason "usage limit reached". The members recover once the reset time arrives. For the other reasons behind the exclamation mark and what to do about them, see "Reading a member's status" in [Adding members and hiring outsource](members.md).
