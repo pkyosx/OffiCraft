@@ -423,6 +423,46 @@ def _matrix_card(ctx: Ctx) -> str:
     return r.json()["id"]
 
 
+def _matrix_external_base_url(ctx: Ctx) -> None:
+    """Links need the station's public address, which the console reports."""
+    r = ctx.client.put(
+        "/api/external-base-url",
+        json={"base_url": "https://studio.example.com"},
+        headers={"Authorization": f"Bearer {ctx.owner_token}"},
+    )
+    assert r.status_code == 200, f"external base url failed: {r.status_code} {r.text}"
+
+
+def _matrix_ordinary_card(ctx: Ctx) -> str:
+    """A fresh card that may become external."""
+    _matrix_external_base_url(ctx)
+    return _matrix_card(ctx)
+
+
+def _matrix_external_card(ctx: Ctx, answered: bool = False, confirmed: bool = False) -> str:
+    """A fresh external card, by default still waiting for the outside person."""
+    _matrix_external_base_url(ctx)
+    r = ctx.client.post(
+        "/api/reply-cards",
+        json={"kind": "decision", "summary": "conf matrix external card",
+              "options": [{"text": "yes"}], "linked_task": None, "external": True},
+        headers={"Authorization": f"Bearer {ctx.owner_token}"},
+    )
+    assert r.status_code == 200, f"external card failed: {r.status_code} {r.text}"
+    card_id = r.json()["id"]
+    if answered or confirmed:
+        token = r.json()["external_link"].partition("#")[2]
+        r = ctx.client.post(f"/api/external-cards/{token}/answer", json={"option_idxs": [0]})
+        assert r.status_code == 200, f"external answer failed: {r.status_code} {r.text}"
+    if confirmed:
+        r = ctx.client.post(
+            f"/api/reply-cards/{card_id}/external-answer/confirm",
+            headers={"Authorization": f"Bearer {ctx.owner_token}"},
+        )
+        assert r.status_code == 200, f"confirmation failed: {r.status_code} {r.text}"
+    return card_id
+
+
 def _matrix_card_opened_by_agent_a(ctx: Ctx) -> str:
     """A fresh WAITING card whose AUTHOR is agent A.
 
@@ -1271,6 +1311,53 @@ MATRIX: dict[str, Route] = {
         path="/api/reply-cards/rc-000000000000/secret",
         body={"value": "dummy-aaaaaaaaaaaa"},
         overrides={"owner": 404},
+    ),
+    "POST /api/reply-cards/{card_id}/external": Route(
+        requires="owner",
+        path=lambda ctx, i: (
+            "/api/reply-cards/"
+            + (_matrix_ordinary_card(ctx) if i == "owner" else "rc-conf-missing")
+            + "/external"
+        ),
+        body={"recipient": "Amy (PM)"},
+    ),
+    "PATCH /api/reply-cards/{card_id}/external": Route(
+        requires="owner",
+        path=lambda ctx, i: (
+            "/api/reply-cards/"
+            + (_matrix_external_card(ctx) if i == "owner" else "rc-conf-missing")
+            + "/external"
+        ),
+        body={"recipient": "Bo"},
+    ),
+    "DELETE /api/reply-cards/{card_id}/external": Route(
+        requires="owner",
+        path=lambda ctx, i: (
+            "/api/reply-cards/"
+            + (_matrix_external_card(ctx) if i == "owner" else "rc-conf-missing")
+            + "/external"
+        ),
+    ),
+    "DELETE /api/reply-cards/{card_id}/external-link": Route(
+        requires="owner",
+        path=lambda ctx, i: (
+            "/api/reply-cards/"
+            + (_matrix_external_card(ctx, confirmed=True) if i == "owner" else "rc-conf-missing")
+            + "/external-link"
+        ),
+    ),
+    "POST /api/reply-cards/{card_id}/external-answer/confirm": Route(
+        requires="owner",
+        path=lambda ctx, i: (
+            "/api/reply-cards/"
+            + (_matrix_external_card(ctx, answered=True) if i == "owner" else "rc-conf-missing")
+            + "/external-answer/confirm"
+        ),
+    ),
+    "PUT /api/external-base-url": Route(
+        requires="owner",
+        path="/api/external-base-url",
+        body={"base_url": "https://studio.example.com"},
     ),
     "PUT /api/reply-cards/{card_id}/snooze": Route(
         # null: an unsnooze is valid on any waiting card and needs no clock.
@@ -2691,6 +2778,16 @@ PUBLIC_EXPECT: dict[str, tuple[str, int]] = {
     # unknown/absent token, disabled endpoint — answers the same 200 so it never
     # leaks endpoint existence. The anonymous face (no ?t=) is that silent 200.
     "POST /in": ("/in", 200),
+    # an external card is reached by its link's token alone: a token nobody holds
+    # is a 404, answered after three seconds. The positive faces live in
+    # test_reply_cards.py and test_rest_happy.py.
+    "GET /api/external-cards/{token}": ("/api/external-cards/conf-bogus-token", 404),
+    "GET /api/external-cards/{token}/attachments/{attachment_id}": (
+        "/api/external-cards/conf-bogus-token/attachments/att-000000000000", 404),
+    "POST /api/external-cards/{token}/answer": (
+        "/api/external-cards/conf-bogus-token/answer", 404),
+    "POST /api/external-cards/{token}/secret": (
+        "/api/external-cards/conf-bogus-token/secret", 404),
     # the channel entry is a WebSocket upgrade; a plain GET is refused 426.
     # The TLS-inside-WebSocket behaviour is pinned in the Go tests
     # (channel_gateway_test.go): a black-box client would need WebSocket

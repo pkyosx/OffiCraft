@@ -166,6 +166,10 @@ const (
 
 	settingDisplayLanguage = "display.language"
 
+	// The https origin the links of external reply cards are built from. The
+	// console reports it when the owner opens it there; no settings page shows it.
+	settingExternalBaseURL = "external_cards.base_url"
+
 	settingDisplayWide = "display.wide"
 
 	settingDeveloperMode = "doc.developer_mode"
@@ -330,6 +334,7 @@ type authSettings struct {
 	pushContactEmail                 string
 	displayTheme                     string
 	displayLanguage                  string
+	externalBaseURL                  string
 	displayWide                      bool
 	developerMode                    bool
 	displaySeasonalTheme             bool
@@ -998,6 +1003,11 @@ func loadAuthSettings(d *DAL, cfg Config, logf func(string)) (authSettings, erro
 		return out, err
 	} else if v != nil {
 		out.displayLanguage = *v
+	}
+	if v, err := d.GetSetting(settingExternalBaseURL); err != nil {
+		return out, err
+	} else if v != nil {
+		out.externalBaseURL = *v
 	}
 	return out, nil
 }

@@ -408,6 +408,7 @@ func (s *apiServer) adoptSettings(auth authSettings) {
 	s.pushContactEmail = auth.pushContactEmail
 	s.displayTheme = auth.displayTheme
 	s.displayLanguage = auth.displayLanguage
+	s.externalBaseURL = auth.externalBaseURL
 	s.displayWide = auth.displayWide
 	s.developerMode = auth.developerMode
 	s.displaySeasonalTheme = auth.displaySeasonalTheme

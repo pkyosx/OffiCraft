@@ -152,6 +152,15 @@ type routeAuthTable interface {
 	ExpireReplyCardApiReplyCardsCardIdExpirePost() routeAuth
 	ProvideReplyCardSecretApiReplyCardsCardIdSecretPost() routeAuth
 	SnoozeReplyCardApiReplyCardsCardIdSnoozePut() routeAuth
+	ConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPost() routeAuth
+	MakeReplyCardExternalApiReplyCardsCardIdExternalPost() routeAuth
+	UpdateReplyCardExternalApiReplyCardsCardIdExternalPatch() routeAuth
+	TurnReplyCardBackApiReplyCardsCardIdExternalDelete() routeAuth
+	RevokeExternalLinkApiReplyCardsCardIdExternalLinkDelete() routeAuth
+	GetExternalCardApiExternalCardsTokenGet() routeAuth
+	GetExternalCardAttachmentApiExternalCardsTokenAttachmentsAttachmentIdGet() routeAuth
+	AnswerExternalCardApiExternalCardsTokenAnswerPost() routeAuth
+	ProvideExternalSecretApiExternalCardsTokenSecretPost() routeAuth
 	ResumeSummaryApiResumeSummaryGet() routeAuth
 	PeekResumeSummarySizeApiResumeSummarySizeGet() routeAuth
 	ListRolesApiRolesGet() routeAuth
@@ -247,6 +256,7 @@ type routeAuthTable interface {
 	ReplaceSharedDocApiSharedDocsDocIdReplacePost() routeAuth
 	ListSharedDocVersionsApiSharedDocsDocIdVersionsGet() routeAuth
 	RestoreSharedDocVersionApiSharedDocsDocIdVersionsVersionIdRestorePost() routeAuth
+	PutExternalBaseUrlApiExternalBaseUrlPut() routeAuth
 }
 
 func generatedRouteSpecs(w *ServerInterfaceWrapper, auths routeAuthTable) []RouteSpec {
@@ -399,6 +409,15 @@ func generatedRouteSpecs(w *ServerInterfaceWrapper, auths routeAuthTable) []Rout
 		auths.ExpireReplyCardApiReplyCardsCardIdExpirePost().route(routeOp{Method: "POST", Path: "/api/reply-cards/{card_id}/expire", Handler: w.HandleExpireReplyCardApiReplyCardsCardIdExpirePost, MCPTool: "expire_reply_card"}),
 		auths.ProvideReplyCardSecretApiReplyCardsCardIdSecretPost().route(routeOp{Method: "POST", Path: "/api/reply-cards/{card_id}/secret", Handler: w.HandleProvideReplyCardSecretApiReplyCardsCardIdSecretPost, MCPExclude: true}),
 		auths.SnoozeReplyCardApiReplyCardsCardIdSnoozePut().route(routeOp{Method: "PUT", Path: "/api/reply-cards/{card_id}/snooze", Handler: w.HandleSnoozeReplyCardApiReplyCardsCardIdSnoozePut, MCPExclude: true}),
+		auths.ConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPost().route(routeOp{Method: "POST", Path: "/api/reply-cards/{card_id}/external-answer/confirm", Handler: w.HandleConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPost, MCPExclude: true}),
+		auths.MakeReplyCardExternalApiReplyCardsCardIdExternalPost().route(routeOp{Method: "POST", Path: "/api/reply-cards/{card_id}/external", Handler: w.HandleMakeReplyCardExternalApiReplyCardsCardIdExternalPost, MCPExclude: true}),
+		auths.UpdateReplyCardExternalApiReplyCardsCardIdExternalPatch().route(routeOp{Method: "PATCH", Path: "/api/reply-cards/{card_id}/external", Handler: w.HandleUpdateReplyCardExternalApiReplyCardsCardIdExternalPatch, MCPExclude: true}),
+		auths.TurnReplyCardBackApiReplyCardsCardIdExternalDelete().route(routeOp{Method: "DELETE", Path: "/api/reply-cards/{card_id}/external", Handler: w.HandleTurnReplyCardBackApiReplyCardsCardIdExternalDelete, MCPExclude: true}),
+		auths.RevokeExternalLinkApiReplyCardsCardIdExternalLinkDelete().route(routeOp{Method: "DELETE", Path: "/api/reply-cards/{card_id}/external-link", Handler: w.HandleRevokeExternalLinkApiReplyCardsCardIdExternalLinkDelete, MCPExclude: true}),
+		auths.GetExternalCardApiExternalCardsTokenGet().route(routeOp{Method: "GET", Path: "/api/external-cards/{token}", Handler: w.HandleGetExternalCardApiExternalCardsTokenGet, MCPExclude: true}),
+		auths.GetExternalCardAttachmentApiExternalCardsTokenAttachmentsAttachmentIdGet().route(routeOp{Method: "GET", Path: "/api/external-cards/{token}/attachments/{attachment_id}", Handler: w.HandleGetExternalCardAttachmentApiExternalCardsTokenAttachmentsAttachmentIdGet, MCPExclude: true}),
+		auths.AnswerExternalCardApiExternalCardsTokenAnswerPost().route(routeOp{Method: "POST", Path: "/api/external-cards/{token}/answer", Handler: w.HandleAnswerExternalCardApiExternalCardsTokenAnswerPost, MCPExclude: true}),
+		auths.ProvideExternalSecretApiExternalCardsTokenSecretPost().route(routeOp{Method: "POST", Path: "/api/external-cards/{token}/secret", Handler: w.HandleProvideExternalSecretApiExternalCardsTokenSecretPost, MCPExclude: true}),
 		auths.ResumeSummaryApiResumeSummaryGet().route(routeOp{Method: "GET", Path: "/api/resume-summary", Handler: w.HandleResumeSummaryApiResumeSummaryGet, MCPTool: "resume_summary"}),
 		auths.PeekResumeSummarySizeApiResumeSummarySizeGet().route(routeOp{Method: "GET", Path: "/api/resume-summary-size", Handler: w.HandlePeekResumeSummarySizeApiResumeSummarySizeGet, MCPTool: "peek_resume_summary_size"}),
 		auths.ListRolesApiRolesGet().route(routeOp{Method: "GET", Path: "/api/roles", Handler: w.HandleListRolesApiRolesGet, MCPTool: "list_roles"}),
@@ -494,5 +513,6 @@ func generatedRouteSpecs(w *ServerInterfaceWrapper, auths routeAuthTable) []Rout
 		auths.ReplaceSharedDocApiSharedDocsDocIdReplacePost().route(routeOp{Method: "POST", Path: "/api/shared-docs/{doc_id}/replace", Handler: w.HandleReplaceSharedDocApiSharedDocsDocIdReplacePost, MCPTool: "replace_shared_doc"}),
 		auths.ListSharedDocVersionsApiSharedDocsDocIdVersionsGet().route(routeOp{Method: "GET", Path: "/api/shared-docs/{doc_id}/versions", Handler: w.HandleListSharedDocVersionsApiSharedDocsDocIdVersionsGet, MCPTool: "list_shared_doc_versions"}),
 		auths.RestoreSharedDocVersionApiSharedDocsDocIdVersionsVersionIdRestorePost().route(routeOp{Method: "POST", Path: "/api/shared-docs/{doc_id}/versions/{version_id}/restore", Handler: w.HandleRestoreSharedDocVersionApiSharedDocsDocIdVersionsVersionIdRestorePost, MCPTool: "restore_shared_doc_version"}),
+		auths.PutExternalBaseUrlApiExternalBaseUrlPut().route(routeOp{Method: "PUT", Path: "/api/external-base-url", Handler: w.HandlePutExternalBaseUrlApiExternalBaseUrlPut, MCPExclude: true}),
 	}
 }

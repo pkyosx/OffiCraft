@@ -675,6 +675,46 @@ func TestChannelEnforceGate(t *testing.T) {
 		}
 	})
 
+	t.Run("an external card is read and answered directly, and nothing beside it opens", func(t *testing.T) {
+		js.api.credentialFailureFloor = time.Millisecond
+		att := ChatAttachment{ID: "att-0000000000e1", Mime: "text/plain", Data: []byte("x")}
+		if err := js.dal.PutReplyCardWithAttachments(ReplyCard{
+			ID: "rc-e1", FromMember: "a-old", Kind: "decision", Summary: "q", Options: []ReplyCardOption{{Text: "yes"}},
+			Status: "waiting", CreatedTS: 1, Attachments: []any{map[string]any{"id": att.ID, "mime": att.Mime, "filename": "a.txt"}},
+			IsExternal: true, ExternalRecipient: "Amy", ExternalToken: "tok",
+		}, []ChatAttachment{att}); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range []struct {
+			method, path string
+			want         int
+		}{
+			{"GET", "/api/external-cards/tok", http.StatusOK},
+			{"HEAD", "/api/external-cards/tok", http.StatusOK},
+			{"GET", "/api/external-cards/tok/attachments/att-0000000000e1", http.StatusOK},
+			{"GET", "/api/external-cards/none", http.StatusNotFound},
+			// Past the gate: the handler itself refuses an empty answer.
+			{"POST", "/api/external-cards/tok/answer", http.StatusBadRequest},
+			// This one says that the card asks for no secret.
+			{"POST", "/api/external-cards/tok/secret", http.StatusConflict},
+			{"GET", "/api/external-cards/tok/secret", http.StatusForbidden},
+			{"POST", "/api/external-cards/tok", http.StatusForbidden},
+			{"GET", "/api/external-cards/tok/answer", http.StatusForbidden},
+			{"GET", "/api/external-cards/tok/attachments", http.StatusForbidden},
+			{"DELETE", "/api/external-cards/tok/attachments/att-0000000000e1", http.StatusForbidden},
+			{"GET", "/api/external-cards", http.StatusForbidden},
+			{"GET", "/api/reply-cards/rc-e1", http.StatusForbidden},
+			{"POST", "/api/reply-cards/rc-e1/external", http.StatusForbidden},
+			{"POST", "/api/reply-cards/rc-e1/external-answer/confirm", http.StatusForbidden},
+			{"PUT", "/api/external-base-url", http.StatusForbidden},
+			{"GET", "/api/chat/attachment/att-0000000000e1", http.StatusForbidden},
+		} {
+			if code, body := js.call(t, c.method, c.path, ""); code != c.want {
+				t.Errorf("direct %s %s: want %d, got %d %s", c.method, c.path, c.want, code, body)
+			}
+		}
+	})
+
 	t.Run("a share link signed before enforce still opens without a credential", func(t *testing.T) {
 		path := "/api/chat/attachment/att-0000000000000000?sig=" + shareSig
 		if code, body := js.call(t, "GET", path, ""); code != http.StatusNotFound ||

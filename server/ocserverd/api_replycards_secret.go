@@ -1,7 +1,8 @@
 package main
 
-// 🔴 A secret card's value travels in exactly two places: the owner's provide
-// request body and the author's reveal response body. Every refusal here names
+// 🔴 A secret card's value travels in exactly two places: the provide request body
+// (the owner's, or an external card's link holder's) and the author's reveal
+// response body. Every refusal here names
 // fields and limits only; the deltas carry the same id/from/status hint as any
 // other card.
 
@@ -67,6 +68,13 @@ func secretCardValueIsLive(c ReplyCard) bool {
 	return c.SecretRetrievedTS <= 0 || c.SecretDestroyAfterTS > 0
 }
 
+func secretProviderOf(c ReplyCard) string {
+	if c.ExternalConfirmedTS > 0 {
+		return "the external person"
+	}
+	return "the owner"
+}
+
 func provideSecretGate(card ReplyCard, getTask func(string) (*Task, error)) error {
 	if card.Kind != replyCardKindSecret {
 		return refuseInTx(http.StatusConflict, "reply card '"+card.ID+"' is not a secret card")
@@ -100,14 +108,9 @@ func (s *apiServer) HandleProvideReplyCardSecretApiReplyCardsCardIdSecretPost(w 
 		writeError(w, http.StatusBadRequest, problem)
 		return
 	}
-	aead, err := s.sealingCipher()
+	sealed, err := s.sealCardSecret(card.ID, value)
 	if err != nil {
 		writeVaultError(w, err)
-		return
-	}
-	nonce, ct, err := sealSecretValue(aead, card.ID, value)
-	if err != nil {
-		internalError(w, err)
 		return
 	}
 	ttl := s.secretCardUnretrievedTTL()
@@ -118,11 +121,8 @@ func (s *apiServer) HandleProvideReplyCardSecretApiReplyCardsCardIdSecretPost(w 
 		}
 		cur.Status = replyCardStatusAnswered
 		cur.AnsweredTS = now
-		cur.SecretProvidedTS = now
-		cur.SecretDestroyAfterTS = now + float64(ttl)
-		return insertReplyCardSecretOn(tx, ReplyCardSecret{
-			CardID: cur.ID, Nonce: nonce, ValueCT: ct, KeyVersion: vaultKeyVersion,
-		})
+		stampSecretCardProvided(cur, now, ttl)
+		return putReplyCardSecretOn(tx, sealed)
 	})
 	if err != nil {
 		writeTxError(w, err)
@@ -131,6 +131,25 @@ func (s *apiServer) HandleProvideReplyCardSecretApiReplyCardsCardIdSecretPost(w 
 	s.publishReplyCard(settled, requestTrigger(r))
 	s.announceCardHoldRelease(rel, requestTrigger(r))
 	s.writeReplyCardTransitionReceipt(w, settled)
+}
+
+func (s *apiServer) sealCardSecret(cardID, value string) (ReplyCardSecret, error) {
+	aead, err := s.sealingCipher()
+	if err != nil {
+		return ReplyCardSecret{}, err
+	}
+	nonce, ct, err := sealSecretValue(aead, cardID, value)
+	if err != nil {
+		return ReplyCardSecret{}, err
+	}
+	return ReplyCardSecret{CardID: cardID, Nonce: nonce, ValueCT: ct, KeyVersion: vaultKeyVersion}, nil
+}
+
+// stampSecretCardProvided is the moment the author may retrieve the value, which
+// for a value from outside is the owner's confirmation, not its arrival.
+func stampSecretCardProvided(card *ReplyCard, now float64, ttl int) {
+	card.SecretProvidedTS = now
+	card.SecretDestroyAfterTS = now + float64(ttl)
 }
 
 // The shared body decoders quote the JSON error, and a bad escape inside the
@@ -216,7 +235,7 @@ func resolveRevealTargetOn(tx *writeTx, id, actor string, now float64, refused *
 	if err != nil {
 		return nil, err
 	}
-	closed, err := secretCardTaskClosedOn(tx, *card)
+	closed, err := cardTaskClosedOn(tx, *card)
 	if err != nil {
 		return nil, err
 	}
@@ -285,7 +304,7 @@ func secretValueDestroyedSentence(cardID, reason string, ts float64) string {
 	return "the value of " + cardID + " was destroyed at " + at
 }
 
-func secretCardTaskClosedOn(q sqlRowQuerier, card ReplyCard) (bool, error) {
+func cardTaskClosedOn(q sqlRowQuerier, card ReplyCard) (bool, error) {
 	if card.TaskID == "" {
 		return false, nil
 	}
@@ -341,7 +360,7 @@ func (s *apiServer) sweepSecretCards(now float64, trigger string) (int, error) {
 	n := 0
 	var firstErr error
 	for _, c := range cards {
-		settled, _, err := s.settleReplyCardOn(c.ID, now, nil, func(tx *writeTx, cur *ReplyCard, _ func(string) (*Task, error)) error {
+		settled, rel, err := s.settleReplyCardOn(c.ID, now, nil, func(tx *writeTx, cur *ReplyCard, _ func(string) (*Task, error)) error {
 			reason, err := secretCardDestroyReasonOn(tx, *cur, now)
 			if err != nil {
 				return err
@@ -362,6 +381,7 @@ func (s *apiServer) sweepSecretCards(now float64, trigger string) (int, error) {
 		}
 		if settled.Status == replyCardStatusExpired {
 			s.publishReplyCard(settled, trigger)
+			s.announceCardHoldRelease(rel, trigger)
 		} else {
 			s.publishReplyCardToOwnerOnly(settled, trigger)
 		}
@@ -375,7 +395,7 @@ func secretCardDestroyReasonOn(tx *writeTx, card ReplyCard, now float64) (string
 	if secretCardPastDeadline(card, now) {
 		return deadlineDestroyReason(card), nil
 	}
-	closed, err := secretCardTaskClosedOn(tx, card)
+	closed, err := cardTaskClosedOn(tx, card)
 	if err != nil {
 		return "", err
 	}

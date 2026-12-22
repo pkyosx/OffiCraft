@@ -309,6 +309,9 @@ func directAllowedUnderEnforce(r *http.Request) bool {
 		"POST /api/channel/join/start", "POST /api/channel/join/finish":
 		return true
 	}
+	if isExternalCardRequest(r.Method, p) {
+		return true
+	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return false
 	}
@@ -321,6 +324,28 @@ func directAllowedUnderEnforce(r *http.Request) bool {
 	// install script is NOT on the list: its claim code would cross the relay
 	// readable, and it checks no server key.
 	return !strings.HasPrefix(p, "/api/") && p != "/install.sh"
+}
+
+// isExternalCardRequest matches the calls an external link holder makes:
+// their browser has not joined the channel and never will.
+func isExternalCardRequest(method, p string) bool {
+	rest, ok := strings.CutPrefix(p, externalCardsPathPrefix)
+	if !ok {
+		return false
+	}
+	seg := strings.Split(rest, "/")
+	for _, s := range seg {
+		if s == "" {
+			return false
+		}
+	}
+	switch {
+	case len(seg) == 2 && (seg[1] == "answer" || seg[1] == "secret"):
+		return method == http.MethodPost
+	case len(seg) == 1, len(seg) == 3 && seg[1] == "attachments":
+		return method == http.MethodGet || method == http.MethodHead
+	}
+	return false
 }
 
 func isShareSigPath(p string) bool {

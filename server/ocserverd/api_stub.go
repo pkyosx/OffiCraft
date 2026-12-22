@@ -85,6 +85,9 @@ type apiServer struct {
 	// joinThrottle is the password join's own pool (channel_join.go), so
 	// junk join requests cannot make the Owner's logins 429.
 	joinThrottle credentialThrottle
+	// externalCardThrottle holds only requests with an unknown external link.
+	externalCardThrottle credentialThrottle
+	externalCardReads    externalReadLimiter
 
 	credentialFailureFloor time.Duration
 
@@ -142,6 +145,7 @@ type apiServer struct {
 
 	displayTheme    string
 	displayLanguage string
+	externalBaseURL string
 
 	displayWide bool
 

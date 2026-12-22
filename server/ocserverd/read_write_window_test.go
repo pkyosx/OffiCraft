@@ -116,6 +116,11 @@ func (h *windowHook) answerCardAfterRead(t *testing.T, path, cardID, armAfter st
 // through the third connection once the handler has read it.
 func (h *windowHook) holdStepAfterRead(t *testing.T, path, stepID, armAfter string) {
 	t.Helper()
+	h.writeStepAfterRead(t, path, stepID, armAfter, "status = 'waiting_owner'")
+}
+
+func (h *windowHook) writeStepAfterRead(t *testing.T, path, stepID, armAfter, set string) {
+	t.Helper()
 	holder, err := sql.Open("sqlite", sqliteWriteDSN(path))
 	if err != nil {
 		t.Fatalf("open holder: %v", err)
@@ -125,7 +130,7 @@ func (h *windowHook) holdStepAfterRead(t *testing.T, path, stepID, armAfter stri
 	defer h.mu.Unlock()
 	h.armAfter = armAfter
 	h.fire = func() {
-		if _, err := holder.Exec("UPDATE task_step SET status = 'waiting_owner' WHERE id = ?", stepID); err != nil {
+		if _, err := holder.Exec("UPDATE task_step SET "+set+" WHERE id = ?", stepID); err != nil {
 			t.Errorf("hold %s behind the handler: %v", stepID, err)
 		}
 	}
@@ -522,6 +527,42 @@ func TestUpdateStepStatusDecidesFromTheRowItWrites(t *testing.T) {
 			}
 			apiWantError(t, data, "conflict", "illegal step transition 'waiting_owner' -> 'done'")
 			step.Status = StepStatusWaitingOwner
+			windowWantStep(t, d, step)
+			dalWantTask(t, d, task)
+			dashboard.wantFrames()
+		})
+	}
+
+	for _, shape := range windowDALShapes {
+		t.Run(shape+": a step an external card took after the handler read it stays held", func(t *testing.T) {
+			d, hook, path := windowDAL(t, shape)
+			api, h, _, owner := newAPITestServerOn(t, d)
+			task := dalPutTask(t, d, windowOpenTask("T-1"))
+			step := windowPendingStep("ts-1", task.ID)
+			if err := d.PutTaskStep(step); err != nil {
+				t.Fatalf("PutTaskStep: %v", err)
+			}
+			card := ReplyCard{
+				ID: "rc-1", FromMember: "m-1", Kind: "decision", Summary: "Which hall?", Status: "waiting",
+				Options: []ReplyCardOption{{Text: "A"}}, SelectMode: "single", TaskID: task.ID, TaskStepID: step.ID,
+				IsExternal: true, ExternalRecipient: "Amy (PM)", ExternalToken: "tok",
+			}
+			if err := putReplyCardOn(d.wdb, card); err != nil {
+				t.Fatalf("putReplyCardOn: %v", err)
+			}
+			dashboard := apiTestListen(t, api, "")
+			hook.writeStepAfterRead(t, path, step.ID, "FROM task_step WHERE id",
+				"status = 'waiting_external', waiting_reason = 'Waiting for Amy', reply_card_id = 'rc-1'")
+
+			status, data := windowJSON(t, h, "POST", "/api/tasks/T-1/steps/ts-1/status", owner, `{"status":"in_progress"}`)
+
+			hook.wantFiredOnce(t)
+			if status != http.StatusConflict {
+				t.Fatalf("want 409, got %d (%v)", status, data)
+			}
+			apiWantError(t, data, "conflict", "step 'ts-1' is waiting on external reply card 'rc-1' and takes no status "+
+				"report until the answer reaches you or the card expires; to stop waiting, expire the card with expire_reply_card first")
+			step.Status, step.WaitingReason, step.ReplyCardID = StepStatusWaitingExternal, "Waiting for Amy", "rc-1"
 			windowWantStep(t, d, step)
 			dalWantTask(t, d, task)
 			dashboard.wantFrames()
