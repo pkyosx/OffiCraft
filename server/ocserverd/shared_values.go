@@ -2,7 +2,7 @@
 // package main, and rendered by `ocserverd shared-values` (bin/gen-shared-values)
 // into committed files the other sides read:
 //
-//	docs/design/shared-values.json              conformance
+//	docs/design/shared-values.json              conformance, and the limits in MCP tool text
 //	frontend/src/lib/sharedValues.generated.ts  the cockpit
 //	docs/design/api-error-envelope.codes.json   the cockpit's mock seam and conformance
 //
