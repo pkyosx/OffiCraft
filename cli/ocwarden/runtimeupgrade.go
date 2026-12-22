@@ -443,6 +443,7 @@ var (
 	// opens its terminal UI.
 	codexNoUpdateLine = regexp.MustCompile(`^Error: stdin is not a terminal$`)
 	codexNpmErrorLine = regexp.MustCompile(`^npm (?:error|ERR!) (.+)$`)
+	codexNpmWarnLine  = regexp.MustCompile(`^npm (?:warn|WARN) `)
 	// npm prints these around the line that says what went wrong.
 	codexNpmDetailLine = regexp.MustCompile(`^(?:code|errno|syscall|path|dest) |^A complete log of this run`)
 )
@@ -468,11 +469,11 @@ func codexUpdateFailureReason(output []string) (string, bool) {
 		switch {
 		case codexUndetectedLine.MatchString(line):
 			return "codex update cannot tell how Codex was installed on this machine; on this machine upgrade it the way it was installed", true
-		case codexNoUpdateLine.MatchString(line):
+		case updater == "" && codexNoUpdateLine.MatchString(line):
 			return "this machine's Codex is too old to upgrade itself; on this machine upgrade it the way it was installed", true
 		case codexNoUpdaterLine.MatchString(line):
 			noUpdater = true
-		case codexWrapperLine.MatchString(line):
+		case codexWrapperLine.MatchString(line), codexNpmWarnLine.MatchString(line):
 			continue
 		}
 		if m := codexUpdaterLine.FindStringSubmatch(line); m != nil {

@@ -325,6 +325,18 @@ func TestUpgradeRelay(t *testing.T) {
 		}
 	})
 
+	t.Run("under a claude update that raises the version but exits non-zero, the relay reports failed with the exit", func(t *testing.T) {
+		h := newUpgradeHarness(t)
+		h.fake.write(t, h.fake.next, "2.1.290")
+		h.fake.write(t, h.fake.rc, "1")
+		h.relay.Start("ru-r", "claude")
+		h.next(t)
+		if got, want := h.next(t), (upgradeReport{UpgradeID: "ru-r", State: "failed", FromVersion: "2.1.200",
+			ToVersion: "2.1.290", Reason: "claude update failed (exit status 1): Checking for updates..."}); got != want {
+			t.Fatalf("final report = %+v, want %+v", got, want)
+		}
+	})
+
 	t.Run("under an update still running at the cap, its process is killed and the relay reports failed with the cap", func(t *testing.T) {
 		h := newUpgradeHarness(t)
 		h.relay.cap = 300 * time.Millisecond
@@ -495,8 +507,9 @@ func TestUpgradeRelayForCodex(t *testing.T) {
 		h.wantRendersGone(t)
 	})
 
-	// Every output below is what `codex update` printed when run against an
-	// isolated install, except the Homebrew one, which is `brew upgrade --cask codex`.
+	// Outputs are what `codex update` or the installer it runs printed against an
+	// isolated install; the npm warning, the `ERR!` prefix and the updater that
+	// wants a terminal are written by hand.
 	for _, tc := range []struct{ name, out, rc, want string }{
 		{"a standalone install already at the resolved version says it is the latest",
 			standalone + "==> Updating Codex CLI\n==> Resolved version: 0.171.0\nCodex CLI 0.171.0 installed successfully.\n", "0",
@@ -524,19 +537,22 @@ func TestUpgradeRelayForCodex(t *testing.T) {
 			npm + "npm error code ECONNREFUSED\nnpm error FetchError: request to http://127.0.0.1:9/@openai%2fcodex failed, reason: connect ECONNREFUSED 127.0.0.1:9\n" +
 				"npm error A complete log of this run can be found in: /x.log\nError: `npm install -g @openai/codex` failed with status exit status: 1\n", "1",
 			"codex update failed: FetchError: request to http://127.0.0.1:9/@openai%2fcodex failed, reason: connect ECONNREFUSED 127.0.0.1:9"},
-		{"npm that cannot resolve the registry's name quotes the request that failed",
-			npm + "npm error code ENOTFOUND\nnpm error syscall getaddrinfo\nnpm error errno ENOTFOUND\n" +
+		{"npm that warns about permissions but cannot resolve the registry's name quotes the request that failed",
+			npm + "npm warn cleanup Failed to remove some directories EACCES: permission denied\nnpm error code ENOTFOUND\nnpm error syscall getaddrinfo\nnpm error errno ENOTFOUND\n" +
 				"npm error network request to https://registry.invalid/@openai%2fcodex failed, reason: getaddrinfo ENOTFOUND registry.invalid\n" +
 				"npm error network This is a problem related to network connectivity.\n" +
 				"npm error A complete log of this run can be found in: /x.log\nError: `npm install -g @openai/codex` failed with status exit status: 1\n", "1",
 			"codex update failed: network request to https://registry.invalid/@openai%2fcodex failed, reason: getaddrinfo ENOTFOUND registry.invalid"},
-		{"npm that finds no such package quotes the 404",
-			npm + "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/@openai%2fcodex - Not found\nnpm error 404\n" +
-				"npm error A complete log of this run can be found in: /x.log\nError: `npm install -g @openai/codex` failed with status exit status: 1\n", "1",
+		{"an older npm, which prefixes errors with ERR!, that finds no such package quotes the 404",
+			npm + "npm ERR! code E404\nnpm ERR! 404 Not Found - GET https://registry.npmjs.org/@openai%2fcodex - Not found\nnpm ERR! 404\n" +
+				"npm ERR! A complete log of this run can be found in: /x.log\nError: `npm install -g @openai/codex` failed with status exit status: 1\n", "1",
 			"codex update failed: 404 Not Found - GET https://registry.npmjs.org/@openai%2fcodex - Not found"},
 		{"a Codex without the update subcommand says it is too old to upgrade itself",
 			"Error: stdin is not a terminal\n", "1",
 			"this machine's Codex is too old to upgrade itself; on this machine upgrade it the way it was installed"},
+		{"an updater that wants a terminal is quoted, not blamed on an old Codex",
+			npm + "Error: stdin is not a terminal\n", "1",
+			"codex update failed: Error: stdin is not a terminal"},
 		{"the standalone installer without a network quotes curl, not the wrapper's exit status",
 			standalone + "curl: (7) Failed to connect to chatgpt.com port 443 after 0 ms: Couldn't connect to server\n" +
 				"Error: `sh -c 's=$(curl)'` failed with status exit status: 7\n", "1",
