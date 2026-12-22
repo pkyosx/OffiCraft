@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
+import re
 import sys
 from typing import Any, Iterator, NoReturn
 
@@ -34,6 +35,32 @@ def operations(spec: dict[str, Any]) -> Iterator[tuple[str, str, dict[str, Any]]
             if not isinstance(operation, dict):
                 fail(f"{method.upper()} {path} is not an operation object")
             yield method.upper(), path, operation
+
+
+PLACEHOLDER = re.compile(r"(?<!\{)\{\{([^{}]*)\}\}(?!\})")
+
+
+def fill_limits(raw: str, limits: dict[str, Any], where: str) -> str:
+    """Write the server's own limit where the tool text says {{name}}."""
+
+    def value(match: re.Match[str]) -> str:
+        limit = limits.get(match.group(1))
+        if not isinstance(limit, int) or isinstance(limit, bool):
+            fail(f"{where}: {match.group(0)} names no number in the shared values")
+        return f"{limit:,}"
+
+    return PLACEHOLDER.sub(value, raw)
+
+
+def refuse_unfilled(value: Any, limits: dict[str, Any], where: str) -> None:
+    """A placeholder with the wrong braces matches nothing and would ship as it is written."""
+    if isinstance(value, (dict, list)):
+        for child in value.values() if isinstance(value, dict) else value:
+            refuse_unfilled(child, limits, where)
+    elif isinstance(value, str):
+        for name in ["{{", *(key for key, limit in limits.items() if isinstance(limit, int))]:
+            if name in value:
+                fail(f"{where}: {name!r} was not filled in; write a limit as {{{{name}}}}: {value[:80]!r}")
 
 
 def legacy_descriptor(operation: dict[str, Any], method: str, path: str) -> tuple[int, str]:
@@ -75,7 +102,7 @@ def legacy_descriptor(operation: dict[str, Any], method: str, path: str) -> tupl
     return order, raw
 
 
-def render(spec: dict[str, Any]) -> bytes:
+def render(spec: dict[str, Any], limits: dict[str, Any]) -> bytes:
     entries: list[tuple[int, str, str, str]] = []
     for method, path, operation in operations(spec):
         metadata = operation.get("x-mcp")
@@ -86,7 +113,7 @@ def render(spec: dict[str, Any]) -> bytes:
             fail(f"{method} {path}: x-mcp.include must be boolean")
         order, raw = legacy_descriptor(operation, method, path)
         if include:
-            entries.append((order, method, path, raw))
+            entries.append((order, method, path, fill_limits(raw, limits, f"{method} {path}")))
         elif set(metadata) != {"include"}:
             fail(f"{method} {path}: excluded x-mcp metadata must contain only include:false")
 
@@ -101,6 +128,7 @@ def render(spec: dict[str, Any]) -> bytes:
     fragments: list[str] = []
     for _, method, path, raw in entries:
         descriptor = json.loads(raw)
+        refuse_unfilled(descriptor, limits, f"{method} {path}")
         name = descriptor["name"]
         if name in names:
             fail(f"duplicate MCP tool name {name!r} at {method} {path}")
@@ -121,6 +149,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", nargs="?", type=pathlib.Path, default=root / "spec/mcp-catalog.json")
     parser.add_argument("--spec", type=pathlib.Path, default=root / "spec/openapi.json")
+    parser.add_argument("--limits", type=pathlib.Path, default=root / "docs/design/shared-values.json")
     return parser.parse_args()
 
 
@@ -130,7 +159,10 @@ def main() -> int:
         spec = json.loads(args.spec.read_text(encoding="utf-8"))
         if not isinstance(spec, dict):
             fail("OpenAPI document must be a JSON object")
-        rendered = render(spec)
+        limits = json.loads(args.limits.read_text(encoding="utf-8"))
+        if not isinstance(limits, dict):
+            fail("the shared values must be a JSON object")
+        rendered = render(spec, limits)
         args.output.write_bytes(rendered)
     except (OSError, json.JSONDecodeError, CatalogError) as exc:
         print(f"[gen-mcp-catalog] FAIL — {exc}", file=sys.stderr)

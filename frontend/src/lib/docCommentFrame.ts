@@ -9,13 +9,14 @@
 
 import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
+import { CHAT_BODY_MAX_CHARS } from "./sharedValues.generated";
 
 const OC = "doc-comments";
 const VERSION = 1;
 export const ANCHOR_ID_MAX = 128;
 export const ANCHOR_LABEL_MAX = 200;
-/** The chat-body cap: a longer excerpt could not be sent anyway. */
-export const SELECTION_TEXT_MAX = 4000;
+/** A longer excerpt could not be sent anyway. */
+export const SELECTION_TEXT_MAX = CHAT_BODY_MAX_CHARS;
 /** The page script sends at most 60 characters a side; anything longer did not
  * come from it, and would only be cut to the context's 40 anyway. */
 export const SELECTION_AROUND_MAX = 200;

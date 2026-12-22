@@ -6,6 +6,7 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { useI18n } from "../i18n";
 import { attachmentMimeForName, pastedImageName } from "../lib/attachmentMime";
+import { CHAT_ATTACHMENTS_MAX_COUNT } from "../lib/sharedValues.generated";
 import {
   getChatAttachError,
   getChatDraftAttachments,
@@ -19,11 +20,9 @@ import {
 // UI before uploading; the server re-checks authoritatively.
 const CHAT_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 const CHAT_FILE_MAX_BYTES = 100 * 1024 * 1024;
-// Per-message ATTACHMENT COUNT cap — mirrors the backend's
-// _CHAT_ATTACHMENTS_MAX_COUNT (a safety default, not a product decision). Over
-// the cap → the extra files are refused with a visible notice; the ones that
-// fit stay staged.
-export const CHAT_MAX_ATTACHMENTS = 10;
+// Over the per-message count cap the extra files are refused with a visible
+// notice; the ones that fit stay staged.
+export const CHAT_MAX_ATTACHMENTS = CHAT_ATTACHMENTS_MAX_COUNT;
 
 /** `accept` for the file picker: images, videos and common
  * office/doc/text/archive types. On iOS the photo library only lists videos

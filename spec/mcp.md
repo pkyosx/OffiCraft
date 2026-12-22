@@ -195,9 +195,11 @@ drifting list).
 
 - **It is generated, not hand-edited.** `bin/gen-mcp-catalog` renders it from the `x-mcp`
   metadata on `spec/openapi.json`'s operations; the committed file is that render checked
-  in. Run `bin/gen-mcp-catalog` (it writes `spec/mcp-catalog.json` by default; pass a path
-  to render elsewhere) and commit the output in the same batch as the `spec/openapi.json`
-  edit that caused it.
+  in. A limit in the tool text is written `{{name}}` and filled from
+  `docs/design/shared-values.json`, so after changing such a limit in Go run
+  `bin/gen-shared-values` first. Run `bin/gen-mcp-catalog` (it writes
+  `spec/mcp-catalog.json` by default; pass a path to render elsewhere) and commit the
+  output in the same batch as the edit that caused it.
 - **A byte-diff gate stops the committed file going stale.** `make drift-mcp-catalog`
   re-renders into a temp file and `diff -u`s it against the committed bytes — wired into
   `bin/ci.sh` and into the drift cell of `.github/workflows/ci.yml`. A **separate** guard,
@@ -219,7 +221,8 @@ drifting list).
   the catalog frozen at M1. Until those fragments are unfolded into real derivation from the
   DTO/param definitions, changing a tool's wire shape means editing that fragment. The
   generator cross-checks the fragment's `name` and `description` against `x-mcp` and refuses
-  when those disagree; it does **not** look inside the fragment's `inputSchema`.
+  when those disagree. Inside the fragment's `inputSchema` it only fills in limits and refuses
+  a `{{name}}` it could not fill; it does **not** compare the schema with anything.
   The fragment is a JSON string inside `spec/openapi.json`, and its non-ASCII text is
   spelled inconsistently: some sentences as literal characters, some as `\uXXXX` escapes,
   so a sentence that is literal in `x-mcp.description` can be escaped in the descriptor.
