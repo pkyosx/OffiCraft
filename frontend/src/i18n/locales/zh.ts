@@ -2305,7 +2305,6 @@ export const zh = {
       close: "關閉",
     },
     runtimeInstall: {
-      install: "安裝",
       title: "安裝 Claude Code",
       subtitleLead: "在 ",
       subtitleTail: " 上執行官方安裝程式，安裝最新版的 Claude Code",

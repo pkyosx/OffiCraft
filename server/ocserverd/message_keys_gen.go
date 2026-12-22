@@ -671,7 +671,6 @@ var messageKeys = map[string]bool{
 	"monitor.runtimeInstall.expired":                   true,
 	"monitor.runtimeInstall.failedHeading":             true,
 	"monitor.runtimeInstall.failedLead":                true,
-	"monitor.runtimeInstall.install":                   true,
 	"monitor.runtimeInstall.noResponseCauses":          true,
 	"monitor.runtimeInstall.noResponseTail":            true,
 	"monitor.runtimeInstall.offlineTail":               true,

@@ -2241,7 +2241,6 @@ export const en: Dict = {
       close: "Close",
     },
     runtimeInstall: {
-      install: "Install",
       title: "Install Claude Code",
       subtitleLead: "Runs the official installer on ",
       subtitleTail: " and installs the latest Claude Code",

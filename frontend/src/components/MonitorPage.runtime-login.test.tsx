@@ -155,11 +155,13 @@ describe("MonitorPage runtime action menu", () => {
     expect(screen.queryByTestId("runtime-login-replace-hint")).toBeNull();
   });
 
-  it("under a Codex reported not installed, its cell is plain text while Claude's is a trigger", async () => {
+  it("under a Codex reported not installed, its menu offers no sign-in while Claude's does", async () => {
     await mount({ claude: installed(true), codex: { installed: false, loggedIn: null, version: null } });
-    expect(pill("Claude 2.1.300 操作")).toBeTruthy();
-    noPill("Codex");
     expect(screen.getByTestId("mon-codex-version").textContent).toBe("未安裝");
+    fireEvent.click(pill("Codex 未安裝 操作"));
+    expect(screen.queryByRole("menuitem", { name: "登入" })).toBeNull();
+    fireEvent.click(pill("Claude 2.1.300 操作"));
+    expect(screen.getByRole("menuitem", { name: "登入" })).toBeTruthy();
   });
 
   it("under 登入, the sign-in dialog opens for that machine", async () => {
@@ -169,13 +171,6 @@ describe("MonitorPage runtime action menu", () => {
     expect(startRuntimeLogin).toHaveBeenCalledWith("m-box", "claude");
     expect(screen.getByTestId("runtime-login-preparing").textContent).toBe("正在請 工作站 準備登入…");
     expect(screen.getByTestId("runtime-login-replace-hint")).toBeTruthy();
-  });
-
-  it("under a Claude reported not installed, its cell is plain text", async () => {
-    await mount({ claude: { installed: false, loggedIn: null, version: null }, codex: installed(true) });
-    expect(screen.getByTestId("mon-claude-version").textContent).toBe("未安裝");
-    noPill("Claude");
-    expect(pill("Codex 2.1.300 操作")).toBeTruthy();
   });
 
   it("under no capability report but a registry version, the trigger is offered; with neither, it is not", async () => {

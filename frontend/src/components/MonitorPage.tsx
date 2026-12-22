@@ -1882,9 +1882,9 @@ type RuntimeCapability = {
   belowNotifyMinimum?: boolean | null;
 };
 
-/** A runtime's cell content, made the trigger of its action menu only when the
- * runtime is shown as installed: there is nothing to sign in to on a machine
- * that does not have it, so those cells stay plain text. */
+/** A runtime's cell content, made the trigger of its action menu: sign-in and
+ * upgrade where the runtime is shown as installed, install where the machine
+ * reported it missing. A cell that says neither stays plain text. */
 function RuntimeVersionTrigger({
   runtime,
   capability,
@@ -1910,6 +1910,24 @@ function RuntimeVersionTrigger({
       testIdPrefix={testIdPrefix}
     />
   );
+  if (capability?.installed === false) {
+    return (
+      <RuntimeActionMenu
+        label={[t.monitor.machineCol[runtime], t.monitor.machine.runtimeNotInstalled, t.monitor.runtimeLogin.menuLabel].join(" ")}
+        testIdPrefix={testIdPrefix}
+        items={[
+          {
+            key: "install",
+            label: runtime === "codex" ? t.monitor.runtimeInstall.codexTitle : t.monitor.runtimeInstall.title,
+            icon: <DownloadIcon size={14} />,
+            onSelect: () => onUpgrade("install"),
+          },
+        ]}
+      >
+        {cell}
+      </RuntimeActionMenu>
+    );
+  }
   if (!runtimeShownInstalled(capability, fallbackVersion)) return cell;
   const version = capability ? capability.version : fallbackVersion;
   const label = [t.monitor.machineCol[runtime], version, t.monitor.runtimeLogin.menuLabel]

@@ -670,7 +670,6 @@ export const MESSAGE_KEYS: readonly string[] = [
   "monitor.runtimeInstall.expired",
   "monitor.runtimeInstall.failedHeading",
   "monitor.runtimeInstall.failedLead",
-  "monitor.runtimeInstall.install",
   "monitor.runtimeInstall.noResponseCauses",
   "monitor.runtimeInstall.noResponseTail",
   "monitor.runtimeInstall.offlineTail",

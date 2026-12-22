@@ -11,6 +11,7 @@ const getMonitoring = vi.fn(async () => ({
   machines: [] as MonMachineView[],
 }));
 const startRuntimeUpgrade = vi.fn();
+const startRuntimeLogin = vi.fn();
 
 vi.mock("../api", () => ({
   api: {
@@ -32,6 +33,7 @@ vi.mock("../api", () => ({
         checkedTs: 1785603600,
       }),
     startRuntimeUpgrade: (...a: unknown[]) => startRuntimeUpgrade(...a),
+    startRuntimeLogin: (...a: unknown[]) => startRuntimeLogin(...a),
     getRuntimeUpgrade: () => Promise.reject(new Error("unused")),
     subscribeEvents: () => () => {},
   },
@@ -100,6 +102,7 @@ async function mount(machine: MonMachineView) {
 
 beforeEach(() => {
   startRuntimeUpgrade.mockReset().mockReturnValue(new Promise(() => {}));
+  startRuntimeLogin.mockReset().mockReturnValue(new Promise(() => {}));
 });
 afterEach(cleanup);
 
@@ -121,10 +124,32 @@ describe("MonitorPage runtime upgrade", () => {
     expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("升級 Codex");
   });
 
-  it("under a machine without Codex, the Codex cell has no menu", async () => {
-    await mount(card({ claude: claude(false), codex: { ...codex, installed: false, version: null } }));
-    expect(screen.getByRole("button", { name: "Claude 2.1.200 操作" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^Codex/ })).toBeNull();
+  it.each([
+    { runtime: "claude" as const, cell: "Claude 未安裝 操作", item: "安裝 Claude Code" },
+    { runtime: "codex" as const, cell: "Codex 未安裝 操作", item: "安裝 Codex" },
+  ])("under a machine without $runtime, its cell's menu only installs it, and a finished install leads to its sign-in", async ({ runtime, cell, item }) => {
+    startRuntimeUpgrade.mockReset().mockResolvedValue({
+      upgradeId: "ru-1",
+      machineId: "m-box",
+      runtime,
+      state: "succeeded",
+      fromVersion: null,
+      toVersion: "9.9.9",
+      reason: null,
+      startedTs: 1_800_000_000,
+      updatedTs: 1_800_000_000,
+    });
+    const missing = { installed: false, loggedIn: null, version: null, belowNotifyMinimum: null };
+    await mount(card({ claude: claude(false), codex, [runtime]: missing }));
+    fireEvent.click(screen.getByRole("button", { name: cell }));
+    expect(screen.getAllByRole("menuitem").map((el) => el.textContent)).toEqual([item]);
+    fireEvent.click(screen.getByRole("menuitem", { name: item }));
+    expect(startRuntimeUpgrade).toHaveBeenCalledWith("m-box", runtime);
+    expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe(item);
+    fireEvent.click(await screen.findByTestId("runtime-install-sign-in"));
+    expect(startRuntimeLogin).toHaveBeenCalledWith("m-box", runtime);
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe(runtime === "codex" ? "登入 Codex" : "登入 Claude");
   });
 
   it("under a Claude version below the notification minimum, the Claude cell shows 版本太舊; at or above it, or unknown, it does not; Codex renders the same field the same way", async () => {
