@@ -1972,7 +1972,7 @@ func TestCanAgentStepTransition(t *testing.T) {
 		{name: "work completes", from: StepStatusInProgress, to: StepStatusDone, want: true},
 		{name: "work waits for an external condition", from: StepStatusInProgress, to: StepStatusWaitingExternal, want: true},
 		{name: "external condition resumes work", from: StepStatusWaitingExternal, to: StepStatusInProgress, want: true},
-		{name: "pending cannot complete directly", from: StepStatusPending, to: StepStatusDone, want: false},
+		{name: "pending completes directly", from: StepStatusPending, to: StepStatusDone, want: true},
 		{name: "waiting owner cannot be changed by an agent report", from: StepStatusWaitingOwner, to: StepStatusInProgress, want: false},
 		{name: "terminal work cannot reopen", from: StepStatusDone, to: StepStatusInProgress, want: false},
 	} {

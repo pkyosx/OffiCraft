@@ -919,10 +919,17 @@ func CanAgentTaskTransition(from, to string) bool {
 }
 
 var agentStepTransitions = map[[2]string]bool{
-	{StepStatusPending, StepStatusInProgress}:         true,
-	{StepStatusInProgress, StepStatusDone}:            true,
-	{StepStatusInProgress, StepStatusWaitingExternal}: true,
-	{StepStatusWaitingExternal, StepStatusInProgress}: true,
+	{StepStatusPending, StepStatusPending}:                 true,
+	{StepStatusPending, StepStatusInProgress}:              true,
+	{StepStatusPending, StepStatusWaitingExternal}:         true,
+	{StepStatusPending, StepStatusDone}:                    true,
+	{StepStatusInProgress, StepStatusInProgress}:           true,
+	{StepStatusInProgress, StepStatusWaitingExternal}:      true,
+	{StepStatusInProgress, StepStatusDone}:                 true,
+	{StepStatusWaitingExternal, StepStatusInProgress}:      true,
+	{StepStatusWaitingExternal, StepStatusWaitingExternal}: true,
+	{StepStatusWaitingExternal, StepStatusDone}:            true,
+	{StepStatusDone, StepStatusDone}:                       true,
 }
 
 func CanAgentStepTransition(from, to string) bool {

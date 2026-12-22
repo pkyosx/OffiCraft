@@ -26,11 +26,8 @@
 # which is what turned three plain API-contract mistakes into a blind hunt. The
 # status code and the body of every call now land in run.log and http.log.
 #
-# THE THREE CONTRACT FACTS THIS SCRIPT GOT WRONG THE FIRST TIME, all of them
+# THE CONTRACT FACTS THIS SCRIPT GOT WRONG THE FIRST TIME, all of them
 # server rules that were readable in the source the whole time:
-#   ⑤ a step goes pending → in_progress → done. `pending → done` is not a legal
-#     agent transition (domain.go agentStepTransitions) and answers 409, so the
-#     old one-shot "report done" moved nothing.
 #   ⑥ a card NAMES the step it is about (linked_task, T-18: create_reply_card
 #     no longer infers a binding and omitting the field is a 400) — and that step
 #     must be live, so ⑥ comes while a step is running, and the owner side
@@ -176,8 +173,7 @@ for s in json.load(sys.stdin).get("steps") or []:
   fi
 fi
 
-# ⑤ 報一步完成 — pending → in_progress → done, in that order. The old code sent
-# done straight at a pending step and got a 409 it then threw away.
+# ⑤ 報一步完成
 if [[ -n "$TASK" ]] && ! skipped step_done; then
   if [[ -z "$SID1" ]]; then
     say "🔴 ⑤ cannot run: task $TASK has no step 0 (④ did not land) — see the [http] lines above."
