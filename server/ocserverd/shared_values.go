@@ -53,6 +53,9 @@ type sharedImageCaps struct {
 
 type sharedValuesDocument struct {
 	GeneratedBy          string            `json:"generated_by"`
+	ChatBodyMaxChars     int               `json:"chat_body_max_chars"`
+	ChatAttachmentsMax   int               `json:"chat_attachments_max_count"`
+	ShortLabelMaxChars   int               `json:"short_label_max_chars"`
 	BootDocs             []sharedBootDoc   `json:"boot_docs"`
 	DocCapChars          sharedDocCapChars `json:"doc_cap_chars"`
 	ImageCaps            sharedImageCaps   `json:"image_caps"`
@@ -99,8 +102,11 @@ func sharedBootDocs(registry []bootDocReg) []sharedBootDoc {
 
 func liveSharedValues() sharedValuesDocument {
 	return sharedValuesDocument{
-		GeneratedBy: sharedValuesGeneratedBy,
-		BootDocs:    sharedBootDocs(bootDocRegistry),
+		GeneratedBy:        sharedValuesGeneratedBy,
+		ChatBodyMaxChars:   chatBodyMaxChars,
+		ChatAttachmentsMax: chatAttachmentsMaxCount,
+		ShortLabelMaxChars: shortLabelMaxChars,
+		BootDocs:           sharedBootDocs(bootDocRegistry),
 		DocCapChars: sharedDocCapChars{
 			DutyDefault:      dutyCapCharsDefault,
 			InsightDefault:   contextDocMaxCharsDefault,
@@ -175,6 +181,16 @@ func renderSharedValuesTS(doc sharedValuesDocument) []byte {
 		w("  %s,\n", tsString(key))
 	}
 	w("] as const;\n\n")
+
+	w("/** chatBodyMaxChars (server/ocserverd/api_chat.go), in code points. The\n")
+	w(" * owner's own messages are exempt. */\n")
+	w("export const CHAT_BODY_MAX_CHARS = %d;\n\n", doc.ChatBodyMaxChars)
+
+	w("/** chatAttachmentsMaxCount (server/ocserverd/api_chat.go), per message or card. */\n")
+	w("export const CHAT_ATTACHMENTS_MAX_COUNT = %d;\n\n", doc.ChatAttachmentsMax)
+
+	w("/** shortLabelMaxChars (server/ocserverd/api_chat.go), in code points. */\n")
+	w("export const SHORT_LABEL_MAX_CHARS = %d;\n\n", doc.ShortLabelMaxChars)
 
 	w("/** chatReplyExcerptMaxChars (server/ocserverd/api_chat.go), in code points. */\n")
 	w("export const REPLY_EXCERPT_MAX_CHARS = %d;\n\n", doc.ReplyExcerptMaxChars)

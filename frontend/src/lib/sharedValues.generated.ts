@@ -14,6 +14,16 @@ export const NAV_ICON_KEYS = [
   "guide",
 ] as const;
 
+/** chatBodyMaxChars (server/ocserverd/api_chat.go), in code points. The
+ * owner's own messages are exempt. */
+export const CHAT_BODY_MAX_CHARS = 4000;
+
+/** chatAttachmentsMaxCount (server/ocserverd/api_chat.go), per message or card. */
+export const CHAT_ATTACHMENTS_MAX_COUNT = 10;
+
+/** shortLabelMaxChars (server/ocserverd/api_chat.go), in code points. */
+export const SHORT_LABEL_MAX_CHARS = 128;
+
 /** chatReplyExcerptMaxChars (server/ocserverd/api_chat.go), in code points. */
 export const REPLY_EXCERPT_MAX_CHARS = 1000;
 

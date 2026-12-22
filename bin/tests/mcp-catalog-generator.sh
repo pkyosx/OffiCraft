@@ -134,6 +134,39 @@ if ! grep -q 'MUTANT Read the build identity this station is RUNNING:' "$WORK/dr
   exit 1
 fi
 
+LIMIT_SPEC="$WORK/openapi-limit.json"
+python3 - "$SPEC" "$LIMIT_SPEC" <<'PY'
+from pathlib import Path
+import sys
+
+needle = "Read the build identity this station is RUNNING:"
+text = Path(sys.argv[1]).read_text(encoding="utf-8")
+Path(sys.argv[2]).write_text(text.replace(needle, "At most {{probe_limit}} of them:"), encoding="utf-8")
+PY
+python3 - "$ROOT/docs/design/shared-values.json" "$WORK/limits.json" <<'PY'
+from pathlib import Path
+import json
+import sys
+
+values = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+Path(sys.argv[2]).write_text(json.dumps({**values, "probe_limit": 12345}), encoding="utf-8")
+PY
+if ! "$GEN" "$WORK/limit.json" --spec "$LIMIT_SPEC" --limits "$WORK/limits.json" >"$WORK/limit.log" 2>&1 ||
+  ! grep -c 'At most 12,345 of them:' "$WORK/limit.json" >/dev/null; then
+  echo "[mcp-catalog-test] FAIL — a {{limit}} in the tool text was not filled from the shared values"
+  cat "$WORK/limit.log"
+  exit 1
+fi
+if "$GEN" "$WORK/limit-unknown.json" --spec "$LIMIT_SPEC" >"$WORK/limit-unknown.log" 2>&1; then
+  echo "[mcp-catalog-test] FAIL — generator accepted a {{limit}} the shared values do not have"
+  exit 1
+fi
+if ! grep -c 'probe_limit}} names no number' "$WORK/limit-unknown.log" >/dev/null; then
+  echo "[mcp-catalog-test] FAIL — the unknown {{limit}} failed for an unexpected reason"
+  cat "$WORK/limit-unknown.log"
+  exit 1
+fi
+
 RESTORED="$WORK/catalog.restored.json"
 "$GEN" "$RESTORED" --spec "$SPEC" >/dev/null
 if ! cmp -s "$CATALOG" "$RESTORED"; then
@@ -141,4 +174,4 @@ if ! cmp -s "$CATALOG" "$RESTORED"; then
   exit 1
 fi
 
-echo "[mcp-catalog-test] all green — clean exactness, metadata validation, bootstrap mutation, and catalog gate mutant"
+echo "[mcp-catalog-test] all green — clean exactness, metadata validation, bootstrap mutation, catalog gate mutant, and limits"

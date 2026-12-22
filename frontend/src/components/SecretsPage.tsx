@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { useI18n } from "../i18n";
 import { useSecrets } from "../hooks/useSecrets";
 import { formatAbsolute } from "../lib/dateFormat";
+import { CHAT_BODY_MAX_CHARS, SHORT_LABEL_MAX_CHARS } from "../lib/sharedValues.generated";
 import type { SecretView } from "../types";
 import { ClampedText } from "./ClampedText";
 import { ConfirmModal } from "./ConfirmModal";
@@ -290,7 +291,7 @@ function SecretForm({
           className="secrets__input"
           data-testid="secret-name-input"
           value={name}
-          maxLength={128}
+          maxLength={SHORT_LABEL_MAX_CHARS}
           onChange={(e) => setName(e.target.value)}
         />
       </label>
@@ -310,7 +311,7 @@ function SecretForm({
           className="secrets__input secrets__textarea"
           data-testid="secret-note-input"
           value={note}
-          maxLength={4000}
+          maxLength={CHAT_BODY_MAX_CHARS}
           placeholder={d.notePlaceholder}
           onChange={(e) => setNote(e.target.value)}
         />

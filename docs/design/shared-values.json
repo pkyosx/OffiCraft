@@ -1,5 +1,8 @@
 {
   "generated_by": "bin/gen-shared-values",
+  "chat_body_max_chars": 4000,
+  "chat_attachments_max_count": 10,
+  "short_label_max_chars": 128,
   "boot_docs": [
     {
       "kind": "system_interaction",
