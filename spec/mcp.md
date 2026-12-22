@@ -195,7 +195,9 @@ drifting list).
 
 - **It is generated, not hand-edited.** `bin/gen-mcp-catalog` renders it from the `x-mcp`
   metadata on `spec/openapi.json`'s operations; the committed file is that render checked
-  in. Run `bin/gen-mcp-catalog` (it writes `spec/mcp-catalog.json` by default; pass a path
+  in. A limit in the tool text is written `{{name}}` and filled from
+  `docs/design/shared-values.json`, so after changing such a limit in Go run
+  `bin/gen-shared-values` first. Run `bin/gen-mcp-catalog` (it writes `spec/mcp-catalog.json` by default; pass a path
   to render elsewhere) and commit the output in the same batch as the `spec/openapi.json`
   edit that caused it.
 - **A byte-diff gate stops the committed file going stale.** `make drift-mcp-catalog`

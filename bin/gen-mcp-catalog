@@ -52,6 +52,18 @@ def fill_limits(raw: str, limits: dict[str, Any], where: str) -> str:
     return PLACEHOLDER.sub(value, raw)
 
 
+def refuse_leftover_braces(value: Any, where: str) -> None:
+    """A misspelled {{name}} (a brace short) matches nothing and would ship as it is written."""
+    if isinstance(value, dict):
+        for child in value.values():
+            refuse_leftover_braces(child, where)
+    elif isinstance(value, list):
+        for child in value:
+            refuse_leftover_braces(child, where)
+    elif isinstance(value, str) and ("{{" in value or "}}" in value):
+        fail(f"{where}: leftover braces in tool text: {value[:80]!r}")
+
+
 def legacy_descriptor(operation: dict[str, Any], method: str, path: str) -> tuple[int, str]:
     metadata = operation.get("x-mcp")
     if not isinstance(metadata, dict):
@@ -117,6 +129,7 @@ def render(spec: dict[str, Any], limits: dict[str, Any]) -> bytes:
     fragments: list[str] = []
     for _, method, path, raw in entries:
         descriptor = json.loads(raw)
+        refuse_leftover_braces(descriptor, f"{method} {path}")
         name = descriptor["name"]
         if name in names:
             fail(f"duplicate MCP tool name {name!r} at {method} {path}")

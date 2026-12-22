@@ -56,6 +56,11 @@ type sharedValuesDocument struct {
 	ChatBodyMaxChars     int               `json:"chat_body_max_chars"`
 	ChatAttachmentsMax   int               `json:"chat_attachments_max_count"`
 	ShortLabelMaxChars   int               `json:"short_label_max_chars"`
+	ChatIDsMax           int               `json:"chat_ids_max_count"`
+	ChatListDefault      int               `json:"chat_list_default_count"`
+	ChatListMax          int               `json:"chat_list_max_count"`
+	CardOptionsSingleMax int               `json:"card_options_single_max_count"`
+	CardOptionsMultiMax  int               `json:"card_options_multi_max_count"`
 	BootDocs             []sharedBootDoc   `json:"boot_docs"`
 	DocCapChars          sharedDocCapChars `json:"doc_cap_chars"`
 	ImageCaps            sharedImageCaps   `json:"image_caps"`
@@ -102,11 +107,16 @@ func sharedBootDocs(registry []bootDocReg) []sharedBootDoc {
 
 func liveSharedValues() sharedValuesDocument {
 	return sharedValuesDocument{
-		GeneratedBy:        sharedValuesGeneratedBy,
-		ChatBodyMaxChars:   chatBodyMaxChars,
-		ChatAttachmentsMax: chatAttachmentsMaxCount,
-		ShortLabelMaxChars: shortLabelMaxChars,
-		BootDocs:           sharedBootDocs(bootDocRegistry),
+		GeneratedBy:          sharedValuesGeneratedBy,
+		ChatBodyMaxChars:     chatBodyMaxChars,
+		ChatAttachmentsMax:   chatAttachmentsMaxCount,
+		ShortLabelMaxChars:   shortLabelMaxChars,
+		ChatIDsMax:           chatByIDsMax,
+		ChatListDefault:      chatListDefaultLimit,
+		ChatListMax:          chatWindowMaxLimit,
+		CardOptionsSingleMax: replyCardMaxOptionsSingle,
+		CardOptionsMultiMax:  replyCardMaxOptionsMulti,
+		BootDocs:             sharedBootDocs(bootDocRegistry),
 		DocCapChars: sharedDocCapChars{
 			DutyDefault:      dutyCapCharsDefault,
 			InsightDefault:   contextDocMaxCharsDefault,

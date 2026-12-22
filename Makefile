@@ -877,7 +877,7 @@ drift-mcp-catalog:
 	fresh="$$(mktemp -t oc-fresh-mcp-catalog.XXXXXX.json)"; \
 	bin/gen-mcp-catalog "$$fresh" >/dev/null; \
 	if ! diff -u spec/mcp-catalog.json "$$fresh"; then \
-	  echo "FAIL — gen-mcp-catalog drift: spec/mcp-catalog.json is STALE vs spec/openapi.json."; \
+	  echo "FAIL — gen-mcp-catalog drift: spec/mcp-catalog.json is STALE vs spec/openapi.json or docs/design/shared-values.json."; \
 	  echo "wire 已凍結 (M1): the MCP tool surface is spec-first — if the spec change IS approved, regenerate + commit:"; \
 	  echo "  bin/gen-mcp-catalog && git add spec/mcp-catalog.json"; \
 	  rm -f "$$fresh"; \

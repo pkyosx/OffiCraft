@@ -167,6 +167,25 @@ if ! grep -c 'probe_limit}} names no number' "$WORK/limit-unknown.log" >/dev/nul
   exit 1
 fi
 
+for broken in '{{probe_limit}' '{probe_limit}}'; do
+  python3 - "$LIMIT_SPEC" "$WORK/openapi-broken.json" "$broken" <<'PY'
+from pathlib import Path
+import sys
+
+text = Path(sys.argv[1]).read_text(encoding="utf-8")
+Path(sys.argv[2]).write_text(text.replace("{{probe_limit}}", sys.argv[3]), encoding="utf-8")
+PY
+  if "$GEN" "$WORK/broken.json" --spec "$WORK/openapi-broken.json" --limits "$WORK/limits.json" >"$WORK/broken.log" 2>&1; then
+    echo "[mcp-catalog-test] FAIL — generator shipped the misspelled $broken"
+    exit 1
+  fi
+  if ! grep -c 'leftover braces' "$WORK/broken.log" >/dev/null; then
+    echo "[mcp-catalog-test] FAIL — the misspelled $broken failed for an unexpected reason"
+    cat "$WORK/broken.log"
+    exit 1
+  fi
+done
+
 RESTORED="$WORK/catalog.restored.json"
 "$GEN" "$RESTORED" --spec "$SPEC" >/dev/null
 if ! cmp -s "$CATALOG" "$RESTORED"; then

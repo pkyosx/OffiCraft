@@ -24,8 +24,8 @@ const (
 	chatListDefaultLimit        = 30
 	chatAttachmentImageMaxBytes = 20 * 1024 * 1024
 	chatAttachmentMaxBytes      = 100 * 1024 * 1024
-	// Published to the cockpit and the MCP tool text by bin/gen-shared-values, like
-	// chatBodyMaxChars and shortLabelMaxChars.
+	// Published to the cockpit by bin/gen-shared-values and from there to the MCP tool
+	// text by bin/gen-mcp-catalog, like chatBodyMaxChars and shortLabelMaxChars.
 	chatAttachmentsMaxCount = 10
 	// Chat budget: global newest-first, stopping at the last message that fits — no
 	// per-line floor (owner ruling 2026-08-13). The budget is the chat.budget_chars
