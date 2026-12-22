@@ -475,8 +475,8 @@ func TestSystemInteractionText(t *testing.T) {
 			t.Fatalf("the boot fold and the read face disagree (%d vs %d runes)",
 				utf8.RuneCountInString(got), utf8.RuneCountInString(data["text"].(string)))
 		}
-		if n := utf8.RuneCountInString(got); n != 41634 {
-			t.Fatalf("the shipped block is %d runes, want 41634", n)
+		if n := utf8.RuneCountInString(got); n != 16553 {
+			t.Fatalf("the shipped block is %d runes, want 16553", n)
 		}
 	})
 
@@ -694,8 +694,8 @@ func TestBootSequenceText(t *testing.T) {
 		if err != nil {
 			t.Fatalf("bootSequenceText(codex): %v", err)
 		}
-		if n := utf8.RuneCountInString(codex); n != 4894 {
-			t.Fatalf("the codex sequence is %d runes, want the shipped 4894", n)
+		if n := utf8.RuneCountInString(codex); n != 1945 {
+			t.Fatalf("the codex sequence is %d runes, want the shipped 1945", n)
 		}
 	})
 
@@ -726,8 +726,8 @@ func TestBootSequenceText(t *testing.T) {
 		if got != data["text"] {
 			t.Fatalf("the boot fold and the read face disagree (%d runes)", utf8.RuneCountInString(got))
 		}
-		if n := utf8.RuneCountInString(got); n != 4610 {
-			t.Fatalf("the shipped claude sequence is %d runes, want 4610", n)
+		if n := utf8.RuneCountInString(got); n != 1632 {
+			t.Fatalf("the shipped claude sequence is %d runes, want 1632", n)
 		}
 	})
 }
@@ -1447,7 +1447,7 @@ func TestHandleGetSystemInteractionApiSystemInteractionGet(t *testing.T) {
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
-		apiWantValue(t, "size_chars", data["size_chars"], 41634)
+		apiWantValue(t, "size_chars", data["size_chars"], 16553)
 		apiWantValue(t, "cap_chars", data["cap_chars"], 150000)
 		apiWantValue(t, "kind", data["kind"], "system_interaction")
 		apiWantValue(t, "key", data["key"], "global")
@@ -1457,8 +1457,8 @@ func TestHandleGetSystemInteractionApiSystemInteractionGet(t *testing.T) {
 		apiWantValue(t, "has_seed", data["has_seed"], true)
 		apiWantValue(t, "schema_version", data["schema_version"], 3)
 		text, ok := data["text"].(string)
-		if !ok || utf8.RuneCountInString(text) != 41634 {
-			t.Fatalf("the shipped system-interaction text has %d runes, want 41634", utf8.RuneCountInString(text))
+		if !ok || utf8.RuneCountInString(text) != 16553 {
+			t.Fatalf("the shipped system-interaction text has %d runes, want 16553", utf8.RuneCountInString(text))
 		}
 	})
 
@@ -1612,9 +1612,9 @@ func TestHandleResetSystemInteractionApiSystemInteractionResetPost(t *testing.T)
 			"kind":       "system_interaction",
 			"key":        "global",
 			"is_default": true,
-			"size_chars": 41634,
+			"size_chars": 16553,
 			"cap_chars":  150000,
-			"sha256":     "d2b1298537305b531bed43e3fa0a3362c42462b5ea2ada134065c154bdc9e778",
+			"sha256":     "9e5737132114dcc494355c336a53fd36a4c1bd7960765767fb87638c0c341681",
 		})
 		dashboard.wantFrames(map[string]any{
 			"seq":   2,
@@ -1645,9 +1645,9 @@ func TestHandleResetSystemInteractionApiSystemInteractionResetPost(t *testing.T)
 			"kind":       "system_interaction",
 			"key":        "global",
 			"is_default": true,
-			"size_chars": 41634,
+			"size_chars": 16553,
 			"cap_chars":  150000,
-			"sha256":     "d2b1298537305b531bed43e3fa0a3362c42462b5ea2ada134065c154bdc9e778",
+			"sha256":     "9e5737132114dcc494355c336a53fd36a4c1bd7960765767fb87638c0c341681",
 		})
 		dashboard.wantFrames()
 	})
@@ -1938,7 +1938,7 @@ func TestHandleGetBootSequenceApiBootSequenceRuntimeKeyGet(t *testing.T) {
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
-		apiWantValue(t, "size_chars", data["size_chars"], 4610)
+		apiWantValue(t, "size_chars", data["size_chars"], 1632)
 		apiWantValue(t, "cap_chars", data["cap_chars"], 37500)
 		apiWantValue(t, "kind", data["kind"], "boot_sequence")
 		apiWantValue(t, "key", data["key"], "claude")
@@ -1948,8 +1948,8 @@ func TestHandleGetBootSequenceApiBootSequenceRuntimeKeyGet(t *testing.T) {
 		apiWantValue(t, "has_seed", data["has_seed"], true)
 		apiWantValue(t, "schema_version", data["schema_version"], 3)
 		text, ok := data["text"].(string)
-		if !ok || utf8.RuneCountInString(text) != 4610 {
-			t.Fatalf("the shipped claude sequence has %d runes, want 4610", utf8.RuneCountInString(text))
+		if !ok || utf8.RuneCountInString(text) != 1632 {
+			t.Fatalf("the shipped claude sequence has %d runes, want 1632", utf8.RuneCountInString(text))
 		}
 	})
 
@@ -2037,9 +2037,9 @@ func TestHandleResetBootSequenceApiBootSequenceRuntimeKeyResetPost(t *testing.T)
 			"kind":       "boot_sequence",
 			"key":        "claude",
 			"is_default": true,
-			"size_chars": 4610,
+			"size_chars": 1632,
 			"cap_chars":  37500,
-			"sha256":     "fd8023ef59f74b16a8fddc00ba7fadb7ad650fcaeb9a28dea84004a36b54325d",
+			"sha256":     "68964910fe57e69b3ae1ae230a65e1e209d41fe1d94de98696181fedbb18e7fa",
 		})
 		dashboard.wantFrames(map[string]any{
 			"seq":   2,
