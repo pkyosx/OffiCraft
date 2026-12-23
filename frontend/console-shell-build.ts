@@ -1,6 +1,7 @@
-// The build of the console that is published on a static host (GitHub Pages)
-// instead of by a station: `npm run build:console-shell`. The page never loads
-// from, or goes to, a station; see src/consoleShell/.
+// The build published on a static host (GitHub Pages): the first page, where a
+// browser joins a station, and the worker that then opens the station's own
+// console through the encrypted channel: `npm run build:console-shell`. See
+// src/consoleShell/.
 
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -13,6 +14,8 @@ const DEFAULT_BASE = "/OffiCraft/console/";
 /** The root of the published branch: `.nojekyll`, and the console under the
  * part of the base path below the repository's own name. */
 const OUT_ROOT = "dist-console-shell";
+const CONSOLE_ENTRY = "/src/main.tsx";
+const SHELL_ENTRY = "/src/consoleShell/shellMain.tsx";
 const WORKER_FLAG = "self.OC_CONSOLE_SHELL = true;\n";
 
 export interface ConsoleShellBuild {
@@ -68,9 +71,14 @@ export function withContentPolicy(html: string): string {
   return html.replace("<head>", () => `<head>\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`);
 }
 
-export function consoleShellPlugin(shell: ConsoleShellBuild): Plugin {
+function withShellEntry(html: string): string {
+  if (!html.includes(CONSOLE_ENTRY)) throw new Error(`index.html does not load ${CONSOLE_ENTRY}`);
+  return html.replace(CONSOLE_ENTRY, SHELL_ENTRY);
+}
+
+export function consoleShellPlugin(shell: ConsoleShellBuild): Plugin[] {
   let root = "";
-  return {
+  const build: Plugin = {
     name: "oc-console-shell",
     apply: "build",
     configResolved(config) {
@@ -94,4 +102,5 @@ export function consoleShellPlugin(shell: ConsoleShellBuild): Plugin {
       writeFileSync(resolve(root, OUT_ROOT, ".nojekyll"), "");
     },
   };
+  return [build, { name: "oc-console-shell-entry", apply: "build", transformIndexHtml: { order: "pre", handler: withShellEntry } }];
 }
