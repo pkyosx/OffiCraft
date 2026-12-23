@@ -36,11 +36,12 @@ FAILURES_IN_A_ROW = 3
 RUN_SCRIPT = "e2e_test/seven_gate/run.sh"
 STATE = "e2e_test/.state"
 SEEDSDIST = "server/ocserverd/seedsdist"
+ADDITIONS = "user-additions.md"  # in the run directory
 STAGED = re.compile(r"^\[build-seedsdist\] staged seeds → \S+ from (.+) \(\d+ files\)$", re.MULTILINE)
 # Left over in the caller's shell, each of these would make a run measure something else.
 NOT_INHERITED = (
     "OC_AGENT_HOME", "OC_E2E_LIVE_AGENT", "OC_SG_ACTOR", "OC_SG_DETACHED", "OC_SG_NAMESPACE", "OC_SG_OCWARDEN",
-    "OC_SG_PEER", "OC_SG_SKIP_STEP",
+    "OC_SG_PEER", "OC_SG_SKIP_STEP", "OC_SG_USER_ADDITIONS",
 )
 INSTALLED = ("git", "go", "tmux", "pdftotext")
 
@@ -60,6 +61,7 @@ class Text(NamedTuple):
     source: str
     files: dict  # file name -> bytes
     changed: list  # the names that are not the same in the repo's seeds/
+    additions: bytes = None  # the station's User additions; a new station has none
 
 
 class Planned(NamedTuple):
@@ -129,6 +131,21 @@ def find_text(repo, given):
     return name, Text(source, files, sorted(file for file in files if files[file] != current.get(file)))
 
 
+def with_additions(texts, given):
+    """texts with the User additions of each --user-additions option."""
+    for option in given:
+        name, _, source = option.partition("=")
+        if name not in texts or not source:
+            raise ValueError(f"--user-additions {option!r} is not <name of a --text>=<file>")
+        if texts[name].additions is not None:
+            raise ValueError(f"--user-additions is given twice for {name!r}")
+        additions = Path(source).read_bytes()
+        if not additions.strip():
+            raise ValueError(f"{source} is empty: leave the option out for a station without User additions")
+        texts = {**texts, name: texts[name]._replace(additions=additions)}
+    return texts
+
+
 def make_plan(scenes, models, texts, count):
     """Text versions are innermost: those to compare run right after each other, with the same names and numbers."""
     return [
@@ -161,7 +178,9 @@ def is_open(out, planned):
 def refuse_a_changed_text(out, plan, texts):
     for planned in plan:
         for run in attempts(out, planned):
-            if (run / "seeds").is_dir() and markdown_files(run / "seeds") != texts[planned.text].files:
+            text, additions = texts[planned.text], run / ADDITIONS
+            if (run / "seeds").is_dir() and (markdown_files(run / "seeds"), additions.read_bytes() if additions.exists()
+                                             else None) != (text.files, text.additions):
                 raise ValueError(f"text {planned.text!r} is not what {run} ran with: use another name or another --out")
 
 
@@ -337,6 +356,7 @@ def environment(repo, run, planned):
         "OC_E2E_SKIP_BUILD": "1",
         # It would move to a session of its own under a pid nobody here knows. Popen gives it that session already.
         "OC_SG_NO_DETACH": "1",
+        **({"OC_SG_USER_ADDITIONS": str(run / ADDITIONS)} if (run / ADDITIONS).exists() else {}),
     }
 
 
@@ -346,11 +366,14 @@ def run_one(repo, run, planned, text, interrupt):
     (run / "seeds").mkdir()
     for name, content in text.files.items():
         (run / "seeds" / name).write_bytes(content)
+    if text.additions is not None:
+        (run / ADDITIONS).write_bytes(text.additions)
     measured = {
         "scene": planned.scene, "variant": planned.variant, "text": planned.text,
         "seeds": {name: hashlib.sha256(text.files[name]).hexdigest() for name in runs.SEED_FILES},
         "runtime": planned.model.runtime, "model": planned.model.model, "effort": planned.model.effort,
         "commit": git(repo, "rev-parse", "HEAD").decode().strip(), "criteria": runs.criteria_hash(planned.scene),
+        "user_additions": hashlib.sha256(text.additions).hexdigest() if text.additions is not None else None,
     }
     with (run / "launcher.log").open("wb") as log:
         carrier = subprocess.Popen(
@@ -404,7 +427,8 @@ def describe(run, measured, wrong, interrupt):
 def print_plan(repo, out, plan, texts):
     for name, text in texts.items():
         print(f"[evals] text {name} = {text.source}: "
-              f"{'differs from seeds/ in ' + ', '.join(text.changed) if text.changed else 'the same as seeds/'}")
+              f"{'differs from seeds/ in ' + ', '.join(text.changed) if text.changed else 'the same as seeds/'}"
+              f"{', with User additions' if text.additions is not None else ''}")
     todo = [planned for planned in plan if is_open(out, planned)]
     for planned in plan:
         earlier = attempts(out, planned)
@@ -459,7 +483,7 @@ def run_all(repo, out, plan, texts, interrupt, reasons):
             raise BatchError(f"{in_a_row} runs failed in a row, the last one: {reasons[run]}")
 
 
-def start(repo, scenes, models, texts, count, out):
+def start(repo, scenes, models, texts, count, out, additions=()):
     """The exit code of the command. Without OC_SG_LIVE_AGENT=1 it only prints what it would do."""
     out = Path(out).resolve()
     scenes, models = find_scenes(scenes), [find_model(name) for name in dict.fromkeys(models)]
@@ -467,6 +491,7 @@ def start(repo, scenes, models, texts, count, out):
     texts = dict(named)
     if count < 1 or len(texts) != len(named):
         raise ValueError("--count must be at least 1, and every --text needs its own name")
+    texts = with_additions(texts, additions)
     plan = make_plan(scenes, models, texts, count)
     refuse_a_changed_text(out, plan, texts)
     print_plan(repo, out, plan, texts)

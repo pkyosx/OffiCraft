@@ -33,6 +33,7 @@ RUN="$OC_SG_RUN_DIR" DIST="$PWD/server/ocserverd/seedsdist"
 echo "$OC_SG_SCENE $OC_SG_RUNTIME $OC_SG_MODEL $OC_SG_EFFORT $OC_E2E_PORT ${OC_SG_ACTOR:-unset}" >> "$FAKE_LOG"
 trap 'echo "run.sh got TERM" >> "$FAKE_LOG"; exit 143' TERM
 trap 'rc=$?; echo "run.sh cleaned up" >> "$FAKE_LOG"; echo $rc > "$RUN/outer.rc"' EXIT
+[[ -z "${OC_SG_USER_ADDITIONS:-}" ]] || echo "additions $(cat "$OC_SG_USER_ADDITIONS")" >> "$FAKE_LOG"
 [[ "$FAKE_RUN" == no-station ]] && exit 1
 FROM="$OC_SEEDS_SRC"
 [[ "$FAKE_RUN" == other-folder ]] && FROM="$PWD/seeds"
@@ -193,6 +194,7 @@ class PlanTest(RunTest):
         (self.temp / "typo").mkdir()
         (self.temp / "typo/boot_sequnce.md").write_text("x")
         (self.temp / "empty").mkdir()
+        (self.temp / "nothing").write_text("\n")
         cases = {
             "unknown scene q61-now-1": dict(scenes=("q61-now-1",)),
             "unknown model 'opus'": dict(models=("opus",)),
@@ -203,6 +205,9 @@ class PlanTest(RunTest):
             "empty has no .md file": ("--text", f"new={self.temp / 'empty'}"),
             "every --text needs its own name": ("--text", "a=seeds", "--text", "a=seeds"),
             "--count must be at least 1": ("--count", "0"),
+            "is not <name of a --text>=<file>": ("--user-additions", f"new={self.temp / 'actor'}"),
+            "is given twice for 'current'": ("--user-additions", f"current={self.temp / 'actor'}") * 2,
+            "nothing is empty": ("--user-additions", f"current={self.temp / 'nothing'}"),
         }
         for message, case in cases.items():
             with self.subTest(message):
@@ -213,6 +218,22 @@ class PlanTest(RunTest):
 
 
 class FinishedRunTest(RunTest):
+    def test_user_additions_reach_only_the_station_of_their_text_and_cannot_change_in_a_batch(self):
+        additions = self.temp / "additions.md"
+        additions.write_text("ask first")
+        options = ("--text", "with=seeds", "--text", "without=seeds", "--user-additions", f"with={additions}")
+        code, out, err = self.run_batch(*options, environment={"OC_SG_USER_ADDITIONS": str(self.temp / "actor")})
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual([line for line in self.log.read_text().splitlines() if line.startswith("additions")], ["additions ask first"])
+        recorded = {text: json.loads((self.out / f"q61-now-{text}-opus56-1/run.json").read_text())["user_additions"]
+                    for text in ("with", "without")}
+        self.assertEqual(recorded, {"with": hashlib.sha256(b"ask first").hexdigest(), "without": None})
+        additions.write_text("never ask")
+        for changed in (options, options[:4]):
+            code, _, err = self.run_batch(*changed)
+            self.assertEqual(code, 1)
+            self.assertIn("text 'with' is not what", err)
+
     def test_each_source_of_a_text_gives_a_whole_set_of_seeds(self):
         self.write_seeds(self.repo / "seeds", {"boot_sequence.md": "boot 2\n", "offboard.md": "bye 2\n"})
         self.commit(self.repo)
@@ -243,7 +264,7 @@ class FinishedRunTest(RunTest):
         described = json.loads((run / "run.json").read_text())
         self.assertEqual({name: value for name, value in described.items() if name not in ("seeds", "criteria")}, {
             "scene": "q61-now", "variant": 1, "text": "current", "runtime": "claude", "model": "claude-opus-5-6",
-            "effort": "low", "commit": self.first_commit, "end_phase": "complete"})
+            "effort": "low", "commit": self.first_commit, "user_additions": None, "end_phase": "complete"})
         self.assertEqual((run / "member-session/s.jsonl").read_text(), "{}\n")
         self.assertFalse((run / "codex-home/auth.json").is_symlink())
         self.assertEqual([path.stat().st_mode & 0o777 for path in (self.out, run)], [0o700, 0o700])

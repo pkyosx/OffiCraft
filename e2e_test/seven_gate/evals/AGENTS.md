@@ -12,7 +12,7 @@ Use it before you merge a change to the texts every member reads (`seeds/system_
 
 - **Approval.** Every run uses paid quota of the accounts that `claude` and `codex` are logged in to on this machine. Ask the owner first, with the scenes, the models, the text versions and the count; the approval covers that batch only. Without `OC_SG_LIVE_AGENT=1` the `run` command lists the batch and starts nothing: put that list in the request.
 - **Machine.** macOS, with `go`, `tmux`, `pdftotext` (`brew install poppler`) and the logged-in `claude` and/or `codex`. Linux has not been tried. Packing q71-mockup also needs `npm ci` and `npx playwright install chromium` in `e2e_test/`.
-- **A clone of its own.** Copy `oc.toml.example` to `oc.toml` in the repo root, set `port = 8791` and `dsn = "sqlite:///var/data/e2e.db"`. A real station may run on the same machine, from another folder and on another port. One clone does one run at a time. For parallel batches use more clones, each with another port in `oc.toml`.
+- **A clone of its own.** Copy `oc.toml.example` to `oc.toml` in the repo root, set `port = 8791` and `dsn = "sqlite:///var/data/e2e.db"`. A real station may run on the same machine, from another folder and on another port. One clone does one run at a time. For parallel batches use more clones, each with another port in `oc.toml`. To pack them together, copy the run directories (`cp -R`, no trailing slash) into one folder.
 - **Commit first.** The station is built from the working tree, and `run.json` names only the commit. Do not switch branches or edit code while a batch runs.
 - **The judges.** Whoever runs the batch knows which run is which, so somebody else has to judge. Arrange two of them.
 
@@ -44,6 +44,7 @@ python3 e2e_test/seven_gate/evals/eval.py summary --pack e2e_test/seven_gate/run
 - **Time.** So far a run took 3 to 10 minutes for most scenes and about 12 for the longest. Run a large batch in `tmux`.
 - **Stop and continue.** Ctrl-C once, then wait: `run.sh` has to take down the member, the warden and the station, which can take some minutes. The same command later continues the batch. Finished runs are never repeated, and a failed one runs again in a new directory.
 - **Text versions.** Give both versions in one command. They then alternate, so both meet the same hour of the service and the same names and numbers. The first five runs of a scene use five different sets of names and numbers.
+- **User additions.** A station starts without any. `--user-additions new=file.md` gives them to the runs of the text version `new`; to compare two versions of the additions, use `seeds` as the text of both.
 - **Look before you spend.** Do the first run of a batch alone (`--count 1`, one scene), pack it, and read the record.
 - Everything under `runs/` holds whole conversations, tokens of the closed stations and local paths. It is ignored by git. Never attach it to a pull request.
 

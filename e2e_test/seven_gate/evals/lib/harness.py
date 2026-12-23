@@ -91,7 +91,7 @@ def run_script(scene, planting, ending):
     )
     head = replace_once(head, 'bash "$E2E/setup.sh"', 'bash "$E2E/setup.sh" || exit 2')
     collector = take(source, "# 4. collector FIRST", "# 4b. THE OWNER")
-    return head + '. "$HERE/scene.sh"\n' + planting + collector + ending
+    return head + '. "$HERE/scene.sh"\nplant_user_additions\n' + planting + collector + ending
 
 
 def actor_script(assignment, observation, peer_cleanup=None):

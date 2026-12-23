@@ -50,6 +50,9 @@ def main(command, args):
         print(json.dumps({key.removeprefix("@"): json.loads(value) if key.startswith("@") else value
                           for key, value in zip(args[::2], args[1::2])}, ensure_ascii=False))
         return
+    if command == "_file":
+        print(json.dumps({args[0]: Path(args[1]).read_text(encoding="utf-8")}, ensure_ascii=False))
+        return
     data = json.load(sys.stdin)
     if command == "_field":
         if data[args[0]] in (None, ""):

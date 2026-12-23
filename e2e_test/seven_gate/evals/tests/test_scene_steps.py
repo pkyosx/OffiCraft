@@ -75,6 +75,17 @@ class StepsTest(TempDirTest):
         return done.returncode, done.stdout
 
 
+class UserAdditionsTest(StepsTest):
+    def test_they_are_planted_when_given_and_a_refusal_ends_the_run(self):
+        given = 'OC_SG_USER_ADDITIONS="$RUN_DIR/additions.md"; plant_user_additions; echo planted'
+        files = {"additions.md": "先問「我」\n再做"}
+        self.assertEqual(self.steps("plant_user_additions; echo went on", name="none"), (0, "went on\n"))
+        self.assertEqual(self.requests, [])
+        self.assertEqual(self.steps(given, {"POST /api/global-context": {}}, files, "given"), (0, "planted\n"))
+        self.assertEqual(self.requests, ['owner/tok-owner POST /api/global-context {"text": "先問「我」\\n再做"}'])
+        self.assertEqual(self.steps(given, {}, files, "refused"), (2, ""))
+
+
 class PlantingTest(StepsTest):
     SCRIPT = "start_planting; plant_documents; plant_assistants; write_scene_json peer_mode script"
     ANSWERS = {

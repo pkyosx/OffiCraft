@@ -17,6 +17,11 @@ e_record() { python3 "$EVALS_LIB/scene_steps.py" _record "$@"; } # e_record KEY 
 e_check() { python3 "$EVALS_LIB/scene_steps.py" _check "$1"; }   # e_check SEED_FILE: a planted document must have its bytes
 
 # ── planting, in run.sh ──
+plant_user_additions() { # what `eval.py run --user-additions` gave, before the member reads its boot text
+  [[ -n "${OC_SG_USER_ADDITIONS:-}" ]] || return 0
+  sg_http POST /api/global-context "$(python3 "$EVALS_LIB/scene_steps.py" _file text "${OC_SG_USER_ADDITIONS?}")" \
+    > "$RUN_DIR/user-additions.json" || exit 2
+}
 upload_file() ( # upload_file FILENAME PATH, in a subshell so that sg_http stays the JSON one for every other call
   . "${HERE?}/http-upload.sh"
   sg_http POST "/api/chat/attachments?filename=$1" "$2"

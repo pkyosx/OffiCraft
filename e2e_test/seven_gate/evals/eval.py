@@ -29,6 +29,8 @@ def parse(argv):
     running.add_argument("--text", action="append", metavar="NAME=SOURCE",
                          help="a text version: a folder of seed files, or a git commit whose seeds/ to use. Files it does "
                               "not have come from seeds/. Repeatable. Default: current=seeds")
+    running.add_argument("--user-additions", action="append", metavar="NAME=FILE", default=[],
+                         help="the User additions of the station that runs text version NAME. Repeatable. Default: none")
     running.add_argument("--count", type=int, default=1,
                          help="runs of each combination. Runs 1 to 5 use different names and numbers, then they repeat")
     running.add_argument("--out", type=Path, required=True,
@@ -59,7 +61,8 @@ def main(argv, shoot=screenshots.shoot, repo=REPO):
     try:
         if options.command == "run":
             texts = options.text or ["current=seeds"]
-            return batch.start(repo, options.scene, options.model, texts, options.count, options.out)
+            return batch.start(repo, options.scene, options.model, texts, options.count, options.out,
+                               options.user_additions)
         if options.command == "pack":
             pack.build(options.runs, options.out, options.mix, shoot)
         elif options.settled:

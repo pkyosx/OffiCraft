@@ -17,7 +17,8 @@ directory name is ever read for it.
     criteria   criteria_hash(scene) when the run started
     end_phase  the content of the phase file when the run ended            "complete"
 
-Other keys are allowed and ignored.
+user_additions, the sha256 of the User additions the station had, is written but not used
+yet. Other keys are allowed and ignored.
 
 The member's own transcript. A codex member writes it into the run directory
 (codex-home/sessions). A claude member writes it under the home of whoever ran it, so
