@@ -11,6 +11,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   GearIcon,
+  GlobeIcon,
   BellIcon,
   LogOutIcon,
   KeyIcon,
@@ -19,6 +20,7 @@ import { InlineEdit } from "./InlineEdit";
 import { PasskeysPanel } from "./PasskeysPanel";
 import { CONSOLE_SHELL } from "../consoleShell/mode";
 import { ChannelPanel } from "./ChannelPanel";
+import { ConsoleShellChangeStation, shellStationHost } from "./ConsoleShellStation";
 import { useChannelStatusContext } from "../hooks/useChannelStatus";
 import { qrSvg } from "../lib/qrSvg";
 import { ThemeAppearanceDialog, ThemeEntryRow } from "./ThemeAppearanceDialog";
@@ -113,10 +115,14 @@ export function ProfileDropdown({
       onClose={() => setAvatarDialogOpen(false)}
     />
   );
-  const dialogs = themeDialog || avatarDialog ? (
+  const [changingStation, setChangingStation] = useState(false);
+  const stationHost = shellStationHost();
+  const stationDialog = changingStation && <ConsoleShellChangeStation onClose={() => setChangingStation(false)} />;
+  const dialogs = themeDialog || avatarDialog || stationDialog ? (
     <>
       {themeDialog}
       {avatarDialog}
+      {stationDialog}
     </>
   ) : null;
 
@@ -512,6 +518,23 @@ export function ProfileDropdown({
             <RowText id={`${rowsId}-security`} title={t.profile.accountSecurity} />
             <ChevronRightIcon size={16} className="profile-dd__row-chevron" />
           </button>
+
+          {stationHost !== null && (
+            <button
+              type="button"
+              className="profile-dd__row"
+              onClick={() => {
+                setChangingStation(true);
+                onClose();
+              }}
+            >
+              <span className="profile-dd__row-icon"><GlobeIcon size={16} /></span>
+              <span className="profile-dd__row-body">
+                <span className="profile-dd__row-title">{t.consoleShell.changeStation}</span>
+                <span className="profile-dd__row-sub profile-dd__row-sub--address">{stationHost}</span>
+              </span>
+            </button>
+          )}
 
           <div className="profile-dd__divider" />
 

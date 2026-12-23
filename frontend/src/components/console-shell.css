@@ -1,17 +1,68 @@
 .console-shell-station {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  gap: 4px 12px;
-  padding: 4px 16px;
+  gap: 8px;
+  min-height: 42px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--color-overlay) 10%, transparent);
+  font-size: 13px;
+  color: var(--color-text);
+}
+
+.console-shell-station__icon {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+/* Wraps rather than being cut: the end of a host name is what tells a
+ * look-alike station apart. */
+.console-shell-station__host {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.console-shell-station .login__link {
+  flex: none;
+}
+
+.console-shell-label {
+  margin-bottom: -8px;
   font-size: 13px;
   color: var(--color-text-muted);
 }
 
-.console-shell-station__address {
+.console-shell-notice {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-danger) 8%, transparent);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--color-text);
+}
+
+.console-shell-notice__icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--color-danger);
+}
+
+.console-shell-notice__body {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.console-shell-notice__title {
+  font-weight: 600;
+}
+
+.console-shell-notice__causes {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--color-text-muted);
 }
 
 .console-shell-blocked-link {

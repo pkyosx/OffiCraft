@@ -4,6 +4,7 @@ import { channelSignInBlock, type ChannelIncapability } from "../channel/browser
 import { chooseStation, parseStationAddress, stationProblem, type StationProblem } from "../consoleShell/station";
 import { ChannelUnsupportedNotice } from "./ChannelUnsupportedNotice";
 import { LoginBrand } from "./BrandLogo";
+import { ConsoleShellNotice } from "./ConsoleShellNotice";
 import { SignInCard } from "./LoginPage";
 import "./login.css";
 
@@ -63,20 +64,27 @@ export function ConsoleShellStationPage() {
       </SignInCard>
     );
   }
-  const refusalText: Record<Refusal, string> = {
-    format: c.errorFormat,
-    http: c.errorHttp,
-    unreachable: c.errorUnreachable,
-    "not-officraft": c.errorNotOfficraft,
-    "no-password-join": c.errorNoPasswordJoin,
-    "not-kept": c.errorNotKept,
+  const refusals: Record<Refusal, { title: string; text: string; causes?: string[] }> = {
+    format: { title: c.errorFormatTitle, text: c.errorFormat },
+    http: { title: c.errorHttpTitle, text: c.errorHttp },
+    unreachable: {
+      title: c.errorUnreachableTitle,
+      text: c.errorUnreachable,
+      causes: [c.causeAddress, c.causeNetwork, c.causeNotAllowed],
+    },
+    "not-officraft": { title: c.errorNotOfficraftTitle, text: c.errorNotOfficraft },
+    "no-password-join": { title: c.errorNoPasswordJoinTitle, text: c.errorNoPasswordJoin },
+    "not-kept": { title: c.errorNotKeptTitle, text: c.errorNotKept },
   };
   return (
     <div className="login" data-testid="console-shell-station">
       <form className="login__card" aria-label={c.connect} onSubmit={(e) => void submit(e)}>
         <LoginBrand />
-        <div className="login__hint">{c.stationHint}</div>
+        <label className="console-shell-label" htmlFor="console-shell-address">
+          {c.stationLabel}
+        </label>
         <input
+          id="console-shell-address"
           className="login__input"
           type="text"
           inputMode="url"
@@ -87,18 +95,13 @@ export function ConsoleShellStationPage() {
           autoFocus
           value={typed}
           placeholder={c.stationPlaceholder}
-          aria-label={c.stationLabel}
           disabled={busy}
           onChange={(e) => {
             setTyped(e.target.value);
             setRefusal(null);
           }}
         />
-        {refusal && (
-          <div className="login__error" role="alert">
-            {refusalText[refusal]}
-          </div>
-        )}
+        {refusal && <ConsoleShellNotice {...refusals[refusal]} />}
         <button type="submit" className="login__submit" disabled={busy || typed.trim() === ""}>
           {busy ? c.connecting : c.connect}
         </button>

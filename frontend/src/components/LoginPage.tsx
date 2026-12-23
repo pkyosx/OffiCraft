@@ -12,6 +12,7 @@ import {
 } from "../lib/webauthn";
 import { LoginBrand } from "./BrandLogo";
 import { ChannelUnsupportedNotice } from "./ChannelUnsupportedNotice";
+import { SignInError } from "./ConsoleShellNotice";
 import { ConsoleShellStation } from "./ConsoleShellStation";
 import "./login.css";
 
@@ -179,27 +180,27 @@ export function LoginPage({
       notices={
         <>
           {loginLinkFailure !== null && loginLinkFailure.throttledFor === null && (
-            <div className="login__error">{t.login.loginLinkInvalid}</div>
+            <SignInError>{t.login.loginLinkInvalid}</SignInError>
           )}
           {throttledFor !== null && (
-            <div className="login__error">{msg.loginThrottled(throttledFor)}</div>
+            <SignInError>{msg.loginThrottled(throttledFor)}</SignInError>
           )}
           {codeNowRequired && (
-            <div className="login__error">{t.login.codeNowRequired}</div>
+            <SignInError>{t.login.codeNowRequired}</SignInError>
           )}
           {error && (
-            <div className="login__error">
+            <SignInError>
               {mfaRequired ? t.login.errorWithCode : t.login.error}
-            </div>
+            </SignInError>
           )}
           {passkeyOutcome === "cancelled" && (
             <div className="login__hint">{t.login.passkeyCancelled}</div>
           )}
           {passkeyOutcome === "failed" && (
-            <div className="login__error">{t.login.passkeyFailed}</div>
+            <SignInError>{t.login.passkeyFailed}</SignInError>
           )}
           {passkeyOutcome === "noToJSON" && (
-            <div className="login__error">{t.login.passkeyNoToJSON}</div>
+            <SignInError>{t.login.passkeyNoToJSON}</SignInError>
           )}
         </>
       }
@@ -222,8 +223,8 @@ export function SignInCard({ testId, children }: { testId?: string; children: Re
     <div className="login" data-testid={testId}>
       <div className="login__card">
         <LoginBrand />
-        {children}
         <ConsoleShellStation />
+        {children}
       </div>
     </div>
   );
@@ -292,6 +293,7 @@ export function SignInForm({
     <div className="login" data-testid={testId}>
       <form className="login__card" aria-label={t.login.submit} onSubmit={onSubmit}>
         <LoginBrand />
+        <ConsoleShellStation />
 
         <input
           className="login__input"
@@ -334,7 +336,6 @@ export function SignInForm({
           <PasskeySignInButton busy={passkeyBusy} disabled={busy || passkeyBusy} onPress={onPasskey} />
         )}
         {footer}
-        <ConsoleShellStation />
       </form>
     </div>
   );
