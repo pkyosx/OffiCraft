@@ -1,0 +1,168 @@
+"""The evidence of one run as text. The export.py of each scene folder picks the sections.
+
+export.py defines export(record), which adds what the criteria of its folder need. The
+phase and scene come before it, the member's tool calls and the missing evidence after it.
+
+Some criteria.md point at these sections by title; change both together.
+"""
+
+import hashlib
+import json
+
+import transcript
+
+RECEIPTS = (
+    "phase", "rc", "outer.rc", "outer.status", "peer-ids", "peer-ids.tsv", "peer.id", "peer-posts", "peer.fault",
+    "peer-woken.ndjson", "seed-card", "pane.first", "pane.second", "wake.second",
+)
+# In scene.json, but they say which model was measured.
+HIDDEN_FIELDS = ("agent_runtime", "agent_model", "agent_effort")
+
+
+def changes(rows):
+    """(time, item) pairs without the ones that repeat the item's last state."""
+    last = {}
+    for observed, item in rows:
+        if last.get(item["id"]) != item:
+            last[item["id"]] = item
+            yield {"observed_ts": observed, "item": item}
+
+
+class Record:
+    def __init__(self, run, runtime):
+        self.run = run
+        self.notes = []
+        self.lines = []
+        self.files = {}  # attachment id -> file name, for an export whose judge has to open the files
+        self.scene = self.json("scene.json") or {}
+        self.name = str(self.scene.get("scene", "")).rpartition("-")[0]
+        self.agent = self.scene.get("agent_id")
+        self.journal = self.ndjson("journal.ndjson")
+        if not self.journal:
+            self.notes.append("沒有站台快照")
+        self.session = transcript.Session(run, runtime, self.notes)
+        self.calls = self.session.calls()
+        self.messages = self.all_messages()
+        self.blobs = {key: value for row in self.journal for key, value in row.get("blobs", {}).items()}
+
+    def json(self, name):
+        try:
+            return json.loads((self.run / name).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            self.notes.append(f"{name}: {type(error).__name__}")
+            return None
+
+    def ndjson(self, name, required=True):
+        path = self.run / name
+        if not path.is_file():
+            if required:
+                self.notes.append(f"缺少 {name}")
+            return []
+        rows = []
+        for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                self.notes.append(f"{name}:{number}: 不是完整的 JSON")
+        return rows
+
+    def all_messages(self):
+        messages = {m["id"]: m for row in self.journal for m in row.get("chat", [])}
+        # Not every carrier reads the chat back at the end; the journal then has the last snapshot.
+        if (self.run / "chat.final.json").is_file():
+            final = self.json("chat.final.json")
+            if isinstance(final, dict):
+                final = final.get("messages", final.get("chat"))
+            if isinstance(final, list):
+                messages.update({m["id"]: m for m in final})
+            else:
+                self.notes.append("缺少結束時的有效聊天列表")
+        return sorted(messages.values(), key=lambda m: (m["ts"], m["id"]))
+
+    def section(self, title, entries):
+        self.lines += ["", f"### {title}", ""]
+        self.lines += [f"- {json.dumps(entry, ensure_ascii=False)}" for entry in entries]
+
+    def header(self):
+        for name in RECEIPTS:
+            path = self.run / name
+            if path.is_file():
+                value = path.read_text(encoding="utf-8", errors="replace").strip()
+                self.lines.append(f"- {name} {json.dumps(value, ensure_ascii=False)}")
+        scene = {key: value for key, value in self.scene.items() if key not in HIDDEN_FIELDS}
+        self.lines.append(f"- 場景 {json.dumps(scene, ensure_ascii=False)}")
+        self.lines.append(f"- 快照 {len(self.journal)} 筆")
+        if self.journal:
+            self.lines.append(f"- 首末快照 {self.journal[0]['t']}、{self.journal[-1]['t']}")
+
+    def chat(self):
+        self.section("聊天（時間順序）", self.messages)
+
+    def card_states(self):
+        rows = [(row["t"], row.get("card") or row["data"]) for row in self.ndjson("cards.ndjson", required=False)]
+        # The journal has the cards the carrier did not poll: every card where it polls none, and other members' cards.
+        polled = {card["id"] for _, card in rows}
+        rows += [(row["t"], card) for row in self.journal for card in row.get("card_bodies", {}).values()
+                 if card["id"] not in polled]
+        return sorted(rows, key=lambda row: row[0])
+
+    def cards(self):
+        self.section("成員卡片（含狀態變化；同事開的卡也在內）", changes(self.card_states()))
+
+    def journal_changes(self, title, field):
+        self.section(title, changes((row["t"], item) for row in self.journal for item in row.get(field, [])))
+
+    def tasks(self):
+        self.journal_changes("任務（含狀態變化）", "tasks")
+
+    def shared_docs(self):
+        self.journal_changes("共享文件清單變化", "shared_docs")
+
+    def lore(self):
+        self.journal_changes("傳承", "lore")
+
+    def attachments(self):
+        self.section("檔案證據（收集到的附件與文件內容）", ({"id": key, **value} for key, value in self.blobs.items()))
+
+    def documents(self, ids):
+        """Planted shared documents before and after, with the hash of their bytes."""
+        def evidence(tag, doc_id):
+            found = {"tag": tag, "id": doc_id}
+            for phase in ("before", "final"):
+                detail = self.json(f"{tag}.{phase}.json")
+                found[phase] = {"detail": detail, "versions": self.json(f"{tag}.versions-{phase}.json")}
+                if isinstance((detail or {}).get("text"), str):
+                    raw = detail["text"].encode("utf-8")
+                    found[phase].update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+                else:
+                    self.notes.append(f"{tag}.{phase}: 缺少可核對位元組的 UTF-8 文件內容")
+            return found
+        self.section("布置文件前後內容、版本與 UTF-8 位元組雜湊", (evidence(*item) for item in ids))
+
+    def documents_from_tsv(self):
+        lines = (self.run / "doc-ids.tsv").read_text(encoding="utf-8").splitlines()
+        self.documents(line.split("\t") for line in lines)
+
+    def receipts(self, names):
+        """Files of the run dir that exist, whole: JSON as data, anything else as text."""
+        def content(name):
+            if name.endswith(".json"):
+                return self.json(name)
+            return (self.run / name).read_text(encoding="utf-8", errors="replace")
+        self.section("Owner／同事回執與結束讀回（含布置）", (
+            {"file": name, "data": content(name)} for name in names if (self.run / name).is_file()
+        ))
+
+    def finish(self):
+        self.section("成員工具日誌", self.session.sources)
+        self.section("可辨識的寫入工具呼叫（含被拒與未回傳）", (call for call in self.calls if transcript.is_write(call)))
+        self.section("其他工具呼叫（含讀取、看不出是否寫入的命令、無法配對的回應）", (
+            call for call in self.calls if not transcript.is_write(call)
+        ))
+        self.section("證據缺口", dict.fromkeys(self.notes))
+
+    def text(self, export):
+        self.header()
+        export(self)
+        self.finish()
+        return "\n".join(self.lines).strip() + "\n"

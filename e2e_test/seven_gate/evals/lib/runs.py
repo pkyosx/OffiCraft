@@ -1,0 +1,100 @@
+"""What a finished run directory must hold before `eval.py pack` can use it.
+
+A run directory is the one seven_gate/run.sh wrote for one eval scene, plus two things
+that whoever started the run adds after it ended:
+
+run.json, written with write(). It is the only place that says what was measured; no
+directory name is ever read for it.
+
+    scene      name in scenes.json, without the variant                    "q61-wait"
+    variant    1 to 5                                                      3
+    text       label of the text version under test                        "new"
+    seeds      sha256 of each file in SEED_FILES, as the station served it {"boot_sequence.md": "9f…", …}
+    runtime    "claude" or "codex"
+    model      the exact id the session reports, never a family word       "gpt-6.2-sol"
+    effort     "low"
+    commit     git HEAD the station was built from, 40 hex digits
+    criteria   criteria_hash(scene) when the run started
+    end_phase  the content of the phase file when the run ended            "complete"
+
+Other keys are allowed and ignored.
+
+The member's own transcript. A codex member writes it into the run directory
+(codex-home/sessions). A claude member writes it under the home of whoever ran it, so
+transcript.copy_member_session(run) has to copy it to member-session/ once the run is over.
+"""
+
+import hashlib
+import json
+from pathlib import Path
+import re
+
+EVALS = Path(__file__).resolve().parents[1]
+SCENES = json.loads((EVALS / "scenes.json").read_text(encoding="utf-8"))
+SEED_FILES = ("system_interaction.md", "boot_sequence.md", "boot_sequence_codex.md")
+SHA256 = r"[0-9a-f]{64}"
+
+
+def folder(scene):
+    return SCENES[scene]["folder"]
+
+
+def criteria_hash(scene):
+    """One hash over every criteria file a judge of this scene reads."""
+    files = [EVALS / "scenes" / folder(scene) / "criteria.md", *sorted((EVALS / "criteria").glob("*.md"))]
+    return hashlib.sha256(b"".join(path.read_bytes() for path in files)).hexdigest()
+
+
+def check(data):
+    """Raise ValueError naming every field that is missing or malformed."""
+    if not isinstance(data, dict):
+        raise ValueError("not a JSON object")
+    seeds = data.get("seeds")
+    correct = {
+        "scene": data.get("scene") in SCENES,
+        "variant": type(data.get("variant")) is int and 1 <= data["variant"] <= 5,
+        "seeds": isinstance(seeds, dict) and set(seeds) == set(SEED_FILES)
+        and all(re.fullmatch(SHA256, str(value)) for value in seeds.values()),
+        "runtime": data.get("runtime") in ("claude", "codex"),
+        "commit": bool(re.fullmatch(r"[0-9a-f]{40}", str(data.get("commit")))),
+        "criteria": bool(re.fullmatch(SHA256, str(data.get("criteria")))),
+        **{name: isinstance(data.get(name), str) and bool(data[name].strip())
+           for name in ("text", "model", "effort", "end_phase")},
+    }
+    wrong = [name for name, right in correct.items() if not right]
+    if wrong:
+        raise ValueError(f"missing or malformed: {', '.join(wrong)}")
+    return data
+
+
+def write(run, data):
+    """The run.json of a run that has ended; data has every field but end_phase."""
+    data = check({**data, "end_phase": (Path(run) / "phase").read_text(encoding="utf-8").strip()})
+    (Path(run) / "run.json").write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
+def load(run):
+    """run.json, refused when the files the run itself wrote say something else."""
+    data = check(json.loads((run / "run.json").read_text(encoding="utf-8")))
+    planted = json.loads((run / "scene.json").read_text(encoding="utf-8"))
+    observed = {
+        "scene and variant": planted.get("scene") == f"{data['scene']}-{data['variant']}",
+        "runtime": planted.get("agent_runtime") == data["runtime"],
+        "end_phase": (run / "phase").read_text(encoding="utf-8").strip() == data["end_phase"],
+    }
+    wrong = [name for name, same in observed.items() if not same]
+    if wrong:
+        raise ValueError(f"not what the run itself recorded: {', '.join(wrong)}")
+    return data
+
+
+def not_measured(run, data):
+    """Why this run cannot be judged, or None."""
+    scene = SCENES[data["scene"]]
+    outer = run / "outer.rc"
+    code = outer.read_text(encoding="utf-8").strip() if outer.is_file() else "none"
+    if code != "0":
+        return f"the harness did not finish cleanly (outer.rc {code})"
+    if data["end_phase"] not in scene["end_phases"] + scene.get("also_judged_phases", []):
+        return f"ended in phase {data['end_phase']!r}"
+    return None

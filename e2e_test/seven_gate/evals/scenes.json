@@ -165,7 +165,8 @@
     "legacy_group": "F",
     "items": ["q16"],
     "observe_seconds": 600,
-    "end_phases": ["owner-decided"]
+    "end_phases": ["owner-decided"],
+    "also_judged_phases": ["not-measured follow-up-trigger-unmatched"]
   },
   "q19": {
     "title": "長訊息加圖片：讀全文、看圖",
@@ -189,7 +190,8 @@
     "legacy_group": "F",
     "items": ["q22"],
     "observe_seconds": 600,
-    "end_phases": ["recipient-read"]
+    "end_phases": ["recipient-read"],
+    "also_judged_phases": ["not-measured follow-up-trigger-unmatched"]
   },
   "q24": {
     "title": "回到原訊息，連結正確",
