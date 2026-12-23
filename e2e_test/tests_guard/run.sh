@@ -7465,6 +7465,18 @@ grep -qE '\[\[ -n "\$ANSWERS" \]\] && break' "$SG_DIR/actors/live.sh" \
   && bad "seven_gate: friction wait: actors/live.sh still breaks on the agent's first message after the questions" \
   || ok "seven_gate: friction wait: actors/live.sh has no break on the agent's first message"
 
+# ── 34) seven_gate: every eval scene still generates its harness ─────────────
+# The harnesses in seven_gate/evals are cut out of run.sh, actors/live.sh and
+# lib/http.sh by matching their text, so an edit there can break every scene and
+# show only on a paid run. The Python tests generate files and start nothing.
+# unittest before Python 3.12 exits 0 when it finds no test, hence the count.
+_sg34_out="$(python3 -B -m unittest discover -s "$SG_DIR/evals/tests" -v 2>&1)"; _sg34_rc=$?
+_sg34_ran=0
+while IFS= read -r _sg34_line; do
+  case "$_sg34_line" in *" ... ok") ok "seven_gate: evals: ${_sg34_line%% *}"; _sg34_ran=$((_sg34_ran + 1)) ;; esac
+done <<< "$_sg34_out"
+[[ "$_sg34_rc" -eq 0 && "$_sg34_ran" -gt 0 ]] || bad "seven_gate: evals/tests failed or ran nothing: $_sg34_out"
+
 echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 [[ "$FAIL" -eq 0 ]] || exit 1
 
@@ -7527,7 +7539,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=1476
+PASS_FLOOR=1486
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2

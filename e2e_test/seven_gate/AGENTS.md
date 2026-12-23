@@ -71,4 +71,6 @@
 - 改了現場任何一句（交辦、較早訊息、同事、截圖、追加要求、偏好）之後的 live 結果，不能和改之前的量測直接比較。
 - `report_waking`／`step_done` 降級的理由與代價都不可省略：今天可能讓「根本沒報到」的 run 不被任何 gate 擋下，這是 owner 裁定的觀察界線，不是待偷偷補回的測試漏洞。
 - 2026-12-09 的 ladder 量測沒有關閉外部連接器；只有 luna Medium 的 `runs/20261209T125524Z` 用到（它建立了 Google Docs，而不是附上檔案），那一輪失敗的原因就是這個，其他輪的結論不受影響。
+- `evals/` measures one decision per scene, next to the purchasing scene and without `judge.py`: `OC_SG_SCENE=<scene>-<1..5>` makes `run.sh` generate that scene's harness into the run directory and run it. `evals/scenes.json` lists the scenes; `evals/lib/harness.py` states what a scene folder must provide.
+- ⚠️ `evals/lib/harness.py` cuts those harnesses out of `run.sh`, `actors/live.sh` and `lib/http.sh` by matching their text, comment lines included. Before you reword, move or repeat a line there, check whether it is one of the texts passed to `take` or `replace_once` in `evals/`, and change both in the same commit. `evals/tests/` generates every scene and fails when a cut point is gone; `tests_guard` runs it.
 - 新增或改 shell、judge、collector、actor 時，先讀 source 與相關 guard，再更新本檔；補 guard 要測正向、負向與 scope 漏洞。不要把票號、日期、mutant 紅數、案例編號或可變檔案清單寫回這裡。
