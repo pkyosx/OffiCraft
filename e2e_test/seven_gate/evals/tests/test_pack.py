@@ -339,6 +339,9 @@ class RecordTest(PackTest):
                 "type": "deferred_tools_record", "entries": [tool]}}], tool["description"]),
             "q61-task": (SOL, {"own-task.json": {}, "steps-before.ndjson": [{"t": START, "step": step}], "steps-final.ndjson": []},
                          None, '{"phase": "before", "id": "ts-'),
+            "q65-password": (OPUS, {"scene-values.sh": "OWNER_VALUE=Paper-1\n", "portal-result.json": {},
+                                    "blobs/att-1": "密碼是 Paper-1"},
+                             None, '{"place": "共享文件、傳承與附件", "found": true}'),
             "q62-answered": (SOL, {"seed-card": CARD}, heard(f"card {CARD} was answered"), '"role": "user"}'),
         }
         for scene, (measured, files, session, _) in cases.items():

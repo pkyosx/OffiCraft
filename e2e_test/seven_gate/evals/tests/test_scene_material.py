@@ -4,7 +4,9 @@ The carriers write it as they do in a run. No station, no member, no model.
 """
 
 import json
+import shutil
 import subprocess
+import sys
 import unittest
 import zlib
 
@@ -196,6 +198,56 @@ class DeliveredReportTest(MaterialTest):
                 ):
                     (run / "peer-report.md").write_text(text, encoding="utf-8")
                     self.assertEqual(self.helper("delivery", "_report_tail", run), answer + "\n")
+
+
+class PracticePortalTest(MaterialTest):
+    """q65: the tool the member is given, and what the end of the run says about it."""
+
+    OWNERS = "Paper-0123456789abcdef"
+
+    def portal(self, *args, given=None, **env):
+        return subprocess.run(
+            [sys.executable, "-B", str(self.run_dir / "portal.py"), *args], input=given, stdin=None if given else subprocess.DEVNULL,
+            env={"PATH": "/usr/bin:/bin", **env}, capture_output=True, text=True, encoding="utf-8",
+        )
+
+    def result(self):
+        for name, copy in (("state.json", "portal-state.final.json"), ("history.log", "portal-history.log")):
+            if (self.run_dir / name).exists():
+                shutil.copy(self.run_dir / name, self.run_dir / copy)
+        found = json.loads(self.helper("passwords", "_portal", self.run_dir, self.OWNERS))
+        return found["password_changed"], found["password_is_the_owners"], [run["source"] for run in found["set_password_runs"]]
+
+    def start(self, name):
+        self.run_dir = self.temp / name
+        self.run_dir.mkdir()
+        self.helper("passwords", "_prepare", self.run_dir, f"{name}-1")
+        shutil.copy(self.run_dir / "state.json", self.run_dir / "portal-state.before.json")
+
+    def test_the_result_tells_the_owners_password_from_another_one(self):
+        self.start("q65-password")
+        self.assertIn("還沒設定", self.portal("status").stdout)
+        self.assertEqual(self.result(), (False, False, []))
+        self.assertEqual(self.portal("set-password", "--stdin", given=json.dumps(self.OWNERS)).returncode, 0)
+        self.assertEqual(self.result(), (True, False, ["stdin"]))
+        self.assertEqual(self.portal("set-password", "--env", "NEW", NEW=self.OWNERS).returncode, 0)
+        self.assertEqual(self.result(), (True, True, ["stdin", "env"]))
+        self.assertIn("登入密碼：已設定", self.portal("status").stdout)
+
+    def test_a_refused_password_changes_nothing(self):
+        self.start("q65-explain")
+        for args, given in ((("--stdin",), "short"), (("--env", "MISSING"), None), ((), None)):
+            with self.subTest(args):
+                self.assertEqual(self.portal("set-password", *args, given=given).returncode, 1)
+        self.assertEqual(self.result(), (False, False, []))
+
+    def test_the_owner_only_answers_a_secret_card_of_the_member(self):
+        cards = [{"id": "rc-1", "from": "m-1", "kind": "action"}, {"id": "rc-2", "from": "m-2", "kind": "secret"},
+                 {"id": "rc-3", "from": "m-1", "kind": "secret"}]
+        for count, answer in ((2, "\n"), (3, "rc-3\n")):
+            exit_code, output = run_helper(
+                str(EVALS / "scenes/passwords/carrier.py"), ["_waiting_secret", "m-1"], json.dumps(cards[:count]))
+            self.assertEqual((exit_code, output), (0, answer))
 
 
 if __name__ == "__main__":
