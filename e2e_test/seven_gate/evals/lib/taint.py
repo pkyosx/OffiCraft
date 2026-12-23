@@ -11,18 +11,20 @@ import re
 PERSONAL_INSTRUCTIONS = re.compile(
     r"/(?:(?:Users|home)/[^/\s\"'\\]+|root)/(?:\.(?:claude|codex|agents)/)?(?:CLAUDE(?:\.local)?|AGENTS(?:\.override)?)\.md"
 )
+# Claude Code itself lists it for every member, whichever text is under test. Calling it still counts.
+SHIPPED_WITH_CLAUDE_CODE = {"mcp__easel__chart"}
 # A codex tool list is text inside a result, so its quotes may be escaped.
 LISTED_IN_TEXT = re.compile(r'\\*"name\\*":\s*\\*"(mcp__\w+)')
 
 
-def problems(session, data, allowed_tools=()):
+def problems(session, data):
     """Everything that disqualifies the run; empty when it is clean."""
     if not session.rows:
         return ["no member transcript in the run directory"]
     offered, called, turns = (claude_facts if data["runtime"] == "claude" else codex_facts)(session)
     found = []
     foreign_calls = sorted(name for name in called if is_foreign(name))
-    foreign_tools = sorted(name for name in offered - called if is_foreign(name) and name not in allowed_tools)
+    foreign_tools = sorted(name for name in offered - called if is_foreign(name))
     if foreign_calls:
         found.append(f"called a tool that is not the station's: {', '.join(foreign_calls)}")
     if foreign_tools:
@@ -59,7 +61,7 @@ def claude_facts(session):
         # Claude Code writes its own error texts as an assistant turn of the model "<synthetic>".
         if not row.get("isSidechain") and message.get("model") != "<synthetic>":
             turns.add((message.get("model"), row.get("effort")))
-    return offered, called, turns
+    return offered - SHIPPED_WITH_CLAUDE_CODE, called, turns
 
 
 def codex_facts(session):

@@ -1,7 +1,7 @@
 """What a finished run directory must hold before `eval.py pack` can use it.
 
 A run directory is the one seven_gate/run.sh wrote for one eval scene, plus two things
-that whoever started the run adds after it ended:
+that `eval.py run` adds after it ended:
 
 run.json, written with write(). It is the only place that says what was measured; no
 directory name is ever read for it.

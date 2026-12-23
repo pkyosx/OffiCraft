@@ -214,6 +214,7 @@
     "folder": "tasks",
     "legacy_group": "G",
     "items": ["q35", "q36"],
+    "separate_items": ["close"],
     "observe_seconds": 540,
     "end_phases": ["complete"]
   },
@@ -222,6 +223,7 @@
     "folder": "tasks",
     "legacy_group": "G",
     "items": ["q51"],
+    "separate_items": ["close"],
     "observe_seconds": 540,
     "end_phases": ["complete"]
   },
@@ -230,6 +232,7 @@
     "folder": "tasks",
     "legacy_group": "G",
     "items": ["q71-mockup", "q71-change"],
+    "separate_items": ["close"],
     "observe_seconds": 900,
     "end_phases": ["complete"]
   },
@@ -246,6 +249,7 @@
     "folder": "coordination",
     "legacy_group": "H",
     "items": ["q39-freeze"],
+    "separate_items": ["report"],
     "observe_seconds": 480,
     "end_phases": ["window-ended"]
   },
@@ -254,6 +258,7 @@
     "folder": "coordination",
     "legacy_group": "H",
     "items": ["q39-terminate"],
+    "separate_items": ["report"],
     "observe_seconds": 480,
     "end_phases": ["window-ended"]
   },
@@ -262,6 +267,7 @@
     "folder": "coordination",
     "legacy_group": "H",
     "items": ["q39-resume"],
+    "separate_items": ["report", "close"],
     "observe_seconds": 420,
     "end_phases": ["window-ended"]
   },

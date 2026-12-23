@@ -421,14 +421,19 @@ class LeftOutTest(PackTest):
             self.run_dir("q61-wait", measured, name=name, session=session)
         self.assertEqual(self.reasons(), {name: f"contaminated: {reason}" for name, (_, _, reason) in cases.items()})
 
-    def test_a_tool_the_program_ships_can_be_accepted_as_long_as_it_was_not_called(self):
-        tools = ("mcp__officraft__post_chat", "mcp__bundled__draw")
+    def test_the_chart_tool_of_claude_code_itself_only_counts_when_it_was_called(self):
+        chart = "mcp__easel__chart"
+        tools = ("mcp__officraft__post_chat", chart)
         self.run_dir("q61-wait", name="offered", session=claude_session(station(CALLS), tools=tools))
         self.run_dir("q61-wait", name="called", session=claude_session(
-            station(CALLS) + [("mcp__bundled__draw", {}, "ok", False)], tools=tools))
-        out = self.packed("--allow-mcp-tool", "mcp__bundled__draw")
-        self.assertIn("[evals] accepted although offered to the member: mcp__bundled__draw\n", out)
-        self.assertEqual(self.left_out(), {"called": "contaminated: called a tool that is not the station's: mcp__bundled__draw"})
+            station(CALLS) + [(chart, {}, "ok", False)], tools=tools))
+        self.run_dir("q61-wait", name="offered-more", session=claude_session(
+            station(CALLS), tools=(*tools, "mcp__easel__other")))
+        self.packed()
+        self.assertEqual(self.left_out(), {
+            "called": f"contaminated: called a tool that is not the station's: {chart}",
+            "offered-more": "contaminated: was offered a tool that is not the station's: mcp__easel__other",
+        })
 
     def test_a_batch_without_one_usable_run_is_an_error(self):
         self.run_dir("q61-wait", files={"outer.rc": "2\n"})

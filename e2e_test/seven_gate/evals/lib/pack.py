@@ -31,6 +31,7 @@ import taint
 TEXT_FILES = {".css", ".csv", ".htm", ".html", ".js", ".json", ".md", ".svg", ".txt"}
 PAGES = {".htm", ".html"}
 PLANTED = ("assignment.md", "expected.json", "payload.txt", "*seed.txt")
+HEADING = re.compile(r"^## (R\d+)｜情境 (\S+)-\d｜項目 ", re.MULTILINE)  # what heading() writes
 
 
 class PackError(Exception):
@@ -54,41 +55,41 @@ def load_export(scene):
     return module.export
 
 
-def read_run(run, mixed, allowed_tools):
-    """(entry, None), or (None, why the run is left out)."""
+def read_run(run, mixed):
+    """An Entry, or what the key says about a run that is left out: why, and what it was if that is known."""
+    left_out = {"run": str(run), "mixed": mixed}
     if not (run / "run.json").is_file():
-        return None, "no run.json"
+        return {**left_out, "reason": "no run.json"}
     try:
         data = runs.load(run)
     except (OSError, ValueError) as error:
-        return None, f"run.json: {error}"
+        return {**left_out, "reason": f"run.json: {error}"}
+    left_out.update(data)
     reason = runs.not_measured(run, data)
     if reason:
-        return None, f"not measured: {reason}"
+        return {**left_out, "reason": f"not measured: {reason}"}
     record = Record(run, data["runtime"])
     if not record.journal:
-        return None, "not measured: journal.ndjson has no station snapshot"
-    found = taint.problems(record.session, data, allowed_tools)
+        return {**left_out, "reason": "not measured: journal.ndjson has no station snapshot"}
+    found = taint.problems(record.session, data)
     if found:
-        return None, f"contaminated: {'; '.join(found)}"
+        return {**left_out, "reason": f"contaminated: {'; '.join(found)}"}
     texts = {"records": record.text(load_export(data["scene"])), "calls": record.session.overview() + "\n"}
     planted = "".join(path.read_text(encoding="utf-8") for name in PLANTED for path in sorted(run.glob(name)))
     facts = blind.RunFacts(
         run.name, record.journal[0]["t"], record.journal[-1]["t"], frozenset(blind.BARE_CLOCK.findall(planted)),
     )
-    return Entry(run, data, mixed, texts, record.files, facts), None
+    return Entry(run, data, mixed, texts, record.files, facts)
 
 
-def collect(batch, mix, allowed_tools):
-    entries, left_out = [], []
-    for directory, mixed in ((batch, False), (mix, True)):
-        for run in sorted(path for path in directory.iterdir() if path.is_dir()) if directory else ():
-            entry, reason = read_run(run, mixed, allowed_tools)
-            if entry:
-                entries.append(entry)
-            else:
-                left_out.append({"run": str(run), "reason": reason})
-    return entries, left_out
+def collect(batch, mix):
+    found = [
+        read_run(run, mixed)
+        for directory, mixed in ((batch, False), (mix, True)) if directory
+        for run in sorted(path for path in directory.iterdir() if path.is_dir())
+    ]
+    return ([item for item in found if isinstance(item, Entry)],
+            [item for item in found if not isinstance(item, Entry)])
 
 
 def make_blinder(entries, directories):
@@ -201,9 +202,9 @@ def report(numbered, left_out):
         print(f"[evals] criteria changed since these records were run: {', '.join(changed)}")
 
 
-def build(batch, out, mix=None, allowed_tools=(), shoot=None):
+def build(batch, out, mix=None, shoot=None):
     batch, out, mix = Path(batch).resolve(), Path(out).resolve(), Path(mix).resolve() if mix else None
-    entries, left_out = collect(batch, mix, allowed_tools)
+    entries, left_out = collect(batch, mix)
     if not entries:
         report({}, left_out)
         raise PackError(f"no run in {batch} can be judged")
@@ -226,8 +227,6 @@ def build(batch, out, mix=None, allowed_tools=(), shoot=None):
         raise
     write_key(out / "key", numbered, ids, left_out)
     report(numbered, left_out)
-    if allowed_tools:
-        print(f"[evals] accepted although offered to the member: {', '.join(allowed_tools)}")
     if leftovers:
         print(*(f"[evals] not blind: {item}" for item in leftovers), sep="\n", file=sys.stderr)
         raise PackError(
