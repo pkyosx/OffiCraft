@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# officraft — build the page that opens a station's console from GitHub Pages,
+# and publish it as the gh-pages branch.
+#
+#   bash bin/publish-console-shell           # dry run: build, make the commit, show what would change; pushes nothing
+#   bash bin/publish-console-shell --push    # the same, then push the commit to gh-pages
+#   bash bin/publish-console-shell --check   # build, then compare every file with the published page
+#
+# The whole branch becomes this build: anything else on it is deleted, which the
+# dry run lists. The path follows the repository's name, so a fork's page is at
+# https://<owner>.github.io/<repository>/; OC_CONSOLE_SHELL_BASE and
+# OC_CONSOLE_SHELL_URL override the path and the address --check reads.
+#
+# To check a published page, use the commit named in the message of the gh-pages
+# commit, on a machine with the same Go version: another one builds other bytes.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$ROOT/bin/lib/toolchain.sh"
+
+MODE="${1:-}"
+case "$MODE" in
+  "" | --push | --check) ;;
+  *) echo "usage: bin/publish-console-shell [--push | --check]" >&2; exit 2 ;;
+esac
+NPM="$(oc_npm)"
+cd "$ROOT"
+
+if [[ -n "$(git status --porcelain)" ]]; then
+  echo "FAIL — the working tree has changes, so the build would not be the one its commit message names." >&2
+  exit 1
+fi
+SOURCE="$(git rev-parse HEAD)"
+SLUG="$(git remote get-url origin | sed -E 's#/$##; s#\.git$##; s#^.*[:/]([^/:]+/[^/]+)$#\1#')"
+OWNER="$(printf '%s' "${SLUG%%/*}" | tr '[:upper:]' '[:lower:]')"
+export OC_CONSOLE_SHELL_BASE="${OC_CONSOLE_SHELL_BASE:-/${SLUG##*/}/}"
+URL="${OC_CONSOLE_SHELL_URL:-https://$OWNER.github.io$OC_CONSOLE_SHELL_BASE}"
+
+echo "[publish-console-shell] building $SOURCE for $URL"
+OUT="$ROOT/frontend/dist-console-shell"
+rm -rf "$OUT"
+(cd frontend && { [[ -d node_modules ]] || "$NPM" ci; } && "$NPM" run build:console-shell)
+PAGE_DIR="$OUT/$(printf '%s' "$OC_CONSOLE_SHELL_BASE" | cut -d/ -f3-)"
+PAGE_DIR="${PAGE_DIR%/}"
+[[ -f "$OUT/.nojekyll" && -f "$PAGE_DIR/index.html" ]] || { echo "FAIL — the build wrote no page to $PAGE_DIR" >&2; exit 1; }
+
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/publish-console-shell.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+
+if [[ "$MODE" == "--check" ]]; then
+  checked=0
+  differing=0
+  while IFS= read -r file; do
+    name="${file#"$PAGE_DIR"/}"
+    checked=$((checked + 1))
+    # The query gets past the copy a CDN may still hold of the build before.
+    if ! curl -fsSL --compressed -o "$WORK/served" "$URL$name?check=$SOURCE"; then
+      echo "  missing    $name"
+      differing=$((differing + 1))
+    elif ! cmp -s "$WORK/served" "$file"; then
+      echo "  different  $name"
+      differing=$((differing + 1))
+    fi
+  done < <(find "$PAGE_DIR" -type f ! -name .nojekyll | sort)
+  if ((differing > 0)); then
+    echo "FAIL — $differing of $checked files at $URL are not this build ($SOURCE)." >&2
+    exit 1
+  fi
+  echo "[publish-console-shell] all $checked files at $URL equal this build ($SOURCE)"
+  exit 0
+fi
+
+# A commit made from the build alone, without checking the branch out.
+PARENT=""
+if [[ -n "$(git ls-remote origin refs/heads/gh-pages)" ]]; then
+  git fetch --quiet origin refs/heads/gh-pages
+  PARENT="$(git rev-parse FETCH_HEAD)"
+fi
+export GIT_INDEX_FILE="$WORK/index"
+# --force: the ignore rules of whoever runs this must not leave a file out.
+(cd "$OUT" && git --git-dir="$(git -C "$ROOT" rev-parse --absolute-git-dir)" --work-tree="$OUT" add --force .)
+TREE="$(git write-tree)"
+unset GIT_INDEX_FILE
+if [[ -n "$PARENT" && "$TREE" == "$(git rev-parse "$PARENT^{tree}")" ]]; then
+  echo "[publish-console-shell] gh-pages already holds this build; nothing to publish"
+  exit 0
+fi
+COMMIT="$(git commit-tree "$TREE" ${PARENT:+-p "$PARENT"} -m "Publish the console page built from $SOURCE")"
+echo "[publish-console-shell] $COMMIT would change gh-pages by:"
+git diff-tree -r --stat "${PARENT:-$(git hash-object -t tree /dev/null)}" "$COMMIT"
+
+if [[ "$MODE" != "--push" ]]; then
+  echo "[publish-console-shell] dry run: nothing was pushed"
+  exit 0
+fi
+# No --force: a push someone else made meanwhile is refused, not overwritten.
+git push origin "$COMMIT:refs/heads/gh-pages"
+echo "[publish-console-shell] pushed; GitHub needs a few minutes, then run: bash bin/publish-console-shell --check"

@@ -16,8 +16,10 @@ import {
 } from "./channel/browserChannel";
 import { setCredentialRoute } from "./channel/channelCredential";
 import { ConsoleShellLinks } from "./components/ConsoleShellLinks";
+import { ConsoleShellLinkedStation } from "./components/ConsoleShellStation";
 import { CONSOLE_SHELL } from "./consoleShell/mode";
 import { installRequestGuard } from "./consoleShell/requestGuard";
+import { watchStationLinks } from "./consoleShell/stationLink";
 import "./styles/theme.css";
 import "./styles/global.css";
 
@@ -75,6 +77,7 @@ if (httpsTarget !== null) {
             <AuthGate authed={<DiffPage params={diffRoute} />} />
           )}
           <ConsoleShellLinks />
+          <ConsoleShellLinkedStation />
         </I18nProvider>
       </StrictMode>
     );
@@ -84,6 +87,7 @@ if (httpsTarget !== null) {
   void startChannelGuard()
     .catch((err): ChannelGuardResult => ({ kind: "blocked", reason: "no-control", detail: String(err) }))
     .then((guard) => {
+      if (CONSOLE_SHELL) watchStationLinks();
       render(guard);
       if (guard.kind === "ok") {
         installAutoJoin();

@@ -31,6 +31,18 @@ export function ConsoleShellNotice({ title, text, causes }: { title?: string; te
   );
 }
 
+export function StationUnreachableNotice() {
+  const { t } = useI18n();
+  const c = t.consoleShell;
+  return (
+    <ConsoleShellNotice
+      title={c.errorUnreachableTitle}
+      text={c.errorUnreachable}
+      causes={[c.causeAddress, c.causeNetwork, c.causeNotAllowed]}
+    />
+  );
+}
+
 /** An error of the sign-in form, in the look of the console showing it. */
 export function SignInError({ children }: { children: ReactNode }) {
   return CONSOLE_SHELL ? <ConsoleShellNotice text={children} /> : <div className="login__error">{children}</div>;

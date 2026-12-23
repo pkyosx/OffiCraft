@@ -1,0 +1,149 @@
+// The station's own console, opened by the shell's worker on the static host:
+// each place where it must not take the page's origin for its station.
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+
+vi.hoisted(() => {
+  const mark = document.createElement("meta");
+  mark.name = "oc-console-shell";
+  mark.content = "/repo/";
+  document.head.append(mark);
+});
+vi.mock("../api", async (importOriginal) => ({ ...(await importOriginal<typeof import("../api")>()), USE_MOCK: false }));
+
+import { api } from "../api";
+import { TOKEN_KEY } from "../api/auth";
+import { httpApi } from "../api/http";
+import { joinReadiness, registerServiceWorker, stationSaysChannelOnly } from "../channel/browserChannel";
+import { setCredentialRoute } from "../channel/channelCredential";
+import { ContentView } from "../components/ContentView";
+import { LoginPage } from "../components/LoginPage";
+import { MarkdownPreviewOverlay } from "../components/MarkdownPreviewOverlay";
+import { ProfileDropdown } from "../components/ProfileDropdown";
+import { WebhooksCard } from "../components/WebhooksCard";
+import { I18nProvider } from "../i18n";
+import { zh } from "../i18n/locales/zh";
+import { diffShareLinkUrl } from "../lib/shareLink";
+import { fakeIndexedDb } from "../test/fakeIndexedDb";
+import { loadStation } from "./station";
+
+const STATION = "https://office.example.com";
+let fetched: string[];
+
+beforeEach(async () => {
+  fetched = [];
+  vi.stubGlobal("indexedDB", fakeIndexedDb({ station: STATION }));
+  vi.stubGlobal("fetch", vi.fn(async (url: RequestInfo | URL) => {
+    fetched.push(String(url instanceof Request ? url.url : url));
+    return new Response("{}");
+  }));
+  await loadStation();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+  setCredentialRoute("none");
+  delete (navigator as unknown as Record<string, unknown>).serviceWorker;
+});
+
+const show = (node: React.ReactNode) => render(<I18nProvider>{node}</I18nProvider>);
+
+it("keeps the sign-in under a name no other site on this origin uses", () => {
+  expect(TOKEN_KEY).toBe("officraft-console-shell.token");
+});
+
+it("asks whether joining is possible through the worker, not at the station's address", async () => {
+  await joinReadiness();
+  expect(fetched).toEqual(["/api/auth/status"]);
+});
+
+it("knows that only the channel is accepted without asking the static host for a page", async () => {
+  expect(await stationSaysChannelOnly()).toBe(true);
+  expect(fetched).toEqual([]);
+});
+
+it("uses the shell's worker and registers none of its own", async () => {
+  const ours = { scope: "/repo/" };
+  const register = vi.fn();
+  Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { register, getRegistration: async () => ours } });
+  expect(await registerServiceWorker()).toBe(ours);
+  expect(register).not.toHaveBeenCalled();
+});
+
+it("checks a lost event stream without putting the token in the address", async () => {
+  vi.useFakeTimers();
+  const streams: { readyState: number; onerror?: () => void }[] = [];
+  vi.stubGlobal("EventSource", class {
+    readyState = 0;
+    constructor() {
+      streams.push(this);
+    }
+    addEventListener() {}
+    close() {}
+  });
+  localStorage.setItem(TOKEN_KEY, "owner-token");
+  setCredentialRoute("worker");
+  const stop = httpApi.subscribeEvents(() => undefined);
+  streams[0].readyState = 2;
+  streams[0].onerror?.();
+  await vi.advanceTimersByTimeAsync(60_000);
+  stop();
+  expect(new Set(fetched)).toEqual(new Set(["/api/events?oc_auth=worker"]));
+});
+
+it("a comparison's share link names the station, for people outside this page", async () => {
+  vi.spyOn(api, "getDiffShareLink").mockResolvedValue("/diff?before=a&after=b&sig=s");
+  expect(await diffShareLinkUrl({ before: "a", after: "b" })).toBe(`${STATION}/diff?before=a&after=b&sig=s`);
+});
+
+it("a webhook's address names the station", async () => {
+  vi.spyOn(api, "listWebhooks").mockResolvedValue([{
+    endpointId: "ci", purpose: "", status: "enabled", createdTs: 0, token: "token-0123456789", platform: "generic",
+    hasSigningSecret: false, lastReceivedTs: 0, deliveredCount: 0, droppedCount: 0, lastDropReason: "",
+  }]);
+  const writeText = vi.fn(async () => undefined);
+  vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+  const view = show(<WebhooksCard memberId="m-1" />);
+  fireEvent.click(view.getByTestId("mp-webhook-toggle"));
+  fireEvent.click(await view.findByRole("button", { name: zh.mp.webhook.copy }));
+  expect(view.container.querySelector(".mp-webhook__url")?.textContent).toMatch(/^office\.example\.com\/in\?t=•+$/);
+  await waitFor(() => expect(writeText.mock.calls).toEqual([[`${STATION}/in?t=token-0123456789`]]));
+});
+
+it.each(["html", "pdf"] as const)("does not frame %s, which the page's policy refuses", (kind) => {
+  const view = show(<ContentView kind={kind} text="<p>x</p>" shareHref={`${STATION}/f?sig=s`} />);
+  expect(view.container.textContent).toBe(zh.consoleShell.noFramePreview);
+  expect(view.container.querySelector("iframe")).toBeNull();
+});
+
+it("plays a video from this page's own origin, where the worker carries it", () => {
+  const view = show(<ContentView kind="video" text={null} shareHref={`${STATION}/api/chat/attachment/att-1?sig=s`} />);
+  expect(view.container.querySelector("video")?.getAttribute("src")).toBe("/api/chat/attachment/att-1?sig=s");
+});
+
+it("offers no new tab at the station's address for a file", async () => {
+  vi.spyOn(api, "getChatAttachmentShareLink").mockResolvedValue("/api/chat/attachment/att-1?sig=s");
+  const binary = show(<ContentView kind="binary" text={null} shareHref={`${STATION}/f?sig=s`} newTabLink />);
+  expect(binary.container.querySelector("a")).toBeNull();
+  show(<MarkdownPreviewOverlay title="a.txt" url="/api/chat/attachment/att-1" attachmentId="att-1" mime="text/plain" onClose={() => undefined} />);
+  await act(async () => undefined);
+  await act(async () => undefined);
+  expect(document.querySelector(".md-preview__download")).not.toBeNull();
+  expect(document.querySelector(".md-preview__new-tab")).toBeNull();
+});
+
+it("has no passkeys entry in the menu and no passkey hint on the sign-in page: they belong to the station's address", () => {
+  const menu = show(<ProfileDropdown open onClose={() => undefined} userName="Owner" setOwnerName={() => undefined} ownerAvatarUrl="" uploadOwnerAvatar={async () => undefined} removeOwnerAvatar={async () => undefined} />);
+  fireEvent.click(menu.getByRole("button", { name: zh.profile.accountSecurity }));
+  expect(menu.getByTestId("profile-channel-row")).toBeTruthy();
+  expect(menu.queryByText(zh.profile.passkeys)).toBeNull();
+  cleanup();
+  vi.stubGlobal("location", { ...window.location, hostname: "127.0.0.1" });
+  const signIn = show(<LoginPage onSuccess={() => undefined} />);
+  expect(signIn.getByLabelText("密碼")).toBeTruthy();
+  expect(signIn.container.textContent).not.toContain("localhost");
+});

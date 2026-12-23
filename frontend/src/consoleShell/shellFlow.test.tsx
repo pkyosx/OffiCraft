@@ -1,23 +1,25 @@
 // The console served from a static host, from the first visit to the console:
 // the pages, the startup guard and the real worker (public/sw.js) together.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 
 vi.hoisted(() => vi.stubGlobal("__OC_CONSOLE_SHELL__", true));
 vi.mock("../api", async (importOriginal) => ({ ...(await importOriginal<typeof import("../api")>()), USE_MOCK: false }));
 
 import { authedAttachmentUrl, httpApi } from "../api/http";
 import { TOKEN_KEY } from "../api/auth";
-import { signInMustNotGoDirect, startChannelGuard } from "../channel/browserChannel";
+import { signInMustNotGoDirect, startChannelGuard, type ChannelBlockReason } from "../channel/browserChannel";
 import { credentialRoute, setCredentialRoute, whenCredentialMaySend } from "../channel/channelCredential";
 import { ChannelBlockedPage } from "../components/ChannelBlockedPage";
+import { ConsoleShellLinkedStation } from "../components/ConsoleShellStation";
 import { LoginPage } from "../components/LoginPage";
 import { ProfileDropdown } from "../components/ProfileDropdown";
 import { I18nProvider } from "../i18n";
 import { attachmentShareLinkUrl } from "../lib/shareLink";
 import { api } from "../api";
 import { fakeIndexedDb, type FakeIndexedDb } from "../test/fakeIndexedDb";
-import { loadWorker, SHELL_ORIGIN, type GoCall, type Harness } from "../test/channelWorker";
+import { failure, loadWorker, SHELL_ORIGIN, type GoCall, type Harness } from "../test/channelWorker";
+import { watchStationLinks } from "./stationLink";
 
 const STATION = "https://office.example.com";
 const READY = { password_set: true, mfa_required: false, password_join_available: true, passkey_join_available: true };
@@ -51,7 +53,11 @@ beforeEach(() => {
   direct = [];
   status = async () => new Response(JSON.stringify(READY));
   reload = vi.fn();
-  vi.stubGlobal("location", { ...Object.fromEntries(["href", "origin", "hostname", "host", "pathname", "protocol", "search", "hash"].map((k) => [k, Reflect.get(window.location, k)])), reload });
+  const real = window.location;
+  vi.stubGlobal("location", new Proxy({ reload } as unknown as Location, {
+    get: (own, k) => (k === "reload" ? own.reload : Reflect.get(real, k)),
+    set: (_own, k, v) => Reflect.set(real, k, v),
+  }));
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -72,7 +78,7 @@ afterEach(() => {
   delete (navigator as unknown as Record<string, unknown>).serviceWorker;
 });
 
-function show(reason: "station-not-chosen" | "enforce-not-joined" | "server-key-changed") {
+function show(reason: ChannelBlockReason) {
   return render(<I18nProvider><ChannelBlockedPage reason={reason} detail="" /></I18nProvider>);
 }
 
@@ -165,6 +171,134 @@ it("a station without enforce mode refuses the join, and the page says what to t
   const utils = await joinWithPassword();
   await utils.findByText("這個站台還沒有開啟「強制加密」，所以不能從這裡加入。請先在站台自己的控制台開啟，再回來重試。");
   expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
+});
+
+async function openedConsole() {
+  idb.data.set("station", STATION);
+  await startChannelGuard();
+  await joinWithPassword();
+  await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  cleanup();
+}
+
+it("when the station refuses this browser's key, the person joins again at the same station", async () => {
+  await openedConsole();
+  sw.programs[0].api.check.mockRejectedValue(failure("the station refused this browser's key", "key_refused"));
+  const guard = await startChannelGuard();
+  expect(guard).toEqual({ kind: "blocked", reason: "key-removed", detail: "the station refused this browser's key" });
+
+  const refused = show("key-removed");
+  expect(refused.container.textContent).toContain("站台不再接受這個瀏覽器的加密通道金鑰。可能是站長關閉了從這個網頁開啟站台的功能、換了網頁的網址，或重設過金鑰。按「重新加入」，再輸入一次密碼；如果連不上，請問站長。");
+  fireEvent.click(refused.getByRole("button", { name: "重新加入" }));
+  await waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
+  expect([...idb.data.keys()]).toEqual(["station"]);
+  cleanup();
+
+  sw.programs[0].api.check.mockResolvedValue(true);
+  expect(await startChannelGuard()).toEqual({ kind: "blocked", reason: "enforce-not-joined", detail: "" });
+  await joinWithPassword();
+  await waitFor(() => expect(reload).toHaveBeenCalledTimes(3));
+  cleanup();
+  expect(await startChannelGuard()).toEqual({ kind: "ok" });
+});
+
+it("joining again at a station that no longer allows this page says what may be wrong, and offers another station", async () => {
+  idb.data.set("station", STATION);
+  await startChannelGuard();
+  status = () => Promise.reject(new TypeError("Failed to fetch"));
+  const utils = show("enforce-not-joined");
+  const alert = await utils.findByRole("alert");
+  expect(alert.textContent).toBe("連不上這個站台請確認網址和網路，再試一次。可能的原因");
+  expect(utils.getByRole("button", { name: "更換站台" })).toBeTruthy();
+  status = async () => new Response(JSON.stringify(READY));
+  fireEvent.click(utils.getByRole("button", { name: "重試" }));
+  await waitFor(() => expect(utils.getByLabelText("密碼")).toHaveProperty("disabled", false));
+});
+
+it.each([
+  ["refused for a reason the page has no words for", Object.assign(new Error("<b>call this number</b>"), { status: 503 }), "站台沒有完成這次登入。技術細節：HTTP 503"],
+  ["never answered", new Error("net/http: fetch() failed: Failed to fetch"), "無法經加密通道連上站台，請確認連線後再試。"],
+])("a join the station %s is explained without the station's own words", async (_what, err, text) => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  openShell(() => Promise.reject(err));
+  idb.data.set("station", STATION);
+  await startChannelGuard();
+  const utils = await joinWithPassword();
+  expect((await utils.findByRole("alert")).textContent).toBe(text);
+});
+
+it.each([
+  ["zh", "station-outdated", "這個站台的版本太舊，不能從這個網頁開啟。請站長更新站台，再按「重新載入」。更新前，請用站台自己的網址開啟主控台。"],
+  ["zh", "page-outdated", "這個網頁的版本比站台舊，所以打不開站台的主控台。請過幾分鐘再按「重新載入」；如果還是這樣，請發佈這個網頁的人更新它。站台不需要更新。"],
+  ["zh", "console-not-opened", "這個瀏覽器已經連上站台的加密通道，但沒有取得站台的主控台。請稍後按「重新載入」再試。"],
+  ["en", "station-outdated", "This station's version is too old to open from this page. Ask its owner to update the station, then press Reload. Until then, open the console at the station's own address."],
+  ["en", "page-outdated", "This page is older than the station, so it can't open the station's console. Wait a few minutes and press Reload; if that does not help, ask whoever publishes this page to update it. The station needs no update."],
+  ["en", "console-not-opened", "This browser reached the station's encrypted channel but did not get its console. Press Reload to try again in a moment."],
+] as const)("%s, %s: the page says what to do, and no way out leads around the channel", async (language, reason, text) => {
+  idb.data.set("station", STATION);
+  await startChannelGuard();
+  localStorage.setItem("oc.language", language);
+  const utils = show(reason);
+  expect(utils.getAllByText(text)).toHaveLength(1);
+  expect(utils.getAllByRole("button").map((b) => b.textContent)).toEqual(language === "zh" ? ["重新載入", "更換"] : ["Reload", "Change"]);
+});
+
+const followLink = (fragment: string) => {
+  window.history.replaceState(null, "", `/repo/${fragment}`);
+  window.location.hash = fragment;
+};
+
+it("a link fills in the station's address and says so; only the person's click connects", async () => {
+  followLink("#station=https%3A%2F%2Foffice.example.com");
+  const utils = show("station-not-chosen");
+  expect(utils.getByLabelText("站台網址")).toHaveProperty("value", STATION);
+  const hint = "這個網址是連結帶來的。確認是你的站台，再按「連線」。";
+  expect(utils.getByText(hint)).toBeTruthy();
+  await new Promise((r) => setTimeout(r, 50));
+  expect({ direct, station: idb.data.has("station") }).toEqual({ direct: [], station: false });
+
+  fireEvent.change(utils.getByLabelText("站台網址"), { target: { value: "mine.example.com" } });
+  expect(utils.queryByText(hint)).toBeNull();
+  const replaced = vi.spyOn(window.history, "replaceState");
+  fireEvent.click(utils.getByRole("button", { name: "連線" }));
+  await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  expect(idb.data.get("station")).toBe("https://mine.example.com");
+  expect(replaced.mock.lastCall?.[2]).not.toContain("station=");
+});
+
+it("a link with an address that cannot be used fills in nothing", () => {
+  followLink("#station=http%3A%2F%2Foffice.example.com");
+  const utils = show("station-not-chosen");
+  expect(utils.getByLabelText("站台網址")).toHaveProperty("value", "");
+  expect(utils.getByRole("alert").textContent).toContain("站台網址必須是 https");
+});
+
+it("a link followed while the first page is open fills in its address", () => {
+  followLink("");
+  const utils = show("station-not-chosen");
+  followLink("#station=https%3A%2F%2Foffice.example.com");
+  fireEvent(window, new HashChangeEvent("hashchange"));
+  expect(utils.getByLabelText("站台網址")).toHaveProperty("value", STATION);
+});
+
+it("a link to another station asks first; the change opens the first page with that address", async () => {
+  await openedConsole();
+  await startChannelGuard();
+  followLink("#station=https%3A%2F%2Fother.example.com");
+  watchStationLinks();
+  const utils = render(<I18nProvider><ConsoleShellLinkedStation /></I18nProvider>);
+  const asked = () => utils.queryByTestId("console-shell-change-confirm");
+  expect(asked()?.textContent).toContain("你開的連結要連到另一個站台：https://other.example.com。更換後會先填好這個網址，由你確認。");
+  fireEvent.click(within(asked()!).getByRole("button", { name: "取消" }));
+  expect({ asked: asked(), station: idb.data.get("station") }).toEqual({ asked: null, station: STATION });
+
+  followLink("#station=https%3A%2F%2Fother.example.com");
+  act(() => watchStationLinks());
+  const replaced = vi.spyOn(window.history, "replaceState");
+  fireEvent.click(within(asked()!).getByRole("button", { name: "更換站台" }));
+  await waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
+  expect(idb.data.has("station")).toBe(false);
+  expect(replaced.mock.lastCall?.[2]).toMatch(/#station=https%3A%2F%2Fother\.example\.com$/);
 });
 
 it("when the station's key changed, the page stops there and offers no way around the channel", async () => {

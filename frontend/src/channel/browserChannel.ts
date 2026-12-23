@@ -84,7 +84,11 @@ export type ChannelBlockReason =
   | "server-key-changed"
   | "unreachable"
   | "enforce-not-joined"
-  | "station-not-chosen";
+  // Shell only. The two "-outdated" kinds are shared with public/sw.js.
+  | "station-not-chosen"
+  | "station-outdated"
+  | "page-outdated"
+  | "console-not-opened";
 
 export type ChannelGuardResult = { kind: "ok" } | { kind: "blocked"; reason: ChannelBlockReason; detail: string };
 

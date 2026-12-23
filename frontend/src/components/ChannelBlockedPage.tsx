@@ -29,22 +29,22 @@ export function ChannelBlockedPage({ reason, detail }: { reason: ChannelBlockRea
     window.location.reload();
   }
 
-  const body =
-    reason === "no-control"
-      ? c.blockedNoControl
-      : reason === "key-removed"
-        ? c.blockedKeyRemoved
-        : reason === "server-key-changed"
-          ? c.blockedServerKeyChanged
-          : reason === "unreachable"
-            ? c.blockedUnreachable
-            : c.blockedLayerFailed;
+  const bodies: Record<typeof reason, string> = {
+    "no-control": c.blockedNoControl,
+    "layer-failed": c.blockedLayerFailed,
+    "key-removed": CONSOLE_SHELL ? t.consoleShell.keyRemoved : c.blockedKeyRemoved,
+    "server-key-changed": c.blockedServerKeyChanged,
+    unreachable: c.blockedUnreachable,
+    "station-outdated": t.consoleShell.stationOutdated,
+    "page-outdated": t.consoleShell.pageOutdated,
+    "console-not-opened": t.consoleShell.consoleNotOpened,
+  };
 
   return (
     <div className="login" data-testid="channel-blocked" data-reason={reason}>
       <div className="login__card">
         <div className="login__error" role="heading" aria-level={1}>{c.blockedTitle}</div>
-        <div className="login__hint">{body}</div>
+        <div className="login__hint">{bodies[reason]}</div>
         {reason === "server-key-changed" && fingerprint && (
           <div className="login__hint">{`${c.blockedRememberedKey}${fingerprint}`}</div>
         )}

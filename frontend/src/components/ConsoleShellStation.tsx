@@ -1,7 +1,13 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useI18n } from "../i18n";
 import { CONSOLE_SHELL } from "../consoleShell/mode";
 import { currentStation, leaveStation } from "../consoleShell/station";
+import {
+  dismissLinkedStation,
+  linkedOtherStation,
+  stationFragment,
+  subscribeLinkedStation,
+} from "../consoleShell/stationLink";
 import { ConfirmModal } from "./ConfirmModal";
 import { GlobeIcon } from "./icons";
 import "./console-shell.css";
@@ -35,7 +41,14 @@ export function ConsoleShellStation(): JSX.Element | null {
   );
 }
 
-export function ConsoleShellChangeStation({ onClose }: { onClose: () => void }): JSX.Element {
+/** Asks when a link named another station than the one this browser uses. */
+export function ConsoleShellLinkedStation(): JSX.Element | null {
+  const linked = useSyncExternalStore(subscribeLinkedStation, linkedOtherStation);
+  return linked === null ? null : <ConsoleShellChangeStation to={linked} onClose={dismissLinkedStation} />;
+}
+
+/** `to`: the station whose address the first page is then filled in with. */
+export function ConsoleShellChangeStation({ to, onClose }: { to?: string; onClose: () => void }): JSX.Element {
   const { t } = useI18n();
   const c = t.consoleShell;
   const [busy, setBusy] = useState(false);
@@ -46,6 +59,7 @@ export function ConsoleShellChangeStation({ onClose }: { onClose: () => void }):
     setError(null);
     try {
       await leaveStation();
+      if (to) window.history.replaceState(null, "", window.location.pathname + stationFragment(to));
       window.location.reload();
     } catch (err) {
       setError(`${c.errorNotKept}${t.channel.requestTechnicalDetail}${String(err)}`);
@@ -61,7 +75,18 @@ export function ConsoleShellChangeStation({ onClose }: { onClose: () => void }):
       error={error}
       cancelLabel={t.channel.cancel}
       confirmLabel={c.changeStation}
-      body={<div>{c.changeStationConfirm}</div>}
+      body={
+        <>
+          {to && (
+            <div className="console-shell-linked">
+              {c.linkedStationLead}
+              <strong>{to}</strong>
+              {c.linkedStationTail}
+            </div>
+          )}
+          <div>{c.changeStationConfirm}</div>
+        </>
+      }
       onCancel={onClose}
       onConfirm={() => void leave()}
     />

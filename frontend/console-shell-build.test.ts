@@ -6,16 +6,16 @@ const ON = { OC_CONSOLE_SHELL: "true", VITE_USE_MOCK: "false" };
 describe("consoleShellBuild", () => {
   it.each([
     ["a station's console", { VITE_USE_MOCK: "false", OC_CONSOLE_SHELL_BASE: "/x/" }, undefined],
-    ["the default path", ON, { base: "/OffiCraft/console/", outDir: "dist-console-shell/console" }],
-    ["another path", { ...ON, OC_CONSOLE_SHELL_BASE: "/repo/a/b/" }, { base: "/repo/a/b/", outDir: "dist-console-shell/a/b" }],
-    ["a repository's root", { ...ON, OC_CONSOLE_SHELL_BASE: "/repo/" }, { base: "/repo/", outDir: "dist-console-shell" }],
+    ["the default path", ON, { base: "/OffiCraft/", outDir: "dist-console-shell", rootFromOutDir: "" }],
+    ["another path", { ...ON, OC_CONSOLE_SHELL_BASE: "/repo/a/b/" }, { base: "/repo/a/b/", outDir: "dist-console-shell/a/b", rootFromOutDir: "../.." }],
+    ["a repository's root", { ...ON, OC_CONSOLE_SHELL_BASE: "/repo/" }, { base: "/repo/", outDir: "dist-console-shell", rootFromOutDir: "" }],
   ])("%s", (_what, env, build) => {
     expect(consoleShellBuild(env)).toEqual(build);
   });
 
   it.each([
-    ["no trailing slash", { ...ON, OC_CONSOLE_SHELL_BASE: "/repo/console" }, "OC_CONSOLE_SHELL_BASE must look like /OffiCraft/console/, got /repo/console"],
-    ["a path that climbs", { ...ON, OC_CONSOLE_SHELL_BASE: "/repo/../x/" }, "OC_CONSOLE_SHELL_BASE must look like /OffiCraft/console/, got /repo/../x/"],
+    ["no trailing slash", { ...ON, OC_CONSOLE_SHELL_BASE: "/repo/console" }, "OC_CONSOLE_SHELL_BASE must look like /OffiCraft/, got /repo/console"],
+    ["a path that climbs", { ...ON, OC_CONSOLE_SHELL_BASE: "/repo/../x/" }, "OC_CONSOLE_SHELL_BASE must look like /OffiCraft/, got /repo/../x/"],
     ["an owner token to embed", { ...ON, VITE_OC_TOKEN: "t" }, "VITE_OC_TOKEN is set: a published build would carry an owner token"],
     ["mock data", { OC_CONSOLE_SHELL: "true" }, "the console shell needs VITE_USE_MOCK=false"],
   ])("refuses %s", (_what, env, message) => {

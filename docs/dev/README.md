@@ -56,19 +56,33 @@ conformance/run.sh --target go
 cd e2e_test && bash run_all.sh
 ```
 
-### 從靜態主機（GitHub Pages）載入的控制台（原型）
+### 從靜態主機（GitHub Pages）載入的控制台
 
-控制台平常由站台自己提供，所以能改 tunnel 內容的人也能換掉網頁程式。這個建置只把第一頁（填站台網址、加入通道、說明打不開的原因）和 worker 放在靜態主機；加入通道後，worker 經由加密通道取得站台自己的控制台，在靜態主機的 origin 上執行，所以控制台的版本永遠等於站台的版本。🔴 它不會前往站台網址，站台的網頁與程式只有經過通道取得才會執行，`/api/` 的回應永遠不會當成程式執行；沒加入通道時只有三個入口會直接連站台（`server/ocserverd/console_shell_cors.go` 的 `consoleShellPaths`）。
+控制台平常由站台自己提供，所以能改 tunnel 內容的人也能換掉網頁程式。這個建置只把第一頁（填站台網址、加入通道、說明打不開的原因）和 worker 放在靜態主機；加入通道後，worker 經由加密通道取得站台自己的控制台，在靜態主機的 origin 上執行，所以控制台的版本永遠等於站台的版本。🔴 它不會前往站台網址，站台的網頁與程式只有經過通道取得才會執行，`/api/` 的回應永遠不會當成程式執行；沒加入通道時只有三個入口會直接連站台：讀取登入狀態，與密碼加入的兩步。
 
-🔴 靜態主機上的 worker 會遇到任何版本的站台：`frontend/index.html` 的 `oc-console-shell-contract` 是兩者的相容版本，沒有相同標記的站台不會被開啟。改動 worker 與控制台之間的訊息、IndexedDB 內容或登入憑證的存放位置，都算改動這份約定。
+🔴 靜態主機上的 worker 會遇到任何版本的站台：`frontend/index.html` 的 `oc-console-shell-contract` 是兩者的相容版本（`frontend/public/sw.js` 的 `SHELL_CONTRACT`）。站台沒有這個標記或號碼較小時，頁面請人更新站台；號碼較大時，請人更新這個頁面；兩種都不會開啟站台的控制台。改動 worker 與控制台之間的訊息、IndexedDB 內容或登入憑證的存放位置，都算改動這份約定，兩個號碼要一起加一，並重新發佈頁面。
+
+站台網頁每次都重新取得；`/assets/` 底下檔名帶內容雜湊的檔案，worker 會留在這個瀏覽器。每一份站台網頁有自己的一份快取，以站台網址、站台金鑰指紋與網頁內容命名，所以換站台或站台更新後不會執行到舊的程式，舊的那份同時刪除。
+
+連結可以先填好站台網址：`<頁面網址>#station=<站台 origin，percent-encoded>`，例如 `https://pkyosx.github.io/OffiCraft/#station=https%3A%2F%2Foffice.example.com`。放在 `#` 後面，瀏覽器就不會把站台網址送給 GitHub。頁面只填進欄位，不會自己連線；這個瀏覽器已有別的站台時，會先問要不要更換。
 
 ```bash
 cd frontend
-npm run build:console-shell                                       # 路徑預設 /OffiCraft/console/
-OC_CONSOLE_SHELL_BASE=/repo/console/ npm run build:console-shell  # 換路徑
+npm run build:console-shell                               # 路徑預設 /OffiCraft/
+OC_CONSOLE_SHELL_BASE=/repo/ npm run build:console-shell  # 換路徑
 ```
 
-產物在 `frontend/dist-console-shell/`，內容就是發佈分支的根目錄（`.nojekyll`，加上路徑裡 repo 名稱以下的那一段資料夾）。站台要在 `oc.toml` 允許外殼的 origin 並重新啟動，而且已開啟「強制加密」（沒開時站台拒絕密碼加入）：
+產物在 `frontend/dist-console-shell/`，內容就是發佈分支的根目錄。發佈由人從 `main` 上乾淨的工作樹執行：
+
+```bash
+bash bin/publish-console-shell           # 只演練：建置、列出 gh-pages 會有的變動，不推送
+bash bin/publish-console-shell --push    # 建置並推上 gh-pages
+bash bin/publish-console-shell --check   # 建置，再逐檔比對已發佈的頁面是否相同
+```
+
+路徑跟著 repo 名稱，所以 fork 會發佈到自己的 `https://<owner>.github.io/<repo>/`；repo 的 Pages 設定要選 `gh-pages` 分支的根目錄。`gh-pages` 的 commit 訊息寫著建置來源的 commit；驗證時切到那個 commit，用同一版 Go（wasm 的內容跟著 Go 版本變）。
+
+站台要允許這個頁面的 origin，而且已開啟「強制加密」（沒開時站台拒絕密碼加入）：
 
 ```toml
 [server]

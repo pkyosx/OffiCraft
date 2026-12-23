@@ -6,21 +6,26 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import type { Plugin } from "vite";
 import type { ReadPublic } from "./public-asset-version";
 
-const DEFAULT_BASE = "/OffiCraft/console/";
-/** The root of the published branch: `.nojekyll`, and the console under the
- * part of the base path below the repository's own name. */
+const DEFAULT_BASE = "/OffiCraft/";
+/** The root of the published branch: `.nojekyll`, and the page under the part
+ * of the base path below the repository's own name. */
 const OUT_ROOT = "dist-console-shell";
 const CONSOLE_ENTRY = "/src/main.tsx";
 const SHELL_ENTRY = "/src/consoleShell/shellMain.tsx";
+/** Modules the page never uses, by how their importers name them. */
+const LEFT_OUT = /^\.\/(mock|themeFileUrls)$/;
 const WORKER_FLAG = "self.OC_CONSOLE_SHELL = true;\n";
 
 export interface ConsoleShellBuild {
   base: string;
   outDir: string;
+  /** From outDir to the root of the published branch. */
+  rootFromOutDir: string;
 }
 
 /** Undefined for the console a station serves. */
@@ -33,7 +38,7 @@ export function consoleShellBuild(env: Record<string, string | undefined>): Cons
   if (env.VITE_OC_TOKEN) throw new Error("VITE_OC_TOKEN is set: a published build would carry an owner token");
   if (env.VITE_USE_MOCK !== "false") throw new Error("the console shell needs VITE_USE_MOCK=false");
   const belowRepository = base.split("/").filter(Boolean).slice(1).join("/");
-  return { base, outDir: join(OUT_ROOT, belowRepository) };
+  return { base, outDir: join(OUT_ROOT, belowRepository), rootFromOutDir: belowRepository.replace(/[^/]+/g, "..") };
 }
 
 /** sw.js as the shell ships it, for whoever hashes or writes that file. */
@@ -77,19 +82,23 @@ function withShellEntry(html: string): string {
 }
 
 export function consoleShellPlugin(shell: ConsoleShellBuild): Plugin[] {
-  let root = "";
+  let out = "";
   const build: Plugin = {
     name: "oc-console-shell",
     apply: "build",
+    config: () => ({
+      resolve: {
+        alias: [{ find: LEFT_OUT, replacement: fileURLToPath(new URL("./src/consoleShell/leftOut.ts", import.meta.url)) }],
+      },
+    }),
     configResolved(config) {
-      root = config.root;
+      out = resolve(config.root, config.build.outDir);
       if (!existsSync(join(config.publicDir, "channel/occhannel.wasm.gz"))) {
         throw new Error("the console shell cannot work without the channel client; run npm run build:channel first");
       }
     },
     transformIndexHtml: { order: "post", handler: withContentPolicy },
     closeBundle() {
-      const out = resolve(root, shell.outDir);
       const worker = join(out, "sw.js");
       writeFileSync(worker, readForShell(() => readFileSync(worker))("/sw.js")!);
       const manifest = join(out, "manifest.webmanifest");
@@ -99,7 +108,7 @@ export function consoleShellPlugin(shell: ConsoleShellBuild): Plugin[] {
       const wasm = join(out, "channel/occhannel.wasm");
       writeFileSync(wasm, gunzipSync(readFileSync(`${wasm}.gz`)));
       rmSync(`${wasm}.gz`);
-      writeFileSync(resolve(root, OUT_ROOT, ".nojekyll"), "");
+      writeFileSync(resolve(out, shell.rootFromOutDir, ".nojekyll"), "");
     },
   };
   return [build, { name: "oc-console-shell-entry", apply: "build", transformIndexHtml: { order: "pre", handler: withShellEntry } }];

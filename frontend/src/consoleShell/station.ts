@@ -46,6 +46,8 @@ export function parseStationAddress(typed: string): StationAddress {
   } catch {
     return { problem: "format" };
   }
+  // The same name with a trailing dot, which would count as another station.
+  url.hostname = url.hostname.replace(/\.$/, "");
   if (/\s/.test(text) || url.username || url.password || !url.hostname) return { problem: "format" };
   if (url.protocol === "https:") return { origin: url.origin };
   if (url.protocol !== "http:") return { problem: "format" };
@@ -122,7 +124,8 @@ async function replaceStation(next: string | null): Promise<void> {
 /** Keeps `origin` as this browser's station. The caller reloads. */
 export const chooseStation = (origin: string): Promise<void> => replaceStation(origin);
 
-/** Forgets the station with this browser's join, key and sign-in. Its key
- * stays registered there, where nothing can use it without the private half
- * dropped here. The caller reloads. */
+/** Forgets the station with this browser's join, key and sign-in. Its key stays
+ * registered there: a station has no entry for a browser to remove its own, and
+ * nothing can use the key without the private half dropped here. The caller
+ * reloads. */
 export const leaveStation = (): Promise<void> => replaceStation(null);

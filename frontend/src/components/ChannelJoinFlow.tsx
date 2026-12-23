@@ -14,7 +14,7 @@ import { joinReadiness, passwordJoin, WorkerRefusal, type JoinReadiness } from "
 import { finishPasskeyJoin, startPasskeyJoin, type PasskeyJoinStarted } from "../channel/passkeyJoin";
 import { classifyBrowserError, getPasskeyAssertion, passkeysSupported } from "../lib/webauthn";
 import { ChannelUnsupportedNotice } from "./ChannelUnsupportedNotice";
-import { SignInError } from "./ConsoleShellNotice";
+import { SignInError, StationUnreachableNotice } from "./ConsoleShellNotice";
 import { PasskeySignInButton, SignInCard, SignInForm } from "./LoginPage";
 import "./login.css";
 
@@ -35,6 +35,12 @@ function throttledText(err: WorkerRefusal, msg: Msg): string {
 }
 
 function otherFailureText(err: unknown, t: Dict): string {
+  // An answer from outside the channel is not proven to be the station's, so
+  // the shell does not put its words on screen.
+  if (CONSOLE_SHELL && err instanceof WorkerRefusal && err.status) {
+    console.error("Console shell: the station refused the join.", err);
+    return `${t.channelJoin.errorOther}${t.channel.requestTechnicalDetail}HTTP ${err.status}`;
+  }
   const raw = String(err instanceof Error ? err.message : err);
   return `${t.channelJoin.errorOther}${t.channel.requestTechnicalDetail}${raw}`;
 }
@@ -360,7 +366,11 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
         <>
           {readyError && (
             <>
-              <SignInError>{`${j.statusUnreadable}${t.channel.requestTechnicalDetail}${readyError}`}</SignInError>
+              {CONSOLE_SHELL ? (
+                <StationUnreachableNotice />
+              ) : (
+                <SignInError>{`${j.statusUnreadable}${t.channel.requestTechnicalDetail}${readyError}`}</SignInError>
+              )}
               <button type="button" className="login__submit" onClick={() => void readReadiness()}>
                 {t.channel.retry}
               </button>

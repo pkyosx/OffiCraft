@@ -1,9 +1,15 @@
 import { currentStation } from "./station";
 
-/** By name, not origin: http:// or another port of it is the station as well. */
+const DEFAULT_PORTS = new Set(["", "80", "443"]);
+
+/** http:// at the station's name is the station as well, and so is the name
+ * with a trailing dot; another port of the same host is something else. */
 function atStation(url: URL): boolean {
-  const station = currentStation();
-  return station !== null && url.hostname === new URL(station).hostname;
+  const current = currentStation();
+  if (current === null || !/^https?:$/.test(url.protocol)) return false;
+  const station = new URL(current);
+  if (url.hostname.replace(/\.$/, "") !== station.hostname) return false;
+  return url.port === station.port || (DEFAULT_PORTS.has(url.port) && DEFAULT_PORTS.has(station.port));
 }
 
 /** What a click on a link in the shell does instead of following it.

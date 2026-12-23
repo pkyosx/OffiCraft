@@ -51,6 +51,7 @@ describe("parseStationAddress", () => {
     ["https://office.example.com/#office/chat/m-1", STATION],
     ["office.example.com/some/path?x=1", STATION],
     ["https://office.example.com:443", STATION],
+    ["office.example.com.", STATION],
     ["office.example.com:8443", "https://office.example.com:8443"],
     ["http://127.0.0.1:7755/", "http://127.0.0.1:7755"],
     ["http://localhost:7755", "http://localhost:7755"],

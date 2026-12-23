@@ -2,7 +2,9 @@
  * encrypted channel.
  *
  * Web Push is deliberately network-only: the cockpit contains live owner data
- * and must not become a stale offline cache.
+ * and must not become a stale offline cache. The static-host console (SHELL
+ * below) keeps the station's hashed script, style and theme files, never its
+ * page or an API answer.
  *
  * 🔴 A joined browser (a record in IndexedDB, written by
  * src/channel/browserChannel.ts) never falls back to a direct request: when
@@ -64,7 +66,12 @@ const SHELL_META = "oc-console-shell";
 // Shared with frontend/index.html. 🔴 A station's page that does not name it
 // would take this origin for its own station, so it is not opened. Raise it
 // when what the page and this worker say to each other stops being compatible.
-const SHELL_CONTRACT = '<meta name="oc-console-shell-contract" content="1" />';
+const SHELL_CONTRACT = 1;
+const CONTRACT_META = /<meta name="oc-console-shell-contract" content="(\d+)" \/>/;
+// The station's own files whose names carry a hash of their content (Vite's
+// build.assetsDir), kept for the version of the console now in use.
+const ASSET_CACHE_PREFIX = "officraft-console-shell-assets-";
+const HASHED_ASSET = /^\/assets\/[^/]+-[\w-]{8}\.\w+$/;
 const SW_INSTANCE = Math.random().toString(16).slice(2, 10);
 
 let channelBuild = null;
@@ -376,7 +383,7 @@ function goCall(rt, call) {
 }
 
 // ---- the layer: this browser's key and pin loaded into the Go program ------
-let layerPromise = null; // resolves to {rt, record} or {rt:null, record:null}
+let layerPromise = null; // resolves to {rt, record, station}, all null before joining
 let layerReady = false;
 let layerFingerprint = null;
 
@@ -391,7 +398,7 @@ function loadLayer() {
     layerFingerprint = record ? record.serverFingerprint : null;
     if (!record) {
       layerReady = false;
-      return { rt: null, record: null };
+      return { rt: null, record: null, station: null };
     }
     if (!record.privateKey) {
       throw new Error("the channel worker found no join record for this browser, although this page has one");
@@ -400,7 +407,7 @@ function loadLayer() {
     const rt = await ensureGo();
     await goCall(rt, (api) => api.load(station, record.serverSpki, record.privateKey, record.publicSpki));
     layerReady = true;
-    return { rt, record };
+    return { rt, record, station };
   })();
   layerPromise = p;
   p.catch((err) => {
@@ -595,7 +602,8 @@ async function direct(request) {
   return resp;
 }
 
-async function handleApi(request, clientId) {
+async function handleApi(event) {
+  const { request, clientId } = event;
   const never = new URL(request.url).pathname.startsWith("/api/") ? CODE_DESTINATIONS : PAGE_DESTINATIONS;
   if (SHELL && never.has(request.destination)) {
     stats.refused++;
@@ -617,6 +625,7 @@ async function handleApi(request, clientId) {
     stats.refused++;
     return errorEnvelope(502, "channel_unavailable", "this browser has not joined a station's encrypted channel; nothing was sent");
   }
+  if (SHELL && isHashedAsset(request)) return stationAsset(event, layer);
   return viaChannel(request, layer, clientId);
 }
 
@@ -634,10 +643,76 @@ function withTimeout(p, ms, what) {
 // Why the last navigation got the static host's page although this browser has
 // joined; that page shows it when the channel itself is fine.
 let stationPageError = null;
+// "station-outdated" or "page-outdated" when the versions do not fit; the kinds
+// are shared with ChannelBlockReason in src/channel/browserChannel.ts.
+let stationPageMismatch = null;
+
+async function sha256(text) {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+}
 
 async function sha256Base64(text) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return btoa(String.fromCharCode(...new Uint8Array(digest)));
+  return btoa(String.fromCharCode(...(await sha256(text))));
+}
+
+async function sha256Hex(text) {
+  return Array.from(await sha256(text), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// 🔴 By address and pinned key together: neither another station nor a new one
+// at the same address may run what this one sent.
+async function assetCachePrefix({ station, record }) {
+  return `${ASSET_CACHE_PREFIX}${await sha256Hex(`${station} ${record.serverFingerprint}`)}-`;
+}
+
+async function dropAssetCaches(except) {
+  for (const name of await caches.keys()) {
+    if (name.startsWith(ASSET_CACHE_PREFIX) && name !== except) await caches.delete(name);
+  }
+}
+
+// One cache for each station page: the page names its scripts by their hash, so
+// a new version of the console is a new page and starts empty.
+async function startAssetCache(layer, html) {
+  const name = (await assetCachePrefix(layer)) + (await sha256Hex(html));
+  await dropAssetCaches(name);
+  await caches.open(name);
+}
+
+// Looked up by name: this worker may have restarted since the page was opened.
+async function currentAssetCache(layer) {
+  const prefix = await assetCachePrefix(layer);
+  const name = (await caches.keys()).find((k) => k.startsWith(prefix));
+  return name ? caches.open(name) : null;
+}
+
+function isHashedAsset(request) {
+  const url = new URL(request.url);
+  return request.method === "GET" && !url.search && !request.headers.has("range") && HASHED_ASSET.test(url.pathname);
+}
+
+async function stationAsset(event, layer) {
+  const path = new URL(event.request.url).pathname;
+  // Storage that fails costs a download, never the console.
+  const cache = await currentAssetCache(layer).catch(() => null);
+  const kept = cache && (await cache.match(path, { ignoreVary: true }).catch(() => undefined));
+  if (kept) return kept;
+  const resp = await viaChannel(event.request, layer, event.clientId);
+  if (cache && resp.status === 200) {
+    // A body that breaks off rejects the put, which then keeps nothing.
+    event.waitUntil(cache.put(path, resp.clone()).catch((err) => noteError(`keeping ${path}: ${messageOf(err)}`)));
+  }
+  return resp;
+}
+
+// Null when the page fits this worker.
+function versionMismatch(html) {
+  const contract = Number(CONTRACT_META.exec(html)?.[1] ?? 0);
+  if (contract === SHELL_CONTRACT) return null;
+  return {
+    kind: contract > SHELL_CONTRACT ? "page-outdated" : "station-outdated",
+    detail: `the station's console has contract ${contract || "none"}, this page has ${SHELL_CONTRACT}`,
+  };
 }
 
 // 🔴 Everything this page runs must come through this worker: `worker-src` keeps
@@ -665,9 +740,13 @@ async function readStationPage() {
   const resp = await viaChannel(new Request(`${ORIGIN}/`), layer, null);
   if (!resp.ok) throw new Error(`the station's console page answered HTTP ${resp.status}`);
   const html = await resp.text();
-  if (!html.includes("<head>") || !html.includes(SHELL_CONTRACT)) {
-    throw new Error("the station's version cannot be opened from this page");
+  if (!html.includes("<head>")) throw new Error("the station did not answer with its console page");
+  const mismatch = versionMismatch(html);
+  if (mismatch) {
+    stationPageMismatch = mismatch.kind;
+    throw new Error(mismatch.detail);
   }
+  await startAssetCache(layer, html).catch((err) => noteError(`console files are not kept: ${messageOf(err)}`));
   const page = html
     .replace("<head>", () => `<head><meta name="${SHELL_META}" content="${BASE}" />`)
     // The browser fetches these past the worker, so they are the static host's own.
@@ -683,6 +762,7 @@ async function readStationPage() {
 
 async function stationPage(request) {
   stationPageError = null;
+  stationPageMismatch = null;
   try {
     const page = await withTimeout(readStationPage(), CHECK_TIMEOUT_MS, "the station");
     if (page) return page;
@@ -690,7 +770,8 @@ async function stationPage(request) {
     stationPageError = messageOf(err);
     noteError(`console page: ${stationPageError}`);
   }
-  return fetch(request);
+  // 🔴 Without the query: a link meant for the station can carry a credential.
+  return fetch(ORIGIN + BASE, { cache: request.cache });
 }
 
 // Opens the channel for real: a loaded layer only means the key and pin parsed.
@@ -734,7 +815,7 @@ async function statusBody(withCheck) {
     boot_ms: stats.boot_ms,
     go_exits: stats.go_exits,
     last_error: stats.last_error,
-    ...(SHELL ? { station_page_error: stationPageError } : {}),
+    ...(SHELL ? { station_page_error: stationPageError, station_page_mismatch: stationPageMismatch } : {}),
     layer: layerReady && goRuntime ? goRuntime.api.stats() : null,
   };
 }
@@ -756,11 +837,11 @@ self.addEventListener("fetch", (event) => {
   }
   if (SHELL && event.request.mode === "navigate") {
     // The query stays in the address bar; the station is not sent it.
-    if (event.request.method === "GET" && url.pathname === BASE) event.respondWith(stationPage(event.request));
+    if (event.request.method === "GET" && (url.pathname === BASE || url.pathname === `${BASE}index.html`)) event.respondWith(stationPage(event.request));
     return;
   }
   if (!wantsChannel(url)) return; // console page code and assets: fetched normally
-  event.respondWith(handleApi(event.request, event.clientId));
+  event.respondWith(handleApi(event));
 });
 
 // ---- local control (postMessage never touches the network) ----------------
@@ -795,6 +876,7 @@ self.addEventListener("message", (event) => {
         pageCredential = null;
         toldBroken.clear();
         if (goRuntime) await goCall(goRuntime, (api) => api.closeIdle()).catch(() => undefined);
+        await dropAssetCaches(null).catch(() => undefined);
         await tellWindows({ type: "station-changed" }, event.source && event.source.id);
         return { ok: true };
       case "generate-key":
@@ -814,7 +896,11 @@ self.addEventListener("message", (event) => {
         const station = await stationOrigin();
         await keyForJoin(d.publicSpki);
         const rt = await ensureGo();
-        const r = await goCall(rt, (api) => api.join(station, d.password, d.code || "", d.label || "", d.publicSpki));
+        const r = await goCall(rt, (api) => api.join(station, d.password, d.code || "", d.label || "", d.publicSpki)).catch((err) => {
+          // Neither end refused, so nothing answered as a station would.
+          if (SHELL && !err.kind && !err.status) err.kind = "unreachable";
+          throw err;
+        });
         return { ok: true, ...r };
       }
       case "passkey-join-start": {

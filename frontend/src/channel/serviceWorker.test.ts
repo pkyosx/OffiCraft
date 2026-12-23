@@ -3,7 +3,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { fakeIndexedDb } from "../test/fakeIndexedDb";
-import { bodyOf, failure, JOINED, loadWorker, ORIGIN, SHELL_BASE, SHELL_ORIGIN, type Harness } from "../test/channelWorker";
+import { bodyOf, channelAnswer, failure, JOINED, loadWorker, ORIGIN, SHELL_BASE, SHELL_ORIGIN, type Harness } from "../test/channelWorker";
 
 async function described(r: Response | "browser") {
   if (r === "browser") return "left to the browser";
@@ -796,9 +796,33 @@ describe("in the console served from a static host", () => {
     },
   );
 
-  it.each(["?token=x", "?oc_auth=worker"])("opening the page with %s loads the static host's page, not the station's", async (query) => {
+  it.each(["?token=x", "?oc_auth=worker"])("opening the page with %s opens the console like any other visit; the station is not sent it", async (query) => {
     const sw = loadWorker({ shellStation: STATION });
-    expect(await described(await sw.request(query, {}, { mode: "navigate" }))).toBe("left to the browser");
+    await sw.request(shellRequest("/api/warm-up"));
+    sw.programs[0].api.fetch.mockResolvedValueOnce(channelAnswer('<head><meta name="oc-console-shell-contract" content="1" />'));
+    const page = await sw.request(query, {}, { mode: "navigate" });
+    expect(page !== "browser" && (await page.text())).toMatch(/^<head><meta name="oc-console-shell" /);
+    expect(sw.programs[0].api.fetch.mock.lastCall).toEqual(["GET", "/", [], null]);
+    expect(sw.network.mock.calls).toEqual([]);
+  });
+
+  it.each(["?token=x", "?oc_auth=worker"])("when the console cannot be opened, the worker asks the static host for its page without %s", async (query) => {
+    const sw = loadWorker({ joined: false, shellStation: STATION });
+    expect(await described(await sw.request(query, {}, { mode: "navigate" }))).toMatchObject({ body: "sent directly" });
+    expect(sw.network.mock.calls).toEqual([[`${SHELL_ORIGIN}${SHELL_BASE}`, { cache: "default" }]]);
+  });
+
+  it("a join nobody answers is told apart from one the station refused", async () => {
+    const join = vi.fn().mockRejectedValueOnce(new Error("net/http: fetch() failed: Failed to fetch"));
+    join.mockRejectedValueOnce(Object.assign(new Error("server fault"), { status: 503 }));
+    const sw = loadWorker({ joined: false, shellStation: STATION, join });
+    const { publicSpki } = (await sw.message({ type: "generate-key" })) as { publicSpki: Uint8Array };
+    const answers = [];
+    for (let i = 0; i < 2; i++) answers.push(await sw.message({ type: "password-join", password: "pw", publicSpki }));
+    expect(answers.map(({ kind, status }) => ({ kind, status }))).toEqual([
+      { kind: "unreachable", status: undefined },
+      { kind: undefined, status: 503 },
+    ]);
   });
 
   it("the password join talks to the chosen station", async () => {

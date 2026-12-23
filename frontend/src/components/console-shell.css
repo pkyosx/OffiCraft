@@ -27,6 +27,12 @@
   flex: none;
 }
 
+/* As the host above: a long address wraps. */
+.console-shell-linked {
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+
 .console-shell-label {
   margin-bottom: -8px;
   font-size: 13px;
