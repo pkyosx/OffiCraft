@@ -15,7 +15,7 @@ import { api } from "../api";
 import { TOKEN_KEY } from "../api/auth";
 import { httpApi } from "../api/http";
 import { joinReadiness, registerServiceWorker, stationSaysChannelOnly } from "../channel/browserChannel";
-import { setCredentialRoute } from "../channel/channelCredential";
+import { credentialRoute, setCredentialRoute } from "../channel/channelCredential";
 import { ContentView } from "../components/ContentView";
 import { LoginPage } from "../components/LoginPage";
 import { MarkdownPreviewOverlay } from "../components/MarkdownPreviewOverlay";
@@ -28,6 +28,7 @@ import { fakeIndexedDb } from "../test/fakeIndexedDb";
 import { loadStation } from "./station";
 
 const STATION = "https://office.example.com";
+const routeWhenLoaded = credentialRoute();
 let fetched: string[];
 
 beforeEach(async () => {
@@ -54,6 +55,17 @@ const show = (node: React.ReactNode) => render(<I18nProvider>{node}</I18nProvide
 
 it("keeps the sign-in under a name no other site on this origin uses", () => {
   expect(TOKEN_KEY).toBe("officraft-console-shell.token");
+});
+
+it("sends no credential before the worker is known to carry it", () => {
+  expect(routeWhenLoaded).toBe("none");
+});
+
+it("keeps its database under the name the shell's worker opens, not a station console's", async () => {
+  const open = vi.fn(fakeIndexedDb().open);
+  vi.stubGlobal("indexedDB", { open });
+  await loadStation();
+  expect(open.mock.calls).toEqual([["officraft-console-shell", 1]]);
 });
 
 it("asks whether joining is possible through the worker, not at the station's address", async () => {

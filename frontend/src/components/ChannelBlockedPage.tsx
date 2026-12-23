@@ -48,7 +48,8 @@ export function ChannelBlockedPage({ reason, detail }: { reason: ChannelBlockRea
         {reason === "server-key-changed" && fingerprint && (
           <div className="login__hint">{`${c.blockedRememberedKey}${fingerprint}`}</div>
         )}
-        {detail && <div className="login__hint">{`${c.blockedDetail}${detail}`}</div>}
+        {/* The shell's own text already gives the reason; the station's is English or JSON. */}
+        {detail && !(CONSOLE_SHELL && reason === "key-removed") && <div className="login__hint">{`${c.blockedDetail}${detail}`}</div>}
         {reason === "key-removed" ? (
           <button type="button" className="login__submit" disabled={busy} onClick={() => void leave()}>
             {c.blockedRejoin}

@@ -16,6 +16,7 @@ import { LoginPage } from "../components/LoginPage";
 import { ProfileDropdown } from "../components/ProfileDropdown";
 import { I18nProvider } from "../i18n";
 import { attachmentShareLinkUrl } from "../lib/shareLink";
+import { passkeysSupported } from "../lib/webauthn";
 import { api } from "../api";
 import { fakeIndexedDb, type FakeIndexedDb } from "../test/fakeIndexedDb";
 import { failure, loadWorker, SHELL_ORIGIN, type GoCall, type Harness } from "../test/channelWorker";
@@ -76,6 +77,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.stubGlobal("__OC_CONSOLE_SHELL__", true);
   delete (navigator as unknown as Record<string, unknown>).serviceWorker;
+  delete (navigator as unknown as Record<string, unknown>).credentials;
 });
 
 function show(reason: ChannelBlockReason) {
@@ -97,6 +99,16 @@ async function joinWithPassword() {
   return utils;
 }
 
+/** Without this no page would offer a passkey, whatever its origin. */
+function browserWithPasskeys() {
+  vi.stubGlobal("PublicKeyCredential", class {
+    static parseCreationOptionsFromJSON() {}
+    static parseRequestOptionsFromJSON() {}
+  });
+  Object.defineProperty(navigator, "credentials", { configurable: true, value: { create: vi.fn(), get: vi.fn() } });
+  expect(passkeysSupported()).toBe(true);
+}
+
 it("from the first visit to the console, only the station's status is asked outside the worker", async () => {
   expect(await startChannelGuard()).toEqual({ kind: "blocked", reason: "station-not-chosen", detail: "" });
   await enterStation("office.example.com/anything");
@@ -105,6 +117,7 @@ it("from the first visit to the console, only the station's status is asked outs
   cleanup();
 
   expect(await startChannelGuard()).toEqual({ kind: "blocked", reason: "enforce-not-joined", detail: "" });
+  browserWithPasskeys();
   const join = await joinWithPassword();
   expect(join.getByTestId("console-shell-connected").textContent).toBe("office.example.com更換");
   expect(join.queryByRole("button", { name: /通行密鑰/ })).toBeNull();
@@ -187,7 +200,8 @@ it("when the station refuses this browser's key, the person joins again at the s
   const guard = await startChannelGuard();
   expect(guard).toEqual({ kind: "blocked", reason: "key-removed", detail: "the station refused this browser's key" });
 
-  const refused = show("key-removed");
+  const refused = render(<I18nProvider><ChannelBlockedPage reason="key-removed" detail='{"error":{"code":"forbidden"}}' /></I18nProvider>);
+  expect(refused.container.textContent).not.toContain("forbidden");
   expect(refused.container.textContent).toContain("站台不再接受這個瀏覽器的加密通道金鑰。可能是站長關閉了從這個網頁開啟站台的功能、換了網頁的網址，或重設過金鑰。按「重新加入」，再輸入一次密碼；如果連不上，請問站長。");
   fireEvent.click(refused.getByRole("button", { name: "重新加入" }));
   await waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
@@ -351,7 +365,7 @@ it("the event stream's URL carries no token", () => {
 });
 
 it("the sign-in page offers no passkey, which belongs to the station's own address", () => {
-  vi.stubGlobal("PublicKeyCredential", class {});
+  browserWithPasskeys();
   const utils = render(<I18nProvider><LoginPage onSuccess={() => undefined} passkeyLoginAvailable /></I18nProvider>);
   expect(utils.getAllByRole("button").map((b) => b.textContent)).toEqual(["登入"]);
 });
