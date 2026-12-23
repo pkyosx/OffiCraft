@@ -130,6 +130,21 @@ owned_by_extension = "kept"
 		}
 	})
 
+	t.Run("console shell origins are taken as written", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "oc.toml")
+		raw := "[server]\nconsole_shell_origins = [\"https://name.github.io\", \"http://127.0.0.1:4173\"]\n"
+		if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+			t.Fatalf("WriteFile: %v", err)
+		}
+		cfg, warnings, err := loadConfig(path)
+		if err != nil || warnings != nil {
+			t.Fatalf("loadConfig = %#v, %v, want no warning and no error", warnings, err)
+		}
+		if want := []string{"https://name.github.io", "http://127.0.0.1:4173"}; !reflect.DeepEqual(cfg.ConsoleShellOrigins, want) {
+			t.Fatalf("ConsoleShellOrigins = %#v, want %#v", cfg.ConsoleShellOrigins, want)
+		}
+	})
+
 	tests := []struct {
 		name string
 		raw  string
@@ -138,6 +153,11 @@ owned_by_extension = "kept"
 		{name: "malformed toml", raw: "[server\nport = 1", want: "parse"},
 		{name: "unknown setting", raw: "[server]\nport = 1\nunknown = true", want: "unknown setting"},
 		{name: "invalid namespace", raw: "[server]\nnamespace = \"Bad_Name\"", want: "namespace"},
+		{name: "shell origin with a path", raw: "[server]\nconsole_shell_origins = [\"https://name.github.io/console/\"]", want: "without a path or trailing slash"},
+		{name: "shell origin with a trailing slash", raw: "[server]\nconsole_shell_origins = [\"https://name.github.io/\"]", want: "without a path or trailing slash"},
+		{name: "shell origin wildcard", raw: "[server]\nconsole_shell_origins = [\"https://*.github.io\"]", want: "without a path or trailing slash"},
+		{name: "shell origin over plain http", raw: "[server]\nconsole_shell_origins = [\"http://name.github.io\"]", want: "must use https"},
+		{name: "shell origin naming the default port", raw: "[server]\nconsole_shell_origins = [\"https://name.github.io:443\"]", want: "leave out the default port"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

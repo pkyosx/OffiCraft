@@ -56,6 +56,25 @@ conformance/run.sh --target go
 cd e2e_test && bash run_all.sh
 ```
 
+### 從靜態主機（GitHub Pages）載入的控制台（原型）
+
+控制台平常由站台自己提供，所以能改 tunnel 內容的人也能換掉網頁程式。這個建置讓網頁程式改從靜態主機載入，使用者填站台網址，資料全部走加密通道。🔴 它不會前往站台網址，也不會執行或顯示從站台來的網頁、指令檔與樣式；沒加入通道時只有三個入口會直接連站台（`server/ocserverd/console_shell_cors.go` 的 `consoleShellPaths`）。
+
+```bash
+cd frontend
+npm run build:console-shell                                       # 路徑預設 /OffiCraft/console/
+OC_CONSOLE_SHELL_BASE=/repo/console/ npm run build:console-shell  # 換路徑
+```
+
+產物在 `frontend/dist-console-shell/`，內容就是發佈分支的根目錄（`.nojekyll`，加上路徑裡 repo 名稱以下的那一段資料夾）。站台要在 `oc.toml` 允許外殼的 origin 並重新啟動，而且已開啟「強制加密」（沒開時站台拒絕密碼加入）：
+
+```toml
+[server]
+console_shell_origins = ["https://name.github.io"]
+```
+
+同一個 origin 底下的其他網站讀得到這個控制台的登入憑證，也用得到它的 worker 與金鑰；那些網站要跟控制台一樣可信。
+
 ### 本機測試的核心上限：`OC_LOCAL_TEST_WORKERS`（預設 4）
 
 一台開發機上同時跑著好幾個 agent，測試吃滿全部核心會把其他人卡住，所以**本機**跑測試時每一輪最多用

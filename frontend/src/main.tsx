@@ -15,6 +15,9 @@ import {
   type ChannelGuardResult,
 } from "./channel/browserChannel";
 import { setCredentialRoute } from "./channel/channelCredential";
+import { ConsoleShellLinks } from "./components/ConsoleShellLinks";
+import { CONSOLE_SHELL } from "./consoleShell/mode";
+import { installRequestGuard } from "./consoleShell/requestGuard";
 import "./styles/theme.css";
 import "./styles/global.css";
 
@@ -35,6 +38,8 @@ import "./styles/global.css";
 // so it goes through the wall like everything else and the comparison becomes
 // the authenticated view instead of the studio.
 const diffRoute = diffRouteFromLocation();
+
+if (CONSOLE_SHELL) installRequestGuard();
 
 // Rendering on a remote http page would put the login wall on screen and could
 // redeem a one-time ?login= code over plain http. prePaint has normally already
@@ -69,6 +74,7 @@ if (httpsTarget !== null) {
           ) : (
             <AuthGate authed={<DiffPage params={diffRoute} />} />
           )}
+          <ConsoleShellLinks />
         </I18nProvider>
       </StrictMode>
     );

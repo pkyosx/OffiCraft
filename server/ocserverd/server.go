@@ -304,7 +304,7 @@ func buildAPIHandler(api *apiServer, lookup func(id string) (*Member, error)) (h
 	if err != nil {
 		return nil, err
 	}
-	return channelEnforceGate(api.channelEnforce, h), nil
+	return consoleShellCORS(api.consoleShellOrigins, channelEnforceGate(api.channelEnforce, h)), nil
 }
 
 func buildHandler(specs []RouteSpec, keys *keyring, lookup func(id string) (*Member, error), ownerIatFloor func() int64) (http.Handler, error) {
@@ -608,6 +608,7 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 	api.releaseAnnounceRepo = env("OC_RELEASE_ANNOUNCE_REPO")
 	api.releaseAPIBase = env("OC_RELEASE_API_BASE")
 	api.namespace = cfg.Server.Namespace
+	api.consoleShellOrigins = cfg.ConsoleShellOrigins
 	api.binCacheDir = filepath.Join(filepath.Dir(dbPath), "bin")
 	api.vault = newSecretVault(vaultKeyPathFor(dbPath))
 	// A missing or broken identity key disables only the channel: direct

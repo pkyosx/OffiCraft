@@ -9,6 +9,9 @@
 # OffiCraft standard port 7755 (the default when unset; 8770 belongs to the
 # retired open-company station and 8780 was the previous standard).
 port = 7755
+# Consoles served from a static host (GitHub Pages) that may join this station
+# through the encrypted channel: exact origins, no path. Unset: none.
+# console_shell_origins = ["https://name.github.io"]
 
 [storage]
 # Durable store DSN. Default (unset) → sqlite at

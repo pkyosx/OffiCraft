@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { useI18n } from "../i18n";
 import type { Dict } from "../i18n/locales/zh";
 import type { Messages as Msg } from "../i18n/compose";
+import { CONSOLE_SHELL } from "../consoleShell/mode";
 import {
   channelSignInBlock,
   ChannelKeyStoreError,
@@ -156,7 +157,7 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
   const [offerReload, setOfferReload] = useState(false);
   // Offered by host and enforce mode alone, never by whether a passkey exists,
   // and also while password joining is not ready or disabled.
-  const passkeyOffered = !!ready?.passkeyJoinAvailable && passkeysSupported() && !block && !enforceOff;
+  const passkeyOffered = !CONSOLE_SHELL && !!ready?.passkeyJoinAvailable && passkeysSupported() && !block && !enforceOff;
   const passkeyJoin = usePreparedPasskeyJoin(passkeyOffered);
 
   const readReadiness = useCallback(
@@ -273,7 +274,9 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
       const now = conflict ? await joinReadiness().catch(() => null) : null;
       if (now) setReady(now);
       if (!now || (now.passwordJoinAvailable && !now.passwordJoinDisabled)) {
-        setError(joinFailureText(err, t, msg, !!ready?.mfaRequired));
+        // The shell cannot read enforce mode, but with a usable password record
+        // it is the only thing left that answers 409.
+        setError(CONSOLE_SHELL && now ? t.consoleShell.errorEnforceOff : joinFailureText(err, t, msg, !!ready?.mfaRequired));
         setOfferReload(joinedInAnotherTab(err));
       }
       setBusy(false);

@@ -3,7 +3,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { fakeIndexedDb } from "../test/fakeIndexedDb";
-import { bodyOf, failure, loadWorker, ORIGIN, type Harness } from "../test/channelWorker";
+import { bodyOf, failure, JOINED, loadWorker, ORIGIN, SHELL_BASE, SHELL_ORIGIN, type Harness } from "../test/channelWorker";
 
 async function described(r: Response | "browser") {
   if (r === "browser") return "left to the browser";
@@ -722,6 +722,131 @@ describe("a join page left open in another tab cannot replace the key of a brows
     expect(await probe(sw)).toEqual({ joined: true, layer_ready: true, channel: "ok", record_error: null });
     expect(sw.programs[0].api.load.mock.calls.map((c) => ({ inRecord: c[2] === inRecord, held: c[2] === held }))).toEqual([
       { inRecord: true, held: false },
+    ]);
+  });
+});
+
+describe("in the console served from a static host", () => {
+  const STATION = "https://office.example.com";
+  const shellRequest = (path: string) => `${SHELL_ORIGIN}${path}`;
+  const NOT_JOINED = {
+    status: 502,
+    channel: "refused",
+    body: JSON.stringify({
+      error: { code: "channel_unavailable", message: "this browser has not joined a station's encrypted channel; nothing was sent" },
+    }),
+  };
+
+  it("an API request goes through the channel of the chosen station, not of the page's own origin", async () => {
+    const sw = loadWorker({ shellStation: STATION });
+    const r = await sw.request(shellRequest("/api/tasks?status=open"), { headers: { Authorization: "Bearer owner-token" } });
+    expect(await described(r)).toEqual({ status: 200, channel: "1", body: "through the channel: /api/tasks?status=open" });
+    expect(sw.programs[0].api.load.mock.calls.map(([origin]) => origin)).toEqual([STATION]);
+    expect(sw.network.mock.calls).toEqual([]);
+  });
+
+  it.each([
+    ["a read", "/api/tasks", undefined],
+    ["a sign-in with the password", "/api/login", { method: "POST", body: '{"password":"hunter2"}' }],
+    ["the station status", "/api/auth/status", undefined],
+    ["the channel's own entry", "/api/channel", undefined],
+    ["a request carrying a token in its URL", "/files/a.png?token=owner-token", undefined],
+  ])("before joining, %s is refused and nothing is sent", async (_what, path, init) => {
+    const sw = loadWorker({ joined: false, shellStation: STATION });
+    expect(await described(await sw.request(shellRequest(path), init))).toEqual(NOT_JOINED);
+    expect(sw.network.mock.calls).toEqual([]);
+  });
+
+  it("before a station was chosen, an API request is refused and nothing is sent", async () => {
+    const sw = loadWorker({ joined: false, shellStation: null });
+    expect(await described(await sw.request(shellRequest("/api/tasks")))).toEqual(NOT_JOINED);
+    expect(sw.network.mock.calls).toEqual([]);
+  });
+
+  it("a join record without a station is refused, not sent to the page's own origin", async () => {
+    const sw = loadWorker({ shellStation: null });
+    expect(await described(await sw.request(shellRequest("/api/tasks")))).toEqual({
+      status: 502,
+      channel: "refused",
+      body: JSON.stringify({
+        error: {
+          code: "channel_unavailable",
+          message: "the encrypted channel client did not start; nothing was sent: no station was chosen in this browser",
+        },
+      }),
+    });
+    expect(sw.network.mock.calls).toEqual([]);
+  });
+
+  it.each(["script", "style", "worker", "iframe", "object", "embed"])(
+    "the station's answer never becomes a %s",
+    async (destination) => {
+      const sw = loadWorker({ shellStation: STATION });
+      expect(await described(await sw.request(shellRequest("/api/chat/attachment/at-1"), {}, { destination }))).toEqual({
+        status: 502,
+        channel: "refused",
+        body: JSON.stringify({
+          error: {
+            code: "channel_unavailable",
+            message: "this console never runs or renders a page, script or style from the station; nothing was sent",
+          },
+        }),
+      });
+      expect(sw.programs).toEqual([]);
+    },
+  );
+
+  it.each(["?token=x", "?oc_auth=worker"])("opening the page with %s loads the static host's page, not the station's", async (query) => {
+    const sw = loadWorker({ shellStation: STATION });
+    expect(await described(await sw.request(query, {}, { mode: "navigate" }))).toBe("left to the browser");
+  });
+
+  it("the password join talks to the chosen station", async () => {
+    const sw = loadWorker({ joined: false, shellStation: STATION });
+    const { publicSpki } = (await sw.message({ type: "generate-key" })) as { publicSpki: Uint8Array };
+    expect(await sw.message({ type: "password-join", password: "pw", code: "123456", label: "Chrome", publicSpki })).toEqual({ ok: true });
+    expect(sw.programs[0].api.join.mock.calls).toEqual([[STATION, "pw", "123456", "Chrome", publicSpki]]);
+  });
+
+  it("the password join is refused before a station was chosen", async () => {
+    const sw = loadWorker({ joined: false, shellStation: null });
+    const { publicSpki } = (await sw.message({ type: "generate-key" })) as { publicSpki: Uint8Array };
+    expect(await sw.message({ type: "password-join", password: "pw", publicSpki })).toMatchObject({
+      ok: false,
+      error: "no station was chosen in this browser",
+    });
+    expect(sw.programs).toEqual([]);
+  });
+
+  it("after the station changed, the old one's channel and credential are gone and the other pages are told", async () => {
+    const sw = loadWorker({ shellStation: STATION });
+    await sw.message({ type: "ping", credential: "old-station-token" });
+    await sw.request(shellRequest("/api/warm-up"));
+    for (const key of ["browser", "browser-key", "browser-keys-pending", "station"]) sw.idb.data.delete(key);
+    expect(await sw.message({ type: "station-changed" })).toEqual({ ok: true });
+    expect(await described(await sw.request(shellRequest("/api/tasks")))).toEqual(NOT_JOINED);
+    expect(sw.pages.map((p) => p.postMessage.mock.calls)).toEqual([[], [[{ type: "station-changed" }]]]);
+
+    sw.idb.data.set("browser", JOINED.browser);
+    sw.idb.data.set("station", "https://new.example.com");
+    await sw.message({ type: "reload-key" });
+    await sw.request(shellRequest("/api/chat/attachment/at-1?oc_auth=worker"));
+    expect(sw.programs[0].api.load.mock.calls.map(([origin]) => origin)).toEqual([STATION, "https://new.example.com"]);
+    expect(sw.programs[0].api.fetch.mock.lastCall?.[2]).toEqual([["authorization", "Bearer credential-from-page-1"]]);
+  });
+
+  it("another site's page on the same origin is told nothing", async () => {
+    const sw = loadWorker({ shellStation: STATION });
+    sw.pages[1].url = `${SHELL_ORIGIN}/newsletter/`;
+    await sw.message({ type: "station-changed" });
+    expect(sw.pages[1].postMessage.mock.calls).toEqual([]);
+  });
+
+  it("loads the channel client from under its own path", async () => {
+    const sw = loadWorker({ shellStation: STATION });
+    expect(sw.imported).toEqual([
+      `${SHELL_BASE}channel/build.js?rev=${__OC_SW_REV__}`,
+      `${SHELL_BASE}channel/wasm_exec.js?rev=${__OC_SW_REV__}`,
     ]);
   });
 });

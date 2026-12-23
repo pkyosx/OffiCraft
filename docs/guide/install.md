@@ -408,7 +408,7 @@ It also registers these background services that start automatically at boot:
 | `com.officraft.autodeploy` | When the git remote has new code, pulls, compiles, and restarts automatically |
 | `com.officraft.tunnel` | The cloudflared outward tunnel; skipped automatically when the machine has no cloudflared configuration |
 
-`oc.toml` accepts `[server]` (`port`, `namespace`) and `[storage]` (`dsn`). A misspelled field or an unknown section makes the server refuse to start, so a setting never silently stops working.
+`oc.toml` accepts `[server]` (`port`, `namespace`, `console_shell_origins`) and `[storage]` (`dsn`). A misspelled field or an unknown section makes the server refuse to start, so a setting never silently stops working.
 
 Uninstalling:
 

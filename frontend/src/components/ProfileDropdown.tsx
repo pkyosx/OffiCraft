@@ -17,6 +17,7 @@ import {
 } from "./icons";
 import { InlineEdit } from "./InlineEdit";
 import { PasskeysPanel } from "./PasskeysPanel";
+import { CONSOLE_SHELL } from "../consoleShell/mode";
 import { ChannelPanel } from "./ChannelPanel";
 import { useChannelStatusContext } from "../hooks/useChannelStatus";
 import { qrSvg } from "../lib/qrSvg";
@@ -547,11 +548,13 @@ export function ProfileDropdown({
             <ChevronRightIcon size={16} className="profile-dd__row-chevron" />
           </button>
 
-          <button type="button" className="profile-dd__row" aria-labelledby={`${rowsId}-passkeys`} onClick={() => setView("passkeys")}>
-            <span className="profile-dd__row-icon"><GearIcon size={16} /></span>
-            <RowText id={`${rowsId}-passkeys`} title={t.profile.passkeys} />
-            <ChevronRightIcon size={16} className="profile-dd__row-chevron" />
-          </button>
+          {!CONSOLE_SHELL && (
+            <button type="button" className="profile-dd__row" aria-labelledby={`${rowsId}-passkeys`} onClick={() => setView("passkeys")}>
+              <span className="profile-dd__row-icon"><GearIcon size={16} /></span>
+              <RowText id={`${rowsId}-passkeys`} title={t.profile.passkeys} />
+              <ChevronRightIcon size={16} className="profile-dd__row-chevron" />
+            </button>
+          )}
 
           <button type="button" className="profile-dd__row" data-testid="profile-channel-row" onClick={() => setView("channel")}>
             <span className="profile-dd__row-icon"><GearIcon size={16} /></span>

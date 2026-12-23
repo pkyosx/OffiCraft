@@ -1,7 +1,7 @@
 package main
 
 // config.go — oc.toml, advanced overrides only: [server].port,
-// [server].namespace and [storage].dsn. Everything auth- and knob-shaped
+// [server].namespace, [server].console_shell_origins and [storage].dsn. Everything auth- and knob-shaped
 // lives in the DB settings table (settings.go); the file may be absent.
 //
 // RETIRED keys ([auth].*, [server].host, [sse_context_high].*) are warned
@@ -83,11 +83,14 @@ type SseContextHighSet struct {
 }
 
 type Config struct {
-	Server            ServerConfig
-	Auth              AuthConfig
-	StorageDSN        string
-	SseContextHigh    SseContextHighConfig
-	SseContextHighSet SseContextHighSet
+	Server ServerConfig
+	// Origins of consoles served from a static host that may join this station
+	// (console_shell_cors.go). Empty: no cross-origin answers at all.
+	ConsoleShellOrigins []string
+	Auth                AuthConfig
+	StorageDSN          string
+	SseContextHigh      SseContextHighConfig
+	SseContextHighSet   SseContextHighSet
 }
 
 type tomlFile struct {
@@ -95,6 +98,8 @@ type tomlFile struct {
 		Host      string `toml:"host"`
 		Port      int    `toml:"port"`
 		Namespace string `toml:"namespace"`
+
+		ConsoleShellOrigins []string `toml:"console_shell_origins"`
 	} `toml:"server"`
 	Auth struct {
 		Password string `toml:"password"`
@@ -176,11 +181,17 @@ func loadConfig(path string) (Config, []string, error) {
 	if f.Server.Namespace != "" && !shared.ValidNamespace(f.Server.Namespace) {
 		return cfg, nil, fmt.Errorf("parse %s: [server].namespace must match [a-z0-9-]{1,16}, got %q", path, f.Server.Namespace)
 	}
+	for _, origin := range f.Server.ConsoleShellOrigins {
+		if err := validateConsoleShellOrigin(origin); err != nil {
+			return cfg, nil, fmt.Errorf("parse %s: [server].console_shell_origins: %q %w", path, origin, err)
+		}
+	}
 	var warnings []string
 	if f.Server.Host != "" {
 		warnings = append(warnings, "[server].host is retired and ignored — the server always binds "+defaultHost+" (expose via a tunnel); remove the key from "+path)
 	}
 	cfg.Server = ServerConfig{Port: f.Server.Port, Namespace: f.Server.Namespace}
+	cfg.ConsoleShellOrigins = f.Server.ConsoleShellOrigins
 	if f.Auth.Password != "" || f.Auth.Secret != "" || f.Auth.TokenTTL != nil {
 		warnings = append(warnings, "[auth] is retired and ignored — credentials live in the DB settings table (one-shot migrated on first boot); remove the section from "+path)
 	}
