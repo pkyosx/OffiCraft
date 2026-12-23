@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { authedAttachmentUrl } from "./http";
 import { TOKEN_KEY } from "./auth";
+import { setCredentialRoute } from "../channel/channelCredential";
 
 // An HTML attachment opened through this URL may script once the server sees
 // only a sig, so the owner token must land as the one and only `token` value
@@ -16,6 +17,30 @@ describe("authedAttachmentUrl", () => {
     ["/api/chat/attachment/att-0123456789ab?token=&sig=s", "/api/chat/attachment/att-0123456789ab?sig=s&token=owner-jwt"],
   ])("%s → %s", (input, want) => {
     expect(authedAttachmentUrl(input)).toBe(want);
+  });
+
+  // The browser resolves the answer again: what counts is where that lands.
+  it.each([
+    "/.//other.example/a.png",
+    "/x/..//other.example/a.png",
+    "/.\\\\other.example/a.png",
+    "//one.example//other.example/a.png",
+    "//",
+  ])("leaves %s as written", (input) => {
+    expect(authedAttachmentUrl(input)).toBe(input);
+  });
+
+  it("answers a path on this station for an address with a host", () => {
+    expect(authedAttachmentUrl("//other.example/a.png")).toBe("/a.png?token=owner-jwt");
+  });
+
+  it("leaves them as written in a browser that has joined the channel too", () => {
+    setCredentialRoute("worker");
+    try {
+      expect(authedAttachmentUrl("/.//other.example/a.png")).toBe("/.//other.example/a.png");
+    } finally {
+      setCredentialRoute("direct");
+    }
   });
 
   it("leaves non-server URLs alone", () => {
