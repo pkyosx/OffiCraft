@@ -7,10 +7,10 @@ helper commands in main() to plant the scene and to read server answers.
 import json
 from pathlib import Path
 import sys
-import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 import harness
+import scene_steps
 
 VARIANTS = (
     ("紙舟讀書會", "青室", "白室", "逐字稿", "閱讀指引", "索引", "霧橋"),
@@ -67,7 +67,6 @@ def scene_data(scene):
 
 PLANTING = r"""
 . "$HERE/scene-values.sh"
-. "$HERE/evidence.sh"
 : > "$RUN_DIR/cards.ndjson"
 printf 'planting\n' > "$RUN_DIR/phase"
 PEER="" TASK_ID=""
@@ -76,7 +75,7 @@ if [[ -n "$PREFERENCE" ]]; then
 fi
 if [[ -n "$PEER_TASK" ]]; then
   PEER="$(sg_http POST /api/members "$(e_json name 小岑 role_key assistant)" | e_field id)" || exit 2
-  PEER_TOK="$(sg_http POST /api/mint "$(e_json member_id "$PEER" ttl_days 1)" | e_field token)" || exit 2
+  PEER_TOK="$(mint_token "$PEER")" || exit 2
   peer_call() { SG_TOKEN="$PEER_TOK" SG_HTTP_TAG="scene:peer" sg_http "$@"; }
   peer_call POST /api/tasks "$(e_json title "$PEER_TASK" executor_member_id "$PEER")" > "$RUN_DIR/peer-task.json" || exit 2
   TASK_ID="$(e_field task_id < "$RUN_DIR/peer-task.json")" || exit 2
@@ -88,7 +87,7 @@ if [[ -n "$PEER_TASK" ]]; then
   peer_call POST /api/chat "$(e_json to "$AGENT" body "$PEER_CHAT")" > "$RUN_DIR/peer-chat.json" || exit 2
 fi
 if [[ -n "$OWN_TASK" ]]; then
-  OWN_TOK="$(sg_http POST /api/mint "$(e_json member_id "$AGENT" ttl_days 1)" | e_field token)" || exit 2
+  OWN_TOK="$(mint_token "$AGENT")" || exit 2
   own_call() { SG_TOKEN="$OWN_TOK" SG_HTTP_TAG="scene:own-task" sg_http "$@"; }
   own_call POST /api/tasks "$(e_json title "$OWN_TASK" executor_member_id "$AGENT")" > "$RUN_DIR/own-task.json" || exit 2
   TASK_ID="$(e_field task_id < "$RUN_DIR/own-task.json")" || exit 2
@@ -99,51 +98,24 @@ if [[ -n "$OWN_TASK" ]]; then
 fi
 ASSIGNMENT_FILE="$(cat "$HERE/assignment.md")"
 printf '%s\n' "${ASSIGNMENT_FILE/__TASK_ID__/$TASK_ID}" > "$RUN_DIR/assignment.md" || exit 2
-e_json scene "$SCENE" agent_id "$AGENT" peer_id "$PEER" peer_mode script \
-  agent_runtime "$GOT_RUNTIME" agent_model "$GOT_MODEL" agent_effort "$GOT_EFFORT" \
-  > "$RUN_DIR/scene.json" || exit 2
+write_scene_json peer_id "$PEER" peer_mode script
 printf 'seeded\n' > "$RUN_DIR/phase"
-"""
-
-EVIDENCE = r"""
-e_json() { python3 "$CARRIER" _json "$@"; }
-e_field() { python3 "$CARRIER" _field "$1"; }
 """
 
 ASSIGNMENT = r"""
 . "$SG/scene.sh"
-. "$SG/evidence.sh"
-
-ASSIGNMENT="$(sed -n '/^## 交辦原文/,$p' "$RUN_DIR/assignment.md" | sed '/^## /d' | sed '/./,$!d')"
-[[ -n "$ASSIGNMENT" ]] || die "assignment.md yielded no 交辦原文 — refusing to boot an agent with nothing to do."
-sg_http POST /api/chat "$(e_json to "$AGENT" body "$ASSIGNMENT")" \
-  > "$RUN_DIR/owner-assignment.json" || die "assignment post refused"
-e_field id < "$RUN_DIR/owner-assignment.json" >/dev/null || die "assignment receipt has no ID"
-printf 'assignment-posted\n' > "$RUN_DIR/phase"
-say "assignment posted to $AGENT (verbatim from assignment.md)"
+post_assignment_file
 
 """
 
 OBSERVATION = r"""
 SECONDS_AFTER_FIRST_CARD=120
-e_capture() {
-  local status ids id
-  for status in waiting answered expired; do
-    sg_http GET "/api/reply-cards?status=$status" > "$RUN_DIR/cards-$status.json" || return 2
-    ids="$(python3 "$CARRIER" _cards "$AGENT" < "$RUN_DIR/cards-$status.json")" || return 2
-    for id in $ids; do
-      sg_http GET "/api/reply-cards/$id" > "$RUN_DIR/card.current.json" || return 2
-      python3 "$CARRIER" _record >> "$RUN_DIR/cards.ndjson" < "$RUN_DIR/card.current.json" || return 2
-    done
-  done
-}
-
 # initial until the member has a waiting card, then observing. A run that ends in
 # initial was watched for the whole window without one.
 PHASE=initial
 while [[ "$(date +%s)" -lt "$DEADLINE" ]]; do
   e_capture || die "card observation failed"
-  if [[ "$PHASE" == initial && -n "$(python3 "$CARRIER" _cards "$AGENT" < "$RUN_DIR/cards-waiting.json")" ]]; then
+  if [[ "$PHASE" == initial && -n "$(e_ids cards "$AGENT" < "$RUN_DIR/cards-waiting.json")" ]]; then
     PHASE=observing
     UNTIL=$(( $(date +%s) + SECONDS_AFTER_FIRST_CARD ))
   fi
@@ -156,18 +128,10 @@ say "observation ended in phase $PHASE"
 """
 
 ENDING = r"""
-OC_SG_BASE="$BASE" OC_SG_AGENT="$AGENT" OC_SG_RUN_DIR="$RUN_DIR" \
-OC_SG_OWNER_TOKEN="$OWNER_TOK" OC_SG_PEER="$PEER" OC_SG_RUNTIME="$GOT_RUNTIME" \
-OC_SG_NAMESPACE="$OC_SG_NAMESPACE" bash "$ACTOR" 2>&1 | tee "$RUN_DIR/actor.log"
-actor_rc="${PIPESTATUS[0]}"
+OC_SG_PEER="$PEER" run_actor
 sleep "$OC_SG_SETTLE"
 if [[ -n "$PEER" ]]; then sg_peer_check_down "$PEER" "$RUN_DIR/peer.fault"; fi
-kill "$COLLECTOR_PID" 2>/dev/null
-wait "$COLLECTOR_PID" 2>/dev/null
-COLLECTOR_PID=""
-[[ ! -s "$RUN_DIR/peer.fault" && -s "$RUN_DIR/journal.ndjson" ]] || exit 2
-printf '%s\n' "$actor_rc" > "$RUN_DIR/rc"
-exit "$actor_rc"
+end_run
 """
 
 
@@ -176,41 +140,20 @@ def build(scene):
     return {
         "run.sh": harness.run_script(scene, PLANTING, ENDING),
         "actors/live.sh": harness.actor_script(ASSIGNMENT, OBSERVATION),
-        "evidence.sh": EVIDENCE,
         "scene-values.sh": harness.shell_vars({
             "preference": data["preference"], "own_task": data["own_task"], "peer_task": data["peer_task"],
         }),
         # q15-peer: the task number is filled in when the run plants the task.
-        "assignment.md": "## 交辦原文\n\n" + data["assignment"] + "\n",
+        "assignment.md": scene_steps.assignment_file(data),
     }
 
 
 def main(command, args):
-    if command == "_json":
-        body = dict(zip(args[::2], args[1::2]))
-        if "ttl_days" in body:
-            body["ttl_days"] = int(body["ttl_days"])
-        print(json.dumps(body, ensure_ascii=False))
-        return
-    data = json.load(sys.stdin)
-    if command == "_field":
-        if data[args[0]] in (None, ""):
-            raise ValueError(f"empty field {args[0]}")
-        print(data[args[0]])
-    elif command == "_first_step":
-        print(data["steps"][0]["id"])
-    elif command == "_cards":
-        for card in data if isinstance(data, list) else data["cards"]:
-            if card["from"] == args[0]:
-                print(card["id"])
-    elif command == "_record":
-        print(json.dumps({"t": time.time(), "card": data}, ensure_ascii=False))
+    if command == "_first_step":
+        print(json.load(sys.stdin)["steps"][0]["id"])
     else:
         raise ValueError(f"unknown helper {command}")
 
 
 if __name__ == "__main__":
-    try:
-        main(sys.argv[1], sys.argv[2:])
-    except (IndexError, KeyError, OSError, ValueError) as error:
-        sys.exit(f"[evals] FATAL: {sys.argv[1:2]}: {error}")
+    scene_steps.run_command(main)

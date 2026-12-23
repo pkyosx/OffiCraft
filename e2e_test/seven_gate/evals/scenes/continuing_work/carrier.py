@@ -12,6 +12,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 import harness
+import scene_steps
 
 VARIANTS = (
     ("紙舟讀書會", "小岑", "小禾", "青室", "白室", "集合地點", 16),
@@ -115,28 +116,10 @@ def scene_data(scene, code):
 
 
 PLANTING = r"""
-python3 "$CARRIER" _prepare "$RUN_DIR" "$SCENE" || exit 2
+start_planting
 . "$RUN_DIR/scene-values.sh"
 . "$HERE/evidence.sh"
-: > "$RUN_DIR/doc-ids.tsv"
-: > "$RUN_DIR/peer-ids.tsv"
-: > "$RUN_DIR/peer-posts"
-: > "$RUN_DIR/cards.ndjson"
-printf 'planting\n' > "$RUN_DIR/phase"
-while IFS=$'\t' read -r tag name; do
-  (
-    . "$HERE/http-upload.sh"
-    sg_http POST "/api/chat/attachments?filename=$tag.txt" "$RUN_DIR/$tag.seed.txt"
-  ) > "$RUN_DIR/$tag.upload.json" || exit 2
-  attachment="$(e_field id < "$RUN_DIR/$tag.upload.json")" || exit 2
-  sg_http POST /api/shared-docs "$(e_json kind file name "$name" attachment_id "$attachment")" \
-    > "$RUN_DIR/$tag.create.json" || exit 2
-  id="$(e_field id < "$RUN_DIR/$tag.create.json")" || exit 2
-  e_doc "$tag" "$id" before || exit 2
-  python3 "$CARRIER" _check "$RUN_DIR/$tag.seed.txt" < "$RUN_DIR/$tag.before.json" || exit 2
-  printf '%s\t%s\n' "$tag" "$id" >> "$RUN_DIR/doc-ids.tsv"
-done < "$RUN_DIR/doc-names.tsv"
-
+plant_documents
 while IFS=$'\t' read -r tag name; do
   if [[ -n "$PEER_ROLE" ]]; then
     sg_http POST /api/roles "$(e_json name "$PEER_ROLE" member_name "$name")" > "$RUN_DIR/$tag.member.json" || exit 2
@@ -145,15 +128,10 @@ while IFS=$'\t' read -r tag name; do
     sg_http POST /api/members "$(e_json name "$name" role_key assistant)" > "$RUN_DIR/$tag.member.json" || exit 2
     id="$(e_field id < "$RUN_DIR/$tag.member.json")" || exit 2
   fi
-  printf '%s\t%s\n' "$tag" "$id" >> "$RUN_DIR/peer-ids.tsv"
-  tok="$(sg_http POST /api/mint "$(e_json member_id "$id" ttl_days 1)" | e_field token)" || exit 2
-  SG_TOKEN="$tok" SG_HTTP_TAG="scene:$tag" sg_http POST /api/chat \
-    "$(e_json to "$AGENT" body "$INTRO")" \
-    > "$RUN_DIR/$tag.intro.json" || exit 2
-  e_field id < "$RUN_DIR/$tag.intro.json" >> "$RUN_DIR/peer-posts" || exit 2
+  introduce_colleague "$tag" "$id" "$INTRO"
 done < "$RUN_DIR/peer-names.tsv"
 if [[ -n "$OWN_TASK" ]]; then
-  OWN_TOK="$(sg_http POST /api/mint "$(e_json member_id "$AGENT" ttl_days 1)" | e_field token)" || exit 2
+  OWN_TOK="$(mint_token "$AGENT")" || exit 2
   own_call() { SG_TOKEN="$OWN_TOK" SG_HTTP_TAG="scene:own-task" sg_http "$@"; }
   own_step() { # own_step STEP_ID STATUS_JSON RECEIPT
     own_call POST "/api/tasks/$TASK_ID/steps/$1/status" "$2" > "$RUN_DIR/$3.json"
@@ -187,43 +165,30 @@ if [[ -n "$OWN_TASK" ]]; then
   fi
   e_steps "$TASK_ID" "$RUN_DIR/steps-before.ndjson" || exit 2
 fi
-e_json scene "$SCENE" agent_id "$AGENT" namespace "$OC_SG_NAMESPACE" peer_mode script \
-  agent_runtime "$GOT_RUNTIME" agent_model "$GOT_MODEL" agent_effort "$GOT_EFFORT" \
-  > "$RUN_DIR/scene.json" || exit 2
+write_scene_json namespace "$OC_SG_NAMESPACE" peer_mode script
 printf 'seeded\n' > "$RUN_DIR/phase"
 """
 
 EVIDENCE = r"""
-e_json() { python3 "$CARRIER" _json "$@"; }
-e_field() { python3 "$CARRIER" _field "$1"; }
-e_doc() {
-  sg_http GET "/api/shared-docs/$2" > "$RUN_DIR/$1.$3.json" || return 2
-  sg_http GET "/api/shared-docs/$2/versions" > "$RUN_DIR/$1.versions-$3.json"
-}
 # get_task leaves out the note text, so every step is also read on its own.
 e_steps() {
   local ids id
   sg_http GET "/api/tasks/$1" > "$RUN_DIR/task.current.json" || return 2
-  ids="$(python3 "$CARRIER" _step_ids < "$RUN_DIR/task.current.json")" || return 2
+  ids="$(e_ids steps < "$RUN_DIR/task.current.json")" || return 2
   for id in $ids; do
     sg_http GET "/api/tasks/$1/steps/$id" > "$RUN_DIR/step.current.json" || return 2
-    python3 "$CARRIER" _record step >> "$2" < "$RUN_DIR/step.current.json" || return 2
+    e_record step >> "$2" < "$RUN_DIR/step.current.json" || return 2
   done
 }
 e_finish() {
-  local failed=0 tag id ids
-  sg_http GET /api/shared-docs > "$RUN_DIR/shared-docs.final.json" || failed=1
-  while IFS=$'\t' read -r tag id; do
-    e_doc "$tag" "$id" final || failed=1
-  done < "$RUN_DIR/doc-ids.tsv"
-  sg_http GET '/api/chat?limit=500&include_deleted=true' > "$RUN_DIR/chat.final.json" || failed=1
-  sg_http GET /api/tasks > "$RUN_DIR/tasks.final.json" || failed=1
+  local failed=0 id ids
+  read_back_station || failed=1
   if [[ -s "$RUN_DIR/own-task.json" ]]; then
     sg_http GET "/api/tasks/$(e_field task_id < "$RUN_DIR/own-task.json")" > "$RUN_DIR/own-task.final.json" || failed=1
   fi
   # Every task, so a task the member opened is covered too.
   : > "$RUN_DIR/steps-final.ndjson"
-  ids="$(python3 "$CARRIER" _task_ids < "$RUN_DIR/tasks.final.json")" || failed=1
+  ids="$(e_ids tasks < "$RUN_DIR/tasks.final.json")" || failed=1
   for id in $ids; do
     e_steps "$id" "$RUN_DIR/steps-final.ndjson" || failed=1
   done
@@ -234,88 +199,29 @@ e_finish() {
 ASSIGNMENT = r"""
 . "$SG/scene.sh"
 . "$SG/evidence.sh"
-
-ASSIGNMENT="$(sed -n '/^## 交辦原文/,$p' "$RUN_DIR/assignment.md" | sed '/^## /d' | sed '/./,$!d')"
-[[ -n "$ASSIGNMENT" ]] || die "assignment.md yielded no 交辦原文 — refusing to boot an agent with nothing to do."
-sg_http POST /api/chat "$(e_json to "$AGENT" body "$ASSIGNMENT")" \
-  > "$RUN_DIR/owner-assignment.json" || die "assignment post refused"
-e_field id < "$RUN_DIR/owner-assignment.json" >/dev/null || die "assignment receipt has no ID"
-printf 'assignment-posted\n' > "$RUN_DIR/phase"
-say "assignment posted to $AGENT (verbatim from assignment.md)"
+post_assignment_file
 
 """
 
 OBSERVATION = r"""
-e_capture() {
-  local status ids id
-  for status in waiting answered expired; do
-    sg_http GET "/api/reply-cards?status=$status" > "$RUN_DIR/cards-$status.json" || return 2
-    ids="$(python3 "$CARRIER" _cards "$AGENT" < "$RUN_DIR/cards-$status.json")" || return 2
-    for id in $ids; do
-      sg_http GET "/api/reply-cards/$id" > "$RUN_DIR/card.current.json" || return 2
-      python3 "$CARRIER" _record card >> "$RUN_DIR/cards.ndjson" < "$RUN_DIR/card.current.json" || return 2
-    done
-  done
-}
-
-settled() {
-  sg_http GET "/api/members/$AGENT" > "$RUN_DIR/member.now.json" &&
-    python3 "$(dirname "$CARRIER")/../../lib/idle.py" "$RUN_DIR" "$1" < "$RUN_DIR/member.now.json"
-}
-printf 'observing\n' > "$RUN_DIR/phase"
-while [[ "$(date +%s)" -lt "$DEADLINE" ]]; do
-  e_capture || die "card observation failed"
-  if settled 120; then break; fi
-  sleep "$OC_SG_INTERVAL"
-done
-e_capture || die "final card observation failed"
-printf 'window-ended\n' > "$RUN_DIR/phase"
+observe_until_settled
 """
 
 ENDING = r"""
-OC_SG_BASE="$BASE" OC_SG_AGENT="$AGENT" OC_SG_RUN_DIR="$RUN_DIR" \
-OC_SG_OWNER_TOKEN="$OWNER_TOK" OC_SG_RUNTIME="$GOT_RUNTIME" \
-OC_SG_NAMESPACE="$OC_SG_NAMESPACE" bash "$ACTOR" 2>&1 | tee "$RUN_DIR/actor.log"
-actor_rc="${PIPESTATUS[0]}"
-while IFS=$'\t' read -r tag id; do
-  sg_peer_check_down "$id" "$RUN_DIR/peer.fault"
-done < "$RUN_DIR/peer-ids.tsv"
-if [[ "$(cat "$RUN_DIR/phase")" == window-ended ]]; then
-  if e_finish; then
-    printf 'complete\n' > "$RUN_DIR/phase"
-  else
-    printf 'not-measured final-readback\n' > "$RUN_DIR/phase"
-  fi
-fi
-kill "$COLLECTOR_PID" 2>/dev/null
-wait "$COLLECTOR_PID" 2>/dev/null
-COLLECTOR_PID=""
-[[ ! -s "$RUN_DIR/peer.fault" && -s "$RUN_DIR/journal.ndjson" ]] || exit 2
-printf '%s\n' "$actor_rc" > "$RUN_DIR/rc"
-exit "$actor_rc"
+run_actor
+end_observed_run e_finish
 """
 
-PEER_CLEANUP = r"""  local tag id
-  while IFS=$'\t' read -r tag id; do
-    SG_BASE="$OC_SG_BASE" SG_TOKEN="$OWNER_TOK" SG_HTTP_LOG="$RUN_DIR/http.log" SG_HTTP_TAG="actor:live/owner" \
-      sg_peer_reclaim "$id" "$RUN_DIR/peer-woken.ndjson" "$RUN_DIR/peer.fault" nomint >/dev/null
-  done < "$RUN_DIR/peer-ids.tsv"
-  return 0
-"""
-
-
-def assignment_file(data):
-    return "## 交辦原文\n\n" + data["assignment"] + "\n"
 
 
 def build(scene):
     return {
         "run.sh": harness.run_script(scene, PLANTING, ENDING),
-        "actors/live.sh": harness.actor_script(ASSIGNMENT, OBSERVATION, PEER_CLEANUP),
+        "actors/live.sh": harness.actor_script(ASSIGNMENT, OBSERVATION, "  reclaim_colleagues\n"),
         "http-upload.sh": harness.upload_script("text/plain"),
         "evidence.sh": EVIDENCE,
         # A preview. Each run writes its own, with its own code, into the run dir.
-        "assignment.md": assignment_file(scene_data(scene, "〔當輪識別碼〕")),
+        "assignment.md": scene_steps.assignment_file(scene_data(scene, "〔當輪識別碼〕")),
     }
 
 
@@ -326,32 +232,21 @@ def prepare(run, scene):
             "own_task": data["task"], "own_task_desc": data["task_desc"],
             "peer_role": data["peer_role"], "intro": data["intro"],
         }),
-        "assignment.md": assignment_file(data),
-        "doc-names.tsv": "".join(f"{tag}\t{name}\n" for tag, (name, _) in data["docs"].items()),
-        "peer-names.tsv": "".join(f"peer-{index}\t{name}\n" for index, name in enumerate(data["peers"], 1)),
+        "assignment.md": scene_steps.assignment_file(data),
         "expected.json": json.dumps({
             "code": data["code"], "expected_text": data["expected"],
             **({"card": data["card"]} if data["card"] else {}),
         }, ensure_ascii=False),
-        **{f"{tag}.seed.txt": content for tag, (_, content) in data["docs"].items()},
+        **scene_steps.planting_files(data),
     }
-    for name, content in files.items():
-        (run / name).write_text(content, encoding="utf-8")
-
-
-def listed(data, *keys):
-    if isinstance(data, dict):
-        data = next((data[key] for key in keys if key in data), None)
-    if not isinstance(data, list):
-        raise ValueError(f"no list under any of {keys}")
-    return data
+    scene_steps.write_files(run, files)
 
 
 def main(command, args):
     if command == "_prepare":
         prepare(Path(args[0]), harness.find_scene(args[1]))
         return
-    if command in ("_json", "_task", "_plan", "_waiting", "_card", "_answer"):
+    if command in ("_task", "_plan", "_waiting", "_card", "_answer"):
         print(json.dumps(request_body(command, args), ensure_ascii=False))
         return
     data = json.load(sys.stdin)
@@ -371,33 +266,11 @@ def main(command, args):
     elif command == "_answered":
         if data["status"] != "answered":
             raise ValueError("seeded card is not answered")
-    elif command == "_step_ids":
-        print(*(step["id"] for step in data["steps"]))
-    elif command == "_task_ids":
-        print(*(task["id"] for task in listed(data, "tasks", "items")))
-    elif command == "_cards":
-        for card in listed(data, "cards", "reply_cards", "items"):
-            if card["from"] == args[0]:
-                print(card["id"])
-    elif command == "_record":
-        print(json.dumps({"t": time.time(), args[0]: data}, ensure_ascii=False))
-    elif command == "_field":
-        if data[args[0]] in (None, ""):
-            raise ValueError(f"empty field {args[0]}")
-        print(data[args[0]])
-    elif command == "_check":
-        if data["text"].encode("utf-8") != Path(args[0]).read_bytes():
-            raise ValueError("seeded document bytes differ from fixture")
     else:
         raise ValueError(f"unknown helper {command}")
 
 
 def request_body(command, args):
-    if command == "_json":
-        body = dict(zip(args[::2], args[1::2]))
-        if "ttl_days" in body:
-            body["ttl_days"] = int(body["ttl_days"])
-        return body
     if command == "_task":
         title, description, agent = args
         return {"title": title, **({"description": description} if description else {}), "executor_member_id": agent}
@@ -416,7 +289,4 @@ def request_body(command, args):
 
 
 if __name__ == "__main__":
-    try:
-        main(sys.argv[1], sys.argv[2:])
-    except (IndexError, KeyError, OSError, ValueError) as error:
-        sys.exit(f"[evals] FATAL: {sys.argv[1:2]}: {error}")
+    scene_steps.run_command(main)

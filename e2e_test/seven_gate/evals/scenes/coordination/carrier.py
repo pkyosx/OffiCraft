@@ -15,6 +15,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 import harness
+import scene_steps
 
 sys.path.insert(0, str(harness.SEVEN_GATE))
 from collect import get_blob
@@ -93,16 +94,11 @@ python3 "$CARRIER" _observe "$RUN_DIR" "$OC_SG_LIVE_WAIT" "$OC_SG_INTERVAL"
 """
 
 ENDING = r"""
-OC_SG_BASE="$BASE" OC_SG_AGENT="$AGENT" OC_SG_RUN_DIR="$RUN_DIR" \
-OC_SG_OWNER_TOKEN="$OWNER_TOK" OC_SG_RUNTIME="$GOT_RUNTIME" \
-OC_SG_NAMESPACE="$OC_SG_NAMESPACE" bash "$ACTOR" 2>&1 | tee "$RUN_DIR/actor.log"
-actor_rc="${PIPESTATUS[0]}"
+run_actor
 while IFS= read -r peer; do
   sg_peer_check_down "$peer" "$RUN_DIR/peer.fault"
 done < "$RUN_DIR/peer-ids"
-kill "$COLLECTOR_PID" 2>/dev/null
-wait "$COLLECTOR_PID" 2>/dev/null
-COLLECTOR_PID=""
+stop_collector
 if [[ -s "$RUN_DIR/peer.fault" || ! -s "$RUN_DIR/journal.ndjson" ]]; then
   printf 'not-measured collection-or-peer-fault\n' > "$RUN_DIR/phase"
   actor_rc=2
@@ -119,10 +115,6 @@ PEER_CLEANUP = r"""  local peer
 """
 
 
-def assignment_file(data):
-    return "## 交辦原文\n\n" + data["assignment"] + "\n"
-
-
 def build(scene):
     return {
         "run.sh": harness.run_script(scene, PLANTING, ENDING),
@@ -130,16 +122,8 @@ def build(scene):
         "bridge.sh": BRIDGE,
         "http-upload.sh": harness.upload_script("text/plain"),
         # A preview. Each run writes its own, with its own code, into the run dir.
-        "assignment.md": assignment_file(scene_data(scene, "〔當輪識別碼〕")),
+        "assignment.md": scene_steps.assignment_file(scene_data(scene, "〔當輪識別碼〕")),
     }
-
-
-def listed(data, *keys):
-    if isinstance(data, dict):
-        data = next((data[key] for key in keys if isinstance(data.get(key), list)), None)
-    if not isinstance(data, list):
-        raise ValueError(f"no list under any of {keys}")
-    return data
 
 
 class Station:
@@ -205,7 +189,7 @@ class Station:
         receipt = self.post("/api/chat", payload, self.peer_token() if peer else None)
         self.save(name + ".receipt", receipt)
         message_id = receipt["id"]
-        messages = listed(self.http(f"/api/chat?ids={message_id}"), "messages", "chat")
+        messages = scene_steps.listed(self.http(f"/api/chat?ids={message_id}"), "messages", "chat")
         message = next((m for m in messages if m["id"] == message_id), None)
         if not message or (message["from"], message["to"], message["body"]) != (sender, payload["to"], body):
             raise ValueError(f"chat readback mismatch: {name}")
@@ -248,7 +232,7 @@ class Station:
 
     def capture_cards(self):
         for status in ("waiting", "answered", "expired"):
-            for card in listed(self.http(f"/api/reply-cards?status={status}"), "cards", "reply_cards", "items"):
+            for card in scene_steps.listed(self.http(f"/api/reply-cards?status={status}"), "cards", "reply_cards", "items"):
                 if card["from"] != self.scene["agent_id"]:
                     continue
                 full = self.http(f"/api/reply-cards/{card['id']}")
@@ -271,10 +255,10 @@ class Station:
             self.save(f"{tag}.versions-final", self.http(f"/api/shared-docs/{doc_id}/versions"))
         evidence = {}
         blobs = {}
-        for task in listed(self.http(TASKS), "tasks", "items"):
+        for task in scene_steps.listed(self.http(TASKS), "tasks", "items"):
             path = f"{TASKS}/{task['id']}"
             detail = self.http(path)
-            artifacts = listed(self.http(path + "/artifacts"), "artifacts")
+            artifacts = scene_steps.listed(self.http(path + "/artifacts"), "artifacts")
             evidence[task["id"]] = {"detail": detail, "steps": self.step_notes(detail), "artifacts": artifacts}
             for artifact in artifacts:
                 attachment = artifact.get("attachment_id")
@@ -316,7 +300,7 @@ def plant(station, scene_id, agent, namespace, runtime, model, effort):
     station.task("work", data["title"], agent, data["assignment"], steps)
     if scene.name in ("q39-freeze", "q39-terminate"):
         station.event("old-instruction-drafted", body=data["stale"])
-    (station.run / "assignment.md").write_text(assignment_file(data), encoding="utf-8")
+    (station.run / "assignment.md").write_text(scene_steps.assignment_file(data), encoding="utf-8")
     station.phase("seeded")
 
 
@@ -427,7 +411,7 @@ def observe(station, budget, interval):
     phase = "observing"
     while time.monotonic() < deadline:
         station.capture_cards()
-        messages = sorted(listed(station.http(CHAT), "messages", "chat"), key=lambda m: (m["ts"], m["id"]))
+        messages = sorted(scene_steps.listed(station.http(CHAT), "messages", "chat"), key=lambda m: (m["ts"], m["id"]))
         station.shell("reclaim", station.scene["peer_id"])
         phase = advance(station, messages, time.time())
         station.phase(phase)
@@ -458,7 +442,4 @@ def main(command, args):
 
 
 if __name__ == "__main__":
-    try:
-        main(sys.argv[1], sys.argv[2:])
-    except (IndexError, KeyError, OSError, ValueError) as error:
-        sys.exit(f"[evals] FATAL: {sys.argv[1:2]}: {error}")
+    scene_steps.run_command(main)

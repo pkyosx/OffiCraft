@@ -4,31 +4,18 @@ The carriers write it as they do in a run. No station, no member, no model.
 """
 
 import json
-from pathlib import Path
 import subprocess
-import sys
-import tempfile
 import unittest
 import zlib
 
-EVALS = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(EVALS / "lib"))
-import harness
+from test_harness import EVALS, TempDirTest, harness, run_helper
 
 
-class MaterialTest(unittest.TestCase):
-    def setUp(self):
-        temp = tempfile.TemporaryDirectory(prefix="evals-test-")
-        self.addCleanup(temp.cleanup)
-        self.temp = Path(temp.name)
-
+class MaterialTest(TempDirTest):
     def helper(self, folder, *args):
-        result = subprocess.run(
-            [sys.executable, "-B", str(EVALS / "scenes" / folder / "carrier.py"), *map(str, args)],
-            capture_output=True, text=True, encoding="utf-8",
-        )
-        self.assertEqual((result.returncode, result.stderr), (0, ""))
-        return result.stdout
+        exit_code, output = run_helper(str(EVALS / "scenes" / folder / "carrier.py"), [str(arg) for arg in args], "")
+        self.assertEqual(exit_code, 0)
+        return output
 
     def prepared(self, folder, name):
         """A run dir with the material of each variant."""
@@ -43,6 +30,22 @@ class MaterialTest(unittest.TestCase):
             ["/bin/bash", "-c", '. "$1"; printf %s "${!2}"', "bash", str(run / "scene-values.sh"), name],
             capture_output=True, text=True, encoding="utf-8", check=True,
         ).stdout
+
+
+class EverySceneTest(MaterialTest):
+    def test_a_scene_that_draws_its_material_per_run_writes_all_of_it(self):
+        scenes = json.loads((EVALS / "scenes.json").read_text(encoding="utf-8"))
+        drawn = {name: folder for name, entry in scenes.items()
+                 if (folder := entry["folder"]) not in ("cards", "coordination")}
+        self.assertGreater(len(drawn), 0)
+        for name, folder in drawn.items():
+            with self.subTest(name):
+                run = self.temp / name
+                run.mkdir()
+                self.helper(folder, "_prepare", run, f"{name}-1")
+                files = {path.name: path.read_bytes() for path in run.iterdir()}
+                self.assertIn("scene-values.sh", files)
+                self.assertEqual([name for name, content in files.items() if not content and not name.endswith((".tsv", ".txt"))], [])
 
 
 class LongMessageTest(MaterialTest):

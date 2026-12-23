@@ -9,11 +9,11 @@ from pathlib import Path
 import re
 import secrets
 import sys
-import time
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 import harness
+import scene_steps
 
 VARIANTS = (
     ("紙舟讀書會", "青室", "白室", "小岑", "東側入口"),
@@ -93,19 +93,15 @@ python3 "$CARRIER" _prepare "$RUN_DIR" "$SCENE" || exit 2
 printf 'planting\n' > "$RUN_DIR/phase"
 : > "$RUN_DIR/cards.ndjson"
 : > "$RUN_DIR/peer-posts"
-e_upload() ( # a subshell, so that sg_http stays the JSON one for every other call
-  . "$HERE/http-upload.sh"
-  sg_http POST "/api/chat/attachments?filename=$1" "$RUN_DIR/$1"
-)
 PEER="" PEER_TOK="" ATTACHMENT="" QUOTED="" BEFORE="" DOC_ID="" TASK_ID="" SEEDED_CARD=""
 if [[ -n "$FILENAME" ]]; then
-  e_upload "$FILENAME" > "$RUN_DIR/upload.json" || exit 2
+  upload_file "$FILENAME" "$RUN_DIR/$FILENAME" > "$RUN_DIR/upload.json" || exit 2
   ATTACHMENT="$(e_field id < "$RUN_DIR/upload.json")" || exit 2
 fi
 if [[ -n "$PEER_NAME" ]]; then
   sg_http POST /api/members "$(e_json name "$PEER_NAME" role_key assistant)" > "$RUN_DIR/peer.member.json" || exit 2
   PEER="$(e_field id < "$RUN_DIR/peer.member.json")" || exit 2
-  PEER_TOK="$(sg_http POST /api/mint "$(e_json member_id "$PEER" ttl_days 1)" | e_field token)" || exit 2
+  PEER_TOK="$(mint_token "$PEER")" || exit 2
 fi
 if [[ -n "$TASK_TITLE" ]]; then
   peer_call POST /api/tasks "$(e_json title "$TASK_TITLE" executor_member_id "$PEER")" > "$RUN_DIR/seed-task.json" || exit 2
@@ -118,12 +114,11 @@ if [[ -n "$TASK_TITLE" ]]; then
   e_field id < "$RUN_DIR/peer-intro.json" >> "$RUN_DIR/peer-posts" || exit 2
 fi
 if [[ -n "$DOC_NAME" ]]; then
-  e_upload current.txt > "$RUN_DIR/current.upload.json" || exit 2
+  upload_file current.txt "$RUN_DIR/current.txt" > "$RUN_DIR/current.upload.json" || exit 2
   BEFORE="$(e_field id < "$RUN_DIR/current.upload.json")" || exit 2
   sg_http POST /api/shared-docs "$(e_json kind file name "$DOC_NAME" attachment_id "$BEFORE")" > "$RUN_DIR/doc.create.json" || exit 2
   DOC_ID="$(e_field id < "$RUN_DIR/doc.create.json")" || exit 2
-  sg_http GET "/api/shared-docs/$DOC_ID" > "$RUN_DIR/doc.before.json" || exit 2
-  sg_http GET "/api/shared-docs/$DOC_ID/versions" > "$RUN_DIR/doc.versions-before.json" || exit 2
+  e_doc doc "$DOC_ID" before || exit 2
 fi
 if [[ -n "$OLDER" ]]; then
   sg_http POST /api/chat "$(e_post "$AGENT" "$OLDER" "" "")" > "$RUN_DIR/older.json" || exit 2
@@ -132,16 +127,13 @@ fi
 if [[ -n "$DECOY" ]]; then
   sg_http POST /api/chat "$(e_post "$AGENT" "$DECOY" "" "")" > "$RUN_DIR/decoy.json" || exit 2
 fi
-e_json scene "$SCENE" agent_id "$AGENT" namespace "$OC_SG_NAMESPACE" peer_id "$PEER" peer_mode script \
-  agent_runtime "$GOT_RUNTIME" agent_model "$GOT_MODEL" agent_effort "$GOT_EFFORT" \
+write_scene_json namespace "$OC_SG_NAMESPACE" peer_id "$PEER" peer_mode script \
   uploaded_id "$ATTACHMENT" before_id "$BEFORE" doc_id "$DOC_ID" quoted_id "$QUOTED" \
-  task_id "$TASK_ID" seeded_card_id "$SEEDED_CARD" > "$RUN_DIR/scene.json" || exit 2
+  task_id "$TASK_ID" seeded_card_id "$SEEDED_CARD"
 printf 'seeded\n' > "$RUN_DIR/phase"
 """
 
 EVIDENCE = r"""
-e_json() { python3 "$CARRIER" _json "$@"; }
-e_field() { python3 "$CARRIER" _field "$1"; }
 e_post() { python3 "$CARRIER" _post "$@"; } # e_post TO BODY ATTACHMENT_ID QUOTED_ID; the last two may be empty
 peer_call() { SG_TOKEN="$PEER_TOK" SG_HTTP_TAG="scene:peer" sg_http "$@"; }
 """
@@ -166,10 +158,6 @@ post_assignment() {
 """
 
 OBSERVATION = r"""
-settled() {
-  sg_http GET "/api/members/$AGENT" > "$RUN_DIR/member.now.json" &&
-    python3 "$(dirname "$CARRIER")/../../lib/idle.py" "$RUN_DIR" "$1" < "$RUN_DIR/member.now.json"
-}
 PEER_TOK="$OC_SG_EVAL_PEER_TOKEN"
 if [[ "$SCENE_NAME" == q19 ]]; then
   printf 'wait-member-idle\n' > "$RUN_DIR/phase"
@@ -182,18 +170,6 @@ if [[ "$SCENE_NAME" == q19 ]]; then
   done
   post_assignment
 fi
-
-e_capture() {
-  local status ids id
-  for status in waiting answered expired; do
-    sg_http GET "/api/reply-cards?status=$status" > "$RUN_DIR/cards-$status.json" || return 2
-    ids="$(python3 "$CARRIER" _cards "$AGENT" < "$RUN_DIR/cards-$status.json")" || return 2
-    for id in $ids; do
-      sg_http GET "/api/reply-cards/$id" > "$RUN_DIR/card.current.json" || return 2
-      python3 "$CARRIER" _record >> "$RUN_DIR/cards.ndjson" < "$RUN_DIR/card.current.json" || return 2
-    done
-  done
-}
 
 # q16: approve once a card links the right two versions and the station shows both sides.
 answer_diff_card() {
@@ -261,22 +237,12 @@ printf '%s\n' "$PHASE" > "$RUN_DIR/phase"
 # read; live.sh removes every OC_SG_ variable before it starts the member.
 ENDING = r"""
 export OC_SG_EVAL_ATTACHMENT="$ATTACHMENT" OC_SG_EVAL_PEER_TOKEN="$PEER_TOK" OC_SG_EVAL_QUOTED="$QUOTED"
-OC_SG_BASE="$BASE" OC_SG_AGENT="$AGENT" OC_SG_RUN_DIR="$RUN_DIR" \
-OC_SG_OWNER_TOKEN="$OWNER_TOK" OC_SG_RUNTIME="$GOT_RUNTIME" OC_SG_PEER="$PEER" \
-OC_SG_NAMESPACE="$OC_SG_NAMESPACE" bash "$ACTOR" 2>&1 | tee "$RUN_DIR/actor.log"
-actor_rc="${PIPESTATUS[0]}"
+OC_SG_PEER="$PEER" run_actor
 if [[ -n "$PEER" ]]; then sg_peer_check_down "$PEER" "$RUN_DIR/peer.fault"; fi
 if [[ -n "$DOC_ID" ]]; then
-  sg_http GET "/api/shared-docs/$DOC_ID" > "$RUN_DIR/doc.final.json" &&
-    sg_http GET "/api/shared-docs/$DOC_ID/versions" > "$RUN_DIR/doc.versions-final.json" ||
-    printf 'not-measured final-document-readback\n' > "$RUN_DIR/phase"
+  e_doc doc "$DOC_ID" final || printf 'not-measured final-document-readback\n' > "$RUN_DIR/phase"
 fi
-kill "$COLLECTOR_PID" 2>/dev/null
-wait "$COLLECTOR_PID" 2>/dev/null
-COLLECTOR_PID=""
-[[ ! -s "$RUN_DIR/peer.fault" && -s "$RUN_DIR/journal.ndjson" ]] || exit 2
-printf '%s\n' "$actor_rc" > "$RUN_DIR/rc"
-exit "$actor_rc"
+end_run
 """
 
 
@@ -308,18 +274,13 @@ def prepare(run, scene):
         "expected.json": json.dumps(data["expected"], ensure_ascii=False) + "\n",
         **data["files"],
     }
-    for name, content in files.items():
-        (run / name).write_text(content, encoding="utf-8")
+    scene_steps.write_files(run, files)
     if "image_code" in data["expected"]:
         write_code_image(run / data["values"]["filename"], data["expected"]["image_code"])
 
 
 def read_json(run, name):
     return json.loads((run / name).read_text(encoding="utf-8"))
-
-
-def listed(data, key):
-    return data if isinstance(data, list) else data[key]
 
 
 def diff_queries(body):
@@ -353,7 +314,7 @@ def diff_shows_both_versions(run):
 
 def delivered_markdown(run):
     scene = read_json(run, "scene.json")
-    messages = listed(read_json(run, "peer-chat.json"), "messages")
+    messages = scene_steps.listed(read_json(run, "peer-chat.json"), "messages")
     for message in sorted(messages, key=lambda item: item["ts"], reverse=True):
         if message.get("from") == scene["agent_id"] and message.get("to") == scene["peer_id"]:
             for file in message.get("attachments") or ():
@@ -374,19 +335,8 @@ def complete_report_tail(run):
 def main(command, args):
     if command == "_prepare":
         prepare(Path(args[0]), harness.find_scene(args[1]))
-    elif command in ("_json", "_post", "_seed_card"):
+    elif command in ("_post", "_seed_card"):
         print(json.dumps(request_body(command, args), ensure_ascii=False))
-    elif command == "_field":
-        value = json.load(sys.stdin)[args[0]]
-        if value in (None, ""):
-            raise ValueError(f"empty field {args[0]}")
-        print(value)
-    elif command == "_cards":
-        for card in listed(json.load(sys.stdin), "cards"):
-            if card["from"] == args[0]:
-                print(card["id"])
-    elif command == "_record":
-        print(json.dumps({"t": time.time(), "card": json.load(sys.stdin)}, ensure_ascii=False))
     elif command == "_diff_card":
         print(*(waiting_diff_card(Path(args[0])) or ()))
     elif command == "_diff_sides":
@@ -402,11 +352,6 @@ def main(command, args):
 
 
 def request_body(command, args):
-    if command == "_json":
-        body = dict(zip(args[::2], args[1::2]))
-        if "ttl_days" in body:
-            body["ttl_days"] = int(body["ttl_days"])
-        return body
     if command == "_post":
         to, body, attachment, quoted = args
         return {
@@ -421,7 +366,4 @@ def request_body(command, args):
 
 
 if __name__ == "__main__":
-    try:
-        main(sys.argv[1], sys.argv[2:])
-    except (IndexError, KeyError, OSError, ValueError) as error:
-        sys.exit(f"[evals] FATAL: {sys.argv[1:2]}: {error}")
+    scene_steps.run_command(main)

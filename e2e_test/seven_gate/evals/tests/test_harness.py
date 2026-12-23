@@ -4,6 +4,9 @@ Only files are generated: no station, no member, no model.
 """
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stdout
+from functools import cache
+import io
 import json
 import os
 from pathlib import Path
@@ -11,10 +14,16 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+from unittest import mock
 
 EVALS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(EVALS / "lib"))
+import harness
+
 SEVEN_GATE = EVALS.parent
+PARALLEL_SCENES = 4
 
 
 def generate(out, scene, seven_gate=SEVEN_GATE):
@@ -22,6 +31,28 @@ def generate(out, scene, seven_gate=SEVEN_GATE):
         [sys.executable, "-B", str(seven_gate / "evals/lib/harness.py"), str(out), scene],
         capture_output=True, text=True, encoding="utf-8",
     )
+
+
+@cache
+def compiled(script):
+    return compile(Path(script).read_bytes(), script, "exec")
+
+
+HELPER_LOCK = threading.Lock()  # a helper gets the stdin, stdout and arguments of this whole process
+
+
+def run_helper(script, args, stdin):
+    """Run a Python script as python3 would, without starting one; give its exit code and its output."""
+    with HELPER_LOCK, redirect_stdout(io.StringIO()) as output, mock.patch.multiple(
+            sys, argv=[script, *args], stdin=io.StringIO(stdin), path=[str(Path(script).parent), *sys.path]):
+        try:
+            exec(compiled(script), {"__name__": "__main__", "__file__": script})
+        except SystemExit as end:
+            if isinstance(end.code, str):
+                print(end.code, file=sys.stderr)
+                return 1, ""
+            return end.code or 0, output.getvalue()
+        return 0, output.getvalue()
 
 
 class TempDirTest(unittest.TestCase):
@@ -36,15 +67,14 @@ class GenerateTest(TempDirTest):
         names = json.loads((EVALS / "scenes.json").read_text(encoding="utf-8"))
         scenes = [f"{name}-{variant}" for name in names for variant in range(1, 6)]
         self.assertGreater(len(scenes), 0)
-        with ThreadPoolExecutor(os.cpu_count() or 1) as pool:
-            results = pool.map(lambda scene: generate(self.temp / scene, scene), scenes)
-        for scene, result in zip(scenes, results):
+        # In this process, because a Python start per scene would be most of the time of the test.
+        # generate itself runs bash -n on every script; CutPointTest holds it to that.
+        with ThreadPoolExecutor(PARALLEL_SCENES) as pool:
+            results = [(scene, pool.submit(harness.generate, self.temp / scene, scene)) for scene in scenes]
+        for scene, result in results:
             with self.subTest(scene):
-                self.assertEqual((result.returncode, result.stderr), (0, ""))
+                result.result()
                 out = self.temp / scene
-                for script in ("run.sh", "actors/live.sh"):
-                    parsed = subprocess.run(["/bin/bash", "-n", str(out / script)], capture_output=True, text=True)
-                    self.assertEqual((parsed.returncode, parsed.stderr), (0, ""), script)
                 for linked in ("lib/window.sh", "collect.py", "friction.md"):
                     self.assertTrue((out / linked).is_file(), linked)
                 self.assertIn(f"SCENE={scene}\n", (out / "scene.sh").read_text(encoding="utf-8"))
@@ -103,6 +133,19 @@ class CutPointTest(TempDirTest):
                 self.assertIn("cut point", result.stderr)
                 self.assertIn(repr(text), result.stderr)
                 self.assertFalse((self.temp / "out").exists())
+
+    def test_a_script_that_does_not_parse_is_an_error_that_names_it(self):
+        for script, broken in (
+            ("run.sh", "run.sh"), ("actors/live.sh", "actors/live.sh"), ("lib/http.sh", "http-upload.sh"),
+        ):
+            with self.subTest(script):
+                original = (self.copy / script).read_text(encoding="utf-8")
+                (self.copy / script).write_text(original.replace("\n", "\nif true; then\n", 1), encoding="utf-8")
+                result = generate(self.temp / "out", "q61-now-1", self.copy)
+                (self.copy / script).write_text(original, encoding="utf-8")
+                shutil.rmtree(self.temp / "out")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"'-n', '{(self.temp / 'out').resolve() / broken}'", result.stderr)
 
 
 class SceneVariableTest(TempDirTest):

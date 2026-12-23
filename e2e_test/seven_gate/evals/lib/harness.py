@@ -6,7 +6,8 @@ A harness is seven_gate's own run.sh and actors/live.sh with the purchasing scen
 out and one eval scene put in. scenes.json names the folder of each scene; the
 carrier.py in that folder defines build(scene), which returns the files of the harness
 as {relative path: content}. It normally calls run_script, actor_script and
-upload_script below and adds files of its own.
+upload_script below, adds files of its own, and takes the steps it shares with other
+scenes from scene_steps.sh and scene_steps.py.
 """
 
 import importlib.util
@@ -71,8 +72,9 @@ def shell_vars(values):
 def run_script(scene, planting, ending):
     """run.sh: station and new member, then planting, collector and ending.
 
-    scene.sh (SCENE, SCENE_NAME, CARRIER) is sourced before planting. ending starts the
-    actor and must finish the run, because nothing of the original follows it.
+    scene.sh (SCENE, SCENE_NAME, CARRIER and the functions of scene_steps.sh) is sourced
+    before planting. ending starts the actor and must finish the run, because nothing of
+    the original follows it.
     """
     source = (SEVEN_GATE / "run.sh").read_text(encoding="utf-8")
     head = take(source, "#!/usr/bin/env bash", "# 2a. A STANDING")
@@ -95,9 +97,9 @@ def run_script(scene, planting, ending):
 def actor_script(assignment, observation, peer_cleanup=None):
     """actors/live.sh: assignment, then machine, warden and spawn, then observation.
 
-    assignment runs before the member starts. observation starts with DEADLINE set.
-    peer_cleanup is the body of live_peer_reclaim; without it the original stays, which
-    stops the one colleague in OC_SG_PEER.
+    assignment runs before the member starts; it has to source scene.sh first.
+    observation starts with DEADLINE set. peer_cleanup is the body of live_peer_reclaim;
+    without it the original stays, which stops the one colleague in OC_SG_PEER.
     """
     source = (SEVEN_GATE / "actors/live.sh").read_text(encoding="utf-8")
     actor = take(source, "#!/usr/bin/env bash", 'say "waiting for the agent to walk the path')
@@ -131,7 +133,9 @@ def generate(out, scene_id):
     path = EVALS / "scenes" / scene.folder / "carrier.py"
     files = {
         **load_carrier(path).build(scene),
-        "scene.sh": shell_vars({"scene": scene.id, "scene_name": scene.name, "carrier": str(path)}),
+        "scene.sh": shell_vars({
+            "scene": scene.id, "scene_name": scene.name, "carrier": str(path), "evals_lib": str(EVALS / "lib"),
+        }) + '. "$EVALS_LIB/scene_steps.sh"\n',
     }
     out.mkdir(mode=0o700)
     for name in LINKED:
