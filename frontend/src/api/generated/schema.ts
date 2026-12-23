@@ -3431,7 +3431,7 @@ export interface paths {
          * Hand a waiting reply card to someone outside OffiCraft (owner only).
          * @description - Owner only. The card becomes an external reply card and gets its link; ``DELETE`` on the same path turns it back.
          *     - The card stays ``waiting`` but leaves the owner's count. A step bound to it turns from ``waiting_owner`` to ``waiting_external``, with a reason the server writes.
-         *     - 400 a ``recipient`` over the limit or not one line; 403 not the owner; 404 unknown; 409 already external, not waiting, its task is closed, or the station has no public https address yet (``PUT /api/external-base-url``).
+         *     - 400 a text over its limit; 403 not the owner; 404 unknown; 409 already external, not waiting, its task is closed, or the station has no public https address yet (``PUT /api/external-base-url``).
          */
         post: operations["handle_make_reply_card_external_api_reply_cards__card_id__external_post"];
         /**
@@ -3444,9 +3444,10 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change who an external reply card asks (owner only).
-         * @description - Owner only. The link keeps working. A step waiting on the card gets its reason rewritten.
-         *     - 400 a ``recipient`` over the limit or not one line; 403 not the owner; 404 unknown; 409 not an external card, not waiting, or already answered by the external person.
+         * Change the texts of an external reply card (owner, author, or the acting executor of its task).
+         * @description - The link keeps working.
+         *     - ``message`` can change until the external person has answered; ``internal_note`` can change as long as the card is external, settled or not.
+         *     - 400 no field sent, or a text over its limit; 403 another caller; 404 unknown; 409 not an external card, or a ``message`` sent after the answer (nothing is written then).
          */
         patch: operations["handle_update_reply_card_external_api_reply_cards__card_id__external_patch"];
         trace?: never;
@@ -3505,11 +3506,33 @@ export interface paths {
         /**
          * Read one attachment of the card an external link is for (public, by token).
          * @description - Served as ``GET /api/chat/attachment/{attachment_id}`` serves it, always under ``Content-Security-Policy: sandbox``: a page in an attachment never runs script here. A page or XML file also loads nothing from other addresses, because its own address holds the token.
-         *     - 404 when the attachment is not one of this card's, or the card is ``closed``.
+         *     - 404 when the attachment is not one of this card's, or the card is ``taken`` or ``closed``.
          *     - An unknown token is a 404, answered only after 3 seconds, and only a few such refusals are held at a time (429 beyond that). A token that exists never waits on them.
          *     - Counts towards the link's 60 requests a minute.
          */
         get: operations["handle_get_external_card_attachment_api_external_cards__token__attachments__attachment_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/external-cards/{token}/backgrounds/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the background of one of the station's own themes for an external link (public, by token).
+         * @description - ``index`` is a place in ``look.custom_themes`` of the card this link opens.
+         *     - 404 when that theme has no background, the index names none, ``look`` is ``null``, or the card is ``closed``.
+         *     - An unknown token answers as on ``GET /api/external-cards/{token}``. Counts towards the link's 60 requests a minute.
+         */
+        get: operations["handle_get_external_card_background_api_external_cards__token__backgrounds__index__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9876,11 +9899,17 @@ export interface components {
              */
             external: boolean;
             /**
-             * External Recipient
-             * @description OPTIONAL, only with ``external=true``: who is expected to answer, e.g. ``Amy (PM)``, one line, at most 80 characters.
+             * External Message
+             * @description OPTIONAL, only with ``external=true``. What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters.
              * @default
              */
-            external_recipient: string;
+            external_message: string;
+            /**
+             * Internal Note
+             * @description OPTIONAL, only with ``external=true``. For the owner and members only, never shown to the person asked, e.g. where the link was sent. Markdown, at most 1000 characters. Change it later with ``update_external_card``.
+             * @default
+             */
+            internal_note: string;
             /**
              * Kind
              * @enum {string}
@@ -11847,6 +11876,13 @@ export interface components {
              * @description The one-click 建議回覆 offered under a 傳承 entry's message box (T-33) — the box that writes to the person who WROTE that entry. A THIRD separate list, for the same reason the other two are separate: asking 「這條還適用嗎」 about a lesson someone left behind is not answering a 請示卡 and not steering a task in progress, so one list's sentences are wrong in another's box. [] (the default) means no chips are drawn there, and the message box works exactly as it does without them.
              */
             suggested_replies_lore_message?: string[];
+            /**
+             * External Card Look
+             * @description How the page behind an external reply card's link looks: ``theme`` (the default) follows the station's display theme, ``pastel`` is the built-in plain look.
+             * @default theme
+             * @enum {string}
+             */
+            external_card_look: "theme" | "pastel";
         };
         /**
          * SettingsUpdateDTO
@@ -12114,6 +12150,11 @@ export interface components {
              * @description Replace the 傳承 message-box 建議回覆 list wholesale (T-33) — the box that writes to the person who wrote that 傳承 entry. Same bounds as suggested_replies_reply_card — at most 20 entries, each trimmed and at most 120 runes, over either is a 422 that writes nothing, and an explicit empty array is legal — but a SEPARATE list: patching one never touches another. 🔴 null is NOT "clear": an omitted field and an explicit null both mean LEAVE THIS LIST UNCHANGED, so an agent that sends null to empty the list gets a 200 and no change at all. To clear it, send [].
              */
             suggested_replies_lore_message?: string[] | null;
+            /**
+             * External Card Look
+             * @description ``theme`` or ``pastel``; omit to leave it unchanged.
+             */
+            external_card_look?: ("theme" | "pastel") | null;
         };
         /**
          * SigningKeyDTO
@@ -15093,10 +15134,15 @@ export interface components {
              */
             link: string | null;
             /**
-             * Recipient
-             * @description Who is expected to answer; empty when it is not said. The server does not check who really answers.
+             * Message
+             * @description What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters. Empty when there is none. It is fixed once the person has answered.
              */
-            recipient: string;
+            message: string;
+            /**
+             * Internal Note
+             * @description For the owner and members only, never shown to the person asked, e.g. where the link was sent. Markdown, at most 1000 characters. Empty when there is none.
+             */
+            internal_note: string;
         };
         /**
          * ReplyCardExternalAnswerDTO
@@ -15171,7 +15217,7 @@ export interface components {
         };
         /**
          * ExternalCardDTO
-         * @description What the holder of a link sees. ``state``: ``open`` (can be answered), ``review`` (answered by the holder, the owner has not confirmed yet), ``confirmed`` (settled), ``closed`` (expired, or its task closed). A ``closed`` card carries no content; every other state carries the card. It never carries the recipient, the task, the owner's name or attachments of an answer.
+         * @description What the holder of a link sees. ``state``: ``open`` (can be answered), ``review`` (answered by the holder, not settled yet), ``handled`` (answered by the holder and settled), ``taken`` (the owner answered first), ``closed`` (voided, or its task closed). ``taken`` and ``closed`` carry no content. The holder reads only what was answered through the link: nothing here says whether the owner confirmed that answer or decided otherwise, or when. It never carries the member's name, the internal note, the task or the owner's answer.
          */
         ExternalCardDTO: {
             /** Attachments */
@@ -15182,12 +15228,6 @@ export interface components {
              * @default
              */
             body: string;
-            /**
-             * From Name
-             * @description Display name of the member asking.
-             * @default
-             */
-            from_name: string;
             /** Options */
             options: components["schemas"]["ReplyCardOptionDTO"][];
             /**
@@ -15199,7 +15239,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "open" | "review" | "confirmed" | "closed";
+            state: "open" | "review" | "handled" | "taken" | "closed";
             /**
              * Summary
              * @default
@@ -15217,23 +15257,18 @@ export interface components {
              */
             kind: "decision" | "action" | "secret";
             /**
-             * Handled Ts
-             * @description When the card was settled; ``null`` unless ``confirmed``.
-             * @default null
-             */
-            handled_ts: number | null;
-            /**
              * External Answer
              * @description What was answered through the link; ``null`` when nothing was.
              * @default null
              */
             external_answer: components["schemas"]["ExternalCardAnswerDTO"] | null;
             /**
-             * Owner Answer
-             * @description The owner's answer, which then is the final one; ``null`` when the external answer was confirmed.
-             * @default null
+             * Message
+             * @description What the owner or the member wrote for the reader. Plain text; empty when there is none.
              */
-            owner_answer: components["schemas"]["ExternalCardAnswerDTO"] | null;
+            message?: string;
+            /** @description The theme to show the page in; ``null`` when ``closed`` or when the station uses the plain look (``external_card_look``). */
+            look?: components["schemas"]["ExternalCardLookDTO"] | null;
         };
         /**
          * ExternalCardAnswerPostDTO
@@ -15298,15 +15333,21 @@ export interface components {
         };
         /**
          * ReplyCardExternalWriteDTO
-         * @description Who an external reply card asks.
+         * @description The two texts of an external reply card. A field left out stays as it is; an empty one is cleared.
          */
         ReplyCardExternalWriteDTO: {
             /**
-             * Recipient
-             * @description Who is expected to answer, e.g. ``Amy (PM)``: one line, at most 80 characters. Empty when it is not said. The person asked never sees it.
-             * @default
+             * Message
+             * @description What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters.
+             * @default null
              */
-            recipient: string;
+            message: string | null;
+            /**
+             * Internal Note
+             * @description For the owner and members only, never shown to the person asked, e.g. where the link was sent. Markdown, at most 1000 characters.
+             * @default null
+             */
+            internal_note: string | null;
         };
         /**
          * ReplyCardExternalReceiptDTO
@@ -15320,8 +15361,40 @@ export interface components {
              * @description As ``ReplyCardExternalDTO.link``.
              */
             link: string | null;
-            /** Recipient */
-            recipient: string;
+        };
+        /**
+         * ExternalCardLookDTO
+         * @description The station's display theme, for a reader who may not read its settings. A theme is a built-in id or ``custom-<n>``, the place of one in ``custom_themes``; the owner's own ids and names are never here. Which one shows at a given time follows the rules of ``display_theme``, ``display_theme_schedule`` and ``display_seasonal_theme``.
+         */
+        ExternalCardLookDTO: {
+            /** Theme */
+            theme: string;
+            /** Schedule */
+            schedule: components["schemas"]["ThemeScheduleEntryDTO"][];
+            /** Seasonal */
+            seasonal: boolean;
+            /**
+             * Custom Themes
+             * @description Only the ones ``theme`` or ``schedule`` names.
+             */
+            custom_themes: components["schemas"]["ExternalCardCustomThemeDTO"][];
+        };
+        /**
+         * ExternalCardCustomThemeDTO
+         * @description The colours of one of the owner's own themes, and whether it has a background, read from ``/api/external-cards/{token}/backgrounds/{index}``. Its name, wording, pictures and icons are left out.
+         */
+        ExternalCardCustomThemeDTO: {
+            /** Colors */
+            colors: {
+                [key: string]: string;
+            };
+            /** Has Background */
+            has_background: boolean;
+            /**
+             * Background Mode
+             * @enum {string}
+             */
+            background_mode: "tile" | "sides" | "cover";
         };
     };
     responses: never;
@@ -22886,6 +22959,56 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The attachment's bytes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_get_external_card_background_api_external_cards__token__backgrounds__index__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+                index: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image's bytes, under its own media type. */
             200: {
                 headers: {
                     [name: string]: unknown;

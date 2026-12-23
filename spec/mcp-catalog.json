@@ -1707,8 +1707,12 @@
             "description": "``true``: someone outside answers through the receipt's ``external_link``; you get it once the owner confirms.",
             "type": "boolean"
           },
-          "external_recipient": {
-            "description": "Only with ``external=true``: who should answer, e.g. Amy (PM).",
+          "external_message": {
+            "description": "Only with ``external=true``: what the outside person reads above the question, e.g. who sent it. Plain text, at most 500 characters.",
+            "type": "string"
+          },
+          "internal_note": {
+            "description": "Only with ``external=true``: for the owner and members, never shown to the outside person. Markdown, at most 1000 characters. Once you have sent the link, put where here with update_external_card.",
             "type": "string"
           },
           "kind": {
@@ -5112,6 +5116,30 @@
         "type": "object"
       },
       "name": "delete_theme_set"
+    },
+    {
+  "name": "update_external_card",
+  "description": "Change the texts of an external reply card you opened or whose task you execute. Leave a field out to keep it, send \"\" to clear it. `message` is what the outside person reads and is fixed once they have answered. `internal_note` is for the owner and members, and can always change: after sending the link, put where you sent it here.\n\nAnswers a receipt (id, link).",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "card_id"
+    ],
+    "properties": {
+      "card_id": {
+        "type": "string"
+      },
+      "message": {
+        "type": "string",
+        "description": "Plain text, at most 500 characters."
+      },
+      "internal_note": {
+        "type": "string",
+        "description": "Markdown, at most 1000 characters. Links can be clicked."
+      }
     }
+  }
+}
   ]
 }

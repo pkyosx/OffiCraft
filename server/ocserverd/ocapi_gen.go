@@ -167,6 +167,27 @@ func (e ExternalCardAnswerReceiptDTOState) Valid() bool {
 	}
 }
 
+// Defines values for ExternalCardCustomThemeDTOBackgroundMode.
+const (
+	Cover ExternalCardCustomThemeDTOBackgroundMode = "cover"
+	Sides ExternalCardCustomThemeDTOBackgroundMode = "sides"
+	Tile  ExternalCardCustomThemeDTOBackgroundMode = "tile"
+)
+
+// Valid indicates whether the value is a known member of the ExternalCardCustomThemeDTOBackgroundMode enum.
+func (e ExternalCardCustomThemeDTOBackgroundMode) Valid() bool {
+	switch e {
+	case Cover:
+		return true
+	case Sides:
+		return true
+	case Tile:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExternalCardDTOKind.
 const (
 	ExternalCardDTOKindAction   ExternalCardDTOKind = "action"
@@ -208,10 +229,11 @@ func (e ExternalCardDTOSelectMode) Valid() bool {
 
 // Defines values for ExternalCardDTOState.
 const (
-	ExternalCardDTOStateClosed    ExternalCardDTOState = "closed"
-	ExternalCardDTOStateConfirmed ExternalCardDTOState = "confirmed"
-	ExternalCardDTOStateOpen      ExternalCardDTOState = "open"
-	ExternalCardDTOStateReview    ExternalCardDTOState = "review"
+	ExternalCardDTOStateClosed  ExternalCardDTOState = "closed"
+	ExternalCardDTOStateHandled ExternalCardDTOState = "handled"
+	ExternalCardDTOStateOpen    ExternalCardDTOState = "open"
+	ExternalCardDTOStateReview  ExternalCardDTOState = "review"
+	ExternalCardDTOStateTaken   ExternalCardDTOState = "taken"
 )
 
 // Valid indicates whether the value is a known member of the ExternalCardDTOState enum.
@@ -219,11 +241,13 @@ func (e ExternalCardDTOState) Valid() bool {
 	switch e {
 	case ExternalCardDTOStateClosed:
 		return true
-	case ExternalCardDTOStateConfirmed:
+	case ExternalCardDTOStateHandled:
 		return true
 	case ExternalCardDTOStateOpen:
 		return true
 	case ExternalCardDTOStateReview:
+		return true
+	case ExternalCardDTOStateTaken:
 		return true
 	default:
 		return false
@@ -845,6 +869,42 @@ func (e SelfReportReceiptDTOStopEffect) Valid() bool {
 	case LatchedForCollect:
 		return true
 	case RecordedOnly:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsDTOExternalCardLook.
+const (
+	SettingsDTOExternalCardLookPastel SettingsDTOExternalCardLook = "pastel"
+	SettingsDTOExternalCardLookTheme  SettingsDTOExternalCardLook = "theme"
+)
+
+// Valid indicates whether the value is a known member of the SettingsDTOExternalCardLook enum.
+func (e SettingsDTOExternalCardLook) Valid() bool {
+	switch e {
+	case SettingsDTOExternalCardLookPastel:
+		return true
+	case SettingsDTOExternalCardLookTheme:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsUpdateDTOExternalCardLook.
+const (
+	SettingsUpdateDTOExternalCardLookPastel SettingsUpdateDTOExternalCardLook = "pastel"
+	SettingsUpdateDTOExternalCardLookTheme  SettingsUpdateDTOExternalCardLook = "theme"
+)
+
+// Valid indicates whether the value is a known member of the SettingsUpdateDTOExternalCardLook enum.
+func (e SettingsUpdateDTOExternalCardLook) Valid() bool {
+	switch e {
+	case SettingsUpdateDTOExternalCardLookPastel:
+		return true
+	case SettingsUpdateDTOExternalCardLookTheme:
 		return true
 	default:
 		return false
@@ -2315,7 +2375,17 @@ type ExternalCardAttachmentDTO struct {
 	Mime     string `json:"mime"`
 }
 
-// ExternalCardDTO What the holder of a link sees. “state“: “open“ (can be answered), “review“ (answered by the holder, the owner has not confirmed yet), “confirmed“ (settled), “closed“ (expired, or its task closed). A “closed“ card carries no content; every other state carries the card. It never carries the recipient, the task, the owner's name or attachments of an answer.
+// ExternalCardCustomThemeDTO The colours of one of the owner's own themes, and whether it has a background, read from “/api/external-cards/{token}/backgrounds/{index}“. Its name, wording, pictures and icons are left out.
+type ExternalCardCustomThemeDTO struct {
+	BackgroundMode ExternalCardCustomThemeDTOBackgroundMode `json:"background_mode"`
+	Colors         map[string]string                        `json:"colors"`
+	HasBackground  bool                                     `json:"has_background"`
+}
+
+// ExternalCardCustomThemeDTOBackgroundMode defines model for ExternalCardCustomThemeDTO.BackgroundMode.
+type ExternalCardCustomThemeDTOBackgroundMode string
+
+// ExternalCardDTO What the holder of a link sees. “state“: “open“ (can be answered), “review“ (answered by the holder, not settled yet), “handled“ (answered by the holder and settled), “taken“ (the owner answered first), “closed“ (voided, or its task closed). “taken“ and “closed“ carry no content. The holder reads only what was answered through the link: nothing here says whether the owner confirmed that answer or decided otherwise, or when. It never carries the member's name, the internal note, the task or the owner's answer.
 type ExternalCardDTO struct {
 	Attachments []ExternalCardAttachmentDTO `json:"attachments"`
 
@@ -2324,20 +2394,17 @@ type ExternalCardDTO struct {
 
 	// ExternalAnswer What was answered through the link; ``null`` when nothing was.
 	ExternalAnswer *ExternalCardAnswerDTO `json:"external_answer,omitempty"`
+	Kind           ExternalCardDTOKind    `json:"kind"`
 
-	// FromName Display name of the member asking.
-	FromName *string `json:"from_name,omitempty"`
+	// Look The theme to show the page in; ``null`` when ``closed`` or when the station uses the plain look (``external_card_look``).
+	Look *ExternalCardLookDTO `json:"look,omitempty"`
 
-	// HandledTs When the card was settled; ``null`` unless ``confirmed``.
-	HandledTs *float64             `json:"handled_ts,omitempty"`
-	Kind      ExternalCardDTOKind  `json:"kind"`
-	Options   []ReplyCardOptionDTO `json:"options"`
-
-	// OwnerAnswer The owner's answer, which then is the final one; ``null`` when the external answer was confirmed.
-	OwnerAnswer *ExternalCardAnswerDTO    `json:"owner_answer,omitempty"`
-	SelectMode  ExternalCardDTOSelectMode `json:"select_mode"`
-	State       ExternalCardDTOState      `json:"state"`
-	Summary     *string                   `json:"summary,omitempty"`
+	// Message What the owner or the member wrote for the reader. Plain text; empty when there is none.
+	Message    *string                   `json:"message,omitempty"`
+	Options    []ReplyCardOptionDTO      `json:"options"`
+	SelectMode ExternalCardDTOSelectMode `json:"select_mode"`
+	State      ExternalCardDTOState      `json:"state"`
+	Summary    *string                   `json:"summary,omitempty"`
 
 	// TextMaxChars Longest ``text`` an answer may carry, in Unicode characters.
 	TextMaxChars *int `json:"text_max_chars,omitempty"`
@@ -2351,6 +2418,15 @@ type ExternalCardDTOSelectMode string
 
 // ExternalCardDTOState defines model for ExternalCardDTO.State.
 type ExternalCardDTOState string
+
+// ExternalCardLookDTO The station's display theme, for a reader who may not read its settings. A theme is a built-in id or “custom-<n>“, the place of one in “custom_themes“; the owner's own ids and names are never here. Which one shows at a given time follows the rules of “display_theme“, “display_theme_schedule“ and “display_seasonal_theme“.
+type ExternalCardLookDTO struct {
+	// CustomThemes Only the ones ``theme`` or ``schedule`` names.
+	CustomThemes []ExternalCardCustomThemeDTO `json:"custom_themes"`
+	Schedule     []ThemeScheduleEntryDTO      `json:"schedule"`
+	Seasonal     bool                         `json:"seasonal"`
+	Theme        string                       `json:"theme"`
+}
 
 // GlobalContextDTO The owner's User additions block, an ADDITIVE context block (§3.4 #20). “is_default“
 // True = never written / reset (empty “text“; the assembled boot context skips
@@ -3745,9 +3821,12 @@ type ReplyCardCreateDTO struct {
 	// External OPTIONAL. ``true`` when someone other than the owner must answer. The receipt then carries ``external_link`` for you to send; the person answers in a browser without an account. The owner reads the answer first, and you get it once the owner confirms it.
 	External *bool `json:"external,omitempty"`
 
-	// ExternalRecipient OPTIONAL, only with ``external=true``: who is expected to answer, e.g. ``Amy (PM)``, one line, at most 80 characters.
-	ExternalRecipient *string                `json:"external_recipient,omitempty"`
-	Kind              ReplyCardCreateDTOKind `json:"kind"`
+	// ExternalMessage OPTIONAL, only with ``external=true``. What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters.
+	ExternalMessage *string `json:"external_message,omitempty"`
+
+	// InternalNote OPTIONAL, only with ``external=true``. For the owner and members only, never shown to the person asked, e.g. where the link was sent. Markdown, at most 1000 characters. Change it later with ``update_external_card``.
+	InternalNote *string                `json:"internal_note,omitempty"`
+	Kind         ReplyCardCreateDTOKind `json:"kind"`
 
 	// LinkedTask REQUIRED — declare, do not leave it to be inferred. Send ``null`` when the ask is NOT about a task (a plain unbound 請示), or ``{"task_id": ..., "step_id": ...}`` to bind the ask to the step it is about: that step (and its task) enters waiting_owner until the owner answers. Binding also makes that step an approval (gate) step for good: its is_gate turns true and stays true. BOTH ids are required in the object form; a task_id with no step_id is a 400, because binding a task without a step places no 等我回覆 hold — the task would finish underneath your question and the owner's answer would then be rejected for good. Omitting the field entirely is a 400 that names both legal shapes: silence used to mean 'the server guesses', and a guess that missed sent a hold-less card with no error at all.
 	LinkedTask *ReplyCardLinkDTO    `json:"linked_task"`
@@ -3860,11 +3939,14 @@ type ReplyCardExternalDTO struct {
 	// AnsweredTs When the external person answered; ``null`` before that. While the card is still ``waiting``, the answer waits for the owner, who alone reads it.
 	AnsweredTs *float64 `json:"answered_ts"`
 
+	// InternalNote For the owner and members only, never shown to the person asked, e.g. where the link was sent. Markdown, at most 1000 characters. Empty when there is none.
+	InternalNote string `json:"internal_note"`
+
 	// Link The link to send, ``https://<station>/ask#<token>``. Present only while it opens the card, answered or not, and only for the owner, the card's author and the acting executor of its task; ``null`` for everyone else and once the card expired, the link was revoked or the task closed.
 	Link *string `json:"link"`
 
-	// Recipient Who is expected to answer; empty when it is not said. The server does not check who really answers.
-	Recipient string `json:"recipient"`
+	// Message What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters. Empty when there is none. It is fixed once the person has answered.
+	Message string `json:"message"`
 }
 
 // ReplyCardExternalReceiptDTO Receipt of a write to the external side of a reply card.
@@ -3872,14 +3954,16 @@ type ReplyCardExternalReceiptDTO struct {
 	Id string `json:"id"`
 
 	// Link As ``ReplyCardExternalDTO.link``.
-	Link      *string `json:"link"`
-	Recipient string  `json:"recipient"`
+	Link *string `json:"link"`
 }
 
-// ReplyCardExternalWriteDTO Who an external reply card asks.
+// ReplyCardExternalWriteDTO The two texts of an external reply card. A field left out stays as it is; an empty one is cleared.
 type ReplyCardExternalWriteDTO struct {
-	// Recipient Who is expected to answer, e.g. ``Amy (PM)``: one line, at most 80 characters. Empty when it is not said. The person asked never sees it.
-	Recipient *string `json:"recipient,omitempty"`
+	// InternalNote For the owner and members only, never shown to the person asked, e.g. where the link was sent. Markdown, at most 1000 characters.
+	InternalNote *string `json:"internal_note,omitempty"`
+
+	// Message What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters.
+	Message *string `json:"message,omitempty"`
 }
 
 // ReplyCardLinkDTO The task/step a reply card is about. BOTH ids are required: a card bound to a task but to no step places no waiting_owner hold, so the task keeps running past the question and the owner's eventual answer is refused (409) — the orphan shape T-4166 exists to make impossible.
@@ -4903,6 +4987,9 @@ type SettingsDTO struct {
 	// DocCapCharsSystemInteraction The size cap on the 系統互動 block of the boot context, in CHARACTERS (Unicode code points). The floor of the adjustable range is this document's shipped default (the `default` field above), the ceiling is 250000. It is far larger than the role-journal caps because the block it governs is the System interaction document every member reads at boot, and it is sized against the seed that ships with it.
 	DocCapCharsSystemInteraction *int `json:"doc_cap_chars_system_interaction,omitempty"`
 
+	// ExternalCardLook How the page behind an external reply card's link looks: ``theme`` (the default) follows the station's display theme, ``pastel`` is the built-in plain look.
+	ExternalCardLook *SettingsDTOExternalCardLook `json:"external_card_look,omitempty"`
+
 	// HandoverPct The SECOND of the two offboard points: the FINAL notice, and the point the automatic handover itself fires. Must be 40..90 and strictly greater than notice_pct.
 	HandoverPct int `json:"handover_pct"`
 
@@ -4987,6 +5074,9 @@ type SettingsDTO struct {
 	// WardenCredentialLifetimeSecs Machine login lifetime in seconds (86400 through 34560000 -- one day through 400 days). It is the number every warden's renewal threshold is derived from: a warden replaces its own credential once that credential is two thirds of this old, measured from the `iat` claim it carries, plus a per-machine stagger of up to one hour. Wardens read it from `GET /api/machines/credential-policy` on their 15-minute poll, so a change reaches the fleet within one interval; a warden that cannot reach that endpoint keeps using the shipped default rather than failing. It is ALSO the credential's expiry: the warden mint stamps `exp = iat + this` (T-fc53). A renewal that does not complete inside the remaining third therefore takes that machine off the fleet until someone re-installs it by hand, and nothing on the station reports that it happened. Lowering this value does not shorten credentials already issued -- an `exp` is fixed at mint time.
 	WardenCredentialLifetimeSecs *int `json:"warden_credential_lifetime_secs,omitempty"`
 }
+
+// SettingsDTOExternalCardLook How the page behind an external reply card's link looks: “theme“ (the default) follows the station's display theme, “pastel“ is the built-in plain look.
+type SettingsDTOExternalCardLook string
 
 // SettingsUpdateDTO Partial settings edit (`PATCH /api/settings`) — only supplied fields change,
 // effective immediately (no restart). `owner_token_ttl` and `agent_token_ttl` are
@@ -5077,6 +5167,9 @@ type SettingsUpdateDTO struct {
 	// DocCapCharsSystemInteraction The size cap on the 系統互動 block of the boot context, in CHARACTERS (Unicode code points). Must be at least this document's shipped default (see `SettingsDTO.doc_cap_chars_system_interaction`, whose `default` is that floor) and at most 250000.
 	DocCapCharsSystemInteraction *int `json:"doc_cap_chars_system_interaction,omitempty"`
 
+	// ExternalCardLook ``theme`` or ``pastel``; omit to leave it unchanged.
+	ExternalCardLook *SettingsUpdateDTOExternalCardLook `json:"external_card_look,omitempty"`
+
 	// HandoverPct The SECOND offboard point: the FINAL notice, and where the automatic handover fires. 40..90, and strictly greater than notice_pct (the pair is validated together against the POST-patch values, so either one may be sent alone).
 	HandoverPct *int `json:"handover_pct,omitempty"`
 
@@ -5156,6 +5249,9 @@ type SettingsUpdateDTO struct {
 	// WardenCredentialLifetimeSecs Machine login lifetime in seconds. Must be 86400 through 34560000 (one day through 400 days). A warden renews its own credential once that credential is two thirds of this old, plus a per-machine stagger of up to one hour so that LOWERING this value does not put the whole fleet on the mint endpoint inside one poll. The floor is one day because the last third of the lifetime is the retry window: at the 15-minute poll a one-day lifetime still leaves about 32 attempts. Wardens pick a change up within one poll interval. It is ALSO the expiry stamped into the credential (`exp = iat + this`, T-fc53), so a machine that misses its whole retry window needs a hand re-install; lowering the value never shortens a credential already issued, because an `exp` is fixed at mint time. Read the current value from get_settings rather than assuming a number.
 	WardenCredentialLifetimeSecs *int `json:"warden_credential_lifetime_secs,omitempty"`
 }
+
+// SettingsUpdateDTOExternalCardLook “theme“ or “pastel“; omit to leave it unchanged.
+type SettingsUpdateDTOExternalCardLook string
 
 // SharedDocCreateDTO Create one shared document.
 type SharedDocCreateDTO struct {
@@ -7491,6 +7587,9 @@ type ServerInterface interface {
 	// Read one attachment of the card an external link is for (public, by token).
 	// (GET /api/external-cards/{token}/attachments/{attachment_id})
 	HandleGetExternalCardAttachmentApiExternalCardsTokenAttachmentsAttachmentIdGet(w http.ResponseWriter, r *http.Request, token string, attachmentId string)
+	// Read the background of one of the station's own themes for an external link (public, by token).
+	// (GET /api/external-cards/{token}/backgrounds/{index})
+	HandleGetExternalCardBackgroundApiExternalCardsTokenBackgroundsIndexGet(w http.ResponseWriter, r *http.Request, token string, index int)
 	// Provide the value of a secret card through its link (no login).
 	// (POST /api/external-cards/{token}/secret)
 	HandleProvideExternalSecretApiExternalCardsTokenSecretPost(w http.ResponseWriter, r *http.Request, token string)
@@ -7794,7 +7893,7 @@ type ServerInterface interface {
 	// Take a reply card back from the external person (owner only).
 	// (DELETE /api/reply-cards/{card_id}/external)
 	HandleTurnReplyCardBackApiReplyCardsCardIdExternalDelete(w http.ResponseWriter, r *http.Request, cardId string)
-	// Change who an external reply card asks (owner only).
+	// Change the texts of an external reply card (owner, author, or the acting executor of its task).
 	// (PATCH /api/reply-cards/{card_id}/external)
 	HandleUpdateReplyCardExternalApiReplyCardsCardIdExternalPatch(w http.ResponseWriter, r *http.Request, cardId string)
 	// Hand a waiting reply card to someone outside OffiCraft (owner only).
@@ -9912,6 +10011,41 @@ func (siw *ServerInterfaceWrapper) HandleGetExternalCardAttachmentApiExternalCar
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.HandleGetExternalCardAttachmentApiExternalCardsTokenAttachmentsAttachmentIdGet(w, r, token, attachmentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleGetExternalCardBackgroundApiExternalCardsTokenBackgroundsIndexGet operation middleware
+func (siw *ServerInterfaceWrapper) HandleGetExternalCardBackgroundApiExternalCardsTokenBackgroundsIndexGet(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "token" -------------
+	var token string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", r.PathValue("token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "index" -------------
+	var index int
+
+	err = runtime.BindStyledParameterWithOptions("simple", "index", r.PathValue("index"), &index, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "index", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleGetExternalCardBackgroundApiExternalCardsTokenBackgroundsIndexGet(w, r, token, index)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15027,6 +15161,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/external-cards/{token}", wrapper.HandleGetExternalCardApiExternalCardsTokenGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/external-cards/{token}/answer", wrapper.HandleAnswerExternalCardApiExternalCardsTokenAnswerPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/external-cards/{token}/attachments/{attachment_id}", wrapper.HandleGetExternalCardAttachmentApiExternalCardsTokenAttachmentsAttachmentIdGet)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/external-cards/{token}/backgrounds/{index}", wrapper.HandleGetExternalCardBackgroundApiExternalCardsTokenBackgroundsIndexGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/external-cards/{token}/secret", wrapper.HandleProvideExternalSecretApiExternalCardsTokenSecretPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/global-context", wrapper.HandleGetGlobalContextApiGlobalContextGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/global-context", wrapper.HandleReplaceGlobalContextApiGlobalContextPost)

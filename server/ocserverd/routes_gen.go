@@ -159,6 +159,7 @@ type routeAuthTable interface {
 	RevokeExternalLinkApiReplyCardsCardIdExternalLinkDelete() routeAuth
 	GetExternalCardApiExternalCardsTokenGet() routeAuth
 	GetExternalCardAttachmentApiExternalCardsTokenAttachmentsAttachmentIdGet() routeAuth
+	GetExternalCardBackgroundApiExternalCardsTokenBackgroundsIndexGet() routeAuth
 	AnswerExternalCardApiExternalCardsTokenAnswerPost() routeAuth
 	ProvideExternalSecretApiExternalCardsTokenSecretPost() routeAuth
 	ResumeSummaryApiResumeSummaryGet() routeAuth
@@ -411,11 +412,12 @@ func generatedRouteSpecs(w *ServerInterfaceWrapper, auths routeAuthTable) []Rout
 		auths.SnoozeReplyCardApiReplyCardsCardIdSnoozePut().route(routeOp{Method: "PUT", Path: "/api/reply-cards/{card_id}/snooze", Handler: w.HandleSnoozeReplyCardApiReplyCardsCardIdSnoozePut, MCPExclude: true}),
 		auths.ConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPost().route(routeOp{Method: "POST", Path: "/api/reply-cards/{card_id}/external-answer/confirm", Handler: w.HandleConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPost, MCPExclude: true}),
 		auths.MakeReplyCardExternalApiReplyCardsCardIdExternalPost().route(routeOp{Method: "POST", Path: "/api/reply-cards/{card_id}/external", Handler: w.HandleMakeReplyCardExternalApiReplyCardsCardIdExternalPost, MCPExclude: true}),
-		auths.UpdateReplyCardExternalApiReplyCardsCardIdExternalPatch().route(routeOp{Method: "PATCH", Path: "/api/reply-cards/{card_id}/external", Handler: w.HandleUpdateReplyCardExternalApiReplyCardsCardIdExternalPatch, MCPExclude: true}),
+		auths.UpdateReplyCardExternalApiReplyCardsCardIdExternalPatch().route(routeOp{Method: "PATCH", Path: "/api/reply-cards/{card_id}/external", Handler: w.HandleUpdateReplyCardExternalApiReplyCardsCardIdExternalPatch, MCPTool: "update_external_card"}),
 		auths.TurnReplyCardBackApiReplyCardsCardIdExternalDelete().route(routeOp{Method: "DELETE", Path: "/api/reply-cards/{card_id}/external", Handler: w.HandleTurnReplyCardBackApiReplyCardsCardIdExternalDelete, MCPExclude: true}),
 		auths.RevokeExternalLinkApiReplyCardsCardIdExternalLinkDelete().route(routeOp{Method: "DELETE", Path: "/api/reply-cards/{card_id}/external-link", Handler: w.HandleRevokeExternalLinkApiReplyCardsCardIdExternalLinkDelete, MCPExclude: true}),
 		auths.GetExternalCardApiExternalCardsTokenGet().route(routeOp{Method: "GET", Path: "/api/external-cards/{token}", Handler: w.HandleGetExternalCardApiExternalCardsTokenGet, MCPExclude: true}),
 		auths.GetExternalCardAttachmentApiExternalCardsTokenAttachmentsAttachmentIdGet().route(routeOp{Method: "GET", Path: "/api/external-cards/{token}/attachments/{attachment_id}", Handler: w.HandleGetExternalCardAttachmentApiExternalCardsTokenAttachmentsAttachmentIdGet, MCPExclude: true}),
+		auths.GetExternalCardBackgroundApiExternalCardsTokenBackgroundsIndexGet().route(routeOp{Method: "GET", Path: "/api/external-cards/{token}/backgrounds/{index}", Handler: w.HandleGetExternalCardBackgroundApiExternalCardsTokenBackgroundsIndexGet, MCPExclude: true}),
 		auths.AnswerExternalCardApiExternalCardsTokenAnswerPost().route(routeOp{Method: "POST", Path: "/api/external-cards/{token}/answer", Handler: w.HandleAnswerExternalCardApiExternalCardsTokenAnswerPost, MCPExclude: true}),
 		auths.ProvideExternalSecretApiExternalCardsTokenSecretPost().route(routeOp{Method: "POST", Path: "/api/external-cards/{token}/secret", Handler: w.HandleProvideExternalSecretApiExternalCardsTokenSecretPost, MCPExclude: true}),
 		auths.ResumeSummaryApiResumeSummaryGet().route(routeOp{Method: "GET", Path: "/api/resume-summary", Handler: w.HandleResumeSummaryApiResumeSummaryGet, MCPTool: "resume_summary"}),

@@ -6383,11 +6383,17 @@
             "description": "OPTIONAL. ``true`` when someone other than the owner must answer. The receipt then carries ``external_link`` for you to send; the person answers in a browser without an account. The owner reads the answer first, and you get it once the owner confirms it.",
             "title": "External"
           },
-          "external_recipient": {
+          "external_message": {
             "default": "",
             "type": "string",
-            "description": "OPTIONAL, only with ``external=true``: who is expected to answer, e.g. ``Amy (PM)``, one line, at most 80 characters.",
-            "title": "External Recipient"
+            "description": "OPTIONAL, only with ``external=true``. What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters.",
+            "title": "External Message"
+          },
+          "internal_note": {
+            "default": "",
+            "type": "string",
+            "description": "OPTIONAL, only with ``external=true``. For the owner and members only, never shown to the person asked, e.g. where the link was sent. Markdown, at most 1000 characters. Change it later with ``update_external_card``.",
+            "title": "Internal Note"
           },
           "kind": {
             "enum": [
@@ -9627,6 +9633,16 @@
             },
             "title": "Suggested Replies Lore Message",
             "type": "array"
+          },
+          "external_card_look": {
+            "type": "string",
+            "enum": [
+              "theme",
+              "pastel"
+            ],
+            "default": "theme",
+            "title": "External Card Look",
+            "description": "How the page behind an external reply card's link looks: ``theme`` (the default) follows the station's display theme, ``pastel`` is the built-in plain look."
           }
         },
         "required": [
@@ -10252,6 +10268,22 @@
             ],
             "description": "Replace the 傳承 message-box 建議回覆 list wholesale (T-33) — the box that writes to the person who wrote that 傳承 entry. Same bounds as suggested_replies_reply_card — at most 20 entries, each trimmed and at most 120 runes, over either is a 422 that writes nothing, and an explicit empty array is legal — but a SEPARATE list: patching one never touches another. 🔴 null is NOT \"clear\": an omitted field and an explicit null both mean LEAVE THIS LIST UNCHANGED, so an agent that sends null to empty the list gets a 200 and no change at all. To clear it, send [].",
             "title": "Suggested Replies Lore Message"
+          },
+          "external_card_look": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "theme",
+                  "pastel"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Card Look",
+            "description": "``theme`` or ``pastel``; omit to leave it unchanged."
           }
         },
         "required": [],
@@ -14928,16 +14960,22 @@
             "description": "The link to send, ``https://<station>/ask#<token>``. Present only while it opens the card, answered or not, and only for the owner, the card's author and the acting executor of its task; ``null`` for everyone else and once the card expired, the link was revoked or the task closed.",
             "title": "Link"
           },
-          "recipient": {
+          "message": {
             "type": "string",
-            "description": "Who is expected to answer; empty when it is not said. The server does not check who really answers.",
-            "title": "Recipient"
+            "title": "Message",
+            "description": "What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters. Empty when there is none. It is fixed once the person has answered."
+          },
+          "internal_note": {
+            "type": "string",
+            "title": "Internal Note",
+            "description": "For the owner and members only, never shown to the person asked, e.g. where the link was sent. Markdown, at most 1000 characters. Empty when there is none."
           }
         },
         "required": [
           "answered_ts",
+          "internal_note",
           "link",
-          "recipient"
+          "message"
         ],
         "title": "ReplyCardExternalDTO",
         "type": "object"
@@ -15068,7 +15106,7 @@
       },
       "ExternalCardDTO": {
         "additionalProperties": false,
-        "description": "What the holder of a link sees. ``state``: ``open`` (can be answered), ``review`` (answered by the holder, the owner has not confirmed yet), ``confirmed`` (settled), ``closed`` (expired, or its task closed). A ``closed`` card carries no content; every other state carries the card. It never carries the recipient, the task, the owner's name or attachments of an answer.",
+        "description": "What the holder of a link sees. ``state``: ``open`` (can be answered), ``review`` (answered by the holder, not settled yet), ``handled`` (answered by the holder and settled), ``taken`` (the owner answered first), ``closed`` (voided, or its task closed). ``taken`` and ``closed`` carry no content. The holder reads only what was answered through the link: nothing here says whether the owner confirmed that answer or decided otherwise, or when. It never carries the member's name, the internal note, the task or the owner's answer.",
         "properties": {
           "attachments": {
             "items": {
@@ -15082,12 +15120,6 @@
             "default": "",
             "description": "Markdown. Links to this station are shown as text, in ``summary`` too.",
             "title": "Body"
-          },
-          "from_name": {
-            "type": "string",
-            "default": "",
-            "description": "Display name of the member asking.",
-            "title": "From Name"
           },
           "options": {
             "items": {
@@ -15109,7 +15141,8 @@
             "enum": [
               "open",
               "review",
-              "confirmed",
+              "handled",
+              "taken",
               "closed"
             ],
             "title": "State"
@@ -15134,19 +15167,6 @@
             ],
             "title": "Kind"
           },
-          "handled_ts": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "When the card was settled; ``null`` unless ``confirmed``.",
-            "title": "Handled Ts"
-          },
           "external_answer": {
             "anyOf": [
               {
@@ -15160,18 +15180,21 @@
             "title": "External Answer",
             "default": null
           },
-          "owner_answer": {
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "What the owner or the member wrote for the reader. Plain text; empty when there is none."
+          },
+          "look": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ExternalCardAnswerDTO"
+                "$ref": "#/components/schemas/ExternalCardLookDTO"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The owner's answer, which then is the final one; ``null`` when the external answer was confirmed.",
-            "title": "Owner Answer",
-            "default": null
+            "description": "The theme to show the page in; ``null`` when ``closed`` or when the station uses the plain look (``external_card_look``)."
           }
         },
         "required": [
@@ -15286,13 +15309,33 @@
       },
       "ReplyCardExternalWriteDTO": {
         "additionalProperties": false,
-        "description": "Who an external reply card asks.",
+        "description": "The two texts of an external reply card. A field left out stays as it is; an empty one is cleared.",
         "properties": {
-          "recipient": {
-            "default": "",
-            "type": "string",
-            "description": "Who is expected to answer, e.g. ``Amy (PM)``: one line, at most 80 characters. Empty when it is not said. The person asked never sees it.",
-            "title": "Recipient"
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Message",
+            "description": "What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters."
+          },
+          "internal_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Internal Note",
+            "description": "For the owner and members only, never shown to the person asked, e.g. where the link was sent. Markdown, at most 1000 characters."
           }
         },
         "title": "ReplyCardExternalWriteDTO",
@@ -15317,19 +15360,84 @@
             ],
             "description": "As ``ReplyCardExternalDTO.link``.",
             "title": "Link"
-          },
-          "recipient": {
-            "type": "string",
-            "title": "Recipient"
           }
         },
         "required": [
           "id",
-          "link",
-          "recipient"
+          "link"
         ],
         "title": "ReplyCardExternalReceiptDTO",
         "type": "object"
+      },
+      "ExternalCardLookDTO": {
+        "additionalProperties": false,
+        "title": "ExternalCardLookDTO",
+        "type": "object",
+        "required": [
+          "custom_themes",
+          "schedule",
+          "seasonal",
+          "theme"
+        ],
+        "description": "The station's display theme, for a reader who may not read its settings. A theme is a built-in id or ``custom-<n>``, the place of one in ``custom_themes``; the owner's own ids and names are never here. Which one shows at a given time follows the rules of ``display_theme``, ``display_theme_schedule`` and ``display_seasonal_theme``.",
+        "properties": {
+          "theme": {
+            "title": "Theme",
+            "type": "string"
+          },
+          "schedule": {
+            "items": {
+              "$ref": "#/components/schemas/ThemeScheduleEntryDTO"
+            },
+            "title": "Schedule",
+            "type": "array"
+          },
+          "seasonal": {
+            "title": "Seasonal",
+            "type": "boolean"
+          },
+          "custom_themes": {
+            "items": {
+              "$ref": "#/components/schemas/ExternalCardCustomThemeDTO"
+            },
+            "title": "Custom Themes",
+            "type": "array",
+            "description": "Only the ones ``theme`` or ``schedule`` names."
+          }
+        }
+      },
+      "ExternalCardCustomThemeDTO": {
+        "additionalProperties": false,
+        "title": "ExternalCardCustomThemeDTO",
+        "type": "object",
+        "required": [
+          "background_mode",
+          "colors",
+          "has_background"
+        ],
+        "description": "The colours of one of the owner's own themes, and whether it has a background, read from ``/api/external-cards/{token}/backgrounds/{index}``. Its name, wording, pictures and icons are left out.",
+        "properties": {
+          "colors": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Colors",
+            "type": "object"
+          },
+          "has_background": {
+            "title": "Has Background",
+            "type": "boolean"
+          },
+          "background_mode": {
+            "title": "Background Mode",
+            "type": "string",
+            "enum": [
+              "tile",
+              "sides",
+              "cover"
+            ]
+          }
+        }
       }
     }
   },
@@ -24868,7 +24976,7 @@
           "description": "Ask the owner to decide, act or provide a secret. Answers a receipt with the card id; the answer arrives later as a notification, then read it with get_reply_card.\n\nEvery call must send `linked_task`:\n- {task_id, step_id}: the step waits for the answer. Only the task's executor or an admin can do this, on an unfinished step that is not waiting_external. The step stays an approval step from then on. One card per step: a second one takes over the wait, and the first no longer holds the step.\n- null: nothing waits, so the task can finish before the owner answers. To name the task anyway, add `about_task_id`.",
           "include": true,
           "legacy": {
-            "descriptor": "{\n      \"description\": \"Ask the owner to decide, act or provide a secret. Answers a receipt with the card id; the answer arrives later as a notification, then read it with get_reply_card.\\n\\nEvery call must send `linked_task`:\\n- {task_id, step_id}: the step waits for the answer. Only the task's executor or an admin can do this, on an unfinished step that is not waiting_external. The step stays an approval step from then on. One card per step: a second one takes over the wait, and the first no longer holds the step.\\n- null: nothing waits, so the task can finish before the owner answers. To name the task anyway, add `about_task_id`.\",\n      \"inputSchema\": {\n        \"$defs\": {\n          \"ReplyCardOptionDTO\": {\n            \"description\": \"`ai_pick` marks your recommendation (at most one for single); the order of options means nothing.\",\n            \"properties\": {\n              \"ai_pick\": {\n                \"default\": false,\n                \"title\": \"Ai Pick\",\n                \"type\": \"boolean\"\n              },\n              \"text\": {\n                \"title\": \"Text\",\n                \"type\": \"string\"\n              }\n            },\n            \"required\": [\n              \"text\"\n            ],\n            \"title\": \"ReplyCardOptionDTO\",\n            \"type\": \"object\",\n            \"additionalProperties\": false\n          },\n          \"ReplyCardLinkDTO\": {\n            \"description\": \"Both ids are required.\",\n            \"properties\": {\n              \"step_id\": {\n                \"title\": \"Step Id\",\n                \"type\": \"string\"\n              },\n              \"task_id\": {\n                \"title\": \"Task Id\",\n                \"type\": \"string\"\n              }\n            },\n            \"required\": [\n              \"task_id\",\n              \"step_id\"\n            ],\n            \"title\": \"ReplyCardLinkDTO\",\n            \"type\": \"object\",\n            \"additionalProperties\": false\n          },\n          \"ChatAttachmentInputDTO\": {\n            \"description\": \"Upload the file with `ocagent upload`, then send its `id`. Or send `data_b64` with a `filename` (at most {{short_label_max_chars}} characters); never both. Without a known extension in the file name, the recipient can only download the file. `mime` is ignored, and so is `filename` next to an `id`.\",\n            \"properties\": {\n              \"data_b64\": {\n                \"default\": \"\",\n                \"title\": \"Data B64\",\n                \"type\": \"string\"\n              },\n              \"filename\": {\n                \"anyOf\": [\n                  {\n                    \"type\": \"string\"\n                  },\n                  {\n                    \"type\": \"null\"\n                  }\n                ],\n                \"default\": null,\n                \"title\": \"Filename\"\n              },\n              \"id\": {\n                \"anyOf\": [\n                  {\n                    \"type\": \"string\"\n                  },\n                  {\n                    \"type\": \"null\"\n                  }\n                ],\n                \"default\": null,\n                \"title\": \"Id\"\n              },\n              \"mime\": {\n                \"anyOf\": [\n                  {\n                    \"type\": \"string\"\n                  },\n                  {\n                    \"type\": \"null\"\n                  }\n                ],\n                \"default\": null,\n                \"title\": \"Mime\"\n              }\n            },\n            \"title\": \"ChatAttachmentInputDTO\",\n            \"type\": \"object\",\n            \"additionalProperties\": false\n          }\n        },\n        \"properties\": {\n          \"about_task_id\": {\n            \"description\": \"An open task this card is about, with linked_task=null. Its executor gets the card's notifications too. The card expires when the task closes.\",\n            \"title\": \"About Task Id\",\n            \"type\": \"string\"\n          },\n          \"attachments\": {\n            \"items\": {\n              \"$ref\": \"#/$defs/ChatAttachmentInputDTO\"\n            },\n            \"title\": \"Attachments\",\n            \"type\": \"array\",\n            \"description\": \"At most {{chat_attachments_max_count}}.\"\n          },\n          \"body\": {\n            \"default\": \"\",\n            \"description\": \"Markdown. Everything the owner needs to answer. If you leave it out, the card is still sent, with no explanation.\",\n            \"title\": \"Body\",\n            \"type\": \"string\"\n          },\n          \"external\": {\n            \"description\": \"``true``: someone outside answers through the receipt's ``external_link``; you get it once the owner confirms.\",\n            \"type\": \"boolean\"\n          },\n          \"external_recipient\": {\n            \"description\": \"Only with ``external=true``: who should answer, e.g. Amy (PM).\",\n            \"type\": \"string\"\n          },\n          \"kind\": {\n            \"enum\": [\n              \"decision\",\n              \"action\",\n              \"secret\"\n            ],\n            \"title\": \"Kind\",\n            \"type\": \"string\",\n            \"description\": \"decision: choose or approve. action: do something. secret: provide one secret value; send options=[] and say in `body` what is needed, where it goes and why. The value is never in the card: only you can retrieve it, with `ocagent secret`.\"\n          },\n          \"linked_task\": {\n            \"anyOf\": [\n              {\n                \"$ref\": \"#/$defs/ReplyCardLinkDTO\"\n              },\n              {\n                \"type\": \"null\"\n              }\n            ],\n            \"description\": \"{task_id, step_id} or null; see above.\",\n            \"title\": \"Linked Task\"\n          },\n          \"options\": {\n            \"items\": {\n              \"$ref\": \"#/$defs/ReplyCardOptionDTO\"\n            },\n            \"title\": \"Options\",\n            \"type\": \"array\",\n            \"description\": \"1-{{card_options_single_max_count}} choices for single, 1-{{card_options_multi_max_count}} for multi; [] for secret.\"\n          },\n          \"select_mode\": {\n            \"default\": \"single\",\n            \"description\": \"single: the owner picks at most one. multi: any number.\",\n            \"enum\": [\n              \"single\",\n              \"multi\"\n            ],\n            \"title\": \"Select Mode\",\n            \"type\": \"string\"\n          },\n          \"summary\": {\n            \"title\": \"Summary\",\n            \"type\": \"string\",\n            \"description\": \"The question in one line.\"\n          }\n        },\n        \"required\": [\n          \"kind\",\n          \"summary\",\n          \"options\",\n          \"linked_task\"\n        ],\n        \"additionalProperties\": false,\n        \"type\": \"object\"\n      },\n      \"name\": \"create_reply_card\"\n    }"
+            "descriptor": "{\n      \"description\": \"Ask the owner to decide, act or provide a secret. Answers a receipt with the card id; the answer arrives later as a notification, then read it with get_reply_card.\\n\\nEvery call must send `linked_task`:\\n- {task_id, step_id}: the step waits for the answer. Only the task's executor or an admin can do this, on an unfinished step that is not waiting_external. The step stays an approval step from then on. One card per step: a second one takes over the wait, and the first no longer holds the step.\\n- null: nothing waits, so the task can finish before the owner answers. To name the task anyway, add `about_task_id`.\",\n      \"inputSchema\": {\n        \"$defs\": {\n          \"ReplyCardOptionDTO\": {\n            \"description\": \"`ai_pick` marks your recommendation (at most one for single); the order of options means nothing.\",\n            \"properties\": {\n              \"ai_pick\": {\n                \"default\": false,\n                \"title\": \"Ai Pick\",\n                \"type\": \"boolean\"\n              },\n              \"text\": {\n                \"title\": \"Text\",\n                \"type\": \"string\"\n              }\n            },\n            \"required\": [\n              \"text\"\n            ],\n            \"title\": \"ReplyCardOptionDTO\",\n            \"type\": \"object\",\n            \"additionalProperties\": false\n          },\n          \"ReplyCardLinkDTO\": {\n            \"description\": \"Both ids are required.\",\n            \"properties\": {\n              \"step_id\": {\n                \"title\": \"Step Id\",\n                \"type\": \"string\"\n              },\n              \"task_id\": {\n                \"title\": \"Task Id\",\n                \"type\": \"string\"\n              }\n            },\n            \"required\": [\n              \"task_id\",\n              \"step_id\"\n            ],\n            \"title\": \"ReplyCardLinkDTO\",\n            \"type\": \"object\",\n            \"additionalProperties\": false\n          },\n          \"ChatAttachmentInputDTO\": {\n            \"description\": \"Upload the file with `ocagent upload`, then send its `id`. Or send `data_b64` with a `filename` (at most {{short_label_max_chars}} characters); never both. Without a known extension in the file name, the recipient can only download the file. `mime` is ignored, and so is `filename` next to an `id`.\",\n            \"properties\": {\n              \"data_b64\": {\n                \"default\": \"\",\n                \"title\": \"Data B64\",\n                \"type\": \"string\"\n              },\n              \"filename\": {\n                \"anyOf\": [\n                  {\n                    \"type\": \"string\"\n                  },\n                  {\n                    \"type\": \"null\"\n                  }\n                ],\n                \"default\": null,\n                \"title\": \"Filename\"\n              },\n              \"id\": {\n                \"anyOf\": [\n                  {\n                    \"type\": \"string\"\n                  },\n                  {\n                    \"type\": \"null\"\n                  }\n                ],\n                \"default\": null,\n                \"title\": \"Id\"\n              },\n              \"mime\": {\n                \"anyOf\": [\n                  {\n                    \"type\": \"string\"\n                  },\n                  {\n                    \"type\": \"null\"\n                  }\n                ],\n                \"default\": null,\n                \"title\": \"Mime\"\n              }\n            },\n            \"title\": \"ChatAttachmentInputDTO\",\n            \"type\": \"object\",\n            \"additionalProperties\": false\n          }\n        },\n        \"properties\": {\n          \"about_task_id\": {\n            \"description\": \"An open task this card is about, with linked_task=null. Its executor gets the card's notifications too. The card expires when the task closes.\",\n            \"title\": \"About Task Id\",\n            \"type\": \"string\"\n          },\n          \"attachments\": {\n            \"items\": {\n              \"$ref\": \"#/$defs/ChatAttachmentInputDTO\"\n            },\n            \"title\": \"Attachments\",\n            \"type\": \"array\",\n            \"description\": \"At most {{chat_attachments_max_count}}.\"\n          },\n          \"body\": {\n            \"default\": \"\",\n            \"description\": \"Markdown. Everything the owner needs to answer. If you leave it out, the card is still sent, with no explanation.\",\n            \"title\": \"Body\",\n            \"type\": \"string\"\n          },\n          \"external\": {\n            \"description\": \"``true``: someone outside answers through the receipt's ``external_link``; you get it once the owner confirms.\",\n            \"type\": \"boolean\"\n          },\n          \"external_message\": {\n            \"description\": \"Only with ``external=true``: what the outside person reads above the question, e.g. who sent it. Plain text, at most 500 characters.\",\n            \"type\": \"string\"\n          },\n          \"internal_note\": {\n            \"description\": \"Only with ``external=true``: for the owner and members, never shown to the outside person. Markdown, at most 1000 characters. Once you have sent the link, put where here with update_external_card.\",\n            \"type\": \"string\"\n          },\n          \"kind\": {\n            \"enum\": [\n              \"decision\",\n              \"action\",\n              \"secret\"\n            ],\n            \"title\": \"Kind\",\n            \"type\": \"string\",\n            \"description\": \"decision: choose or approve. action: do something. secret: provide one secret value; send options=[] and say in `body` what is needed, where it goes and why. The value is never in the card: only you can retrieve it, with `ocagent secret`.\"\n          },\n          \"linked_task\": {\n            \"anyOf\": [\n              {\n                \"$ref\": \"#/$defs/ReplyCardLinkDTO\"\n              },\n              {\n                \"type\": \"null\"\n              }\n            ],\n            \"description\": \"{task_id, step_id} or null; see above.\",\n            \"title\": \"Linked Task\"\n          },\n          \"options\": {\n            \"items\": {\n              \"$ref\": \"#/$defs/ReplyCardOptionDTO\"\n            },\n            \"title\": \"Options\",\n            \"type\": \"array\",\n            \"description\": \"1-{{card_options_single_max_count}} choices for single, 1-{{card_options_multi_max_count}} for multi; [] for secret.\"\n          },\n          \"select_mode\": {\n            \"default\": \"single\",\n            \"description\": \"single: the owner picks at most one. multi: any number.\",\n            \"enum\": [\n              \"single\",\n              \"multi\"\n            ],\n            \"title\": \"Select Mode\",\n            \"type\": \"string\"\n          },\n          \"summary\": {\n            \"title\": \"Summary\",\n            \"type\": \"string\",\n            \"description\": \"The question in one line.\"\n          }\n        },\n        \"required\": [\n          \"kind\",\n          \"summary\",\n          \"options\",\n          \"linked_task\"\n        ],\n        \"additionalProperties\": false,\n        \"type\": \"object\"\n      },\n      \"name\": \"create_reply_card\"\n    }"
           },
           "name": "create_reply_card",
           "order": 30
@@ -25432,7 +25540,7 @@
     },
     "/api/reply-cards/{card_id}/external": {
       "post": {
-        "description": "- Owner only. The card becomes an external reply card and gets its link; ``DELETE`` on the same path turns it back.\n- The card stays ``waiting`` but leaves the owner's count. A step bound to it turns from ``waiting_owner`` to ``waiting_external``, with a reason the server writes.\n- 400 a ``recipient`` over the limit or not one line; 403 not the owner; 404 unknown; 409 already external, not waiting, its task is closed, or the station has no public https address yet (``PUT /api/external-base-url``).",
+        "description": "- Owner only. The card becomes an external reply card and gets its link; ``DELETE`` on the same path turns it back.\n- The card stays ``waiting`` but leaves the owner's count. A step bound to it turns from ``waiting_owner`` to ``waiting_external``, with a reason the server writes.\n- 400 a text over its limit; 403 not the owner; 404 unknown; 409 already external, not waiting, its task is closed, or the station has no public https address yet (``PUT /api/external-base-url``).",
         "operationId": "handle_make_reply_card_external_api_reply_cards__card_id__external_post",
         "parameters": [
           {
@@ -25503,7 +25611,7 @@
         }
       },
       "patch": {
-        "description": "- Owner only. The link keeps working. A step waiting on the card gets its reason rewritten.\n- 400 a ``recipient`` over the limit or not one line; 403 not the owner; 404 unknown; 409 not an external card, not waiting, or already answered by the external person.",
+        "description": "- The link keeps working.\n- ``message`` can change until the external person has answered; ``internal_note`` can change as long as the card is external, settled or not.\n- 400 no field sent, or a text over its limit; 403 another caller; 404 unknown; 409 not an external card, or a ``message`` sent after the answer (nothing is written then).",
         "operationId": "handle_update_reply_card_external_api_reply_cards__card_id__external_patch",
         "parameters": [
           {
@@ -25568,9 +25676,15 @@
             "description": "Server error (unified error envelope)."
           }
         },
-        "summary": "Change who an external reply card asks (owner only).",
+        "summary": "Change the texts of an external reply card (owner, author, or the acting executor of its task).",
         "x-mcp": {
-          "include": false
+          "description": "Change the texts of an external reply card you opened or whose task you execute. Leave a field out to keep it, send \"\" to clear it. `message` is what the outside person reads and is fixed once they have answered. `internal_note` is for the owner and members, and can always change: after sending the link, put where you sent it here.\n\nAnswers a receipt (id, link).",
+          "include": true,
+          "legacy": {
+            "descriptor": "{\n  \"name\": \"update_external_card\",\n  \"description\": \"Change the texts of an external reply card you opened or whose task you execute. Leave a field out to keep it, send \\\"\\\" to clear it. `message` is what the outside person reads and is fixed once they have answered. `internal_note` is for the owner and members, and can always change: after sending the link, put where you sent it here.\\n\\nAnswers a receipt (id, link).\",\n  \"inputSchema\": {\n    \"type\": \"object\",\n    \"additionalProperties\": false,\n    \"required\": [\n      \"card_id\"\n    ],\n    \"properties\": {\n      \"card_id\": {\n        \"type\": \"string\"\n      },\n      \"message\": {\n        \"type\": \"string\",\n        \"description\": \"Plain text, at most 500 characters.\"\n      },\n      \"internal_note\": {\n        \"type\": \"string\",\n        \"description\": \"Markdown, at most 1000 characters. Links can be clicked.\"\n      }\n    }\n  }\n}"
+          },
+          "name": "update_external_card",
+          "order": 137
         }
       },
       "delete": {
@@ -25763,7 +25877,7 @@
     },
     "/api/external-cards/{token}/attachments/{attachment_id}": {
       "get": {
-        "description": "- Served as ``GET /api/chat/attachment/{attachment_id}`` serves it, always under ``Content-Security-Policy: sandbox``: a page in an attachment never runs script here. A page or XML file also loads nothing from other addresses, because its own address holds the token.\n- 404 when the attachment is not one of this card's, or the card is ``closed``.\n- An unknown token is a 404, answered only after 3 seconds, and only a few such refusals are held at a time (429 beyond that). A token that exists never waits on them.\n- Counts towards the link's 60 requests a minute.",
+        "description": "- Served as ``GET /api/chat/attachment/{attachment_id}`` serves it, always under ``Content-Security-Policy: sandbox``: a page in an attachment never runs script here. A page or XML file also loads nothing from other addresses, because its own address holds the token.\n- 404 when the attachment is not one of this card's, or the card is ``taken`` or ``closed``.\n- An unknown token is a 404, answered only after 3 seconds, and only a few such refusals are held at a time (429 beyond that). A token that exists never waits on them.\n- Counts towards the link's 60 requests a minute.",
         "operationId": "handle_get_external_card_attachment_api_external_cards__token__attachments__attachment_id__get",
         "parameters": [
           {
@@ -25829,6 +25943,79 @@
           }
         },
         "summary": "Read one attachment of the card an external link is for (public, by token).",
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/api/external-cards/{token}/backgrounds/{index}": {
+      "get": {
+        "description": "- ``index`` is a place in ``look.custom_themes`` of the card this link opens.\n- 404 when that theme has no background, the index names none, ``look`` is ``null``, or the card is ``closed``.\n- An unknown token answers as on ``GET /api/external-cards/{token}``. Counts towards the link's 60 requests a minute.",
+        "operationId": "handle_get_external_card_background_api_external_cards__token__backgrounds__index__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "index",
+            "required": true,
+            "schema": {
+              "title": "Index",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The image's bytes, under its own media type."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Read the background of one of the station's own themes for an external link (public, by token).",
         "x-mcp": {
           "include": false
         }
