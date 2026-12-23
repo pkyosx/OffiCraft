@@ -1,4 +1,4 @@
-// The 稍後再看 menu's arithmetic. Every choice is a span from now; the server
+// The 延後 menu's arithmetic. Every choice is a span from now; the server
 // takes the absolute time and refuses anything more than 90 days ahead.
 
 export type SnoozeUnit = "hour" | "day";

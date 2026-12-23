@@ -3,6 +3,7 @@ import { ChannelStatusProvider } from "./hooks/useChannelStatus";
 import { useActiveAvatars, useI18n } from "./i18n";
 import { useHashRoute } from "./lib/hashRoute";
 import type { NavTabKey } from "./lib/themeBundle";
+import { reportThisAddressOnce } from "./lib/publicAddressReport";
 import {
   RefreshIcon,
   GearIcon,
@@ -90,6 +91,7 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
   useEffect(() => {
     document.title = "OffiCraft";
   }, []);
+  useEffect(() => void reportThisAddressOnce(), []);
   // Navigational state (page tab / settings overlay / member selections) lives
   // in the URL hash — a refresh (incl. the top-bar reload button) restores the
   // same view, and every view is deep-linkable. See lib/hashRoute.ts.

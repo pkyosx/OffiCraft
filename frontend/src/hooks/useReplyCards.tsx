@@ -1,9 +1,9 @@
-// hooks/useReplyCards.tsx — the 等我回覆 page's data AND the nav badge's waiting
+// hooks/useReplyCards.tsx — the 待我回覆 page's data AND the nav badge's waiting
 // count, from ONE shared source (T-e862 同源化). The WAITING list is the
 // always-live pane (mount + every "reply_card" SSE delta), fetched alongside
 // the cheap counts. The HANDLED list (answered + expired, merged newest-first
 // by their handled stamp) is DEFERRED (owner 已回覆卡預設不載): the lists are
-// pulled only once the page selects 近期已回覆 (loadHandled). Reconcile-by-refetch (contract B): a
+// pulled only once the page selects 已回覆 (loadHandled). Reconcile-by-refetch (contract B): a
 // delta REFETCHES — the waiting list + counts always, and the handled lists
 // only once loaded — never merges an event payload. The
 // answer/re-answer/expire actions do NOT refetch directly — see T-a3e4 step 8
@@ -24,7 +24,7 @@
 //     from two different instants — the structural crack behind "badge 2 /
 //     list 1". The waiting list now lives in ONE app-wide provider; the badge
 //     is literally waiting.length off that same authoritative array, and the
-//     page title 「待回覆 · N」 reads the same length. One source, one
+//     page title 「待我回覆 · N」 reads the same length. One source, one
 //     subscription — they cannot disagree.
 //
 // T-a3e4 step 8 (一次動作只重抓一輪):
@@ -86,7 +86,7 @@
 //
 // 🔴 IT IS A FIXED NUMBER OF REQUESTS PER PANE, NOT "one request for the whole
 // screen". This provider still makes its own count/status reads, and once
-// 近期已回覆 has been selected it is three list requests (waiting + answered +
+// 已回覆 has been selected it is three list requests (waiting + answered +
 // expired), not one.
 // On top of that sits one `getReplyCard` per card the OWNER opens — a number the
 // owner controls, not the pane size.
@@ -109,11 +109,19 @@ import type {
   ReplyCardRow,
   ReplyCardWriteReceipt,
   ReplyCardAnswerInput,
+  ReplyCardExternalReceipt,
+  ReplyCardExternalTexts,
 } from "../api/adapter";
 import { api } from "../api";
 import { useFailedReadWatch, useFailedReads } from "./useFailedReadWatch";
 import { createDeltaSink, type DeltaBatch } from "../lib/deltaSink";
-import { mergeReplyCardRowWrite } from "../lib/replyCardReceipt";
+import {
+  mergeReplyCardExternal,
+  mergeReplyCardRowWrite,
+  withoutExternalLink,
+} from "../lib/replyCardReceipt";
+import { awaitsConfirmation, awaitsExternal } from "../lib/externalCard";
+import { turnReplyCardExternal } from "../lib/turnReplyCardExternal";
 import { MAX_TIMEOUT_MS } from "./useNowSeconds";
 
 /** A handled card's pane stamp: answeredTs on an answered card, expiredTs on
@@ -123,12 +131,26 @@ function handledTs(c: ReplyCardRow): number {
 }
 
 interface UseReplyCards {
-  /** Cards still waiting for the owner and not snoozed — server-ordered
+  /** Cards still waiting for the owner (an external answer he has yet to confirm
+   * included) and not snoozed — server-ordered
    * LONGEST-WAITING FIRST. This IS the single authoritative waiting source: the
    * nav badge counts its length, the page renders it, the title reads its
    * length. */
   waiting: ReplyCardRow[];
-  /** Waiting cards the owner put aside with 稍後再看, soonest back first. A card
+  /** External cards waiting for the person outside, newest first, and not
+   * snoozed. */
+  awaitingExternal: ReplyCardRow[];
+  /** Hand a waiting card to someone outside. Like the other external writes it
+   * resolves once the write landed and is shown. */
+  makeExternal: (id: string, texts: ReplyCardExternalTexts) => Promise<ReplyCardExternalReceipt>;
+  /** Change the texts of an external card, settled or not. */
+  updateExternal: (id: string, texts: ReplyCardExternalTexts) => Promise<ReplyCardExternalReceipt>;
+  turnBackExternal: (id: string) => Promise<void>;
+  /** Stop the link of an answered external card. */
+  revokeExternalLink: (id: string) => Promise<void>;
+  /** Pass an external person's answer on to the member. */
+  confirmExternal: (id: string) => Promise<void>;
+  /** Waiting cards the owner put aside with 延後, soonest back first. A card
    * moves back into `waiting` by itself at its `snoozedUntilTs`. */
   snoozed: ReplyCardRow[];
   /** Snooze a waiting card until `untilTs` (epoch seconds), or bring it back
@@ -166,7 +188,7 @@ interface UseReplyCards {
   /** Revise an ANSWERED card's answer (重新決定). Same resolve semantics as
    * `answer`. */
   reanswer: (id: string, input: ReplyCardAnswerInput) => Promise<void>;
-  /** Mark a WAITING card expired (標為過期 — terminal, not an answer). Same
+  /** Mark a WAITING card expired (作廢 — terminal, not an answer). Same
    * resolve semantics as `answer`. */
   expire: (id: string) => Promise<void>;
   /** Provide a WAITING `secret` card's value. Same resolve semantics as `answer`;
@@ -230,7 +252,7 @@ function useReplyCardsState(): UseReplyCards {
   //    least as new as ours (a 重新決定 re-stamps, so mere presence is not
   //    confirmation: a pre-write snapshot lists that card with its OLD stamp).
   const heldFromWaitingRef = useRef<Set<string>>(new Set());
-  // The same in-flight hazard for 稍後再看 / 取消延後: a snapshot read before
+  // The same in-flight hazard for 延後 / 取消延後: a snapshot read before
   // the write lists the card with its OLD snooze and would put a just-snoozed
   // card back in the waiting list. Held per id until a snapshot carries the
   // value the write stored (or the card leaves the waiting pane).
@@ -280,7 +302,13 @@ function useReplyCardsState(): UseReplyCards {
           const row = next.find((c) => c.id === id);
           const listed = row?.snoozedUntilTs ?? null;
           // A held snooze that has run out says the same as no snooze.
-          if (!row || listed === held || (held !== null && held <= nowTs)) {
+          // An external answer ends a snooze on the server.
+          if (
+            !row ||
+            listed === held ||
+            (held !== null && held <= nowTs) ||
+            awaitsConfirmation(row)
+          ) {
             snoozeHolds.delete(id);
           }
         }
@@ -308,7 +336,7 @@ function useReplyCardsState(): UseReplyCards {
     }
   }, [watchWaiting]);
 
-  // The deferred handled fetch: only ever runs once 近期已回覆 is selected
+  // The deferred handled fetch: only ever runs once 已回覆 is selected
   // (loadHandled), then re-runs on deltas while it stays loaded.
   const handledReads = useFailedReads(() => void refetchHandled().catch(() => {}));
   const watchHandled = handledReads.watch;
@@ -321,10 +349,10 @@ function useReplyCardsState(): UseReplyCards {
     if (gen !== handledGenRef.current) return;
     const merged = [...answered, ...expired];
     // ③ The handled half of the same hazard. Once the owner has selected
-    // 近期已回覆, EVERY delta refetches it until the page unmounts
+    // 已回覆, EVERY delta refetches it until the page unmounts
     // (`handledLoadedRef` is not reset when he switches label) — so a read can
     // be in flight when the owner answers, and a pre-write snapshot would take
-    // the card they just handled back OUT of 近期已回覆.
+    // the card they just handled back OUT of 已回覆.
     //
     // ⚠️ Confirmation here is the OPPOSITE evidence to the waiting pane's, and
     // mere presence is not enough: a 重新決定 re-stamps answeredTs, so a
@@ -497,7 +525,7 @@ function useReplyCardsState(): UseReplyCards {
     // in and keeps the rest of the card THIS pane already read. Still zero extra
     // requests, so the reason adoption exists at all — the pane converges from
     // the write instead of waiting for a `reply_card` frame that may never
-    // arrive, which is what once left an answered card showing 待回覆 until the
+    // arrive, which is what once left an answered card showing 待我回覆 until the
     // next click hit a 409 — is untouched.
     const prev = waitingRef.current;
     heldFromWaitingRef.current.add(receipt.id);
@@ -584,13 +612,93 @@ function useReplyCardsState(): UseReplyCards {
     setClock(Date.now() / 1000);
   }, []);
 
-  const { visibleWaiting, snoozed } = useMemo(() => {
+  const confirmExternal = useCallback(
+    async (id: string) => {
+      adoptWrite(await api.confirmExternalAnswer(id));
+    },
+    [adoptWrite]
+  );
+
+  /** Fold a write that leaves the card waiting. Not held like the writes above:
+   * nothing in a snapshot tells a list read before this write from one read after
+   * another window's. A new read supersedes whatever was in flight; its failure
+   * retries itself. */
+  const foldWaiting = useCallback(
+    (id: string, fold: (row: ReplyCardRow) => ReplyCardRow) => {
+      const next = waitingRef.current.map((c) => (c.id === id ? fold(c) : c));
+      waitingRef.current = next;
+      setWaiting(next);
+      void refetchWaiting().catch((e) =>
+        console.warn("useReplyCards: refetch after an external write failed", e)
+      );
+    },
+    [refetchWaiting]
+  );
+
+  const makeExternal = useCallback(
+    async (id: string, texts: ReplyCardExternalTexts) => {
+      const receipt = await turnReplyCardExternal(id, texts);
+      heldSnoozeRef.current.delete(id);
+      foldWaiting(id, (c) => ({ ...mergeReplyCardExternal(c, receipt, texts), snoozedUntilTs: null }));
+      return receipt;
+    },
+    [foldWaiting]
+  );
+
+  /** Fold a write that leaves a card settled as it is. */
+  const foldHandled = useCallback(
+    (id: string, fold: (row: ReplyCardRow) => ReplyCardRow) => {
+      const held = adoptedHandledRef.current.get(id);
+      if (held) adoptedHandledRef.current.set(id, fold(held));
+      const next = handledRef.current.map((c) => (c.id === id ? fold(c) : c));
+      handledRef.current = next;
+      setHandled(next);
+      if (handledLoadedRef.current) {
+        void refetchHandled().catch((e) =>
+          console.warn("useReplyCards: refetch after an external write failed", e)
+        );
+      }
+    },
+    [refetchHandled]
+  );
+
+  const updateExternal = useCallback(
+    async (id: string, texts: ReplyCardExternalTexts) => {
+      const receipt = await api.updateReplyCardExternal(id, texts);
+      const waits = waitingRef.current.some((c) => c.id === id);
+      (waits ? foldWaiting : foldHandled)(id, (c) => mergeReplyCardExternal(c, receipt, texts));
+      return receipt;
+    },
+    [foldWaiting, foldHandled]
+  );
+
+  const turnBackExternal = useCallback(
+    async (id: string) => {
+      await api.turnBackExternalReplyCard(id);
+      foldWaiting(id, (c) => ({ ...c, external: null }));
+    },
+    [foldWaiting]
+  );
+
+  const revokeExternalLink = useCallback(
+    async (id: string) => {
+      await api.revokeExternalLink(id);
+      foldHandled(id, withoutExternalLink);
+    },
+    [foldHandled]
+  );
+
+  const { visibleWaiting, snoozed, awaitingExternal } = useMemo(() => {
     const isSnoozed = (c: ReplyCardRow) => (c.snoozedUntilTs ?? 0) > clock;
+    const inView = waiting.filter((c) => !isSnoozed(c));
     return {
-      visibleWaiting: waiting.filter((c) => !isSnoozed(c)),
+      visibleWaiting: inView.filter((c) => !awaitsExternal(c)),
       snoozed: waiting
         .filter(isSnoozed)
         .sort((a, b) => (a.snoozedUntilTs ?? 0) - (b.snoozedUntilTs ?? 0)),
+      awaitingExternal: inView
+        .filter(awaitsExternal)
+        .sort((a, b) => b.createdTs - a.createdTs),
     };
   }, [waiting, clock]);
 
@@ -620,6 +728,12 @@ function useReplyCardsState(): UseReplyCards {
 
   return {
     waiting: visibleWaiting,
+    awaitingExternal,
+    makeExternal,
+    updateExternal,
+    turnBackExternal,
+    revokeExternalLink,
+    confirmExternal,
     snoozed,
     snooze,
     handled,
@@ -637,7 +751,7 @@ function useReplyCardsState(): UseReplyCards {
   };
 }
 
-/** The 等我回覆 page's data — the shared waiting/handled source. MUST be used
+/** The 待我回覆 page's data — the shared waiting/handled source. MUST be used
  * under a <ReplyCardsProvider>. */
 export function useReplyCards(): UseReplyCards {
   const ctx = useContext(ReplyCardsContext);
@@ -652,7 +766,8 @@ export function useReplyCards(): UseReplyCards {
  * and the list can never show different numbers. MUST be used under a
  * <ReplyCardsProvider>. */
 export function useReplyCardWaitingCount(): number {
-  // Snoozed cards are not in `waiting`, matching the server's badge count.
+  // Snoozed cards and those waiting for someone outside are not in `waiting`, matching the
+  // server's badge count.
   return useReplyCards().waiting.length;
 }
 
@@ -670,4 +785,12 @@ export function useReplyCardWaitingCountFrom(openerId: string): number {
 export function useReplyCardSnoozed(id: string): boolean {
   const ctx = useContext(ReplyCardsContext);
   return ctx ? ctx.snoozed.some((c) => c.id === id) : false;
+}
+
+/** The list's row of a card still waiting, for a card face that has not read the
+ * card. Undefined without a provider, like its sibling above. */
+export function useWaitingReplyCardRow(id: string): ReplyCardRow | undefined {
+  const ctx = useContext(ReplyCardsContext);
+  const isIt = (c: ReplyCardRow) => c.id === id;
+  return ctx?.waiting.find(isIt) ?? ctx?.awaitingExternal.find(isIt) ?? ctx?.snoozed.find(isIt);
 }

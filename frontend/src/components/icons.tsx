@@ -896,6 +896,17 @@ export function ShareArrowIcon({ size = 16, className }: IconProps) {
   );
 }
 
+/** The share arrow struck through, cut open along the stroke like EyeOffIcon. */
+export function ShareArrowOffIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <path d="M8.8 8.8C9.5 8.7 10.3 8.6 11.1 8.6V3.3L21.5 12L16.3 16.3" />
+      <path d="M13.9 18.3L11.1 20.7V15.3C6.6 15.3 3.6 16.4 2.4 19.7C2.5 15.3 3.4 11.9 5.9 10.1" />
+      <path d="M3 3l18 18" />
+    </svg>
+  );
+}
+
 export function LinkIcon({ size = 16, className }: IconProps) {
   return (
     <svg {...base(size)} className={className}>

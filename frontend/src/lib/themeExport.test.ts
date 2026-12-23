@@ -76,8 +76,11 @@ describe("exportComputedTheme", () => {
       targetValue[target] = `#11${(++n).toString().padStart(2, "0")}22`;
       el.style.setProperty(target, targetValue[target]);
     }
-    for (const [tok, target] of Object.entries(THEME_ALIAS_DEFAULT_TOKENS)) {
-      el.style.setProperty(tok, targetValue[target]);
+    // A target may itself follow another token, as in the browser.
+    const valueOf = (tok: string): string =>
+      tok in THEME_ALIAS_DEFAULT_TOKENS ? valueOf(THEME_ALIAS_DEFAULT_TOKENS[tok]) : targetValue[tok];
+    for (const tok of Object.keys(THEME_ALIAS_DEFAULT_TOKENS)) {
+      el.style.setProperty(tok, valueOf(tok));
     }
     el.style.setProperty("--color-topbar-bg", "#ff0000"); // deliberately chosen
 

@@ -86,7 +86,7 @@ For the steps to back up and restore the database, see "Backup and restore" in [
 
 ## Signing keys
 
-Signing keys are what OffiCraft uses to prove that sign-ins and share links are valid. Your sign-in, the sign-ins of members and machines, and the links copied from the share icon on files and comparisons are all checked against a signing key.
+Signing keys are what OffiCraft uses to prove that sign-ins and share links are valid. Your sign-in, the sign-ins of members and machines, the links copied from the share icon on files and comparisons, and the links of external reply cards are all checked against a signing key. To end the link of one external reply card, you do not need any of this: void it on the card (see "External reply cards" in [Interface](interface.md)).
 
 If you suspect a sign-in or a share link has leaked:
 
@@ -94,7 +94,7 @@ If you suspect a sign-in or a share link has leaked:
 2. Wait until every machine has come online at least once, so that it switches to the new key.
 3. Press "Remove" next to the old key.
 
-**Removing cannot be undone and takes effect immediately**: every sign-in and share link signed with the old key stops working, and people holding those links are not notified. Machines that have not yet switched to the new key are disconnected immediately. So before removing, make sure every machine has come online.
+**Removing cannot be undone and takes effect immediately**: every sign-in, share link and external reply card link signed with the old key stops working, and people holding those links are not notified. An external reply card then shows a new link for you to copy and send again. Machines that have not yet switched to the new key are disconnected immediately. So before removing, make sure every machine has come online.
 
 **After encryption has been enforced** (the setting that makes the server accept only its encrypted channel), these steps reach only what was signed since then. Enforcing encryption takes every older key off the card: sign-ins signed with them stop working at once, but share links made with them keep working, and those keys can no longer be seen or removed anywhere. A share link made before encryption was enforced therefore cannot be stopped from the console.
 
@@ -128,12 +128,14 @@ In a browser, a relay can still read:
 
 - What a browser sends before it has joined. While encryption is not enforced, that is the sign-in itself, including your password, and the first requests right after it; and in a browser that is already signed in when the server is upgraded, the requests from its first load of the upgraded console until it has joined, a moment later.
 - Share links opened in a browser that has not joined, by you or by anyone you gave them to.
+- External reply cards: your message, the question, its attachments and the answer, when the person asked opens the link in a browser that has not joined, which is the usual case.
 
 ### What the channel does not protect
 
 - **The console's page code.** Someone who can change what your relay delivers can replace the console's page code, and the replaced code can read the password you type and everything the console shows. The encrypted channel does not stop this.
 - **The install of a new machine, while it runs.** The install command downloads the install script and the warden through your relay, outside the channel. The script checks the warden against the SHA-256 it holds, but nothing checks the script. A compromised relay could replace both, run its own program on the new computer, and use the join code in the command. Once a machine installed with the genuine script and warden has joined, what it sends to the server is protected as described above. Installing through an address that does not pass through a relay avoids this: the command uses the address you opened the console at (see "Adding a second machine" in [Install, upgrade, and uninstall](install.md)).
 - **Share links.** They keep working while encryption is enforced, for anyone who has them, and their content passes the relay readable when they are opened in a browser that has not joined. A share link made before encryption was enforced can no longer be stopped by removing a signing key: enforcing encryption keeps the signing keys of that time for share links only, out of sight in the console, and every later time encryption is enforced adds the keys of its own time.
+- **External reply cards.** A person without an account answers these in a browser that has not joined, so your message, the question, its attachments and the answer, a secret they provide included, are protected by HTTPS only. A relay in front of your studio, such as Cloudflare, can read them, and could in principle change them. This stays so while encryption is enforced: such a browser may read that one card, its attachments and the background of the page, and send the answer, and nothing else. Do not put anything in an external reply card that the relay must not see. OffiCraft does not check who answers either: anyone who gets the link can.
 - **Webhook endpoints.** Outside services send their events to the webhook address directly, readable to the relay.
 - **The server host itself.** Anyone who can run commands on the computer the server runs on can stop enforcing encryption with `ocserverd channel-enforce off`, just as they can reset your password; that includes a member running on that computer.
 - **Traffic analysis and outages.** A relay still sees when and how much data goes between each machine or browser and the server, and it can slow down or cut the connection.
@@ -195,7 +197,7 @@ Run it with the same configuration the server runs with (for a second studio, th
 - When you enforce it from a browser, that browser stays signed in and the other joined browsers have to sign in again, through the channel. When you enforce it from the server host, every browser has to sign in again.
 - Live event connections that do not come through the channel are closed. After enforcing it from the console there are none left from machines or members; after `channel-enforce on` on the server host, members still on the old direct connection are cut off. One whose machine has joined shows as offline, then as waking, for a few minutes while its old session gives up, and the server then starts it again through the encrypted channel by itself; one whose machine has not joined stays offline until that machine is installed again with a new install command.
 - The classic install command stops working; the "Install" window of a browser that has joined gives the new one.
-- Share links keep working.
+- Share links and the links of external reply cards keep working.
 
 **Stopping enforcement** is only possible on the server host, so that replaced page code cannot switch the protection off:
 

@@ -99,6 +99,9 @@ import type {
   ReplyCardAnswerInput,
   ReplyCardCounts,
   ReplyCardSnoozeReceipt,
+  ReplyCardExternalReceipt,
+  ReplyCardExternalTexts,
+  ExternalCardLook,
   ServerSettingsView,
   ServerSettingsPatch,
   TaskView,
@@ -161,6 +164,8 @@ import {
   toReplyCardWriteReceipt,
   toReplyCardCounts,
   toReplyCardSnoozeReceipt,
+  toReplyCardExternalReceipt,
+  toWireExternalTexts,
   toMonitoring,
   toVersion,
   toReleaseCheck,
@@ -221,6 +226,12 @@ import { suggestedRepliesPatchFields } from "./suggestedReplies";
 import { ownerToken, setToken } from "./auth";
 import { ApiError, parseRetryAfter } from "./errors";
 import { fetchDiffPair } from "./diff";
+import {
+  fetchExternalCard,
+  fetchExternalCardBackground,
+  postExternalCardAnswer,
+  postExternalCardSecret,
+} from "./externalCard";
 import type { WireChatAttachmentInput } from "./wire";
 import type { DiffParams } from "../lib/diffLink";
 import {
@@ -1949,6 +1960,25 @@ export const httpApi: Api = {
     return rows.map(toReplyCardRow);
   },
 
+  async listExternalReplyCards(
+    status: "answered" | "expired",
+    page: { limit: number; beforeId?: string },
+  ): Promise<ReplyCardRow[]> {
+    const rows = unwrap(
+      await client.GET("/api/reply-cards", {
+        params: {
+          query: {
+            status,
+            external: "true",
+            limit: page.limit,
+            ...(page.beforeId ? { before_id: page.beforeId } : {}),
+          },
+        },
+      }),
+    );
+    return rows.map(toReplyCardRow);
+  },
+
   async getReplyCard(id: string): Promise<ReplyCard> {
     // GET /api/reply-cards/{card_id} -> ReplyCardDTO. B3's inline chat card
     // pulls the full card (options/status/answer) from the message's
@@ -2016,7 +2046,7 @@ export const httpApi: Api = {
 
   async expireReplyCard(id: string): Promise<ReplyCardWriteReceipt> {
     // POST /api/reply-cards/{card_id}/expire -> ReplyCardReceiptDTO, merged into
-    // the held card exactly as the answer faces are (標為過期 — the
+    // the held card exactly as the answer faces are (作廢 — the
     // terminal exit that is NOT an answer; no body). Callers: the card's own
     // AUTHOR (T-1b88, owner 2026-08-07 card rc-3ff94b116970 — revising T-6020,
     // which held this at the admin floor), the owner, or an admin agent. Someone
@@ -2052,6 +2082,67 @@ export const httpApi: Api = {
     );
     return toReplyCardSnoozeReceipt(wire);
   },
+
+  async makeReplyCardExternal(id: string, texts: ReplyCardExternalTexts): Promise<ReplyCardExternalReceipt> {
+    return toReplyCardExternalReceipt(
+      unwrap(
+        await client.POST("/api/reply-cards/{card_id}/external", {
+          params: { path: { card_id: id } },
+          body: toWireExternalTexts(texts),
+        }),
+      ),
+    );
+  },
+
+  async updateReplyCardExternal(id: string, texts: ReplyCardExternalTexts): Promise<ReplyCardExternalReceipt> {
+    return toReplyCardExternalReceipt(
+      unwrap(
+        await client.PATCH("/api/reply-cards/{card_id}/external", {
+          params: { path: { card_id: id } },
+          body: toWireExternalTexts(texts),
+        }),
+      ),
+    );
+  },
+
+  async turnBackExternalReplyCard(id: string): Promise<ReplyCardWriteReceipt> {
+    return toReplyCardWriteReceipt(
+      unwrap(
+        await client.DELETE("/api/reply-cards/{card_id}/external", {
+          params: { path: { card_id: id } },
+        }),
+      ),
+    );
+  },
+
+  async revokeExternalLink(id: string): Promise<ReplyCardWriteReceipt> {
+    return toReplyCardWriteReceipt(
+      unwrap(
+        await client.DELETE("/api/reply-cards/{card_id}/external-link", {
+          params: { path: { card_id: id } },
+        }),
+      ),
+    );
+  },
+
+  async confirmExternalAnswer(id: string): Promise<ReplyCardWriteReceipt> {
+    return toReplyCardWriteReceipt(
+      unwrap(
+        await client.POST("/api/reply-cards/{card_id}/external-answer/confirm", {
+          params: { path: { card_id: id } },
+        }),
+      ),
+    );
+  },
+
+  async putExternalBaseUrl(baseUrl: string): Promise<void> {
+    unwrap(await client.PUT("/api/external-base-url", { body: { base_url: baseUrl } }));
+  },
+
+  getExternalCard: fetchExternalCard,
+  answerExternalCard: postExternalCardAnswer,
+  provideExternalCardSecret: postExternalCardSecret,
+  getExternalCardBackground: fetchExternalCardBackground,
 
   async listTasks(
     opts?: TaskPageQuery & { open?: boolean; limit?: number; offset?: number }
@@ -3260,6 +3351,7 @@ export const httpApi: Api = {
       display_seasonal_theme?: boolean;
       display_theme_schedule?: { start: string; theme: string }[];
       display_theme_set?: string;
+      external_card_look?: ExternalCardLook;
       onboarding_dismissed?: boolean;
     } = {};
     if (patch.ownerTokenTtl !== undefined)
@@ -3368,6 +3460,9 @@ export const httpApi: Api = {
     }
     if (patch.displayWide !== undefined) {
       body.display_wide = patch.displayWide;
+    }
+    if (patch.externalCardLook !== undefined) {
+      body.external_card_look = patch.externalCardLook;
     }
     if (patch.displaySeasonalTheme !== undefined) {
       body.display_seasonal_theme = patch.displaySeasonalTheme;

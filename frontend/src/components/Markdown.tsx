@@ -63,6 +63,7 @@ import {
   type ReactNode,
 } from "react";
 import { DIFF_PATH, diffParamsFromHref } from "../lib/diffLink";
+import { isLoopbackHost } from "../lib/httpsRedirect";
 import { useDiffOpener } from "../hooks/useDiffOpener";
 import { attachmentLinkFromHref } from "../lib/attachmentLink";
 import { useAttachmentLinkComments, useAttachmentOpener } from "../hooks/useAttachmentOpener";
@@ -135,6 +136,9 @@ interface MarkdownProps {
    * filesystem or URL construction from it. Treat it as an opaque token to be
    * matched against a known-good list. */
   resolveDocLink?: (target: string) => (() => void) | null;
+  /** Render every link to this station itself as its text. For a page read by
+   * someone with no account here: such a link would only open the sign-in wall. */
+  stationLinksAsText?: boolean;
   /** Mark each rendered block with the 1-based source lines it came from
    * (`data-src-line="12"` or `"12-14"`; table rows one line each). Off by
    * default: only the document reader asks, to say where a comment is. */
@@ -208,6 +212,17 @@ const DOC_REL_PATH_RE = /^[A-Za-z0-9._~-]+(?:\/[A-Za-z0-9._~-]+)*\.md$/;
 interface InlineOpts {
   resolveDocLink?: (target: string) => (() => void) | null;
   tableSizing?: "content-aware";
+  stationLinksAsText?: boolean;
+}
+
+function isStationUrl(href: string): boolean {
+  try {
+    const url = new URL(href, window.location.origin);
+    // Members reach the station on its loopback address and may write that one.
+    return url.origin === window.location.origin || isLoopbackHost(url.host);
+  } catch {
+    return false;
+  }
 }
 
 /** An http/https/mailto url or a same-origin absolute path — and, when it happens to be one of OUR OWN
@@ -416,7 +431,7 @@ function unescapeText(text: string): string {
 }
 
 /** Turn bare http(s) URLs and bare compare paths inside one run of plain text into anchors. */
-function autolinkBareUrls(text: string): ReactNode[] {
+function autolinkBareUrls(text: string, opts?: InlineOpts): ReactNode[] {
   BARE_URL_RE.lastIndex = 0;
   const out: ReactNode[] = [];
   let last = 0;
@@ -430,9 +445,9 @@ function autolinkBareUrls(text: string): ReactNode[] {
     const url = trimUrlTail(m[0]);
     // Re-scan whatever the tail trim gave back, so nothing is skipped.
     BARE_URL_RE.lastIndex = m.index + url.length;
-    const linkable = url.startsWith("/")
-      ? diffParamsFromHref(url) !== null
-      : URL_HAS_HOST_RE.test(url);
+    const linkable =
+      (url.startsWith("/") ? diffParamsFromHref(url) !== null : URL_HAS_HOST_RE.test(url)) &&
+      !(opts?.stationLinksAsText && isStationUrl(url));
     if (!linkable) {
       if (BARE_URL_RE.lastIndex <= m.index) BARE_URL_RE.lastIndex = m.index + 1;
       continue;
@@ -491,6 +506,7 @@ function renderInline(text: string, opts?: InlineOpts): ReactNode[] {
           const isImageRef = i > 0 && parts[i - 1].endsWith("!");
           const path = target.replace(URL_STRIPPED_CHARS_RE, "");
           if (!isImageRef && SAFE_PATH_RE.test(path)) {
+            if (opts?.stationLinksAsText) return <Fragment key={i}>{label}</Fragment>;
             const mention = mentionTargetFromHref(path);
             if (mention) {
               return <MentionOrLink key={i} href={path} label={label} target={mention} />;
@@ -519,11 +535,14 @@ function renderInline(text: string, opts?: InlineOpts): ReactNode[] {
           }
           return <Fragment key={i}>{part}</Fragment>;
         }
+        if (opts?.stationLinksAsText && isStationUrl(target)) {
+          return <Fragment key={i}>{label}</Fragment>;
+        }
         return <ExternalOrDiffLink key={i} href={target} label={label} />;
       }
       // Nothing structural matched: plain prose. This is the ONLY branch bare
       // URLs are autolinked in — see the block comment above renderInline.
-      return <Fragment key={i}>{autolinkBareUrls(part)}</Fragment>;
+      return <Fragment key={i}>{autolinkBareUrls(part, opts)}</Fragment>;
     });
 }
 
@@ -1074,6 +1093,7 @@ export function Markdown({
   breaks = false,
   resolveImageSrc,
   resolveDocLink,
+  stationLinksAsText,
   markSourceLines,
   testId,
 }: MarkdownProps) {
@@ -1083,7 +1103,7 @@ export function Markdown({
         source,
         breaks,
         resolveImageSrc,
-        { resolveDocLink, tableSizing },
+        { resolveDocLink, tableSizing, stationLinksAsText },
         0,
         markSourceLines ? 1 : undefined
       )}

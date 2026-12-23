@@ -37,6 +37,7 @@ var themeColorTokens = map[string]bool{
 	"--color-dot-stopped":           true,
 	"--color-dot-stopping":          true,
 	"--color-dot-waking":            true,
+	"--color-external-card":         true,
 	"--color-hot":                   true,
 	"--color-icon-amber":            true,
 	"--color-icon-amber-text":       true,

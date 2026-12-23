@@ -288,7 +288,10 @@ describe("TaskReplyCard", () => {
     const head = first.querySelector(".reply-card__head")!;
     expect([...head.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual([
       "複製完整請示卡 ID rc-1a2b3c4d5e6f",
+      "分享",
       "跳到原訊息",
+      "作廢",
+      "複製整張卡片內容",
     ]);
     expect(head.querySelector('[data-testid="reply-card-id"]')!.textContent).toBe("#rc-1a2b3c");
     expect([...first.children].map((c) => c.className.split(" ")[0])).toEqual([

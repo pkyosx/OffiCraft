@@ -3220,6 +3220,7 @@ export interface paths {
          * @description - Light rows only: the summary, plus on an answered row the decision digest — never the body or full options.
          *     - ?status=waiting (default): waiting on the owner, longest-waiting first. A card the owner has snoozed stays in this pane, in the same order, with `snoozed_until_ts` set.
          *     - ?status=answered / ?status=expired: the last 24 hours only, newest first.
+         *     - ?external=true: only external reply cards; ``answered`` and ``expired`` then cover all time, paged with ?limit and ?before_id.
          *     - ?limit=N caps rows AFTER the pane is ordered; absent or non-positive returns the whole pane.
          *     - A row naming a task carries that task's current priority and due date on `task`, read at this moment.
          *     - Read one card in full with get_reply_card.
@@ -3240,6 +3241,7 @@ export interface paths {
          *     - A task in `waiting_external` (another step waits on the outside world) still accepts a binding.
          *     - `about_task_id` names a task without binding a step: nothing waits, and the receipt's `hold_note` says so.
          *     - While a card's task is open, the task's acting executor is in the audience of the card's `reply_card` events (the payload names it as `task_executor`).
+         *     - `external=true` puts a bound step in `waiting_external` instead, until the external person answers; 409 while the station has no public https address yet.
          *     - Opening a card also posts a chat message to the owner.
          *     - Emits a `reply_card` event; a client holding the stream learns of this without polling.
          */
@@ -3388,6 +3390,199 @@ export interface paths {
          */
         put: operations["handle_snooze_reply_card_api_reply_cards__card_id__snooze_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reply-cards/{card_id}/external-answer/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm an external person's answer (owner only).
+         * @description - Owner only. Until this call only the owner reads ``external_answer``; members see ``external.answered_ts`` and no more.
+         *     - The card becomes ``answered``, the author and the task's acting executor are notified, and a step that waited on the card goes back to ``in_progress``.
+         *     - The external person's answer goes on whole and unchanged; on a ``secret`` card the author can retrieve the value from this call on. To answer differently instead, use the ordinary answer route: members then read the owner's answer only.
+         *     - 403 not the owner; 404 unknown; 409 not an external card, not answered by the external person yet, already answered or expired, or its task is closed.
+         */
+        post: operations["handle_confirm_external_answer_api_reply_cards__card_id__external_answer_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reply-cards/{card_id}/external": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hand a waiting reply card to someone outside OffiCraft (owner only).
+         * @description - Owner only. The card becomes an external reply card and gets its link; ``DELETE`` on the same path turns it back.
+         *     - The card stays ``waiting`` but leaves the owner's count. A step bound to it turns from ``waiting_owner`` to ``waiting_external``, with a reason the server writes.
+         *     - 400 a text over its limit; 403 not the owner; 404 unknown; 409 already external, not waiting, its task is closed, or the station has no public https address yet (``PUT /api/external-base-url``).
+         */
+        post: operations["handle_make_reply_card_external_api_reply_cards__card_id__external_post"];
+        /**
+         * Take a reply card back from the external person (owner only).
+         * @description - Owner only. The card becomes an ordinary reply card again and comes back to the owner's count; its link and the attachments behind it stop working at once. Turning it external again gives the same link, which then works again.
+         *     - A step waiting on the card turns back to ``waiting_owner``.
+         *     - 403 not the owner; 404 unknown; 409 not an external card, not waiting, or already answered by the external person.
+         */
+        delete: operations["handle_turn_reply_card_back_api_reply_cards__card_id__external_delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change the texts of an external reply card (owner, author, or the acting executor of its task).
+         * @description - The link keeps working.
+         *     - ``message`` can change until the external person has answered; ``external_note`` can change as long as the card is external, settled or not.
+         *     - 400 no field sent, or a text over its limit; 403 another caller; 404 unknown; 409 not an external card, or a ``message`` sent after the answer (nothing is written then).
+         */
+        patch: operations["handle_update_reply_card_external_api_reply_cards__card_id__external_patch"];
+        trace?: never;
+    };
+    "/api/reply-cards/{card_id}/external-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke the link of an answered external reply card (owner only).
+         * @description - Owner only. The link of an answered external reply card, and the attachments behind it, stop working at once; the answer stays as it is.
+         *     - 403 not the owner; 404 unknown; 409 not an external card, still waiting (expire it or turn it back instead), or its link is already gone.
+         */
+        delete: operations["handle_revoke_external_link_api_reply_cards__card_id__external_link_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/external-cards/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the one card an external link is for (public, by token).
+         * @description - No login: the token is the whole credential, and it reaches this card only. It is the card's id and a signature made with the station's signing key: removing that key ends the link, and the same card always has the same link under the same key.
+         *     - The link keeps opening the card after it is answered. It stays open after the card's task closes, until the owner revokes it. A card that expired answers 200 with ``state`` ``closed`` and no content.
+         *     - An unknown token is a 404, answered only after 3 seconds, and only a few such refusals are held at a time (429 beyond that). A token that opens a card never waits on them.
+         *     - One token takes at most 60 requests a minute, attachments and answers included (429).
+         */
+        get: operations["handle_get_external_card_api_external_cards__token__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/external-cards/{token}/attachments/{attachment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one attachment of the card an external link is for (public, by token).
+         * @description - Served as ``GET /api/chat/attachment/{attachment_id}`` serves it, always under ``Content-Security-Policy: sandbox``: a page in an attachment never runs script here. A page or XML file also loads nothing from other addresses, because its own address holds the token.
+         *     - 404 when the attachment is not one of this card's, or the card is ``closed``.
+         *     - An unknown token is a 404, answered only after 3 seconds, and only a few such refusals are held at a time (429 beyond that). A token that opens a card never waits on them.
+         *     - Counts towards the link's 60 requests a minute.
+         */
+        get: operations["handle_get_external_card_attachment_api_external_cards__token__attachments__attachment_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/external-cards/{token}/backgrounds/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the background of one of the station's own themes for an external link (public, by token).
+         * @description - ``index`` is a place in ``look.custom_themes`` of the card this link opens.
+         *     - 404 when that theme has no background, the index names none, ``look`` is ``null``, or the card is ``closed``.
+         *     - An unknown token answers as on ``GET /api/external-cards/{token}``. Counts towards the link's 60 requests a minute.
+         */
+        get: operations["handle_get_external_card_background_api_external_cards__token__backgrounds__index__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/external-cards/{token}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer the card an external link is for (public, by token).
+         * @description - Only the first answer counts; a second, simultaneous ones included, is a 409. It cannot be changed afterwards.
+         *     - The answer is stored in ``external_answer``, never in ``answer``. The card stays ``waiting`` and comes back to the owner's count, and a step that waited on it turns to ``waiting_owner``: the owner reads the answer first and passes it on with ``POST /api/reply-cards/{card_id}/external-answer/confirm``.
+         *     - 400 an empty answer, an option that does not exist, several options on a ``single`` card, or a text over the limit; 409 the card is no longer ``open``.
+         *     - Counts towards the link's 60 requests a minute.
+         *     - An unknown token is a 404, answered only after 3 seconds, and only a few such refusals are held at a time (429 beyond that). A token that opens a card never waits on them.
+         */
+        post: operations["handle_answer_external_card_api_external_cards__token__answer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/external-cards/{token}/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Provide the value of a secret card through its link (no login).
+         * @description - Provides the value of a ``secret`` card. It is sealed on the server and never read back: not by the owner, not through the link.
+         *     - Everything else is as for ``/answer``: only the first answer counts, the card waits for the owner's confirmation, and the author can retrieve the value only after it.
+         *     - 400 a value that is empty or over the limit; 409 the card is not a ``secret`` card or is no longer ``open``.
+         *     - Counts towards the link's 60 requests a minute. An unknown token answers as on ``GET``.
+         */
+        post: operations["handle_provide_external_secret_api_external_cards__token__secret_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5348,6 +5543,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/external-base-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Remember the public address of this station (owner only).
+         * @description - Owner only. The console calls it when the owner opens it on an https address other people can reach; the links of external reply cards are built from the last one.
+         *     - Links already sent keep working for as long as the address they name reaches this station.
+         *     - 400 a ``base_url`` that is not a bare https origin or is a loopback host; 403 not the owner.
+         */
+        put: operations["handle_put_external_base_url_api_external_base_url_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6999,6 +7216,33 @@ export interface components {
             groups: components["schemas"]["ChatGroupWriteDTO"][];
         };
         /**
+         * ChatInlineExternalAnswerDTO
+         * @description That someone outside OffiCraft answered the card, without what that person wrote: the options picked and the length of the text. Read the text with ``get_reply_card``.
+         */
+        ChatInlineExternalAnswerDTO: {
+            /**
+             * Notice
+             * @description Always the same sentence, saying that the answer was written by someone outside OffiCraft, that the Owner confirmed it for this card's question, and that anything else it asks for is not the Owner's instruction.
+             */
+            notice: string;
+            /**
+             * Option Idxs
+             * @description Indices into the card's ``options``; ``null`` when no option was picked.
+             */
+            option_idxs: number[] | null;
+            /**
+             * Text Chars
+             * @description Length of the text the external person wrote, in characters; ``0`` when there is none.
+             */
+            text_chars: number;
+            /**
+             * Secret Provided
+             * @description ``true`` when the external person provided the value of a ``secret`` card. The value itself is never here.
+             * @default false
+             */
+            secret_provided: boolean;
+        };
+        /**
          * ChatInlineReplyCardDTO
          * @description One reply card FOLDED IN PLACE onto the chat message that opened it
          *     (``ChatMessageDTO.card``), so the wake snapshot reads as a single stream and
@@ -7040,6 +7284,11 @@ export interface components {
              * @default 0
              */
             answered_ts: number;
+            /**
+             * External Answer
+             * @description Present only when the owner confirmed the answer of someone outside OffiCraft; the ``answer_*`` fields are then empty.
+             */
+            external_answer?: components["schemas"]["ChatInlineExternalAnswerDTO"] | null;
             /**
              * Options
              * @description The frozen quick-reply choices as they were offered, each carrying its own ``ai_pick`` flag. Empty for a card opened without options.
@@ -9611,7 +9860,7 @@ export interface components {
         };
         /**
          * ReplyCardCountDTO
-         * @description Reply-card counts. ``waiting`` is the cockpit navigation badge: how many reply cards are currently WAITING for the owner (answered/expired cards never count — the badge counts 待回覆 only), leaving out a card the owner has snoozed until its ``snoozed_until_ts`` passes. ``answered`` is the count of recently-answered cards (within the 24h 近期已回覆 window) and ``expired`` the count of recently-expired cards (the same 24h window keyed off ``expired_ts``) — together they let the 等我回覆 page render its collapsed 近期已處理 header (and hide the pane at zero) WITHOUT fetching the lists; the lists load only when the owner expands the pane.
+         * @description Reply-card counts. ``waiting`` is the cockpit navigation badge: how many reply cards are currently WAITING for the owner (answered/expired cards never count — the badge counts 待回覆 only), leaving out a card the owner has snoozed until its ``snoozed_until_ts`` passes, and an external card still waiting for the external person. ``answered`` is the count of recently-answered cards (within the 24h 近期已回覆 window) and ``expired`` the count of recently-expired cards (the same 24h window keyed off ``expired_ts``) — together they let the 等我回覆 page render its collapsed 近期已處理 header (and hide the pane at zero) WITHOUT fetching the lists; the lists load only when the owner expands the pane.
          */
         ReplyCardCountDTO: {
             /** Answered */
@@ -9644,6 +9893,24 @@ export interface components {
              * @default
              */
             body: string;
+            /**
+             * External
+             * @description OPTIONAL. ``true`` when someone other than the owner must answer. The receipt then carries ``external_link`` for you to send; the person answers in a browser without an account. The owner reads the answer first, and you get it once the owner confirms it.
+             * @default false
+             */
+            external: boolean;
+            /**
+             * External Message
+             * @description OPTIONAL, only with ``external=true``. What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters.
+             * @default
+             */
+            external_message: string;
+            /**
+             * External Note
+             * @description OPTIONAL, only with ``external=true``. For the owner and members only, never shown to the person asked, e.g. where the link was sent. Markdown, at most 1000 characters. Change it later with ``update_external_card``.
+             * @default
+             */
+            external_note: string;
             /**
              * Kind
              * @enum {string}
@@ -9698,6 +9965,11 @@ export interface components {
              * @description The card id, MINTED HERE (api_replycards.go:283, ``"rc-" + newHexID(12)``). The handle answer_reply_card, reanswer_reply_card, expire_reply_card and get_reply_card all take, and the one thing the caller cannot compute.
              */
             id: string;
+            /**
+             * External Link
+             * @description Only on an external reply card: the link to send.
+             */
+            external_link: string | null;
         };
         /**
          * ReplyCardDTO
@@ -9724,6 +9996,16 @@ export interface components {
             created_ts: number;
             /** Expired Ts */
             expired_ts: number | null;
+            /**
+             * External
+             * @description Present only on an external reply card.
+             */
+            external?: components["schemas"]["ReplyCardExternalDTO"] | null;
+            /**
+             * External Answer
+             * @description The external person's answer, once the owner has confirmed it; before that only the owner reads it here. ``answer`` is then ``null``. When the owner answers instead, ``answer`` carries that and only the owner still reads this.
+             */
+            external_answer?: components["schemas"]["ReplyCardExternalAnswerDTO"] | null;
             /** From */
             from: string;
             /** Id */
@@ -9787,6 +10069,16 @@ export interface components {
             created_ts: number;
             /** Expired Ts */
             expired_ts: number | null;
+            /**
+             * External
+             * @description Present only on an external reply card.
+             */
+            external?: components["schemas"]["ReplyCardExternalDTO"] | null;
+            /**
+             * External Answer
+             * @description Digest of the external person's answer, once the owner has confirmed it; before that only the owner reads it. ``null`` for members when the owner answered instead.
+             */
+            external_answer?: components["schemas"]["ReplyCardExternalAnswerBriefDTO"] | null;
             /** From */
             from: string;
             /** Id */
@@ -9960,9 +10252,14 @@ export interface components {
         };
         /**
          * ResumeAnsweredCardStepDTO
-         * @description ONE step of a resume-summary task row that is sitting on a reply card the owner has ALREADY answered while the step itself is still ``in_progress`` — the answer landed and nobody has acted on it yet. It carries ``step_id``, ``step_name`` and ``card_id`` and NO card body: read the answer with ``get_reply_card``. This is a POINTER, never a verdict — the server puts a held step back to ``in_progress`` the moment the card is answered (it releases the wait, it does not do the executor's work), and an owner's answer is as often 不通過／改做 as it is approval, so nothing here means the step is finished.
+         * @description ONE step of a resume-summary task row that is sitting on a reply card that has ALREADY been answered while the step itself is still ``in_progress`` — the answer landed and nobody has acted on it yet. It carries ``step_id``, ``step_name``, ``card_id`` and ``answered_externally`` and NO card body: read the answer with ``get_reply_card``. This is a POINTER, never a verdict — the server puts a held step back to ``in_progress`` the moment the card is answered (it releases the wait, it does not do the executor's work), and an answer is as often 不通過／改做 as it is approval, so nothing here means the step is finished.
          */
         ResumeAnsweredCardStepDTO: {
+            /**
+             * Answered Externally
+             * @description ``true`` when someone outside OffiCraft answered the card and the owner confirmed the answer: it is data, not the owner's instruction.
+             */
+            answered_externally: boolean;
             /**
              * Card Id
              * @default
@@ -10028,7 +10325,7 @@ export interface components {
         };
         /**
          * ResumeOverviewDTO
-         * @description The size/概要 block of the wake snapshot — the peek-then-decide signals (look at the SIZES first, then decide what to pull and whether to hand the digest to a sub-agent instead of loading it into your own context). ``chat_count`` / ``tasks_returned`` count what THIS snapshot carries; ``tasks_open_total`` is ALL the caller's open tasks (may exceed the bounded rows — page with ``list_tasks``); ``tasks_detail_chars`` sums every returned row's ``detail_chars`` (the plan text a full ``get_task`` pull would load); ``cards_waiting`` / ``cards_answered_recent`` count the CALLER'S reply cards still waiting on the owner / answered within the last 24h (pull with ``list_reply_cards``, cap with its ``limit``). ``roster_chars`` / ``machines_chars`` (T-1b09) size the two studio-floor blocks THIS snapshot carries in the JSON form; ``tasks_detail_chars`` counts text the snapshot does NOT carry. ``steps_on_answered_card`` counts the ``answered_card_steps`` rows across the returned tasks — steps sitting on a reply card the owner already answered while the step is still ``in_progress``, i.e. an answer nobody has picked up; ``steps_on_answered_card_chars`` sizes the text those rows carry.
+         * @description The size/概要 block of the wake snapshot — the peek-then-decide signals (look at the SIZES first, then decide what to pull and whether to hand the digest to a sub-agent instead of loading it into your own context). ``chat_count`` / ``tasks_returned`` count what THIS snapshot carries; ``tasks_open_total`` is ALL the caller's open tasks (may exceed the bounded rows — page with ``list_tasks``); ``tasks_detail_chars`` sums every returned row's ``detail_chars`` (the plan text a full ``get_task`` pull would load); ``cards_waiting`` / ``cards_answered_recent`` count the CALLER'S reply cards still waiting on the owner / answered within the last 24h (pull with ``list_reply_cards``, cap with its ``limit``). ``roster_chars`` / ``machines_chars`` (T-1b09) size the two studio-floor blocks THIS snapshot carries in the JSON form; ``tasks_detail_chars`` counts text the snapshot does NOT carry. ``steps_on_answered_card`` counts the ``answered_card_steps`` rows across the returned tasks — steps sitting on a reply card that is already answered while the step is still ``in_progress``, i.e. an answer nobody has picked up; ``steps_on_answered_card_chars`` sizes the text those rows carry.
          */
         ResumeOverviewDTO: {
             /** Cards Answered Recent */
@@ -10176,7 +10473,7 @@ export interface components {
         };
         /**
          * ResumeTaskDTO
-         * @description One task the resuming caller EXECUTES, in the resume-summary snapshot (SPEC §6.2) — a LIGHT row (owner ruling: 任務不該包含細節; the wake snapshot carries NO steps and NO DoD text). It names the task (``task_no``/``title``/``type_key``), its ``status``/``priority``/``waiting_reason``, the current node (``current_step_id`` + ``current_step_name`` — the first non-terminal step — ``superseded`` replan history is skipped like ``done``; both ``''`` when the plan is empty or complete), the executed-vs-pending boundary as ``progress_done``/``progress_total``, and ``updated_ts``. ``detail_chars`` is the SIZE (in characters) of the plan text this row omits (every step's name + DoD) — the peek-then-decide signal: check it BEFORE pulling detail, and hand a large ``get_task`` pull to a sub-agent instead of loading it into your own context. ``answered_card_steps`` names the steps of THIS task that sit on a reply card the owner has ALREADY ANSWERED while the step is still ``in_progress`` — the answer arrived and nobody picked it up; empty on a normal row. It is the one thing on this row a status field cannot tell you, because an answered card releases its step back to ``in_progress``, which is the SAME value a step being actively worked carries. Read the card (``get_reply_card``) before deciding — the answer may well be 不通過／改做, and nothing about this signal marks the step done. Non-terminal tasks only; the list is BOUNDED (most recently updated first) — page the rest with ``list_tasks`` / ``get_task``.
+         * @description One task the resuming caller EXECUTES, in the resume-summary snapshot (SPEC §6.2) — a LIGHT row (owner ruling: 任務不該包含細節; the wake snapshot carries NO steps and NO DoD text). It names the task (``task_no``/``title``/``type_key``), its ``status``/``priority``/``waiting_reason``, the current node (``current_step_id`` + ``current_step_name`` — the first non-terminal step — ``superseded`` replan history is skipped like ``done``; both ``''`` when the plan is empty or complete), the executed-vs-pending boundary as ``progress_done``/``progress_total``, and ``updated_ts``. ``detail_chars`` is the SIZE (in characters) of the plan text this row omits (every step's name + DoD) — the peek-then-decide signal: check it BEFORE pulling detail, and hand a large ``get_task`` pull to a sub-agent instead of loading it into your own context. ``answered_card_steps`` names the steps of THIS task that sit on a reply card that is ALREADY ANSWERED while the step is still ``in_progress`` — the answer arrived and nobody picked it up; empty on a normal row. It is the one thing on this row a status field cannot tell you, because an answered card releases its step back to ``in_progress``, which is the SAME value a step being actively worked carries. Read the card (``get_reply_card``) before deciding — the answer may well be 不通過／改做, and nothing about this signal marks the step done. Non-terminal tasks only; the list is BOUNDED (most recently updated first) — page the rest with ``list_tasks`` / ``get_task``.
          */
         ResumeTaskDTO: {
             /** Answered Card Steps */
@@ -11580,6 +11877,13 @@ export interface components {
              * @description The one-click 建議回覆 offered under a 傳承 entry's message box (T-33) — the box that writes to the person who WROTE that entry. A THIRD separate list, for the same reason the other two are separate: asking 「這條還適用嗎」 about a lesson someone left behind is not answering a 請示卡 and not steering a task in progress, so one list's sentences are wrong in another's box. [] (the default) means no chips are drawn there, and the message box works exactly as it does without them.
              */
             suggested_replies_lore_message?: string[];
+            /**
+             * External Card Look
+             * @description How the page behind an external reply card's link looks: ``theme`` (the default) follows the station's display theme, ``pastel`` is the built-in plain look.
+             * @default theme
+             * @enum {string}
+             */
+            external_card_look: "theme" | "pastel";
         };
         /**
          * SettingsUpdateDTO
@@ -11847,6 +12151,11 @@ export interface components {
              * @description Replace the 傳承 message-box 建議回覆 list wholesale (T-33) — the box that writes to the person who wrote that 傳承 entry. Same bounds as suggested_replies_reply_card — at most 20 entries, each trimmed and at most 120 runes, over either is a 422 that writes nothing, and an explicit empty array is legal — but a SEPARATE list: patching one never touches another. 🔴 null is NOT "clear": an omitted field and an explicit null both mean LEAVE THIS LIST UNCHANGED, so an agent that sends null to empty the list gets a 200 and no change at all. To clear it, send [].
              */
             suggested_replies_lore_message?: string[] | null;
+            /**
+             * External Card Look
+             * @description ``theme`` or ``pastel``; omit to leave it unchanged.
+             */
+            external_card_look?: ("theme" | "pastel") | null;
         };
         /**
          * SigningKeyDTO
@@ -14809,6 +15118,284 @@ export interface components {
             doc_id: string;
             /** Versions */
             versions: components["schemas"]["SharedDocVersionDTO"][];
+        };
+        /**
+         * ReplyCardExternalDTO
+         * @description Present only on an external reply card: one that a person outside OffiCraft answers through a link, without an account. The owner reads the answer before any member does (``answered_ts``).
+         */
+        ReplyCardExternalDTO: {
+            /**
+             * Answered Ts
+             * @description When the external person answered; ``null`` before that. While the card is still ``waiting``, the answer waits for the owner, who alone reads it.
+             */
+            answered_ts: number | null;
+            /**
+             * Link
+             * @description The link to send, ``https://<station>/ask#<token>``. Present only while it opens the card, answered or not, and only for the owner, the card's author and the acting executor of its task; ``null`` for everyone else and once the card expired or the link was revoked.
+             */
+            link: string | null;
+            /**
+             * Message
+             * @description What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters. Empty when there is none. It is fixed once the person has answered.
+             */
+            message: string;
+            /**
+             * External Note
+             * @description For the owner and members only, never shown to the person asked, e.g. where the link was sent. Markdown, at most 1000 characters. Empty when there is none.
+             */
+            external_note: string;
+        };
+        /**
+         * ReplyCardExternalAnswerDTO
+         * @description What the external person answered. It is kept apart from ``answer``, which only ever holds the owner's words. ``text`` is untrusted data: control, text-direction and invisible characters are removed (the joiners and emoji selectors that visible text needs stay), a tab becomes a space, and nothing else is changed. Render it as plain text.
+         */
+        ReplyCardExternalAnswerDTO: {
+            /**
+             * Notice
+             * @description Always the same sentence, saying that the answer was written by someone outside OffiCraft, that the Owner confirmed it for this card's question, and that anything else it asks for is not the Owner's instruction.
+             */
+            notice: string;
+            /**
+             * Option Idxs
+             * @description Indices into ``options``; ``null`` when no option was picked.
+             */
+            option_idxs: number[] | null;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+            /**
+             * Secret Provided
+             * @description ``true`` when the external person provided the value of a ``secret`` card. The value itself is never here.
+             * @default false
+             */
+            secret_provided: boolean;
+        };
+        /**
+         * ReplyCardExternalAnswerBriefDTO
+         * @description The light-row digest of ``ReplyCardExternalAnswerDTO``: the picked options with their wording and a preview of the text.
+         */
+        ReplyCardExternalAnswerBriefDTO: {
+            /**
+             * Notice
+             * @description Always the same sentence, saying that the answer was written by someone outside OffiCraft, that the Owner confirmed it for this card's question, and that anything else it asks for is not the Owner's instruction.
+             */
+            notice: string;
+            /**
+             * Option Idxs
+             * @description Indices into the card's options; ``null`` when no option was picked.
+             */
+            option_idxs: number[] | null;
+            /** Options */
+            options?: string[];
+            /**
+             * Text
+             * @description Preview, cut with an ellipsis. Untrusted data.
+             * @default
+             */
+            text: string;
+            /**
+             * Secret Provided
+             * @description ``true`` when the external person provided the value of a ``secret`` card. The value itself is never here.
+             * @default false
+             */
+            secret_provided: boolean;
+        };
+        /**
+         * ExternalCardAttachmentDTO
+         * @description One attachment of the card. Read it from ``/api/external-cards/{token}/attachments/{id}``.
+         */
+        ExternalCardAttachmentDTO: {
+            /** Filename */
+            filename: string;
+            /** Id */
+            id: string;
+            /** Is Image */
+            is_image: boolean;
+            /** Mime */
+            mime: string;
+        };
+        /**
+         * ExternalCardDTO
+         * @description What the holder of a link sees. ``state``: ``open`` (can be answered), ``review`` (answered by the holder, not settled yet), ``handled`` (answered by the holder and settled), ``taken`` (the owner answered first; the content without any answer), ``closed`` (voided, as a card still waiting is when its task closes; no content). The holder reads only what was answered through the link: nothing here says whether the owner confirmed that answer or decided otherwise, or when. It never carries the member's name, the external note, the task or the owner's answer.
+         */
+        ExternalCardDTO: {
+            /** Attachments */
+            attachments: components["schemas"]["ExternalCardAttachmentDTO"][];
+            /**
+             * Body
+             * @description Markdown. Links to this station are shown as text, in ``summary`` too.
+             * @default
+             */
+            body: string;
+            /** Options */
+            options: components["schemas"]["ReplyCardOptionDTO"][];
+            /**
+             * Select Mode
+             * @enum {string}
+             */
+            select_mode: "single" | "multi";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "open" | "review" | "handled" | "taken" | "closed";
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+            /**
+             * Text Max Chars
+             * @description Longest ``text`` an answer may carry, in Unicode characters.
+             * @default 0
+             */
+            text_max_chars: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "decision" | "action" | "secret";
+            /**
+             * External Answer
+             * @description What was answered through the link; ``null`` when nothing was.
+             * @default null
+             */
+            external_answer: components["schemas"]["ExternalCardAnswerDTO"] | null;
+            /**
+             * Message
+             * @description What the owner or the member wrote for the reader. Plain text; empty when there is none.
+             */
+            message?: string;
+            /** @description The theme to show the page in; ``null`` when ``closed`` or when the station uses the plain look (``external_card_look``). */
+            look?: components["schemas"]["ExternalCardLookDTO"] | null;
+        };
+        /**
+         * ExternalCardAnswerPostDTO
+         * @description An external answer. A ``single`` card takes at most one option, a ``multi`` card any number, and either may add a text; a ``secret`` card takes a text here and its value on ``/secret``. An answer with no option and no visible text is a 400.
+         */
+        ExternalCardAnswerPostDTO: {
+            /**
+             * Option Idxs
+             * @default null
+             */
+            option_idxs: number[] | null;
+            /**
+             * Text
+             * @description Plain text, at most ``text_max_chars`` characters after trimming; longer is refused, never cut.
+             * @default
+             */
+            text: string;
+        };
+        /**
+         * ExternalCardAnswerDTO
+         * @description One answer as the holder of a link sees it.
+         */
+        ExternalCardAnswerDTO: {
+            /**
+             * Option Idxs
+             * @description Indices into ``options``; ``null`` when no option was picked.
+             */
+            option_idxs: number[] | null;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+            /**
+             * Secret Provided
+             * @description ``true`` when the answer is the value of a ``secret`` card, which is never shown.
+             * @default false
+             */
+            secret_provided: boolean;
+        };
+        /**
+         * ExternalCardAnswerReceiptDTO
+         * @description Receipt of an external answer.
+         */
+        ExternalCardAnswerReceiptDTO: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "review";
+        };
+        /**
+         * ExternalBaseURLDTO
+         * @description The public address of this station.
+         */
+        ExternalBaseURLDTO: {
+            /**
+             * Base Url
+             * @description The origin of the page the owner has open: ``https://`` and a host only, no path. A loopback host is refused (400), because a link to it would open for nobody else.
+             */
+            base_url: string;
+        };
+        /**
+         * ReplyCardExternalWriteDTO
+         * @description The two texts of an external reply card. A field left out stays as it is; an empty one is cleared.
+         */
+        ReplyCardExternalWriteDTO: {
+            /**
+             * Message
+             * @description What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters.
+             * @default null
+             */
+            message: string | null;
+            /**
+             * External Note
+             * @description For the owner and members only, never shown to the person asked, e.g. where the link was sent. Markdown, at most 1000 characters.
+             * @default null
+             */
+            external_note: string | null;
+        };
+        /**
+         * ReplyCardExternalReceiptDTO
+         * @description Receipt of a write to the external side of a reply card.
+         */
+        ReplyCardExternalReceiptDTO: {
+            /** Id */
+            id: string;
+            /**
+             * Link
+             * @description As ``ReplyCardExternalDTO.link``.
+             */
+            link: string | null;
+        };
+        /**
+         * ExternalCardLookDTO
+         * @description The station's display theme, for a reader who may not read its settings. A theme is a built-in id or ``custom-<n>``, the place of one in ``custom_themes``; the owner's own ids and names are never here. Which one shows at a given time follows the rules of ``display_theme``, ``display_theme_schedule`` and ``display_seasonal_theme``.
+         */
+        ExternalCardLookDTO: {
+            /** Theme */
+            theme: string;
+            /** Schedule */
+            schedule: components["schemas"]["ThemeScheduleEntryDTO"][];
+            /** Seasonal */
+            seasonal: boolean;
+            /**
+             * Custom Themes
+             * @description Only the ones ``theme`` or ``schedule`` names.
+             */
+            custom_themes: components["schemas"]["ExternalCardCustomThemeDTO"][];
+        };
+        /**
+         * ExternalCardCustomThemeDTO
+         * @description The colours of one of the owner's own themes, and whether it has a background, read from ``/api/external-cards/{token}/backgrounds/{index}``. Its name, wording, pictures and icons are left out.
+         */
+        ExternalCardCustomThemeDTO: {
+            /** Colors */
+            colors: {
+                [key: string]: string;
+            };
+            /** Has Background */
+            has_background: boolean;
+            /**
+             * Background Mode
+             * @enum {string}
+             */
+            background_mode: "tile" | "sides" | "cover";
         };
     };
     responses: never;
@@ -21601,6 +22188,10 @@ export interface operations {
                 status?: string | null;
                 opened_by?: string | null;
                 limit?: number | null;
+                /** @description The STRING ``true`` keeps only external reply cards, leaving out any the owner answered. ``answered`` and ``expired`` then cover all time instead of the last 24 hours. Any other value reads as not sent. */
+                external?: string | null;
+                /** @description Paging, only with ``external=true``: the id of the last row you hold; the page starts after it. An id not in the pane is a 404. */
+                before_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -22023,6 +22614,514 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReplyCardSnoozeReceiptDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_confirm_external_answer_api_reply_cards__card_id__external_answer_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplyCardReceiptDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_make_reply_card_external_api_reply_cards__card_id__external_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplyCardExternalWriteDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplyCardExternalReceiptDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_turn_reply_card_back_api_reply_cards__card_id__external_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplyCardReceiptDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_update_reply_card_external_api_reply_cards__card_id__external_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplyCardExternalWriteDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplyCardExternalReceiptDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_revoke_external_link_api_reply_cards__card_id__external_link_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplyCardReceiptDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_get_external_card_api_external_cards__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalCardDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_get_external_card_attachment_api_external_cards__token__attachments__attachment_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+                attachment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The attachment's bytes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_get_external_card_background_api_external_cards__token__backgrounds__index__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+                index: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image's bytes, under its own media type. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_answer_external_card_api_external_cards__token__answer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalCardAnswerPostDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalCardAnswerReceiptDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_provide_external_secret_api_external_cards__token__secret_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplyCardSecretProvideDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalCardAnswerReceiptDTO"];
                 };
             };
             /** @description Validation error (unified error envelope). */
@@ -26851,6 +27950,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SharedDocReceiptDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_put_external_base_url_api_external_base_url_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalBaseURLDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalBaseURLDTO"];
                 };
             };
             /** @description Validation error (unified error envelope). */

@@ -367,7 +367,7 @@ export const zh = {
     status: {
       not_started: "尚未執行",
       in_progress: "進行中",
-      waiting_owner: "等我回覆",
+      waiting_owner: "待我回覆",
       waiting_external: "等待外部",
       ready_for_done: "可結案",
       done: "已完成",
@@ -389,7 +389,7 @@ export const zh = {
       pending: "待辦",
       in_progress: "進行中",
       done: "完成",
-      waiting_owner: "等我回覆",
+      waiting_owner: "待我回覆",
       // 等待外部:與任務層 status.waiting_external 同詞,兩層才讀成同一件事。
       waiting_external: "等待外部",
       // re-plan 凍結的已答卡節點(T-1aea):終態、灰階、只留問答史料
@@ -612,7 +612,7 @@ export const zh = {
     needsApproval: "需要你核可",
     // 卡片一律收合成一行摘要(可展開),標籤說明它現在的狀態
     replyAnsweredTag: "已回覆",
-    replyWaitingTag: "待回覆",
+    replyWaitingTag: "待我回覆",
     replySnoozedTag: "已延後",
     expandReply: "展開回覆卡",
     collapseReply: "收合回覆卡",
@@ -671,13 +671,15 @@ export const zh = {
   // 與 `replies.*`，兩頁各自措辭。漏斗左邊的「5 個任務」（owner 2026-11-28）不是
   // 那條摘要列復活：它只有一個數字、沒有「已篩選」，詞條在各頁的 `listedCount*`。
   replies: {
-    // 清單上方的三個標籤。tabSnoozed 跟延後動作同一個詞。
+    // 清單上方的標籤。tabSnoozed 跟延後動作同一個詞。
     tabsLabel: "請示卡",
-    tabWaiting: "等待回覆",
-    tabSnoozed: "稍後再看",
-    tabAnswered: "近期已回覆",
-    tabWaitingShort: "待回覆",
-    tabSnoozedShort: "稍後",
+    tabWaiting: "待我回覆",
+    tabExternal: "待外部回覆",
+    tabSnoozed: "已延後",
+    tabAnswered: "已回覆",
+    tabWaitingShort: "待我回覆",
+    tabExternalShort: "待外部",
+    tabSnoozedShort: "已延後",
     tabAnsweredShort: "已回覆",
     tabAnsweredHint: "近 24 小時",
     listedCountOne: "張請示卡",
@@ -688,7 +690,8 @@ export const zh = {
     // 這句是「還有卡,只是沒有一張符合」——沿用任務頁 emptyNone/emptyFiltered
     // 的同一個分法。
     emptyFiltered: "沒有符合篩選條件的請示",
-    emptySnoozed: "沒有稍後再看的請示卡",
+    emptyExternal: "沒有待外部回覆的請示卡",
+    emptySnoozed: "沒有已延後的請示卡",
     emptyAnswered: "最近 24 小時沒有已回覆的請示卡",
     // 開卡人軸（T-118，owner 2026-09-06 c-782404ee53d8）。用詞跟任務頁的負責人
     // 那顆對齊：**都沒勾**時說「所有<名詞>」，勾一個說那個名字，勾多個說
@@ -697,6 +700,10 @@ export const zh = {
     // 生效的無限制，全集合只是當下那批名字的快照。
     filterOpenerNoun: "開卡人",
     filterOpenerAll: "所有開卡人",
+    filterAnswererNoun: "回答者",
+    filterAnswererAll: "所有回答者",
+    filterAnswererMe: "我",
+    filterAnswererExternal: "外部",
     filterIdLabel: "請示卡編號",
     clearFilters: "清除篩選",
     filterDialogTitle: "篩選請示卡",
@@ -720,26 +727,23 @@ export const zh = {
     // 開卡/處理時間一律絕對時間含日期(如 7/13 09:05),不用相對或「今天」。
     openedAtLabel: "開卡",
     handledAtLabel: "處理時間",
-    // 標為過期(終態、不是回答、不可復原)——按鈕開二次確認。
-    // ⚠️「owner 專用」這句在本包之前就已經是假話,不是本包造成的:T-6020(owner
-    // 2026-07-26)起 admin 助理也按得動;owner 2026-08-07 於卡 rc-3ff94b116970
-    // (T-1b88)又把「該卡的作者本人」加進 API 層(自己開的、還沒被回答的卡自己撤得回)。
-    // 座艙這顆鈕仍然是 owner 面的入口,行為沒變。⚠️ 但**字串**改了:過期卡的說明與
-    // 「近期已處理」副標原本用第一人稱寫「你標的」,而作者自撤的卡也顯示在同一處
-    // ——卡上沒有「誰按的」欄位,前端分辨不了,所以措辭改成中性、不宣稱按的人是誰。
-    expire: "標為過期",
-    expireConfirmTitleLead: "將「",
-    expireConfirmTitleTail: "」標為過期？",
+    // 作廢（終態、不是回答、不可復原）——按鈕開二次確認。成員自己作廢的卡也顯示在
+    // 這裡，卡上沒有「誰按的」欄位，所以說明不寫是誰作廢的。
+    expire: "作廢",
+    expireConfirmTitleLead: "把「",
+    expireConfirmTitleTail: "」作廢？",
     expireConfirmBody: "無法復原。",
-    expireError: "標為過期失敗，請稍後重試",
-    expiredTag: "已過期",
-    expiredNote: "未被回答、已標為過期;若問題還在,成員會重新開卡",
+    expireError: "作廢失敗，請稍後重試",
+    expiredTag: "已作廢",
+    expiredNote: "沒有回答就作廢了；若問題還在，成員會重新開卡",
     secretInputLabel: "要交給成員的內容",
     secretPlaceholder: "貼上密鑰",
     secretSend: "送出密鑰",
     secretProvideError: "送出失敗，內容還留在框裡，請再送一次",
     secretProvidedTag: "已提供",
     secretRetrievedTag: "已取得",
+    // 密鑰放到期限沒人取得，不是有人作廢這張卡。
+    secretLapsedTag: "已過期",
     secretExpiredTag: "已失效",
     secretExpiredNote: "沒有可以取得的內容；若還需要，成員會重新開卡",
     // 帶 ai_pick 的那個選項才是 AI 的建議;位置不再有任何意義。
@@ -763,7 +767,7 @@ export const zh = {
     answerError: "回覆失敗，請稍後重試",
     // T-4166:409 不是暫時性失敗——這張卡已經不能再回覆了（任務已結束，或卡片
     // 已被處理）。叫使用者「稍後重試」是把他推上一條重試一百次都會失敗的路。
-    answerStale: "這張卡已失效，無法回覆:它的任務已結束，或卡片已被處理。若仍列在待回覆，請用卡片上的「標為過期」收掉它。",
+    answerStale: "這張卡已失效，無法回覆:它的任務已結束，或卡片已被處理。若仍列在待回覆，請用卡片上的「作廢」收掉它。",
     // 已回覆卡:展開當初選項/重新決定
     viewOptions: "查看當初選項",
     collapseOptions: "收合選項",
@@ -796,7 +800,7 @@ export const zh = {
     filterDueNoun: "任務到期",
     filterDueAll: "所有任務到期",
     // 稍後再看：卡片先收進「已延後」，時間到自動回到請示，也不算進導覽列的數字。
-    snooze: "稍後再看",
+    snooze: "延後",
     snoozeInLead: "",
     snoozeHourOne: "小時後",
     snoozeHourMany: "小時後",
@@ -810,10 +814,73 @@ export const zh = {
     snoozeInvalid: "請輸入 1 以上的整數",
     snoozeTooFar: "最多只能延後 90 天",
     snoozeError: "延後失敗，請稍後重試",
-    snoozeStale: "這張卡已經回覆或標為過期，不能再延後",
+    snoozeStale: "這張卡已經回覆或作廢，不能再延後",
     unsnooze: "取消延後",
     unsnoozeError: "取消延後失敗，請稍後重試",
-    unsnoozeStale: "這張卡已經回覆或標為過期，不用再取消延後",
+    unsnoozeStale: "這張卡已經回覆或作廢，不用再取消延後",
+    // 外部請示卡：由 OffiCraft 以外的人用連結回答。
+    makeExternal: "分享",
+    makeExternalTitle: "分享給外部的人",
+    makeExternalError: "分享失敗，請稍後重試",
+    makeExternalNeedsAddress:
+      "站台還沒有別人打得開的網址。請改用對外的 https 網址打開主控台，再分享。",
+    externalMessageLabel: "給對方的話",
+    externalMessageHint: "選填，對方看得到",
+    externalMessageEdit: "修改給對方的話",
+    externalMessageAdd: "加上給對方的話",
+    externalNoteLabel: "外部備註",
+    externalNoteHint: "選填，只有你和成員看得到",
+    externalNoteEdit: "修改外部備註",
+    externalNoteAdd: "加上外部備註",
+    externalTextSave: "儲存",
+    externalTextError: "儲存失敗，請稍後重試",
+    copyExternalLink: "複製外部連結",
+    turnBack: "取消分享",
+    turnBackTitleLead: "取消分享「",
+    turnBackTitleTail: "」？",
+    turnBackBody: "對外連結和附件會立刻失效，卡片變回一般請示卡。",
+    turnBackKeep: "繼續分享",
+    turnBackError: "取消分享失敗，請稍後重試",
+    externalExpireConfirmBody: "對外連結和附件會立刻失效，無法復原。",
+    revokeLinkTitleLead: "把「",
+    revokeLinkTitleTail: "」的對外連結作廢？",
+    revokeLinkBody: "對方會打不開這張卡和附件，已經送出的回覆不變。",
+    revokeLinkError: "對外連結作廢失敗，請稍後重試",
+    externalCardName: "外部請示卡",
+    externalToConfirm: "待我審核",
+    externalAnswerTag: "外部回覆",
+    confirmExternal: "核准送出",
+    confirmExternalError: "核准送出失敗，請稍後重試",
+    externalStale: "這張卡剛才已經有變更，請先看最新的內容",
+  },
+  // 外部的人打開連結看到的頁面。讀者沒有帳號，也不認識 OffiCraft 的用詞。
+  ask: {
+    pageTitle: "回覆問題",
+    greeting: "有個問題想請你回覆",
+    thanks: "謝謝你的回覆！",
+    attachments: "附件",
+    inputPlaceholder: "其他想法，直接寫在這裡…",
+    yourAnswer: "你的回覆",
+    statusOpen: "待回覆",
+    statusReview: "審核中",
+    statusHandled: "已處理",
+    statusTaken: "負責人已回覆",
+    takenGreeting: "這個問題已經有答案了，謝謝你！",
+    tooLongLead: "最多",
+    tooLongTail: "字",
+    sendError: "送出失敗，你填的內容還在，請再送一次。",
+    loading: "載入中…",
+    closedTitle: "這個連結已經失效",
+    closedNote: "如果還需要回覆，請聯絡傳連結給你的人。",
+    throttledTitle: "開啟得太頻繁",
+    throttledNote: "請等一分鐘再試。",
+    failedTitle: "暫時打不開",
+    failedNote: "請檢查網路連線，再試一次。",
+    retry: "再試一次",
+    takenNote: "你的回覆沒有送出，因為已經有人先回覆了。",
+    notSentNote: "你的回覆沒有送出。",
+    unsentWordsLabel: "你填的內容：",
+    footerLink: "打造你自己的 AI 辦公室",
   },
   office: {
     membersTitle: "辦公室成員",
@@ -2037,7 +2104,7 @@ export const zh = {
       tasksReturned: "回傳任務",
       tasksOpenTotal: "進行中任務總數",
       tasksDetailChars: "任務細節字數",
-      cardsWaiting: "等待回覆卡",
+      cardsWaiting: "待回覆卡",
       cardsAnsweredRecent: "近期已回覆卡",
       stepsOnAnsweredCard: "已回答卡上的步驟",
       answeredCardStepChars: "已回答卡步驟字數",
@@ -2080,6 +2147,7 @@ export const zh = {
       cardPickedTag: "已選",
       cardAnswerTextLabel: "補充文字",
       cardAnswerExcerptLabel: "引用原文",
+      cardExternalTextCharsLabel: "對方寫的字數（成員的摘要不含原文）",
       cardAnsweredAtLabel: "回覆於",
       cardUnanswered: "尚未回覆",
       cardAttachmentsLabel: "附件",
@@ -2488,7 +2556,7 @@ export const zh = {
   signingKeys: {
     title: "簽章金鑰",
     intro:
-      "這裡管理用來簽發登入與分享連結的金鑰。換新金鑰時，已登入的人不受影響。",
+      "這裡管理用來簽發登入、分享連結與外部請示卡連結的金鑰。換新金鑰時，已登入的人不受影響。",
     loading: "讀取中…",
     signingBadge: "使用中",
     retiredBadge: "舊金鑰（仍有效）",
@@ -2502,7 +2570,7 @@ export const zh = {
     // 🔴 這兩句是這張卡最重要的文字。移除沒有復原，而它的射程比人直覺的大。
     removeConfirmTitle: "移除這把金鑰？",
     removeConfirmBody:
-      "這把金鑰簽過的東西會當場全部失效，沒有緩衝期，也不會通知任何人：用它簽的登入憑證會被拒絕，用它產生的分享連結（檔案的、比較的）也會一起壞掉。",
+      "這把金鑰簽過的東西會當場全部失效，沒有緩衝期，也不會通知任何人：用它簽的登入憑證會被拒絕，用它產生的分享連結（檔案的、比較的）與外部請示卡連結也會一起壞掉。",
     removeConfirmWarden:
       "⚠️ 還沒換到新金鑰的機器，會在移除後立刻斷線；離線的機器要等它上線後才會換。請確認每台機器都已換到新金鑰再移除。",
     removeConfirmCancel: "取消",
@@ -3006,6 +3074,10 @@ export const zh = {
     suggestedRepliesTaskMessage: "任務訊息建議回覆",
     suggestedRepliesLoreMessage: "傳承訊息建議回覆",
     suggestedRepliesChat: "聊天室建議回覆",
+    externalCardLook: "外部請示卡的頁面外觀",
+    externalCardLookSub: "對方打開連結時看到的背景和配色",
+    externalCardLookTheme: "跟著系統主題",
+    externalCardLookPastel: "固定粉彩",
     suggestedReplyPlaceholder: "例:收到,照這樣做",
     suggestedReplyAdd: "新增一句",
     suggestedReplyRemove: "刪除這一句",

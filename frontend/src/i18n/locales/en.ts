@@ -579,7 +579,7 @@ export const en: Dict = {
     reassignError: "The reassign failed. Please try again.",
     needsApproval: "Needs your approval",
     replyAnsweredTag: "Answered",
-    replyWaitingTag: "Pending",
+    replyWaitingTag: "Awaiting my reply",
     replySnoozedTag: "Snoozed",
     expandReply: "Expand reply card",
     collapseReply: "Collapse reply card",
@@ -631,20 +631,23 @@ export const en: Dict = {
   // has no copy of its own — the field labels live under `tasks.*` / `replies.*`
   // because each page words its own.
   replies: {
-    // The three list labels. tabSnoozed is the same word as the snooze action.
+    // The list labels. tabSnoozed is the same word as the snooze action.
     tabsLabel: "Reply cards",
-    tabWaiting: "Awaiting",
-    tabSnoozed: "Later",
+    tabWaiting: "Awaiting my reply",
+    tabExternal: "Awaiting external reply",
+    tabSnoozed: "Snoozed",
     tabAnswered: "Answered",
     tabWaitingShort: "Waiting",
-    tabSnoozedShort: "Later",
-    tabAnsweredShort: "Done",
+    tabExternalShort: "External",
+    tabSnoozedShort: "Snoozed",
+    tabAnsweredShort: "Answered",
     tabAnsweredHint: "last 24h",
     listedCountOne: "card",
     listedCountMany: "cards",
     empty: "✓ No pending asks",
     emptyFiltered: "No asks match the current filter",
-    emptySnoozed: "No reply cards set aside for later",
+    emptyExternal: "No reply cards are waiting for someone outside",
+    emptySnoozed: "No snoozed reply cards",
     emptyAnswered: "No reply cards answered in the last 24 hours",
     // The 開卡人 axis (T-118). Wording mirrors the 任務頁 executor dropdown:
     // "all <noun>" when NOTHING is ticked, that one name for a single tick,
@@ -656,6 +659,10 @@ export const en: Dict = {
     // overturned rule; zh.ts carried the correction and en.ts did not.
     filterOpenerNoun: "Opener",
     filterOpenerAll: "All openers",
+    filterAnswererNoun: "Answered by",
+    filterAnswererAll: "Anyone",
+    filterAnswererMe: "Me",
+    filterAnswererExternal: "External",
     filterIdLabel: "Reply-card id",
     clearFilters: "Clear filters",
     filterDialogTitle: "Filter reply cards",
@@ -682,30 +689,24 @@ export const en: Dict = {
     // 09:05) — no relative time, no "Today" special case.
     openedAtLabel: "Opened",
     handledAtLabel: "Handled at",
-    // Mark expired (terminal; not an answer; no undo) — the button opens a
-    // double-confirm. The "owner/admin-agent since T-6020" framing is still
-    // true as history, but T-1b88 (owner 2026-08-07, card rc-3ff94b116970)
-    // widened the API to the card's own AUTHOR as well: an agent may retire the
-    // unanswered card IT opened. This cockpit button is still the owner's
-    // entry point and its behaviour did not change. NOTE the STRINGS did: the
-    // expired-card note and the 'recently handled' subtitle used to say "you"
-    // marked it expired, and an author-withdrawn card lands in the same pane —
-    // a card carries no presser field, so the cockpit cannot tell them apart
-    // and the wording no longer claims who pressed it.
-    expire: "Mark expired",
-    expireConfirmTitleLead: 'Mark "',
-    expireConfirmTitleTail: '" as expired?',
+    // Void (terminal; not an answer; no undo) — the button opens a double-confirm.
+    // A card its own author voided shows here too and carries no presser field, so
+    // the note does not say who did it.
+    expire: "Void",
+    expireConfirmTitleLead: 'Void "',
+    expireConfirmTitleTail: '"?',
     expireConfirmBody: "This can't be undone.",
-    expireError: "Marking expired failed. Please try again.",
-    expiredTag: "Expired",
-    expiredNote:
-      "Expired without an answer; the member will re-ask if it still matters",
+    expireError: "Voiding failed. Please try again.",
+    expiredTag: "Voided",
+    expiredNote: "Voided without an answer; the member will ask again if it still matters",
     secretInputLabel: "What to hand to the member",
     secretPlaceholder: "Paste the secret",
     secretSend: "Send secret",
     secretProvideError: "Sending failed. What you entered is still in the box; please send it again.",
     secretProvidedTag: "Provided",
     secretRetrievedTag: "Retrieved",
+    // The secret was not retrieved in time; nobody voided the card.
+    secretLapsedTag: "Expired",
     secretExpiredTag: "No longer valid",
     secretExpiredNote: "There is nothing to retrieve; the member opens a new card if it is still needed",
     aiPick: "AI pick",
@@ -723,7 +724,7 @@ export const en: Dict = {
     inputPlaceholder: "Type a reply…",
     answerError: "Reply failed. Please try again.",
     answerStale:
-      "This card can no longer be answered — its task has closed, or the card was already handled. If it is still listed, close it with “Mark expired” on the card.",
+      "This card can no longer be answered — its task has closed, or the card was already handled. If it is still listed, close it with “Void” on the card.",
     viewOptions: "View original options",
     collapseOptions: "Collapse options",
     currentTag: "current",
@@ -753,7 +754,7 @@ export const en: Dict = {
     filterPriorityNoTask: "No task",
     filterDueNoun: "Task due",
     filterDueAll: "Any task due date",
-    snooze: "Later",
+    snooze: "Snooze",
     snoozeInLead: "In",
     snoozeHourOne: "hour",
     snoozeHourMany: "hours",
@@ -767,10 +768,77 @@ export const en: Dict = {
     snoozeInvalid: "Enter a whole number, 1 or more",
     snoozeTooFar: "90 days at most",
     snoozeError: "Couldn't snooze. Please try again.",
-    snoozeStale: "This card was already answered or expired, so it can't be snoozed.",
+    snoozeStale: "This card was already answered or voided, so it can't be snoozed.",
     unsnooze: "Bring back now",
     unsnoozeError: "Couldn't bring it back. Please try again.",
-    unsnoozeStale: "This card was already answered or expired, so there is nothing to bring back.",
+    unsnoozeStale: "This card was already answered or voided, so there is nothing to bring back.",
+    // External reply cards: someone outside OffiCraft answers through a link.
+    makeExternal: "Share",
+    makeExternalTitle: "Share with someone outside",
+    makeExternalError: "Sharing the card failed. Please try again.",
+    makeExternalNeedsAddress:
+      "This station has no address other people can open yet. Open the console on its public https address, then share the card.",
+    externalMessageLabel: "Message",
+    externalMessageHint: "Optional. The other person sees it.",
+    externalMessageEdit: "Edit the message",
+    externalMessageAdd: "Add a message",
+    externalNoteLabel: "External note",
+    externalNoteHint: "Optional. Only you and the members see it.",
+    externalNoteEdit: "Edit the external note",
+    externalNoteAdd: "Add an external note",
+    externalTextSave: "Save",
+    externalTextError: "Saving failed. Please try again.",
+    copyExternalLink: "Copy external link",
+    turnBack: "Stop sharing",
+    turnBackTitleLead: 'Stop sharing "',
+    turnBackTitleTail: '"?',
+    turnBackBody:
+      "The external link and its attachments stop working at once, and the card becomes an ordinary one again.",
+    turnBackKeep: "Keep sharing",
+    turnBackError: "Couldn't stop sharing. Please try again.",
+    externalExpireConfirmBody:
+      "The external link and its attachments stop working at once. This can't be undone.",
+    revokeLinkTitleLead: 'Void the external link of "',
+    revokeLinkTitleTail: '"?',
+    revokeLinkBody:
+      "The other person can no longer open this card or its attachments. The reply already sent stays as it is.",
+    revokeLinkError: "Voiding the link failed. Please try again.",
+    externalCardName: "External reply card",
+    externalToConfirm: "Awaiting my review",
+    externalAnswerTag: "External reply",
+    confirmExternal: "Approve and send",
+    confirmExternalError: "Approving failed. Please try again.",
+    externalStale: "This card has just changed. Check what it says now.",
+  },
+  // The page someone outside opens from a link. The reader has no account and
+  // does not know OffiCraft's own words.
+  ask: {
+    pageTitle: "Answer a question",
+    greeting: "Could you answer a question?",
+    thanks: "Thank you for your answer!",
+    attachments: "Attachments",
+    inputPlaceholder: "Something else? Write it here…",
+    yourAnswer: "Your answer",
+    statusOpen: "Awaiting your reply",
+    statusReview: "Under review",
+    statusHandled: "Handled",
+    statusTaken: "Answered by the owner",
+    takenGreeting: "This question already has an answer. Thank you!",
+    tooLongLead: "At most",
+    tooLongTail: "characters",
+    sendError: "Sending failed. What you entered is still here; please send it again.",
+    loading: "Loading…",
+    closedTitle: "This link no longer works",
+    closedNote: "If a reply is still needed, contact the person who sent you the link.",
+    throttledTitle: "Opened too often",
+    throttledNote: "Please wait a minute and try again.",
+    failedTitle: "This page can't load right now",
+    failedNote: "Check your connection and try again.",
+    retry: "Try again",
+    takenNote: "Your reply was not sent, because someone replied before you did.",
+    notSentNote: "Your reply was not sent.",
+    unsentWordsLabel: "What you entered:",
+    footerLink: "Craft your own AI office",
   },
   office: {
     membersTitle: "Office members",
@@ -2041,6 +2109,7 @@ export const en: Dict = {
       cardPickedTag: "Picked",
       cardAnswerTextLabel: "Free text",
       cardAnswerExcerptLabel: "Quoted passage",
+      cardExternalTextCharsLabel: "Characters written (the member's snapshot leaves out the text)",
       cardAnsweredAtLabel: "Answered at",
       cardUnanswered: "Not answered yet",
       cardAttachmentsLabel: "Attachments",
@@ -2446,7 +2515,7 @@ export const en: Dict = {
   signingKeys: {
     title: "Signing keys",
     intro:
-      "Manage the keys used to issue logins and share links. Replacing a key does not affect anyone already logged in.",
+      "Manage the keys used to issue logins, share links and external reply card links. Replacing a key does not affect anyone already logged in.",
     loading: "Loading…",
     signingBadge: "In use",
     retiredBadge: "Old key (still valid)",
@@ -2459,7 +2528,7 @@ export const en: Dict = {
     removeButton: "Remove",
     removeConfirmTitle: "Remove this key?",
     removeConfirmBody:
-      "Everything this key signed stops working the moment you confirm, with no grace period and no notice to anyone: credentials signed by it are refused, and the share links produced under it — file links and comparison links alike — break too.",
+      "Everything this key signed stops working the moment you confirm, with no grace period and no notice to anyone: credentials signed by it are refused, and the share links produced under it — file links and comparison links alike — and external reply card links break too.",
     removeConfirmWarden:
       "⚠️ Any machine that has not moved to the new key disconnects the moment you remove this one; an offline machine can only move once it comes back online. Make sure every machine has moved to the new key before removing.",
     removeConfirmCancel: "Cancel",
@@ -2937,6 +3006,10 @@ export const en: Dict = {
     suggestedRepliesTaskMessage: "Task-message suggestions",
     suggestedRepliesLoreMessage: "Lore-message suggestions",
     suggestedRepliesChat: "Chat suggestions",
+    externalCardLook: "External reply card page",
+    externalCardLookSub: "The background and colours the other person sees when they open the link",
+    externalCardLookTheme: "Follow the theme",
+    externalCardLookPastel: "Pastel",
     suggestedReplyPlaceholder: "e.g. Got it, go ahead",
     suggestedReplyAdd: "Add a sentence",
     suggestedReplyRemove: "Remove this sentence",

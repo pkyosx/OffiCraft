@@ -1,6 +1,6 @@
 // TaskCard — 卡綁 step 顯示面 (owner design 2026-07-14). Locked here:
 //   1. A card-bearing step embeds its TaskReplyCard INSIDE the step row —
-//      never floating above the workflow (Seth 07-13: 等我回覆卡要看得出屬於
+//      never floating above the workflow (Seth 07-13: 待我回覆卡要看得出屬於
 //      哪個 step). Legacy discovery is unchanged (the step's replyCardId
 //      pointer), so pre-binding data renders the same way — never a crash.
 //   2. 需要你核可: only a gate step (is_gate — the server marks every
@@ -319,7 +319,7 @@ describe("TaskCard 卡綁 step", () => {
     );
   });
 
-  it("shows 等我回覆 only while the bound card is WAITING; an answered or expired card puts the step back to 進行中", async () => {
+  it("shows 待我回覆 only while the bound card is WAITING; an answered or expired card puts the step back to 進行中", async () => {
     __injectMockReplyCard(mkCard({ id: "rc-b-wait" }));
     __injectMockReplyCard(
       mkCard({
@@ -390,7 +390,7 @@ describe("TaskCard 卡綁 step", () => {
     const waitingIcon = iconMarkup(UserClockIcon);
 
     expect(steps.map((s) => markerOf(s).getAttribute("aria-label"))).toEqual([
-      "等我回覆",
+      "待我回覆",
       "進行中",
       "進行中",
       "進行中",

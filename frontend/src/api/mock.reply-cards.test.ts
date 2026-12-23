@@ -365,6 +365,40 @@ describe("mock reply-card api", () => {
   });
 });
 
+describe("an external card when its task closes", () => {
+  const picked = { optionIdxs: [0], text: "", secretProvided: false };
+  const handedOut = (id: string, over: Partial<ReplyCard> = {}) =>
+    __injectMockReplyCard(
+      mkCard({
+        id,
+        task: { id: "T-7", typeKey: "", title: "t" },
+        external: { message: "", externalNote: "", answeredTs: null, link: `https://s.example/ask#${id}.sig` },
+        ...over,
+      })
+    );
+  const opened = async (id: string) => (await mockApi.getExternalCard(`${id}.sig`)).state;
+
+  it("keeps the link of an answered one until it is revoked, and voids one that still waits", async () => {
+    __injectMockTask({ id: "T-7", title: "t", status: "in_progress", steps: [], deps: [] } as unknown as TaskView);
+    handedOut("rc-theirs", { status: "answered", answeredTs: 1, externalAnswer: picked });
+    handedOut("rc-owners", {
+      status: "answered",
+      answeredTs: 1,
+      answer: { optionIdxs: [0], text: "", attachments: [] },
+    });
+    handedOut("rc-waits");
+    await mockApi.terminateTask("T-7");
+    expect([await opened("rc-theirs"), await opened("rc-owners"), await opened("rc-waits")]).toEqual([
+      "handled",
+      "taken",
+      "closed",
+    ]);
+    expect((await mockApi.getReplyCard("rc-waits")).status).toBe("expired");
+    await mockApi.revokeExternalLink("rc-theirs");
+    expect(await opened("rc-theirs")).toBe("closed");
+  });
+});
+
 describe("a secret card in mock mode", () => {
   const SENTINEL = "dummy-aaaaaaaaaaaa";
   const secretCard = (over: Partial<ReplyCard> = {}) =>

@@ -1462,6 +1462,7 @@ button.task-card__waiting--dep:focus-visible {
 }
 @media (max-width: 480px) {
   .task-step .task-reply-card {
+    --reply-card-pad-x: 12px;
     padding: 12px;
   }
 }

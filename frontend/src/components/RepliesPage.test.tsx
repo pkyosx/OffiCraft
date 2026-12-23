@@ -4,13 +4,13 @@
 //      waiting one keeps the highlight, each card with initiator identity,
 //      已等你 {t}, and the ai_pick option tagged AI 建議 (position means nothing).
 //   3. Answering (option click OR typed reply) moves the card 請示 →
-//      近期已回覆; the final answer is tagged 你選的 (+ AI 建議 when a circled
+//      已回覆; the final answer is tagged 你選的 (+ AI 建議 when a circled
 //      option IS the
 //      AI pick). No close/skip control exists anywhere.
-//   3b. 近期已回覆 is COLLAPSED by default — only the toggle row (title · N +
+//   3b. 已回覆 is COLLAPSED by default — only the toggle row (title · N +
 //      hint) renders; clicking expands the answered cards, clicking again
 //      collapses. Not persisted (component state only).
-//   3c. 待回覆's LEADING card opens itself — on arrival, and again whenever the
+//   3c. 待我回覆's LEADING card opens itself — on arrival, and again whenever the
 //      card the owner just dealt with leaves the pane — so a stack of asks is
 //      worked through without a click between cards. It stops for the rest of
 //      the visit once he shuts one himself (「先放著」); that half is NOT
@@ -331,7 +331,7 @@ describe("RepliesPage", () => {
     expect(cards[2].querySelector('[data-testid="waited-pill"]')?.getAttribute("title")).toBe(
       "已等你 3 小時"
     );
-    // …in the HEAD, to the RIGHT OF 標為過期 (owner 2026-09-11). The relative
+    // …in the HEAD, to the RIGHT OF 作廢 (owner 2026-09-11). The relative
     // wait is what he scans a collapsed row for, so it rides the same line as
     // the actions, after the last of them.
     const head = cards[2].querySelector(".reply-card__head")!;
@@ -525,12 +525,12 @@ describe("RepliesPage", () => {
 
     fireEvent.click(card.querySelectorAll(".reply-option")[1]);
 
-    // Switching to 近期已回覆 is not answering anything: the ONLY click aimed
+    // Switching to 已回覆 is not answering anything: the ONLY click aimed
     // at the card itself was the one above.
     await showHandled();
     const answeredCard = await findByTestId("answered-card");
     await openCards();
-    // The ask is GONE from 待回覆 and standing in 近期已回覆 — the owner's own
+    // The ask is GONE from 待我回覆 and standing in 已回覆 — the owner's own
     // test of "did my tap take?".
     await waitFor(() => expect(queryAllByTestId("waiting-card")).toHaveLength(0));
     const final = answeredCard.querySelector('[data-testid="final-answer"]');
@@ -597,7 +597,7 @@ describe("RepliesPage", () => {
     const notice = await findByTestId("replies-action-error");
     expect(notice.textContent).toBe(zh.replies.answerStale);
     expect(notice.textContent).not.toBe(zh.replies.answerError);
-    // It must point at the exit that DOES work (標為過期), not at a retry.
+    // It must point at the exit that DOES work (作廢), not at a retry.
     expect(notice.textContent).toContain(zh.replies.expire);
     expect(answerSpy).toHaveBeenCalledTimes(1);
     // …and the panes are re-pulled, so a card that is no longer waiting leaves.
@@ -806,7 +806,7 @@ describe("RepliesPage", () => {
     expect(membersSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("opens on 等待回覆 with the selected label's count on the line under the toolbar and no number on any label, lists only that label's cards (handled ones with their status icon and 處理時間 under the title), and fetches the handled lists only once 近期已回覆 is selected", async () => {
+  it("opens on 待我回覆 with the selected label's count on the line under the toolbar and no number on any label, lists only that label's cards (handled ones with their status icon and 處理時間 under the title), and fetches the handled lists only once 已回覆 is selected", async () => {
     const now = Date.now() / 1000;
     __injectMockReplyCard(mkCard({ id: "rc-wait", createdTs: now - 60 }));
     __injectMockReplyCard(mkCard({ id: "rc-later", createdTs: now - 30, snoozedUntilTs: now + 3600 }));
@@ -836,7 +836,7 @@ describe("RepliesPage", () => {
     const label = (v: string) => tab(v).querySelector<HTMLElement>(".replies__tab-label")!.title;
     const line = () => getByTestId("replies-count-line").textContent;
     expect(tab("waiting").getAttribute("aria-selected")).toBe("true");
-    expect([label("waiting"), label("snoozed"), label("answered")]).toEqual(["等待回覆", "稍後再看", "近期已回覆"]);
+    expect([label("waiting"), label("snoozed"), label("answered")]).toEqual(["待我回覆", "已延後", "已回覆"]);
     for (const v of ["waiting", "snoozed", "answered"]) {
       expect(tab(v).textContent, "the labels carry no count").not.toMatch(/\d/);
     }
@@ -927,7 +927,7 @@ describe("RepliesPage", () => {
     expect(paneIds("answered-card")).toHaveLength(40);
   });
 
-  it("an open card past the first 30 stays drawn with its draft: one whose snooze runs out under 稍後再看, and one a newer card pushes down under 等待回覆", async () => {
+  it("an open card past the first 30 stays drawn with its draft: one whose snooze runs out under 已延後, and one a newer card pushes down under 待我回覆", async () => {
     stubListEndObserver();
     const now = Date.now() / 1000;
     __injectMockReplyCard(mkCard({ id: "rc-held", snoozedUntilTs: now + 3599 }));
@@ -973,7 +973,7 @@ describe("RepliesPage", () => {
     expect(draftOf("rc-held")).toBe("先別寄");
   });
 
-  it("a count not known yet is left off the line under the toolbar, which stays in place: while the first read is out, and 近期已回覆's under a filter until its list is loaded", async () => {
+  it("a count not known yet is left off the line under the toolbar, which stays in place: while the first read is out, and 已回覆's under a filter until its list is loaded", async () => {
     __injectMockReplyCard(mkCard({ id: "rc-wait", task: { id: "T-1", typeKey: "", title: "t", priority: "high" } }));
     __injectMockReplyCard(
       mkCard({
@@ -1019,18 +1019,19 @@ describe("RepliesPage", () => {
       "0",
       "-1",
       "-1",
+      "-1",
     ]);
     const panel = getByRole("tabpanel");
     expect(panel.getAttribute("aria-labelledby")).toBe(tab("waiting").id);
 
     tab("waiting").focus();
     fireEvent.keyDown(tab("waiting"), { key: "ArrowRight" });
-    expect(tab("snoozed").getAttribute("aria-selected")).toBe("true");
-    expect(document.activeElement).toBe(tab("snoozed"));
-    expect(tab("snoozed").getAttribute("tabindex")).toBe("0");
-    expect(panel.getAttribute("aria-labelledby")).toBe(tab("snoozed").id);
+    expect(tab("external").getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(tab("external"));
+    expect(tab("external").getAttribute("tabindex")).toBe("0");
+    expect(panel.getAttribute("aria-labelledby")).toBe(tab("external").id);
 
-    fireEvent.keyDown(tab("snoozed"), { key: "End" });
+    fireEvent.keyDown(tab("external"), { key: "End" });
     expect(document.activeElement).toBe(tab("answered"));
     fireEvent.keyDown(tab("answered"), { key: "ArrowRight" });
     expect(document.activeElement, "wraps to the first").toBe(tab("waiting"));
@@ -1047,7 +1048,10 @@ describe("RepliesPage", () => {
     await findAllByTestId("waiting-card");
 
     await selectRepliesTab("snoozed");
-    expect(getByTestId("replies-empty").textContent).toBe("沒有稍後再看的請示卡");
+    expect(getByTestId("replies-empty").textContent).toBe("沒有已延後的請示卡");
+    await selectRepliesTab("external");
+    expect(getByTestId("replies-empty").textContent).toBe("沒有待外部回覆的請示卡");
+    await selectRepliesTab("snoozed");
     await selectRepliesTab("answered");
     await waitFor(() =>
       expect(getByTestId("replies-empty").textContent).toBe("最近 24 小時沒有已回覆的請示卡")
@@ -1259,26 +1263,26 @@ describe("RepliesPage", () => {
     expect(card.querySelector(".card-meta")?.textContent ?? "").not.toContain("開卡人");
   });
 
-  it("標為過期 double-confirms, closes the card without an answer, and lists it as 已過期 under 近期已回覆", async () => {
+  it("作廢 double-confirms, closes the card without an answer, and lists it as 已作廢 under 已回覆", async () => {
     __injectMockReplyCard(mkCard({}));
     const { findByTestId, findAllByTestId, queryAllByTestId, queryByTestId } =
       renderPage();
     const [card] = await findAllByTestId("waiting-card");
     await openCards();
 
-    // The head's 標為過期 opens the confirm modal; cancel keeps the card.
-    fireEvent.click(within(card).getByRole("button", { name: "標為過期" }));
+    // The head's 作廢 opens the confirm modal; cancel keeps the card.
+    fireEvent.click(within(card).getByRole("button", { name: "作廢" }));
     const modal = await findByTestId("expire-confirm");
-    expect(modal.textContent).toBe("將「要幫你寄出這封信嗎？」標為過期？無法復原。取消標為過期");
-    expect(screen.getByRole("dialog", { name: "將「要幫你寄出這封信嗎？」標為過期？" })).toBe(modal);
+    expect(modal.textContent).toBe("把「要幫你寄出這封信嗎？」作廢？無法復原。取消作廢");
+    expect(screen.getByRole("dialog", { name: "把「要幫你寄出這封信嗎？」作廢？" })).toBe(modal);
     fireEvent.click(modal.querySelector(".confirm-modal__btn")!); // cancel (first button)
     await waitFor(() =>
       expect(queryByTestId("expire-confirm")).toBeNull()
     );
     expect(queryAllByTestId("waiting-card")).toHaveLength(1);
 
-    // Confirm actually expires: the card leaves 待回覆 and shows 已過期 (grey
-    // terminal — no chips to pick, no 重新決定) under 近期已回覆.
+    // Confirm actually expires: the card leaves 待我回覆 and shows 已作廢 (grey
+    // terminal — no chips to pick, no 重新決定) under 已回覆.
     fireEvent.click(card.querySelector('[data-testid="expire-card"]')!);
     fireEvent.click(await findByTestId("expire-confirm-btn"));
     await waitFor(() =>
@@ -1287,7 +1291,7 @@ describe("RepliesPage", () => {
     await showHandled();
     const expired = await findByTestId("expired-card");
     await openCards();
-    expect(expired.textContent).toContain("已過期");
+    expect(expired.textContent).toContain("已作廢");
     expect(await findByTestId("expired-note")).toBeTruthy();
     expect(expired.querySelector(".reply-option:not([disabled])")).toBeNull();
     expect(expired.textContent).not.toContain("重新決定");
@@ -1488,7 +1492,7 @@ describe("RepliesPage", () => {
     const snoozed = pillOf("rc-snz");
     expect(snoozed.getAttribute("data-testid")).toBe("snoozed-pill");
     expect(snoozed.textContent).toBe("11/06");
-    expect(snoozed.querySelector('svg polyline[points="12 7 12 12 15 14"]'), "the 稍後再看 clock").not.toBeNull();
+    expect(snoozed.querySelector('svg polyline[points="12 7 12 12 15 14"]'), "the 延後 clock").not.toBeNull();
     expect(snoozed.querySelector('svg path[d="M3 3v5h5"]'), "not the 取消延後 glyph").toBeNull();
     expect(snoozed.getAttribute("aria-label")).toBe("2026/11/6（五） 14:30 回來");
     expect(snoozed.getAttribute("title")).toBe("2026/11/6（五） 14:30 回來");
@@ -1533,14 +1537,14 @@ describe("RepliesPage", () => {
       expect(cards[0].querySelector('[data-testid="reply-card-asker-name"]')?.textContent).toBe("Mira")
     );
     expect(within(head as HTMLElement).getByRole("button", { name: "跳到原訊息" })).toBeTruthy();
-    expect(within(head as HTMLElement).getByRole("button", { name: "標為過期" })).toBeTruthy();
+    expect(within(head as HTMLElement).getByRole("button", { name: "作廢" })).toBeTruthy();
     expect(head.querySelector('[data-testid="waited"]')).toBeTruthy();
     expect(cards[0].querySelector(".reply-card__task-title")?.textContent).toBe(
       "同步設定"
     );
   });
 
-  it("an answer read from the server stays where it was opened until the label changes, and under 近期已回覆 after 24h even when that list cannot load", async () => {
+  it("an answer read from the server stays where it was opened until the label changes, and under 已回覆 after 24h even when that list cannot load", async () => {
     const staleTs = Date.now() / 1000 - 25 * 3600;
     const serverCard = mkCard({
       id: "rc-1",
@@ -1565,7 +1569,7 @@ describe("RepliesPage", () => {
     // is exactly one of it after.
     expect(card.querySelectorAll(".reply-card__head")).toHaveLength(1);
 
-    // 🔴 T-48: besides answering and 標為過期, clicking the card closes it.
+    // 🔴 T-48: besides answering and 作廢, clicking the card closes it.
     fireEvent.click(card);
     await waitFor(() =>
       expect(card.querySelector(".reply-card__body")).toBeNull()
@@ -1607,7 +1611,7 @@ describe("RepliesPage", () => {
     ).toHaveLength(2);
   });
 
-  it("when 近期已回覆 cannot load it shows only the error, and an empty 稍後再看 still says it is empty; an expiry read from the server stays where it was opened until the label changes, and under 近期已回覆 after 24h", async () => {
+  it("when 已回覆 cannot load it shows only the error, and an empty 已延後 still says it is empty; an expiry read from the server stays where it was opened until the label changes, and under 已回覆 after 24h", async () => {
     const staleTs = Date.now() / 1000 - 25 * 3600;
     const serverCard = mkCard({ id: "rc-expired", body: "寄出後無法撤回", createdTs: staleTs });
     __injectMockReplyCard(serverCard);
@@ -1622,7 +1626,7 @@ describe("RepliesPage", () => {
       "no 「沒有已回覆」 claim about a list that never loaded"
     ).toBeNull();
     await selectRepliesTab("snoozed");
-    expect(getByTestId("replies-empty").textContent).toBe("沒有稍後再看的請示卡");
+    expect(getByTestId("replies-empty").textContent).toBe("沒有已延後的請示卡");
     expect(document.querySelector('[data-testid="handled-load-error"]')).toBeNull();
     await selectRepliesTab("waiting");
     const [card] = await findAllByTestId("waiting-card");
@@ -1636,7 +1640,7 @@ describe("RepliesPage", () => {
     await waitFor(() =>
       expect(queryAllByTestId("waiting-card")).toHaveLength(0)
     );
-    expect(expired.textContent).toContain("已過期");
+    expect(expired.textContent).toContain("已作廢");
     expect(expired.querySelector('[data-testid="expired-note"]')).toBeTruthy();
     expect(
       expired.querySelector(".reply-card__handled-at")?.textContent
@@ -1678,7 +1682,7 @@ describe("RepliesPage", () => {
     expect(queryByTestId("reply-task-ref")).toBeNull();
   });
 
-  it("顯示方式 › 排序依據 → each order re-sorts the 等待回覆 cards, and any order but the default dots the 顯示方式 button instead of being named beside the labels; 稍後再看 stays by return time and 近期已回覆 by handled time; the panel closes once a sort is picked, and the choice survives a remount", async () => {
+  it("顯示方式 › 排序依據 → each order re-sorts the 待我回覆 cards, and any order but the default dots the 顯示方式 button instead of being named beside the labels; 延後 stays by return time and 已回覆 by handled time; the panel closes once a sort is picked, and the choice survives a remount", async () => {
     const now = Date.now() / 1000;
     const task = (id: string, priority: string, dueTs: number | null = null) => ({ id, typeKey: "", title: id, priority, dueTs });
     __injectMockReplyCard(mkCard({ id: "rc-notask", createdTs: now - 10 * 60, task: null }));
@@ -1886,7 +1890,7 @@ describe("RepliesPage", () => {
     expect(document.querySelector('[data-reply-card-id="rc-none"] .card-meta')).toBeNull();
   });
 
-  it("稍後再看 → four presets each with its return time, then a custom row; a preset moves the card to 稍後再看 with its time and out of the nav badge", async () => {
+  it("延後 → four presets each with its return time, then a custom row; a preset moves the card to 已延後 with its time and out of the nav badge", async () => {
     vi.spyOn(Date, "now").mockReturnValue(THU_10AM * 1000);
     __injectMockReplyCard(mkCard({ id: "rc-1", summary: "第一張", createdTs: THU_10AM - 600 }));
     __injectMockReplyCard(mkCard({ id: "rc-2", summary: "第二張", createdTs: THU_10AM - 1200 }));
@@ -1901,8 +1905,8 @@ describe("RepliesPage", () => {
       [...h.querySelectorAll("button")].map((b) => b.textContent || b.getAttribute("aria-label"))
     );
     expect(heads).toEqual([
-      ["#rc-1", "跳到原訊息", "稍後再看", "標為過期", "複製整張卡片內容"],
-      ["#rc-2", "跳到原訊息", "稍後再看", "標為過期", "複製整張卡片內容"],
+      ["#rc-1", "分享", "跳到原訊息", "延後", "作廢", "複製整張卡片內容"],
+      ["#rc-2", "分享", "跳到原訊息", "延後", "作廢", "複製整張卡片內容"],
     ]);
     fireEvent.click(card.querySelector('[data-testid="snooze-card"]')!);
     expect(card.getAttribute("aria-expanded")).toBe("false");
@@ -1931,10 +1935,10 @@ describe("RepliesPage", () => {
       [...snoozedCard.querySelectorAll(".reply-card__head button")]
         .slice(1)
         .map((b) => b.textContent || b.getAttribute("aria-label"))
-    ).toEqual(["跳到原訊息", "取消延後", "標為過期", "複製整張卡片內容"]);
+    ).toEqual(["分享", "跳到原訊息", "取消延後", "作廢", "複製整張卡片內容"]);
   });
 
-  it("稍後再看 custom row → live preview of the return time, 延後 sends it; past 90 days or not a whole number the button is off and says why", async () => {
+  it("延後 custom row → live preview of the return time, 延後 sends it; past 90 days or not a whole number the button is off and says why", async () => {
     vi.spyOn(Date, "now").mockReturnValue(THU_10AM * 1000);
     __injectMockReplyCard(mkCard({ id: "rc-1", createdTs: THU_10AM - 600 }));
     const snoozeSpy = vi.spyOn(api, "snoozeReplyCard");
@@ -1966,7 +1970,7 @@ describe("RepliesPage", () => {
     expect(snoozeSpy).toHaveBeenCalledWith("rc-1", THU_10AM + 90 * 86400);
   });
 
-  it("取消延後 → the card is back in 等待回覆 and in the badge at once, even while it is open; 稍後再看 on an open card moves it back just as fast", async () => {
+  it("取消延後 → the card is back in 待我回覆 and in the badge at once, even while it is open; 延後 on an open card moves it back just as fast", async () => {
     const now = Date.now() / 1000;
     __injectMockReplyCard(mkCard({ id: "rc-1", snoozedUntilTs: now + 3600 }));
     const snoozeSpy = vi.spyOn(api, "snoozeReplyCard");
@@ -1984,7 +1988,7 @@ describe("RepliesPage", () => {
     const shown = () => document.querySelector('[data-reply-card-id="rc-1"]');
     await openCard();
     fireEvent.click(getByTestId("unsnooze-card"));
-    await waitFor(() => expect(shown(), "an open card leaves 稍後再看").toBeNull());
+    await waitFor(() => expect(shown(), "an open card leaves 已延後").toBeNull());
     expect(snoozeSpy).toHaveBeenCalledWith("rc-1", null);
     expect(getByTestId("nav-badge").textContent).toBe("1");
     expect(getByTestId("replies-count").textContent).toBe("0 張請示卡");
@@ -1996,14 +2000,14 @@ describe("RepliesPage", () => {
     fireEvent.click(getByTestId("snooze-card"));
     await findByTestId("snooze-menu-rc-1");
     fireEvent.click(getByTestId("snooze-preset-3h"));
-    await waitFor(() => expect(shown(), "an open card leaves 等待回覆").toBeNull());
+    await waitFor(() => expect(shown(), "an open card leaves 待我回覆").toBeNull());
     expect(getByTestId("replies-count").textContent).toBe("0 張請示卡");
     await selectRepliesTab("snoozed");
     expect(paneIds("snoozed-card")).toEqual(["rc-1"]);
     expect(getByTestId("replies-count").textContent).toBe("1 張請示卡");
   });
 
-  it("a snoozed card can still be opened and answered, or expired, from 稍後再看", async () => {
+  it("a snoozed card can still be opened and answered, or expired, from 已延後", async () => {
     const now = Date.now() / 1000;
     __injectMockReplyCard(mkCard({ id: "rc-a", summary: "延後要回答", snoozedUntilTs: now + 3600 }));
     __injectMockReplyCard(mkCard({ id: "rc-e", summary: "延後要過期", snoozedUntilTs: now + 7200 }));
@@ -2028,7 +2032,7 @@ describe("RepliesPage", () => {
     expect(document.querySelector('[data-testid="expired-card"]')?.getAttribute("data-reply-card-id")).toBe("rc-e");
   });
 
-  it("a 409 on 稍後再看 → says the card was already handled, closes the menu and re-reads the panes; any other failure keeps the menu open with an error", async () => {
+  it("a 409 on 延後 → says the card was already handled, closes the menu and re-reads the panes; any other failure keeps the menu open with an error", async () => {
     __injectMockReplyCard(mkCard({ id: "rc-1" }));
     const snoozeSpy = vi
       .spyOn(api, "snoozeReplyCard")
@@ -2050,14 +2054,14 @@ describe("RepliesPage", () => {
     const before = listSpy.mock.calls.length;
     fireEvent.click(getByTestId("snooze-preset-1h"));
     expect((await findByTestId("replies-action-error")).textContent).toBe(
-      "這張卡已經回覆或標為過期，不能再延後"
+      "這張卡已經回覆或作廢，不能再延後"
     );
     await waitFor(() => expect(queryByTestId("snooze-menu-rc-1")).toBeNull());
     expect(snoozeSpy).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(listSpy.mock.calls.length).toBeGreaterThan(before));
   });
 
-  it("a failed 取消延後 → an error on that card, which stays in 稍後再看; a 409 instead says the card was already handled and re-reads the panes", async () => {
+  it("a failed 取消延後 → an error on that card, which stays in 已延後; a 409 instead says the card was already handled and re-reads the panes", async () => {
     const now = Date.now() / 1000;
     __injectMockReplyCard(mkCard({ id: "rc-1", snoozedUntilTs: now + 3600 }));
     vi.spyOn(api, "snoozeReplyCard")
@@ -2078,13 +2082,13 @@ describe("RepliesPage", () => {
     const before = listSpy.mock.calls.length;
     fireEvent.click(getByTestId("unsnooze-card"));
     expect((await findByTestId("replies-action-error")).textContent).toBe(
-      "這張卡已經回覆或標為過期，不用再取消延後"
+      "這張卡已經回覆或作廢，不用再取消延後"
     );
     expect(queryByTestId("unsnooze-error")).toBeNull();
     await waitFor(() => expect(listSpy.mock.calls.length).toBeGreaterThan(before));
   });
 
-  it("on a phone 稍後再看 opens as a bottom sheet; tapping the dimmed backdrop closes it without opening the card", async () => {
+  it("on a phone 延後 opens as a bottom sheet; tapping the dimmed backdrop closes it without opening the card", async () => {
     const matchMedia = window.matchMedia;
     window.matchMedia = ((query: string) => ({
       matches: query.includes("max-width: 720px"),
@@ -2098,7 +2102,7 @@ describe("RepliesPage", () => {
       await waitFor(() => expect(paneIds("waiting-card")).toEqual(["rc-1"]));
       fireEvent.click(getByTestId("snooze-card"));
       const sheet = await findByTestId("snooze-menu-rc-1");
-      expect(sheet.className).toBe("reply-snooze reply-snooze--sheet");
+      expect(sheet.className).toBe("reply-action-pop reply-action-pop--sheet");
       expect(sheet.parentElement?.getAttribute("data-testid")).toBe("snooze-backdrop");
 
       fireEvent.click(getByTestId("snooze-backdrop"));
@@ -2140,7 +2144,7 @@ describe("RepliesPage", () => {
     expect(card.getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("a finger held 500ms on a card opens the chat's sheet with the head's actions — 跳到原訊息, plus 稍後再看・標為過期 while it waits, then 複製整張卡片內容・選取文字, never 回覆這則 — without folding it; a mouse held as long opens nothing", async () => {
+  it("a finger held 500ms on a card opens the chat's sheet with the head's actions — 跳到原訊息, plus 延後・作廢 while it waits, then 複製整張卡片內容・選取文字, never 回覆這則 — without folding it; a mouse held as long opens nothing", async () => {
     __injectMockReplyCard(mkCard({ id: "rc-1" }));
     __injectMockReplyCard(
       mkCard({
@@ -2170,7 +2174,7 @@ describe("RepliesPage", () => {
     expect(menuLabels()).toEqual([]);
 
     await hold(summary, 520);
-    expect(menuLabels()).toEqual(["跳到原訊息", "稍後再看", "標為過期", "複製整張卡片內容", "選取文字"]);
+    expect(menuLabels()).toEqual(["分享", "跳到原訊息", "延後", "作廢", "複製整張卡片內容", "選取文字"]);
     expect(card.classList.contains("reply-card--pressed")).toBe(true);
     fireEvent.click(summary, { detail: 1 });
     expect(card.getAttribute("aria-expanded"), "the press's own click folded the card").toBe("false");
@@ -2181,7 +2185,7 @@ describe("RepliesPage", () => {
     expect(menuLabels()).toEqual([]);
 
     await hold(document.querySelector('[data-reply-card-id="rc-secret"] .reply-card__summary')!, 520);
-    expect(menuLabels()).toEqual(["跳到原訊息", "稍後再看", "標為過期", "複製整張卡片內容", "選取文字"]);
+    expect(menuLabels()).toEqual(["分享", "跳到原訊息", "延後", "作廢", "複製整張卡片內容", "選取文字"]);
     act(() => {
       fireEvent.pointerDown(getByTestId("chat-msg-sheet-backdrop"));
     });
@@ -2193,7 +2197,7 @@ describe("RepliesPage", () => {
     expect(menuLabels()).toEqual(["跳到原訊息", "複製整張卡片內容", "選取文字"]);
   });
 
-  it("the sheet's 稍後再看 (取消延後 on a snoozed card), 標為過期 and 跳到原訊息 do what the head's buttons do: the same snooze menu, as a sheet; the same unsnooze; the same expire confirmation; the same chat route — and a keyboard's first activation in what the sheet opened is not swallowed", async () => {
+  it("the sheet's 延後 (取消延後 on a snoozed card), 作廢 and 跳到原訊息 do what the head's buttons do: the same snooze menu, as a sheet; the same unsnooze; the same expire confirmation; the same chat route — and a keyboard's first activation in what the sheet opened is not swallowed", async () => {
     vi.spyOn(Date, "now").mockReturnValue(THU_10AM * 1000);
     __injectMockReplyCard(mkCard({ id: "rc-1", createdTs: THU_10AM - 600 }));
     __injectMockReplyCard(mkCard({ id: "rc-2", createdTs: THU_10AM - 1200 }));
@@ -2205,9 +2209,9 @@ describe("RepliesPage", () => {
       document.querySelector(`[data-reply-card-id="${id}"] .reply-card__summary`)!;
 
     await hold(summaryOf("rc-1"), 520);
-    choose("稍後再看");
+    choose("延後");
     const sheet = await findByTestId("snooze-menu-rc-1");
-    expect(sheet.className).toBe("reply-snooze reply-snooze--sheet");
+    expect(sheet.className).toBe("reply-action-pop reply-action-pop--sheet");
     expect(sheet.parentElement?.getAttribute("data-testid")).toBe("snooze-backdrop");
     // A bare click, as a keyboard Enter or a screen reader sends: no
     // pointerdown first to tell the long press its own click has passed.
@@ -2219,7 +2223,7 @@ describe("RepliesPage", () => {
     await selectRepliesTab("snoozed");
     expect(paneIds("snoozed-card")).toEqual(["rc-1", "rc-s"]);
     await hold(summaryOf("rc-s"), 520);
-    expect(menuLabels()).toEqual(["跳到原訊息", "取消延後", "標為過期", "複製整張卡片內容", "選取文字"]);
+    expect(menuLabels()).toEqual(["分享", "跳到原訊息", "取消延後", "作廢", "複製整張卡片內容", "選取文字"]);
     choose("取消延後");
     await waitFor(() => expect(paneIds("snoozed-card")).toEqual(["rc-1"]));
     expect(snoozeSpy).toHaveBeenLastCalledWith("rc-s", null);
@@ -2227,7 +2231,7 @@ describe("RepliesPage", () => {
     expect(paneIds("waiting-card")).toEqual(["rc-2", "rc-s"]);
 
     await hold(summaryOf("rc-2"), 520);
-    choose("標為過期");
+    choose("作廢");
     expect(paneIds("waiting-card")).toEqual(["rc-2", "rc-s"]);
     fireEvent.click(await findByTestId("expire-confirm-btn"), { detail: 0 });
     await waitFor(() => expect(paneIds("waiting-card")).toEqual(["rc-s"]));
@@ -2309,12 +2313,12 @@ describe("RepliesPage", () => {
     }
   });
 
-  it("a 稍後再看 opened from the long-press menu is asked for once: the card coming back to 待回覆 later does not open the menu by itself", async () => {
+  it("a 延後 opened from the long-press menu is asked for once: the card coming back to 待我回覆 later does not open the menu by itself", async () => {
     __injectMockReplyCard(mkCard({ id: "rc-1" }));
     const { findByTestId, queryByTestId, getByTestId } = renderPage();
     await waitFor(() => expect(paneIds("waiting-card")).toEqual(["rc-1"]));
     await hold(document.querySelector('[data-reply-card-id="rc-1"] .reply-card__summary')!, 520);
-    choose("稍後再看");
+    choose("延後");
     await findByTestId("snooze-menu-rc-1");
     fireEvent.click(getByTestId("snooze-preset-3h"));
     await waitFor(() => expect(paneIds("waiting-card")).toEqual([]));
@@ -2326,13 +2330,13 @@ describe("RepliesPage", () => {
     expect(queryByTestId("snooze-menu-rc-1")).toBeNull();
   });
 
-  it("Esc on a 稍後再看 sheet the long-press menu opened gives focus back to the card, not to the hidden head button nor to the page", async () => {
+  it("Esc on a 延後 sheet the long-press menu opened gives focus back to the card, not to the hidden head button nor to the page", async () => {
     __injectMockReplyCard(mkCard({ id: "rc-1" }));
     const { findByTestId, queryByTestId, getByTestId } = renderPage();
     await waitFor(() => expect(paneIds("waiting-card")).toEqual(["rc-1"]));
     const card = document.querySelector<HTMLElement>('[data-reply-card-id="rc-1"]')!;
     await hold(card.querySelector(".reply-card__summary")!, 520);
-    choose("稍後再看");
+    choose("延後");
     await findByTestId("snooze-menu-rc-1");
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     expect(queryByTestId("snooze-menu-rc-1")).toBeNull();
@@ -2402,7 +2406,7 @@ describe("RepliesPage", () => {
   });
 
 
-  it("in the selection mode a card whose snooze runs out stays under 稍後再看 and in the mode; a card answered elsewhere, which leaves the list, ends the mode with the rest of the page back in reach", async () => {
+  it("in the selection mode a card whose snooze runs out stays under 已延後 and in the mode; a card answered elsewhere, which leaves the list, ends the mode with the rest of the page back in reach", async () => {
     __injectMockReplyCard(mkCard({ id: "rc-1", body: "收件人寫在附件裡", snoozedUntilTs: Date.now() / 1000 + 3600 }));
     __injectMockReplyCard(mkCard({ id: "rc-2", createdTs: Date.now() / 1000 - 3600 }));
     const { getByTestId, queryByTestId } = renderPage();

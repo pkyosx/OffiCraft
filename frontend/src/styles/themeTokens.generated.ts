@@ -35,6 +35,7 @@ export const THEME_COLOR_TOKENS: readonly string[] = [
   "--color-dot-stopped",
   "--color-dot-stopping",
   "--color-dot-waking",
+  "--color-external-card",
   "--color-hot",
   "--color-icon-amber",
   "--color-icon-amber-text",
@@ -95,6 +96,7 @@ export const THEME_COLOR_TOKENS: readonly string[] = [
 export const THEME_ALIAS_DEFAULT_TOKENS: Readonly<Record<string, string>> = {
   "--color-backdrop": "--color-shadow",
   "--color-danger-badge-ring": "--color-bg",
+  "--color-external-card": "--color-step-waiting-external",
   "--color-knob": "--color-overlay",
   "--color-main-bg": "--color-bg",
   "--color-nav-bg": "--color-bg",

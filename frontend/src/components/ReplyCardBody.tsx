@@ -1,4 +1,4 @@
-// ReplyCardBody — the SHARED interior of a reply card (等我回覆卡), extracted
+// ReplyCardBody — the SHARED interior of a reply card (待我回覆卡), extracted
 // from RepliesPage for B3 so the two render surfaces can never drift:
 //
 //   • RepliesPage (§2)   — wraps these in its own article shell (identity row,
@@ -19,17 +19,22 @@
 //                           carrying whatever is already typed alongside it.
 //                           Answering is the only POSITIVE way out
 //                           (no close/skip control exists —
-//                           spec; 標為過期 (owner/admin agent, and since T-1b88
+//                           spec; 作廢 (owner/admin agent, and since T-1b88
 //                           the card's own author) lives in the card
 //                           HEAD, outside this shared interior).
 //   ReplyCardAnsweredBody — the final answer tagged 你選的 (+ AI 建議 when any
 //                           circled option carries aiPick), 查看當初選項 expand, and 重新決定
 //                           at the expansion's bottom (options re-arm + the
 //                           same composer; cancel keeps the original answer).
-//   ReplyCardExpiredBody  — the terminal 已過期 state (T-1aa4): a grey static
+//   ReplyCardExpiredBody  — the terminal 已作廢 state (T-1aa4): a grey static
 //                           note + the original options as a static review; no
 //                           pick, no composer, no 重新決定 — an expiry is not
 //                           an answer and never reopens.
+//
+// An EXTERNAL card (one that someone without an account answers through a link)
+// waits with the same box as any other: the owner may answer it himself. Once
+// that person has answered, the waiting body asks the owner to confirm it or
+// decide anew, and every later body shows it above the owner's own answer.
 //
 // A `secret` card has no options. Its waiting body swaps the chips for the masked
 // box and keeps the composer as is; its answered body is the value's state unless
@@ -50,7 +55,13 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import { useI18n } from "../i18n";
-import type { ReplyCard, ReplyCardAnswerInput } from "../api/adapter";
+import type {
+  ReplyCard,
+  ReplyCardAnswerInput,
+  ReplyCardExternalAnswerView,
+  ReplyCardRow,
+  ReplyCardSecretView,
+} from "../api/adapter";
 import {
   AttachmentLinkCommentsContext,
   useAttachmentLinkComments,
@@ -62,8 +73,13 @@ import { ComposerAttachmentPreview } from "./ComposerAttachmentPreview";
 import { useReplyCardQuoteTarget } from "./ChatSelectionReply";
 import { MentionText } from "./MentionText";
 import { useMentionRosterContext } from "../hooks/useMentionComposer";
-import { ChevronRightIcon, CircleCheckIcon, UserClockIcon } from "./icons";
-import { ExpireActionIcon, SnoozeActionIcon } from "./replyCardActionIcons";
+import {
+  ChevronRightIcon,
+  CircleCheckIcon,
+  UserClockIcon,
+} from "./icons";
+import { ExternalAnswerRow } from "./ReplyCardExternal";
+import { ExpireActionIcon, MakeExternalActionIcon, SnoozeActionIcon } from "./replyCardActionIcons";
 import { CopyIdChip } from "./IdChips";
 import { TaskDueChip, TaskIdChip, TaskPriorityBadge } from "./TaskChips";
 import { effectiveLeadMinutes } from "../lib/dueDate";
@@ -111,7 +127,7 @@ import { OutgoingFileChips, OutgoingSendState } from "./OutgoingAttachments";
  *
  * Un-ticking must stay reachable: "nothing circled" is the state the send button
  * refuses to send. */
-function toggleSelection(selected: number[], idx: number): number[] {
+export function toggleSelection(selected: number[], idx: number): number[] {
   if (selected.includes(idx)) return selected.filter((i) => i !== idx);
   return [...selected, idx].sort((a, b) => a - b);
 }
@@ -130,7 +146,7 @@ function toggleSelection(selected: number[], idx: number): number[] {
  *
  * Not used by 重新決定: edit mode seeds from the answer ALREADY STANDING, so
  * re-opening a decision never quietly rewrites it into the AI's. */
-function initialSelection(card: ReplyCard): number[] {
+export function initialSelection(card: Pick<ReplyCard, "options" | "selectMode">): number[] {
   if (card.selectMode !== "multi") return [];
   return card.options.reduce<number[]>(
     (acc, opt, idx) => (opt.aiPick ? [...acc, idx] : acc),
@@ -269,7 +285,7 @@ function ReplyAnswerQuote({ quote, testId }: { quote: string | undefined; testId
   );
 }
 
-function ReplyOptionsToggle({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
+export function ReplyOptionsToggle({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
   const { t } = useI18n();
   return (
     <button type="button" className="reply-card__toggle" aria-expanded={expanded} onClick={onToggle}>
@@ -364,12 +380,15 @@ export function ReplyOptionChips({
   pickable,
   selectedIdxs = [],
   currentIdxs = [],
+  tagCurrent = true,
   onToggle,
 }: {
-  card: ReplyCard;
+  card: Pick<ReplyCard, "options" | "selectMode">;
   pickable: boolean;
   selectedIdxs?: number[];
   currentIdxs?: number[];
+  /** False marks `currentIdxs` without calling it the standing answer. */
+  tagCurrent?: boolean;
   onToggle?: (idx: number) => void;
 }) {
   const { t } = useI18n();
@@ -431,7 +450,7 @@ export function ReplyOptionChips({
               <span className="reply-option__num">{idx + 1}</span>
             )}
             <span className="reply-option__text">{opt.text}</span>
-            {isCurrent && (
+            {isCurrent && tagCurrent && (
               <span className="reply-tag reply-tag--current">
                 {t.replies.currentTag}
               </span>
@@ -453,12 +472,12 @@ export function ReplyOptionChips({
  * be lit), but on a multi card "nothing ticked" and "everything ticked" differ
  * only by which chips are lit — so the count is written out. Both buttons only
  * restage the ticks; nothing is sent until the composer's send. */
-function ReplySelectionBar({
+export function ReplySelectionBar({
   card,
   selected,
   onChange,
 }: {
-  card: ReplyCard;
+  card: Pick<ReplyCard, "options" | "selectMode">;
   selected: number[];
   onChange: (next: number[]) => void;
 }) {
@@ -582,17 +601,32 @@ export function ReplyCardHandledRow({ time }: { time: string }) {
   );
 }
 
-export type ReplyCardState = "waiting" | "snoozed" | "answered" | "expired";
+/** `external`: waiting for someone outside instead of the owner. */
+export type ReplyCardState = "waiting" | "external" | "snoozed" | "answered" | "expired";
 
-/** The icon that leads the first line and says where the card stands. */
-export function ReplyCardStatusIcon({ state, id }: { state: ReplyCardState; id?: string }) {
-  const { t } = useI18n();
-  const label = {
+function replyCardStateLabel(t: Dict, state: ReplyCardState, lapsed: boolean): string {
+  return {
     waiting: t.tasks.replyWaitingTag,
+    external: t.replies.tabExternal,
     snoozed: t.tasks.replySnoozedTag,
     answered: t.tasks.replyAnsweredTag,
-    expired: t.replies.expiredTag,
+    expired: lapsed ? t.replies.secretLapsedTag : t.replies.expiredTag,
   }[state];
+}
+
+/** The icon that leads the first line and says where the card stands. */
+function ReplyCardStatusIcon({
+  state,
+  id,
+  lapsed = false,
+}: {
+  state: ReplyCardState;
+  id?: string;
+  /** `secretLapsed` of an expired card. */
+  lapsed?: boolean;
+}) {
+  const { t } = useI18n();
+  const label = replyCardStateLabel(t, state, lapsed);
   return (
     <span
       id={id}
@@ -605,6 +639,8 @@ export function ReplyCardStatusIcon({ state, id }: { state: ReplyCardState; id?:
     >
       {state === "waiting" ? (
         <UserClockIcon size={16} />
+      ) : state === "external" ? (
+        <MakeExternalActionIcon size={16} />
       ) : state === "snoozed" ? (
         <SnoozeActionIcon size={16} />
       ) : state === "answered" ? (
@@ -613,6 +649,93 @@ export function ReplyCardStatusIcon({ state, id }: { state: ReplyCardState; id?:
         <ExpireActionIcon size={16} />
       )}
     </span>
+  );
+}
+
+/** The first line. An EXTERNAL card's is a colour band that names it and says
+ * where it stands in words, in every state (owner: it must never look like an
+ * ordinary card). `children` is the right end. */
+export function ReplyCardHead({
+  id,
+  external,
+  state,
+  lapsed,
+  idBelow = false,
+  children,
+}: {
+  id: string;
+  external: ReplyCardRow["external"] | undefined;
+  state: ReplyCardState;
+  lapsed: boolean;
+  /** `ReplyCardAskerLine` draws the id instead. */
+  idBelow?: boolean;
+  children: ReactNode;
+}) {
+  const { t } = useI18n();
+  if (!external) {
+    return (
+      <header className="reply-card__head">
+        <ReplyCardStatusIcon state={state} lapsed={lapsed} />
+        <ReplyCardIdChip id={id} />
+        {children}
+      </header>
+    );
+  }
+  return (
+    <header className="reply-card__head reply-card__head--external">
+      <span className="reply-card__external-name">
+        <MakeExternalActionIcon size={16} />
+        {t.replies.externalCardName}
+      </span>
+      {!idBelow && <ReplyCardIdChip id={id} />}
+      <ExternalCardState state={state} lapsed={lapsed} />
+      {children}
+    </header>
+  );
+}
+
+function ExternalCardState({ state, lapsed }: { state: ReplyCardState; lapsed: boolean }) {
+  const { t } = useI18n();
+  return (
+    <span
+      className={`reply-card__external-state reply-card__external-state--${state}`}
+      data-testid="external-card-state"
+    >
+      {state === "waiting" ? t.replies.externalToConfirm : replyCardStateLabel(t, state, lapsed)}
+    </span>
+  );
+}
+
+/** What leads a card folded to one row. */
+export function ReplyCardFoldedState({
+  id,
+  external,
+  state,
+}: {
+  id: string;
+  external: ReplyCardRow["external"] | undefined;
+  state: ReplyCardState;
+}) {
+  const { t } = useI18n();
+  if (!external) return <ReplyCardStatusIcon state={state} id={id} />;
+  return (
+    <span className="reply-card__folded-external" id={id}>
+      <span role="img" aria-label={t.replies.externalCardName} title={t.replies.externalCardName}>
+        <MakeExternalActionIcon size={16} />
+      </span>
+      <ExternalCardState state={state} lapsed={false} />
+    </span>
+  );
+}
+
+/** The asker's line. On a phone the band has no room for an external card's id. */
+export function ReplyCardAskerLine({ id, idHere, children }: { id: string; idHere: boolean; children: ReactNode }) {
+  if (!idHere) return <>{children}</>;
+  return (
+    <div className="reply-card__asker-line">
+      {children}
+      <ReplyCardIdChip id={id} />
+    </div>
   );
 }
 
@@ -744,10 +867,10 @@ function useDraftQuote(draftKey: string): [string, (quote: string) => void] {
   return [quote, (next) => saveChatDraftQuote(draftKey, next)];
 }
 
-/** Whether 重新決定 was left with something the owner wrote. Opening edit mode
- * stores the standing answer's quote on its own, and that alone must not make
- * the card reopen in edit mode. */
-function hasComposedReanswer(draftKey: string): boolean {
+/** Whether an answer box was left with something the owner wrote. Opening
+ * 重新決定 stores the standing answer's quote on its own, and that alone must
+ * not make the card reopen in edit mode. */
+function hasComposedAnswer(draftKey: string): boolean {
   const draft = getChatDraft(draftKey);
   return !!draft && (draft.text.length > 0 || draft.attachments.length > 0);
 }
@@ -801,7 +924,7 @@ function useChipPick(
  * `autoFocus` is the caller saying the owner just opened this card. A card that
  * merely arrives or re-renders must never pull focus away from what they are
  * typing elsewhere. */
-function ReplyCardSecretBox({
+export function ReplyCardSecretBox({
   autoFocus,
   onAutoFocused,
   onProvide,
@@ -878,26 +1001,116 @@ function ReplyCardSecretBox({
   );
 }
 
-/** A WAITING card's interior: pickable chips + the typed composer. `onAnswer`
- * rejecting must be surfaced by the caller (the chips can simply be clicked
- * again; the composer keeps its content). A secret card shows the masked box in
- * the chips' place, sending through `onProvideSecret`. */
-export function ReplyCardWaitingBody({
-  card,
-  onAnswer,
-  onProvideSecret,
-  autoFocusSecret = false,
-  onSecretAutoFocused,
-}: {
+interface WaitingBodyProps {
   card: ReplyCard;
   onAnswer: (input: ReplyCardAnswerInput) => Promise<void>;
   onProvideSecret?: (value: string) => Promise<void>;
   autoFocusSecret?: boolean;
   onSecretAutoFocused?: () => void;
+}
+
+/** A WAITING card's interior: pickable chips + the typed composer. `onAnswer`
+ * rejecting must be surfaced by the caller (the chips can simply be clicked
+ * again; the composer keeps its content). A secret card shows the masked box in
+ * the chips' place, sending through `onProvideSecret`. Once someone outside has
+ * answered, it shows that answer for the owner to confirm. */
+export function ReplyCardWaitingBody({
+  onConfirmExternal,
+  ...box
+}: WaitingBodyProps & {
+  /** Pass the external answer on. Every surface that shows real cards gives it. */
+  onConfirmExternal?: () => Promise<void>;
+}) {
+  const answer = box.card.externalAnswer;
+  if (!answer) return <ReplyCardAnswerBox {...box} />;
+  return <ReplyCardExternalReview {...box} answer={answer} onConfirm={onConfirmExternal} />;
+}
+
+/** The answer of someone outside that the owner has not passed on yet. 重新決定
+ * opens the ordinary answer box; an answer the owner had already begun or sent
+ * opens it by itself, so nothing he wrote goes out of sight. */
+function ReplyCardExternalReview({
+  answer,
+  onConfirm,
+  ...box
+}: WaitingBodyProps & { answer: ReplyCardExternalAnswerView; onConfirm?: () => Promise<void> }) {
+  const { t } = useI18n();
+  const { card } = box;
+  const draftKey = replyCardAnswerDraftKey(card.id);
+  const sending = useOutgoing<OutgoingAnswer>(draftKey).length > 0;
+  const [editing, setEditing] = useState(() => sending || hasComposedAnswer(draftKey));
+  const [busy, setBusy] = useState(false);
+
+  async function confirm() {
+    if (busy || !onConfirm) return;
+    setBusy(true);
+    try {
+      await onConfirm();
+    } catch {
+      // The caller says what went wrong.
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <ExternalAnswerRow card={card} answer={answer} />
+      {editing ? (
+        <>
+          <ReplyCardAnswerBox {...box} revising={answer} />
+          {!sending && (
+            <button
+              type="button"
+              className="reply-card__cancel"
+              onClick={() => {
+                clearChatDraft(draftKey);
+                setEditing(false);
+              }}
+            >
+              {t.common.cancel}
+            </button>
+          )}
+        </>
+      ) : (
+        <div className="reply-external__decide">
+          <button
+            type="button"
+            className="reply-card__redecide reply-card__redecide--primary"
+            disabled={busy || !onConfirm}
+            onClick={() => void confirm()}
+            data-testid="external-confirm"
+          >
+            {t.replies.confirmExternal}
+          </button>
+          <button
+            type="button"
+            className="reply-card__redecide"
+            disabled={busy}
+            onClick={() => setEditing(true)}
+          >
+            {t.replies.redecide}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function ReplyCardAnswerBox({
+  card,
+  onAnswer,
+  onProvideSecret,
+  autoFocusSecret = false,
+  onSecretAutoFocused,
+  revising,
+}: WaitingBodyProps & {
+  /** The external answer the owner is replacing. */
+  revising?: ReplyCardExternalAnswerView;
 }) {
   const { t } = useI18n();
   const [selected, setSelected] = useState<number[]>(() =>
-    initialSelection(card),
+    revising && card.selectMode === "multi" ? (revising.optionIdxs ?? []) : initialSelection(card),
   );
   const draftKey = replyCardAnswerDraftKey(card.id);
   const [excerpt, setExcerpt] = useDraftQuote(draftKey);
@@ -934,10 +1147,13 @@ export function ReplyCardWaitingBody({
         )
       ) : (
         <>
+          {revising && <div className="reply-card__hint">{t.replies.redecideHint}</div>}
           <ReplyOptionChips
             card={card}
             pickable
             selectedIdxs={selected}
+            currentIdxs={revising?.optionIdxs ?? []}
+            tagCurrent={false}
             onToggle={pick}
           />
           <ReplySelectionBar
@@ -951,7 +1167,7 @@ export function ReplyCardWaitingBody({
         draftKey={draftKey}
         authorId={card.from}
         taskTypeKey={card.task?.typeKey}
-        placeholder={t.replies.inputPlaceholder}
+        placeholder={revising ? t.replies.redecidePlaceholder : t.replies.inputPlaceholder}
         hasSelection={selected.length > 0}
         sendNowRef={sendNowRef}
         focusRef={focusRef}
@@ -995,30 +1211,40 @@ export function ReplyCardExpiredBody({ card }: { card: ReplyCard }) {
         <span className="reply-tag reply-tag--expired">
           {t.replies.expiredTag}
         </span>
-        <span className="reply-card__expired-note">
-          {t.replies.expiredNote}
-        </span>
+        {!card.externalAnswer && (
+          <span className="reply-card__expired-note">{t.replies.expiredNote}</span>
+        )}
       </div>
+      {card.externalAnswer && <ExternalAnswerRow card={card} answer={card.externalAnswer} />}
       <ReplyOptionChips card={card} pickable={false} />
     </>
   );
 }
 
-/** A secret card holding (or having held) the owner's value, opened: its state only,
- * no timestamp, by owner ruling. Collapsed it reads as any answered card. */
-function ReplyCardSecretValueFace({ card }: { card: ReplyCard }) {
+/** A secret card holding (or having held) a value, opened: its state only,
+ * no timestamp, by owner ruling. Collapsed it reads as any answered card. A value
+ * from outside wears that person's tag; one the owner gave instead stands under
+ * their answer. */
+function ReplyCardSecretValueFace({ card, secret }: { card: ReplyCard; secret: ReplyCardSecretView }) {
   const { t } = useI18n();
+  const external = card.externalAnswer;
   return (
-    <div className="reply-card__answer" data-testid="secret-face" data-secret-state={card.secret!.state}>
-      <span className="reply-tag reply-tag--answered" data-testid="secret-tag">
-        {card.secret!.state === "retrieved" ? t.replies.secretRetrievedTag : t.replies.secretProvidedTag}
-      </span>
-    </div>
+    <>
+      {external && card.answer && <ExternalAnswerRow card={card} answer={external} />}
+      <div className="reply-card__answer" data-testid="secret-face" data-secret-state={secret.state}>
+        {external && !card.answer && (
+          <span className="reply-tag reply-tag--pick">{t.replies.externalAnswerTag}</span>
+        )}
+        <span className="reply-tag reply-tag--answered" data-testid="secret-tag">
+          {secret.state === "retrieved" ? t.replies.secretRetrievedTag : t.replies.secretProvidedTag}
+        </span>
+      </div>
+    </>
   );
 }
 
 /** An ANSWERED card's interior. A secret card holding a value shows where that
- * value stands; everything else is the answer the owner gave. */
+ * value stands; everything else is the answer that was given. */
 export function ReplyCardAnsweredBody({
   card,
   onReanswer,
@@ -1027,9 +1253,9 @@ export function ReplyCardAnsweredBody({
   onReanswer: (input: ReplyCardAnswerInput) => Promise<void>;
 }) {
   useDropUnsentAnswer(card.id);
-  const state = card.kind === "secret" ? card.secret?.state : undefined;
-  if (state === "provided" || state === "retrieved") {
-    return <ReplyCardSecretValueFace card={card} />;
+  const secret = card.kind === "secret" ? card.secret : null;
+  if (secret && (secret.state === "provided" || secret.state === "retrieved")) {
+    return <ReplyCardSecretValueFace card={card} secret={secret} />;
   }
   return <ReplyCardStandingAnswer card={card} onReanswer={onReanswer} />;
 }
@@ -1051,11 +1277,13 @@ function ReplyCardStandingAnswer({
   const draftKey = replyCardReanswerDraftKey(card.id);
   // A 重新決定 left half-written reopens in edit mode, so a collapse or a page
   // switch hands the draft straight back.
-  const [expanded, setExpanded] = useState(() => hasComposedReanswer(draftKey));
-  const [editing, setEditing] = useState(() => hasComposedReanswer(draftKey));
+  const [expanded, setExpanded] = useState(() => hasComposedAnswer(draftKey));
+  const [editing, setEditing] = useState(() => hasComposedAnswer(draftKey));
 
   const ans = card.answer;
-  const optionIdxs = ans?.optionIdxs ?? [];
+  const externalAnswer = card.externalAnswer;
+  // A confirmed external answer stands until the owner gives his own.
+  const optionIdxs = (ans ?? externalAnswer)?.optionIdxs ?? [];
   // What 重新決定 has staged. Seeded from the standing answer when edit mode
   // opens, so "change one of my three picks" does not start from nothing.
   const [selected, setSelected] = useState<number[]>(() =>
@@ -1092,7 +1320,7 @@ function ReplyCardStandingAnswer({
       return;
     }
     setExpanded(true);
-    if (hasComposedReanswer(draftKey)) startEditing();
+    if (hasComposedAnswer(draftKey)) startEditing();
   }
 
   function cancelEditing() {
@@ -1119,15 +1347,18 @@ function ReplyCardStandingAnswer({
 
   return (
     <>
+      {externalAnswer && <ExternalAnswerRow card={card} answer={externalAnswer} />}
       {/* An answer may carry SEVERAL options AND typed text — all of them
        * render; showing only the first would silently drop the rest of the
        * decision. */}
-      <ReplyAnswerRow
-        card={card}
-        optionIdxs={optionIdxs}
-        text={ans?.text ?? ""}
-        testId="final-answer"
-      />
+      {(ans || !externalAnswer) && (
+        <ReplyAnswerRow
+          card={card}
+          optionIdxs={optionIdxs}
+          text={ans?.text ?? ""}
+          testId="final-answer"
+        />
+      )}
       <ReplyAnswerQuote quote={ans?.replyExcerpt} testId="final-answer-quote" />
       <ReplyAnswerAttachments card={card} />
 

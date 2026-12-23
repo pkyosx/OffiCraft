@@ -20,36 +20,46 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "../i18n";
-import type { OutsourceWorkerView, ReplyCard, ReplyCardAnswerInput } from "../api/adapter";
+import type {
+  OutsourceWorkerView,
+  ReplyCard,
+  ReplyCardAnswerInput,
+} from "../api/adapter";
 import type { Member } from "../types";
 import { api } from "../api";
 import { useFailedReadWatch } from "../hooks/useFailedReadWatch";
 import { useHashRoute } from "../lib/hashRoute";
-import { secretCardMayStillChange } from "../lib/replyCardReceipt";
+import { secretLapsed, settledCardMayStillChange } from "../lib/replyCardReceipt";
 import { formatAbsolute } from "../lib/dateFormat";
 import { avatarKindForMember } from "../lib/avatarKind";
 import { OWNER_ID } from "../lib/ownerUnread";
-import { useReplyCardSnoozed } from "../hooks/useReplyCards";
+import { useReplyCardSnoozed, useWaitingReplyCardRow } from "../hooks/useReplyCards";
+import { useIsMobile } from "../hooks/useIsMobile";
+import { awaitsExternal, standingExternalAnswer } from "../lib/externalCard";
+import { useLongPress } from "../hooks/useLongPress";
 import { useWorkerAvatarUrls, useWorkerCodenames } from "../hooks/useWorkerCodenames";
 import { Markdown } from "./Markdown";
 import {
   ReplyCardAnsweredBody,
   ReplyCardExpiredBody,
   ReplyCardHandledRow,
-  ReplyCardIdChip,
+  ReplyCardAskerLine,
+  ReplyCardHead,
   ReplyCardLinkComments,
   ReplyCardQuestionAttachments,
-  ReplyCardStatusIcon,
+  ReplyCardFoldedState,
   ReplyCardWaitingBody,
   replyCardAskerTask,
 } from "./ReplyCardBody";
+import { ReplyCardExternalTextTiles } from "./ReplyCardExternal";
+import { useInlineReplyCardActions } from "./InlineReplyCardActions";
+import { ChatMessagePressMenu, pressedReplyCard } from "./ChatMessagePressMenu";
 import { PersonBlock } from "./PersonBlock";
 import { roleLabel } from "./PresenceBadge";
 import type { DocCommentRecipient } from "../lib/docComments";
 import { unlinkMentions } from "../lib/mentionLinks";
 import { ChevronRightIcon } from "./icons";
 import { isCardToggleClick, isCardToggleKey } from "../lib/cardToggle";
-import { JumpToMessageIcon } from "./replyCardActionIcons";
 import "./replies.css";
 import "./card-head.css";
 import "./card-meta.css";
@@ -81,6 +91,7 @@ export function TaskReplyCard({
   workers?: OutsourceWorkerView[];
 }) {
   const { t, msg } = useI18n();
+  const mobile = useIsMobile();
   const [, setRoute] = useHashRoute();
   const [card, setCard] = useState<ReplyCard | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -110,6 +121,8 @@ export function TaskReplyCard({
   const cardRef = useRef(card);
   cardRef.current = card;
   const snoozed = useReplyCardSnoozed(replyCardId);
+  const waitingRow = useWaitingReplyCardRow(replyCardId);
+  const [pressMenuOpen, setPressMenuOpen] = useState(false);
   const stubIconId = useId();
 
   const askerId = card?.from ?? "";
@@ -175,7 +188,7 @@ export function TaskReplyCard({
       if (topic !== "reply_card") return;
       if (
         (statusRef.current === "answered" || statusRef.current === "expired") &&
-        !secretCardMayStillChange(cardRef.current)
+        !settledCardMayStillChange(cardRef.current)
       )
         return;
       refetch().catch((e) =>
@@ -256,6 +269,43 @@ export function TaskReplyCard({
     });
   }
 
+  const facts = card ?? waitingRow;
+  const actions = useInlineReplyCardActions({
+    cardId: replyCardId,
+    card: facts,
+    // The anchor in the chat comes with the card itself.
+    onJump: card ? jumpToChat : undefined,
+    expireTestId: "task-reply-card-expire",
+    withCopy: true,
+    onWrite: (fold) => {
+      ++readGenRef.current;
+      const next = cardRef.current ? fold(cardRef.current) : null;
+      if (!next) return;
+      cardRef.current = next;
+      statusRef.current = next.status;
+      setCard(next);
+      if (next.status !== "waiting") setOpen(true);
+    },
+    reread: () =>
+      refetch().catch((e) => console.warn("TaskReplyCard: refetch after a write failed", e)),
+    onError: setActionError,
+    openPressMenu: () => setPressMenuOpen(true),
+  });
+  const longPress = useLongPress(
+    (target) => (actions.pressItems.length > 0 && pressedReplyCard(target) ? true : null),
+    () => setPressMenuOpen(true),
+  );
+  // Portaled or not, their clicks bubble through the React tree to this card's
+  // and the task card's own toggles.
+  const overlays = (folded: boolean) => (
+    <div style={{ display: "contents" }} onClick={(e) => e.stopPropagation()}>
+      {actions.dialogs(folded)}
+      {pressMenuOpen && (
+        <ChatMessagePressMenu items={actions.pressItems} onClose={() => setPressMenuOpen(false)} />
+      )}
+    </div>
+  );
+
   // ── collapsed one-line summary (answered + not expanded) ───────────────────
   // Collapsed when the card is answered-ish and not expanded: either the card
   // is loaded and answered, or it mounted with an answered hint and was never
@@ -271,50 +321,64 @@ export function TaskReplyCard({
     // list separator — a multi-select answer reduced to its first option reads
     // as a narrower decision than the owner made. Free text is the fallback
     // only when no option was circled at all.
-    const pickedOptions = (card?.answer?.optionIdxs ?? []).map(
+    const external = card ? standingExternalAnswer(card) : null;
+    const pickedOptions = ((external ?? card?.answer)?.optionIdxs ?? []).map(
       (i) => card?.options[i]?.text ?? "",
     );
     const answerText = card
       ? pickedOptions.length > 0
         ? msg.replyPickedOptions(pickedOptions)
-        : unlinkMentions(card.answer?.text ?? "")
+        : external
+          ? external.text
+          : unlinkMentions(card.answer?.text ?? "")
       : "";
     return (
-      <div
-        className="reply-card task-reply-card task-reply-card--collapsed"
-        data-testid="task-reply-card"
-        data-reply-card-id={replyCardId}
-      >
-        <button
-          type="button"
-          className="task-reply-card__collapsed-row"
-          aria-expanded={false}
-          aria-label={t.tasks.expandReply}
-          aria-describedby={stubIconId}
-          title={t.tasks.expandReply}
-          data-testid="task-reply-card-expand"
-          onClick={() => setOpen(true)}
+      <>
+        <div
+          className="reply-card task-reply-card task-reply-card--collapsed"
+          {...longPress}
+          data-testid="task-reply-card"
+          data-reply-card-id={replyCardId}
         >
-          <ChevronRightIcon size={12} className="reply-card__caret" />
-          <ReplyCardStatusIcon state={expiredStub ? "expired" : "answered"} id={stubIconId} />
-          {card ? (
-            <>
-              <span className="task-reply-card__collapsed-summary">
-                {card.summary}
-              </span>
-              {answerText && (
-                <span className="task-reply-card__collapsed-answer">
-                  {answerText}
+          <button
+            type="button"
+            className="task-reply-card__collapsed-row"
+            aria-expanded={false}
+            aria-label={t.tasks.expandReply}
+            aria-describedby={stubIconId}
+            title={t.tasks.expandReply}
+            data-testid="task-reply-card-expand"
+            onClick={() => setOpen(true)}
+          >
+            <ChevronRightIcon size={12} className="reply-card__caret" />
+            <ReplyCardFoldedState
+              external={facts?.external}
+              state={expiredStub ? "expired" : "answered"}
+              id={stubIconId}
+            />
+            {card ? (
+              <>
+                <span className="task-reply-card__collapsed-summary">
+                  {card.summary}
                 </span>
-              )}
-            </>
-          ) : (
-            <span className="task-reply-card__collapsed-summary">
-              {fallbackSummary || t.tasks.expandReply}
-            </span>
-          )}
-        </button>
-      </div>
+                {external && (
+                  <span className="reply-tag reply-tag--pick">{t.replies.externalAnswerTag}</span>
+                )}
+                {answerText && (
+                  <span className="task-reply-card__collapsed-answer">
+                    {answerText}
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className="task-reply-card__collapsed-summary">
+                {fallbackSummary || t.tasks.expandReply}
+              </span>
+            )}
+          </button>
+        </div>
+        {overlays(true)}
+      </>
     );
   }
 
@@ -323,12 +387,16 @@ export function TaskReplyCard({
       ? card.status
       : snoozed
         ? "snoozed"
-        : "waiting";
+        : facts && awaitsExternal(facts)
+          ? "external"
+          : "waiting";
   // A secret card shows no time (owner).
   const handledTs =
     card && card.status !== "waiting" && card.kind !== "secret"
       ? (card.status === "expired" ? card.expiredTs : card.answeredTs) ?? null
       : null;
+
+  const idBelow = mobile && card != null && facts?.external != null;
 
   // The same first line, asker, title, meta rows and divider as the 請示 page's card.
   // No 相關任務 row: the card already sits inside its task.
@@ -340,6 +408,7 @@ export function TaskReplyCard({
     >
       <div
         className="reply-card task-reply-card"
+        {...longPress}
         data-testid="task-reply-card"
         data-reply-card-id={replyCardId}
         role="button"
@@ -353,22 +422,16 @@ export function TaskReplyCard({
           if (isCardToggleKey(e)) setOpen(!open);
         }}
       >
-        <header className="reply-card__head">
-          <ReplyCardStatusIcon state={headState} />
-          <ReplyCardIdChip id={replyCardId} />
+        <ReplyCardHead
+          id={replyCardId}
+          external={facts?.external}
+          state={headState}
+          lapsed={secretLapsed(card)}
+          idBelow={idBelow}
+        >
           <div className="reply-card__head-end">
             <div className="reply-card__actions">
-              {card && (
-                <button
-                  type="button"
-                  className="card-head__icon-btn"
-                  aria-label={t.replies.jumpToChat}
-                  title={t.replies.jumpToChat}
-                  onClick={jumpToChat}
-                >
-                  <JumpToMessageIcon size={14} />
-                </button>
-              )}
+              {actions.buttons}
             </div>
             {terminal ? (
               <button
@@ -387,9 +450,10 @@ export function TaskReplyCard({
               </span>
             )}
           </div>
-        </header>
+        </ReplyCardHead>
 
         {card && (
+          <ReplyCardAskerLine id={replyCardId} idHere={idBelow}>
           <PersonBlock
             name={askerMember?.name ?? askerWorker?.codename ?? unlistedNames.get(askerId) ?? askerId}
             avatar={{
@@ -416,14 +480,18 @@ export function TaskReplyCard({
             avatarTestId="reply-card-opener"
             nameTestId="reply-card-asker-name"
           />
+          </ReplyCardAskerLine>
         )}
         {/* T-a20b: summary is agent-authored free text (markdown), like body. */}
         {card?.summary && (
           <Markdown source={card.summary} className="reply-card__summary doc-md" />
         )}
-        {handledTs !== null && (
+        {card && (card.external || handledTs !== null) && (
           <div className="card-meta">
-            <ReplyCardHandledRow time={formatAbsolute(handledTs, Date.now() / 1000)} />
+            <ReplyCardExternalTextTiles card={card} onChange={actions.updateTexts} />
+            {handledTs !== null && (
+              <ReplyCardHandledRow time={formatAbsolute(handledTs, Date.now() / 1000)} />
+            )}
           </div>
         )}
         {open && card && <hr className="reply-card__divider" />}
@@ -443,7 +511,12 @@ export function TaskReplyCard({
 
         {open && card &&
           (card.status === "waiting" ? (
-            <ReplyCardWaitingBody card={card} onAnswer={doAnswer} onProvideSecret={doProvideSecret} />
+            <ReplyCardWaitingBody
+              card={card}
+              onAnswer={doAnswer}
+              onProvideSecret={doProvideSecret}
+              onConfirmExternal={actions.confirmExternal}
+            />
           ) : card.status === "expired" ? (
             <ReplyCardExpiredBody card={card} />
           ) : (
@@ -453,6 +526,7 @@ export function TaskReplyCard({
             />
           ))}
       </div>
+      {overlays(false)}
     </ReplyCardLinkComments>
   );
 }

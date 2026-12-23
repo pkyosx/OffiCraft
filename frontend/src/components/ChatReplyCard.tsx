@@ -1,16 +1,16 @@
-// ChatReplyCard — a reply card (等我回覆卡) rendered INLINE in the chat thread
+// ChatReplyCard — a reply card (待我回覆卡) rendered INLINE in the chat thread
 // (SPEC §3, B3 聊天整合). The carrying message only holds `replyCardId`
 // (meta.reply_card_id), so this component fetches the SINGLE card for its full
 // shape (options / status / answer). Two things have since carved exceptions
 // out of that "always fetches on mount", and both are load-bearing:
 //   · EVERY card mounts COLLAPSED and fetches only on expand (owner
-//     2026-09-04 `c-6f054c1cb481`: 待回覆的卡也跟已回覆一樣先不展開). The stub
+//     2026-09-04 `c-6f054c1cb481`: 待我回覆的卡也跟已回覆一樣先不展開). The stub
 //     needs nothing this component has to go and get — the summary is the
 //     carrying message's own body and the status is its hint — so the row's
 //     first painted frame is already its final height, for every card, and a
 //     chat history of dozens of cards fires zero `getReplyCard`s.
 // Every `reply_card` SSE delta still refetches a non-terminal card, and that
-// refetch IS the two-way sync: answering on the 等我回覆 page (or another
+// refetch IS the two-way sync: answering on the 待我回覆 page (or another
 // window) flips this card to answered in place, and answering here fans the
 // same topic so the page's lists + nav badge update.
 //
@@ -23,7 +23,7 @@
 // lives. Until T-48 the clearer was a side effect of the listing itself; the
 // dot's rule did not change when the mechanism did.
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type MutableRefObject } from "react";
 import { useI18n } from "../i18n";
 import type {
   ReplyCard,
@@ -33,17 +33,25 @@ import type {
 import { api } from "../api";
 import { useFailedReadWatch } from "../hooks/useFailedReadWatch";
 import { useHashRoute } from "../lib/hashRoute";
-import { useReplyCardSnoozed } from "../hooks/useReplyCards";
-import { mergeReplyCardWrite, secretCardMayStillChange } from "../lib/replyCardReceipt";
+import { useReplyCardSnoozed, useWaitingReplyCardRow } from "../hooks/useReplyCards";
+import {
+  mergeReplyCardWrite,
+  secretLapsed,
+  settledCardMayStillChange,
+} from "../lib/replyCardReceipt";
+import { awaitsExternal } from "../lib/externalCard";
+import { ReplyCardExternalTextTiles } from "./ReplyCardExternal";
+import { useInlineReplyCardActions } from "./InlineReplyCardActions";
+import type { PressMenuItem } from "./ChatMessagePressMenu";
 import { Markdown } from "./Markdown";
 import {
   ReplyCardAnsweredBody,
   ReplyCardExpiredBody,
   ReplyCardLinkComments,
   ReplyCardHandledRow,
-  ReplyCardIdChip,
+  ReplyCardHead,
   ReplyCardQuestionAttachments,
-  ReplyCardStatusIcon,
+  ReplyCardFoldedState,
   type ReplyCardState,
   ReplyCardTaskRow,
   ReplyCardWaitingBody,
@@ -51,9 +59,7 @@ import {
 import { useDueSoonLeadMinutes } from "../hooks/useDueSoonLeadMinutes";
 import { formatAbsolute } from "../lib/dateFormat";
 import type { DocCommentRecipient } from "../lib/docComments";
-import { ConfirmModal } from "./ConfirmModal";
 import { ChevronRightIcon } from "./icons";
-import { ExpireActionIcon } from "./replyCardActionIcons";
 import { TERMINAL_TASK_STATUSES } from "../lib/taskStatus";
 import "./replies.css";
 import "./card-head.css";
@@ -67,6 +73,8 @@ export function ChatReplyCard({
   expandWhen = false,
   selecting = false,
   keepOpenAfterSelecting = false,
+  pressItemsRef,
+  openPressMenu = () => {},
 }: {
   replyCardId: string;
   /** The carrying message's body (the server posts the card's summary as the
@@ -75,8 +83,8 @@ export function ChatReplyCard({
    * for a not-yet-expanded answered card (no card fetched yet). */
   fallbackSummary: string;
   /** The carrying message's read-time `reply_card_status` hint — what the
-   * collapsed stub labels itself with (待回覆 / 已回覆 / 已過期) before any card
-   * has been fetched. Null/undefined (unknown) is treated as 待回覆; the first
+   * collapsed stub labels itself with (待我回覆 / 已回覆 / 已作廢) before any card
+   * has been fetched. Null/undefined (unknown) is treated as 待我回覆; the first
    * expand replaces it with the card's own status. */
   initialStatus?: ReplyCard["status"] | null;
   /** Who a document linked from the card is commented to, by author id;
@@ -91,14 +99,17 @@ export function ChatReplyCard({
   selecting?: boolean;
   /** The mode ended with 回覆 into this card's answer box, which needs it open. */
   keepOpenAfterSelecting?: boolean;
+  /** Where the card leaves, by its id, what it offers in the long-press menu of
+   * the message it rides in: a touch-only screen draws no buttons on the card. */
+  pressItemsRef?: MutableRefObject<Map<string, PressMenuItem[]>>;
+  /** Opens that menu again, once what was chosen in it is done. */
+  openPressMenu?: () => void;
 }) {
-  const { t, msg } = useI18n();
+  const { t } = useI18n();
   const [, setRoute] = useHashRoute();
   const [card, setCard] = useState<ReplyCard | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [expireConfirmOpen, setExpireConfirmOpen] = useState(false);
-  const [expireBusy, setExpireBusy] = useState(false);
   // 🔴 EVERY CARD MOUNTS COLLAPSED, AND THAT IS WHAT REMOVED THE SHIFT (T-48,
   // owner 2026-09-04). It used to be only the terminal-hinted ones: a waiting
   // card mounted EXPANDED and empty, painted at its collapsed height, fetched,
@@ -130,10 +141,11 @@ export function ChatReplyCard({
   // satisfies the T-cdf4 guard below — an unrelated reply_card fan-out must NOT
   // wake it into a fetch, or lazy-load is defeated on the first SSE delta. A
   // collapsed WAITING card deliberately does not carry that immunity: it still
-  // refetches on a delta, which is how its stub flips 待回覆 → 已回覆 in place
+  // refetches on a delta, which is how its stub flips 待我回覆 → 已回覆 in place
   // when the card is answered from another surface.
   const statusRef = useRef<ReplyCard["status"] | null>(initialStatus ?? null);
   const snoozed = useReplyCardSnoozed(replyCardId);
+  const waitingRow = useWaitingReplyCardRow(replyCardId);
   const stubIconId = useId();
   const cardRef = useRef(card);
   cardRef.current = card;
@@ -151,7 +163,7 @@ export function ChatReplyCard({
   // ⚠️ Dropping a superseded read is the WHOLE fix here, and that is a property
   // of this surface, not a general licence: this read carries ONE card — the very
   // card the newer commit already describes — so nothing else is lost with it.
-  // The 等我回覆 pane cannot do this (its snapshot carries OTHER cards, including
+  // The 待我回覆 pane cannot do this (its snapshot carries OTHER cards, including
   // ones a peer just opened), which is why useReplyCards holds ids instead.
   const readGenRef = useRef(0);
 
@@ -218,7 +230,7 @@ export function ChatReplyCard({
 
   useEffect(() => {
     // Reconcile-by-refetch (contract B): a reply_card delta — an answer from
-    // the 等我回覆 page or another window — re-pulls THIS card so a still-waiting
+    // the 待我回覆 page or another window — re-pulls THIS card so a still-waiting
     // card flips to answered in place. But the reply_card topic is NOT
     // per-card: any card being opened/answered fans it to every mounted card.
     // Once THIS card is answered or expired (both terminal) the only thing
@@ -239,7 +251,7 @@ export function ChatReplyCard({
       if (topic !== "reply_card") return;
       if (
         (statusRef.current === "answered" || statusRef.current === "expired") &&
-        !secretCardMayStillChange(cardRef.current)
+        !settledCardMayStillChange(cardRef.current)
       )
         return;
       refetch().catch((e) =>
@@ -285,7 +297,7 @@ export function ChatReplyCard({
   // The flip holds because of TWO things together: (a) doAnswer adopts the write's
   // response, and (b) that adoption invalidates every read still in flight
   // (readGenRef). Remove either and the claim is false again — and it is only a
-  // claim about THIS card in THIS component; the 等我回覆 panes need their own
+  // claim about THIS card in THIS component; the 待我回覆 panes need their own
   // mechanism (useReplyCards' per-id holds), which is why they have one.
   async function doAnswer(input: ReplyCardAnswerInput) {
     try {
@@ -328,11 +340,11 @@ export function ChatReplyCard({
   }
 
   // The receipt has no `secret` block, so the deadline only comes with a re-read.
-  async function refetchAfterSecretWrite() {
+  async function refetchAfterWrite() {
     try {
       await refetch();
     } catch (e) {
-      console.warn("ChatReplyCard: post-write refetch failed (the write was recorded)", e);
+      console.warn("ChatReplyCard: refetch after a write failed", e);
     }
   }
 
@@ -345,24 +357,38 @@ export function ChatReplyCard({
       setActionError(t.replies.secretProvideError);
       throw e;
     }
-    await refetchAfterSecretWrite();
+    await refetchAfterWrite();
   }
 
-  async function doExpire() {
-    if (!card) return;
-    setExpireBusy(true);
-    try {
-      mergeWrite(await api.expireReplyCard(replyCardId));
-      setActionError(null);
-      setExpireConfirmOpen(false);
-    } catch (e) {
-      console.warn("ChatReplyCard: expire failed", e);
-      setActionError(t.replies.expireError);
-      setExpireConfirmOpen(false);
-    } finally {
-      setExpireBusy(false);
-    }
-  }
+  const actions = useInlineReplyCardActions({
+    cardId: replyCardId,
+    card: card ?? waitingRow,
+    expireTestId: "chat-reply-card-expire",
+    onWrite: (fold) => {
+      ++readGenRef.current;
+      const next = cardRef.current ? fold(cardRef.current) : null;
+      if (!next) return;
+      cardRef.current = next;
+      statusRef.current = next.status;
+      setCard(next);
+    },
+    reread: refetchAfterWrite,
+    onError: setActionError,
+    openPressMenu,
+  });
+  useEffect(() => {
+    const items = pressItemsRef?.current;
+    if (!items) return;
+    items.set(replyCardId, actions.pressItems);
+    return () => void items.delete(replyCardId);
+  });
+
+  const facts = card ?? waitingRow;
+  const stateOf = (status: ReplyCard["status"]): ReplyCardState => {
+    if (status !== "waiting") return status;
+    if (snoozed) return "snoozed";
+    return facts && awaitsExternal(facts) ? "external" : "waiting";
+  };
 
   // Collapsed stub — what EVERY card shows until it is opened (owner
   // 2026-09-04): the ask's summary (the carrying message's own body) + the
@@ -372,8 +398,7 @@ export function ChatReplyCard({
   // `card` first and the message hint only until then.
   if (!expanded) {
     const stubStatus = card?.status ?? initialStatus ?? "waiting";
-    const stubState: ReplyCardState =
-      stubStatus === "waiting" ? (snoozed ? "snoozed" : "waiting") : stubStatus;
+    const stubState = stateOf(stubStatus);
     return (
       <div
         className="reply-card reply-card--chat reply-card--collapsed"
@@ -392,18 +417,19 @@ export function ChatReplyCard({
           onClick={() => setExpanded(true)}
         >
           <ChevronRightIcon size={12} className="reply-card__caret" />
-          <ReplyCardStatusIcon state={stubState} id={stubIconId} />
+          <ReplyCardFoldedState external={facts?.external} state={stubState} id={stubIconId} />
           <span className="reply-card__collapsed-summary">
             {fallbackSummary}
           </span>
         </button>
+        {actionError && <div className="reply-card__error">{actionError}</div>}
+        {actions.dialogs(true)}
       </div>
     );
   }
 
   const shownStatus = card?.status ?? initialStatus ?? "waiting";
-  const headState =
-    shownStatus === "waiting" ? (snoozed ? "snoozed" : "waiting") : shownStatus;
+  const headState = stateOf(shownStatus);
   // A secret card shows no time (owner).
   const handledTs =
     card && card.status !== "waiting" && card.kind !== "secret"
@@ -455,33 +481,26 @@ export function ChatReplyCard({
         >
         {/* The same first line, title and meta rows as the 請示 page's card
          * (shared components). No 開卡人 row: the room is the asker's. */}
-          <header className="reply-card__head">
-            <ReplyCardStatusIcon state={headState} />
-            <ReplyCardIdChip id={replyCardId} />
+          <ReplyCardHead
+            id={replyCardId}
+            external={facts?.external}
+            state={headState}
+            lapsed={secretLapsed(card)}
+          >
             <div className="reply-card__head-end">
               <div className="reply-card__actions">
-                {card?.status === "waiting" && (
-                  <button
-                    type="button"
-                    className="card-head__icon-btn"
-                    data-testid="chat-reply-card-expire"
-                    aria-label={t.replies.expire}
-                    title={t.replies.expire}
-                    onClick={() => setExpireConfirmOpen(true)}
-                  >
-                    <ExpireActionIcon size={14} />
-                  </button>
-                )}
+                {actions.buttons}
               </div>
               <span className="reply-card__fold reply-card__fold--open" aria-hidden="true">
                 <ChevronRightIcon size={14} />
               </span>
             </div>
-          </header>
+          </ReplyCardHead>
           {summaryNode}
-          {(card?.task || handledTs !== null) && (
+          {card && (card.task || card.external || handledTs !== null) && (
             <div className="card-meta">
-              {card?.task && (
+              <ReplyCardExternalTextTiles card={card} onChange={actions.updateTexts} />
+              {card.task && (
                 <ChatReplyCardTaskRow
                   task={card.task}
                   onJump={() => setRoute({ page: "tasks", taskId: card.task!.id })}
@@ -514,6 +533,7 @@ export function ChatReplyCard({
                   card={card}
                   onAnswer={doAnswer}
                   onProvideSecret={doProvideSecret}
+                  onConfirmExternal={actions.confirmExternal}
                   // This body only exists after the owner pressed the row open.
                   autoFocusSecret
                 />
@@ -528,20 +548,7 @@ export function ChatReplyCard({
             </div>
           )}
         </div>
-        {expireConfirmOpen && card?.status === "waiting" && (
-          <ConfirmModal
-            testId="expire-confirm"
-            confirmTestId="expire-confirm-btn"
-            title={msg.replyExpireConfirmTitle(card.summary)}
-            body={t.replies.expireConfirmBody}
-            cancelLabel={t.common.cancel}
-            confirmLabel={t.replies.expire}
-            busy={expireBusy}
-            danger
-            onCancel={() => setExpireConfirmOpen(false)}
-            onConfirm={() => void doExpire()}
-          />
-        )}
+        {actions.dialogs(false)}
       </>
     </ReplyCardLinkComments>
   );
