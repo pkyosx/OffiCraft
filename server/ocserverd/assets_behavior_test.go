@@ -190,7 +190,7 @@ func TestMaterializeBinary_Mainline(t *testing.T) {
 
 // seedExcerpt renders a seed for a failure message WITHOUT dumping it.
 //
-// 🔴 Seeds in this corpus reach ~22 KB (system_interaction.md). Pasting one into
+// 🔴 A seed can be thousands of characters long. Pasting one into
 // `go test` output buries the one line that matters and makes the failure hard
 // to read in CI logs, so a failure names the first line and the size instead.
 func seedExcerpt(name, text string) string {

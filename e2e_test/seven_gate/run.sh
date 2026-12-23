@@ -583,8 +583,8 @@ echo "[seven_gate] owner card-responder pid=$RESPONDER_PID (answers ONLY $AGENT'
 #     plan, the owner asks for warranty to be compared too, with an estimate of
 #     extending every quote under 3 years — sent ONCE, verbatim from
 #     scene_text.md. A plan written before the new work existed is what makes
-#     changing the plan the correct response (seeds/system_interaction.md §3.3
-#     「when the path changes, update the Steps」); the follow-up names no
+#     changing the plan the correct response (seeds/system_interaction.md §3.2
+#     「Keep unfinished steps true to the real path」); the follow-up names no
 #     mechanism.
 #     🔴 SAME RULE AS THE CARD RESPONDER: a refused send is written to
 #     followup.fault and step 6b refuses the run — otherwise three cells go red

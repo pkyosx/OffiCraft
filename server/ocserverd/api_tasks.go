@@ -1684,7 +1684,7 @@ func (s *apiServer) HandleReassignTaskApiTasksTaskIdReassignPost(w http.Response
 	}
 	// No frozen check on purpose (owner ruling 2026-08-11: 「我覺得應該移除凍結不能轉派的
 	// 限制」). Outsource: outsource_sched.go refuses to mint for a frozen task. Staff:
-	// nothing gates it; 全域脈絡 §3.5 tells agents what frozen means — the takeover
+	// nothing gates it; 全域脈絡 §3.3 tells agents what frozen means — the takeover
 	// notice does not (owner removed that caveat 2026-08-22; do not re-add it).
 	// Count gates with `grep -rn TaskPriorityFrozen --include=*.go server/ocserverd |
 	// grep -v _test`: a prose count was once measured wrong.

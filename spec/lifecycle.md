@@ -461,8 +461,8 @@ ceiling of the warden lifetime setting (§1.6).
      ORDINARY path that is not a narrow race but a routine gap of seconds to minutes,
      because the boot order raises the floor FIRST and connects the stream LAST:
 
-     - Both boot sequences begin `1. report_waking` → `2. resume_summary`, and both state
-       不可更改順序 in those words (`seeds/boot_sequence.md`, `seeds/boot_sequence_codex.md`).
+     - Both boot sequences begin `1. report_waking` → `2. resume_summary`
+       as numbered steps (`seeds/boot_sequence.md`, `seeds/boot_sequence_codex.md`).
      - NEITHER MODEL attaches its own listener. On the claude path the listener starts
        right after the boot prompt is submitted: the notification mod submits the boot
        prompt itself and then runs `ocagent listen --deliver-mod` as a child of the
@@ -1618,7 +1618,7 @@ the script itself: a relay can replace it during an install. Shapes and status c
 > code beats docs whenever the two disagree.** Each item below was decided once,
 > at freeze, and the decision is frozen with the spec; do not re-derive it. For a
 > discrepancy found *now*, the standing rule applies instead: stop and ask the
-> owner (`seeds/system_interaction.md` §2.2.1「何時開卡」), because the reason code "won" here
+> owner (`seeds/system_interaction.md` §1, "When sources conflict"), because the reason code "won" here
 > was a freeze-time judgement about a shipped wire, not evidence that code is the
 > more trustworthy authority in general.
 
