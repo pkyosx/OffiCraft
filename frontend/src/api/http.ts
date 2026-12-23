@@ -285,11 +285,11 @@ export function authedAttachmentUrl(url: undefined): undefined;
 export function authedAttachmentUrl(url?: string): string | undefined;
 export function authedAttachmentUrl(url?: string): string | undefined {
   if (!url || !url.startsWith("/")) return url;
+  const u = stationUrl(url);
+  if (!u) return url;
   // Not only "worker": a joined browser whose page the worker does not carry
   // yet must not put the credential in a URL either.
   if (credentialRoute() !== "direct") {
-    const u = new URL(url, window.location.origin);
-    u.hash = "";
     u.searchParams.delete("token");
     u.searchParams.set(WORKER_AUTH_PARAM, "worker");
     return `${u.pathname}${u.search}`;
@@ -298,11 +298,22 @@ export function authedAttachmentUrl(url?: string): string | undefined {
   if (!t) return url;
   // Parsed, not concatenated: a ref carrying its own "?…" or "#" must not
   // smuggle the token past the server's token-key check or into a fragment.
-  const u = new URL(url, window.location.origin);
-  u.hash = "";
   u.searchParams.delete("token");
   u.searchParams.append("token", t);
   return `${u.pathname}${u.search}`;
+}
+
+// 🔴 Null when the path would name another host: the answer above is a path the
+// browser resolves again, and one that starts with "//" is a host there.
+function stationUrl(url: string): URL | null {
+  let u: URL;
+  try {
+    u = new URL(url, window.location.origin);
+  } catch {
+    return null;
+  }
+  u.hash = "";
+  return u.pathname.startsWith("//") ? null : u;
 }
 
 // credentialPost is the bare-fetch POST the two password endpoints share:
