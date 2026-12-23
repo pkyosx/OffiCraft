@@ -6,7 +6,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n";
 import { api } from "../api";
-import type { ReplyCard, ReplyCardRow } from "../api/adapter";
+import type { ReplyCard, ReplyCardExternalTexts, ReplyCardRow } from "../api/adapter";
 import { isHttpStatus } from "../api/errors";
 import { replyCardActionKeys, type ReplyCardActionKey } from "../lib/externalCard";
 import { mergeReplyCardExternal, mergeReplyCardWrite, withoutExternalLink } from "../lib/replyCardReceipt";
@@ -19,7 +19,7 @@ import {
 } from "./ChatMessageCopyButton";
 import type { PressMenuItem } from "./ChatMessagePressMenu";
 import { ReplyCardConfirm, type ReplyCardConfirmKind } from "./ReplyCardConfirm";
-import { ExternalRecipientMenu } from "./ReplyCardExternal";
+import { MakeExternalMenu } from "./ReplyCardExternal";
 import { CopyIcon } from "./icons";
 import {
   CopyExternalLinkActionIcon,
@@ -47,6 +47,8 @@ export interface InlineReplyCardHost {
   /** Read the card again; it reports its own failure. */
   reread: () => Promise<void>;
   onError: (message: string | null) => void;
+  /** Bring the long-press menu back with what the card offers now. */
+  openPressMenu: () => void;
 }
 
 export interface InlineReplyCardActions {
@@ -56,7 +58,7 @@ export interface InlineReplyCardActions {
   pressItems: PressMenuItem[];
   /** Drawn wherever the card is; `folded`: the head and its buttons are not. */
   dialogs: (folded: boolean) => ReactNode;
-  rename: (recipient: string) => Promise<void>;
+  updateTexts: (texts: ReplyCardExternalTexts) => Promise<void>;
   confirmExternal: () => Promise<void>;
 }
 
@@ -69,6 +71,7 @@ export function useInlineReplyCardActions({
   onWrite,
   reread,
   onError,
+  openPressMenu,
 }: InlineReplyCardHost): InlineReplyCardActions {
   const { t } = useI18n();
   const linkCopy = useMessageCopy();
@@ -80,6 +83,16 @@ export function useInlineReplyCardActions({
   useEffect(() => {
     if (makeRequested) setMakeRequested(false);
   }, [makeRequested]);
+
+  // Opened once the card offers its new actions, not when the write returns: a
+  // menu drawn from the old ones would offer 轉出 again.
+  const [pressMenuDue, setPressMenuDue] = useState(false);
+  const handedOut = Boolean(card?.external);
+  useEffect(() => {
+    if (!pressMenuDue || !handedOut) return;
+    setPressMenuDue(false);
+    openPressMenu();
+  }, [pressMenuDue, handedOut, openPressMenu]);
 
   /** Run a write; a 409 says the card has changed since it was read. `failed` is
    * null for a write whose own box says that it failed. */
@@ -99,16 +112,18 @@ export function useInlineReplyCardActions({
     }
   }
 
-  const makeExternal = (recipient: string) =>
+  const makeExternal = (texts: ReplyCardExternalTexts) =>
     write(async () => {
-      const receipt = await turnReplyCardExternal(cardId, recipient);
-      onWrite((c) => mergeReplyCardExternal(c, receipt));
+      const receipt = await turnReplyCardExternal(cardId, texts);
+      onWrite((c) => mergeReplyCardExternal(c, receipt, texts));
+      // A folded card may not have been read yet, so there was nothing to fold into.
+      await reread();
     }, null);
 
-  const rename = (recipient: string) =>
+  const updateTexts = (texts: ReplyCardExternalTexts) =>
     write(async () => {
-      const receipt = await api.setReplyCardExternalRecipient(cardId, recipient);
-      onWrite((c) => mergeReplyCardExternal(c, receipt));
+      const receipt = await api.updateReplyCardExternal(cardId, texts);
+      onWrite((c) => mergeReplyCardExternal(c, receipt, texts));
     }, null);
 
   const confirmExternal = async () => {
@@ -181,11 +196,11 @@ export function useInlineReplyCardActions({
   });
 
   const makeMenu = (withoutTrigger: boolean) => (
-    <ExternalRecipientMenu
+    <MakeExternalMenu
       key="makeExternal"
-      purpose="make"
       cardId={cardId}
       onSubmit={makeExternal}
+      onHandedOutFromPressMenu={() => setPressMenuDue(true)}
       withoutTrigger={withoutTrigger}
       openRequested={makeRequested}
     />
@@ -261,7 +276,7 @@ export function useInlineReplyCardActions({
         )}
       </>
     ),
-    rename,
+    updateTexts,
     confirmExternal,
   };
 }

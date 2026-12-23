@@ -140,11 +140,11 @@ describe("the secret block", () => {
 });
 
 describe("an external card", () => {
-  const external = { recipient: "Amy (PM)", answered_ts: 200, link: "https://s.example/ask#t" };
-  const want = { recipient: "Amy (PM)", answeredTs: 200, link: "https://s.example/ask#t" };
+  const external = { message: "Hi", internal_note: "Amy (PM)", answered_ts: 200, link: "https://s.example/ask#t" };
+  const want = { message: "Hi", internalNote: "Amy (PM)", answeredTs: 200, link: "https://s.example/ask#t" };
   const answer = { notice: "Not the Owner.", option_idxs: [1], text: "but later", secret_provided: false };
 
-  it("a row carries who is asked, the answer's time and the link, and whether the owner answered himself", () => {
+  it("a row carries its two texts, the answer's time and the link, and whether the owner answered himself", () => {
     const theirs = toReplyCardRow(
       wireRow({ status: "answered", external, external_answer: { ...answer, options: ["Drop"] } }),
     );

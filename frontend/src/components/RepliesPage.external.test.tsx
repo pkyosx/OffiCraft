@@ -16,7 +16,8 @@ import { selectRepliesTab, toggleFilter } from "../test/tasksFilter";
 const DAY = 86400;
 const now = () => Date.now() / 1000;
 const ext = (answeredTs: number | null = null) => ({
-  recipient: "Amy",
+  message: "",
+  internalNote: "請 Amy 回覆",
   answeredTs,
   link: "https://station.example/ask#tok",
 });
@@ -141,7 +142,7 @@ describe("等待外部", () => {
     await waitFor(() => expect(ids()).toEqual([]));
     await selectRepliesTab("snoozed");
     expect(ids()).toEqual(["rc-ext"]);
-    expect(screen.getByTestId("reply-card-recipient").textContent).toBe("由誰回覆Amy");
+    expect(screen.getByTestId("internal-note").textContent).toBe("內部備註請 Amy 回覆");
     await act(() => mockApi.answerExternalCard("tok", { optionIdxs: [0] }));
     await waitFor(() => expect(ids()).toEqual([]));
     await selectRepliesTab("waiting");
@@ -149,22 +150,78 @@ describe("等待外部", () => {
     expect(screen.getByTestId("badges").textContent).toBe("1/1");
   });
 
-  it("a card made external stays where it was pressed, with its new actions, and is under 等待外部 after switching label", async () => {
-    inject("rc-new", { createdTs: now() - 60 });
-    inject("rc-mid", { createdTs: now() - 120 });
-    inject("rc-old", { createdTs: now() - 180 });
-    renderPage();
-    await waitFor(() => expect(ids()).toEqual(["rc-new", "rc-mid", "rc-old"]));
+  describe("a card handed out here", () => {
     const mid = () => document.getElementById("reply-card-rc-mid")!;
-    fireEvent.click(mid().querySelector('[data-testid="make-external-card"]')!);
-    fireEvent.click(screen.getByTestId("external-recipient-apply"));
-    await waitFor(() => expect(mid().dataset.testid).toBe("external-card"));
-    expect(ids()).toEqual(["rc-new", "rc-mid", "rc-old"]);
-    expect(line(), "it no longer waits for the owner").toBe("2 張請示卡");
-    await selectRepliesTab("external");
-    expect(ids()).toEqual(["rc-mid"]);
-    await selectRepliesTab("waiting");
-    expect(ids()).toEqual(["rc-new", "rc-old"]);
+    const press = (testId: string) => fireEvent.click(mid().querySelector(`[data-testid="${testId}"]`)!);
+    async function handOut() {
+      press("make-external-card");
+      fireEvent.click(screen.getByTestId("external-texts-apply"));
+      await waitFor(() => expect(mid().dataset.testid).toBe("external-card"));
+    }
+    beforeEach(async () => {
+      inject("rc-new", { createdTs: now() - 60 });
+      inject("rc-mid", { createdTs: now() - 120 });
+      inject("rc-old", { createdTs: now() - 180 });
+      renderPage();
+      await waitFor(() => expect(ids()).toEqual(["rc-new", "rc-mid", "rc-old"]));
+    });
+
+    it("stays where it was pressed through live updates and folding, uncounted, until the list is opened again", async () => {
+      await handOut();
+      inject("rc-newest", { createdTs: now() - 10 });
+      await act(() => mockApi.updateReplyCardExternal("rc-mid", { internalNote: "已發到 Slack" }));
+      await waitFor(() => expect(ids()).toEqual(["rc-newest", "rc-new", "rc-mid", "rc-old"]));
+      fireEvent.click(mid());
+      fireEvent.click(mid());
+      expect(mid().getAttribute("aria-expanded")).toBe("false");
+      expect(ids()).toEqual(["rc-newest", "rc-new", "rc-mid", "rc-old"]);
+      expect(line(), "it no longer waits for the owner").toBe("3 張請示卡");
+      expect(screen.getByTestId("badges").textContent).toBe("3/3");
+      await selectRepliesTab("external");
+      expect(ids()).toEqual(["rc-mid"]);
+      expect(line()).toBe("1 張請示卡");
+      await selectRepliesTab("waiting");
+      expect(ids()).toEqual(["rc-newest", "rc-new", "rc-old"]);
+    });
+
+    it("taken back there, it is an ordinary card in the same place, and counts again", async () => {
+      await handOut();
+      press("turnBack-card");
+      fireEvent.click(screen.getByTestId("turn-back-confirm-btn"));
+      await waitFor(() => expect(mid().dataset.testid).toBe("waiting-card"));
+      expect(ids()).toEqual(["rc-new", "rc-mid", "rc-old"]);
+      expect(screen.getByTestId("badges").textContent).toBe("3/3");
+    });
+
+    it("stays on a list narrowed to the owner's own cards", async () => {
+      toggleFilter("filter-answerer", "me");
+      await handOut();
+      expect(ids()).toEqual(["rc-new", "rc-mid", "rc-old"]);
+    });
+
+    it("stays although it was snoozed and brought back here before", async () => {
+      press("snooze-card");
+      fireEvent.click(screen.getByTestId("snooze-preset-3h"));
+      await waitFor(() => expect(ids()).toEqual(["rc-new", "rc-old"]));
+      await selectRepliesTab("snoozed");
+      press("unsnooze-card");
+      await selectRepliesTab("waiting");
+      await waitFor(() => expect(ids()).toEqual(["rc-new", "rc-mid", "rc-old"]));
+      await handOut();
+      expect(ids()).toEqual(["rc-new", "rc-mid", "rc-old"]);
+    });
+  });
+
+  it("the internal note of a card settled long ago can still change", async () => {
+    settled("rc-theirs", 60, "external");
+    renderPage();
+    await selectRepliesTab("answered");
+    await waitFor(() => expect(ids()).toEqual(["rc-theirs"]));
+    fireEvent.click(screen.getByTestId("internal-note-card"));
+    fireEvent.change(screen.getByRole("textbox", { name: "內部備註" }), { target: { value: "結案" } });
+    fireEvent.click(screen.getByTestId("external-texts-apply"));
+    await waitFor(() => expect(screen.getByTestId("internal-note").textContent).toBe("內部備註結案"));
+    expect(ids()).toEqual(["rc-theirs"]);
   });
 });
 

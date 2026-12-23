@@ -545,7 +545,7 @@ func TestUpdateStepStatusDecidesFromTheRowItWrites(t *testing.T) {
 			card := ReplyCard{
 				ID: "rc-1", FromMember: "m-1", Kind: "decision", Summary: "Which hall?", Status: "waiting",
 				Options: []ReplyCardOption{{Text: "A"}}, SelectMode: "single", TaskID: task.ID, TaskStepID: step.ID,
-				IsExternal: true, ExternalRecipient: "Amy (PM)", ExternalToken: "tok",
+				IsExternal: true, ExternalToken: "tok",
 			}
 			if err := putReplyCardOn(d.wdb, card); err != nil {
 				t.Fatalf("putReplyCardOn: %v", err)

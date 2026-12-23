@@ -216,15 +216,17 @@ func (s *apiServer) openReplyCard(
 	if selectMode != replyCardSelectModeSingle && selectMode != replyCardSelectModeMulti {
 		return nil, "select_mode must be 'single' or 'multi'", nil
 	}
-	external, recipient := body.External != nil && *body.External, trimmedOrEmpty(body.ExternalRecipient)
-	if recipient != "" && !external {
-		return nil, "external_recipient is only for a card with external=true", nil
-	}
-	if problem := externalRecipientProblem(recipient); problem != "" {
+	external := body.External != nil && *body.External
+	texts, problem := externalTextsOf(body.ExternalMessage, body.InternalNote)
+	switch {
+	case !external && strOrEmpty(texts.message) != "":
+		return nil, "external_message is only for a card with external=true", nil
+	case !external && strOrEmpty(texts.internalNote) != "":
+		return nil, "internal_note is only for a card with external=true", nil
+	case problem != "":
 		return nil, problem, nil
 	}
 	var options []ReplyCardOption
-	var problem string
 	if kind == replyCardKindSecret {
 		if len(body.Options) > 0 {
 			return nil, "a secret card must not carry options", nil
@@ -288,7 +290,7 @@ func (s *apiServer) openReplyCard(
 			return nil, "", err
 		}
 		card.IsExternal = true
-		card.ExternalRecipient = recipient
+		texts.writeTo(&card)
 		card.ExternalToken = newWebhookToken()
 	}
 	language := s.displayLanguageSnapshot()

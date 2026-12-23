@@ -88,6 +88,9 @@ import type {
   ReplyCardWriteReceipt,
   ReplyCardSnoozeReceipt,
   ReplyCardExternalReceipt,
+  ReplyCardExternalTexts,
+  ExternalCardLook,
+  ExternalCardLookView,
   ReplyCardExternalAnswerView,
   ExternalCardView,
   ExternalCardAnswerInput,
@@ -324,7 +327,7 @@ import {
   MAX_CUSTOM_THEMES,
 } from "../lib/themeBundle";
 import type { AvatarState, ThemeBundle } from "../lib/themeBundle";
-import { isBuiltinTheme, isBundledBuiltinTheme } from "../lib/themeBundleCore";
+import { DEFAULT_BACKGROUND_MODE, isBuiltinTheme, isBundledBuiltinTheme } from "../lib/themeBundleCore";
 import {
   DEFAULT_DISPLAY_THEME,
   DEFAULT_THEME_SET,
@@ -1815,7 +1818,8 @@ function mockSnoozeOf(card: ReplyCard): number | null {
 /** Mirrors the server's caps on an external card. */
 const MOCK_EXTERNAL_TEXT_MAX_CHARS = 2000;
 const MOCK_EXTERNAL_READS_PER_MINUTE = 60;
-const MOCK_EXTERNAL_RECIPIENT_MAX_CHARS = 80;
+const MOCK_EXTERNAL_MESSAGE_MAX_CHARS = 500;
+const MOCK_INTERNAL_NOTE_MAX_CHARS = 1000;
 let mockExternalReads = new Map<string, number[]>();
 /** Mock mode runs on localhost, whose address the console never reports. */
 const MOCK_EXTERNAL_BASE_URL = "https://officraft.example.com";
@@ -1826,12 +1830,20 @@ export function __setMockExternalBaseUrl(url: string | null): void {
   mockExternalBaseUrl = url;
 }
 
-function mockRecipient(path: string, recipient: string): string {
-  const name = recipient.trim();
-  if ([...name].length > MOCK_EXTERNAL_RECIPIENT_MAX_CHARS || name.includes("\n")) {
-    throw mockApiError(`http 400 for ${path}`, 400, "recipient must be one line of at most 80 characters");
+/** The texts as the server stores them. */
+function mockExternalTexts(path: string, texts: ReplyCardExternalTexts): ReplyCardExternalTexts {
+  const message = texts.message?.trim();
+  const internalNote = texts.internalNote?.trim();
+  if (
+    [...(message ?? "")].length > MOCK_EXTERNAL_MESSAGE_MAX_CHARS ||
+    [...(internalNote ?? "")].length > MOCK_INTERNAL_NOTE_MAX_CHARS
+  ) {
+    throw mockApiError(`http 400 for ${path}`, 400, "a text is over its limit");
   }
-  return name;
+  return {
+    ...(message === undefined ? {} : { message }),
+    ...(internalNote === undefined ? {} : { internalNote }),
+  };
 }
 
 function mockAwaitsExternal(card: ReplyCard): boolean {
@@ -1861,8 +1873,35 @@ function mockExternalCardByToken(token: string, path: string): ReplyCard {
 
 function mockExternalState(card: ReplyCard): ExternalCardView["state"] {
   if (!mockLinkWorks(card)) return "closed";
-  if (card.status === "answered") return "confirmed";
+  if (card.status === "answered") return card.externalAnswer ? "handled" : "taken";
   return card.externalAnswer ? "review" : "open";
+}
+
+/** The custom themes the station's display theme can show, in the order
+ * `look.customThemes` lists them. */
+function mockLookCustomThemes(): ThemeBundle[] {
+  const { display_theme, display_theme_schedule } = mockServerSettings;
+  const ids = [display_theme, ...display_theme_schedule.map((e) => e.theme)];
+  return [...mockThemes.values()].filter((theme) => ids.includes(theme.id));
+}
+
+function mockExternalLook(): ExternalCardLookView | null {
+  if (mockServerSettings.external_card_look === "pastel") return null;
+  const custom = mockLookCustomThemes();
+  const publicId = (id: string) => {
+    const at = custom.findIndex((theme) => theme.id === id);
+    return at < 0 ? id : `custom-${at}`;
+  };
+  return {
+    theme: publicId(mockServerSettings.display_theme),
+    schedule: mockServerSettings.display_theme_schedule.map((e) => ({ ...e, theme: publicId(e.theme) })),
+    seasonal: mockServerSettings.display_seasonal_theme,
+    customThemes: custom.map((theme) => ({
+      colors: theme.colors,
+      hasBackground: Boolean(theme.backgrounds?.canvas),
+      backgroundMode: theme.backgroundModes?.canvas ?? DEFAULT_BACKGROUND_MODE,
+    })),
+  };
 }
 
 /** The one answer a link takes, stored for the owner to confirm. */
@@ -3042,6 +3081,7 @@ const DEFAULT_MOCK_SETTINGS = {
     theme: string;
   }[],
   display_theme_set: DEFAULT_THEME_SET as string,
+  external_card_look: "theme" as ExternalCardLook,
   // The first-run onboarding report (T-ba62). Null in the mock and staying
   // that way: mock mode is a healthy studio, and a seeded FAILED report would
   // hang the "your studio is broken" banner over every mock page. Declared
@@ -5212,10 +5252,10 @@ const mockApiImpl = {
     });
   },
 
-  async makeReplyCardExternal(id: string, recipient: string): Promise<ReplyCardExternalReceipt> {
+  async makeReplyCardExternal(id: string, texts: ReplyCardExternalTexts): Promise<ReplyCardExternalReceipt> {
     const path = `POST /api/reply-cards/${id}/external`;
     const card = findReplyCard(id);
-    const name = mockRecipient(path, recipient);
+    const { message = "", internalNote = "" } = mockExternalTexts(path, texts);
     if (card.external || card.status !== "waiting" || !mockExternalBaseUrl) {
       throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' cannot be handed to someone outside`);
     }
@@ -5223,24 +5263,27 @@ const mockApiImpl = {
       b.toString(16).padStart(2, "0"),
     ).join("");
     const link = `${mockExternalBaseUrl}/ask#${token}`;
-    card.external = { recipient: name, answeredTs: null, link };
+    card.external = { message, internalNote, answeredTs: null, link };
     mockRevokedLinks.delete(id);
     card.snoozedUntilTs = null;
     mockHoldOnExternal(id);
     emitTopic("reply_card");
-    return { id, recipient: name, link };
+    return { id, link };
   },
 
-  async setReplyCardExternalRecipient(id: string, recipient: string): Promise<ReplyCardExternalReceipt> {
+  async updateReplyCardExternal(id: string, texts: ReplyCardExternalTexts): Promise<ReplyCardExternalReceipt> {
     const path = `PATCH /api/reply-cards/${id}/external`;
     const card = findReplyCard(id);
-    const name = mockRecipient(path, recipient);
-    if (!mockAwaitsExternal(card)) {
-      throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' does not wait for someone outside`);
+    const changed = mockExternalTexts(path, texts);
+    if (Object.keys(changed).length === 0) {
+      throw mockApiError(`http 400 for ${path}`, 400, "send message or internal_note");
     }
-    card.external = { ...card.external!, recipient: name };
+    if (!card.external || (changed.message !== undefined && card.externalAnswer)) {
+      throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' does not take this text now`);
+    }
+    card.external = { ...card.external, ...changed };
     emitTopic("reply_card");
-    return { id, recipient: name, link: mockExternalOf(card)!.link };
+    return { id, link: mockExternalOf(card)!.link };
   },
 
   async turnBackExternalReplyCard(id: string): Promise<ReplyCardWriteReceipt> {
@@ -5287,21 +5330,20 @@ const mockApiImpl = {
     const content = {
       state,
       kind: card.kind as ExternalCardView["kind"],
-      fromName: "",
+      message: "",
       summary: "",
       body: "",
       options: [],
       selectMode: "single" as const,
       attachments: [],
       textMaxChars: 0,
-      handledTs: null,
       externalAnswer: null,
-      ownerAnswer: null,
+      look: state === "closed" ? null : mockExternalLook(),
     };
-    if (state === "closed") return content;
+    if (state === "closed" || state === "taken") return structuredClone(content);
     return structuredClone({
       ...content,
-      fromName: wireMembers.find((m) => m.id === card.from)?.name ?? card.from,
+      message: card.external!.message,
       summary: card.summary,
       body: card.body,
       options: card.options,
@@ -5314,14 +5356,19 @@ const mockApiImpl = {
         url,
       })),
       textMaxChars: MOCK_EXTERNAL_TEXT_MAX_CHARS,
-      handledTs: state === "confirmed" ? card.answeredTs : null,
       externalAnswer: card.externalAnswer ?? null,
-      ownerAnswer: card.answer && {
-        optionIdxs: card.answer.optionIdxs,
-        text: card.answer.text,
-        secretProvided: card.kind === "secret" && !card.answer.text,
-      },
     });
+  },
+
+  async getExternalCardBackground(token: string, index: number): Promise<Blob> {
+    const path = "GET /api/external-cards/{token}/backgrounds/{index}";
+    const card = mockExternalCardByToken(token, path);
+    const image =
+      mockExternalState(card) === "closed" || mockExternalLook() === null
+        ? undefined
+        : mockLookCustomThemes()[index]?.backgrounds?.canvas;
+    if (!image) throw mockApiError(`http 404 for ${path}`, 404, "no such background");
+    return (await fetch(image)).blob();
   },
 
   async answerExternalCard(token: string, answer: ExternalCardAnswerInput): Promise<void> {
@@ -8813,6 +8860,9 @@ const mockApiImpl = {
     // omitted field never changes it (PATCH semantics, server parity).
     if (patch.displayWide !== undefined) {
       mockServerSettings.display_wide = patch.displayWide;
+    }
+    if (patch.externalCardLook !== undefined) {
+      mockServerSettings.external_card_look = patch.externalCardLook;
     }
     if (patch.displaySeasonalTheme !== undefined) {
       mockServerSettings.display_seasonal_theme = patch.displaySeasonalTheme;

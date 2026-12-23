@@ -126,53 +126,58 @@ func avatarMimeAllowed(mime string) bool {
 }
 
 func validImageValue(v string, mimes []string, maxDecoded, maxValueLen int) error {
+	_, _, err := decodeImageValue(v, mimes, maxDecoded, maxValueLen)
+	return err
+}
+
+func decodeImageValue(v string, mimes []string, maxDecoded, maxValueLen int) (mime string, raw []byte, err error) {
 	if v == "" {
-		return fmt.Errorf("must not be empty")
+		return "", nil, fmt.Errorf("must not be empty")
 	}
 	if len(v) > maxValueLen {
-		return fmt.Errorf("data URI is too long (max %d bytes)", maxValueLen)
+		return "", nil, fmt.Errorf("data URI is too long (max %d bytes)", maxValueLen)
 	}
 	const prefix = "data:"
 	if !strings.HasPrefix(v, prefix) {
-		return fmt.Errorf("must be a base64 data: URI")
+		return "", nil, fmt.Errorf("must be a base64 data: URI")
 	}
 	comma := strings.IndexByte(v, ',')
 	if comma < 0 {
-		return fmt.Errorf("must be a base64 data: URI")
+		return "", nil, fmt.Errorf("must be a base64 data: URI")
 	}
 	meta := v[len(prefix):comma]
 	payload := v[comma+1:]
 	if !strings.HasSuffix(meta, ";base64") {
-		return fmt.Errorf("must be base64-encoded (data:<mime>;base64,...)")
+		return "", nil, fmt.Errorf("must be base64-encoded (data:<mime>;base64,...)")
 	}
-	mime := strings.TrimSuffix(meta, ";base64")
+	mime = strings.TrimSuffix(meta, ";base64")
 	allowed := false
 	for _, m := range mimes {
 		allowed = allowed || m == mime
 	}
 	if !allowed {
-		return fmt.Errorf(
+		return "", nil, fmt.Errorf(
 			"mime %q is not an allowed image type (only %s)", mime, strings.Join(mimes, ", "))
 	}
 	magic := imageMimeMagic[mime]
 	if !strictBase64Re.MatchString(payload) || len(payload)%4 != 0 {
-		return fmt.Errorf("invalid base64 image data")
+		return "", nil, fmt.Errorf("invalid base64 image data")
 	}
-	raw, err := base64.StdEncoding.DecodeString(payload)
+	raw, err = base64.StdEncoding.DecodeString(payload)
 	if err != nil {
-		return fmt.Errorf("invalid base64 image data")
+		return "", nil, fmt.Errorf("invalid base64 image data")
 	}
 	if len(raw) == 0 {
-		return fmt.Errorf("decoded image is empty")
+		return "", nil, fmt.Errorf("decoded image is empty")
 	}
 	if len(raw) > maxDecoded {
-		return fmt.Errorf("decoded image is too large (max %d bytes)", maxDecoded)
+		return "", nil, fmt.Errorf("decoded image is too large (max %d bytes)", maxDecoded)
 	}
 	if !magic(raw) {
-		return fmt.Errorf(
+		return "", nil, fmt.Errorf(
 			"image bytes do not match declared mime %q (magic-byte check failed)", mime)
 	}
-	return nil
+	return mime, raw, nil
 }
 
 func validAvatarValue(v string) error {
@@ -184,7 +189,12 @@ func validNavIconValue(v string) error {
 }
 
 func validBackgroundValue(v string) error {
-	return validImageValue(v, backgroundMimes, maxBackgroundBytes, maxBackgroundValueLen)
+	_, _, err := decodeBackgroundValue(v)
+	return err
+}
+
+func decodeBackgroundValue(v string) (mime string, raw []byte, err error) {
+	return decodeImageValue(v, backgroundMimes, maxBackgroundBytes, maxBackgroundValueLen)
 }
 
 func validateAvatars(avatars *map[string]string, where string) error {

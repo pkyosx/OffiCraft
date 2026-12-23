@@ -1905,8 +1905,8 @@ describe("RepliesPage", () => {
       [...h.querySelectorAll("button")].map((b) => b.textContent || b.getAttribute("aria-label"))
     );
     expect(heads).toEqual([
-      ["#rc-1", "轉外部", "跳到原訊息", "稍後再看", "作廢", "複製整張卡片內容"],
-      ["#rc-2", "轉外部", "跳到原訊息", "稍後再看", "作廢", "複製整張卡片內容"],
+      ["#rc-1", "轉出", "跳到原訊息", "稍後再看", "作廢", "複製整張卡片內容"],
+      ["#rc-2", "轉出", "跳到原訊息", "稍後再看", "作廢", "複製整張卡片內容"],
     ]);
     fireEvent.click(card.querySelector('[data-testid="snooze-card"]')!);
     expect(card.getAttribute("aria-expanded")).toBe("false");
@@ -1935,7 +1935,7 @@ describe("RepliesPage", () => {
       [...snoozedCard.querySelectorAll(".reply-card__head button")]
         .slice(1)
         .map((b) => b.textContent || b.getAttribute("aria-label"))
-    ).toEqual(["轉外部", "跳到原訊息", "取消延後", "作廢", "複製整張卡片內容"]);
+    ).toEqual(["轉出", "跳到原訊息", "取消延後", "作廢", "複製整張卡片內容"]);
   });
 
   it("稍後再看 custom row → live preview of the return time, 延後 sends it; past 90 days or not a whole number the button is off and says why", async () => {
@@ -2174,7 +2174,7 @@ describe("RepliesPage", () => {
     expect(menuLabels()).toEqual([]);
 
     await hold(summary, 520);
-    expect(menuLabels()).toEqual(["轉外部", "跳到原訊息", "稍後再看", "作廢", "複製整張卡片內容", "選取文字"]);
+    expect(menuLabels()).toEqual(["轉出", "跳到原訊息", "稍後再看", "作廢", "複製整張卡片內容", "選取文字"]);
     expect(card.classList.contains("reply-card--pressed")).toBe(true);
     fireEvent.click(summary, { detail: 1 });
     expect(card.getAttribute("aria-expanded"), "the press's own click folded the card").toBe("false");
@@ -2185,7 +2185,7 @@ describe("RepliesPage", () => {
     expect(menuLabels()).toEqual([]);
 
     await hold(document.querySelector('[data-reply-card-id="rc-secret"] .reply-card__summary')!, 520);
-    expect(menuLabels()).toEqual(["轉外部", "跳到原訊息", "稍後再看", "作廢", "複製整張卡片內容", "選取文字"]);
+    expect(menuLabels()).toEqual(["轉出", "跳到原訊息", "稍後再看", "作廢", "複製整張卡片內容", "選取文字"]);
     act(() => {
       fireEvent.pointerDown(getByTestId("chat-msg-sheet-backdrop"));
     });
@@ -2223,7 +2223,7 @@ describe("RepliesPage", () => {
     await selectRepliesTab("snoozed");
     expect(paneIds("snoozed-card")).toEqual(["rc-1", "rc-s"]);
     await hold(summaryOf("rc-s"), 520);
-    expect(menuLabels()).toEqual(["轉外部", "跳到原訊息", "取消延後", "作廢", "複製整張卡片內容", "選取文字"]);
+    expect(menuLabels()).toEqual(["轉出", "跳到原訊息", "取消延後", "作廢", "複製整張卡片內容", "選取文字"]);
     choose("取消延後");
     await waitFor(() => expect(paneIds("snoozed-card")).toEqual(["rc-1"]));
     expect(snoozeSpy).toHaveBeenLastCalledWith("rc-s", null);

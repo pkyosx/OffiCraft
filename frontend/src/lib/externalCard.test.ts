@@ -9,7 +9,12 @@ import {
   replyCardActionKeys,
 } from "./externalCard";
 
-const ASKED: ReplyCardExternalView = { recipient: "Amy", answeredTs: null, link: "https://s.example/ask#t" };
+const ASKED: ReplyCardExternalView = {
+  message: "",
+  internalNote: "",
+  answeredTs: null,
+  link: "https://s.example/ask#t",
+};
 const ANSWERED: ReplyCardExternalView = { ...ASKED, answeredTs: 1 };
 
 describe("externalBaseUrl", () => {

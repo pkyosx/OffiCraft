@@ -439,14 +439,16 @@ def _matrix_ordinary_card(ctx: Ctx) -> str:
     return _matrix_card(ctx)
 
 
-def _matrix_external_card(ctx: Ctx, answered: bool = False, confirmed: bool = False) -> str:
-    """A fresh external card, by default still waiting for the outside person."""
+def _matrix_external_card(
+    ctx: Ctx, answered: bool = False, confirmed: bool = False, author: str = ""
+) -> str:
+    """A fresh external card, by default the owner's and still waiting for the outside person."""
     _matrix_external_base_url(ctx)
     r = ctx.client.post(
         "/api/reply-cards",
         json={"kind": "decision", "summary": "conf matrix external card",
               "options": [{"text": "yes"}], "linked_task": None, "external": True},
-        headers={"Authorization": f"Bearer {ctx.owner_token}"},
+        headers={"Authorization": f"Bearer {author or ctx.owner_token}"},
     )
     assert r.status_code == 200, f"external card failed: {r.status_code} {r.text}"
     card_id = r.json()["id"]
@@ -1319,16 +1321,18 @@ MATRIX: dict[str, Route] = {
             + (_matrix_ordinary_card(ctx) if i == "owner" else "rc-conf-missing")
             + "/external"
         ),
-        body={"recipient": "Amy (PM)"},
+        body={"message": "Hello", "internal_note": "Mailed to Amy"},
     ),
     "PATCH /api/reply-cards/{card_id}/external": Route(
-        requires="owner",
-        path=lambda ctx, i: (
-            "/api/reply-cards/"
-            + (_matrix_external_card(ctx) if i == "owner" else "rc-conf-missing")
-            + "/external"
+        # Past the floor only the owner, the author (agent A here) and the acting
+        # executor of the card's task may: an admin agent is refused like any
+        # other member.
+        requires="agent",
+        overrides={"admin_agent": 403, "agent_other": 403},
+        path=lambda ctx, _i: (
+            f"/api/reply-cards/{_matrix_external_card(ctx, author=ctx.agent_a.token)}/external"
         ),
-        body={"recipient": "Bo"},
+        body={"internal_note": "Mailed to Bo"},
     ),
     "DELETE /api/reply-cards/{card_id}/external": Route(
         requires="owner",
@@ -2784,6 +2788,8 @@ PUBLIC_EXPECT: dict[str, tuple[str, int]] = {
     "GET /api/external-cards/{token}": ("/api/external-cards/conf-bogus-token", 404),
     "GET /api/external-cards/{token}/attachments/{attachment_id}": (
         "/api/external-cards/conf-bogus-token/attachments/att-000000000000", 404),
+    "GET /api/external-cards/{token}/backgrounds/{index}": (
+        "/api/external-cards/conf-bogus-token/backgrounds/0", 404),
     "POST /api/external-cards/{token}/answer": (
         "/api/external-cards/conf-bogus-token/answer", 404),
     "POST /api/external-cards/{token}/secret": (

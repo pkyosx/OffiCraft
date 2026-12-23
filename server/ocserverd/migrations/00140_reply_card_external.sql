@@ -5,7 +5,8 @@
 -- the owner's. external_confirmed_ts is not 0 only while the owner's confirmation
 -- of that answer stands.
 ALTER TABLE reply_card ADD COLUMN is_external INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE reply_card ADD COLUMN external_recipient TEXT NOT NULL DEFAULT '';
+ALTER TABLE reply_card ADD COLUMN external_message TEXT NOT NULL DEFAULT '';
+ALTER TABLE reply_card ADD COLUMN internal_note TEXT NOT NULL DEFAULT '';
 ALTER TABLE reply_card ADD COLUMN external_token TEXT NOT NULL DEFAULT '';
 ALTER TABLE reply_card ADD COLUMN external_answer_option_idxs TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE reply_card ADD COLUMN external_answer_text TEXT NOT NULL DEFAULT '';
@@ -21,5 +22,6 @@ ALTER TABLE reply_card DROP COLUMN external_answered_ts;
 ALTER TABLE reply_card DROP COLUMN external_answer_text;
 ALTER TABLE reply_card DROP COLUMN external_answer_option_idxs;
 ALTER TABLE reply_card DROP COLUMN external_token;
-ALTER TABLE reply_card DROP COLUMN external_recipient;
+ALTER TABLE reply_card DROP COLUMN internal_note;
+ALTER TABLE reply_card DROP COLUMN external_message;
 ALTER TABLE reply_card DROP COLUMN is_external;

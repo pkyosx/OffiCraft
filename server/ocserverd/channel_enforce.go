@@ -342,7 +342,7 @@ func isExternalCardRequest(method, p string) bool {
 	switch {
 	case len(seg) == 2 && (seg[1] == "answer" || seg[1] == "secret"):
 		return method == http.MethodPost
-	case len(seg) == 1, len(seg) == 3 && seg[1] == "attachments":
+	case len(seg) == 1, len(seg) == 3 && (seg[1] == "attachments" || seg[1] == "backgrounds"):
 		return method == http.MethodGet || method == http.MethodHead
 	}
 	return false

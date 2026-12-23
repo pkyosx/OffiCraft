@@ -157,6 +157,7 @@ type apiServer struct {
 	// settingsMu can keep it.
 	displayThemeSchedule        []ThemeScheduleEntryDTO
 	displayThemeSet             string
+	externalCardLook            string
 	suggestedRepliesReplyCard   []string
 	suggestedRepliesTaskMessage []string
 	suggestedRepliesLoreMessage []string

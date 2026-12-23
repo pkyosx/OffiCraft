@@ -180,9 +180,12 @@ export type WireReplyCardSnoozeReceipt =
   components["schemas"]["ReplyCardSnoozeReceiptDTO"];
 
 /** Mirrors `ReplyCardExternalReceiptDTO`: what handing a card to someone
- * outside, or renaming who it asks, answers. */
+ * outside, or changing its texts, answers. */
 export type WireReplyCardExternalReceipt =
   components["schemas"]["ReplyCardExternalReceiptDTO"];
+
+/** Mirrors `ReplyCardExternalWriteDTO`: the texts of an external card. */
+export type WireReplyCardExternalWrite = components["schemas"]["ReplyCardExternalWriteDTO"];
 
 /** Mirrors `ExternalCardDTO`: a card as the holder of its link reads it. */
 export type WireExternalCard = components["schemas"]["ExternalCardDTO"];

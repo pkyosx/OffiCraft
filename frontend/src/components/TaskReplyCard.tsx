@@ -49,7 +49,7 @@ import {
   ReplyCardWaitingBody,
   replyCardAskerTask,
 } from "./ReplyCardBody";
-import { ReplyCardRecipientRow } from "./ReplyCardExternal";
+import { ReplyCardExternalTextRows } from "./ReplyCardExternal";
 import { useInlineReplyCardActions } from "./InlineReplyCardActions";
 import { ChatMessagePressMenu, pressedReplyCard } from "./ChatMessagePressMenu";
 import { PersonBlock } from "./PersonBlock";
@@ -286,6 +286,7 @@ export function TaskReplyCard({
     reread: () =>
       refetch().catch((e) => console.warn("TaskReplyCard: refetch after a write failed", e)),
     onError: setActionError,
+    openPressMenu: () => setPressMenuOpen(true),
   });
   const longPress = useLongPress(
     (target) => (actions.pressItems.length > 0 && pressedReplyCard(target) ? true : null),
@@ -470,9 +471,9 @@ export function TaskReplyCard({
         {card?.summary && (
           <Markdown source={card.summary} className="reply-card__summary doc-md" />
         )}
-        {card && (awaitsExternal(card) || handledTs !== null) && (
+        {card && (card.external || handledTs !== null) && (
           <div className="card-meta">
-            <ReplyCardRecipientRow card={card} onRename={actions.rename} />
+            <ReplyCardExternalTextRows card={card} onChange={actions.updateTexts} />
             {handledTs !== null && (
               <ReplyCardHandledRow time={formatAbsolute(handledTs, Date.now() / 1000)} />
             )}

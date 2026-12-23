@@ -35,6 +35,12 @@
   --canvas-bg-position: 0 0;
   --canvas-bg-size: auto;
   --canvas-bg-attachment: scroll;
+  /* The external answer page's sticky note and shadows (external-ask.css). Not
+     --color-*: they stay the same in every theme, so no theme may set them. */
+  --ask-sticky-paper: #ffe89a;
+  --ask-sticky-ink: #4a3d10;
+  --ask-sticky-tape: #f4b4bbd9;
+  --ask-shadow: #000;
   --color-topbar-bg: var(--color-bg); /* 頂列 */
   --color-nav-bg: var(--color-bg);    /* 頁籤列 */
   --color-main-bg: var(--color-bg);   /* 內容區 */

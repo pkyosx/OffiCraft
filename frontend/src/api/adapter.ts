@@ -9,6 +9,7 @@
 
 import type { DiffParams } from "../lib/diffLink";
 import type { AvatarState, ThemeBundle } from "../lib/themeBundle";
+import type { BackgroundMode } from "../lib/themeBundleCore";
 import type { ThemeScheduleEntry } from "../lib/themeSchedule";
 import type { ThemeSet, ThemeSetItem } from "../lib/themeSets";
 import type {
@@ -386,8 +387,10 @@ export interface ReplyCardAnswer {
 /** What makes a card an EXTERNAL one (wire `ReplyCardExternalDTO`): someone
  * without an account answers it through a link. */
 export interface ReplyCardExternalView {
-  /** Who is expected to answer; "" when nobody said. Nobody checks who answers. */
-  recipient: string;
+  /** Plain text the person asked reads above the question; "" when there is none. */
+  message: string;
+  /** Markdown for the owner and members only; "" when there is none. */
+  internalNote: string;
   /** When the person asked answered. On a waiting card that answer is the owner's
    * to confirm, and no member reads it yet. */
   answeredTs: number | null;
@@ -407,10 +410,15 @@ export interface ReplyCardAnswerPartsView {
  * the owner's decision. 🔴 `text` is untrusted: draw it as plain text only. */
 export type ReplyCardExternalAnswerView = ReplyCardAnswerPartsView;
 
-/** What handing a card to someone outside, or renaming who it asks, answers. */
+/** The two texts of an external card as a write sends them (wire
+ * `ReplyCardExternalWriteDTO`): one left out stays as it is, "" clears it. */
+export type ReplyCardExternalTexts = Partial<
+  Pick<ReplyCardExternalView, "message" | "internalNote">
+>;
+
+/** What handing a card to someone outside, or changing its texts, answers. */
 export interface ReplyCardExternalReceipt {
   id: string;
-  recipient: string;
   link: string | null;
 }
 
@@ -424,13 +432,35 @@ export interface ExternalCardAttachmentView {
   url: string;
 }
 
+/** `theme`: the station's display theme; `pastel`: the page's own plain look. */
+export type ExternalCardLook = "theme" | "pastel";
+
+/** One of the owner's own themes, as far as the holder of a link may know it. */
+export interface ExternalCardCustomThemeView {
+  colors: Record<string, string>;
+  hasBackground: boolean;
+  backgroundMode: BackgroundMode;
+}
+
+/** The station's display theme for a reader who may not read its settings (wire
+ * `ExternalCardLookDTO`). A theme is a built-in id or `custom-<n>`, a place in
+ * `customThemes`. */
+export interface ExternalCardLookView {
+  theme: string;
+  schedule: ThemeScheduleEntry[];
+  seasonal: boolean;
+  customThemes: ExternalCardCustomThemeView[];
+}
+
 /** A card as the holder of its link reads it (wire `ExternalCardDTO`). `review`:
- * answered through the link, not confirmed yet; `confirmed`: settled. A `closed`
- * card carries no content. */
+ * answered through the link, not settled yet; `handled`: answered through the
+ * link and settled; `taken`: the owner answered first. A `taken` or `closed` card
+ * carries no content. */
 export interface ExternalCardView {
-  state: "open" | "review" | "confirmed" | "closed";
+  state: "open" | "review" | "handled" | "taken" | "closed";
   kind: ReplyCard["kind"];
-  fromName: string;
+  /** What the owner or the member wrote for the reader; "" when there is none. */
+  message: string;
   summary: string;
   body: string;
   options: ReplyCardOption[];
@@ -438,13 +468,10 @@ export interface ExternalCardView {
   attachments: ExternalCardAttachmentView[];
   /** Longest text an answer may carry, in Unicode characters after trimming. */
   textMaxChars: number;
-  /** When it was settled; null unless `confirmed`. */
-  handledTs: number | null;
   /** What was answered through the link; null when nothing was. */
   externalAnswer: ReplyCardAnswerPartsView | null;
-  /** The owner's answer, which then is the final one; null when the external
-   * answer was confirmed. */
-  ownerAnswer: ReplyCardAnswerPartsView | null;
+  /** Null when the page keeps the plain look. */
+  look: ExternalCardLookView | null;
 }
 
 export interface ExternalCardAnswerInput {
@@ -1542,6 +1569,8 @@ export interface ServerSettingsView {
    * writes to the person who WROTE that entry. A THIRD separate list, for the
    * same reason: one being empty says nothing about the other two. */
   suggestedRepliesLoreMessage: string[];
+  /** How the page behind an external reply card's link looks. */
+  externalCardLook: ExternalCardLook;
   /** The 建議回覆 offered in every member's chat room, after that member's own. */
   suggestedRepliesChat: string[];
   /** Contact email used as this deployment's Web Push VAPID identity. Empty
@@ -1695,6 +1724,7 @@ export interface ServerSettingsPatch {
   /** The 傳承 message-box 建議回覆 (T-33), replaced WHOLESALE. Same bounds again,
    * and independent of both: patching one never touches another. */
   suggestedRepliesLoreMessage?: string[];
+  externalCardLook?: ExternalCardLook;
   /** The all-member chat 建議回覆, replaced WHOLESALE. Same bounds again. */
   suggestedRepliesChat?: string[];
   /** Web Push VAPID contact email; empty clears it and disables delivery. */
@@ -2735,14 +2765,15 @@ export interface Api {
   ): Promise<ReplyCardSnoozeReceipt>;
   /**
    * Hand a waiting card to someone outside (`POST /api/reply-cards/{id}/external`,
-   * owner only). 400 a recipient over 80 characters or not one line, 409 an
-   * already external card, one no longer waiting, or a station that has no public
-   * https address yet (`putExternalBaseUrl`).
+   * owner only). 400 a text over its limit, 409 an already external card, one no
+   * longer waiting, or a station that has no public https address yet
+   * (`putExternalBaseUrl`).
    */
-  makeReplyCardExternal(id: string, recipient: string): Promise<ReplyCardExternalReceipt>;
-  /** Change who a waiting external card asks (`PATCH /api/reply-cards/{id}/external`,
-   * owner only). The link keeps working. */
-  setReplyCardExternalRecipient(id: string, recipient: string): Promise<ReplyCardExternalReceipt>;
+  makeReplyCardExternal(id: string, texts: ReplyCardExternalTexts): Promise<ReplyCardExternalReceipt>;
+  /** Change the texts of an external card (`PATCH /api/reply-cards/{id}/external`).
+   * The link keeps working. 409 not external, or a `message` once the person asked
+   * has answered. */
+  updateReplyCardExternal(id: string, texts: ReplyCardExternalTexts): Promise<ReplyCardExternalReceipt>;
   /** Turn a waiting external card back into an ordinary one
    * (`DELETE /api/reply-cards/{id}/external`, owner only); its link stops working.
    * 409 not external, no longer waiting, or already answered by that person. */
@@ -2769,6 +2800,9 @@ export interface Api {
   /** Provide the value of a `secret` card (`POST /api/external-cards/{token}/secret`),
    * once. 400 empty or too long, 409 no longer open. */
   provideExternalCardSecret(token: string, value: string): Promise<void>;
+  /** The background image of `look.customThemes[index]`
+   * (`GET /api/external-cards/{token}/backgrounds/{index}`). */
+  getExternalCardBackground(token: string, index: number): Promise<Blob>;
   // ── Tasks (M3 任務頁 + 任務卡) ──────────────────────────────────────────────
   /**
    * List tasks as LIGHT list items (the collapsed card's fields +

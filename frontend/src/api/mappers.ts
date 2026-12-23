@@ -126,6 +126,7 @@ import type {
   WireReplyCardCount,
   WireReplyCardSnoozeReceipt,
   WireReplyCardExternalReceipt,
+  WireReplyCardExternalWrite,
   WireTaskRef,
   WireWebhookEndpoint,
   WireWebhookRequestLog,
@@ -165,6 +166,7 @@ import type {
   ReplyCardCounts,
   ReplyCardSnoozeReceipt,
   ReplyCardExternalReceipt,
+  ReplyCardExternalTexts,
   ReplyCardExternalView,
   TaskRefView,
   ServerSettingsView,
@@ -628,11 +630,18 @@ function toReplyCardSecret(w: WireReplyCardRow["secret"]): ReplyCardSecretView |
 function toReplyCardExternal(
   w: WireReplyCard["external"],
 ): ReplyCardExternalView | null {
-  return w ? { recipient: w.recipient, answeredTs: w.answered_ts, link: w.link } : null;
+  return w
+    ? { message: w.message, internalNote: w.internal_note, answeredTs: w.answered_ts, link: w.link }
+    : null;
 }
 
 export function toReplyCardExternalReceipt(w: WireReplyCardExternalReceipt): ReplyCardExternalReceipt {
-  return { id: w.id, recipient: w.recipient, link: w.link };
+  return { id: w.id, link: w.link };
+}
+
+/** null is the wire's own way to leave a text as it is. */
+export function toWireExternalTexts(texts: ReplyCardExternalTexts): WireReplyCardExternalWrite {
+  return { message: texts.message ?? null, internal_note: texts.internalNote ?? null };
 }
 
 /** Map one wire LIGHT list row → the view-model `ReplyCardRow`. It maps only
@@ -1554,6 +1563,7 @@ export function toServerSettings(w: WireServerSettings): ServerSettingsView {
     suggestedRepliesReplyCard: readSuggestedRepliesReplyCard(w),
     suggestedRepliesTaskMessage: readSuggestedRepliesTaskMessage(w),
     suggestedRepliesLoreMessage: readSuggestedRepliesLoreMessage(w),
+    externalCardLook: w.external_card_look,
     suggestedRepliesChat: readSuggestedRepliesChat(w),
     pushContactEmail: w.push_contact_email ?? "",
     // Cockpit display prefs (T-0b41-p2; schema-optional for DTO-compat — the Go

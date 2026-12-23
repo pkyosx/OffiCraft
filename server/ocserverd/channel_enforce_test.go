@@ -681,7 +681,7 @@ func TestChannelEnforceGate(t *testing.T) {
 		if err := js.dal.PutReplyCardWithAttachments(ReplyCard{
 			ID: "rc-e1", FromMember: "a-old", Kind: "decision", Summary: "q", Options: []ReplyCardOption{{Text: "yes"}},
 			Status: "waiting", CreatedTS: 1, Attachments: []any{map[string]any{"id": att.ID, "mime": att.Mime, "filename": "a.txt"}},
-			IsExternal: true, ExternalRecipient: "Amy", ExternalToken: "tok",
+			IsExternal: true, ExternalToken: "tok",
 		}, []ChatAttachment{att}); err != nil {
 			t.Fatal(err)
 		}
@@ -692,6 +692,8 @@ func TestChannelEnforceGate(t *testing.T) {
 			{"GET", "/api/external-cards/tok", http.StatusOK},
 			{"HEAD", "/api/external-cards/tok", http.StatusOK},
 			{"GET", "/api/external-cards/tok/attachments/att-0000000000e1", http.StatusOK},
+			// Past the gate: no theme here has a background.
+			{"GET", "/api/external-cards/tok/backgrounds/0", http.StatusNotFound},
 			{"GET", "/api/external-cards/none", http.StatusNotFound},
 			// Past the gate: the handler itself refuses an empty answer.
 			{"POST", "/api/external-cards/tok/answer", http.StatusBadRequest},
@@ -702,6 +704,8 @@ func TestChannelEnforceGate(t *testing.T) {
 			{"GET", "/api/external-cards/tok/answer", http.StatusForbidden},
 			{"GET", "/api/external-cards/tok/attachments", http.StatusForbidden},
 			{"DELETE", "/api/external-cards/tok/attachments/att-0000000000e1", http.StatusForbidden},
+			{"GET", "/api/external-cards/tok/backgrounds", http.StatusForbidden},
+			{"POST", "/api/external-cards/tok/backgrounds/0", http.StatusForbidden},
 			{"GET", "/api/external-cards", http.StatusForbidden},
 			{"GET", "/api/reply-cards/rc-e1", http.StatusForbidden},
 			{"POST", "/api/reply-cards/rc-e1/external", http.StatusForbidden},

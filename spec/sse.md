@@ -132,7 +132,7 @@ data: {"seq":42,"topic":"member","op":"patch","data":{"entity":"member","key":"o
   - `reply_card`: `{id, from, status, task_executor}` (create / answer / answer revision /
     expire / the owner's snooze / the owner's changes to a card's external side / the external
     person's answer / the owner's confirmation of it all ride `patch`; refetch the card for the full
-    context — the payload never carries the answer, nor an external card's link). The external
+    context — the payload never carries the answer, nor an external card's link or texts). The external
     person's answer leaves `status` at `waiting`; its `trigger` is `server`, because nobody was
     signed in. `task_executor` is the acting executor of the card's task while
     that task is open, `""` otherwise
@@ -330,7 +330,7 @@ server's own deps-fulfill, not by eavesdropping on another member's stream):
 | `chat_group` | — (owner cockpit only) |
 | `chat_suggested_reply` | — (owner cockpit only) |
 | `settings` | — (owner cockpit only) |
-| `reply_card` | the initiator (`from`) and, while the card's task is open, that task's acting executor (`task_executor`) — the one audience read from another row: the card stores only the task id, and a stored executor would go stale on reassignment. Owner cockpit only: the owner's snooze or unsnooze, a change of whom an external card asks, and the revoking of its link, which change nothing an agent acts on; and an external person's answer, which no agent may read or be told of until the owner confirms it. A snooze running out writes nothing and emits nothing; the cockpit refetches at `waiting_next_change_ts` |
+| `reply_card` | the initiator (`from`) and, while the card's task is open, that task's acting executor (`task_executor`) — the one audience read from another row: the card stores only the task id, and a stored executor would go stale on reassignment. Owner cockpit only: the owner's snooze or unsnooze, a change of an external card's texts (`message`, `internal_note`), and the revoking of its link, which change nothing an agent acts on; and an external person's answer, which no agent may read or be told of until the owner confirms it. A snooze running out writes nothing and emits nothing; the cockpit refetches at `waiting_next_change_ts` |
 | `task` | the executor ONLY (NOT the creator, NOT dependents); an external person's answer, which turns the task to `waiting_owner`, is owner cockpit only, because no agent is told of that answer before the owner confirms it; a reassign additionally fans one delta to the OLD executor — the row's executor just changed, so the person unassigned would otherwise be silently dropped from the audience |
 | `task_manual` | — (owner cockpit only) |
 | `task_manual_suggested_reply` | — (owner cockpit only) |

@@ -369,7 +369,7 @@ func (routeAuths) MakeReplyCardExternalApiReplyCardsCardIdExternalPost() routeAu
 	return Gated(principalOwner)
 }
 func (routeAuths) UpdateReplyCardExternalApiReplyCardsCardIdExternalPatch() routeAuth {
-	return Gated(principalOwner)
+	return Gated(principalAgent)
 }
 func (routeAuths) TurnReplyCardBackApiReplyCardsCardIdExternalDelete() routeAuth {
 	return Gated(principalOwner)
@@ -390,6 +390,9 @@ func (routeAuths) ConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmP
 // Public: the link's 256-bit token IS the gate, and it reaches one card.
 func (routeAuths) GetExternalCardApiExternalCardsTokenGet() routeAuth { return Public() }
 func (routeAuths) GetExternalCardAttachmentApiExternalCardsTokenAttachmentsAttachmentIdGet() routeAuth {
+	return Public()
+}
+func (routeAuths) GetExternalCardBackgroundApiExternalCardsTokenBackgroundsIndexGet() routeAuth {
 	return Public()
 }
 func (routeAuths) AnswerExternalCardApiExternalCardsTokenAnswerPost() routeAuth    { return Public() }

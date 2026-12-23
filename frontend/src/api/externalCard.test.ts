@@ -6,18 +6,22 @@ import { setToken } from "./auth";
 import { httpApi } from "./http";
 
 const WIRE_CARD = {
-  state: "confirmed",
+  state: "handled",
   kind: "decision",
-  from_name: "Mira",
+  message: "From Eva",
   summary: "Keep it?",
   body: "Why",
   options: [{ text: "Keep", ai_pick: true }, { text: "Drop" }],
   select_mode: "single",
   attachments: [{ id: "att-1", filename: "a.html", mime: "text/html", is_image: false }],
   text_max_chars: 2000,
-  handled_ts: 1793000000,
   external_answer: { option_idxs: [1], text: "", secret_provided: false },
-  owner_answer: { option_idxs: null, text: "Keep it for now" },
+  look: {
+    theme: "custom-0",
+    schedule: [{ start: "18:30", theme: "officraft-illustrated-night" }],
+    seasonal: true,
+    custom_themes: [{ colors: { "--color-bg": "#123456" }, has_background: true, background_mode: "sides" }],
+  },
 };
 
 const sent: { method: string; url: string; auth: string | null; body: unknown }[] = [];
@@ -54,9 +58,9 @@ afterEach(() => {
 describe("the external person's calls", () => {
   it("reads the card with no sign-in, and points its attachments at the card's own route", async () => {
     expect(await httpApi.getExternalCard("tok/1")).toEqual({
-      state: "confirmed",
+      state: "handled",
       kind: "decision",
-      fromName: "Mira",
+      message: "From Eva",
       summary: "Keep it?",
       body: "Why",
       options: [
@@ -74,9 +78,13 @@ describe("the external person's calls", () => {
         },
       ],
       textMaxChars: 2000,
-      handledTs: 1793000000,
       externalAnswer: { optionIdxs: [1], text: "", secretProvided: false },
-      ownerAnswer: { optionIdxs: null, text: "Keep it for now", secretProvided: false },
+      look: {
+        theme: "custom-0",
+        schedule: [{ start: "18:30", theme: "officraft-illustrated-night" }],
+        seasonal: true,
+        customThemes: [{ colors: { "--color-bg": "#123456" }, hasBackground: true, backgroundMode: "sides" }],
+      },
     });
     expect(sent).toEqual([{ method: "GET", url: "/api/external-cards/tok%2F1", auth: null, body: null }]);
   });
@@ -93,6 +101,15 @@ describe("the external person's calls", () => {
     ]);
   });
 
+  it("reads a custom theme's background with no sign-in", async () => {
+    answer = { status: 200, body: "picture" };
+    const picture = await httpApi.getExternalCardBackground("tok/1", 2);
+    expect(await picture.text()).toBe('"picture"');
+    expect(sent).toEqual([
+      { method: "GET", url: "/api/external-cards/tok%2F1/backgrounds/2", auth: null, body: null },
+    ]);
+  });
+
   it("rejects with the status, names no token, and leaves the browser's own sign-in alone", async () => {
     answer = { status: 401, body: { error: { code: "unauthorized", message: "no" } } };
     await expect(httpApi.getExternalCard("secret-token")).rejects.toMatchObject({
@@ -104,14 +121,14 @@ describe("the external person's calls", () => {
 });
 
 describe("the owner's calls", () => {
-  it("hands a card to someone outside, and renames who is asked", async () => {
-    const wire = { id: "rc-1", recipient: "Amy", link: "https://station.example/ask#t" };
+  it("hands a card to someone outside, and changes only the text it is given", async () => {
+    const wire = { id: "rc-1", link: "https://station.example/ask#t" };
     answer = { status: 200, body: wire };
-    expect(await httpApi.makeReplyCardExternal("rc-1", "Amy")).toEqual(wire);
-    expect(await httpApi.setReplyCardExternalRecipient("rc-1", "")).toEqual(wire);
+    expect(await httpApi.makeReplyCardExternal("rc-1", { message: "Hi", internalNote: "Amy" })).toEqual(wire);
+    expect(await httpApi.updateReplyCardExternal("rc-1", { internalNote: "" })).toEqual(wire);
     expect(sent.map(({ method, url, auth, body }) => [method, url, auth, body])).toEqual([
-      ["POST", "/api/reply-cards/rc-1/external", "Bearer owner-token", { recipient: "Amy" }],
-      ["PATCH", "/api/reply-cards/rc-1/external", "Bearer owner-token", { recipient: "" }],
+      ["POST", "/api/reply-cards/rc-1/external", "Bearer owner-token", { message: "Hi", internal_note: "Amy" }],
+      ["PATCH", "/api/reply-cards/rc-1/external", "Bearer owner-token", { message: null, internal_note: "" }],
     ]);
   });
 

@@ -100,6 +100,8 @@ import type {
   ReplyCardCounts,
   ReplyCardSnoozeReceipt,
   ReplyCardExternalReceipt,
+  ReplyCardExternalTexts,
+  ExternalCardLook,
   ServerSettingsView,
   ServerSettingsPatch,
   TaskView,
@@ -163,6 +165,7 @@ import {
   toReplyCardCounts,
   toReplyCardSnoozeReceipt,
   toReplyCardExternalReceipt,
+  toWireExternalTexts,
   toMonitoring,
   toVersion,
   toReleaseCheck,
@@ -223,7 +226,12 @@ import { suggestedRepliesPatchFields } from "./suggestedReplies";
 import { ownerToken, setToken } from "./auth";
 import { ApiError, parseRetryAfter } from "./errors";
 import { fetchDiffPair } from "./diff";
-import { fetchExternalCard, postExternalCardAnswer, postExternalCardSecret } from "./externalCard";
+import {
+  fetchExternalCard,
+  fetchExternalCardBackground,
+  postExternalCardAnswer,
+  postExternalCardSecret,
+} from "./externalCard";
 import type { WireChatAttachmentInput } from "./wire";
 import type { DiffParams } from "../lib/diffLink";
 import {
@@ -2064,23 +2072,23 @@ export const httpApi: Api = {
     return toReplyCardSnoozeReceipt(wire);
   },
 
-  async makeReplyCardExternal(id: string, recipient: string): Promise<ReplyCardExternalReceipt> {
+  async makeReplyCardExternal(id: string, texts: ReplyCardExternalTexts): Promise<ReplyCardExternalReceipt> {
     return toReplyCardExternalReceipt(
       unwrap(
         await client.POST("/api/reply-cards/{card_id}/external", {
           params: { path: { card_id: id } },
-          body: { recipient },
+          body: toWireExternalTexts(texts),
         }),
       ),
     );
   },
 
-  async setReplyCardExternalRecipient(id: string, recipient: string): Promise<ReplyCardExternalReceipt> {
+  async updateReplyCardExternal(id: string, texts: ReplyCardExternalTexts): Promise<ReplyCardExternalReceipt> {
     return toReplyCardExternalReceipt(
       unwrap(
         await client.PATCH("/api/reply-cards/{card_id}/external", {
           params: { path: { card_id: id } },
-          body: { recipient },
+          body: toWireExternalTexts(texts),
         }),
       ),
     );
@@ -2123,6 +2131,7 @@ export const httpApi: Api = {
   getExternalCard: fetchExternalCard,
   answerExternalCard: postExternalCardAnswer,
   provideExternalCardSecret: postExternalCardSecret,
+  getExternalCardBackground: fetchExternalCardBackground,
 
   async listTasks(
     opts?: TaskPageQuery & { open?: boolean; limit?: number; offset?: number }
@@ -3331,6 +3340,7 @@ export const httpApi: Api = {
       display_seasonal_theme?: boolean;
       display_theme_schedule?: { start: string; theme: string }[];
       display_theme_set?: string;
+      external_card_look?: ExternalCardLook;
       onboarding_dismissed?: boolean;
     } = {};
     if (patch.ownerTokenTtl !== undefined)
@@ -3439,6 +3449,9 @@ export const httpApi: Api = {
     }
     if (patch.displayWide !== undefined) {
       body.display_wide = patch.displayWide;
+    }
+    if (patch.externalCardLook !== undefined) {
+      body.external_card_look = patch.externalCardLook;
     }
     if (patch.displaySeasonalTheme !== undefined) {
       body.display_seasonal_theme = patch.displaySeasonalTheme;

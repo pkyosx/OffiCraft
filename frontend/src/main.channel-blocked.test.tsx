@@ -178,6 +178,6 @@ describe("an external reply card's link", () => {
     );
     expect(guard.starts, "no channel, no service worker").toBe(0);
     expect(document.querySelector('meta[name="referrer"]')?.getAttribute("content")).toBe("no-referrer");
-    expect(screen.getByText("AI member"), "the browser's language").toBeTruthy();
+    expect(screen.getByText("Craft your own AI office"), "the browser's language").toBeTruthy();
   });
 });

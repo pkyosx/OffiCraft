@@ -248,14 +248,14 @@ const REGISTRY = [
     kind: "await",
     count: 1,
     verdict:
-      "submitting who answers: writes only the open box's own busy and error state",
+      "submitting the card's texts: writes only the open box's own busy and error state",
   },
   {
     file: "components/InlineReplyCardActions.tsx",
     kind: "await",
-    count: 11,
+    count: 12,
     verdict:
-      "voiding a card and handing it to someone outside, renaming, turning back, confirming and revoking: each folds its receipt by card id into the one keyed card it was pressed on, and a refused one only reads that card again",
+      "voiding a card and handing it to someone outside, changing its texts, taking it back, confirming and revoking: each folds its receipt by card id into the one keyed card it was pressed on, and a refused one only reads that card again",
   },
   {
     file: "components/ReplyCardActionPopover.tsx",

@@ -13,8 +13,13 @@ package main
 // lives only in ExternalAnswer*, always goes out beside
 // externalAnswerNotice, and never enters answer, a notification or a log. The
 // link's token is a credential: no message, delta or log line may carry it.
+//
+// 🔴 Whoever holds the link reads only the question, ExternalMessage and what was
+// answered through the link: never InternalNote, a member's name, the owner's
+// answer, or whether the owner confirmed theirs.
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"log"
@@ -33,8 +38,9 @@ import (
 const (
 	externalCardsPathPrefix = "/api/external-cards/"
 
-	externalRecipientMaxChars = 80
-	externalAnswerMaxChars    = 2000
+	externalMessageMaxChars = 500
+	internalNoteMaxChars    = 1000
+	externalAnswerMaxChars  = 2000
 
 	// An answer at its limit, with every rune sent as a \uXXXX surrogate pair,
 	// still fits; this only stops an unbounded read.
@@ -51,13 +57,19 @@ const (
 
 	externalLinkUnknownMsg   = "this link is not valid; ask whoever sent it to you for a new one"
 	externalLinkAnsweredMsg  = "this question has already been answered"
+	externalLinkTakenMsg     = "someone has already answered this question"
 	externalLinkNoSecretMsg  = "this question does not ask for a secret"
 	externalLinkClosedMsg    = "this question can no longer be answered; contact whoever sent you the link"
 	externalAnswerEmptyMsg   = "an answer must carry an option or a text"
 	externalAnswerOptionMsg  = "option_idxs names an option that does not exist"
 	externalAnswerSingleMsg  = "this question takes one option, not several"
 	externalAttachmentMsg    = "attachment not found"
+	externalBackgroundMsg    = "background not found"
 	externalAnswerTooLongMsg = "text is %d characters, over the %d-character limit; it is refused rather than shortened"
+
+	externalTextsNotYoursMsg = "only the owner, the card's author and the acting executor of its task may change " +
+		"the texts of an external reply card"
+	externalTextsEmptyMsg = "send message or internal_note"
 
 	externalBaseURLMsg = "base_url must be the https address other people open this station on: " +
 		"https:// and a host, with no path"
@@ -88,13 +100,19 @@ func externalCardState(c ReplyCard, taskClosed bool) ExternalCardDTOState {
 	switch {
 	case c.Status == replyCardStatusExpired || taskClosed:
 		return ExternalCardDTOStateClosed
+	case c.Status == replyCardStatusAnswered && c.ExternalAnsweredTS > 0:
+		return ExternalCardDTOStateHandled
 	case c.Status == replyCardStatusAnswered:
-		return ExternalCardDTOStateConfirmed
+		return ExternalCardDTOStateTaken
 	case c.ExternalAnsweredTS > 0:
 		return ExternalCardDTOStateReview
 	default:
 		return ExternalCardDTOStateOpen
 	}
+}
+
+func externalCardShowsContent(state ExternalCardDTOState) bool {
+	return state != ExternalCardDTOStateClosed && state != ExternalCardDTOStateTaken
 }
 
 func externalCardStateOn(q sqlRowQuerier, c ReplyCard) (ExternalCardDTOState, error) {
@@ -107,15 +125,39 @@ func externalCardStateOn(q sqlRowQuerier, c ReplyCard) (ExternalCardDTOState, er
 
 // ---- opening one ----
 
-func externalRecipientProblem(recipient string) string {
-	if n := utf8.RuneCountInString(recipient); n > externalRecipientMaxChars {
-		return fmt.Sprintf("the recipient is %d characters, over the %d-character limit", n, externalRecipientMaxChars)
+// externalTexts are the two texts a writer sent, cleaned; nil is one left out.
+type externalTexts struct {
+	message      *string
+	internalNote *string
+}
+
+func externalTextsOf(message, internalNote *string) (texts externalTexts, problem string) {
+	if message != nil {
+		cleaned := cleanedVisibleText(*message)
+		if n := utf8.RuneCountInString(cleaned); n > externalMessageMaxChars {
+			return externalTexts{}, fmt.Sprintf(
+				"the message is %d characters, over the %d-character limit", n, externalMessageMaxChars)
+		}
+		texts.message = &cleaned
 	}
-	if strings.Contains(recipient, "\n") || cleanExternalText(recipient) != recipient {
-		// The step's waiting reason quotes it on one line.
-		return "the recipient must be one line without invisible characters"
+	if internalNote != nil {
+		trimmed := trimString(*internalNote)
+		if n := utf8.RuneCountInString(trimmed); n > internalNoteMaxChars {
+			return externalTexts{}, fmt.Sprintf(
+				"the internal note is %d characters, over the %d-character limit", n, internalNoteMaxChars)
+		}
+		texts.internalNote = &trimmed
 	}
-	return ""
+	return texts, ""
+}
+
+func (t externalTexts) writeTo(c *ReplyCard) {
+	if t.message != nil {
+		c.ExternalMessage = *t.message
+	}
+	if t.internalNote != nil {
+		c.InternalNote = *t.internalNote
+	}
 }
 
 func (s *apiServer) externalBaseURLGate() error {
@@ -228,13 +270,33 @@ func notExternalRefusal(card ReplyCard) error {
 }
 
 // changeExternalSide is every write to a card's external side that settles
-// nothing: gate and change see the row the write lands on, and a step the card
-// holds moves from one wait to the other with it.
-func (s *apiServer) changeExternalSide(cardID string, gate replyCardGate, change func(cur *ReplyCard)) (ReplyCard, *Task, error) {
+// nothing: gate and change see the row the write lands on.
+func (s *apiServer) changeExternalSide(cardID string, gate replyCardGate, change func(cur *ReplyCard)) (ReplyCard, error) {
+	return s.writeExternalSide(cardID, gate, change, func(tx *writeTx, cur ReplyCard) error {
+		return putReplyCardOn(tx, cur)
+	})
+}
+
+// changeWhoAnswers also moves a step the card holds from one wait to the other.
+func (s *apiServer) changeWhoAnswers(cardID string, gate replyCardGate, change func(cur *ReplyCard)) (ReplyCard, *Task, error) {
 	now := nowSecs()
 	language := s.displayLanguageSnapshot()
-	var saved ReplyCard
 	var heldTask *Task
+	saved, err := s.writeExternalSide(cardID, gate, change, func(tx *writeTx, cur ReplyCard) error {
+		step, held, err := planCardWaitOn(tx, cur, now, language)
+		if err != nil {
+			return err
+		}
+		heldTask = held
+		return putReplyCardWithStepAndTaskOn(tx, cur, nil, step, held)
+	})
+	return saved, heldTask, err
+}
+
+func (s *apiServer) writeExternalSide(
+	cardID string, gate replyCardGate, change func(cur *ReplyCard), put func(tx *writeTx, cur ReplyCard) error,
+) (ReplyCard, error) {
+	var saved ReplyCard
 	err := s.dal.inTx(func(tx *writeTx) error {
 		cur, err := getReplyCardOn(tx, cardID)
 		if err != nil {
@@ -247,15 +309,10 @@ func (s *apiServer) changeExternalSide(cardID string, gate replyCardGate, change
 			return err
 		}
 		change(cur)
-		var step *TaskStep
-		step, heldTask, err = planCardWaitOn(tx, *cur, now, language)
-		if err != nil {
-			return err
-		}
 		saved = *cur
-		return putReplyCardWithStepAndTaskOn(tx, *cur, nil, step, heldTask)
+		return put(tx, *cur)
 	})
-	return saved, heldTask, err
+	return saved, err
 }
 
 // externalWriteAllowed answers the request itself when it is not.
@@ -276,29 +333,35 @@ func (s *apiServer) externalWriteAllowed(w http.ResponseWriter, cardID string, g
 	return true
 }
 
-func decodeExternalRecipient(w http.ResponseWriter, r *http.Request) (string, bool) {
+func decodeExternalTexts(w http.ResponseWriter, r *http.Request) (externalTexts, bool) {
 	var body ReplyCardExternalWriteDTO
 	if !decodeJSONBody(w, r, &body) {
-		return "", false
+		return externalTexts{}, false
 	}
-	recipient := trimmedOrEmpty(body.Recipient)
-	if problem := externalRecipientProblem(recipient); problem != "" {
+	texts, problem := externalTextsOf(body.Message, body.InternalNote)
+	if problem != "" {
 		writeError(w, http.StatusBadRequest, problem)
-		return "", false
+		return externalTexts{}, false
 	}
-	return recipient, true
+	return texts, true
 }
 
-func (s *apiServer) writeExternalReceipt(w http.ResponseWriter, card ReplyCard) {
-	link := s.externalCardLink(card)
-	writeJSON(w, http.StatusOK, ReplyCardExternalReceiptDTO{Id: card.ID, Recipient: card.ExternalRecipient, Link: &link})
+func (s *apiServer) writeExternalReceipt(w http.ResponseWriter, r *http.Request, card ReplyCard) {
+	ref, executor, err := s.cardTaskRef(card)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ReplyCardExternalReceiptDTO{
+		Id: card.ID, Link: s.externalDTOFor(s.externalReaderOf(r), card, ref, executor).Link,
+	})
 }
 
 func (s *apiServer) HandleMakeReplyCardExternalApiReplyCardsCardIdExternalPost(w http.ResponseWriter, r *http.Request, cardId string) {
 	if !s.externalWriteAllowed(w, cardId, turnExternalGate) {
 		return
 	}
-	recipient, ok := decodeExternalRecipient(w, r)
+	texts, ok := decodeExternalTexts(w, r)
 	if !ok {
 		return
 	}
@@ -306,9 +369,9 @@ func (s *apiServer) HandleMakeReplyCardExternalApiReplyCardsCardIdExternalPost(w
 		writeTxError(w, err)
 		return
 	}
-	saved, heldTask, err := s.changeExternalSide(cardId, turnExternalGate, func(cur *ReplyCard) {
+	saved, heldTask, err := s.changeWhoAnswers(cardId, turnExternalGate, func(cur *ReplyCard) {
 		cur.IsExternal = true
-		cur.ExternalRecipient = recipient
+		texts.writeTo(cur)
 		cur.ExternalToken = newWebhookToken()
 		// It leaves the owner's queue, so there is nothing left to put aside.
 		cur.SnoozedUntilTS = 0
@@ -319,33 +382,57 @@ func (s *apiServer) HandleMakeReplyCardExternalApiReplyCardsCardIdExternalPost(w
 	}
 	s.publishReplyCard(saved, requestTrigger(r))
 	s.publishHeldTask(heldTask, requestTrigger(r))
-	s.writeExternalReceipt(w, saved)
+	s.writeExternalReceipt(w, r, saved)
+}
+
+// externalTextsGate lets in whoever may send the link; an admin agent is not one
+// of them.
+func (s *apiServer) externalTextsGate(reader externalReader, texts externalTexts) replyCardGate {
+	return func(card ReplyCard, _ func(string) (*Task, error)) error {
+		_, executor, err := s.cardTaskRef(card)
+		if err != nil {
+			return err
+		}
+		switch {
+		case !reader.readsLink(card, executor):
+			return refuseInTx(http.StatusForbidden, externalTextsNotYoursMsg)
+		case !card.IsExternal:
+			return notExternalRefusal(card)
+		case texts.message != nil && card.ExternalAnsweredTS > 0:
+			return refuseInTx(http.StatusConflict, "the external person already answered reply card '"+card.ID+
+				"', so its message can no longer change; send internal_note alone to change the note")
+		}
+		return nil
+	}
 }
 
 func (s *apiServer) HandleUpdateReplyCardExternalApiReplyCardsCardIdExternalPatch(w http.ResponseWriter, r *http.Request, cardId string) {
-	if !s.externalWriteAllowed(w, cardId, externalUnansweredGate) {
+	reader := s.externalReaderOf(r)
+	if !s.externalWriteAllowed(w, cardId, s.externalTextsGate(reader, externalTexts{})) {
 		return
 	}
-	recipient, ok := decodeExternalRecipient(w, r)
+	texts, ok := decodeExternalTexts(w, r)
 	if !ok {
 		return
 	}
-	saved, heldTask, err := s.changeExternalSide(cardId, externalUnansweredGate, func(cur *ReplyCard) {
-		cur.ExternalRecipient = recipient
-	})
+	if texts == (externalTexts{}) {
+		writeError(w, http.StatusBadRequest, externalTextsEmptyMsg)
+		return
+	}
+	saved, err := s.changeExternalSide(cardId, s.externalTextsGate(reader, texts), texts.writeTo)
 	if err != nil {
 		writeTxError(w, err)
 		return
 	}
 	s.publishReplyCardToOwnerOnly(saved, requestTrigger(r))
-	s.publishHeldTask(heldTask, requestTrigger(r))
-	s.writeExternalReceipt(w, saved)
+	s.writeExternalReceipt(w, r, saved)
 }
 
 func (s *apiServer) HandleTurnReplyCardBackApiReplyCardsCardIdExternalDelete(w http.ResponseWriter, r *http.Request, cardId string) {
-	saved, heldTask, err := s.changeExternalSide(cardId, externalUnansweredGate, func(cur *ReplyCard) {
+	saved, heldTask, err := s.changeWhoAnswers(cardId, externalUnansweredGate, func(cur *ReplyCard) {
 		cur.IsExternal = false
-		cur.ExternalRecipient = ""
+		cur.ExternalMessage = ""
+		cur.InternalNote = ""
 		cur.ExternalToken = ""
 		// It comes back to the owner's queue, where a snooze would hide it.
 		cur.SnoozedUntilTS = 0
@@ -360,7 +447,7 @@ func (s *apiServer) HandleTurnReplyCardBackApiReplyCardsCardIdExternalDelete(w h
 }
 
 func (s *apiServer) HandleRevokeExternalLinkApiReplyCardsCardIdExternalLinkDelete(w http.ResponseWriter, r *http.Request, cardId string) {
-	saved, _, err := s.changeExternalSide(cardId, revokeLinkGate, func(cur *ReplyCard) {
+	saved, err := s.changeExternalSide(cardId, revokeLinkGate, func(cur *ReplyCard) {
 		cur.ExternalToken = ""
 	})
 	if err != nil {
@@ -420,17 +507,10 @@ func planCardWaitOn(q sqlReader, card ReplyCard, now float64, language string) (
 }
 
 func externalWaitingReason(card ReplyCard, language string) string {
-	who := card.ExternalRecipient
 	if language == "zh" {
-		if who == "" {
-			who = "外部的人"
-		}
-		return "等 " + who + " 回答外部請示卡 " + card.ID
+		return "等外部的人回答外部請示卡 " + card.ID
 	}
-	if who == "" {
-		who = "someone outside"
-	}
-	return "Waiting for " + who + " to answer external reply card " + card.ID
+	return "Waiting for someone outside to answer external reply card " + card.ID
 }
 
 // stepHeldByExternalCardRefusal keeps a step in its wait while the external card
@@ -482,7 +562,9 @@ func (s *apiServer) externalDTOFor(reader externalReader, c ReplyCard, task *tas
 	if !c.IsExternal {
 		return nil
 	}
-	dto := &replyCardExternalDTO{Recipient: c.ExternalRecipient, AnsweredTS: positiveTS(c.ExternalAnsweredTS)}
+	dto := &replyCardExternalDTO{
+		Message: c.ExternalMessage, InternalNote: c.InternalNote, AnsweredTS: positiveTS(c.ExternalAnsweredTS),
+	}
 	taskClosed := c.TaskID != "" && (task == nil || TaskIsTerminal(task.Status))
 	if c.ExternalToken != "" && externalCardState(c, taskClosed) != ExternalCardDTOStateClosed && reader.readsLink(c, executor) {
 		link := s.externalCardLink(c)
@@ -661,14 +743,13 @@ func (s *apiServer) HandleGetExternalCardApiExternalCardsTokenGet(w http.Respons
 		Attachments: []ExternalCardAttachmentDTO{},
 	}
 	if state != ExternalCardDTOStateClosed {
-		author, err := s.dal.GetMember(card.FromMember)
-		if err != nil {
+		if dto.Look, _, err = s.externalCardLookNow(); err != nil {
 			writeExternalInternalError(w, err)
 			return
 		}
-		if author != nil {
-			dto.FromName = author.Name
-		}
+	}
+	if externalCardShowsContent(state) {
+		dto.Message = card.ExternalMessage
 		baseURL := s.externalBaseURLSnapshot()
 		dto.Summary = stationLinksAsText(card.Summary, baseURL)
 		dto.Body = stationLinksAsText(card.Body, baseURL)
@@ -677,10 +758,6 @@ func (s *apiServer) HandleGetExternalCardApiExternalCardsTokenGet(w http.Respons
 		dto.Attachments = externalAttachmentsOf(*card)
 		dto.TextMaxChars = externalAnswerMaxChars
 		dto.ExternalAnswer = answerShownToItsWriter(*card)
-		if state == ExternalCardDTOStateConfirmed {
-			dto.HandledTS = positiveTS(card.AnsweredTS)
-			dto.OwnerAnswer = ownerAnswerShownOutside(*card, baseURL)
-		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, dto)
@@ -695,23 +772,40 @@ func answerShownToItsWriter(c ReplyCard) *externalCardAnswerDTO {
 	}
 }
 
-// ownerAnswerShownOutside leaves out the owner's attachments and the passage the
-// owner quoted.
-func ownerAnswerShownOutside(c ReplyCard, baseURL string) *externalCardAnswerDTO {
-	if answeredExternally(c) {
-		return nil
-	}
-	return &externalCardAnswerDTO{
-		OptionIdxs: c.AnswerOptionIdxs, Text: stationLinksAsText(c.AnswerText, baseURL), SecretProvided: c.SecretProvidedTS > 0,
-	}
-}
-
 func externalAttachmentsOf(c ReplyCard) []ExternalCardAttachmentDTO {
 	out := []ExternalCardAttachmentDTO{}
 	for _, a := range attachmentDTOsFromRefs(c.Attachments) {
 		out = append(out, ExternalCardAttachmentDTO{Id: a.ID, Filename: a.Filename, Mime: a.Mime, IsImage: a.IsImage})
 	}
 	return out
+}
+
+func (s *apiServer) HandleGetExternalCardBackgroundApiExternalCardsTokenBackgroundsIndexGet(w http.ResponseWriter, r *http.Request, token string, index int) {
+	card := s.externalCardWithinLimit(w, token)
+	if card == nil {
+		return
+	}
+	state, err := externalCardStateOn(s.dal.rdb, *card)
+	if err != nil {
+		writeExternalInternalError(w, err)
+		return
+	}
+	var backgrounds []externalCardBackground
+	if state != ExternalCardDTOStateClosed {
+		if _, backgrounds, err = s.externalCardLookNow(); err != nil {
+			writeExternalInternalError(w, err)
+			return
+		}
+	}
+	if index < 0 || index >= len(backgrounds) || backgrounds[index].data == nil {
+		writeError(w, http.StatusNotFound, externalBackgroundMsg)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Security-Policy", attachmentSandboxCSP)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Type", backgrounds[index].mediaType)
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(backgrounds[index].data))
 }
 
 func (s *apiServer) HandleGetExternalCardAttachmentApiExternalCardsTokenAttachmentsAttachmentIdGet(w http.ResponseWriter, r *http.Request, token string, attachmentId string) {
@@ -725,7 +819,7 @@ func (s *apiServer) HandleGetExternalCardAttachmentApiExternalCardsTokenAttachme
 		return
 	}
 	var att *ChatAttachment
-	if state != ExternalCardDTOStateClosed {
+	if externalCardShowsContent(state) {
 		for _, a := range externalAttachmentsOf(*card) {
 			if a.Id != attachmentId {
 				continue
@@ -764,6 +858,8 @@ func externalAnswerGateOn(q sqlRowQuerier, card ReplyCard, token string) error {
 	switch {
 	case card.ExternalToken != token || state == ExternalCardDTOStateClosed:
 		return refuseInTx(http.StatusConflict, externalLinkClosedMsg)
+	case state == ExternalCardDTOStateTaken:
+		return refuseInTx(http.StatusConflict, externalLinkTakenMsg)
 	case state != ExternalCardDTOStateOpen:
 		return refuseInTx(http.StatusConflict, externalLinkAnsweredMsg)
 	}
@@ -935,10 +1031,7 @@ func externalAnswerOf(card ReplyCard, body ExternalCardAnswerPostDTO) (optionIdx
 	if body.OptionIdxs != nil {
 		optionIdxs = normalizeAnswerOptionIdxs(*body.OptionIdxs)
 	}
-	text = trimString(cleanExternalText(strOrEmpty(body.Text)))
-	if !hasVisibleText(text) {
-		text = ""
-	}
+	text = cleanedVisibleText(strOrEmpty(body.Text))
 	if len(optionIdxs) == 0 && text == "" {
 		return nil, "", externalAnswerEmptyMsg
 	}
@@ -954,6 +1047,14 @@ func externalAnswerOf(card ReplyCard, body ExternalCardAnswerPostDTO) (optionIdx
 		return nil, "", fmt.Sprintf(externalAnswerTooLongMsg, n, externalAnswerMaxChars)
 	}
 	return optionIdxs, text, ""
+}
+
+func cleanedVisibleText(raw string) string {
+	text := trimString(cleanExternalText(raw))
+	if !hasVisibleText(text) {
+		return ""
+	}
+	return text
 }
 
 // cleanExternalText drops the characters that could drive a terminal, change the

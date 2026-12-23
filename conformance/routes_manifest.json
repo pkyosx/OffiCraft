@@ -625,13 +625,6 @@
   {
     "auth": "gated",
     "mcp_tool": null,
-    "method": "PATCH",
-    "path": "/api/reply-cards/{card_id}/external",
-    "requires": "owner"
-  },
-  {
-    "auth": "gated",
-    "mcp_tool": null,
     "method": "DELETE",
     "path": "/api/reply-cards/{card_id}/external",
     "requires": "owner"
@@ -683,6 +676,13 @@
     "mcp_tool": null,
     "method": "GET",
     "path": "/api/external-cards/{token}/attachments/{attachment_id}",
+    "requires": "public"
+  },
+  {
+    "auth": "public",
+    "mcp_tool": null,
+    "method": "GET",
+    "path": "/api/external-cards/{token}/backgrounds/{index}",
     "requires": "public"
   },
   {
@@ -1769,5 +1769,12 @@
     "method": "DELETE",
     "path": "/api/theme-sets/{set_id}",
     "requires": "admin_agent"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": "update_external_card",
+    "method": "PATCH",
+    "path": "/api/reply-cards/{card_id}/external",
+    "requires": "agent"
   }
 ]

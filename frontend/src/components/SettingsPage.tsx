@@ -43,7 +43,7 @@ import {
   TaskManualHub,
   TaskManualDefinitionPage,
 } from "./TaskManualsPage";
-import type { TaskManualPatch } from "../api/adapter";
+import type { ExternalCardLook, TaskManualPatch } from "../api/adapter";
 import { isHttpStatus } from "../api/errors";
 import { BootDocPage } from "./BootDocPage";
 import { DocCard } from "./DocCard";
@@ -1854,6 +1854,28 @@ function ServerParams({
               onTouch={() => { setRangeError(false); onClearSaveError(); }}
               onCommit={(next) => { void onSave({ suggestedRepliesChat: next }); }}
             />
+
+            <div className="param-row">
+              <div className="param-row__body">
+                <label className="param-row__name" htmlFor="param-external-card-look">
+                  <TitleWithInfo title={t.settings.externalCardLook} hint={t.settings.externalCardLookSub} />
+                </label>
+              </div>
+              <select
+                id="param-external-card-look"
+                className="param-select"
+                aria-label={t.settings.externalCardLook}
+                value={settings.externalCardLook}
+                onChange={(e) => {
+                  setRangeError(false);
+                  onClearSaveError();
+                  void onSave({ externalCardLook: e.target.value as ExternalCardLook });
+                }}
+              >
+                <option value="theme">{t.settings.externalCardLookTheme}</option>
+                <option value="pastel">{t.settings.externalCardLookPastel}</option>
+              </select>
+            </div>
 
             <div className="param-row">
               <div className="param-row__body">

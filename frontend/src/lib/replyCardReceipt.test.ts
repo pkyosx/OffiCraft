@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mergeReplyCardRowWrite, mergeReplyCardWrite, secretLapsed, settledCardMayStillChange } from "./replyCardReceipt";
+import { mergeReplyCardExternal, mergeReplyCardRowWrite, mergeReplyCardWrite, secretLapsed, settledCardMayStillChange } from "./replyCardReceipt";
 import type { ReplyCard, ReplyCardRow, ReplyCardSecretView, ReplyCardWriteReceipt } from "../api/adapter";
 
 const card = (secret: ReplyCardSecretView | null): ReplyCard => ({
@@ -91,7 +91,7 @@ describe("settledCardMayStillChange", () => {
 });
 
 describe("an external card's own transitions", () => {
-  const external = { recipient: "Amy", answeredTs: 40, link: "https://s.example/ask#t" };
+  const external = { message: "Hi", internalNote: "Amy", answeredTs: 40, link: "https://s.example/ask#t" };
   const words = { optionIdxs: [0], text: "", secretProvided: false };
   const confirmed = receipt({ answer: null });
 
@@ -126,11 +126,25 @@ describe("an external card's own transitions", () => {
     expect(merged.secret).toMatchObject({ state: "replied" });
   });
 
-  it("a settled card with a working link can still change", () => {
+  it("a settled one can still change: its link may end, and its internal note is never fixed", () => {
     expect(settledCardMayStillChange({ ...card(null), status: "answered", external })).toBe(true);
     expect(
       settledCardMayStillChange({ ...card(null), status: "answered", external: { ...external, link: null } }),
-    ).toBe(false);
+    ).toBe(true);
+  });
+
+  it("a write changes only the text it sent, and handing out an ordinary card starts from none", () => {
+    const written = { id: "rc-1", link: "https://s.example/ask#t" };
+    expect(mergeReplyCardExternal({ ...card(null), external }, written, { internalNote: "Bo" }).external).toEqual({
+      ...external,
+      internalNote: "Bo",
+    });
+    expect(mergeReplyCardExternal(card(null), written, { message: "Hi" }).external).toEqual({
+      message: "Hi",
+      internalNote: "",
+      answeredTs: null,
+      link: "https://s.example/ask#t",
+    });
   });
 });
 

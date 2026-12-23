@@ -57,7 +57,8 @@ function cardInState(state: ReplyCardState): ReplyCard {
       return {
         ...base,
         external: {
-          recipient: "Amy（PM）",
+          message: "",
+          internalNote: "Amy（PM）",
           answeredTs: null,
           link: "https://station.example/ask#0",
         },

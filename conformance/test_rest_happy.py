@@ -536,6 +536,17 @@ def _check_external_attachment(ctx: HCtx, r: httpx.Response) -> None:
     assert r.headers["x-content-type-options"] == "nosniff", r.headers
 
 
+def _check_external_background(ctx: HCtx, r: httpx.Response) -> None:
+    assert r.content == _PNG_BYTES
+    assert r.headers["content-type"] == "image/png", r.headers
+    assert r.headers["content-security-policy"] == "sandbox", r.headers
+    assert r.headers["x-content-type-options"] == "nosniff", r.headers
+    assert r.headers["cache-control"] == "no-store", r.headers
+    # Deleting the theme also unsets it as the display theme.
+    gone = ctx.client.delete("/api/themes/conf-external-look", headers=_auth(ctx.owner_token))
+    assert gone.status_code == 200, gone.text
+
+
 def _check_attachment_roundtrip(ctx: HCtx, r: httpx.Response) -> None:
     _att_id, payload = ctx.attachment()
     assert r.content == payload, "attachment bytes did not round-trip"
@@ -955,7 +966,7 @@ def _happy_external_card(
               "options": [] if secret else [{"text": "yes"}, {"text": "no"}],
               "linked_task": None,
               "attachments": [{"id": attachment_id}] if attachment_id else [],
-              "external": True, "external_recipient": "Amy (PM)"},
+              "external": True, "external_message": "Hello", "internal_note": "Mailed to Amy"},
         headers=_auth(ctx.agent.token),
     )
     assert r.status_code == 200, f"happy external card failed: {r.status_code} {r.text}"
@@ -982,6 +993,24 @@ def _happy_external_confirmed(ctx: HCtx) -> str:
 def _happy_external_attachment_path(ctx: HCtx) -> str:
     att_id = ctx.attachment()[0]
     return f"/api/external-cards/{_happy_external_card(ctx, att_id)[1]}/attachments/{att_id}"
+
+
+def _happy_external_background_path(ctx: HCtx) -> str:
+    """The first of the owner's own themes a link shows, with a picture."""
+    owner = _auth(ctx.owner_token)
+    r = ctx.client.put(
+        "/api/themes/conf-external-look",
+        json={"id": "conf-external-look", "name": "Conf external look",
+              "colors": {"--color-bg": "#101418"},
+              "backgrounds": {"canvas": "data:image/png;base64," + base64.b64encode(_PNG_BYTES).decode()}},
+        headers=owner,
+    )
+    assert r.status_code == 200, f"happy theme failed: {r.status_code} {r.text}"
+    r = ctx.client.patch(
+        "/api/settings", json={"display_theme": "conf-external-look"}, headers=owner
+    )
+    assert r.status_code == 200, f"happy theme choice failed: {r.status_code} {r.text}"
+    return f"/api/external-cards/{_happy_external_card(ctx)[1]}/backgrounds/0"
 
 
 def _happy_answered_card(ctx: HCtx) -> str:
@@ -2961,19 +2990,20 @@ HAPPY: dict[str, Happy] = {
     ),
     "POST /api/reply-cards/{card_id}/external": Happy(
         path=lambda ctx: f"/api/reply-cards/{_happy_ordinary_card(ctx)}/external",
-        body={"recipient": "Amy (PM)"},
+        body={"message": "Hello", "internal_note": "Mailed to Amy"},
         check=lambda _c, r: _expect(
             r,
-            lambda d: set(d) == {"id", "recipient", "link"}
-            and d["recipient"] == "Amy (PM)"
+            lambda d: set(d) == {"id", "link"}
             and d["link"].startswith("https://studio.example.com/ask#"),
         ),
     ),
     "PATCH /api/reply-cards/{card_id}/external": Happy(
         path=lambda ctx: f"/api/reply-cards/{_happy_external_card(ctx)[0]}/external",
-        body={"recipient": "Bo"},
+        body={"internal_note": "Mailed to Bo"},
         check=lambda _c, r: _expect(
-            r, lambda d: d["recipient"] == "Bo" and d["link"].startswith("https://studio.example.com/ask#")
+            r,
+            lambda d: set(d) == {"id", "link"}
+            and d["link"].startswith("https://studio.example.com/ask#"),
         ),
     ),
     "DELETE /api/reply-cards/{card_id}/external": Happy(
@@ -3010,7 +3040,9 @@ HAPPY: dict[str, Happy] = {
             r,
             lambda d: d["state"] == "open"
             and d["summary"] == "conf happy external card"
-            and d["external_answer"] is None and d["owner_answer"] is None
+            and d["message"] == "Hello"
+            and d["external_answer"] is None
+            and d["look"]["custom_themes"] == []
             and "Amy" not in r.text,
         ),
     ),
@@ -3019,6 +3051,12 @@ HAPPY: dict[str, Happy] = {
         path=_happy_external_attachment_path,
         nonjson="attachment bytes, not spec JSON",
         check=_check_external_attachment,
+    ),
+    "GET /api/external-cards/{token}/backgrounds/{index}": Happy(
+        identity="none",
+        path=_happy_external_background_path,
+        nonjson="image bytes, not spec JSON",
+        check=_check_external_background,
     ),
     "POST /api/external-cards/{token}/answer": Happy(
         identity="none",

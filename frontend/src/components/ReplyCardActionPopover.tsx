@@ -39,7 +39,7 @@ export function ReplyCardActionPopover({
    * one-render pulse: it opens on the render it turns true. */
   openRequested?: boolean;
   onClose?: () => void;
-  children: (close: () => void) => ReactNode;
+  children: (close: () => void, requested: boolean) => ReactNode;
 }) {
   const { t } = useI18n();
   const mobile = useIsMobile();
@@ -155,7 +155,7 @@ export function ReplyCardActionPopover({
                     {t.common.cancel}
                   </button>
                 </div>
-                {children(() => close(false))}
+                {children(() => close(false), requested)}
               </div>
             </div>
           ) : (
@@ -170,7 +170,7 @@ export function ReplyCardActionPopover({
               <div id={titleId} className="reply-action-pop__title">
                 {title}
               </div>
-              {children(() => close(false))}
+              {children(() => close(false), requested)}
             </div>
           ),
           document.body

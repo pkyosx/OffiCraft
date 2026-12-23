@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { localTestWorkers } from "./local-test-workers";
 import { NO_SEASONAL_SCHEDULE_ALIAS } from "./seasonal-test-alias";
 import { THEME_FILE_REQUEST_ALIAS } from "./theme-file-request-alias";
+import { themeColoursModule } from "./theme-colours-module";
 import { serviceWorkerRevisionDefine, versionPublicLinks } from "./public-asset-version";
 
 // [T-1500] Inline the pre-React theme applier into index.html.
@@ -55,7 +56,7 @@ function testWorkerOptions(mode: string) {
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [inlinePrePaint(), versionPublicLinks(), serviceWorkerRevisionDefine(), react()],
+  plugins: [inlinePrePaint(), versionPublicLinks(), serviceWorkerRevisionDefine(), themeColoursModule(), react()],
   server: {
     // api/seeds.ts imports the repo-root seeds/*.md (the single source of truth)
     // via `?raw`. Those files live one level above the Vite root (frontend/), so

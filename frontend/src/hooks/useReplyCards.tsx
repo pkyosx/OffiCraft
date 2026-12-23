@@ -110,6 +110,7 @@ import type {
   ReplyCardWriteReceipt,
   ReplyCardAnswerInput,
   ReplyCardExternalReceipt,
+  ReplyCardExternalTexts,
 } from "../api/adapter";
 import { api } from "../api";
 import { useFailedReadWatch, useFailedReads } from "./useFailedReadWatch";
@@ -141,8 +142,9 @@ interface UseReplyCards {
   awaitingExternal: ReplyCardRow[];
   /** Hand a waiting card to someone outside. Like the other external writes it
    * resolves once the write landed and is shown. */
-  makeExternal: (id: string, recipient: string) => Promise<ReplyCardExternalReceipt>;
-  renameExternal: (id: string, recipient: string) => Promise<ReplyCardExternalReceipt>;
+  makeExternal: (id: string, texts: ReplyCardExternalTexts) => Promise<ReplyCardExternalReceipt>;
+  /** Change the texts of an external card, settled or not. */
+  updateExternal: (id: string, texts: ReplyCardExternalTexts) => Promise<ReplyCardExternalReceipt>;
   turnBackExternal: (id: string) => Promise<void>;
   /** Stop the link of an answered external card. */
   revokeExternalLink: (id: string) => Promise<void>;
@@ -634,22 +636,40 @@ function useReplyCardsState(): UseReplyCards {
   );
 
   const makeExternal = useCallback(
-    async (id: string, recipient: string) => {
-      const receipt = await turnReplyCardExternal(id, recipient);
+    async (id: string, texts: ReplyCardExternalTexts) => {
+      const receipt = await turnReplyCardExternal(id, texts);
       heldSnoozeRef.current.delete(id);
-      foldWaiting(id, (c) => ({ ...mergeReplyCardExternal(c, receipt), snoozedUntilTs: null }));
+      foldWaiting(id, (c) => ({ ...mergeReplyCardExternal(c, receipt, texts), snoozedUntilTs: null }));
       return receipt;
     },
     [foldWaiting]
   );
 
-  const renameExternal = useCallback(
-    async (id: string, recipient: string) => {
-      const receipt = await api.setReplyCardExternalRecipient(id, recipient);
-      foldWaiting(id, (c) => mergeReplyCardExternal(c, receipt));
+  /** Fold a write that leaves a card settled as it is. */
+  const foldHandled = useCallback(
+    (id: string, fold: (row: ReplyCardRow) => ReplyCardRow) => {
+      const held = adoptedHandledRef.current.get(id);
+      if (held) adoptedHandledRef.current.set(id, fold(held));
+      const next = handledRef.current.map((c) => (c.id === id ? fold(c) : c));
+      handledRef.current = next;
+      setHandled(next);
+      if (handledLoadedRef.current) {
+        void refetchHandled().catch((e) =>
+          console.warn("useReplyCards: refetch after an external write failed", e)
+        );
+      }
+    },
+    [refetchHandled]
+  );
+
+  const updateExternal = useCallback(
+    async (id: string, texts: ReplyCardExternalTexts) => {
+      const receipt = await api.updateReplyCardExternal(id, texts);
+      const waits = waitingRef.current.some((c) => c.id === id);
+      (waits ? foldWaiting : foldHandled)(id, (c) => mergeReplyCardExternal(c, receipt, texts));
       return receipt;
     },
-    [foldWaiting]
+    [foldWaiting, foldHandled]
   );
 
   const turnBackExternal = useCallback(
@@ -663,18 +683,9 @@ function useReplyCardsState(): UseReplyCards {
   const revokeExternalLink = useCallback(
     async (id: string) => {
       await api.revokeExternalLink(id);
-      const held = adoptedHandledRef.current.get(id);
-      if (held) adoptedHandledRef.current.set(id, withoutExternalLink(held));
-      const next = handledRef.current.map((c) => (c.id === id ? withoutExternalLink(c) : c));
-      handledRef.current = next;
-      setHandled(next);
-      if (handledLoadedRef.current) {
-        void refetchHandled().catch((e) =>
-          console.warn("useReplyCards: refetch after revoking a link failed", e)
-        );
-      }
+      foldHandled(id, withoutExternalLink);
     },
-    [refetchHandled]
+    [foldHandled]
   );
 
   const { visibleWaiting, snoozed, awaitingExternal } = useMemo(() => {
@@ -719,7 +730,7 @@ function useReplyCardsState(): UseReplyCards {
     waiting: visibleWaiting,
     awaitingExternal,
     makeExternal,
-    renameExternal,
+    updateExternal,
     turnBackExternal,
     revokeExternalLink,
     confirmExternal,

@@ -1,7 +1,9 @@
-// The page behind an external reply card's link (`/ask#<token>`): the card as the
-// owner's own pages draw it, for someone with no account. It holds nothing that
-// needs a session (main.tsx mounts it without AuthGate and the channel guard), and
-// it never sends the sign-in this browser may hold (api/externalCard.ts).
+// The page behind an external reply card's link (`/ask#<token>`): the question for
+// someone with no account, in the station's own theme. It holds nothing that needs a
+// session (main.tsx mounts it without AuthGate and the channel guard), and it never
+// sends the sign-in this browser may hold (api/externalCard.ts).
+// 🔴 The owner ruled what the reader may learn: their own answer, never the owner's
+// nor whether the owner agreed, and never which member asked.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n";
@@ -13,27 +15,32 @@ import type {
 } from "../api/adapter";
 import { ApiError, isHttpStatus } from "../api/errors";
 import { useIsMobile } from "../hooks/useIsMobile";
+import {
+  askPageThemeAt,
+  loadThemeColours,
+  paintAskPageTheme,
+  type AskPageTheme,
+} from "../lib/askPageTheme";
 import { autosizeTextarea } from "../lib/autosize";
 import { enterShouldSend } from "../lib/composerKeys";
-import { formatAbsolute } from "../lib/dateFormat";
 import { externalAskToken } from "../lib/externalCard";
+import { paintPastelLook } from "../lib/pastelLook";
+import { canvasLayout } from "../lib/themePaint";
+import { BrandLogo } from "./BrandLogo";
 import { Markdown } from "./Markdown";
-import { PersonBlock } from "./PersonBlock";
 import {
-  ReplyCardHandledRow,
   ReplyCardSecretBox,
   ReplyOptionChips,
-  ReplyOptionsToggle,
   ReplySelectionBar,
   initialSelection,
   toggleSelection,
 } from "./ReplyCardBody";
-import { PlainAnswerRow } from "./ReplyCardExternal";
-import { PaperclipIcon, SendIcon } from "./icons";
+import { ArrowRightIcon, CheckIcon, PaperclipIcon, SendIcon } from "./icons";
 import "./office.css"; // the composer's classes
 import "./replies.css";
-import "./card-meta.css";
 import "./external-ask.css";
+
+const OFFICRAFT_URL = "https://github.com/pkyosx/OffiCraft";
 
 type DeadEnd = "closed" | "throttled" | "failed";
 
@@ -46,7 +53,8 @@ interface Unsent {
 
 type View =
   | { kind: "loading" }
-  | { kind: "card"; card: ExternalCardView; unsent?: Unsent }
+  | { kind: "card"; card: ExternalCardView; theme: AskPageTheme | null; unsent?: Unsent }
+  | { kind: "taken"; theme: AskPageTheme | null; unsent?: Unsent }
   | { kind: DeadEnd; unsent?: Unsent };
 
 /** What a failed read means to the reader. An unknown link and one that stopped
@@ -57,8 +65,20 @@ function deadEndOf(e: unknown): DeadEnd {
   return "failed";
 }
 
-const viewOf = (card: ExternalCardView, unsent?: Unsent): View =>
-  card.state === "closed" ? { kind: "closed", unsent } : { kind: "card", card, unsent };
+/** The card and the theme it shows in, together: the page draws no content in
+ * other colours first. */
+async function readView(token: string, unsentOf: (card: ExternalCardView) => Unsent | undefined): Promise<View> {
+  const card = await api.getExternalCard(token);
+  const theme =
+    card.look &&
+    (await askPageThemeAt(new Date(), token, card.look).catch((e: unknown) => {
+      console.warn("ExternalAskPage: theme colours failed", e);
+      return null;
+    }));
+  const unsent = unsentOf(card);
+  if (card.state === "closed") return { kind: "closed", unsent };
+  return card.state === "taken" ? { kind: "taken", theme, unsent } : { kind: "card", card, theme, unsent };
+}
 
 export function ExternalAskPage() {
   const { t } = useI18n();
@@ -74,15 +94,12 @@ export function ExternalAskPage() {
   }, [t]);
   return (
     <main className="ask">
-      <div className="ask__column">
-        <AskCard key={token} token={token} />
-      </div>
+      <Ask key={token} token={token} />
     </main>
   );
 }
 
-function AskCard({ token }: { token: string }) {
-  const { t } = useI18n();
+function Ask({ token }: { token: string }) {
   const [view, setView] = useState<View>(() => ({ kind: token ? "loading" : "closed" }));
   const [attempt, setAttempt] = useState(0);
   // Kept across a failed re-read, so that trying again still shows the words.
@@ -92,9 +109,9 @@ function AskCard({ token }: { token: string }) {
     if (!token) return;
     let alive = true;
     setView({ kind: "loading" });
-    api.getExternalCard(token).then(
-      (card) => {
-        if (alive) setView(viewOf(card, unsentRef.current));
+    readView(token, () => unsentRef.current).then(
+      (next) => {
+        if (alive) setView(next);
       },
       (e: unknown) => {
         console.warn("ExternalAskPage: read failed", e);
@@ -106,17 +123,23 @@ function AskCard({ token }: { token: string }) {
     };
   }, [token, attempt]);
 
+  useEffect(() => {
+    void loadThemeColours().catch(() => {});
+  }, []);
+
   /** The server refused an answer: the card is no longer open. */
   const onRefused = useCallback(
     async ({ sent, words, mayHaveLanded }: Refusal) => {
       try {
-        const card = await api.getExternalCard(token);
-        const landed = mayHaveLanded && card.externalAnswer !== null && sent(card.externalAnswer);
-        unsentRef.current =
-          card.state === "open" || landed
-            ? undefined
-            : { taken: card.state !== "closed", words };
-        setView(viewOf(card, unsentRef.current));
+        const next = await readView(token, (card) => {
+          const landed = mayHaveLanded && card.externalAnswer !== null && sent(card.externalAnswer);
+          unsentRef.current =
+            card.state === "open" || landed
+              ? undefined
+              : { taken: card.state !== "closed", words };
+          return unsentRef.current;
+        });
+        setView(next);
       } catch (e) {
         console.warn("ExternalAskPage: re-read after a refusal failed", e);
         unsentRef.current = { taken: false, words };
@@ -126,106 +149,169 @@ function AskCard({ token }: { token: string }) {
     [token],
   );
 
-  if (view.kind === "loading") {
-    return (
-      <div className="reply-card">
-        <p className="reply-card__hint ask__note" role="status" data-testid="ask-loading">
-          {t.ask.loading}
-        </p>
+  const theme = view.kind === "card" || view.kind === "taken" ? view.theme : null;
+  return (
+    <>
+      <AskBackdrop theme={theme} />
+      <div className="ask__column">
+        {view.kind === "card" && !view.unsent && (
+          <AskGreeting answered={view.card.state !== "open"} />
+        )}
+        {view.kind === "card" && view.card.message && (
+          <p className="ask__sticky" data-testid="ask-message">
+            {view.card.message}
+          </p>
+        )}
+        {view.kind === "loading" ? (
+          <AskLoading />
+        ) : view.kind === "card" ? (
+          <AskCard
+            token={token}
+            card={view.card}
+            unsent={view.unsent}
+            onSent={(answer) =>
+              setView({ ...view, card: { ...view.card, state: "review", externalAnswer: answer } })
+            }
+            onRefused={onRefused}
+          />
+        ) : (
+          <AskNotice kind={view.kind} unsent={view.unsent} onRetry={() => setAttempt((n) => n + 1)} />
+        )}
+        <AskFooter />
       </div>
+    </>
+  );
+}
+
+/** The page's colours, on the document, and the theme's picture over them once it
+ * can be drawn. */
+function AskBackdrop({ theme }: { theme: AskPageTheme | null }) {
+  const [picture, setPicture] = useState<{ theme: AskPageTheme; src: string } | null>(null);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const applied = theme ? paintAskPageTheme(root, theme) : paintPastelLook(root);
+    return () => applied.forEach((token) => root.style.removeProperty(token));
+  }, [theme]);
+  useEffect(() => {
+    if (!theme) return;
+    let alive = true;
+    theme.loadBackground().then(
+      (src) => {
+        if (alive) setPicture({ theme, src });
+      },
+      (e: unknown) => console.warn("ExternalAskPage: background failed", e),
     );
-  }
-  if (view.kind !== "card") {
-    return (
-      <DeadEndNotice
-        kind={view.kind}
-        unsent={view.unsent}
-        onRetry={() => setAttempt((n) => n + 1)}
-      />
-    );
-  }
-  const { card } = view;
+    return () => {
+      alive = false;
+    };
+  }, [theme]);
+  if (!theme || picture?.theme !== theme) return null;
+  const { image, repeat, position, size } = canvasLayout(picture.src, theme.backgroundMode);
+  return (
+    <div
+      className="ask__backdrop"
+      aria-hidden="true"
+      data-testid="ask-backdrop"
+      style={{
+        backgroundImage: image,
+        backgroundRepeat: repeat,
+        backgroundPosition: position,
+        backgroundSize: size,
+      }}
+    />
+  );
+}
+
+function AskGreeting({ answered }: { answered: boolean }) {
+  const { t } = useI18n();
+  return (
+    <p className="ask__greeting" role="status" data-testid="ask-greeting">
+      <img src="/logo.svg" alt="" width={44} height={44} />
+      <span>{answered ? t.ask.thanks : t.ask.greeting}</span>
+    </p>
+  );
+}
+
+function AskFooter() {
+  const { t } = useI18n();
+  return (
+    <footer className="ask__footer" data-testid="ask-footer">
+      <BrandLogo className="ask__footer-logo" label="OffiCraft" />
+      <p>{t.ask.footerLine}</p>
+      <a href={OFFICRAFT_URL} target="_blank" rel="noopener noreferrer">
+        {t.ask.footerLink} <ArrowRightIcon size={14} />
+      </a>
+    </footer>
+  );
+}
+
+function AskLoading() {
+  const { t } = useI18n();
+  return (
+    <div className="reply-card">
+      <p className="ask__note" role="status" data-testid="ask-loading">
+        {t.ask.loading}
+      </p>
+    </div>
+  );
+}
+
+function AskCard({
+  token,
+  card,
+  unsent,
+  onSent,
+  onRefused,
+}: {
+  token: string;
+  card: ExternalCardView;
+  unsent?: Unsent;
+  onSent: (answer: SentAnswer) => void;
+  onRefused: (refusal: Refusal) => Promise<void>;
+}) {
   return (
     <article className="reply-card" data-testid="ask-card" data-state={card.state}>
-      {/* The link tells the member's name only; the built-in picture stands for
-       * any AI member. */}
-      <PersonBlock
-        name={card.fromName}
-        avatar={{ kind: "assistant" }}
-        sub={t.ask.memberRole}
-        testId="ask-from"
-      />
       <div role="heading" aria-level={1}>
         <Markdown source={card.summary} className="reply-card__summary doc-md" stationLinksAsText />
       </div>
-      {card.state !== "open" && (
-        <div className="card-meta">
-          <div className="card-meta__row" data-testid="ask-status">
-            <span className="card-meta__label">{t.ask.statusLabel}</span>{" "}
-            <span className="reply-card__meta-time">
-              {card.state === "review" ? t.ask.statusReview : t.ask.statusConfirmed}
-            </span>
-          </div>
-          {/* A secret card shows no time (owner). */}
-          {card.handledTs !== null && card.kind !== "secret" && (
-            <ReplyCardHandledRow time={formatAbsolute(card.handledTs, Date.now() / 1000)} />
-          )}
-        </div>
-      )}
-      <hr className="reply-card__divider" />
       {card.body && (
         <Markdown source={card.body} className="reply-card__body doc-md" stationLinksAsText />
       )}
       <AskAttachments attachments={card.attachments} />
       {card.state === "open" ? (
-        <AskForm
-          token={token}
-          card={card}
-          onSent={(answer) =>
-            setView({ kind: "card", card: { ...card, state: "review", externalAnswer: answer } })
-          }
-          onRefused={onRefused}
-        />
+        <AskForm token={token} card={card} onSent={onSent} onRefused={onRefused} />
       ) : (
         <AskAnswered card={card} />
       )}
-      {view.unsent && <UnsentWords unsent={view.unsent} />}
+      {unsent && <UnsentWords unsent={unsent} />}
     </article>
   );
 }
 
-/** What was answered, the owner's own answer when he gave one, and the options
- * they were picked from. */
 function AskAnswered({ card }: { card: ExternalCardView }) {
   const { t } = useI18n();
-  const [expanded, setExpanded] = useState(false);
-  const { externalAnswer, ownerAnswer } = card;
+  const answer = card.externalAnswer;
+  const lines = answer
+    ? [
+        ...(answer.secretProvided ? [t.replies.secretProvidedTag] : []),
+        ...(answer.optionIdxs ?? []).map((i) => card.options[i]?.text ?? ""),
+        ...(answer.text ? [answer.text] : []),
+      ]
+    : [];
   return (
     <>
-      {externalAnswer && (
-        <PlainAnswerRow
-          tags={
-            !externalAnswer.secretProvided && (
-              <span className="reply-tag reply-tag--pick">{t.replies.yourPick}</span>
-            )
-          }
-          options={card.options}
-          answer={externalAnswer}
-          testId="ask-your-answer"
-        />
-      )}
-      {ownerAnswer && (
-        <PlainAnswerRow
-          tags={<span className="reply-tag reply-tag--answered">{t.ask.finalDecision}</span>}
-          options={card.options}
-          answer={ownerAnswer}
-          testId="ask-final-answer"
-        />
-      )}
-      {card.options.length > 0 && (
-        <ReplyOptionsToggle expanded={expanded} onToggle={() => setExpanded((v) => !v)} />
-      )}
-      {expanded && <ReplyOptionChips card={card} pickable={false} />}
+      <section className="ask__answer" data-testid="ask-your-answer">
+        <h2 className="ask__answer-label">{t.ask.yourAnswer}</h2>
+        {lines.map((line, i) => (
+          <div className="ask__answer-line" key={i}>
+            <CheckIcon size={18} aria-hidden="true" />
+            <span>{line}</span>
+          </div>
+        ))}
+      </section>
+      <p className="ask__note" data-testid="ask-status">
+        {card.state === "review" ? t.ask.reviewNote : t.ask.handledNote}
+      </p>
     </>
   );
 }
@@ -248,17 +334,18 @@ function UnsentWords({ unsent }: { unsent: Unsent }) {
   );
 }
 
-function DeadEndNotice({
+function AskNotice({
   kind,
   unsent,
   onRetry,
 }: {
-  kind: DeadEnd;
+  kind: DeadEnd | "taken";
   unsent?: Unsent;
   onRetry: () => void;
 }) {
   const { t } = useI18n();
   const [title, note] = {
+    taken: [t.ask.takenTitle, null],
     closed: [t.ask.closedTitle, t.ask.closedNote],
     throttled: [t.ask.throttledTitle, t.ask.throttledNote],
     failed: [t.ask.failedTitle, t.ask.failedNote],
@@ -266,9 +353,9 @@ function DeadEndNotice({
   return (
     <section className="reply-card ask__notice" data-testid={`ask-${kind}`}>
       <h1 className="ask__notice-title">{title}</h1>
-      <p className="ask__note">{note}</p>
+      {note && <p className="ask__note">{note}</p>}
       {unsent && <UnsentWords unsent={unsent} />}
-      {kind !== "closed" && (
+      {(kind === "throttled" || kind === "failed") && (
         <button
           type="button"
           className="reply-card__redecide reply-card__redecide--primary"
@@ -438,9 +525,9 @@ function AskComposer({
           className="chat__input"
           rows={1}
           value={text}
-          aria-label={t.replies.inputPlaceholder}
+          aria-label={t.ask.inputPlaceholder}
           aria-invalid={invalid}
-          placeholder={t.replies.inputPlaceholder}
+          placeholder={t.ask.inputPlaceholder}
           onChange={(e) => onText(e.target.value)}
           onCompositionStart={() => {
             composing.current = true;
@@ -461,7 +548,7 @@ function AskComposer({
           disabled={!canSend}
           onClick={onSend}
         >
-          <SendIcon size={16} />
+          <SendIcon size={18} />
         </button>
       </div>
     </div>

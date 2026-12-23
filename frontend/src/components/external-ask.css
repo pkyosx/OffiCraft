@@ -1,24 +1,220 @@
-/* The external answer page (ExternalAskPage.tsx): one reply card on its own. The
- * card's own look is replies.css. */
+/* The external answer page (ExternalAskPage.tsx): one question on its own, over the
+ * station's theme picture or the pastel look. What it shares with a reply card is
+ * replies.css. */
 .ask {
   /* <main> scrolls itself: the console's shell fixes html and body to the screen. */
   height: 100%;
   overflow-y: auto;
   box-sizing: border-box;
-  padding: 24px 16px 48px;
-  background: var(--color-bg);
   color: var(--color-text);
 }
-.ask__column {
-  max-width: 640px;
-  margin: 0 auto;
+.ask__backdrop {
+  position: fixed;
+  inset: 0;
+  animation: ask-fade-in 0.6s ease-out;
 }
+@keyframes ask-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ask__backdrop {
+    animation: none;
+  }
+}
+.ask__column {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 592px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 20px 16px 16px;
+}
+/* Text never lies on the picture: a theme's card colour may be translucent, so it is
+ * laid over the page's own colour. */
+.ask__greeting,
+.ask .reply-card,
+.ask__footer {
+  background: linear-gradient(var(--color-card), var(--color-card)), var(--color-bg);
+}
+.ask__greeting {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 12px;
+  padding: 6px 20px 6px 8px;
+  border-radius: var(--radius-pill);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--ask-shadow) 13%, transparent);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--color-text-strong);
+}
+.ask__greeting img {
+  flex: none;
+}
+
+/* The note stuck over the card's top edge; its paper stays the same in every theme. */
+.ask__sticky {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  width: calc(100% - 34px);
+  max-width: 500px;
+  margin: 8px 0 -16px;
+  padding: 22px 18px 14px;
+  transform: rotate(-1.4deg);
+  background: var(--ask-sticky-paper);
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--ask-shadow) 20%, transparent);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.6;
+  color: var(--ask-sticky-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ask__sticky::before {
+  content: "";
+  position: absolute;
+  top: -10px;
+  left: 42%;
+  width: 78px;
+  height: 22px;
+  transform: rotate(2deg);
+  background: var(--ask-sticky-tape);
+}
+
 .ask .reply-card {
+  box-sizing: border-box;
+  width: 100%;
+  gap: 14px;
+  /* The least room above the footer, whose own top margin is auto. */
+  margin-bottom: 28px;
+  padding: 20px;
+  border: 0;
+  border-radius: 24px;
+  box-shadow: 0 14px 36px color-mix(in srgb, var(--ask-shadow) 20%, transparent);
   cursor: default;
+}
+.ask__sticky + .reply-card {
+  padding-top: 34px;
+}
+.ask .reply-card__summary.doc-md {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.42;
+}
+.ask .reply-card__body.doc-md {
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+/* ── the answer ── */
+.ask .reply-option,
+.ask .chat__composer-row,
+.ask .reply-secret__frame,
+.ask__file {
+  border: 1.5px solid color-mix(in srgb, var(--color-text) 24%, transparent);
+  border-radius: 14px;
+  background: transparent;
+}
+.ask .reply-option {
+  gap: 11px;
+  padding: 12px 14px;
+  font-size: 15px;
+}
+.ask .reply-option:hover:not(:disabled) {
+  border-color: var(--color-accent);
+}
+.ask .reply-option--selected {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+.ask .reply-option__num {
+  width: 25px;
+  height: 25px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--color-accent-soft);
+  font-size: 13px;
+  color: var(--color-text-strong);
+}
+.ask .reply-tag {
+  font-size: 12px;
+}
+.ask .chat__composer-row {
+  gap: 6px;
+  padding: 5px 6px 5px 0;
+}
+.ask .chat__composer-row:focus-within,
+.ask .reply-secret__frame:focus-within {
+  border-color: var(--color-accent);
+}
+.ask .chat__input {
+  min-height: 38px;
+  padding: 9px 0 9px 14px;
+  border: 0;
+  background: transparent;
+  font-size: max(15px, 1em);
+}
+.ask .chat__input::placeholder {
+  font-size: 15px;
+}
+.ask .chat__send {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--color-accent);
+  color: var(--color-card);
+}
+.ask .chat__send:disabled {
+  opacity: 1;
+  background: var(--color-accent-soft);
+  color: var(--color-text-muted);
+}
+.ask :is(button, a):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.ask__answer {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--color-accent-soft);
+}
+.ask__answer-label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+.ask__answer-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 3px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.6;
+  color: var(--color-text-strong);
+}
+.ask__answer-line svg {
+  flex: none;
+  margin-top: 3px;
+}
+.ask__answer-line span {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .ask__note {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
   color: var(--color-text-muted);
   overflow-wrap: anywhere;
@@ -29,6 +225,7 @@
   line-height: 1.5;
   color: var(--color-text-strong);
 }
+
 .ask__image-link {
   display: block;
   max-width: 100%;
@@ -48,11 +245,10 @@
   box-sizing: border-box;
   max-width: 100%;
   min-height: 40px;
-  padding: 8px 12px;
+  padding: 7px 12px;
   border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--color-overlay) 12%, transparent);
   color: var(--color-text);
-  font-size: 13px;
+  font-size: 14px;
   text-decoration: none;
 }
 .ask__file svg {
@@ -70,7 +266,7 @@
   flex-direction: column;
   gap: 4px;
   outline: none;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
   color: var(--color-text-muted);
 }
@@ -81,4 +277,41 @@
   color: var(--color-text);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* ── at the end of the content, or of the screen when that is lower ── */
+.ask__footer {
+  box-sizing: border-box;
+  max-width: 100%;
+  margin-top: auto;
+  padding: 10px 16px 11px;
+  border-radius: 18px;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--ask-shadow) 13%, transparent);
+  text-align: center;
+  text-wrap: balance;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+.ask__footer p {
+  margin: 0;
+}
+.ask__footer-logo {
+  display: block;
+  width: auto;
+  height: 28px;
+  margin: 0 auto 2px;
+  color: var(--color-text-strong);
+}
+.ask__footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-accent);
+  text-decoration: none;
+}
+.ask__footer a:hover {
+  text-decoration: underline;
 }

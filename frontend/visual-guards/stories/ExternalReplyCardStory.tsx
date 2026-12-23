@@ -37,14 +37,15 @@ function seed() {
     chatMessageId: `msg-${id}`,
     answer: null,
     external: {
-      recipient: LONG,
+      message: LONG,
+      internalNote: LONG,
       answeredTs: null,
       link: `https://station.example/ask#${id === "rc-asked" ? TOKEN : id}`,
     },
     ...over,
   });
   const theirs = {
-    external: { recipient: LONG, answeredTs: now - 90, link: "https://station.example/ask#x" },
+    external: { message: LONG, internalNote: LONG, answeredTs: now - 90, link: "https://station.example/ask#x" },
     externalAnswer: { optionIdxs: [0], text: LONG, secretProvided: false },
   };
   __injectMockReplyCard(card("rc-plain", { external: null }));

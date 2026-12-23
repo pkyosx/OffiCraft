@@ -62,7 +62,6 @@ import {
   type ThemeScheduleEntry,
 } from "../lib/themeSchedule";
 import { SEASONAL_WINDOWS, type LoadableSeasonalWindow } from "../lib/seasonalTheme";
-import { visitorTheme } from "../lib/visitorTheme";
 import { loadBundledBuiltinTheme } from "../lib/bundledBuiltinThemes";
 import { BG_MOTIONS, watchStillCanvas, type BgMotion } from "../lib/stillCanvas";
 import { applyWording } from "./wording";
@@ -313,9 +312,9 @@ interface I18nContextValue {
 const I18nContext = createContext<I18nContextValue | null>(null);
 
 /** `visitorLanguage` is for a page read by someone who is not this station's
- * owner: it speaks that language and shows visitorTheme() whatever this browser
- * stored, and reads and follows nothing from the station, whose settings need a
- * sign-in. */
+ * owner: it speaks that language whatever this browser stored, and reads and
+ * follows nothing from the station, whose settings need a sign-in. The page
+ * paints its own theme. */
 export function I18nProvider({
   children,
   visitorLanguage,
@@ -327,7 +326,7 @@ export function I18nProvider({
     () => visitorLanguage ?? readStored<Language>(LS_LANGUAGE, ["zh", "en"], DEFAULT_LANGUAGE)
   );
   const isVisitorPage = visitorLanguage !== undefined;
-  const [theme, setThemeState] = useState<string>(() => (isVisitorPage ? visitorTheme() : readStoredTheme()));
+  const [theme, setThemeState] = useState<string>(() => (isVisitorPage ? "office" : readStoredTheme()));
   const [wide, setWideState] = useState<boolean>(() => readStoredWide());
   const [bgMotion, setBgMotionState] = useState<BgMotion>(() =>
     readStored<BgMotion>(LS_BG_MOTION, [...BG_MOTIONS], "auto")
@@ -529,6 +528,7 @@ export function I18nProvider({
   // stylesheet — the security boundary). A dangling id (bundle not yet
   // reconciled / deleted) falls back to the office base.
   useEffect(() => {
+    if (isVisitorPage) return;
     const root = document.documentElement;
     for (const tok of appliedTokensRef.current) root.style.removeProperty(tok);
     appliedTokensRef.current = [];
@@ -559,7 +559,7 @@ export function I18nProvider({
       const cached = readValidatedPaint();
       if (cached && cached.id === theme) return paint(cached);
     }
-  }, [theme, shownTheme, shownBundle, seasonalId, scheduledTheme, themesLoaded, displayThemeExists, bgMotion]);
+  }, [isVisitorPage, theme, shownTheme, shownBundle, seasonalId, scheduledTheme, themesLoaded, displayThemeExists, bgMotion]);
 
   useEffect(() => {
     const now = new Date(clock);

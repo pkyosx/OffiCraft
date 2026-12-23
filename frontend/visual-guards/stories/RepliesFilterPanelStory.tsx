@@ -75,7 +75,8 @@ function seedCards([waiting, external, snoozed, answered]: CardCounts) {
     __injectMockReplyCard(
       card(i++, {
         external: {
-          recipient: "Amy（PM）",
+          message: "",
+          internalNote: "Amy（PM）",
           answeredTs: null,
           link: `https://station.example/ask#${n}`,
         },

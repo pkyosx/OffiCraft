@@ -69,6 +69,7 @@ import type {
   OutsourceWorkerView,
   ReplyCard,
   ReplyCardAnswerInput,
+  ReplyCardExternalTexts,
   ReplyCardRow,
 } from "../api/adapter";
 import type { Member } from "../types";
@@ -87,7 +88,7 @@ import {
   type Answerer,
   type ReplyCardActionKey,
 } from "../lib/externalCard";
-import { ExternalRecipientMenu, ReplyCardRecipientRow } from "./ReplyCardExternal";
+import { MakeExternalMenu, ReplyCardExternalTextRows } from "./ReplyCardExternal";
 import { ReplyCardConfirm, type ReplyCardConfirmKind } from "./ReplyCardConfirm";
 import { useDueSoonLeadMinutes } from "../hooks/useDueSoonLeadMinutes";
 import { useNowSeconds } from "../hooks/useNowSeconds";
@@ -261,7 +262,7 @@ export function RepliesPage({
     waiting,
     awaitingExternal,
     makeExternal,
-    renameExternal,
+    updateExternal,
     turnBackExternal,
     revokeExternalLink,
     confirmExternal,
@@ -445,9 +446,8 @@ export function RepliesPage({
   const [pinned, setPinned] = useState<Map<string, ListView>>(() => new Map());
   const shownInViewRef = useRef<Set<string>>(new Set());
   const ownMoveIdsRef = useRef<Set<string>>(new Set());
-  // Cards the owner just made external or turned back: open or not, they stay
-  // where he pressed, now with the other actions, until he closes them or
-  // switches label.
+  // Cards the owner just handed out or took back: they stay where he pressed, now
+  // with the other actions, until he switches label or leaves the page.
   const convertedIdsRef = useRef<Set<string>>(new Set());
   const viewRef = useRef(view);
   viewRef.current = view;
@@ -646,6 +646,12 @@ export function RepliesPage({
     dueFilter.size === 0 || dueKeysOf(c).some((k) => dueFilter.has(k));
   const passesAll = (c: ReplyCardRow) =>
     passesOpener(c) && passesAnswerer(c) && passesPriority(c) && passesDue(c);
+  /** Handing a card out or taking it back changes whose answer it waits for; that
+   * must not take it off the list it stays on. */
+  const passesAllAsShown = (c: ReplyCardRow) =>
+    convertedIdsRef.current.has(c.id)
+      ? passesOpener(c) && passesPriority(c) && passesDue(c)
+      : passesAll(c);
 
   const displayedWaiting = waiting.filter((row) => !settledRows.has(row.id));
   const displayedExternal = awaitingExternal.filter((row) => !settledRows.has(row.id));
@@ -711,7 +717,7 @@ export function RepliesPage({
         (expandedIds.has(c.id) || convertedIdsRef.current.has(c.id)) &&
         shownInViewRef.current.has(c.id) &&
         !ownMoveIdsRef.current.has(c.id) &&
-        passesAll(c)
+        passesAllAsShown(c)
     );
   type ListItem = { row: ReplyCardRow; status: StatusKey };
   const asItem = (status: StatusKey) => (row: ReplyCardRow): ListItem => ({ row, status });
@@ -724,7 +730,7 @@ export function RepliesPage({
       foundCard &&
       foundStatus &&
       (foundView === view || shownInViewRef.current.has(foundCard.id)) &&
-      passesAll(foundCard)
+      passesAllAsShown(foundCard)
       ? [{ row: foundCard, status: foundStatus }]
       : []
     : view === "waiting"
@@ -735,7 +741,7 @@ export function RepliesPage({
               ...displayedWaiting,
               ...pinnedRows("waiting"),
               ...heldOpen(displayedExternal),
-            ].filter(passesAll),
+            ].filter(passesAllAsShown),
             waitingSort
           ).map((row) =>
             row.status !== "waiting"
@@ -879,7 +885,6 @@ export function RepliesPage({
    * than showing whatever it said minutes ago. */
   function toggleCard(id: string) {
     ownMoveIdsRef.current.delete(id);
-    if (expandedIds.has(id)) convertedIdsRef.current.delete(id);
     if (expandedIds.has(id)) secretFocusPendingRef.current.delete(id);
     else secretFocusPendingRef.current.add(id);
     setExpandedIds((prev) => {
@@ -910,7 +915,7 @@ export function RepliesPage({
   // fetched card must follow or an opened card would keep rendering 待回覆 chips
   // for a card the server has settled.
   const rowVersion = (row: ReplyCardRow) =>
-    `${row.status}:${row.answeredTs ?? 0}:${row.expiredTs ?? 0}:${row.secret?.state ?? ""}:${row.secret?.expiresTs ?? 0}:${row.external?.answeredTs ?? 0}:${row.external?.link ?? ""}:${row.external?.recipient ?? ""}`;
+    `${row.status}:${row.answeredTs ?? 0}:${row.expiredTs ?? 0}:${row.secret?.state ?? ""}:${row.secret?.expiresTs ?? 0}:${row.external?.answeredTs ?? 0}:${row.external?.link ?? ""}:${row.external?.message ?? ""}:${row.external?.internalNote ?? ""}`;
 
   const rowsById = new Map<string, ReplyCardRow>();
   for (const row of [
@@ -1467,6 +1472,19 @@ export function RepliesPage({
     );
   }
 
+  function foldSettledRow(id: string, fold: (row: ReplyCardRow) => ReplyCardRow) {
+    setSettledRows((prev) => {
+      const settled = prev.get(id);
+      return settled ? new Map(prev).set(id, fold(settled)) : prev;
+    });
+  }
+
+  function stayWhereConverted(id: string) {
+    convertedIdsRef.current.add(id);
+    // An earlier snooze here would let it move.
+    ownMoveIdsRef.current.delete(id);
+  }
+
   /** A 409 on an external write: the card has changed since it was read. */
   async function reportExternalFailure(e: unknown, failed: string | null) {
     if (isHttpStatus(e, 409)) {
@@ -1487,16 +1505,13 @@ export function RepliesPage({
         await expire(row.id);
         setLookupNonce((n) => n + 1);
       } else if (kind === "turnBack") {
-        convertedIdsRef.current.add(row.id);
+        stayWhereConverted(row.id);
         await turnBackExternal(row.id);
         foldOpenCard(row.id, (card) => ({ ...card, external: null }));
       } else {
         await revokeExternalLink(row.id);
         foldOpenCard(row.id, withoutExternalLink);
-        setSettledRows((prev) => {
-          const settled = prev.get(row.id);
-          return settled ? new Map(prev).set(row.id, withoutExternalLink(settled)) : prev;
-        });
+        foldSettledRow(row.id, withoutExternalLink);
       }
       setActionError(null);
     } catch (e) {
@@ -1525,12 +1540,12 @@ export function RepliesPage({
     }
   }
 
-  // The box that asked for the recipient shows any other failure of these two.
-  async function doMakeExternal(id: string, recipient: string) {
-    convertedIdsRef.current.add(id);
+  // The box that asked for the texts shows any other failure of these two.
+  async function doMakeExternal(id: string, texts: ReplyCardExternalTexts) {
+    stayWhereConverted(id);
     try {
-      const receipt = await makeExternal(id, recipient);
-      foldOpenCard(id, (card) => mergeReplyCardExternal(card, receipt));
+      const receipt = await makeExternal(id, texts);
+      foldOpenCard(id, (card) => mergeReplyCardExternal(card, receipt, texts));
       setActionError(null);
     } catch (e) {
       await reportExternalFailure(e, null);
@@ -1538,10 +1553,11 @@ export function RepliesPage({
     }
   }
 
-  async function doRenameExternal(id: string, recipient: string) {
+  async function doUpdateExternal(id: string, texts: ReplyCardExternalTexts) {
     try {
-      const receipt = await renameExternal(id, recipient);
-      foldOpenCard(id, (card) => mergeReplyCardExternal(card, receipt));
+      const receipt = await updateExternal(id, texts);
+      foldOpenCard(id, (card) => mergeReplyCardExternal(card, receipt, texts));
+      foldSettledRow(id, (row) => mergeReplyCardExternal(row, receipt, texts));
       setActionError(null);
     } catch (e) {
       await reportExternalFailure(e, null);
@@ -1619,11 +1635,11 @@ export function RepliesPage({
     switch (key) {
       case "makeExternal":
         return (
-          <ExternalRecipientMenu
+          <MakeExternalMenu
             key={key}
-            purpose="make"
             cardId={row.id}
-            onSubmit={(recipient) => doMakeExternal(row.id, recipient)}
+            onSubmit={(texts) => doMakeExternal(row.id, texts)}
+            onHandedOutFromPressMenu={() => setPressMenu(row.id)}
             openRequested={menuRequested(row.id, "makeExternal")}
           />
         );
@@ -1726,16 +1742,13 @@ export function RepliesPage({
     );
   }
 
-  /** 由誰回覆 while someone outside is asked, 相關任務, and on a settled card when
+  /** An external card's texts, 相關任務, and on a settled card when
    * it was answered or voided. */
   function renderMeta(row: ReplyCardRow, handled?: ReactNode) {
-    if (!row.task && !awaitsExternal(row) && !handled) return null;
+    if (!row.task && !row.external && !handled) return null;
     return (
       <div className="card-meta">
-        <ReplyCardRecipientRow
-          card={row}
-          onRename={(recipient) => doRenameExternal(row.id, recipient)}
-        />
+        <ReplyCardExternalTextRows card={row} onChange={(texts) => doUpdateExternal(row.id, texts)} />
         {renderTaskRow(row)}
         {handled}
       </div>

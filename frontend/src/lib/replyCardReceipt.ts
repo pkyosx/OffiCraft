@@ -21,6 +21,7 @@ import type {
   ReplyCard,
   ReplyCardExternalAnswerView,
   ReplyCardExternalReceipt,
+  ReplyCardExternalTexts,
   ReplyCardRow,
   ReplyCardSecretView,
   ReplyCardWriteReceipt,
@@ -54,10 +55,10 @@ function secretAfterWrite(
 }
 
 /** Whether a settled card can still change on screen: a secret's retrieval and
- * destruction, and the end of an external link, move no status, so the status
- * guards would miss them. */
+ * destruction, the end of an external link and an external card's internal note
+ * move no status, so the status guards would miss them. */
 export function settledCardMayStillChange(card: ReplyCard | null | undefined): boolean {
-  if (card?.external?.link) return true;
+  if (card?.external) return true;
   const secret = card?.secret;
   if (!secret) return false;
   return secret.state === "provided" || (secret.state === "retrieved" && secret.expiresTs !== null);
@@ -102,15 +103,18 @@ export function withoutExternalLink<T extends Pick<ReplyCardRow, "external">>(be
   return before.external ? { ...before, external: { ...before.external, link: null } } : before;
 }
 
-/** `before` as an external card, or with who it asks renamed. */
+/** `before` as an external card with the texts just written; the receipt does not
+ * repeat them. */
 export function mergeReplyCardExternal<T extends Pick<ReplyCard, "external">>(
   before: T,
-  receipt: ReplyCardExternalReceipt
+  receipt: ReplyCardExternalReceipt,
+  texts: ReplyCardExternalTexts
 ): T {
   return {
     ...before,
     external: {
-      recipient: receipt.recipient,
+      message: texts.message ?? before.external?.message ?? "",
+      internalNote: texts.internalNote ?? before.external?.internalNote ?? "",
       link: receipt.link,
       answeredTs: before.external?.answeredTs ?? null,
     },

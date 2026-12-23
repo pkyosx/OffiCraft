@@ -1,5 +1,5 @@
 import { api } from "../api";
-import type { ReplyCardExternalReceipt } from "../api/adapter";
+import type { ReplyCardExternalReceipt, ReplyCardExternalTexts } from "../api/adapter";
 import { isHttpStatus } from "../api/errors";
 import { externalBaseUrl } from "./externalCard";
 import { reportExternalBaseUrl } from "./publicAddressReport";
@@ -22,15 +22,15 @@ async function refusedForAddress(id: string): Promise<boolean> {
  * browser reported once gets it again. */
 export async function turnReplyCardExternal(
   id: string,
-  recipient: string,
+  texts: ReplyCardExternalTexts,
 ): Promise<ReplyCardExternalReceipt> {
   try {
-    return await api.makeReplyCardExternal(id, recipient);
+    return await api.makeReplyCardExternal(id, texts);
   } catch (e) {
     if (!isHttpStatus(e, 409) || !(await refusedForAddress(id).catch(() => false))) throw e;
     const baseUrl = externalBaseUrl(window.location);
     if (baseUrl === null) throw new NoPublicAddressError();
     await reportExternalBaseUrl(baseUrl);
-    return api.makeReplyCardExternal(id, recipient);
+    return api.makeReplyCardExternal(id, texts);
   }
 }

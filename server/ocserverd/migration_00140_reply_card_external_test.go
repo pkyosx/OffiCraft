@@ -40,7 +40,7 @@ func TestMigration00140(t *testing.T) {
 	}
 	wantOwnerCards()
 	c, err := getReplyCardOn(db, "rc-1")
-	if err != nil || c == nil || c.IsExternal || answeredExternally(*c) {
+	if err != nil || c == nil || c.IsExternal || answeredExternally(*c) || c.ExternalMessage != "" || c.InternalNote != "" {
 		t.Fatalf("an existing card reads back as %+v, %v; want an owner card", c, err)
 	}
 	if _, err := db.Exec(`UPDATE reply_card SET external_token = 'same'`); err == nil {

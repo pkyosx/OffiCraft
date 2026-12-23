@@ -17,7 +17,7 @@ import { SEASONAL_SCHEDULE, activeSeasonalWindow, seasonalPickAt } from "../lib/
 import { activeScheduleEntry } from "../lib/themeSchedule";
 import { httpsRedirectTarget } from "../lib/httpsRedirect";
 import { externalAskToken } from "../lib/externalCard";
-import { visitorTheme } from "../lib/visitorTheme";
+import { paintPastelLook } from "../lib/pastelLook";
 
 declare global {
   interface Window {
@@ -45,7 +45,7 @@ try {
       ? activeSeasonalWindow(now, SEASONAL_SCHEDULE)
       : null;
   if (externalAskToken(window.location) !== null) {
-    document.documentElement.dataset.theme = visitorTheme();
+    paintPastelLook(document.documentElement);
   } else if (seasonal) {
     // Inside the window the display theme is not what React will show, so its
     // picture is never painted here — only the seasonal one (this day part's),

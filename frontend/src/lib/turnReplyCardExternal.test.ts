@@ -58,10 +58,14 @@ describe("reportThisAddressOnce", () => {
 });
 
 describe("turnReplyCardExternal", () => {
-  it("answers with the link and who is asked", async () => {
+  it("answers with the link, and the card carries both texts", async () => {
     inject();
-    const receipt = await turnReplyCardExternal(ID, "Amy（PM）");
-    expect(receipt).toMatchObject({ id: ID, recipient: "Amy（PM）" });
+    const receipt = await turnReplyCardExternal(ID, { message: "麻煩你了", internalNote: "Amy（PM）" });
+    expect(receipt.id).toBe(ID);
+    expect((await mockApi.getReplyCard(ID)).external).toMatchObject({
+      message: "麻煩你了",
+      internalNote: "Amy（PM）",
+    });
     expect(receipt.link).toMatch(/^https:\/\/officraft\.example\.com\/ask#[0-9a-f]{64}$/);
   });
 
@@ -69,14 +73,14 @@ describe("turnReplyCardExternal", () => {
     inject();
     __setMockExternalBaseUrl(null);
     openStationOn("http://localhost:7755");
-    await expect(turnReplyCardExternal(ID, "")).rejects.toBeInstanceOf(NoPublicAddressError);
+    await expect(turnReplyCardExternal(ID, {})).rejects.toBeInstanceOf(NoPublicAddressError);
     openStationOn("https://station.example");
-    expect((await turnReplyCardExternal(ID, "")).link).toMatch(/^https:\/\/station\.example\/ask#/);
+    expect((await turnReplyCardExternal(ID, {})).link).toMatch(/^https:\/\/station\.example\/ask#/);
   });
 
   it("a card somebody else handled is an ordinary 409, not a missing address", async () => {
     inject("answered");
     openStationOn("http://localhost:7755");
-    await expect(turnReplyCardExternal(ID, "")).rejects.toMatchObject({ status: 409 });
+    await expect(turnReplyCardExternal(ID, {})).rejects.toMatchObject({ status: 409 });
   });
 });

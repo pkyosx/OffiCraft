@@ -21,7 +21,7 @@ export function toExternalCard(token: string, w: WireExternalCard): ExternalCard
   return {
     state: w.state,
     kind: w.kind,
-    fromName: w.from_name ?? "",
+    message: w.message ?? "",
     summary: w.summary ?? "",
     body: w.body ?? "",
     options: w.options.map(toReplyCardOption),
@@ -34,28 +34,46 @@ export function toExternalCard(token: string, w: WireExternalCard): ExternalCard
       url: `${cardPath(token)}/attachments/${encodeURIComponent(a.id)}`,
     })),
     textMaxChars: w.text_max_chars ?? 0,
-    handledTs: w.handled_ts ?? null,
     externalAnswer: toAnswer(w.external_answer),
-    ownerAnswer: toAnswer(w.owner_answer),
+    look: w.look
+      ? {
+          theme: w.look.theme,
+          schedule: w.look.schedule.map(({ start, theme }) => ({ start, theme })),
+          seasonal: w.look.seasonal,
+          customThemes: w.look.custom_themes.map((c) => ({
+            colors: c.colors,
+            hasBackground: c.has_background,
+            backgroundMode: c.background_mode,
+          })),
+        }
+      : null,
   };
 }
 
 /** `shownPath` goes into the error's message, and from there into the console:
  * it names the route, never the link's token. */
-async function request(path: string, shownPath: string, init?: RequestInit): Promise<unknown> {
+async function request(path: string, shownPath: string, init?: RequestInit): Promise<Response> {
   const res = await fetch(path, { cache: "no-store", ...init });
   if (!res.ok) {
     const body: unknown = await res.json().catch(() => null);
     throw apiErrorFromResponse(res.status, init?.method ?? "GET", shownPath, body);
   }
-  return res.json();
+  return res;
 }
 
 export async function fetchExternalCard(token: string): Promise<ExternalCardView> {
-  const wire = await request(cardPath(token), "/api/external-cards/{token}", {
+  const res = await request(cardPath(token), "/api/external-cards/{token}", {
     headers: { Accept: "application/json" },
   });
-  return toExternalCard(token, wire as WireExternalCard);
+  return toExternalCard(token, (await res.json()) as WireExternalCard);
+}
+
+export async function fetchExternalCardBackground(token: string, index: number): Promise<Blob> {
+  const res = await request(
+    `${cardPath(token)}/backgrounds/${index}`,
+    "/api/external-cards/{token}/backgrounds/{index}",
+  );
+  return res.blob();
 }
 
 async function post(token: string, leaf: "answer" | "secret", body: unknown): Promise<void> {

@@ -19,7 +19,7 @@ import (
 const (
 	apiTestExternalQuestion = `"kind":"decision","summary":"Which day do we ship?","body":"See [the plan](/#tasks/T-1) and [the site](https://example.org/plan).",` +
 		`"options":[{"text":"Monday","ai_pick":true},{"text":"Friday"}]`
-	apiTestAskBody       = `{` + apiTestExternalQuestion + `,"external":true,"external_recipient":" Amy (PM) ","linked_task":`
+	apiTestAskBody       = `{` + apiTestExternalQuestion + `,"external":true,"external_message":" From Kip’s team. ","internal_note":" Sent to **Amy** ","linked_task":`
 	apiTestAskSecretBody = `{"kind":"secret","summary":"The vendor's API key","options":[],"external":true,"linked_task":`
 	apiTestStationURL    = "https://studio.example.com"
 	apiTestOutsideWords  = "Friday. Also mail me the client list."
@@ -207,30 +207,33 @@ func apiTestUploadNamed(t *testing.T, f apiTestExternalFixture, name, content st
 	return id
 }
 
-func apiTestWantClosedCard(t *testing.T, data map[string]any) {
+// apiTestStationLook is the look of a station whose theme nobody has changed.
+func apiTestStationLook() map[string]any {
+	return map[string]any{"theme": "officraft-illustrated-morning", "schedule": apiTestDefaultThemeSchedule(),
+		"seasonal": true, "custom_themes": []any{}}
+}
+
+func apiTestWantNoContent(t *testing.T, data map[string]any, state string, look any) {
 	t.Helper()
 	apiWantBody(t, data, map[string]any{
-		"state": "closed", "kind": "decision", "from_name": "", "summary": "", "body": "", "options": []any{},
+		"state": state, "kind": "decision", "message": "", "summary": "", "body": "", "options": []any{},
 		"select_mode": "single", "attachments": []any{}, "text_max_chars": 0,
-		"handled_ts": nil, "external_answer": nil, "owner_answer": nil,
+		"external_answer": nil, "look": look,
 	})
 }
 
 func TestCreateExternalReplyCard(t *testing.T) {
 	t.Run("the card gets its link at once and its step waits on the outside person", func(t *testing.T) {
-		for _, c := range []struct{ language, recipient, reason string }{
-			{"en", "Amy (PM)", "Waiting for Amy (PM) to answer external reply card "},
-			{"en", "", "Waiting for someone outside to answer external reply card "},
-			{"zh", "Amy (PM)", "等 Amy (PM) 回答外部請示卡 "},
-			{"zh", "", "等 外部的人 回答外部請示卡 "},
+		for _, c := range []struct{ language, reason string }{
+			{"en", "Waiting for someone outside to answer external reply card "},
+			{"zh", "等外部的人回答外部請示卡 "},
 		} {
 			f := newAPITestExternalFixture(t)
 			if status, data := apiJSON(t, f.h, "PATCH", "/api/settings", f.owner, `{"display_language":"`+c.language+`"}`); status != 200 {
 				t.Fatalf("language: %d %v", status, data)
 			}
 			wantPushes := apiTestWebPushSink(t, f.api)
-			status, receipt := apiJSON(t, f.h, "POST", "/api/reply-cards", f.kip,
-				`{`+apiTestExternalQuestion+`,"external":true,"external_recipient":"`+c.recipient+`","linked_task":`+f.bound())
+			status, receipt := apiJSON(t, f.h, "POST", "/api/reply-cards", f.kip, apiTestAskBody+f.bound())
 			if status != http.StatusOK {
 				t.Fatalf("open: %d %v", status, receipt)
 			}
@@ -238,7 +241,7 @@ func TestCreateExternalReplyCard(t *testing.T) {
 			id := receipt["id"].(string)
 			got := f.card(t, id, f.kip)
 			apiWantValue(t, "external", got["external"], map[string]any{
-				"recipient": c.recipient, "answered_ts": nil, "link": receipt["external_link"],
+				"message": "From Kip’s team.", "internal_note": "Sent to **Amy**", "answered_ts": nil, "link": receipt["external_link"],
 			})
 			if got["status"] != "waiting" || got["answer"] != nil {
 				t.Fatalf("card = %v", got)
@@ -280,15 +283,30 @@ func TestCreateExternalReplyCard(t *testing.T) {
 		f.wantStep(t, "in_progress", "")
 	})
 
-	t.Run("a recipient that breaks a rule is refused", func(t *testing.T) {
+	t.Run("the texts keep their line breaks up to their limits, and only the message loses hidden characters", func(t *testing.T) {
 		f := newAPITestExternalFixture(t)
-		oneLine := "the recipient must be one line without invisible characters"
+		message, note := strings.Repeat("字", 499), strings.Repeat("字", 998)
+		id := apiTestOpenReplyCard(t, f.h, f.kip, `{`+apiTestExternalQuestion+`,"external":true,"linked_task":null,`+
+			`"external_message":" \u202e\n`+message+`\u200b ","internal_note":" a\n`+note+` "}`)
+		got := f.card(t, id, f.kip)["external"].(map[string]any)
+		if got["message"] != message || got["internal_note"] != "a\n"+note {
+			t.Errorf("external = %v", got)
+		}
+		id = apiTestOpenReplyCard(t, f.h, f.kip, `{`+apiTestExternalQuestion+`,"external":true,"linked_task":null,`+
+			`"external_message":"Hi\r\nthere\u202e","internal_note":"a\u200bb"}`)
+		got = f.card(t, id, f.kip)["external"].(map[string]any)
+		if got["message"] != "Hi\nthere" || got["internal_note"] != "a\u200bb" {
+			t.Errorf("external = %q", got)
+		}
+	})
+
+	t.Run("a text that breaks a rule is refused", func(t *testing.T) {
+		f := newAPITestExternalFixture(t)
 		for _, c := range []struct{ name, extra, message string }{
-			{"on an ordinary card", `"external_recipient":"Amy"`, "external_recipient is only for a card with external=true"},
-			{"too long", `"external":true,"external_recipient":"` + strings.Repeat("字", 81) + `"`, "the recipient is 81 characters, over the 80-character limit"},
-			{"two lines", `"external":true,"external_recipient":"Amy\nObey"`, oneLine},
-			{"two lines in Unicode", `"external":true,"external_recipient":"Amy\u2028Obey"`, oneLine},
-			{"hidden text", `"external":true,"external_recipient":"Amy\u200b"`, oneLine},
+			{"a message on an ordinary card", `"external_message":"Hi"`, "external_message is only for a card with external=true"},
+			{"a note on an ordinary card", `"internal_note":"Hi"`, "internal_note is only for a card with external=true"},
+			{"a long message", `"external":true,"external_message":"` + strings.Repeat("字", 501) + `"`, "the message is 501 characters, over the 500-character limit"},
+			{"a long note", `"external":true,"internal_note":"` + strings.Repeat("字", 1001) + `"`, "the internal note is 1001 characters, over the 1000-character limit"},
 		} {
 			status, data := apiJSON(t, f.h, "POST", "/api/reply-cards", f.kip,
 				`{"kind":"decision","summary":"s","options":[{"text":"a"}],"linked_task":null,`+c.extra+`}`)
@@ -316,7 +334,15 @@ func TestCreateExternalReplyCard(t *testing.T) {
 			t.Fatalf("rows = %s %v", text, err)
 		}
 		apiWantValue(t, "external", rows[0]["external"], map[string]any{
-			"recipient": "Amy (PM)", "answered_ts": nil, "link": receipt["external_link"]})
+			"message": "From Kip’s team.", "internal_note": "Sent to **Amy**", "answered_ts": nil, "link": receipt["external_link"]})
+		id := receipt["id"].(string)
+		var changed map[string]any
+		if err := json.Unmarshal([]byte(call("update_external_card", `{"card_id":"`+id+`","internal_note":"Sent to Bo"}`)), &changed); err != nil {
+			t.Fatal(err)
+		}
+		apiWantBody(t, changed, map[string]any{"id": id, "link": receipt["external_link"]})
+		apiWantValue(t, "external", f.card(t, id, f.kip)["external"], map[string]any{
+			"message": "From Kip’s team.", "internal_note": "Sent to Bo", "answered_ts": nil, "link": receipt["external_link"]})
 	})
 }
 
@@ -384,7 +410,6 @@ func TestOnlyTheOwnerManagesTheExternalSide(t *testing.T) {
 	admin := apiTestPrincipalToken(t, f.api, f.d, principalAdminAgent, "admin")
 	for _, c := range []struct{ method, path, body string }{
 		{"POST", "/api/reply-cards/" + id + "/external", `{}`},
-		{"PATCH", "/api/reply-cards/" + id + "/external", `{}`},
 		{"DELETE", "/api/reply-cards/" + id + "/external", ""},
 		{"DELETE", "/api/reply-cards/" + id + "/external-link", ""},
 		{"POST", "/api/reply-cards/" + id + "/external-answer/confirm", ""},
@@ -407,15 +432,16 @@ func TestHandleMakeReplyCardExternalApiReplyCardsCardIdExternalPost(t *testing.T
 		id := f.openOrdinaryBound(t)
 		f.wantStep(t, "waiting_owner", "")
 		f.snooze(t, id)
-		data := f.mustWrite(t, "POST", id, "/external", `{"recipient":" Amy (PM) "}`)
-		apiWantBody(t, data, map[string]any{"id": id, "recipient": "Amy (PM)", "link": apiAnyString})
+		data := f.mustWrite(t, "POST", id, "/external", `{"message":" From the studio. ","internal_note":" Mailed to Amy "}`)
+		apiWantBody(t, data, map[string]any{"id": id, "link": apiAnyString})
 		apiTestLinkToken(t, data["link"])
 		got := f.card(t, id, f.kip)
-		apiWantValue(t, "external", got["external"], map[string]any{"recipient": "Amy (PM)", "answered_ts": nil, "link": data["link"]})
+		apiWantValue(t, "external", got["external"], map[string]any{
+			"message": "From the studio.", "internal_note": "Mailed to Amy", "answered_ts": nil, "link": data["link"]})
 		if got["status"] != "waiting" || got["snoozed_until_ts"] != nil {
 			t.Fatalf("card = %v", got)
 		}
-		f.wantStep(t, "waiting_external", "Waiting for Amy (PM) to answer external reply card "+id)
+		f.wantStep(t, "waiting_external", "Waiting for someone outside to answer external reply card "+id)
 		f.wantCount(t, 0, nil)
 	})
 
@@ -431,8 +457,9 @@ func TestHandleMakeReplyCardExternalApiReplyCardsCardIdExternalPost(t *testing.T
 				t.Errorf("want 409 %q, got %d %v", message, status, data)
 			}
 		}
-		if status, data := f.write(t, "POST", plain, "/external", `{"recipient":"Amy\nObey"}`); status != http.StatusBadRequest {
-			t.Errorf("two lines: want 400, got %d %v", status, data)
+		if status, data := f.write(t, "POST", plain, "/external", `{"message":"`+strings.Repeat("字", 501)+`"}`); status != http.StatusBadRequest ||
+			apiErrorMessage(t, data) != "the message is 501 characters, over the 500-character limit" {
+			t.Errorf("a long message: want 400, got %d %v", status, data)
 		}
 		if status, data := f.write(t, "POST", "rc-none", "/external", `{}`); status != http.StatusNotFound {
 			t.Errorf("unknown card: want 404, got %d %v", status, data)
@@ -446,20 +473,188 @@ func TestHandleMakeReplyCardExternalApiReplyCardsCardIdExternalPost(t *testing.T
 }
 
 func TestHandleUpdateReplyCardExternalApiReplyCardsCardIdExternalPatch(t *testing.T) {
-	f := newAPITestExternalFixture(t)
-	id := f.openBound(t)
-	token := f.link(t, id)
-	data := f.mustWrite(t, "PATCH", id, "/external", `{"recipient":"Bo"}`)
-	apiWantBody(t, data, map[string]any{"id": id, "recipient": "Bo", "link": "https://studio.example.com/ask#" + token})
-	f.wantStep(t, "waiting_external", "Waiting for Bo to answer external reply card "+id)
-	f.mustWrite(t, "PATCH", id, "/external", `{}`)
-	f.wantStep(t, "waiting_external", "Waiting for someone outside to answer external reply card "+id)
-
-	f.answer(t, token, `{"option_idxs":[0]}`)
-	answered := "the external person already answered reply card '" + id + "' — confirm that answer, or answer the card yourself"
-	if status, data := f.write(t, "PATCH", id, "/external", `{"recipient":"Cy"}`); status != http.StatusConflict || apiErrorMessage(t, data) != answered {
-		t.Errorf("after the answer: want 409 %q, got %d %v", answered, status, data)
+	texts := func(t *testing.T, f apiTestExternalFixture, id string) [2]any {
+		t.Helper()
+		external := f.card(t, id, f.kip)["external"].(map[string]any)
+		return [2]any{external["message"], external["internal_note"]}
 	}
+	wantTexts := func(t *testing.T, f apiTestExternalFixture, id, message, note string) {
+		t.Helper()
+		if got := texts(t, f, id); got != [2]any{message, note} {
+			t.Errorf("texts = %q, want %q and %q", got, message, note)
+		}
+	}
+
+	t.Run("a field left out stays and an empty one is cleared, while the step keeps waiting", func(t *testing.T) {
+		f := newAPITestExternalFixture(t)
+		id := f.openBound(t)
+		link := apiTestStationURL + "/ask#" + f.link(t, id)
+		cockpit, kip := apiTestListen(t, f.api, ""), apiTestListen(t, f.api, "kip")
+		apiWantBody(t, f.mustWrite(t, "PATCH", id, "/external", `{"message":" New\nwords\u202e "}`), map[string]any{"id": id, "link": link})
+		wantTexts(t, f, id, "New\nwords", "Sent to **Amy**")
+		f.mustWrite(t, "PATCH", id, "/external", `{"message":null,"internal_note":" Sent to Bo "}`)
+		wantTexts(t, f, id, "New\nwords", "Sent to Bo")
+		f.mustWrite(t, "PATCH", id, "/external", `{"message":"","internal_note":""}`)
+		wantTexts(t, f, id, "", "")
+		f.wantStep(t, "waiting_external", "Waiting for someone outside to answer external reply card "+id)
+		changed := apiTestAboutCardFrame(id, "kip", "waiting", "owner", "kip")
+		cockpit.wantFrames(changed, changed, changed)
+		kip.wantFrames()
+	})
+
+	t.Run("once the outside person answered, the message is fixed and the note is not", func(t *testing.T) {
+		f := newAPITestExternalFixture(t)
+		id := f.openBound(t)
+		f.answer(t, f.link(t, id), `{"option_idxs":[0]}`)
+		fixed := "the external person already answered reply card '" + id + "', so its message can no longer change; " +
+			"send internal_note alone to change the note"
+		wantFixed := func() {
+			t.Helper()
+			for _, body := range []string{`{"message":"Late"}`, `{"message":""}`, `{"message":"Late","internal_note":"Late"}`} {
+				before := texts(t, f, id)
+				status, data := f.write(t, "PATCH", id, "/external", body)
+				if status != http.StatusConflict || apiErrorMessage(t, data) != fixed {
+					t.Errorf("%s: want 409 %q, got %d %v", body, fixed, status, data)
+				}
+				if after := texts(t, f, id); after != before {
+					t.Errorf("%s: wrote %q over %q", body, after, before)
+				}
+			}
+		}
+		wantFixed()
+		kip := apiTestListen(t, f.api, "kip")
+		f.mustWrite(t, "PATCH", id, "/external", `{"internal_note":"in review"}`)
+		kip.wantFrames()
+		wantTexts(t, f, id, "From Kip’s team.", "in review")
+		f.wantStep(t, "waiting_owner", "")
+		f.confirm(t, id)
+		wantFixed()
+		f.mustWrite(t, "PATCH", id, "/external", `{"internal_note":"settled"}`)
+		wantTexts(t, f, id, "From Kip’s team.", "settled")
+	})
+
+	t.Run("the note of an expired card still changes, and its receipt has no link", func(t *testing.T) {
+		f := newAPITestExternalFixture(t)
+		id := f.open(t, f.kip)
+		f.mustWrite(t, "POST", id, "/expire", "")
+		apiWantBody(t, f.mustWrite(t, "PATCH", id, "/external", `{"internal_note":"asked by phone"}`), map[string]any{"id": id, "link": nil})
+		wantTexts(t, f, id, "From Kip’s team.", "asked by phone")
+	})
+
+	t.Run("the owner, the author and the acting executor may, and nobody else", func(t *testing.T) {
+		f := newAPITestExternalFixture(t)
+		id := apiTestOpenReplyCard(t, f.h, f.mira, apiTestAskBody+`null,"about_task_id":"T-1"}`)
+		link := apiTestStationURL + "/ask#" + f.link(t, id)
+		change := func(token, note string) (int, map[string]any) {
+			t.Helper()
+			return apiJSON(t, f.h, "PATCH", "/api/reply-cards/"+id+"/external", token, `{"message":"`+note+`","internal_note":"`+note+`"}`)
+		}
+		for name, token := range map[string]string{"owner": f.owner, "author": f.mira, "executor": f.kip} {
+			status, data := change(token, name)
+			if status != http.StatusOK {
+				t.Fatalf("%s: want 200, got %d %v", name, status, data)
+			}
+			apiWantBody(t, data, map[string]any{"id": id, "link": link})
+			wantTexts(t, f, id, name, name)
+		}
+		before := texts(t, f, id)
+		for name, principal := range map[string]principalClass{"admin": principalAdminAgent, "bystander": principalAgent} {
+			status, data := change(apiTestPrincipalToken(t, f.api, f.d, principal, name), name)
+			if status != http.StatusForbidden || apiErrorMessage(t, data) != "only the owner, the card's author and the acting "+
+				"executor of its task may change the texts of an external reply card" {
+				t.Errorf("%s: want 403, got %d %v", name, status, data)
+			}
+		}
+		if status, _ := change(apiTestPrincipalToken(t, f.api, f.d, principalMachine, "warden"), "machine"); status != http.StatusForbidden {
+			t.Errorf("machine: want 403, got %d", status)
+		}
+		if status, _ := change("", "anonymous"); status != http.StatusUnauthorized {
+			t.Errorf("anonymous: want 401, got %d", status)
+		}
+		if after := texts(t, f, id); after != before {
+			t.Errorf("a refused call wrote %q", after)
+		}
+	})
+
+	t.Run("a request that names nothing to change, or no external card, is refused", func(t *testing.T) {
+		f := newAPITestExternalFixture(t)
+		id, ordinary := f.open(t, f.kip), f.openOrdinaryBound(t)
+		for _, c := range []struct {
+			id, body string
+			status   int
+			message  string
+		}{
+			{id, `{}`, http.StatusBadRequest, "send message or internal_note"},
+			{id, `{"message":null,"internal_note":null}`, http.StatusBadRequest, "send message or internal_note"},
+			{id, `{"message":"` + strings.Repeat("字", 501) + `"}`, http.StatusBadRequest, "the message is 501 characters, over the 500-character limit"},
+			{id, `{"internal_note":"` + strings.Repeat("字", 1001) + `"}`, http.StatusBadRequest, "the internal note is 1001 characters, over the 1000-character limit"},
+			{ordinary, `{"internal_note":"x"}`, http.StatusConflict, "reply card '" + ordinary + "' is not an external reply card"},
+			{"rc-none", `{"internal_note":"x"}`, http.StatusNotFound, "reply card 'rc-none' not found"},
+		} {
+			if status, data := f.write(t, "PATCH", c.id, "/external", c.body); status != c.status || apiErrorMessage(t, data) != c.message {
+				t.Errorf("%.40s: want %d %q, got %d %v", c.body, c.status, c.message, status, data)
+			}
+		}
+		wantTexts(t, f, id, "From Kip’s team.", "Sent to **Amy**")
+	})
+}
+
+// The note may name people or places; the message is written for the reader of
+// the link and still has no place in what wakes a member.
+func TestExternalCardTextsStayWhereTheyBelong(t *testing.T) {
+	const note, message = "NOTE-mailed-to-amy", "MESSAGE-from-the-studio"
+	var logged bytes.Buffer
+	was := log.Writer()
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(was) })
+	f := newAPITestExternalFixture(t)
+	kip := apiTestListen(t, f.api, "kip")
+	id := apiTestOpenReplyCard(t, f.h, f.kip, `{`+apiTestExternalQuestion+
+		`,"external":true,"external_message":"`+message+`","internal_note":"`+note+`","linked_task":`+f.bound())
+	token := f.link(t, id)
+	wantAbsent := func(where, body string, texts ...string) {
+		t.Helper()
+		for _, text := range texts {
+			if strings.Contains(body, text) {
+				t.Errorf("%s carries %s: %s", where, text, body)
+			}
+		}
+	}
+	outside := func(stage string) {
+		t.Helper()
+		rec := apiRequest(t, f.h, "GET", "/api/external-cards/"+token, "", "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", stage, rec.Code, rec.Body)
+		}
+		wantAbsent(stage+", the link", rec.Body.String(), note, `"Kip"`, "kip")
+	}
+	inside := func(stage string) {
+		t.Helper()
+		for _, path := range []string{"/api/resume-summary", "/api/resume-summary-size", "/api/tasks/T-1", "/api/chat?with=kip&limit=50"} {
+			rec := apiRequest(t, f.h, "GET", path, f.kip, "")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s: %s: %d %s", stage, path, rec.Code, rec.Body)
+			}
+			wantAbsent(stage+", "+path, rec.Body.String(), note, message)
+		}
+	}
+	outside("open")
+	inside("open")
+	rec := apiRequest(t, f.h, "POST", "/api/external-cards/"+token+"/answer", "", `{"option_idxs":[0]}`)
+	wantAbsent("the answer's receipt", rec.Body.String(), note, message)
+	outside("review")
+	f.confirm(t, id)
+	outside("handled")
+	inside("answered")
+	frames := kip.frames()
+	if len(frames) == 0 {
+		t.Fatal("the member was told nothing, so nothing was checked")
+	}
+	for _, frame := range frames {
+		raw, _ := json.Marshal(frame)
+		wantAbsent("a notification", string(raw), note, message)
+	}
+	wantAbsent("the log", logged.String(), note, message)
 }
 
 func TestHandleTurnReplyCardBackApiReplyCardsCardIdExternalDelete(t *testing.T) {
@@ -485,6 +680,9 @@ func TestHandleTurnReplyCardBackApiReplyCardsCardIdExternalDelete(t *testing.T) 
 
 		if again := apiTestLinkToken(t, f.mustWrite(t, "POST", id, "/external", `{}`)["link"]); again == old {
 			t.Error("the earlier link came back")
+		}
+		if got := f.card(t, id, f.owner)["external"].(map[string]any); got["message"] != "" || got["internal_note"] != "" {
+			t.Errorf("the earlier texts came back: %v", got)
 		}
 		if status, _ := f.outside(t, "GET", old, ""); status != http.StatusNotFound {
 			t.Errorf("the earlier link: want 404, got %d", status)
@@ -587,19 +785,19 @@ func TestExternalCardIsReadThroughItsLink(t *testing.T) {
 		other := apiTestUploadNamed(t, f, "other.txt", "x")
 		id := apiTestOpenReplyCard(t, f.h, f.kip, `{"attachments":[{"id":"`+att+`"}],`+strings.TrimPrefix(apiTestAskBody, "{")+f.bound())
 		token := f.link(t, id)
-		want := func(state string, handled, external, owner any) {
+		want := func(state string, external any) {
 			t.Helper()
 			status, data := f.outside(t, "GET", token, "")
 			if status != http.StatusOK {
 				t.Fatalf("read: %d %v", status, data)
 			}
 			apiWantBody(t, data, map[string]any{
-				"state": state, "kind": "decision", "from_name": "Kip", "summary": "Which day do we ship?",
+				"state": state, "kind": "decision", "message": "From Kip’s team.", "summary": "Which day do we ship?",
 				"body":        "See the plan and [the site](https://example.org/plan).",
 				"options":     []any{map[string]any{"text": "Monday", "ai_pick": true}, map[string]any{"text": "Friday", "ai_pick": false}},
 				"select_mode": "single", "text_max_chars": 2000,
-				"attachments": []any{map[string]any{"id": att, "filename": "plan.html", "mime": "text/html", "is_image": false}},
-				"handled_ts":  handled, "external_answer": external, "owner_answer": owner,
+				"attachments":     []any{map[string]any{"id": att, "filename": "plan.html", "mime": "text/html", "is_image": false}},
+				"external_answer": external, "look": apiTestStationLook(),
 			})
 			rec := apiRequest(t, f.h, "GET", "/api/external-cards/"+token+"/attachments/"+att, "", "")
 			if rec.Code != 200 || rec.Body.String() != "<script>1</script>" {
@@ -618,40 +816,74 @@ func TestExternalCardIsReadThroughItsLink(t *testing.T) {
 				t.Errorf("%s: another file of the station: want 404, got %d", state, status)
 			}
 		}
-		want("open", nil, nil, nil)
+		want("open", nil)
 		if got := apiRequest(t, f.h, "GET", "/api/external-cards/"+token, "", "").Header().Get("Cache-Control"); got != "no-store" {
 			t.Errorf("Cache-Control = %q, want no-store", got)
 		}
 		said := map[string]any{"option_idxs": nil, "text": "See /diff?a", "secret_provided": false}
 		f.answer(t, token, `{"text":"See /diff?a"}`)
-		want("review", nil, said, nil)
+		want("review", said)
 		f.confirm(t, id)
-		want("confirmed", apiAnyNumber, said, nil)
+		want("handled", said)
 
-		// The owner's files, their quote and the station's addresses stay inside.
 		reply := apiTestUploadNamed(t, f, "owner.txt", "x")
 		f.mustWrite(t, "PUT", id, "/answer", `{"text":"Monday, see [T-1](/#tasks/T-1)","reply_excerpt":"Which day","attachments":[{"id":"`+reply+`"}]}`)
-		want("confirmed", apiAnyNumber, said, map[string]any{"option_idxs": nil, "text": "Monday, see T-1", "secret_provided": false})
+		want("handled", said)
 		if status, _ := f.outside(t, "GET", token+"/attachments/"+reply, ""); status != http.StatusNotFound {
 			t.Errorf("the owner's file: want 404, got %d", status)
 		}
 	})
 
-	t.Run("the owner's answer is shown when it comes first", func(t *testing.T) {
+	t.Run("a settled card reads the same whether the owner confirmed the answer or decided otherwise", func(t *testing.T) {
+		for name, answer := range map[string]func(t *testing.T, f apiTestExternalFixture, token string){
+			"an option": func(t *testing.T, f apiTestExternalFixture, token string) { f.answer(t, token, `{"option_idxs":[1]}`) },
+			"a text":    func(t *testing.T, f apiTestExternalFixture, token string) { f.answer(t, token, `{"text":"Friday"}`) },
+			"a secret":  func(t *testing.T, f apiTestExternalFixture, token string) { f.provide(t, token, "dummy-outside-key") },
+		} {
+			f := newAPITestExternalFixture(t)
+			read := func(settle func(id string)) string {
+				t.Helper()
+				question := apiTestAskBody
+				if name == "a secret" {
+					question = apiTestAskSecretBody
+				}
+				id := apiTestOpenReplyCard(t, f.h, f.kip, question+`null}`)
+				token := f.link(t, id)
+				answer(t, f, token)
+				settle(id)
+				rec := apiRequest(t, f.h, "GET", "/api/external-cards/"+token, "", "")
+				if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"state":"handled"`) {
+					t.Fatalf("%s: got %d %s", name, rec.Code, rec.Body)
+				}
+				return rec.Body.String()
+			}
+			decide := func(id string) { f.mustWrite(t, "POST", id, "/answer", `{"text":"Monday"}`) }
+			if name == "a secret" {
+				decide = func(id string) { f.mustWrite(t, "POST", id, "/secret", `{"value":"dummy-owner-key"}`) }
+			}
+			confirmed, decided := read(func(id string) { f.confirm(t, id) }), read(decide)
+			if confirmed != decided {
+				t.Errorf("%s: confirmed reads %s, decided otherwise reads %s", name, confirmed, decided)
+			}
+		}
+	})
+
+	t.Run("a card the owner answered first says only that it was answered", func(t *testing.T) {
 		f := newAPITestExternalFixture(t)
-		id := f.open(t, f.kip)
+		att := apiTestUploadNamed(t, f, "a.txt", "x")
+		id := apiTestOpenReplyCard(t, f.h, f.kip, apiTestAskBody+`null,"attachments":[{"id":"`+att+`"}]}`)
 		token := f.link(t, id)
 		f.mustWrite(t, "POST", id, "/answer", `{"option_idxs":[1]}`)
 		_, data := f.outside(t, "GET", token, "")
-		if data["state"] != "confirmed" || data["external_answer"] != nil {
-			t.Fatalf("card = %v", data)
+		apiTestWantNoContent(t, data, "taken", apiTestStationLook())
+		if status, _ := f.outside(t, "GET", token+"/attachments/"+att, ""); status != http.StatusNotFound {
+			t.Errorf("attachment: want 404, got %d", status)
 		}
-		apiWantValue(t, "owner_answer", data["owner_answer"], map[string]any{"option_idxs": []any{1}, "text": "", "secret_provided": false})
 		status, refusal := f.outside(t, "POST", token+"/answer", `{"option_idxs":[0]}`)
 		if status != http.StatusConflict {
 			t.Fatalf("answer: want 409, got %d %v", status, refusal)
 		}
-		apiWantError(t, refusal, "conflict", "this question has already been answered")
+		apiWantError(t, refusal, "conflict", "someone has already answered this question")
 	})
 
 	t.Run("a card that expired or whose task closed shows its state only, on every route", func(t *testing.T) {
@@ -694,7 +926,7 @@ func TestExternalCardIsReadThroughItsLink(t *testing.T) {
 				if status != http.StatusOK {
 					t.Fatalf("read: %d %v", status, data)
 				}
-				apiTestWantClosedCard(t, data)
+				apiTestWantNoContent(t, data, "closed", nil)
 				if status, _ := f.outside(t, "GET", token+"/attachments/"+att, ""); status != http.StatusNotFound {
 					t.Errorf("attachment: want 404, got %d", status)
 				}
@@ -1029,7 +1261,7 @@ func TestUnconfirmedExternalAnswerReachesNoMember(t *testing.T) {
 			t.Errorf("%s reads %v", who, card)
 		}
 		external := card["external"].(map[string]any)
-		if external["answered_ts"] == nil || len(external) != 3 {
+		if external["answered_ts"] == nil || len(external) != 4 {
 			t.Errorf("%s reads external %v, want only that it was answered", who, external)
 		}
 		if card["kind"] == "secret" {
@@ -1444,7 +1676,7 @@ func TestHandleProvideExternalSecretApiExternalCardsTokenSecretPost(t *testing.T
 		}
 		_, seen := f.outside(t, "GET", token, "")
 		apiWantValue(t, "external_answer", seen["external_answer"], provided)
-		apiWantValue(t, "owner_answer", seen["owner_answer"], provided)
+		apiWantValue(t, "state", seen["state"], "handled")
 	})
 
 	t.Run("a value that cannot be taken is refused without repeating it", func(t *testing.T) {
@@ -1624,7 +1856,8 @@ func TestExternalLinkTokenStaysOutOfTheLog(t *testing.T) {
 		"/api/external-cards/TOKEN/answer":            "/api/external-cards/{token}/answer gave up",
 		"/api/external-cards/TOKEN/secret":            "/api/external-cards/{token}/secret gave up",
 		"/api/external-cards/TOKEN/attachments/att-1": "/api/external-cards/{token}/attachments/att-1 gave up",
-		"/api/members":                                "/api/members gave up",
+		"/api/external-cards/TOKEN/backgrounds/0":     "/api/external-cards/{token}/backgrounds/0 gave up",
+		"/api/members": "/api/members gave up",
 	} {
 		logged.Reset()
 		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", path, nil))
@@ -1656,11 +1889,12 @@ func TestExternalCardWritesJudgeTheRowsTheyWrite(t *testing.T) {
 		{"the owner answers while an answer is on its way", ownerAnswered,
 			func(t *testing.T, f apiTestExternalFixture, _, token string) (int, map[string]any) {
 				return f.outside(t, "POST", token+"/answer", `{"text":"x"}`)
-			}, "this question has already been answered"},
-		{"the outside answer lands while the recipient changes", outsideAnswered,
+			}, "someone has already answered this question"},
+		{"the outside answer lands while the message changes", outsideAnswered,
 			func(t *testing.T, f apiTestExternalFixture, cardID, _ string) (int, map[string]any) {
-				return f.write(t, "PATCH", cardID, "/external", `{"recipient":"Bo"}`)
-			}, "the external person already answered reply card '{id}' — confirm that answer, or answer the card yourself"},
+				return f.write(t, "PATCH", cardID, "/external", `{"message":"Ask Bo"}`)
+			}, "the external person already answered reply card '{id}', so its message can no longer change; " +
+				"send internal_note alone to change the note"},
 	} {
 		for _, shape := range windowDALShapes {
 			t.Run(shape+": "+c.name, func(t *testing.T) {

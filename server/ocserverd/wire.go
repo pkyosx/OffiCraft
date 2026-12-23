@@ -189,6 +189,8 @@ type settingsDTO struct {
 	// Never null on the wire: [] is "no schedule".
 	DisplayThemeSchedule []ThemeScheduleEntryDTO `json:"display_theme_schedule"`
 	DisplayThemeSet      string                  `json:"display_theme_set"`
+
+	ExternalCardLook string `json:"external_card_look"`
 	// 🔴 SuggestedReplies* are never null on the wire (the spec types them as
 	// array); settingsView normalizes them to [].
 	SuggestedRepliesReplyCard   []string `json:"suggested_replies_reply_card"`
@@ -1106,9 +1108,10 @@ type replyCardDTO struct {
 }
 
 type replyCardExternalDTO struct {
-	Recipient  string   `json:"recipient"`
-	AnsweredTS *float64 `json:"answered_ts"`
-	Link       *string  `json:"link"`
+	Message      string   `json:"message"`
+	InternalNote string   `json:"internal_note"`
+	AnsweredTS   *float64 `json:"answered_ts"`
+	Link         *string  `json:"link"`
 }
 
 type replyCardExternalAnswerDTO struct {
@@ -1129,11 +1132,12 @@ type replyCardExternalAnswerBriefDTO struct {
 }
 
 // externalCardDTO is what an anonymous link holder reads. 🔴 Every field added
-// here is public: no recipient, task, member id or owner name.
+// here is public: no internal note, task, member or owner name, and nothing that
+// tells whether the owner confirmed the answer or decided otherwise.
 type externalCardDTO struct {
 	State        string                      `json:"state"`
 	Kind         string                      `json:"kind"`
-	FromName     string                      `json:"from_name"`
+	Message      string                      `json:"message"`
 	Summary      string                      `json:"summary"`
 	Body         string                      `json:"body"`
 	Options      []ReplyCardOption           `json:"options"`
@@ -1141,9 +1145,8 @@ type externalCardDTO struct {
 	Attachments  []ExternalCardAttachmentDTO `json:"attachments"`
 	TextMaxChars int                         `json:"text_max_chars"`
 
-	HandledTS      *float64               `json:"handled_ts"`
 	ExternalAnswer *externalCardAnswerDTO `json:"external_answer"`
-	OwnerAnswer    *externalCardAnswerDTO `json:"owner_answer"`
+	Look           *ExternalCardLookDTO   `json:"look"`
 }
 
 type externalCardAnswerDTO struct {
