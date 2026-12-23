@@ -11,15 +11,12 @@ import { AUTH_LOGIN_EVENT, clearToken, hasToken, ownerToken } from "../api/auth"
 import { hasWritesInFlight } from "../api/client";
 import { restartSseDownlink } from "../api/http";
 import { WRITE_SETTLE_RETRY_MS } from "../lib/staleBuild";
+import { CONSOLE_SHELL } from "../consoleShell/mode";
+import { fetchStationStatus, loadStation } from "../consoleShell/station";
 import { hasUnsentInput } from "../lib/unsavedInput";
 import { credentialRoute, setCredentialRoute, subscribeWorkerBypassed } from "./channelCredential";
+import { idb, RECORD_KEY, WORKER_KEY, WORKER_PENDING_KEYS } from "./channelDb";
 
-// Shared with public/sw.js; change both together.
-const DB_NAME = "officraft-channel";
-const DB_STORE = "kv";
-const RECORD_KEY = "browser";
-const WORKER_KEY = "browser-key";
-const WORKER_PENDING_KEYS = "browser-keys-pending";
 const JOIN_LOCK = "oc-channel-join";
 const PROBE_PATH = "/__channel/probe";
 const RELOAD_FLAG = "oc.channelReloadedForControl";
@@ -36,7 +33,7 @@ const KEEPALIVE_MS = 10_000;
 // changes them registers at a URL the CDN has never seen; sw.js passes its query
 // on to the scripts it imports. Register only through registerServiceWorker():
 // a register() at another URL flips the registration to that URL.
-export const SW_URL = `/sw.js?rev=${__OC_SW_REV__}`;
+export const SW_URL = `${import.meta.env.BASE_URL}sw.js?rev=${__OC_SW_REV__}`;
 
 const registrations = new WeakMap<ServiceWorkerContainer, Promise<ServiceWorkerRegistration>>();
 
@@ -78,7 +75,8 @@ export type ChannelBlockReason =
   | "key-removed"
   | "server-key-changed"
   | "unreachable"
-  | "enforce-not-joined";
+  | "enforce-not-joined"
+  | "station-not-chosen";
 
 export type ChannelGuardResult = { kind: "ok" } | { kind: "blocked"; reason: ChannelBlockReason; detail: string };
 
@@ -89,30 +87,6 @@ export type BrowserChannelState =
 
 function workerSupported(): boolean {
   return typeof navigator !== "undefined" && "serviceWorker" in navigator && typeof indexedDB !== "undefined";
-}
-
-function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(DB_STORE);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-async function idb<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest): Promise<T> {
-  const db = await openDb();
-  try {
-    return await new Promise<T>((resolve, reject) => {
-      const tx = db.transaction(DB_STORE, mode);
-      const req = run(tx.objectStore(DB_STORE));
-      tx.oncomplete = () => resolve(req.result as T);
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
-    });
-  } finally {
-    db.close();
-  }
 }
 
 export async function readChannelRecord(): Promise<ChannelRecord | null> {
@@ -208,7 +182,9 @@ export interface JoinReadiness {
 
 /** GET /api/auth/status is on the enforce allow-list and carries no secret. */
 export async function joinReadiness(): Promise<JoinReadiness> {
-  const r = await fetch("/api/auth/status", { cache: "no-store" });
+  const r = CONSOLE_SHELL
+    ? await fetchStationStatus()
+    : await fetch("/api/auth/status", { cache: "no-store" });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const j = (await r.json()) as {
     password_join_available?: boolean;
@@ -389,6 +365,10 @@ function startWorkerMessages(): void {
     } else if (d.type === "channel-broken") {
       const reason = BROKEN_REASON[d.reason ?? ""];
       if (reason) for (const cb of brokenListeners) cb(reason, d.detail ?? "");
+    } else if (d.type === "station-changed") {
+      // Another tab left this station: what is on screen here is the old one's.
+      setCredentialRoute("none");
+      window.location.reload();
     } else if (d.type === "channel-joined") {
       // The page that replaces the console sends nothing until it reloads.
       if (credentialRoute() === "none") return;
@@ -514,7 +494,8 @@ async function waitForChannelWorker(ms: number): Promise<boolean> {
  * serve time. Read from the page itself so the decision never rests on an
  * unencrypted API answer. */
 export function pageSaysChannelOnly(doc: Document = document): boolean {
-  return channelOnlyMark(doc) === "1";
+  // No station serves the shell's page, so nothing marks it; it has no other way in.
+  return CONSOLE_SHELL || channelOnlyMark(doc) === "1";
 }
 
 function channelOnlyMark(doc: Document): string | null {
@@ -525,6 +506,7 @@ function channelOnlyMark(doc: Document): string | null {
  * whether enforce mode changed since it loaded. null: the shell could not be
  * read or carries no mark. */
 export async function stationSaysChannelOnly(): Promise<boolean | null> {
+  if (CONSOLE_SHELL) return true;
   try {
     const r = await fetch("/", { cache: "no-store" });
     if (!r.ok) return null;
@@ -553,6 +535,22 @@ export async function signInMustNotGoDirect(): Promise<boolean> {
 
 const ENFORCE_NOT_JOINED: ChannelGuardResult = { kind: "blocked", reason: "enforce-not-joined", detail: "" };
 
+const STATION_NOT_CHOSEN: ChannelGuardResult = { kind: "blocked", reason: "station-not-chosen", detail: "" };
+
+/** Shell only: what stops the page before it has a station to talk to. That
+ * page also says when this browser cannot use the channel at all. */
+async function stationBlock(): Promise<ChannelGuardResult | null> {
+  if (!workerSupported()) return STATION_NOT_CHOSEN;
+  try {
+    if (await loadStation()) return null;
+  } catch (err) {
+    return { kind: "blocked", reason: "layer-failed", detail: `reading this browser's station failed: ${String(err)}` };
+  }
+  startWorkerMessages();
+  await registerServiceWorker().catch(() => undefined);
+  return STATION_NOT_CHOSEN;
+}
+
 /** Runs before the console renders. Resolves "ok" when the console may load:
  * either this browser has not joined (coexistence: direct requests), or it has
  * and the worker controls the page with the channel loaded. */
@@ -574,6 +572,10 @@ export async function startChannelGuard(): Promise<ChannelGuardResult> {
   // An unjoined browser on a channel-only station must not reach the login
   // form: its password would go out in plaintext before the server refuses it.
   const channelOnly = pageSaysChannelOnly();
+  if (CONSOLE_SHELL) {
+    const blocked = await stationBlock();
+    if (blocked) return blocked;
+  }
   if (!workerSupported()) {
     if (channelOnly) return ENFORCE_NOT_JOINED;
     await signOutIfChannelUnusable();

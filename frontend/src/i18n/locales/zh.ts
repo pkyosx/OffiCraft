@@ -3155,6 +3155,27 @@ export const zh = {
     passkeyErrorExpired: "通行密鑰的請求在確認前就過期了，請再試一次。",
     passkeyErrorAddress: "這個網址不能使用通行密鑰，請改用新增通行密鑰時的網址開啟主控台，或改用密碼。",
   },
+  /** The console served from a static host (consoleShell/). */
+  consoleShell: {
+    stationHint: "輸入你的 OffiCraft 站台網址。這個網頁不會前往那個網址，所有資料都經加密通道傳送。",
+    stationLabel: "站台網址",
+    stationPlaceholder: "office.example.com",
+    connect: "連線",
+    connecting: "連線中…",
+    errorFormat: "這不是有效的網址。請輸入像 https://office.example.com 這樣的網址。",
+    errorHttp: "站台網址必須是 https。只有這台電腦自己的站台（localhost 或 127.0.0.1）可以用 http。",
+    errorUnreachable: "連不上這個站台。可能是網址不對、站台沒有開著或網路不通，也可能是站台沒有允許這個網頁連線（站台的 oc.toml 要設定 console_shell_origins）。瀏覽器分不出是哪一種。",
+    errorNotOfficraft: "這個網址有回應，但不是 OffiCraft 站台。請確認網址。",
+    errorNoPasswordJoin: "這個站台目前不能用密碼加入新的瀏覽器。請先在已經能用的瀏覽器開啟站台，用密碼登入一次，再回來重試。",
+    errorNotKept: "這個瀏覽器的儲存空間沒有接受變更，請再試一次。",
+    errorEnforceOff: "這個站台還沒有開啟「強制加密」，所以不能從這裡加入。請先在站台自己的控制台開啟，再回來重試。",
+    connectedTo: "站台：",
+    changeStation: "更換站台",
+    changeStationConfirm: "這個瀏覽器會忘記目前的站台，包括加密通道的金鑰與登入。之後要再使用這個站台，需要重新輸入網址與密碼。",
+    linkBlocked: "這個連結要由站台的網址開啟，這個控制台不會前往那裡，所以沒有打開。",
+    dismiss: "關閉",
+    noFramePreview: "這個控制台不顯示 HTML 與 PDF 檔的內容，請下載後開啟。",
+  },
 };
 
 export type Dict = typeof zh;

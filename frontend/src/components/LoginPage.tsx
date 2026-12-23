@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useI18n } from "../i18n";
 import { login, passkeyLogin } from "../api/auth";
 import { isHttpStatus, retryAfterSeconds } from "../api/errors";
+import { CONSOLE_SHELL } from "../consoleShell/mode";
 import { signInMustNotGoDirect, type ChannelIncapability } from "../channel/browserChannel";
 import {
   classifyBrowserError,
@@ -11,6 +12,7 @@ import {
 } from "../lib/webauthn";
 import { LoginBrand } from "./BrandLogo";
 import { ChannelUnsupportedNotice } from "./ChannelUnsupportedNotice";
+import { ConsoleShellStation } from "./ConsoleShellStation";
 import "./login.css";
 
 /** Why a `?login=` link did not log in: refused (throttledFor null) or braked. */
@@ -39,7 +41,7 @@ export function LoginPage({
   mfaRequired = false,
   refreshMfaRequired,
   loginLinkFailure = null,
-  passkeyLoginAvailable = false,
+  passkeyLoginAvailable: passkeyOfferedByStation = false,
   channelBlock = null,
 }: {
   onSuccess: () => void;
@@ -70,10 +72,12 @@ export function LoginPage({
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const [passkeyOutcome, setPasskeyOutcome] = useState<"" | "cancelled" | "noToJSON" | "failed">("");
   const browserSupportsPasskeys = passkeysSupported();
+  // A passkey belongs to the station's own address, never to the shell's.
+  const passkeyLoginAvailable = passkeyOfferedByStation && !CONSOLE_SHELL;
   const showPasskey = passkeyLoginAvailable && browserSupportsPasskeys;
   const showUnsupportedHint = passkeyLoginAvailable && !browserSupportsPasskeys;
   const showLocalhostHint =
-    !passkeyLoginAvailable && window.location.hostname === "127.0.0.1";
+    !CONSOLE_SHELL && !passkeyLoginAvailable && window.location.hostname === "127.0.0.1";
 
   function clearErrors() {
     if (error) setError(false);
@@ -219,6 +223,7 @@ export function SignInCard({ testId, children }: { testId?: string; children: Re
       <div className="login__card">
         <LoginBrand />
         {children}
+        <ConsoleShellStation />
       </div>
     </div>
   );
@@ -329,6 +334,7 @@ export function SignInForm({
           <PasskeySignInButton busy={passkeyBusy} disabled={busy || passkeyBusy} onPress={onPasskey} />
         )}
         {footer}
+        <ConsoleShellStation />
       </form>
     </div>
   );

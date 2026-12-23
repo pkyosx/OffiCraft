@@ -37,6 +37,8 @@ import { ConnectionBanner } from "./components/ConnectionBanner";
 import { BuildUpdateBanner } from "./components/BuildUpdateBanner";
 import { ChannelReloadBanner } from "./components/ChannelReloadBanner";
 import { PushNotifications } from "./components/PushNotifications";
+import { ConsoleShellStation } from "./components/ConsoleShellStation";
+import { CONSOLE_SHELL } from "./consoleShell/mode";
 import { OwnerNameProvider, useOwnerName } from "./hooks/useOwnerName";
 import { OwnerAvatarProvider, useOwnerAvatar } from "./hooks/useOwnerAvatar";
 import { ChatSuggestedRepliesProvider, useChatSuggestedReplies } from "./hooks/useChatSuggestedReplies";
@@ -291,7 +293,8 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
           >
             <RefreshIcon size={16} />
           </button>
-          <PushNotifications />
+          {/* A push arrives at the worker of the station's own address. */}
+          {!CONSOLE_SHELL && <PushNotifications />}
           <button
             className={`icon-btn${settingsOpen ? " icon-btn--active" : ""}`}
             type="button"
@@ -352,6 +355,7 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
         <ConnectionBanner />
         <BuildUpdateBanner />
         <ChannelReloadBanner />
+        <ConsoleShellStation />
       </div>
 
       <nav className="nav-tabs">

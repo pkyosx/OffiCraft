@@ -165,6 +165,8 @@ type apiServer struct {
 	// the install.sh line, the bootstrap/teardown-here child env (OC_NAMESPACE),
 	// and terminal_attach_command, which names the `tmux -L` socket.
 	namespace string
+	// Set before buildAPIHandler (console_shell_cors.go); empty: no CORS answers.
+	consoleShellOrigins []string
 
 	ctxHigh                  SseContextHighConfig
 	codexCompactionThreshold int // the FINAL round (handover)

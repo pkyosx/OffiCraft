@@ -1,0 +1,97 @@
+// The build of the console that is published on a static host (GitHub Pages)
+// instead of by a station: `npm run build:console-shell`. The page never loads
+// from, or goes to, a station; see src/consoleShell/.
+
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { gunzipSync } from "node:zlib";
+import type { Plugin } from "vite";
+import type { ReadPublic } from "./public-asset-version";
+
+const DEFAULT_BASE = "/OffiCraft/console/";
+/** The root of the published branch: `.nojekyll`, and the console under the
+ * part of the base path below the repository's own name. */
+const OUT_ROOT = "dist-console-shell";
+const WORKER_FLAG = "self.OC_CONSOLE_SHELL = true;\n";
+
+export interface ConsoleShellBuild {
+  base: string;
+  outDir: string;
+}
+
+/** Undefined for the console a station serves. */
+export function consoleShellBuild(env: Record<string, string | undefined>): ConsoleShellBuild | undefined {
+  if (env.OC_CONSOLE_SHELL !== "true") return undefined;
+  const base = env.OC_CONSOLE_SHELL_BASE || DEFAULT_BASE;
+  if (!/^\/([A-Za-z0-9._-]+\/)+$/.test(base) || /\/\.{1,2}\//.test(base)) {
+    throw new Error(`OC_CONSOLE_SHELL_BASE must look like ${DEFAULT_BASE}, got ${base}`);
+  }
+  if (env.VITE_OC_TOKEN) throw new Error("VITE_OC_TOKEN is set: a published build would carry an owner token");
+  if (env.VITE_USE_MOCK !== "false") throw new Error("the console shell needs VITE_USE_MOCK=false");
+  const belowRepository = base.split("/").filter(Boolean).slice(1).join("/");
+  return { base, outDir: join(OUT_ROOT, belowRepository) };
+}
+
+/** sw.js as the shell ships it, for whoever hashes or writes that file. */
+export function readForShell(read: ReadPublic): ReadPublic {
+  return (url) => {
+    const bytes = read(url);
+    return url === "/sw.js" && bytes !== undefined ? WORKER_FLAG + Buffer.from(bytes).toString("utf8") : bytes;
+  };
+}
+
+/** The manifest's own absolute addresses, moved under `base`. */
+export function manifestUnderBase(manifest: string, base: string): string {
+  const parsed = JSON.parse(manifest) as { start_url: string; icons: { src: string }[] };
+  const under = (url: string) => base + url.replace(/^\//, "");
+  parsed.start_url = under(parsed.start_url);
+  for (const icon of parsed.icons) icon.src = under(icon.src);
+  return JSON.stringify(parsed, null, 2) + "\n";
+}
+
+/** 🔴 The host sends no policy of its own. This one keeps the browser from
+ * running a script or framing a page that came from anywhere but this build,
+ * whatever a later change of the console puts in the document. */
+export function withContentPolicy(html: string): string {
+  const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
+    ([, code]) => `'sha256-${createHash("sha256").update(code).digest("base64")}'`,
+  );
+  const policy = [
+    `script-src 'self' ${inline.join(" ")}`,
+    "worker-src 'self'",
+    "frame-src 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join("; ");
+  return html.replace("<head>", () => `<head>\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`);
+}
+
+export function consoleShellPlugin(shell: ConsoleShellBuild): Plugin {
+  let root = "";
+  return {
+    name: "oc-console-shell",
+    apply: "build",
+    configResolved(config) {
+      root = config.root;
+      if (!existsSync(join(config.publicDir, "channel/occhannel.wasm.gz"))) {
+        throw new Error("the console shell cannot work without the channel client; run npm run build:channel first");
+      }
+    },
+    transformIndexHtml: { order: "post", handler: withContentPolicy },
+    closeBundle() {
+      const out = resolve(root, shell.outDir);
+      const worker = join(out, "sw.js");
+      writeFileSync(worker, readForShell(() => readFileSync(worker))("/sw.js")!);
+      const manifest = join(out, "manifest.webmanifest");
+      writeFileSync(manifest, manifestUnderBase(readFileSync(manifest, "utf8"), shell.base));
+      // A station answers /channel/occhannel.wasm from the .gz; a static host
+      // serves only the files that are there.
+      const wasm = join(out, "channel/occhannel.wasm");
+      writeFileSync(wasm, gunzipSync(readFileSync(`${wasm}.gz`)));
+      rmSync(`${wasm}.gz`);
+      writeFileSync(resolve(root, OUT_ROOT, ".nojekyll"), "");
+    },
+  };
+}

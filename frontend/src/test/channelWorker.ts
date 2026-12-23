@@ -9,6 +9,9 @@ import { fakeIndexedDb, holdsCryptoKey, type FakeIndexedDb } from "./fakeIndexed
 
 const SW_SOURCE = readFileSync(join(__dirname, "../../public/sw.js"), "utf8");
 export const ORIGIN = "https://station.test";
+/** The shell as published: a static host's origin, under a path. */
+export const SHELL_ORIGIN = "https://name.github.io";
+export const SHELL_BASE = "/repo/console/";
 export const JOINED = {
   browser: {
     privateKey: { extractable: false },
@@ -52,6 +55,7 @@ export function failure(message: string, kind?: string) {
 export interface SentAs {
   mode?: "navigate";
   referrer?: string;
+  destination?: string;
 }
 
 export interface Harness {
@@ -59,26 +63,33 @@ export interface Harness {
   programs: Program[];
   network: ReturnType<typeof vi.fn>;
   instantiate: ReturnType<typeof vi.fn>;
-  pages: { id: string; postMessage: ReturnType<typeof vi.fn> }[];
+  pages: { id: string; url: string; postMessage: ReturnType<typeof vi.fn> }[];
   /** What the worker answered, or "browser" when it left the request to the browser. */
   request: (url: string, init?: RequestInit, sentAs?: SentAs) => Promise<Response | "browser">;
   message: (data: Record<string, unknown>, sourceId?: string) => Promise<Record<string, unknown>>;
   /** What a page sees as navigator.serviceWorker.controller (and `.active`). */
   controller: { postMessage: (data: Record<string, unknown>, ports?: MessagePort[]) => void };
+  /** What the worker script imported, as it asked for it. */
+  imported: string[];
   /** Every message a page posted to the worker, delivered or not. */
   posted: Record<string, unknown>[];
 }
 
 export type GoCall = (...args: unknown[]) => Promise<unknown>;
 
+/** `shellStation` loads the worker as the static-host build ships it, with that
+ * station chosen (null: none chosen yet). */
 export function loadWorker({
   joined = true,
+  shellStation,
   stored,
   join = async () => ({}),
   passkeyJoinStart = async () => ({}),
   passkeyJoinFinish = async () => ({}),
-}: { joined?: boolean; stored?: FakeIndexedDb; join?: GoCall; passkeyJoinStart?: GoCall; passkeyJoinFinish?: GoCall } = {}): Harness {
-  const idb = stored ?? fakeIndexedDb(joined ? JOINED : {});
+}: { joined?: boolean; shellStation?: string | null; stored?: FakeIndexedDb; join?: GoCall; passkeyJoinStart?: GoCall; passkeyJoinFinish?: GoCall } = {}): Harness {
+  const shell = shellStation !== undefined;
+  const pageUrl = shell ? `${SHELL_ORIGIN}${SHELL_BASE}` : `${ORIGIN}/`;
+  const idb = stored ?? fakeIndexedDb({ ...(joined ? JOINED : {}), ...(shellStation ? { station: shellStation } : {}) });
   const programs: Program[] = [];
   const handlers: Record<string, (event: unknown) => void> = {};
   const posted: Record<string, unknown>[] = [];
@@ -93,6 +104,7 @@ export function loadWorker({
   const instantiate = vi.fn(async () => ({ instance: {} }));
   const pages = ["page-1", "page-2"].map((id) => ({
     id,
+    url: pageUrl,
     postMessage: vi.fn((msg: { type?: string }, ports?: MessagePort[]) => {
       if (msg.type === "credential-request") {
         ports?.[0]?.postMessage({ credential: `credential-from-${id}` });
@@ -106,7 +118,8 @@ export function loadWorker({
     get: async (id: string) => pages.find((p) => p.id === id) ?? null,
   };
   const self: Record<string, unknown> = {
-    location: new URL(`${ORIGIN}/sw.js?rev=${__OC_SW_REV__}`),
+    location: new URL(`${pageUrl}sw.js?rev=${__OC_SW_REV__}`),
+    ...(shell ? { OC_CONSOLE_SHELL: true } : {}),
     addEventListener: (type: string, fn: (event: unknown) => void) => {
       handlers[type] = fn;
     },
@@ -114,7 +127,9 @@ export function loadWorker({
     clients,
     registration: {},
   };
-  const importScripts = () => {
+  const imported: string[] = [];
+  const importScripts = (...urls: string[]) => {
+    imported.push(...urls);
     self.OC_CHANNEL_BUILD = { hash: "b1", wasm: "/channel/occhannel.wasm?v=b1" };
   };
   const caches = {
@@ -176,7 +191,7 @@ export function loadWorker({
     pages,
     request: async (url, init, sentAs = {}) => {
       let answer: Promise<Response> | null = null;
-      const request = new Request(new URL(url, ORIGIN), init);
+      const request = new Request(new URL(url, pageUrl), init);
       for (const [k, v] of Object.entries(sentAs)) Object.defineProperty(request, k, { value: v });
       handlers.fetch({
         request,
@@ -197,6 +212,7 @@ export function loadWorker({
         deliver(data, [ch.port2], sourceId);
       }),
     controller: { postMessage: (data, ports = []) => deliver(data, ports, "page-1") },
+    imported,
     posted,
   };
 }
