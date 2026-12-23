@@ -195,6 +195,7 @@ export function MonitorPage() {
   const [upgradeTarget, setUpgradeTarget] = useState<{
     machine: MachineView;
     runtime: RuntimeUpgradeRuntime;
+    asked: "install" | "upgrade";
   } | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -723,6 +724,14 @@ export function MonitorPage() {
             machineId={upgradeTarget.machine.machineId}
             machineName={upgradeTarget.machine.displayName}
             runtime={upgradeTarget.runtime}
+            asked={upgradeTarget.asked}
+            onSignIn={() => {
+              const { machine, runtime } = upgradeTarget;
+              setUpgradeTarget(null);
+              // Credentials from an earlier install may still be on the machine.
+              const loggedIn = hwByHost.get(machine.machineId)?.runtimeCapabilities?.[runtime]?.loggedIn === true;
+              setLoginTarget({ machine, runtime, loggedIn });
+            }}
             onClose={() => setUpgradeTarget(null)}
           />
         )}
@@ -739,7 +748,7 @@ export function MonitorPage() {
           uninstalling={uninstalling}
           onRename={renameMachine}
           onLogin={(machine, runtime, loggedIn) => setLoginTarget({ machine, runtime, loggedIn })}
-          onUpgrade={(machine, runtime) => setUpgradeTarget({ machine, runtime })}
+          onUpgrade={(machine, runtime, asked) => setUpgradeTarget({ machine, runtime, asked })}
           onInstall={(m) => {
             if (!m.isSelf) {
               openInstall(m);
@@ -1370,7 +1379,7 @@ export function MachinesTable({
   uninstalling: (machineId: string) => boolean;
   onRename: (machineId: string, next: string) => void | Promise<void>;
   onLogin: (machine: MachineView, runtime: RuntimeLoginRuntime, loggedIn: boolean) => void;
-  onUpgrade: (machine: MachineView, runtime: RuntimeUpgradeRuntime) => void;
+  onUpgrade: (machine: MachineView, runtime: RuntimeUpgradeRuntime, asked: "install" | "upgrade") => void;
   onInstall: (machine: MachineView) => void;
   onUninstall: (machine: MachineView) => void;
   onDelete: (machine: MachineView) => void;
@@ -1495,7 +1504,7 @@ export function MachinesTable({
                     onLogin={() =>
                       onLogin(m, "claude", hw?.runtimeCapabilities?.claude?.loggedIn === true)
                     }
-                    onUpgrade={() => onUpgrade(m, "claude")}
+                    onUpgrade={(asked) => onUpgrade(m, "claude", asked)}
                   />
                 </td>
                 <td
@@ -1511,7 +1520,7 @@ export function MachinesTable({
                     onLogin={() =>
                       onLogin(m, "codex", hw?.runtimeCapabilities?.codex?.loggedIn === true)
                     }
-                    onUpgrade={() => onUpgrade(m, "codex")}
+                    onUpgrade={(asked) => onUpgrade(m, "codex", asked)}
                   />
                 </td>
                 {/* Hardware telemetry (joined by host). Honest dash when the
@@ -1875,9 +1884,9 @@ type RuntimeCapability = {
   belowNotifyMinimum?: boolean | null;
 };
 
-/** A runtime's cell content, made the trigger of its action menu only when the
- * runtime is shown as installed: there is nothing to sign in to on a machine
- * that does not have it, so those cells stay plain text. */
+/** A runtime's cell content, made the trigger of its action menu: sign-in and
+ * upgrade where the runtime is shown as installed, install where the machine
+ * reported it missing. A cell that says neither stays plain text. */
 function RuntimeVersionTrigger({
   runtime,
   capability,
@@ -1891,7 +1900,7 @@ function RuntimeVersionTrigger({
   fallbackVersion: string | null;
   stale: boolean | null | undefined;
   onLogin: () => void;
-  onUpgrade: () => void;
+  onUpgrade: (asked: "install" | "upgrade") => void;
 }) {
   const { t } = useI18n();
   const testIdPrefix = `mon-${runtime}`;
@@ -1903,6 +1912,24 @@ function RuntimeVersionTrigger({
       testIdPrefix={testIdPrefix}
     />
   );
+  if (capability?.installed === false) {
+    return (
+      <RuntimeActionMenu
+        label={[t.monitor.machineCol[runtime], t.monitor.machine.runtimeNotInstalled, t.monitor.runtimeLogin.menuLabel].join(" ")}
+        testIdPrefix={testIdPrefix}
+        items={[
+          {
+            key: "install",
+            label: runtime === "codex" ? t.monitor.runtimeInstall.codexTitle : t.monitor.runtimeInstall.title,
+            icon: <DownloadIcon size={14} />,
+            onSelect: () => onUpgrade("install"),
+          },
+        ]}
+      >
+        {cell}
+      </RuntimeActionMenu>
+    );
+  }
   if (!runtimeShownInstalled(capability, fallbackVersion)) return cell;
   const version = capability ? capability.version : fallbackVersion;
   const label = [t.monitor.machineCol[runtime], version, t.monitor.runtimeLogin.menuLabel]
@@ -1923,7 +1950,7 @@ function RuntimeVersionTrigger({
           key: "upgrade",
           label: runtime === "codex" ? t.monitor.runtimeUpgrade.codexUpgrade : t.monitor.runtimeUpgrade.upgrade,
           icon: <DownloadIcon size={14} />,
-          onSelect: onUpgrade,
+          onSelect: () => onUpgrade("upgrade"),
         },
       ]}
     >

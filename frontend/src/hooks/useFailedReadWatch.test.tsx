@@ -202,7 +202,7 @@ const VIEWS: [string, () => ReactElement, string[]][] = [
   ],
   [
     "upgrade on a machine",
-    () => translated(<RuntimeUpgradeDialog machineId="m-1" machineName="M" runtime="claude" onClose={() => {}} />),
+    () => translated(<RuntimeUpgradeDialog machineId="m-1" machineName="M" runtime="claude" asked="upgrade" onSignIn={() => {}} onClose={() => {}} />),
     ["/api/machines/m-1/runtime-upgrade/started", "/api/settings", "/api/themes"],
   ],
 ];
@@ -407,7 +407,7 @@ const ORDERED_VIEWS: [string, string, Record<string, unknown>, () => ReactElemen
     "upgrade on a machine",
     "/api/machines/m-1/runtime-upgrade/started",
     { topic: "runtime_upgrade", data: { payload: null } },
-    () => translated(<RuntimeUpgradeDialog machineId="m-1" machineName="M" runtime="claude" onClose={() => {}} />),
+    () => translated(<RuntimeUpgradeDialog machineId="m-1" machineName="M" runtime="claude" asked="upgrade" onSignIn={() => {}} onClose={() => {}} />),
     shownIn((v) => `${v}版`),
     (v) => ({ upgrade_id: "started", machine_id: "m-1", runtime: "claude", state: "succeeded", from_version: "1.0", to_version: `${v}版`, started_ts: 1, updated_ts: 1 }),
     false,

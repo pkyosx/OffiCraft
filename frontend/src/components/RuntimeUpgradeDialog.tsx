@@ -16,31 +16,56 @@ const RUNTIME_UPGRADE_START_TIMEOUT_MS = 30_000;
 // What a warden that can only upgrade claude reports for a codex upgrade.
 const RUNTIME_UNSUPPORTED = /^this warden can upgrade only Claude Code, not "codex"/;
 
+// What a warden that cannot install reports when the runtime is missing.
+const INSTALL_UNSUPPORTED = /^(Claude Code|Codex) is not installed on this machine$/;
+
+/** A warden installs when the runtime is missing and upgrades when it is not,
+ * whatever the machine list showed. Once it has started, `fromVersion` says
+ * which it is doing: an install has none. A failure without one tells neither,
+ * so `ranInstall` carries what was seen running. */
+function isInstall(asked: "install" | "upgrade", ranInstall: boolean, upgrade: RuntimeUpgradeView | null): boolean {
+  if (upgrade?.fromVersion != null) return false;
+  if (upgrade?.state === "running" || upgrade?.state === "succeeded") return true;
+  return ranInstall || asked === "install";
+}
+
 type Failure = { kind: "offline" } | { kind: "noResponse" } | { kind: "error"; message: string };
 
-/** Runs `claude update` or `codex update` on one machine through its warden and shows the
+/** Runs `claude update` or `codex update` on one machine through its warden, or
+ * the official installer when the machine lacks the runtime, and shows the
  * version before and after. There is no cancel: closing the dialog leaves the
  * upgrade running on the machine. */
 export function RuntimeUpgradeDialog({
   machineId,
   machineName,
   runtime,
+  asked,
+  onSignIn,
   onClose,
 }: {
   machineId: string;
   machineName: string;
   runtime: RuntimeUpgradeRuntime;
+  /** What the machine list offered. */
+  asked: "install" | "upgrade";
+  onSignIn: () => void;
   onClose: () => void;
 }) {
   const { t } = useI18n();
-  const m = t.monitor.runtimeUpgrade;
   const codex = runtime === "codex";
-  const title = codex ? m.codexTitle : m.title;
   const [attempt, setAttempt] = useState(0);
   const [upgrade, setUpgrade] = useState<RuntimeUpgradeView | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const upgradeRef = useRef<RuntimeUpgradeView | null>(null);
   upgradeRef.current = upgrade;
+  const ranInstallRef = useRef(false);
+  const installing = isInstall(asked, ranInstallRef.current, upgrade);
+  if (upgrade?.state === "running") ranInstallRef.current = installing;
+  const m = t.monitor.runtimeUpgrade;
+  const i = t.monitor.runtimeInstall;
+  const w = installing ? i : m;
+  const title = codex ? w.codexTitle : w.title;
+  const startRefused = asked === "install" ? i.startRefused : m.startRefused;
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -57,7 +82,7 @@ export function RuntimeUpgradeDialog({
         setFailure(
           isHttpStatus(e, 409)
             ? { kind: "offline" }
-            : { kind: "error", message: isHttpStatus(e, 422) ? m.startRefused : serverMessageOf(e) || String(e) }
+            : { kind: "error", message: isHttpStatus(e, 422) ? startRefused : serverMessageOf(e) || String(e) }
         );
       });
     return () => {
@@ -102,7 +127,7 @@ export function RuntimeUpgradeDialog({
       <Status tone="bad">
         <p className="runtime-login__line runtime-login__line--bad" data-testid="runtime-upgrade-offline">
           {machineName}
-          {m.offlineTail}
+          {w.offlineTail}
         </p>
       </Status>
     );
@@ -112,9 +137,9 @@ export function RuntimeUpgradeDialog({
         <div data-testid="runtime-upgrade-no-response">
           <p className="runtime-login__line runtime-login__line--bad">
             {machineName}
-            {m.noResponseTail}
+            {w.noResponseTail}
           </p>
-          <p className="runtime-login__hint">{codex ? m.codexNoResponseCauses : m.noResponseCauses}</p>
+          <p className="runtime-login__hint">{codex ? w.codexNoResponseCauses : w.noResponseCauses}</p>
         </div>
       </Status>
     );
@@ -122,7 +147,7 @@ export function RuntimeUpgradeDialog({
     body = (
       <Status tone="bad">
         <p className="runtime-login__line runtime-login__line--bad" data-testid="runtime-upgrade-failed">
-          {m.failedLead}
+          {w.failedLead}
           {failure.message}
         </p>
       </Status>
@@ -132,10 +157,20 @@ export function RuntimeUpgradeDialog({
     body = (
       <Status tone="busy">
         <p className="runtime-login__line" data-testid="runtime-upgrade-preparing">
-          {m.preparingLead}
+          {w.preparingLead}
           {machineName}
-          {m.preparingTail}
+          {w.preparingTail}
         </p>
+      </Status>
+    );
+  } else if (upgrade.state === "succeeded" && installing) {
+    body = (
+      <Status tone="good">
+        <p className="runtime-login__line runtime-login__line--good" data-testid="runtime-upgrade-succeeded">
+          {i.succeededLead}
+          {upgrade.toVersion ?? t.monitor.dash}
+        </p>
+        <p className="runtime-login__hint">{codex ? i.codexSignInHint : i.signInHint}</p>
       </Status>
     );
   } else if (upgrade.state === "succeeded") {
@@ -150,11 +185,14 @@ export function RuntimeUpgradeDialog({
         <p className="runtime-login__hint">{m.runningMembersHint}</p>
       </Status>
     );
-  } else if (upgrade.state === "failed" && RUNTIME_UNSUPPORTED.test(upgrade.reason ?? "")) {
+  } else if (
+    upgrade.state === "failed" &&
+    (RUNTIME_UNSUPPORTED.test(upgrade.reason ?? "") || (installing && INSTALL_UNSUPPORTED.test(upgrade.reason ?? "")))
+  ) {
     body = (
       <Status tone="bad">
         <p className="runtime-login__line runtime-login__line--bad" data-testid="runtime-upgrade-unsupported">
-          {m.codexNoResponseCauses}
+          {codex ? w.codexNoResponseCauses : w.noResponseCauses}
         </p>
       </Status>
     );
@@ -162,7 +200,7 @@ export function RuntimeUpgradeDialog({
     body = (
       <Status tone="bad">
         <div data-testid="runtime-upgrade-failed">
-          <p className="runtime-login__line runtime-login__line--bad">{m.failedHeading}</p>
+          <p className="runtime-login__line runtime-login__line--bad">{w.failedHeading}</p>
           {upgrade.reason && (
             <p className="runtime-login__cli" data-testid="runtime-upgrade-reason">
               {m.reasonLead}
@@ -176,7 +214,7 @@ export function RuntimeUpgradeDialog({
     body = (
       <Status tone="bad">
         <p className="runtime-login__line runtime-login__line--bad" data-testid="runtime-upgrade-failed">
-          {m.expired}
+          {w.expired}
         </p>
       </Status>
     );
@@ -186,8 +224,9 @@ export function RuntimeUpgradeDialog({
     body = (
       <Status tone="busy">
         <p className="runtime-login__line" data-testid="runtime-upgrade-running">
-          {m.running}
+          {w.running}
         </p>
+        {installing && <p className="runtime-login__hint">{i.runningHint}</p>}
         {upgrade.fromVersion && (
           <p className="runtime-login__hint" data-testid="runtime-upgrade-from">
             {m.fromLead}
@@ -216,9 +255,9 @@ export function RuntimeUpgradeDialog({
           <div className="runtime-login__head-text">
             <div className="runtime-login__title">{title}</div>
             <p className="runtime-login__subtitle" data-testid="runtime-upgrade-subtitle">
-              {codex ? m.codexSubtitleLead : m.subtitleLead}
+              {codex && !installing ? m.codexSubtitleLead : w.subtitleLead}
               {machineName}
-              {codex ? m.codexSubtitleTail : m.subtitleTail}
+              {codex ? w.codexSubtitleTail : w.subtitleTail}
             </p>
           </div>
         </div>
@@ -231,7 +270,17 @@ export function RuntimeUpgradeDialog({
               data-testid="runtime-upgrade-restart"
               onClick={() => setAttempt((a) => a + 1)}
             >
-              {m.restart}
+              {w.restart}
+            </button>
+          )}
+          {succeeded && installing && (
+            <button
+              type="button"
+              className="confirm-modal__btn confirm-modal__btn--accent"
+              data-testid="runtime-install-sign-in"
+              onClick={onSignIn}
+            >
+              {codex ? i.codexSignIn : i.signIn}
             </button>
           )}
           <button type="button" className="confirm-modal__btn" data-testid="runtime-upgrade-close" onClick={close}>

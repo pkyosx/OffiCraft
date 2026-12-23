@@ -7,6 +7,7 @@
 // because both columns render the same fields the same way and must fit them.
 // More on request: a row whose Claude carries 版本太舊 alone, rows where only
 // Claude or only Codex carries both chips, one whose Codex was never probed,
+// one whose Codex is not installed (未安裝 opens its install menu),
 // a remote machine
 // with a real-length name and id, and one with a name longer than 機器's cap,
 // alone or with two marks in Claude and Codex. Mounted through the real MachinesTable with
@@ -97,6 +98,7 @@ export type MachinesLayoutState =
   | "claude2"
   | "codex2"
   | "nocodex"
+  | "missing"
   | "tiny"
   | "zerologs";
 
@@ -216,6 +218,16 @@ const rows: Record<MachinesLayoutState, { machine: MachineView; hw: MonMachineVi
   nocodex: {
     machine,
     hw: { ...hardware, runtimeCapabilities: { claude: hardware.runtimeCapabilities!.claude } },
+  },
+  missing: {
+    machine,
+    hw: {
+      ...hardware,
+      runtimeCapabilities: {
+        ...hardware.runtimeCapabilities,
+        codex: { installed: false, loggedIn: null, version: null },
+      },
+    },
   },
   stale: {
     machine: { ...machine, online: false, claudeVersion: "2.1.286", cutoverEffect: "not_effective" },

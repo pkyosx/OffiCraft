@@ -1,6 +1,6 @@
 # Manage AI accounts and usage
 
-After reading this page, you can use the Monitor tab to see how much each account has used and roughly what it has cost, and which account and model each member is on. You can also sign machines in to an account and upgrade Claude Code and Codex from there.
+After reading this page, you can use the Monitor tab to see how much each account has used and roughly what it has cost, and which account and model each member is on. You can also sign machines in to an account and install or upgrade Claude Code and Codex from there.
 
 ## Whose account the usage counts against
 
@@ -16,12 +16,14 @@ Open the Monitor tab to see:
 
 For a full description of every field, see "Monitor" in [Interface reference](interface.md).
 
-## Signing in to an account and upgrading Claude Code or Codex
+## Signing in to an account and installing or upgrading Claude Code or Codex
 
 "Machines" in the Monitor tab lists every machine. Click the version number in the Claude or Codex column to open a menu:
 
 - **Sign in**: sign this machine in to a Claude or Codex account. Members on this machine then use that account. If the machine is already signed in, it switches to the newly signed-in account once you finish.
 - **Upgrade Claude Code** (Claude column) or **Upgrade Codex** (Codex column): upgrade the Claude Code or Codex that members on this machine use. Members already running keep their version until they are started again.
+
+If a machine does not have Claude Code or Codex, its column shows "not installed". Click that text and choose **Install Claude Code** or **Install Codex**: the machine runs the official installer and installs the latest version. When it finishes, choose "Sign in to Claude Code" or "Sign in to Codex" in the same window; members can use Claude Code or Codex on that machine only after it is signed in.
 
 ## When an account runs out
 

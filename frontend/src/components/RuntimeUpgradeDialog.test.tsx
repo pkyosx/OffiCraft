@@ -51,10 +51,22 @@ async function emit(next: RuntimeUpgradeView, topic = "runtime_upgrade") {
   await flush();
 }
 
-function mount(onClose: () => void = () => {}, runtime: RuntimeUpgradeView["runtime"] = "claude") {
+function mount(
+  onClose: () => void = () => {},
+  runtime: RuntimeUpgradeView["runtime"] = "claude",
+  asked: "install" | "upgrade" = "upgrade",
+  onSignIn: () => void = () => {}
+) {
   return render(
     <I18nProvider>
-      <RuntimeUpgradeDialog machineId="m-box" machineName="工作站" runtime={runtime} onClose={onClose} />
+      <RuntimeUpgradeDialog
+        machineId="m-box"
+        machineName="工作站"
+        runtime={runtime}
+        asked={asked}
+        onSignIn={onSignIn}
+        onClose={onClose}
+      />
     </I18nProvider>
   );
 }
@@ -213,5 +225,144 @@ describe("RuntimeUpgradeDialog", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(startRuntimeUpgrade).toHaveBeenCalledTimes(1);
     expect(getRuntimeUpgrade).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("RuntimeUpgradeDialog installing a missing runtime", () => {
+  it.each([
+    {
+      runtime: "claude" as const,
+      title: "安裝 Claude Code",
+      subtitle: "在 工作站 上執行官方安裝程式，安裝最新版的 Claude Code",
+      version: "2.1.355",
+      signInHint: "登入後，成員才能在這台機器上使用 Claude Code",
+      signIn: "登入 Claude Code",
+    },
+    {
+      runtime: "codex" as const,
+      title: "安裝 Codex",
+      subtitle: "在 工作站 上執行官方安裝程式，安裝最新版的 Codex",
+      version: "0.179.0",
+      signInHint: "登入後，成員才能在這台機器上使用 Codex",
+      signIn: "登入 Codex",
+    },
+  ])(
+    "under a $runtime install the warden carries through, it shows preparing, then installing, then the version with a sign-in button",
+    async ({ runtime, title, subtitle, version, signInHint, signIn }) => {
+      const onSignIn = vi.fn();
+      mount(undefined, runtime, "install", onSignIn);
+      expect(startRuntimeUpgrade).toHaveBeenCalledWith("m-box", runtime);
+      await flush();
+      expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe(title);
+      expect(text("runtime-upgrade-subtitle")).toBe(subtitle);
+      expect(text("runtime-upgrade-preparing")).toBe("正在請 工作站 開始安裝…");
+
+      await emit(upgrade({ runtime, state: "running" }));
+      expect(text("runtime-upgrade-running")).toBe("安裝中，可能需要幾分鐘…");
+      expect(screen.getByText("關閉視窗不會中止安裝")).toBeTruthy();
+
+      await emit(upgrade({ runtime, state: "succeeded", toVersion: version }));
+      expect(text("runtime-upgrade-succeeded")).toBe(`安裝完成：${version}`);
+      expect(screen.getByText(signInHint)).toBeTruthy();
+      expect(onSignIn).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: signIn }));
+      expect(onSignIn).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("under a failed install, it shows the warden's reason, and 重新安裝 starts again", async () => {
+    mount(undefined, "codex", "install");
+    await flush();
+    await emit(upgrade({ runtime: "codex", state: "failed", reason: "the Codex installer failed (exit status 6)" }));
+    expect(text("runtime-upgrade-failed")).toBe("安裝失敗原因：the Codex installer failed (exit status 6)");
+    startRuntimeUpgrade.mockResolvedValueOnce(upgrade({ runtime: "codex", upgradeId: "ru-2" }));
+    fireEvent.click(screen.getByRole("button", { name: "重新安裝" }));
+    await flush();
+    expect(startRuntimeUpgrade).toHaveBeenCalledTimes(2);
+    expect(text("runtime-upgrade-preparing")).toBe("正在請 工作站 開始安裝…");
+  });
+
+  it.each([
+    { runtime: "claude" as const, reason: "Claude Code is not installed on this machine", label: "Claude Code" },
+    { runtime: "codex" as const, reason: "Codex is not installed on this machine", label: "Codex" },
+    { runtime: "codex" as const, reason: 'this warden can upgrade only Claude Code, not "codex"', label: "Codex" },
+  ])("under a warden that cannot install and answers $reason, it says the warden must be updated first", async ({ runtime, reason, label }) => {
+    mount(undefined, runtime, "install");
+    await flush();
+    await emit(upgrade({ runtime, state: "failed", reason }));
+    expect(text("runtime-upgrade-unsupported")).toBe(
+      `這台機器上的 warden 版本太舊，還不支援從這裡安裝 ${label}；請先更新這台機器的 warden。`
+    );
+  });
+
+  it("under a warden that never answers, after 30s it says the warden is too old to install", async () => {
+    vi.useFakeTimers();
+    mount(undefined, "claude", "install");
+    await flush();
+    await act(async () => {
+      vi.advanceTimersByTime(30_000);
+    });
+    expect(text("runtime-upgrade-no-response")).toBe(
+      "工作站 沒有回應安裝要求這台機器上的 warden 版本太舊，還不支援從這裡安裝 Claude Code；請先更新這台機器的 warden。"
+    );
+  });
+
+  it("under an offline machine, it says it cannot install", async () => {
+    startRuntimeUpgrade.mockReset().mockRejectedValue(new ApiError("http 409", 409, codeForStatus(409), "machine is offline"));
+    mount(undefined, "claude", "install");
+    await flush();
+    expect(text("runtime-upgrade-offline")).toBe("工作站 目前離線，無法安裝");
+  });
+
+  it("under an install the machine stopped reporting, it says the result is unknown", async () => {
+    mount(undefined, "claude", "install");
+    await flush();
+    await emit(upgrade({ state: "expired" }));
+    expect(text("runtime-upgrade-failed")).toBe("這台機器太久沒有回報，安裝結果不明，請重新安裝");
+  });
+
+  it("under an install asked of a machine that has the runtime after all, it shows the upgrade the warden runs", async () => {
+    mount(undefined, "claude", "install");
+    await flush();
+    await emit(upgrade({ state: "running", fromVersion: "2.1.200" }));
+    expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("升級 Claude Code");
+    await emit(upgrade({ state: "succeeded", fromVersion: "2.1.200", toVersion: "2.1.300" }));
+    expect(text("runtime-upgrade-succeeded")).toBe("升級完成：2.1.200 → 2.1.300");
+  });
+
+  it("under an upgrade asked of a machine that lost the runtime, it shows the install the warden runs", async () => {
+    mount(undefined, "codex", "upgrade");
+    await flush();
+    await emit(upgrade({ runtime: "codex", state: "running" }));
+    expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("安裝 Codex");
+    await emit(upgrade({ runtime: "codex", state: "succeeded", toVersion: "0.179.0" }));
+    expect(text("runtime-upgrade-succeeded")).toBe("安裝完成：0.179.0");
+  });
+
+  it("under an upgrade that ran as an install and failed, it stays an install", async () => {
+    mount(undefined, "codex", "upgrade");
+    await flush();
+    await emit(upgrade({ runtime: "codex", state: "running" }));
+    await emit(upgrade({ runtime: "codex", state: "failed", reason: "the Codex installer failed (exit status 1)" }));
+    expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("安裝 Codex");
+  });
+
+  it("under a failed install tried again on a machine that has the runtime by then, it becomes an upgrade", async () => {
+    mount(undefined, "codex", "upgrade");
+    await flush();
+    await emit(upgrade({ runtime: "codex", state: "running" }));
+    await emit(upgrade({ runtime: "codex", state: "failed", reason: "the Codex installer failed (exit status 1)" }));
+    fireEvent.click(screen.getByTestId("runtime-upgrade-restart"));
+    await flush();
+    await emit(upgrade({ runtime: "codex", state: "running", fromVersion: "0.171.0" }));
+    await emit(upgrade({ runtime: "codex", state: "failed", reason: "could not read the version" }));
+    expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("升級 Codex");
+  });
+
+  it("under an upgrade that failed before it ran, it stays an upgrade", async () => {
+    mount(undefined, "codex", "upgrade");
+    await flush();
+    await emit(upgrade({ runtime: "codex", state: "failed", reason: "could not read the Codex version before the upgrade" }));
+    expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("升級 Codex");
   });
 });
