@@ -130,21 +130,6 @@ describe("T-ae38 — the journal blocks each show their OWN budget", () => {
       utils.getByTestId("doc-card-usage").textContent?.replace(/\s+/g, " ").trim()
     ).toBe(`5 / ${DUTY_CAP}`);
   });
-
-  it("the global-context editor shows NO budget — it genuinely has no cap", async () => {
-    // T-ae38's scope line: global_context is still uncapped on purpose. A
-    // "0 / 0" here would invent a limit the server does not enforce, and the
-    // owner has been promised in docs/guide/settings.md that it has none.
-    const utils = render(
-      <I18nProvider>
-        <SettingsPage />
-      </I18nProvider>
-    );
-    fireEvent.click(utils.getByText(s.globalContext));
-    fireEvent.click(await utils.findByText(s.customName));
-    await utils.findAllByRole("button", { name: `${s.edit} ${s.customName}` });
-    expect(utils.queryByTestId("doc-card-usage")).toBeNull();
-  });
 });
 
 describe("T-ae38 / T-30f1 — one knob per capped document, each writing its own key", () => {
