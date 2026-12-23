@@ -6,10 +6,10 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 vi.hoisted(() => vi.stubGlobal("__OC_CONSOLE_SHELL__", true));
 vi.mock("../api", async (importOriginal) => ({ ...(await importOriginal<typeof import("../api")>()), USE_MOCK: false }));
 
-import { authedAttachmentUrl } from "../api/http";
+import { authedAttachmentUrl, httpApi } from "../api/http";
 import { TOKEN_KEY } from "../api/auth";
 import { signInMustNotGoDirect, startChannelGuard } from "../channel/browserChannel";
-import { credentialRoute, setCredentialRoute } from "../channel/channelCredential";
+import { credentialRoute, setCredentialRoute, whenCredentialMaySend } from "../channel/channelCredential";
 import { ChannelBlockedPage } from "../components/ChannelBlockedPage";
 import { LoginPage } from "../components/LoginPage";
 import { I18nProvider } from "../i18n";
@@ -165,7 +165,27 @@ it("a sign-in form never sends the password past the worker", async () => {
     setCredentialRoute(route);
     expect(await signInMustNotGoDirect()).toBe(true);
   }
-  expect(credentialRoute()).toBe("none");
+});
+
+it("there is no direct route: a credentialed request without the channel is never sent", async () => {
+  setCredentialRoute("direct");
+  await expect(whenCredentialMaySend()).rejects.toThrow("not sent: this page's requests do not go through the encrypted channel");
+});
+
+it("the event stream's URL carries no token", () => {
+  const opened: string[] = [];
+  vi.stubGlobal("EventSource", class {
+    constructor(url: string) {
+      opened.push(url);
+    }
+    addEventListener() {}
+    close() {}
+  });
+  localStorage.setItem(TOKEN_KEY, "owner-token");
+  setCredentialRoute("worker");
+  const stop = httpApi.subscribeEvents(() => undefined);
+  stop();
+  expect(opened).toEqual(["/api/events?oc_auth=worker"]);
 });
 
 it("the sign-in page offers no passkey, which belongs to the station's own address", () => {
