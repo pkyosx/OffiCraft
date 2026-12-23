@@ -37,7 +37,6 @@ import { ConnectionBanner } from "./components/ConnectionBanner";
 import { BuildUpdateBanner } from "./components/BuildUpdateBanner";
 import { ChannelReloadBanner } from "./components/ChannelReloadBanner";
 import { PushNotifications } from "./components/PushNotifications";
-import { ConsoleShellStation } from "./components/ConsoleShellStation";
 import { CONSOLE_SHELL } from "./consoleShell/mode";
 import { OwnerNameProvider, useOwnerName } from "./hooks/useOwnerName";
 import { OwnerAvatarProvider, useOwnerAvatar } from "./hooks/useOwnerAvatar";
@@ -355,7 +354,6 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
         <ConnectionBanner />
         <BuildUpdateBanner />
         <ChannelReloadBanner />
-        <ConsoleShellStation />
       </div>
 
       <nav className="nav-tabs">

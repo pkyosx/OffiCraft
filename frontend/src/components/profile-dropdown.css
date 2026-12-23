@@ -111,6 +111,10 @@
   color: var(--color-text-muted);
 }
 
+.profile-dd__row-sub--address {
+  overflow-wrap: anywhere;
+}
+
 .profile-dd__row-chevron {
   color: var(--color-text-muted);
   flex-shrink: 0;

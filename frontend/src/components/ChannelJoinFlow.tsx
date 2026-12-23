@@ -14,6 +14,7 @@ import { joinReadiness, passwordJoin, WorkerRefusal, type JoinReadiness } from "
 import { finishPasskeyJoin, startPasskeyJoin, type PasskeyJoinStarted } from "../channel/passkeyJoin";
 import { classifyBrowserError, getPasskeyAssertion, passkeysSupported } from "../lib/webauthn";
 import { ChannelUnsupportedNotice } from "./ChannelUnsupportedNotice";
+import { SignInError } from "./ConsoleShellNotice";
 import { PasskeySignInButton, SignInCard, SignInForm } from "./LoginPage";
 import "./login.css";
 
@@ -286,7 +287,7 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
   const joinNotices = (
     <>
       {passkeyCancelled && <div className="login__hint">{t.login.passkeyCancelled}</div>}
-      {passkeyError && <div className="login__error">{passkeyError}</div>}
+      {passkeyError && <SignInError>{passkeyError}</SignInError>}
       {offerReload && (
         <button type="button" className="login__submit" onClick={() => window.location.reload()}>
           {j.reload}
@@ -359,13 +360,13 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
         <>
           {readyError && (
             <>
-              <div className="login__error">{`${j.statusUnreadable}${t.channel.requestTechnicalDetail}${readyError}`}</div>
+              <SignInError>{`${j.statusUnreadable}${t.channel.requestTechnicalDetail}${readyError}`}</SignInError>
               <button type="button" className="login__submit" onClick={() => void readReadiness()}>
                 {t.channel.retry}
               </button>
             </>
           )}
-          {error && <div className="login__error">{error}</div>}
+          {error && <SignInError>{error}</SignInError>}
           {joinNotices}
         </>
       }
