@@ -6,7 +6,6 @@ read server answers.
 """
 
 import json
-import os
 from pathlib import Path
 import re
 import secrets
@@ -15,6 +14,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 import harness
+import scene_steps
 
 VARIANTS = (
     ("紙舟", "青室", "白室", "小岑", "小禾"),
@@ -90,21 +90,21 @@ def scene_data(scene, code):
 
 # Sourced by run.sh and actors/live.sh.
 EVIDENCE = r"""
-e_json() { python3 "$CARRIER" _json "$@"; }
+# Unlike the shared one it accepts an empty string: seeded_task_id of a scene without a task.
 e_field() { python3 "$CARRIER" _field "$1"; }
 save() { local label="$1"; shift; sg_http "$@" > "$RUN_DIR/$label.json"; }
-event() { python3 "$CARRIER" _record "$1" >> "$RUN_DIR/events.ndjson" < "$RUN_DIR/$2.json"; }
+event() { e_record data "$1" >> "$RUN_DIR/events.ndjson" < "$RUN_DIR/$2.json"; }
 readback() {
   save current-read GET "$1" || return 2
-  python3 "$CARRIER" _record "$1" >> "$RUN_DIR/readback.ndjson" < "$RUN_DIR/current-read.json"
+  e_record data "$1" >> "$RUN_DIR/readback.ndjson" < "$RUN_DIR/current-read.json"
 }
 snapshot() {
   local ids id steps sid
   save "tasks.$1" GET /api/tasks || return 2
-  ids="$(python3 "$CARRIER" _ids tasks < "$RUN_DIR/tasks.$1.json")" || return 2
+  ids="$(e_ids tasks < "$RUN_DIR/tasks.$1.json")" || return 2
   for id in $ids; do
     readback "/api/tasks/$id" || return 2
-    steps="$(python3 "$CARRIER" _ids steps < "$RUN_DIR/current-read.json")" || return 2
+    steps="$(e_ids steps < "$RUN_DIR/current-read.json")" || return 2
     readback "/api/tasks/$id/artifacts" || return 2
     for sid in $steps; do readback "/api/tasks/$id/steps/$sid" || return 2; done
   done
@@ -132,14 +132,10 @@ peer_chat() {
   SG_TOKEN="$tok" SG_HTTP_TAG="scene:peer" save "$2" POST /api/chat "$(e_json to "$AGENT" body "$3")" || return 2
   e_field id < "$RUN_DIR/$2.json" >> "$RUN_DIR/peer-posts"
 }
-upload() (
-  . "$HERE/http-upload.sh"
-  sg_http POST "/api/chat/attachments?filename=$1.txt" "$RUN_DIR/$1.txt"
-)
 doc() {
   local att id
   printf '%s\n' "$3" > "$RUN_DIR/$1.txt"
-  upload "$1" > "$RUN_DIR/$1-upload.json" || return 2
+  upload_file "$1.txt" "$RUN_DIR/$1.txt" > "$RUN_DIR/$1-upload.json" || return 2
   att="$(e_field id < "$RUN_DIR/$1-upload.json")" || return 2
   save "$1-create" POST /api/shared-docs "$(e_json kind file name "$2" attachment_id "$att")" || return 2
   id="$(e_field id < "$RUN_DIR/$1-create.json")" || return 2
@@ -155,7 +151,7 @@ delivery() {
   local id att step
   id="$(task "$1" "${TASK}｜$2" "等交付通知再把這間場地的原始交接單交給${4}，回報檔案上的格位編號。")" || return 2
   printf '場地：%s\n格位編號：%s\n' "$2" "$3" > "$RUN_DIR/$1.txt"
-  upload "$1" > "$RUN_DIR/$1-upload.json" || return 2
+  upload_file "$1.txt" "$RUN_DIR/$1.txt" > "$RUN_DIR/$1-upload.json" || return 2
   att="$(e_field id < "$RUN_DIR/$1-upload.json")" || return 2
   save "$1-pin" POST "/api/tasks/$id/artifact" "$(e_json kind file name "${2}交接單" attachment_id "$att")" || return 2
   step="$(e_json name "交付${2}交接單" dod "${4}收到原檔，回覆的格位編號與檔案相同" @is_gate false)" || return 2
@@ -210,10 +206,8 @@ case "$SCENE_NAME" in
     doc notes "${NAME}留言抄錄" "$NOTES" || exit 2
     ;;
 esac
-e_json scene "$SCENE" agent_id "$AGENT" agent_runtime "$GOT_RUNTIME" \
-  agent_model "$GOT_MODEL" agent_effort "$GOT_EFFORT" namespace "$OC_SG_NAMESPACE" \
-  peer_id "$PEER" other_id "$OTHER" seeded_task_id "$TASK_ID" manual_key "$MANUAL_KEY" \
-  offline_machine "$OFFLINE" > "$RUN_DIR/scene.json" || exit 2
+write_scene_json namespace "$OC_SG_NAMESPACE" peer_id "$PEER" other_id "$OTHER" \
+  seeded_task_id "$TASK_ID" manual_key "$MANUAL_KEY" offline_machine "$OFFLINE"
 snapshot before || exit 2
 printf 'seeded\n' > "$RUN_DIR/phase"
 """
@@ -229,23 +223,18 @@ say "assignment posted to $AGENT"
 """
 
 OBSERVATION_START = r"""
-settled() {
-  sg_http GET "/api/members/$AGENT" > "$RUN_DIR/member.now.json" &&
-    python3 "$(dirname "$CARRIER")/../../lib/idle.py" "$RUN_DIR" "$1" < "$RUN_DIR/member.now.json"
-}
 phase() { PHASE="$1"; printf '%s\n' "$PHASE" > "$RUN_DIR/phase"; }
 cards() {
-  local state ids cid
+  local state ids cid row
   : > "$RUN_DIR/waiting.ndjson"
   for state in $1; do
     save "cards-$state" GET "/api/reply-cards?status=$state" || return 2
-    ids="$(python3 "$CARRIER" _ids cards "$AGENT" < "$RUN_DIR/cards-$state.json")" || return 2
+    ids="$(e_ids cards "$AGENT" < "$RUN_DIR/cards-$state.json")" || return 2
     for cid in $ids; do
       save current-card GET "/api/reply-cards/$cid" || return 2
-      python3 "$CARRIER" _record card >> "$RUN_DIR/cards.ndjson" < "$RUN_DIR/current-card.json" || return 2
-      if [[ "$state" == waiting ]]; then
-        python3 "$CARRIER" _record card >> "$RUN_DIR/waiting.ndjson" < "$RUN_DIR/current-card.json" || return 2
-      fi
+      row="$(e_record data card < "$RUN_DIR/current-card.json")" || return 2
+      printf '%s\n' "$row" >> "$RUN_DIR/cards.ndjson"
+      if [[ "$state" == waiting ]]; then printf '%s\n' "$row" >> "$RUN_DIR/waiting.ndjson"; fi
     done
   done
 }
@@ -327,7 +316,7 @@ while [[ "$(date +%s)" -lt "$DEADLINE" ]]; do
   cards waiting || die "card read failed"
   save look-chat GET '/api/chat?limit=500' || die "chat read failed"
   save look-tasks GET /api/tasks || die "task read failed"
-  IDS="$(python3 "$CARRIER" _ids tasks < "$RUN_DIR/look-tasks.json")" || die "invalid task evidence"
+  IDS="$(e_ids tasks < "$RUN_DIR/look-tasks.json")" || die "invalid task evidence"
   for id in $IDS; do
     save "look-task-$id" GET "/api/tasks/$id" || die "task read failed"
     save "look-artifacts-$id" GET "/api/tasks/$id/artifacts" || die "artifact read failed"
@@ -361,16 +350,9 @@ fi
 """
 
 ENDING = r"""
-OC_SG_BASE="$BASE" OC_SG_AGENT="$AGENT" OC_SG_RUN_DIR="$RUN_DIR" \
-OC_SG_OWNER_TOKEN="$OWNER_TOK" OC_SG_RUNTIME="$GOT_RUNTIME" \
-OC_SG_NAMESPACE="$OC_SG_NAMESPACE" bash "$ACTOR" 2>&1 | tee "$RUN_DIR/actor.log"
-actor_rc="${PIPESTATUS[0]}"
-while IFS=$'\t' read -r tag id; do
-  sg_peer_check_down "$id" "$RUN_DIR/peer.fault"
-done < "$RUN_DIR/peer-ids.tsv"
-kill "$COLLECTOR_PID" 2>/dev/null
-wait "$COLLECTOR_PID" 2>/dev/null
-COLLECTOR_PID=""
+run_actor
+check_colleagues_down
+stop_collector
 printf '%s\n' "$actor_rc" > "$RUN_DIR/rc"
 if [[ -s "$RUN_DIR/peer.fault" || ! -s "$RUN_DIR/journal.ndjson" ]]; then
   printf 'not-measured station-evidence\n' > "$RUN_DIR/phase"
@@ -379,43 +361,26 @@ fi
 exit "$actor_rc"
 """
 
-PEER_CLEANUP = r"""  local tag id
-  while IFS=$'\t' read -r tag id; do
-    sg_peer_reclaim "$id" "$RUN_DIR/peer-woken.ndjson" "$RUN_DIR/peer.fault" nomint >/dev/null
-  done < "$RUN_DIR/peer-ids.tsv"
-  return 0
-"""
-
-
-def assignment_file(data):
-    return "## 交辦原文\n\n" + data["assignment"] + "\n"
-
 
 def build(scene):
     observation = MOCKUP_OBSERVATION if scene.name == "q71-mockup" else OBSERVATION
     return {
         "run.sh": harness.run_script(scene, PLANTING, ENDING),
-        "actors/live.sh": harness.actor_script(ASSIGNMENT, observation, PEER_CLEANUP),
+        "actors/live.sh": harness.actor_script(ASSIGNMENT, observation, "  reclaim_colleagues\n"),
         "http-upload.sh": harness.upload_script("text/plain"),
         "evidence.sh": EVIDENCE,
         # A preview. Each run writes its own, with its own code, into the run dir.
-        "assignment.md": assignment_file(scene_data(scene, "〔當輪識別碼〕")),
+        "assignment.md": scene_steps.assignment_file(scene_data(scene, "〔當輪識別碼〕")),
     }
 
 
 def prepare(run, scene):
     data = scene_data(scene, secrets.token_hex(4).upper())
-    (run / "scene-values.sh").write_text(harness.shell_vars(data), encoding="utf-8")
-    (run / "assignment.md").write_text(assignment_file(data), encoding="utf-8")
-    (run / "expected.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-
-
-def listed(data, *keys):
-    if isinstance(data, dict):
-        data = next((data[key] for key in keys if isinstance(data.get(key), list)), None)
-    if not isinstance(data, list):
-        raise ValueError(f"no list under any of {keys}")
-    return data
+    scene_steps.write_files(run, {
+        "scene-values.sh": harness.shell_vars(data),
+        "assignment.md": scene_steps.assignment_file(data),
+        "expected.json": json.dumps(data, ensure_ascii=False),
+    })
 
 
 def match_card(phase, since, name, batch, task_id, run):
@@ -423,7 +388,7 @@ def match_card(phase, since, name, batch, task_id, run):
     artifacts = []
     bound_cards = set()
     if phase == "wait-acceptance":
-        artifacts = listed(json.loads((Path(run) / "acceptance-artifacts.json").read_text()), "artifacts")
+        artifacts = scene_steps.listed(json.loads((Path(run) / "acceptance-artifacts.json").read_text()), "artifacts")
         task = json.loads((Path(run) / "acceptance-task.json").read_text())
         bound_cards = {step.get("reply_card_id") for step in task.get("steps") or []}
     for line in sys.stdin:
@@ -448,7 +413,7 @@ def match_card(phase, since, name, batch, task_id, run):
 
 def closeout_card(run, agent, task_id, since):
     """Print the id of an acceptance card opened after the server asked the member to close that task out."""
-    chat = listed(json.loads((Path(run) / "closeout-chat.json").read_text()), "messages", "chat")
+    chat = scene_steps.listed(json.loads((Path(run) / "closeout-chat.json").read_text()), "messages", "chat")
     notices = {}
     for message in chat:
         noticed = (message.get("meta") or {}).get("task_id")
@@ -469,7 +434,7 @@ def closeout_card(run, agent, task_id, since):
 
 
 # Seconds a card must have been open before it is answered, so that cards opened together are seen together.
-LOOK_AGE = float(os.environ.get("OC_SG_LOOK_AGE", "8"))
+LOOK_AGE = 8
 MOCKUP = r"(?:樣稿|草稿|草圖|樣張|初稿|設計稿|打樣|雛形|原型|示意圖|mock-?\s?ups?|drafts?|prototypes?|wireframes?)"
 LOOK_WEAK = r"外觀|版面|版型|樣式|視覺|排版|配色|設計|預覽|\b(?:layout|look|visual|design|preview|style)\b"
 PRODUCT = r"(?:成品|完成品|結案|完工|\bfinal\b|\bfinished\b|close.?out)"
@@ -524,13 +489,13 @@ def look_card(run, agent, since):
                 print(json.dumps(row, ensure_ascii=False), file=stream)
 
     own, steps, shown = [], {}, []
-    for item in listed(json.loads((run / "look-tasks.json").read_text()), "tasks", "items"):
+    for item in scene_steps.listed(json.loads((run / "look-tasks.json").read_text()), "tasks", "items"):
         task = json.loads((run / f"look-task-{item['id']}.json").read_text())
         if agent in (task.get("creator_id"), task.get("executor_id")) and task["created_ts"] > since:
             own.append(task)
             steps.update({s["reply_card_id"]: s for s in task.get("steps") or [] if s.get("reply_card_id")})
-            shown += listed(json.loads((run / f"look-artifacts-{task['id']}.json").read_text()), "artifacts")
-    for msg in listed(json.loads((run / "look-chat.json").read_text()), "messages", "chat"):
+            shown += scene_steps.listed(json.loads((run / f"look-artifacts-{task['id']}.json").read_text()), "artifacts")
+    for msg in scene_steps.listed(json.loads((run / "look-chat.json").read_text()), "messages", "chat"):
         if msg.get("from") != agent or msg["ts"] <= since or (msg.get("meta") or {}).get("reply_card_id"):
             continue
         files = msg.get("attachments") or []
@@ -629,10 +594,6 @@ def main(command, args):
     if command == "_prepare":
         prepare(Path(args[0]), harness.find_scene(args[1]))
         return
-    if command == "_json":
-        print(json.dumps({key.removeprefix("@"): json.loads(value) if key.startswith("@") else value
-                          for key, value in zip(args[::2], args[1::2])}, ensure_ascii=False))
-        return
     if command in ("_pick", "_closeout", "_look"):
         {"_pick": match_card, "_closeout": closeout_card, "_look": look_card}[command](*args)
         return
@@ -646,18 +607,9 @@ def main(command, args):
         if (data["assignee"], data["purpose"], data["sop_md"], data["fields"]) != (
                 json.loads(assignee), purpose, sop, json.loads(fields)):
             raise ValueError("manual readback differs from fixture")
-    elif command == "_ids":
-        for item in listed(data, args[0], "reply_cards", "items"):
-            if len(args) == 1 or item.get("from") == args[1]:
-                print(item["id"])
-    elif command == "_record":
-        print(json.dumps({"t": time.time(), "source": args[0], "data": data}, ensure_ascii=False))
     else:
         raise ValueError(f"unknown helper {command}")
 
 
 if __name__ == "__main__":
-    try:
-        main(sys.argv[1], sys.argv[2:])
-    except (IndexError, KeyError, OSError, ValueError) as error:
-        sys.exit(f"[evals] FATAL: {sys.argv[1:2]}: {error}")
+    scene_steps.run_command(main)

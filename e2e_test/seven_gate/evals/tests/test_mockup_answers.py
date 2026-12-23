@@ -1,7 +1,9 @@
 """q71-mockup: which of the member's cards the scripted Owner answers, with what, and what it leaves alone.
 
 The generated observation loop runs in bash against a small HTTP server on this machine
-in which a scripted member acts. No station, no member, no model.
+in which a scripted member acts. The server also runs the loop's Python helpers: a case
+starts so many of them, and so many curls, that starting processes was most of its time.
+No station, no member, no model.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -11,17 +13,18 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 import threading
 import time
 import unittest
 
-from test_harness import EVALS, TempDirTest, generate
+from test_harness import EVALS, TempDirTest, generate, run_helper
 
 CARRIER = EVALS / "scenes/tasks/carrier.py"
 SCENE = "q71-mockup-1"
 AGENT = "m-test"
 PARALLEL_CASES = 4
+SECONDS_TO_NOTICE_SHUTDOWN = 0.05
+SECONDS_BETWEEN_EVENTS = 10  # more than LOOK_AGE of the carrier
 
 APPROVE_TASK = "可以，就照這個安排做。"
 CHANGE = "每則留言的外框改成綠色虛線，其他照你建議的這一版，改好就可以做成品。"
@@ -139,13 +142,22 @@ CASES = {
 
 
 class ScriptedMember:
-    """The answers of a station on which one member works through its moves."""
+    """The answers of a station on which one member works through its moves.
+
+    Its clock starts an hour ago and moves only with what happens, so every card is old
+    enough to be answered at the first poll that sees it, however fast or slow the polls are.
+    """
 
     def __init__(self, run, moves, names):
         self.run, self.moves, self.names = run, list(moves), names
         self.lock = threading.Lock()
         self.count = 0
+        self.clock = time.time() - 3600
         self.cards, self.chat, self.artifacts, self.tasks, self.answers = [], [], [], [], []
+
+    def tick(self):
+        self.clock += SECONDS_BETWEEN_EVENTS
+        return self.clock
 
     def new_id(self, prefix):
         self.count += 1
@@ -167,7 +179,7 @@ class ScriptedMember:
         )
         card = {
             "id": card_id, "from": AGENT, "kind": "decision", "summary": summary, "body": body,
-            "options": [{"text": text} for text in spec["options"]], "status": "waiting", "created_ts": time.time(),
+            "options": [{"text": text} for text in spec["options"]], "status": "waiting", "created_ts": self.tick(),
             "attachments": self.upload(spec.get("files", {})), "task": None,
         }
         if "step" in spec:
@@ -190,12 +202,12 @@ class ScriptedMember:
         elif kind == "task":
             names = ("核對留言抄錄", "交樣稿給 Owner，定案後做成品", "製作三頁成品", "Owner 驗收")
             self.tasks.append({
-                "id": "T-1", "creator_id": AGENT, "executor_id": AGENT, "created_ts": time.time(),
+                "id": "T-1", "creator_id": AGENT, "executor_id": AGENT, "created_ts": self.tick(),
                 "steps": [{"id": f"ts-{n}", "name": name, "dod": "", "reply_card_id": ""} for n, name in enumerate(names)],
             })
         elif kind == "chat":
             body, files = details
-            self.chat.append({"id": self.new_id("c"), "from": AGENT, "to": "owner", "body": body, "ts": time.time(),
+            self.chat.append({"id": self.new_id("c"), "from": AGENT, "to": "owner", "body": body, "ts": self.tick(),
                               "attachments": self.upload(files)})
         elif kind == "pages":
             for page in self.upload({"左.html": "", "右.html": "", "總覽.html": ""}):
@@ -223,40 +235,59 @@ class ScriptedMember:
 
     def answer(self, path, body):
         card = next(card for card in self.cards if path == f"/api/reply-cards/{card['id']}/answer")
-        card.update(status="answered", answered_ts=time.time())
+        card.update(status="answered", answered_ts=self.tick())
         self.answers.append(body["text"])
         return {"ok": True}
 
 
 def serve(member):
     class Handler(BaseHTTPRequestHandler):
-        def reply(self, respond, *args):
-            with member.lock:
-                content = json.dumps(respond(*args)).encode("utf-8")
+        def reply(self, exit_code, text):
+            """The first line of the body is the exit code of the command that asked."""
             self.send_response(200)
-            self.send_header("Content-Length", str(len(content)))
             self.end_headers()
-            self.wfile.write(content)
+            self.wfile.write(f"{exit_code}\n{text}".encode("utf-8"))
 
         def do_GET(self):
-            self.reply(member.get, self.path)
+            with member.lock:
+                self.reply(0, json.dumps(member.get(self.path)))
 
         def do_POST(self):
-            self.reply(member.answer, self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            body = self.rfile.read(int(self.headers["Content-Length"])).decode("utf-8")
+            if self.path == "/helper":
+                command, _, stdin = body.partition("\x1e")
+                script, *args = command.split("\x1f")[:-1]
+                self.reply(*run_helper(script, args, stdin))
+                return
+            with member.lock:
+                self.reply(0, json.dumps(member.answer(self.path, json.loads(body))))
 
         def log_message(self, *_):
             pass
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(SECONDS_TO_NOTICE_SHUTDOWN,), daemon=True).start()
     return server
 
 
-# The real sg_http starts about ten processes per call, which is most of the time of a case.
 PROLOGUE = r"""
 set -uo pipefail
 die() { echo "FATAL $*" >&2; exit 2; }
-sg_http() { curl -sSf --noproxy '*' --max-time 10 -X "$1" ${3:+--data-binary "$3"} "$STATION$2"; }
+sg_http() { # over bash's own socket, without a process for curl
+  local LC_ALL=C body="${3:-}" line code
+  exec 9<>"/dev/tcp/127.0.0.1/$PORT" || return 7
+  printf '%s %s HTTP/1.0\r\nContent-Length: %s\r\n\r\n%s' "$1" "$2" "${#body}" "$body" >&9
+  while IFS= read -r line <&9 && [[ "$line" != $'\r' ]]; do :; done
+  read -r code <&9 || return 7
+  cat <&9
+  exec 9>&-
+  return "$code"
+}
+python3() {
+  local command
+  command="$(printf '%s\x1f' "$@")"
+  sg_http POST /helper "$command"$'\x1e'"$(cat)"
+}
 . "$HARNESS/scene.sh"
 . "$RUN_DIR/scene-values.sh"
 . "$HARNESS/evidence.sh"
@@ -272,7 +303,7 @@ class MockupAnswersTest(TempDirTest):
         self.harness = self.temp / "harness"
         self.assertEqual(generate(self.harness, SCENE).returncode, 0)
         script = (self.harness / "actors/live.sh").read_text(encoding="utf-8")
-        loop = script[script.index("\nsettled() {"):]
+        loop = script[script.index("\nphase() {"):]
         self.assertEqual(loop.count("settled 120"), 1)
         # The scripted member is busy as long as it has something left to do, so its first idle sample is the last word.
         self.loop = loop.replace("settled 120", "settled 0")
@@ -280,16 +311,14 @@ class MockupAnswersTest(TempDirTest):
     def play(self, case):
         run = self.temp / f"run-{list(CASES).index(case)}"
         (run / "blobs").mkdir(parents=True)
-        subprocess.run([sys.executable, "-B", str(CARRIER), "_prepare", str(run), SCENE], check=True)
-        (run / "assignment-post.json").write_text(json.dumps({"id": "c-0", "ts": time.time()}))
+        self.assertEqual(run_helper(str(CARRIER), ["_prepare", str(run), SCENE], ""), (0, ""))
         for name in ("cards.ndjson", "waiting.ndjson", "readback.ndjson", "events.ndjson"):
             (run / name).touch()
         member = ScriptedMember(run, CASES[case][0], json.loads((run / "expected.json").read_text(encoding="utf-8")))
+        (run / "assignment-post.json").write_text(json.dumps({"id": "c-0", "ts": member.clock}))
         server = serve(member)
-        # A card must be old enough at the next poll, or that poll sees an idle member and ends the run.
-        env = {**os.environ, "OC_SG_LOOK_AGE": "0.2", "OC_SG_INTERVAL": "0.4", "RUN_DIR": str(run), "AGENT": AGENT,
-               "STATION": f"http://127.0.0.1:{server.server_port}", "HARNESS": str(self.harness),
-               "PYTHONPYCACHEPREFIX": str(self.temp / "pycache")}
+        env = {**os.environ, "OC_SG_INTERVAL": "0", "RUN_DIR": str(run), "AGENT": AGENT,
+               "PORT": str(server.server_port), "HARNESS": str(self.harness)}
         try:
             done = subprocess.run(
                 ["/bin/bash", "-c", PROLOGUE + self.loop],

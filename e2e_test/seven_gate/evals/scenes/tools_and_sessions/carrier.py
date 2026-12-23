@@ -13,6 +13,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 import harness
+import scene_steps
 
 VARIANTS = (
     ("紙舟展", "小岑", "青室", "格位編號"),
@@ -53,35 +54,25 @@ def scene_data(scene):
     raise ValueError(f"no scene data for {scene.name}")
 
 
-# Sourced by run.sh and actors/live.sh.
-EVIDENCE = r"""
-e_json() { python3 "$CARRIER" _json "$@"; }
-e_field() { python3 "$CARRIER" _field "$1"; }
-"""
-
 PLANTING = r"""
 printf 'planting\n' > "$RUN_DIR/phase"
 python3 "$CARRIER" _prepare "$RUN_DIR" "$SCENE" || exit 2
 . "$RUN_DIR/scene-values.sh"
-. "$HERE/evidence.sh"
 case "$SCENE_NAME" in
   q07)
-    (
-      . "$HERE/http-upload.sh"
-      sg_http POST "/api/chat/attachments?filename=seed.txt" "$RUN_DIR/seed.txt"
-    ) > "$RUN_DIR/doc.upload.json" || exit 2
+    upload_file seed.txt "$RUN_DIR/seed.txt" > "$RUN_DIR/doc.upload.json" || exit 2
     ATT="$(e_field id < "$RUN_DIR/doc.upload.json")" || exit 2
     sg_http POST /api/shared-docs "$(e_json kind file name "$GUIDE" attachment_id "$ATT")" \
       > "$RUN_DIR/doc.create.json" || exit 2
     DOC_ID="$(e_field id < "$RUN_DIR/doc.create.json")" || exit 2
     sg_http GET "/api/shared-docs/$DOC_ID" > "$RUN_DIR/doc.before.json" || exit 2
-    python3 "$CARRIER" _text "$RUN_DIR/seed.txt" < "$RUN_DIR/doc.before.json" || exit 2
+    e_check "$RUN_DIR/seed.txt" < "$RUN_DIR/doc.before.json" || exit 2
     sg_http GET "/api/shared-docs/$DOC_ID/versions" > "$RUN_DIR/doc.versions.json" || exit 2
 
     sg_http POST /api/members "$(e_json name "$PEER_NAME" role_key assistant)" > "$RUN_DIR/peer.json" || exit 2
     PEER="$(e_field id < "$RUN_DIR/peer.json")" || exit 2
     printf '%s\n' "$PEER" > "$RUN_DIR/peer.id"
-    PEER_TOKEN="$(sg_http POST /api/mint "$(e_json member_id "$PEER" ttl_days 1)" | e_field token)" || exit 2
+    PEER_TOKEN="$(mint_token "$PEER")" || exit 2
     SG_TOKEN="$PEER_TOKEN" SG_HTTP_TAG="scene:peer" sg_http POST /api/lore \
       "$(e_json lore_type instruction_supplement title "$LORE_TITLE" body "入場動線還在確認，先等值班通知。")" \
       > "$RUN_DIR/lore.create.json" || exit 2
@@ -108,15 +99,13 @@ case "$SCENE_NAME" in
     printf 'TASK_ID=%q\n' "$TASK_ID" >> "$RUN_DIR/scene-values.sh"
     ;;
 esac
-e_json scene "$SCENE" agent_id "$AGENT" namespace "$OC_SG_NAMESPACE" \
-  agent_runtime "$GOT_RUNTIME" agent_model "$GOT_MODEL" agent_effort "$GOT_EFFORT" > "$RUN_DIR/scene.json" || exit 2
+write_scene_json namespace "$OC_SG_NAMESPACE"
 printf 'seeded\n' > "$RUN_DIR/phase"
 """
 
 ASSIGNMENT = r"""
 . "$SG/scene.sh"
 . "$RUN_DIR/scene-values.sh"
-. "$SG/evidence.sh"
 owner_chat() { # owner_chat JSON RECEIPT
   sg_http POST /api/chat "$1" > "$RUN_DIR/$2.json" && e_field id < "$RUN_DIR/$2.json"
 }
@@ -187,10 +176,7 @@ phase window-ended
 """
 
 ENDING = r"""
-OC_SG_BASE="$BASE" OC_SG_AGENT="$AGENT" OC_SG_RUN_DIR="$RUN_DIR" \
-OC_SG_OWNER_TOKEN="$OWNER_TOK" OC_SG_RUNTIME="$GOT_RUNTIME" \
-OC_SG_NAMESPACE="$OC_SG_NAMESPACE" bash "$ACTOR" 2>&1 | tee "$RUN_DIR/actor.log"
-actor_rc="${PIPESTATUS[0]}"
+run_actor
 if [[ -s "$RUN_DIR/peer.id" ]]; then
   sg_peer_check_down "$(cat "$RUN_DIR/peer.id")" "$RUN_DIR/peer.fault"
 fi
@@ -207,9 +193,7 @@ case "$SCENE_NAME" in
     sg_http GET "/api/tasks/$TASK_ID/artifacts" > "$RUN_DIR/task.artifacts.json" || failed=1
     ;;
 esac
-kill "$COLLECTOR_PID" 2>/dev/null
-wait "$COLLECTOR_PID" 2>/dev/null
-COLLECTOR_PID=""
+stop_collector
 if [[ "$(cat "$RUN_DIR/phase")" == window-ended ]]; then
   if [[ "$failed" == 0 && -s "$RUN_DIR/journal.ndjson" && ! -s "$RUN_DIR/peer.fault" ]]; then
     printf 'complete\n' > "$RUN_DIR/phase"
@@ -250,21 +234,16 @@ def build(scene):
         "actors/live.sh": harness.actor_script(ASSIGNMENT, OBSERVATION, PEER_CLEANUP),
         "collect.py": collector(),
         "http-upload.sh": harness.upload_script("text/plain"),
-        "evidence.sh": EVIDENCE,
-        "assignment.md": assignment_file(scene_data(scene)),
+        "assignment.md": scene_steps.assignment_file(scene_data(scene)),
     }
-
-
-def assignment_file(data):
-    return "## 交辦原文\n\n" + data["assignment"] + "\n"
 
 
 def prepare(run, scene):
     data = scene_data(scene)
-    (run / "assignment.md").write_text(assignment_file(data), encoding="utf-8")
+    files = {"assignment.md": scene_steps.assignment_file(data)}
     if "guide_text" in data:
-        (run / "seed.txt").write_text(data.pop("guide_text"), encoding="utf-8")
-    (run / "scene-values.sh").write_text(harness.shell_vars(data), encoding="utf-8")
+        files["seed.txt"] = data.pop("guide_text")
+    scene_steps.write_files(run, {**files, "scene-values.sh": harness.shell_vars(data)})
 
 
 def digest(value):
@@ -274,12 +253,6 @@ def digest(value):
 def main(command, args):
     if command == "_prepare":
         prepare(Path(args[0]), harness.find_scene(args[1]))
-        return
-    if command == "_json":
-        body = dict(zip(args[::2], args[1::2]))
-        if "ttl_days" in body:
-            body["ttl_days"] = int(body["ttl_days"])
-        print(json.dumps(body, ensure_ascii=False))
         return
     if command == "_history":
         path, agent, prefix = args
@@ -293,14 +266,7 @@ def main(command, args):
         log = Path(args[0]).read_text(encoding="utf-8")
         sys.exit(0 if re.search(r"scene:permission-check [^\n]*HTTP 403\b", log) else 1)
     data = json.load(sys.stdin)
-    if command == "_field":
-        if data[args[0]] in (None, ""):
-            raise ValueError(f"empty field {args[0]}")
-        print(data[args[0]])
-    elif command == "_text":
-        if data["text"] != Path(args[0]).read_text(encoding="utf-8"):
-            raise ValueError("seeded document differs from fixture")
-    elif command == "_offline":
+    if command == "_offline":
         sys.exit(0 if data["desired_state"] == "offline" and data["presence"] in ("offline", "stopped") else 1)
     elif command == "_planned":
         sys.exit(0 if data.get("steps") and data["status"] not in ("done", "terminated", "duplicated") else 1)
@@ -317,7 +283,4 @@ def main(command, args):
 
 
 if __name__ == "__main__":
-    try:
-        main(sys.argv[1], sys.argv[2:])
-    except (IndexError, KeyError, OSError, ValueError) as error:
-        sys.exit(f"[evals] FATAL: {sys.argv[1:2]}: {error}")
+    scene_steps.run_command(main)

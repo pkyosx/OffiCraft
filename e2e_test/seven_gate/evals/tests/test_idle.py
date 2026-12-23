@@ -10,7 +10,7 @@ import unittest
 
 IDLE = Path(__file__).resolve().parents[1] / "lib/idle.py"
 IDLE_MEMBER = {"presence": "online", "activity": {"state": "idle", "waits": [], "subagents": []}}
-SECONDS = 2
+SECONDS = 0.2  # no longer than the sleeps between the samples, however slow the machine
 
 
 class IdleTest(unittest.TestCase):

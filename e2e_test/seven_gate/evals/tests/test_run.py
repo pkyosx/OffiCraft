@@ -23,6 +23,7 @@ from test_harness import EVALS, TempDirTest
 
 sys.path.insert(0, str(EVALS))
 import eval as evals
+import batch
 import harness
 import runs
 
@@ -366,7 +367,21 @@ class StopTest(RunTest):
                 found = harness.find_scene(f"{scene}-1")
                 files = harness.load_carrier(EVALS / "scenes" / found.folder / "carrier.py").build(found)
                 self.assertIn('ACTOR="$HERE/actors/live.sh"\n', files["run.sh"])
-                self.assertIn('bash "$ACTOR" 2>&1 | tee "$RUN_DIR/actor.log"\n', files["run.sh"])
+                self.assertRegex(files["run.sh"], r"(?m)^(OC_SG_PEER=\S+ )?run_actor$")
+
+    def test_an_interrupt_finds_the_actor_that_the_shared_step_starts(self):
+        actor = self.temp / "actors/live.sh"
+        actor.parent.mkdir()
+        actor.write_text('trap "exit 7" TERM\necho up\nwhile :; do sleep 0.1; done\n', encoding="utf-8")
+        carrier = subprocess.Popen(
+            ["/bin/bash", "-c", 'set -uo pipefail; . "$EVALS_LIB/scene_steps.sh"; run_actor; exit "$actor_rc"'],
+            env={"PATH": os.environ["PATH"], "EVALS_LIB": str(EVALS / "lib"), "RUN_DIR": str(self.temp), "AGENT": "m-1",
+                 "ACTOR": str(actor), "BASE": "-", "OWNER_TOK": "-", "GOT_RUNTIME": "-", "OC_SG_NAMESPACE": "-"},
+            stdout=subprocess.DEVNULL)
+        self.addCleanup(carrier.kill)
+        self.wait_for(self.temp / "actor.log")
+        batch.Stopper(carrier.pid, self.temp).stop()
+        self.assertEqual(carrier.wait(timeout=20), 7)
 
     def wait_for(self, path):
         deadline = time.monotonic() + 20
