@@ -47,12 +47,24 @@ const CREDENTIAL_ASK_MS = 2000;
 const CHANNEL_FAILURE_KINDS = new Set(["key_refused", "server_key_mismatch", "unreachable"]);
 // The console page's own origin. 🔴 Not the station's address: see stationOrigin().
 const ORIGIN = self.location.origin;
-// What a browser would run or lay out as a page. In the shell the station's
-// answers are data only, so none of these is ever filled from the station.
+// What the shell never fills from the station's API, whose answers can be files
+// anyone sent to it: everything a browser would run or lay out as a page.
 const CODE_DESTINATIONS = new Set([
   "script", "style", "worker", "sharedworker", "serviceworker", "audioworklet", "paintworklet",
   "document", "iframe", "frame", "object", "embed", "manifest", "xslt",
 ]);
+// What it never fills from the station's own files either. Its page is
+// stationPage()'s alone; the scripts and styles of that page come through here.
+const PAGE_DESTINATIONS = new Set([
+  "worker", "sharedworker", "serviceworker", "document", "iframe", "frame", "object", "embed", "xslt",
+]);
+// Shared with src/consoleShell/mode.ts: marks the station's page as running
+// here, and carries the path of the shell.
+const SHELL_META = "oc-console-shell";
+// Shared with frontend/index.html. 🔴 A station's page that does not name it
+// would take this origin for its own station, so it is not opened. Raise it
+// when what the page and this worker say to each other stops being compatible.
+const SHELL_CONTRACT = '<meta name="oc-console-shell-contract" content="1" />';
 const SW_INSTANCE = Math.random().toString(16).slice(2, 10);
 
 let channelBuild = null;
@@ -457,8 +469,9 @@ function errorEnvelope(status, code, message) {
 }
 
 function wantsChannel(url) {
-  // On a static host the bare path would go to that host; nothing asks for it.
-  if (url.pathname === "/api/channel") return SHELL;
+  // The station's page asks for its files at the paths the station has them.
+  if (SHELL && !url.pathname.startsWith(BASE)) return true;
+  if (url.pathname === "/api/channel") return false;
   return url.pathname.startsWith("/api/") || url.searchParams.has("token") || url.searchParams.has(WORKER_AUTH_PARAM);
 }
 
@@ -583,7 +596,8 @@ async function direct(request) {
 }
 
 async function handleApi(request, clientId) {
-  if (SHELL && CODE_DESTINATIONS.has(request.destination)) {
+  const never = new URL(request.url).pathname.startsWith("/api/") ? CODE_DESTINATIONS : PAGE_DESTINATIONS;
+  if (SHELL && never.has(request.destination)) {
     stats.refused++;
     return errorEnvelope(502, "channel_unavailable", "this console never runs or renders a page, script or style from the station; nothing was sent");
   }
@@ -614,6 +628,69 @@ function withTimeout(p, ms, what) {
       timer = setTimeout(() => reject(new Error(`${what} did not answer within ${ms / 1000} s`)), ms);
     }),
   ]).finally(() => clearTimeout(timer));
+}
+
+// ---- the station's console, run on the static host's origin ----------------
+// Why the last navigation got the static host's page although this browser has
+// joined; that page shows it when the channel itself is fine.
+let stationPageError = null;
+
+async function sha256Base64(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return btoa(String.fromCharCode(...new Uint8Array(digest)));
+}
+
+// 🔴 Everything this page runs must come through this worker: `worker-src` keeps
+// it from replacing the worker, `connect-src` from calling the station directly.
+async function stationPagePolicy(html) {
+  const inline = await Promise.all(
+    [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(async ([, code]) => `'sha256-${await sha256Base64(code)}'`),
+  );
+  return [
+    `script-src 'self' ${inline.join(" ")}`,
+    "connect-src 'self' data: blob:",
+    "worker-src 'none'",
+    "frame-src 'none'",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join("; ");
+}
+
+// Null when this browser has not joined.
+async function readStationPage() {
+  const layer = await loadLayer();
+  if (!layer.rt) return null;
+  const resp = await viaChannel(new Request(`${ORIGIN}/`), layer, null);
+  if (!resp.ok) throw new Error(`the station's console page answered HTTP ${resp.status}`);
+  const html = await resp.text();
+  if (!html.includes("<head>") || !html.includes(SHELL_CONTRACT)) {
+    throw new Error("the station's version cannot be opened from this page");
+  }
+  const page = html
+    .replace("<head>", () => `<head><meta name="${SHELL_META}" content="${BASE}" />`)
+    // The browser fetches these past the worker, so they are the static host's own.
+    .replace(/(<link rel="(?:icon|manifest|apple-touch-icon)"[^>]* href=")\//g, (_, tag) => tag + BASE);
+  return new Response(page, {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Content-Security-Policy": await stationPagePolicy(page),
+    },
+  });
+}
+
+async function stationPage(request) {
+  stationPageError = null;
+  try {
+    const page = await withTimeout(readStationPage(), CHECK_TIMEOUT_MS, "the station");
+    if (page) return page;
+  } catch (err) {
+    stationPageError = messageOf(err);
+    noteError(`console page: ${stationPageError}`);
+  }
+  return fetch(request);
 }
 
 // Opens the channel for real: a loaded layer only means the key and pin parsed.
@@ -657,6 +734,7 @@ async function statusBody(withCheck) {
     boot_ms: stats.boot_ms,
     go_exits: stats.go_exits,
     last_error: stats.last_error,
+    ...(SHELL ? { station_page_error: stationPageError } : {}),
     layer: layerReady && goRuntime ? goRuntime.api.stats() : null,
   };
 }
@@ -676,8 +754,11 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(statusBody(withCheck).then((b) => jsonResponse(b, { "X-OC-Channel-Probe": "1" })));
     return;
   }
-  // A page of the shell is always the static host's own, whatever its query says.
-  if (SHELL && event.request.mode === "navigate") return;
+  if (SHELL && event.request.mode === "navigate") {
+    // The query stays in the address bar; the station is not sent it.
+    if (event.request.method === "GET" && url.pathname === BASE) event.respondWith(stationPage(event.request));
+    return;
+  }
   if (!wantsChannel(url)) return; // console page code and assets: fetched normally
   event.respondWith(handleApi(event.request, event.clientId));
 });

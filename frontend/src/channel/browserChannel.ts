@@ -11,7 +11,7 @@ import { AUTH_LOGIN_EVENT, clearToken, hasToken, ownerToken } from "../api/auth"
 import { hasWritesInFlight } from "../api/client";
 import { restartSseDownlink } from "../api/http";
 import { WRITE_SETTLE_RETRY_MS } from "../lib/staleBuild";
-import { CONSOLE_SHELL } from "../consoleShell/mode";
+import { CONSOLE_SHELL, SHELL_PATH } from "../consoleShell/mode";
 import { fetchStationStatus, loadStation } from "../consoleShell/station";
 import { hasUnsentInput } from "../lib/unsavedInput";
 import { credentialRoute, setCredentialRoute, subscribeWorkerBypassed } from "./channelCredential";
@@ -45,12 +45,20 @@ export function registerServiceWorker(): Promise<ServiceWorkerRegistration> {
   const container = navigator.serviceWorker;
   const known = registrations.get(container);
   if (known) return known;
-  const pending = container.register(SW_URL, { updateViaCache: "none" });
+  const pending = SHELL_PATH === null ? container.register(SW_URL, { updateViaCache: "none" }) : shellRegistration(container);
   registrations.set(container, pending);
   pending.catch(() => {
     if (registrations.get(container) === pending) registrations.delete(container);
   });
   return pending;
+}
+
+/** 🔴 A station's console opened by the shell never registers a worker: this
+ * build's own worker would replace the static host's. */
+async function shellRegistration(container: ServiceWorkerContainer): Promise<ServiceWorkerRegistration> {
+  const reg = await container.getRegistration();
+  if (!reg) throw new Error("the worker that opened this page is gone");
+  return reg;
 }
 
 /** 🔴 The private key is not in here: the worker makes it and keeps it under
@@ -182,7 +190,8 @@ export interface JoinReadiness {
 
 /** GET /api/auth/status is on the enforce allow-list and carries no secret. */
 export async function joinReadiness(): Promise<JoinReadiness> {
-  const r = CONSOLE_SHELL
+  // The station's console opened by the shell has the channel for this.
+  const r = CONSOLE_SHELL && SHELL_PATH === null
     ? await fetchStationStatus()
     : await fetch("/api/auth/status", { cache: "no-store" });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);

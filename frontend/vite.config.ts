@@ -66,7 +66,7 @@ export default defineConfig(({ mode }) => ({
     versionPublicLinks(),
     serviceWorkerRevisionDefine(undefined, shell && readForShell),
     react(),
-    ...(shell ? [consoleShellPlugin(shell)] : []),
+    ...(shell ? consoleShellPlugin(shell) : []),
   ],
   server: {
     // api/seeds.ts imports the repo-root seeds/*.md (the single source of truth)

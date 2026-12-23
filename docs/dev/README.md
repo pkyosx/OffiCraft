@@ -58,7 +58,9 @@ cd e2e_test && bash run_all.sh
 
 ### 從靜態主機（GitHub Pages）載入的控制台（原型）
 
-控制台平常由站台自己提供，所以能改 tunnel 內容的人也能換掉網頁程式。這個建置讓網頁程式改從靜態主機載入，使用者填站台網址，資料全部走加密通道。🔴 它不會前往站台網址，也不會執行或顯示從站台來的網頁、指令檔與樣式；沒加入通道時只有三個入口會直接連站台（`server/ocserverd/console_shell_cors.go` 的 `consoleShellPaths`）。
+控制台平常由站台自己提供，所以能改 tunnel 內容的人也能換掉網頁程式。這個建置只把第一頁（填站台網址、加入通道、說明打不開的原因）和 worker 放在靜態主機；加入通道後，worker 經由加密通道取得站台自己的控制台，在靜態主機的 origin 上執行，所以控制台的版本永遠等於站台的版本。🔴 它不會前往站台網址，站台的網頁與程式只有經過通道取得才會執行，`/api/` 的回應永遠不會當成程式執行；沒加入通道時只有三個入口會直接連站台（`server/ocserverd/console_shell_cors.go` 的 `consoleShellPaths`）。
+
+🔴 靜態主機上的 worker 會遇到任何版本的站台：`frontend/index.html` 的 `oc-console-shell-contract` 是兩者的相容版本，沒有相同標記的站台不會被開啟。改動 worker 與控制台之間的訊息、IndexedDB 內容或登入憑證的存放位置，都算改動這份約定。
 
 ```bash
 cd frontend
