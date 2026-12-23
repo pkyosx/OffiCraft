@@ -1,5 +1,11 @@
 import { currentStation } from "./station";
 
+/** By name, not origin: http:// or another port of it is the station as well. */
+function atStation(url: URL): boolean {
+  const station = currentStation();
+  return station !== null && url.hostname === new URL(station).hostname;
+}
+
 /** What a click on a link in the shell does instead of following it.
  * - "follow": an ordinary link, left alone.
  * - "download": a stored file; fetched through the channel and saved.
@@ -12,8 +18,11 @@ export type ShellLinkAction = "follow" | "download" | "handled" | "hash" | "bloc
 
 export function shellLinkAction(a: HTMLAnchorElement, plainClick: boolean): ShellLinkAction {
   const url = new URL(a.href, window.location.href);
+  // A file already fetched through the channel, being saved. Without `download`
+  // a blob of this origin would open as a page of it.
+  if (url.protocol === "blob:" && a.hasAttribute("download")) return "follow";
   const here = url.origin === window.location.origin;
-  if (!here && url.origin !== currentStation()) return "follow";
+  if (!here && !atStation(url)) return "follow";
   if (here && url.pathname === window.location.pathname) return "follow";
   if (here && url.pathname.startsWith("/api/") && a.hasAttribute("download")) return "download";
   if (a.hasAttribute("data-attachment-link")) return "handled";

@@ -25,7 +25,9 @@ describe("shellLinkAction", () => {
   it.each([
     ["another site", "https://github.com/x", {}, true, "follow"],
     ["a place in this page", "#office", {}, true, "follow"],
-    ["a saved copy", "blob:null/x", { download: "a.txt" }, true, "follow"],
+    ["a mail address", "mailto:a@example.com", {}, true, "follow"],
+    ["a saved copy", `blob:${window.location.origin}/x`, { download: "a.txt" }, true, "follow"],
+    ["a fetched file opened as a page", `blob:${window.location.origin}/x`, {}, true, "blocked"],
     ["a stored file", "/api/chat/attachment/att-1?oc_auth=worker", { download: "a.txt" }, true, "download"],
     ["a stored file in a new tab", "/api/chat/attachment/att-1?oc_auth=worker", { download: "a.txt" }, false, "download"],
     ["an attachment the console previews", "/api/chat/attachment/att-1", { "data-attachment-link": "" }, false, "handled"],
@@ -34,6 +36,7 @@ describe("shellLinkAction", () => {
     ["an in-app address", "/#office/member/m-1", {}, true, "hash"],
     ["an in-app address of the station", `${STATION}/#tasks/T-1`, {}, false, "hash"],
     ["the station itself", STATION, {}, true, "blocked"],
+    ["the station over http", STATION.replace("https:", "http:"), {}, true, "blocked"],
     ["a share link of the station", `${STATION}/api/chat/attachment/att-1?sig=s`, {}, true, "blocked"],
     ["an API path", "/api/tasks", {}, true, "blocked"],
   ] as const)("%s", (_what, href, attributes, plain, action) => {
