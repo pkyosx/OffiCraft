@@ -189,6 +189,8 @@ type settingsDTO struct {
 	// Never null on the wire: [] is "no schedule".
 	DisplayThemeSchedule []ThemeScheduleEntryDTO `json:"display_theme_schedule"`
 	DisplayThemeSet      string                  `json:"display_theme_set"`
+
+	ExternalCardLook string `json:"external_card_look"`
 	// 🔴 SuggestedReplies* are never null on the wire (the spec types them as
 	// array); settingsView normalizes them to [].
 	SuggestedRepliesReplyCard   []string `json:"suggested_replies_reply_card"`
@@ -565,10 +567,22 @@ type chatInlineReplyCardDTO struct {
 
 	AnsweredAtDisplay string `json:"answered_at_display"`
 
+	ExternalAnswer *chatInlineExternalAnswerDTO `json:"external_answer,omitempty"`
+
 	// Text snapshot only: a provided value leaves no option and no text, so
 	// without these the card reads as unanswered.
 	SecretProvided bool `json:"-"`
 	SecretLive     bool `json:"-"`
+}
+
+// 🔴 TextChars, never the text: a waking member reads the snapshot before
+// anything else, and outside text there could pose as an instruction.
+type chatInlineExternalAnswerDTO struct {
+	Notice     string `json:"notice"`
+	OptionIdxs []int  `json:"option_idxs"`
+	TextChars  int    `json:"text_chars"`
+
+	SecretProvided bool `json:"secret_provided"`
 }
 
 type chatMessageDTO struct {
@@ -633,7 +647,11 @@ type chatReplyQuoteDTO struct {
 // changing it.
 const chatReplyQuoteMaxChars = 60
 
+// nil beside a confirmed outside answer: answer only ever carries the owner's.
 func replyCardAnswerDTOOf(c ReplyCard) *replyCardAnswerDTO {
+	if answeredExternally(c) {
+		return nil
+	}
 	return &replyCardAnswerDTO{
 		OptionIdxs:   c.AnswerOptionIdxs,
 		Text:         c.AnswerText,
@@ -1082,6 +1100,59 @@ type replyCardDTO struct {
 	SnoozedUntilTS *float64            `json:"snoozed_until_ts"`
 	// Secret never carries the value, and is absent on every other kind.
 	Secret *replyCardSecretDTO `json:"secret,omitempty"`
+
+	// Both are absent on a card the owner is asked, and depend on who reads
+	// (externalReader), so newReplyCardDTO leaves them nil.
+	External       *replyCardExternalDTO       `json:"external,omitempty"`
+	ExternalAnswer *replyCardExternalAnswerDTO `json:"external_answer,omitempty"`
+}
+
+type replyCardExternalDTO struct {
+	Message      string   `json:"message"`
+	ExternalNote string   `json:"external_note"`
+	AnsweredTS   *float64 `json:"answered_ts"`
+	Link         *string  `json:"link"`
+}
+
+type replyCardExternalAnswerDTO struct {
+	Notice     string `json:"notice"`
+	OptionIdxs []int  `json:"option_idxs"`
+	Text       string `json:"text"`
+
+	SecretProvided bool `json:"secret_provided"`
+}
+
+type replyCardExternalAnswerBriefDTO struct {
+	Notice     string   `json:"notice"`
+	OptionIdxs []int    `json:"option_idxs"`
+	Options    []string `json:"options"`
+	Text       string   `json:"text"`
+
+	SecretProvided bool `json:"secret_provided"`
+}
+
+// externalCardDTO is what an anonymous link holder reads. 🔴 Every field added
+// here is public: no external note, task, member or owner name, and nothing that
+// tells whether the owner confirmed the answer or decided otherwise.
+type externalCardDTO struct {
+	State        string                      `json:"state"`
+	Kind         string                      `json:"kind"`
+	Message      string                      `json:"message"`
+	Summary      string                      `json:"summary"`
+	Body         string                      `json:"body"`
+	Options      []ReplyCardOption           `json:"options"`
+	SelectMode   string                      `json:"select_mode"`
+	Attachments  []ExternalCardAttachmentDTO `json:"attachments"`
+	TextMaxChars int                         `json:"text_max_chars"`
+
+	ExternalAnswer *externalCardAnswerDTO `json:"external_answer"`
+	Look           *ExternalCardLookDTO   `json:"look"`
+}
+
+type externalCardAnswerDTO struct {
+	OptionIdxs     []int  `json:"option_idxs"`
+	Text           string `json:"text"`
+	SecretProvided bool   `json:"secret_provided"`
 }
 
 type replyCardSecretDTO struct {
@@ -1107,6 +1178,9 @@ type replyCardListItemDTO struct {
 	TaskExecutor   string                   `json:"task_executor"`
 	SnoozedUntilTS *float64                 `json:"snoozed_until_ts"`
 	Secret         *replyCardSecretDTO      `json:"secret,omitempty"`
+
+	External       *replyCardExternalDTO            `json:"external,omitempty"`
+	ExternalAnswer *replyCardExternalAnswerBriefDTO `json:"external_answer,omitempty"`
 }
 
 // replyCardAnswerBriefDTO: Text is preview-truncated and attachments are a
@@ -1267,6 +1341,8 @@ type resumeAnsweredCardStepDTO struct {
 	StepID   string `json:"step_id"`
 	StepName string `json:"step_name"`
 	CardID   string `json:"card_id"`
+
+	AnsweredExternally bool `json:"answered_externally"`
 }
 
 type taskStepStatusReceiptDTO struct {
@@ -1449,6 +1525,8 @@ type replyCardCreateReceiptDTO struct {
 	// Attachments: same contract as chatPostReceiptDTO.Attachments.
 	Attachments []chatAttachmentDTO `json:"attachments"`
 	HoldNote    string              `json:"hold_note"`
+	// Only on an external card.
+	ExternalLink *string `json:"external_link"`
 }
 
 type replyCardReceiptDTO struct {
@@ -1461,7 +1539,7 @@ type replyCardReceiptDTO struct {
 	ExpiredTS  *float64 `json:"expired_ts"`
 
 	Answer *replyCardAnswerDTO `json:"answer"`
-	// TaskID / StepID: the step this write released from waiting_owner (per step:
+	// TaskID / StepID: the step this write released from its wait (per step:
 	// the card stores a task_step_id); empty for an unbound card.
 	TaskID string `json:"task_id"`
 	StepID string `json:"step_id"`

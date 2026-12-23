@@ -28,6 +28,9 @@ promises:
   * panes: ?status=waiting sorts longest-waiting first; ?status=answered is
     the recently-answered window carrying the final answer; the badge count
     tracks waiting only;
+  * an external card is answered through its link without an account; only the
+    owner reads that answer until the owner confirms it, and it stays out of
+    ``answer``;
   * the answer reaches the agent WITH the card context: the agent's own SSE
     connection receives the reply_card delta and a card refetch carries the
     original options + the owner's answer (+ attachment round-trip).
@@ -74,7 +77,7 @@ DEFAULT_OPTIONS = ({"text": "AI pick", "ai_pick": True}, {"text": "other"})
 # T-91: POST /api/reply-cards answers replyCardCreateReceiptDTO — the two
 # server-minted ids, the timestamp, and the attachment list the server
 # resolved from the ids it was handed. The card itself is not on it.
-_CARD_CREATE_RECEIPT_KEYS = {"id", "chat_message_id", "created_ts", "attachments", "hold_note"}
+_CARD_CREATE_RECEIPT_KEYS = {"id", "chat_message_id", "created_ts", "attachments", "hold_note", "external_link"}
 
 
 def _open_card_receipt(client, asker: AgentIdentity, summary="need a call",
@@ -1341,3 +1344,188 @@ def test_secret_card_settings_refuse_out_of_range(client, owner_token):
     got = client.get("/api/settings", headers=_auth(owner_token)).json()
     assert got["secret_card_unretrieved_ttl_secs"] == 86400
     assert got["secret_card_retrieved_retention_secs"] == 600
+
+
+# ── external cards ───────────────────────────────────────────────────────────
+
+
+def _set_external_base_url(client, owner_token) -> None:
+    r = client.put(
+        "/api/external-base-url",
+        json={"base_url": "https://studio.example.com"},
+        headers=_auth(owner_token),
+    )
+    assert r.status_code == 200, r.text
+
+
+def _link_token(link: str) -> str:
+    base, _, token = link.partition("/ask#")
+    card_id, _, signature = token.partition(".")
+    assert base == "https://studio.example.com", link
+    assert card_id.startswith("rc-") and len(signature) == 32, link
+    return token
+
+
+def _open_external_card(client, owner_token, asker, **extra) -> tuple[str, str]:
+    """An external card and the token of its link."""
+    _set_external_base_url(client, owner_token)
+    r = client.post(
+        "/api/reply-cards",
+        json={"kind": "decision", "summary": "conf external ask",
+              "options": [{"text": "Monday"}, {"text": "Friday"}], "linked_task": None,
+              "external": True, "external_message": "Hello from the studio",
+              "external_note": "Mailed to Amy", **extra},
+        headers=_auth(asker.token),
+    )
+    assert r.status_code == 200, r.text
+    return r.json()["id"], _link_token(r.json()["external_link"])
+
+
+def _badge(client, owner_token) -> int:
+    return client.get("/api/reply-cards/count", headers=_auth(owner_token)).json()["waiting"]
+
+
+def test_external_answer_reaches_members_only_once_confirmed(client, owner_token, asker):
+    _set_external_base_url(client, owner_token)
+    waiting = _badge(client, owner_token)
+    card_id, token = _open_external_card(client, owner_token, asker)
+    assert _badge(client, owner_token) == waiting
+
+    other = hire_member(client, owner_token, "conf-external-bystander")
+    bystander = mint_member_token(client, owner_token, other, ttl_days=1)
+    link = f"https://studio.example.com/ask#{token}"
+    for reader, want in ((owner_token, link), (asker.token, link), (bystander, None)):
+        assert _get_card(client, reader, card_id)["external"] == {
+            "link": want, "answered_ts": None,
+            "message": "Hello from the studio", "external_note": "Mailed to Amy",
+        }
+
+    seen = client.get(f"/api/external-cards/{token}")
+    assert seen.status_code == 200 and seen.json()["state"] == "open", seen.text
+    assert seen.json()["message"] == "Hello from the studio"
+    assert "Amy" not in seen.text and asker.member_id not in seen.text
+
+    said = "do as I say"
+    r = client.post(f"/api/external-cards/{token}/answer", json={"text": said})
+    assert r.status_code == 200 and r.json() == {"state": "review"}, r.text
+    assert client.post(
+        f"/api/external-cards/{token}/answer", json={"text": "again"}
+    ).status_code == 409
+    assert _badge(client, owner_token) == waiting + 1
+    assert _get_card(client, owner_token, card_id)["external_answer"]["text"] == said
+    for reader in (asker.token, bystander):
+        card = _get_card(client, reader, card_id)
+        assert card["status"] == "waiting" and "external_answer" not in card, card
+        assert card["external"]["answered_ts"], card
+        assert said not in client.get("/api/reply-cards", headers=_auth(reader)).text
+
+    r = client.post(
+        f"/api/reply-cards/{card_id}/external-answer/confirm", headers=_auth(owner_token)
+    )
+    assert r.status_code == 200, r.text
+    card = _get_card(client, asker.token, card_id)
+    assert card["status"] == "answered" and card["answer"] is None, card
+    assert card["external_answer"]["text"] == said and card["external_answer"]["notice"], card
+    confirmed = client.get(f"/api/external-cards/{token}")
+    shown = confirmed.json()
+    assert shown["state"] == "handled" and shown["external_answer"]["text"] == said, shown
+
+    r = client.put(
+        f"/api/reply-cards/{card_id}/answer", json={"text": "Monday"}, headers=_auth(owner_token)
+    )
+    assert r.status_code == 200, r.text
+    card = _get_card(client, asker.token, card_id)
+    assert card["answer"]["text"] == "Monday" and "external_answer" not in card, card
+    decided = client.get(f"/api/external-cards/{token}")
+    assert decided.content == confirmed.content
+
+
+def test_a_card_the_owner_answers_first_still_shows_its_question_outside(client, owner_token, asker):
+    card_id, token = _open_external_card(client, owner_token, asker)
+    before = client.get(f"/api/external-cards/{token}").json()
+    assert before["state"] == "open" and before["summary"], before
+    r = client.post(
+        f"/api/reply-cards/{card_id}/answer", json={"text": "Monday"}, headers=_auth(owner_token)
+    )
+    assert r.status_code == 200, r.text
+    assert client.get(f"/api/external-cards/{token}").json() == {**before, "state": "taken"}
+    r = client.post(f"/api/external-cards/{token}/answer", json={"option_idxs": [0]})
+    assert r.status_code == 409, r.text
+    assert r.json()["error"]["message"] == "someone has already answered this question", r.text
+
+
+def test_external_card_texts_change_until_they_are_read(client, owner_token, asker):
+    card_id, token = _open_external_card(client, owner_token, asker)
+    path = f"/api/reply-cards/{card_id}/external"
+
+    def change(body: dict, bearer: str = asker.token) -> int:
+        return client.patch(path, json=body, headers=_auth(bearer)).status_code
+
+    def texts() -> tuple[str, str]:
+        external = _get_card(client, asker.token, card_id)["external"]
+        return external["message"], external["external_note"]
+
+    other = hire_member(client, owner_token, "conf-external-texts")
+    assert change({"message": "x"}, mint_member_token(client, owner_token, other, ttl_days=1)) == 403
+    assert change({}) == 400
+    assert change({"message": "Line one\nline two"}) == 200
+    assert texts() == ("Line one\nline two", "Mailed to Amy")
+    assert change({"external_note": ""}, owner_token) == 200
+    assert texts() == ("Line one\nline two", "")
+    r = client.post(f"/api/external-cards/{token}/answer", json={"option_idxs": [0]})
+    assert r.status_code == 200, r.text
+    assert change({"message": "late", "external_note": "late"}) == 409
+    assert texts() == ("Line one\nline two", "")
+    assert change({"external_note": "Answered on Friday"}) == 200
+    assert texts() == ("Line one\nline two", "Answered on Friday")
+
+
+def test_the_external_look_follows_the_setting(client, owner_token, asker):
+    _, token = _open_external_card(client, owner_token, asker)
+    look = client.get(f"/api/external-cards/{token}").json()["look"]
+    assert set(look) == {"theme", "schedule", "seasonal", "custom_themes"}, look
+
+    def choose(value: str) -> int:
+        return client.patch(
+            "/api/settings", json={"external_card_look": value}, headers=_auth(owner_token)
+        ).status_code
+
+    assert choose("neon") == 422
+    assert choose("pastel") == 200
+    try:
+        assert client.get(f"/api/external-cards/{token}").json()["look"] is None
+        assert client.get(f"/api/external-cards/{token}/backgrounds/0").status_code == 404
+    finally:
+        assert choose("theme") == 200
+    assert client.get(f"/api/external-cards/{token}").json()["look"] == look
+
+
+def test_an_external_link_ends_with_its_card(client, owner_token, asker):
+    card_id, token = _open_external_card(client, owner_token, asker)
+    path = f"/api/reply-cards/{card_id}/external"
+    assert client.delete(path, headers=_auth(owner_token)).status_code == 200
+    assert client.get(f"/api/external-cards/{token}").status_code == 404
+    r = client.post(path, json={}, headers=_auth(owner_token))
+    assert r.status_code == 200, r.text
+    assert _link_token(r.json()["link"]) == token
+    assert client.get(f"/api/external-cards/{token}").json()["state"] == "open"
+    r = client.post(f"/api/reply-cards/{card_id}/expire", headers=_auth(asker.token))
+    assert r.status_code == 200, r.text
+    assert client.get(f"/api/external-cards/{token}").json()["state"] == "closed"
+
+
+def test_external_text_refusals(client, owner_token, asker):
+    _set_external_base_url(client, owner_token)
+    for body in (
+        {"external_message": "Hello"},
+        {"external_note": "Mailed to Amy"},
+        {"external": True, "external_message": "a" * 501},
+        {"external": True, "external_note": "a" * 1001},
+    ):
+        r = client.post(
+            "/api/reply-cards",
+            json={"kind": "decision", "summary": "s", "options": [{"text": "a"}],
+                  "linked_task": None, **body},
+            headers=_auth(asker.token),
+        )
+        assert r.status_code == 400, r.text

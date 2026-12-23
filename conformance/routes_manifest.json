@@ -619,6 +619,41 @@
     "auth": "gated",
     "mcp_tool": null,
     "method": "POST",
+    "path": "/api/reply-cards/{card_id}/external",
+    "requires": "owner"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": null,
+    "method": "DELETE",
+    "path": "/api/reply-cards/{card_id}/external",
+    "requires": "owner"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": null,
+    "method": "DELETE",
+    "path": "/api/reply-cards/{card_id}/external-link",
+    "requires": "owner"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": null,
+    "method": "POST",
+    "path": "/api/reply-cards/{card_id}/external-answer/confirm",
+    "requires": "owner"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": null,
+    "method": "PUT",
+    "path": "/api/external-base-url",
+    "requires": "owner"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": null,
+    "method": "POST",
     "path": "/api/reply-cards/{card_id}/secret",
     "requires": "owner"
   },
@@ -628,6 +663,41 @@
     "method": "PUT",
     "path": "/api/reply-cards/{card_id}/snooze",
     "requires": "owner"
+  },
+  {
+    "auth": "public",
+    "mcp_tool": null,
+    "method": "GET",
+    "path": "/api/external-cards/{token}",
+    "requires": "public"
+  },
+  {
+    "auth": "public",
+    "mcp_tool": null,
+    "method": "GET",
+    "path": "/api/external-cards/{token}/attachments/{attachment_id}",
+    "requires": "public"
+  },
+  {
+    "auth": "public",
+    "mcp_tool": null,
+    "method": "GET",
+    "path": "/api/external-cards/{token}/backgrounds/{index}",
+    "requires": "public"
+  },
+  {
+    "auth": "public",
+    "mcp_tool": null,
+    "method": "POST",
+    "path": "/api/external-cards/{token}/answer",
+    "requires": "public"
+  },
+  {
+    "auth": "public",
+    "mcp_tool": null,
+    "method": "POST",
+    "path": "/api/external-cards/{token}/secret",
+    "requires": "public"
   },
   {
     "auth": "gated",
@@ -1699,5 +1769,12 @@
     "method": "DELETE",
     "path": "/api/theme-sets/{set_id}",
     "requires": "admin_agent"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": "update_external_card",
+    "method": "PATCH",
+    "path": "/api/reply-cards/{card_id}/external",
+    "requires": "agent"
   }
 ]

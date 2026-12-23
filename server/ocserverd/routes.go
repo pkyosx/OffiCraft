@@ -363,6 +363,41 @@ func (routeAuths) ProvideReplyCardSecretApiReplyCardsCardIdSecretPost() routeAut
 func (routeAuths) SnoozeReplyCardApiReplyCardsCardIdSnoozePut() routeAuth {
 	return Gated(principalOwner)
 }
+
+// Owner-only: who outside may read and answer a member's card is the owner's call.
+func (routeAuths) MakeReplyCardExternalApiReplyCardsCardIdExternalPost() routeAuth {
+	return Gated(principalOwner)
+}
+func (routeAuths) UpdateReplyCardExternalApiReplyCardsCardIdExternalPatch() routeAuth {
+	return Gated(principalAgent)
+}
+func (routeAuths) TurnReplyCardBackApiReplyCardsCardIdExternalDelete() routeAuth {
+	return Gated(principalOwner)
+}
+func (routeAuths) RevokeExternalLinkApiReplyCardsCardIdExternalLinkDelete() routeAuth {
+	return Gated(principalOwner)
+}
+
+// Owner-only: a link built on an address somebody else chose would hand the
+// question and its answer to them.
+func (routeAuths) PutExternalBaseUrlApiExternalBaseUrlPut() routeAuth { return Gated(principalOwner) }
+
+// Owner-only: this call is the owner's consent that a member reads the answer.
+func (routeAuths) ConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPost() routeAuth {
+	return Gated(principalOwner)
+}
+
+// Public: the link's 256-bit token IS the gate, and it reaches one card.
+func (routeAuths) GetExternalCardApiExternalCardsTokenGet() routeAuth { return Public() }
+func (routeAuths) GetExternalCardAttachmentApiExternalCardsTokenAttachmentsAttachmentIdGet() routeAuth {
+	return Public()
+}
+func (routeAuths) GetExternalCardBackgroundApiExternalCardsTokenBackgroundsIndexGet() routeAuth {
+	return Public()
+}
+func (routeAuths) AnswerExternalCardApiExternalCardsTokenAnswerPost() routeAuth    { return Public() }
+func (routeAuths) ProvideExternalSecretApiExternalCardsTokenSecretPost() routeAuth { return Public() }
+
 func (routeAuths) IngestAgentContextApiAgentContextPost() routeAuth   { return Gated(principalMachine) }
 func (routeAuths) IngestAgentActivityApiAgentActivityPost() routeAuth { return Gated(principalMachine) }
 func (routeAuths) IngestTelemetryApiMonitoringTelemetryPost() routeAuth {

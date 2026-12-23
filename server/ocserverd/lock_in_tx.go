@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strings"
 
 	"ocserverd/txguard"
 )
@@ -21,7 +22,7 @@ func answerLockInTx(next http.Handler) http.Handler {
 			}
 			var refused *txguard.LockInTxError
 			if err, ok := v.(error); ok && errors.As(err, &refused) {
-				log.Printf("[lock] ERROR: %s %s gave up: %v", r.Method, r.URL.Path, refused)
+				log.Printf("[lock] ERROR: %s %s gave up: %v", r.Method, loggablePath(r.URL.Path), refused)
 				internalError(w, refused)
 				return
 			}
@@ -51,4 +52,17 @@ func recoverLockInTx(what string) {
 		return
 	}
 	panic(v)
+}
+
+// loggablePath hides the token of an external card's link: the path carries
+// that link's whole credential.
+func loggablePath(path string) string {
+	rest, ok := strings.CutPrefix(path, externalCardsPathPrefix)
+	if !ok {
+		return path
+	}
+	if _, after, more := strings.Cut(rest, "/"); more {
+		return externalCardsPathPrefix + "{token}/" + after
+	}
+	return externalCardsPathPrefix + "{token}"
 }

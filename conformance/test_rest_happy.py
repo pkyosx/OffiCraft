@@ -530,6 +530,23 @@ def _check_upload_ref(ctx: HCtx, r: httpx.Response) -> None:
     assert served.status_code == 200 and served.content == _PNG_BYTES
 
 
+def _check_external_attachment(ctx: HCtx, r: httpx.Response) -> None:
+    assert r.content == ctx.attachment()[1]
+    assert r.headers["content-security-policy"] == "sandbox", r.headers
+    assert r.headers["x-content-type-options"] == "nosniff", r.headers
+
+
+def _check_external_background(ctx: HCtx, r: httpx.Response) -> None:
+    assert r.content == _PNG_BYTES
+    assert r.headers["content-type"] == "image/png", r.headers
+    assert r.headers["content-security-policy"] == "sandbox", r.headers
+    assert r.headers["x-content-type-options"] == "nosniff", r.headers
+    assert r.headers["cache-control"] == "no-store", r.headers
+    # Deleting the theme also unsets it as the display theme.
+    gone = ctx.client.delete("/api/themes/conf-external-look", headers=_auth(ctx.owner_token))
+    assert gone.status_code == 200, gone.text
+
+
 def _check_attachment_roundtrip(ctx: HCtx, r: httpx.Response) -> None:
     _att_id, payload = ctx.attachment()
     assert r.content == payload, "attachment bytes did not round-trip"
@@ -920,6 +937,80 @@ def _happy_secret_card(ctx: HCtx) -> str:
     )
     assert r.status_code == 200, f"happy secret card failed: {r.status_code} {r.text}"
     return r.json()["id"]
+
+
+def _happy_external_base_url(ctx: HCtx) -> None:
+    r = ctx.client.put(
+        "/api/external-base-url",
+        json={"base_url": "https://studio.example.com"},
+        headers=_auth(ctx.owner_token),
+    )
+    assert r.status_code == 200, f"happy base url failed: {r.status_code} {r.text}"
+
+
+def _happy_ordinary_card(ctx: HCtx) -> str:
+    """A card that may become external."""
+    _happy_external_base_url(ctx)
+    return _happy_card(ctx)
+
+
+def _happy_external_card(
+    ctx: HCtx, attachment_id: str = "", secret: bool = False
+) -> tuple[str, str]:
+    """An external card and the token of its link."""
+    _happy_external_base_url(ctx)
+    r = ctx.client.post(
+        "/api/reply-cards",
+        json={"kind": "secret" if secret else "decision",
+              "summary": "conf happy external card",
+              "options": [] if secret else [{"text": "yes"}, {"text": "no"}],
+              "linked_task": None,
+              "attachments": [{"id": attachment_id}] if attachment_id else [],
+              "external": True, "external_message": "Hello", "external_note": "Mailed to Amy"},
+        headers=_auth(ctx.agent.token),
+    )
+    assert r.status_code == 200, f"happy external card failed: {r.status_code} {r.text}"
+    return r.json()["id"], r.json()["external_link"].removeprefix("https://studio.example.com/ask#")
+
+
+def _happy_external_review(ctx: HCtx) -> str:
+    """An external card whose answer waits for the owner."""
+    card_id, token = _happy_external_card(ctx)
+    r = ctx.client.post(f"/api/external-cards/{token}/answer", json={"option_idxs": [1]})
+    assert r.status_code == 200, f"happy external answer failed: {r.status_code} {r.text}"
+    return card_id
+
+
+def _happy_external_confirmed(ctx: HCtx) -> str:
+    card_id = _happy_external_review(ctx)
+    r = ctx.client.post(
+        f"/api/reply-cards/{card_id}/external-answer/confirm", headers=_auth(ctx.owner_token)
+    )
+    assert r.status_code == 200, f"happy confirmation failed: {r.status_code} {r.text}"
+    return card_id
+
+
+def _happy_external_attachment_path(ctx: HCtx) -> str:
+    att_id = ctx.attachment()[0]
+    return f"/api/external-cards/{_happy_external_card(ctx, att_id)[1]}/attachments/{att_id}"
+
+
+def _happy_external_background_path(ctx: HCtx) -> str:
+    """The first of the owner's own themes a link shows, with a picture."""
+    owner = _auth(ctx.owner_token)
+    r = ctx.client.put(
+        "/api/themes/conf-external-look",
+        json={"id": "conf-external-look", "name": "Conf external look",
+              "colors": {"--color-bg": "#101418"},
+              "backgrounds": {"canvas": "data:image/png;base64," + base64.b64encode(_PNG_BYTES).decode()}},
+        headers=owner,
+    )
+    assert r.status_code == 200, f"happy theme failed: {r.status_code} {r.text}"
+    r = ctx.client.patch(
+        "/api/settings", json={"display_theme": "conf-external-look"}, headers=owner
+    )
+    assert r.status_code == 200, f"happy theme choice failed: {r.status_code} {r.text}"
+    return f"/api/external-cards/{_happy_external_card(ctx)[1]}/backgrounds/0"
 
 
 def _happy_answered_card(ctx: HCtx) -> str:
@@ -1888,7 +1979,7 @@ def _check_card_opened(ctx: HCtx, r: httpx.Response) -> None:
     GET /api/reply-cards/{id}, which is where a card has always been readable.
     `attachments` present-and-empty for the same reason as on the chat post."""
     d = r.json()
-    assert set(d) == {"id", "chat_message_id", "created_ts", "attachments", "hold_note"}, d
+    assert set(d) == {"id", "chat_message_id", "created_ts", "attachments", "hold_note", "external_link"}, d
     assert d["attachments"] == [], d
     assert d["chat_message_id"], d
     g = ctx.client.get(
@@ -2896,6 +2987,88 @@ HAPPY: dict[str, Happy] = {
             and d["answer"]["text"] == ""
             and "dummy-aaaaaaaaaaaa" not in r.text,
         ),
+    ),
+    "POST /api/reply-cards/{card_id}/external": Happy(
+        path=lambda ctx: f"/api/reply-cards/{_happy_ordinary_card(ctx)}/external",
+        body={"message": "Hello", "external_note": "Mailed to Amy"},
+        check=lambda _c, r: _expect(
+            r,
+            lambda d: set(d) == {"id", "link"}
+            and d["link"].startswith("https://studio.example.com/ask#"),
+        ),
+    ),
+    "PATCH /api/reply-cards/{card_id}/external": Happy(
+        path=lambda ctx: f"/api/reply-cards/{_happy_external_card(ctx)[0]}/external",
+        body={"external_note": "Mailed to Bo"},
+        check=lambda _c, r: _expect(
+            r,
+            lambda d: set(d) == {"id", "link"}
+            and d["link"].startswith("https://studio.example.com/ask#"),
+        ),
+    ),
+    "DELETE /api/reply-cards/{card_id}/external": Happy(
+        path=lambda ctx: f"/api/reply-cards/{_happy_external_card(ctx)[0]}/external",
+        check=lambda _c, r: _expect(
+            r, lambda d: set(d) == _CARD_RECEIPT_KEYS and d["status"] == "waiting"
+        ),
+    ),
+    "DELETE /api/reply-cards/{card_id}/external-link": Happy(
+        path=lambda ctx: f"/api/reply-cards/{_happy_external_confirmed(ctx)}/external-link",
+        check=lambda _c, r: _expect(
+            r, lambda d: set(d) == _CARD_RECEIPT_KEYS and d["status"] == "answered"
+        ),
+    ),
+    "POST /api/reply-cards/{card_id}/external-answer/confirm": Happy(
+        path=lambda ctx: f"/api/reply-cards/{_happy_external_review(ctx)}/external-answer/confirm",
+        check=lambda _c, r: _expect(
+            r,
+            lambda d: set(d) == _CARD_RECEIPT_KEYS
+            and d["status"] == "answered"
+            and d["answered_ts"]
+            and d["answer"] is None,
+        ),
+    ),
+    "PUT /api/external-base-url": Happy(
+        path="/api/external-base-url",
+        body={"base_url": "https://studio.example.com"},
+        check=lambda _c, r: _expect(r, lambda d: d == {"base_url": "https://studio.example.com"}),
+    ),
+    "GET /api/external-cards/{token}": Happy(
+        identity="none",
+        path=lambda ctx: f"/api/external-cards/{_happy_external_card(ctx)[1]}",
+        check=lambda _c, r: _expect(
+            r,
+            lambda d: d["state"] == "open"
+            and d["summary"] == "conf happy external card"
+            and d["message"] == "Hello"
+            and d["external_answer"] is None
+            and d["look"]["custom_themes"] == []
+            and "Amy" not in r.text,
+        ),
+    ),
+    "GET /api/external-cards/{token}/attachments/{attachment_id}": Happy(
+        identity="none",
+        path=_happy_external_attachment_path,
+        nonjson="attachment bytes, not spec JSON",
+        check=_check_external_attachment,
+    ),
+    "GET /api/external-cards/{token}/backgrounds/{index}": Happy(
+        identity="none",
+        path=_happy_external_background_path,
+        nonjson="image bytes, not spec JSON",
+        check=_check_external_background,
+    ),
+    "POST /api/external-cards/{token}/answer": Happy(
+        identity="none",
+        path=lambda ctx: f"/api/external-cards/{_happy_external_card(ctx)[1]}/answer",
+        body={"option_idxs": [1]},
+        check=lambda _c, r: _expect(r, lambda d: d == {"state": "review"}),
+    ),
+    "POST /api/external-cards/{token}/secret": Happy(
+        identity="none",
+        path=lambda ctx: f"/api/external-cards/{_happy_external_card(ctx, secret=True)[1]}/secret",
+        body={"value": "dummy-aaaaaaaaaaaa"},
+        check=lambda _c, r: _expect(r, lambda d: d == {"state": "review"}),
     ),
     "PUT /api/reply-cards/{card_id}/snooze": Happy(
         path=lambda ctx: f"/api/reply-cards/{_happy_card(ctx)}/snooze",

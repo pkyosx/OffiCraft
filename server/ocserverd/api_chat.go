@@ -58,7 +58,7 @@ const (
 	resumeDutyPreview      = 1000
 	resumeTaskTitlePreview = 40
 
-	resumeNote = "This is a **boot snapshot**, not the complete data.\nChat: only the most recent exchanges, collected by **characters** (not by message count) until no more fit, ordered oldest to newest. Each message carries the sender's and recipient's names and a time with its time zone (read it against `generated_at` at the top); a reply card, if any, is attached.\nThere are two kinds of \"incomplete\", and they mean different things — do not mix them up:\n· `body_omitted_chars` > 0 = **this message is here, only folded short**; the number is how many characters were folded away, and this is a certain fact (handoffs you wrote to yourself, and your exchanges with the owner — both what they said and what you said to them — are never folded). To see the full text, put that message's `id` in `get_chat`'s `ids`.\n· `chat_earlier_omitted` = **whole messages may be missing**. This is \"may\", not \"are\": that thread was cut at a read or character limit and nobody has looked past the cut, so it is marked even when nothing older actually exists. It carries its own instructions for fetching them.\nTasks: compact rows only, no plan details. In them, `answered_card_steps` = **this step is sitting on a card the owner has already answered, but nobody has picked the answer up yet** (`overview`'s `steps_on_answered_card` = how many steps are stuck this way **among the rows this snapshot carries**, not the total across all your tasks: the task rows carry only the few most recently updated tasks, so when you hold many tasks, older ones stuck this way neither appear here nor are counted — 0 does not mean none; to be sure, use `list_tasks` / `list_reply_cards`) — that does not mean the step is done; their answer may be a rejection or a request to redo the work, so read the answer in full with `get_reply_card` before deciding how to proceed. Roster: everyone in the studio with their status, machine and duties (long text is truncated; `…` marks the cut). Machines: the machine list, and which one you are on.\nLook at `overview`'s counts and sizes first, then decide what to pull: a single task with `get_task` (hand one with a very large `detail_chars` to a sub-agent to pull), your cards with `list_reply_cards` (remember to pass `limit`), and more chat or tasks with `list_chat` / `list_tasks`."
+	resumeNote = "This is a **boot snapshot**, not the complete data.\nChat: only the most recent exchanges, collected by **characters** (not by message count) until no more fit, ordered oldest to newest. Each message carries the sender's and recipient's names and a time with its time zone (read it against `generated_at` at the top); a reply card, if any, is attached.\nThere are two kinds of \"incomplete\", and they mean different things — do not mix them up:\n· `body_omitted_chars` > 0 = **this message is here, only folded short**; the number is how many characters were folded away, and this is a certain fact (handoffs you wrote to yourself, and your exchanges with the owner — both what they said and what you said to them — are never folded). To see the full text, put that message's `id` in `get_chat`'s `ids`.\n· `chat_earlier_omitted` = **whole messages may be missing**. This is \"may\", not \"are\": that thread was cut at a read or character limit and nobody has looked past the cut, so it is marked even when nothing older actually exists. It carries its own instructions for fetching them.\nTasks: compact rows only, no plan details. In them, `answered_card_steps` = **this step is sitting on a card that has already been answered, but nobody has picked the answer up yet** (`overview`'s `steps_on_answered_card` = how many steps are stuck this way **among the rows this snapshot carries**, not the total across all your tasks: the task rows carry only the few most recently updated tasks, so when you hold many tasks, older ones stuck this way neither appear here nor are counted — 0 does not mean none; to be sure, use `list_tasks` / `list_reply_cards`) — that does not mean the step is done; the answer may be a rejection or a request to redo the work, and on an external reply card it comes from someone outside OffiCraft (`external_answer`: the owner confirmed it for that question only), so read it in full with `get_reply_card` before deciding how to proceed. Roster: everyone in the studio with their status, machine and duties (long text is truncated; `…` marks the cut). Machines: the machine list, and which one you are on.\nLook at `overview`'s counts and sizes first, then decide what to pull: a single task with `get_task` (hand one with a very large `detail_chars` to a sub-agent to pull), your cards with `list_reply_cards` (remember to pass `limit`), and more chat or tasks with `list_chat` / `list_tasks`."
 
 	peekNote              = "Counts and sizes only. estimated_total_chars is the number of characters resume_summary returns to you right now; it changes only if something new arrives in between."
 	attachmentOctetStream = "application/octet-stream"
@@ -1059,20 +1059,8 @@ func (s *apiServer) HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(w ht
 		writeError(w, http.StatusNotFound, "attachment '"+attachmentId+"' not found")
 		return
 	}
-	filename := ""
-	if att.Filename != nil {
-		filename = *att.Filename
-	}
-	mediaType := effectiveAttachmentMime(att.Mime, filename)
-	if base, params, err := mime.ParseMediaType(mediaType); err != nil {
-		mediaType = attachmentOctetStream
-	} else if strings.HasPrefix(base, "text/") && params["charset"] == "" {
-		// Without a charset the browser guesses windows-1252, so a UTF-8 page
-		// with no <meta charset> renders as mojibake in the reader's frame.
-		mediaType += "; charset=utf-8"
-	}
-	csp := "sandbox"
-	if attachmentMimeBase(mediaType) == "text/html" {
+	csp := attachmentSandboxCSP
+	if attachmentMimeBase(attachmentServedType(*att)) == "text/html" {
 		// A page that may script can read its own address: a ?token= there is
 		// the opener's whole login. Trade it for the sig before any byte loads.
 		// Any token key counts, empty or repeated — only the first is ever read.
@@ -1098,9 +1086,37 @@ func (s *apiServer) HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(w ht
 			w.Header().Set("Referrer-Policy", "no-referrer")
 		}
 	}
-	name := filename
+	serveAttachment(w, r, *att, csp)
+}
+
+const attachmentSandboxCSP = "sandbox"
+
+func attachmentFilename(att ChatAttachment) string {
+	if att.Filename == nil {
+		return ""
+	}
+	return *att.Filename
+}
+
+func attachmentServedType(att ChatAttachment) string {
+	mediaType := effectiveAttachmentMime(att.Mime, attachmentFilename(att))
+	base, params, err := mime.ParseMediaType(mediaType)
+	if err != nil {
+		return attachmentOctetStream
+	}
+	if strings.HasPrefix(base, "text/") && params["charset"] == "" {
+		// Without a charset the browser guesses windows-1252, so a UTF-8 page
+		// with no <meta charset> renders as mojibake in the reader's frame.
+		return mediaType + "; charset=utf-8"
+	}
+	return mediaType
+}
+
+func serveAttachment(w http.ResponseWriter, r *http.Request, att ChatAttachment, csp string) {
+	mediaType := attachmentServedType(att)
+	name := attachmentFilename(att)
 	if name == "" {
-		name = attachmentId
+		name = att.ID
 	}
 	asciiName := strings.Map(func(r rune) rune {
 		if r > 127 {
@@ -1109,7 +1125,7 @@ func (s *apiServer) HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(w ht
 		return r
 	}, name)
 	if asciiName == "" {
-		asciiName = attachmentId
+		asciiName = att.ID
 	}
 	safe := strings.ReplaceAll(asciiName, `"`, `\"`)
 	dispSuffix := `filename="` + safe + `"; filename*=UTF-8''` +
@@ -1124,7 +1140,7 @@ func (s *apiServer) HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(w ht
 	w.Header().Set("Content-Security-Policy", csp)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", mediaType)
-	if isMemberAvatarAttachmentID(attachmentId) {
+	if isMemberAvatarAttachmentID(att.ID) {
 		// Every avatar replacement mints a new id, so these bytes never change.
 		// Without this the still-frame sniff and the <img> each download it.
 		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
@@ -1330,7 +1346,7 @@ func (s *apiServer) resumeSnapshotParts(actor string, hideDeleteNotices bool) (r
 				continue
 			}
 			switch {
-			case c.Status == replyCardStatusWaiting:
+			case waitsOnOwner(c):
 				cardsWaiting++
 			case c.Status == replyCardStatusAnswered &&
 				now-c.AnsweredTS <= replyCardRecentWindowSecs:
@@ -1445,6 +1461,7 @@ func (s *apiServer) resumeChatMessageDTO(subject string, m ChatMessage, names ma
 					AnsweredAtDisplay:  resumeDisplayTime(c.AnsweredTS),
 					SecretProvided:     c.SecretProvidedTS > 0,
 					SecretLive:         secretCardValueIsLive(c),
+					ExternalAnswer:     chatInlineExternalAnswerDTOOf(c),
 				}
 			}
 		}
@@ -1480,6 +1497,12 @@ func resumeChatMessageChars(d chatMessageDTO) int {
 			utf8.RuneCountInString(d.Card.AnsweredAtDisplay)
 		for _, idx := range d.Card.AnswerOptionIdxs {
 			n += len(strconv.Itoa(idx))
+		}
+		if e := d.Card.ExternalAnswer; e != nil {
+			n += utf8.RuneCountInString(e.Notice) + len(strconv.Itoa(e.TextChars))
+			for _, idx := range e.OptionIdxs {
+				n += len(strconv.Itoa(idx))
+			}
 		}
 	}
 	return n

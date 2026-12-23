@@ -94,6 +94,7 @@ func apiTestShippedSettings() map[string]any {
 		"display_seasonal_theme":               true,
 		"display_theme_schedule":               apiTestDefaultThemeSchedule(),
 		"display_theme_set":                    "officraft-illustrated",
+		"external_card_look":                   "theme",
 		"suggested_replies_reply_card":         []any{},
 		"suggested_replies_task_message":       []any{},
 		"suggested_replies_lore_message":       []any{},
@@ -1154,11 +1155,11 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		apiWantBody(t, data, want)
 	})
 
-	t.Run("under a restart on the same database, the patched login, disk-usage, backup and update-check intervals, auto-update and developer mode turned on, the due-soon lead, the seasonal-theme opt-out and the theme schedule sorted by start are still reported", func(t *testing.T) {
+	t.Run("under a restart on the same database, the patched login, disk-usage, backup and update-check intervals, auto-update and developer mode turned on, the due-soon lead, the seasonal-theme opt-out, the external card look and the theme schedule sorted by start are still reported", func(t *testing.T) {
 		_, h, d, owner := newAPITestServer(t)
 		apiPutTheme(t, h, owner, "dusk", `{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418"}}`)
 		status, data := apiJSON(t, h, "PATCH", "/api/settings", owner,
-			`{"runtime_login_check_interval_secs":600,"runtime_login_recheck_interval_secs":45,"disk_usage_interval_secs":600,"backup_interval_secs":3600,"updater_check_interval_secs":60,"updater_auto_update":true,"developer_mode":true,"task_due_soon_lead_minutes":43200,"display_seasonal_theme":false,
+			`{"runtime_login_check_interval_secs":600,"runtime_login_recheck_interval_secs":45,"disk_usage_interval_secs":600,"backup_interval_secs":3600,"updater_check_interval_secs":60,"updater_auto_update":true,"developer_mode":true,"task_due_soon_lead_minutes":43200,"display_seasonal_theme":false,"external_card_look":"pastel",
 			"display_theme_schedule":[{"start":"18:30","theme":"dusk"},{"start":"00:00","theme":"office"},{"start":"07:05","theme":"office-light"}]}`)
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
@@ -1173,6 +1174,7 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		patched["developer_mode"] = true
 		patched["task_due_soon_lead_minutes"] = 43200
 		patched["display_seasonal_theme"] = false
+		patched["external_card_look"] = "pastel"
 		patched["display_theme_set"] = ""
 		patched["display_theme_schedule"] = []any{
 			map[string]any{"start": "00:00", "theme": "office"},
@@ -1196,6 +1198,7 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		want["developer_mode"] = true
 		want["task_due_soon_lead_minutes"] = 43200
 		want["display_seasonal_theme"] = false
+		want["external_card_look"] = "pastel"
 		want["display_theme_set"] = ""
 		want["display_theme_schedule"] = []any{
 			map[string]any{"start": "00:00", "theme": "office"},
@@ -1249,6 +1252,7 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 			"display_language":"en",
 			"display_wide":true,
 			"display_seasonal_theme":false,
+			"external_card_look":"pastel",
 			"suggested_replies_reply_card":["  yes  ","","no"],
 			"suggested_replies_task_message":["on it"]
 		}`)
@@ -1270,6 +1274,7 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		want["display_language"] = "en"
 		want["display_wide"] = true
 		want["display_seasonal_theme"] = false
+		want["external_card_look"] = "pastel"
 		want["suggested_replies_reply_card"] = []any{"yes", "no"}
 		want["suggested_replies_task_message"] = []any{"on it"}
 		apiWantBody(t, data, want)
@@ -1824,6 +1829,20 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		}
 	}
 
+	t.Run("an external_card_look outside the vocabulary answers 422 and writes nothing", func(t *testing.T) {
+		_, h, _, owner := newAPITestServer(t)
+
+		for _, look := range []string{"", "neon"} {
+			status, data := apiJSON(t, h, "PATCH", "/api/settings", owner, `{"external_card_look":"`+look+`"}`)
+			if status != 422 {
+				t.Fatalf("%q: want 422, got %d (%v)", look, status, data)
+			}
+			apiWantError(t, data, "validation_error", `external_card_look must be "theme" or "pastel"`)
+		}
+		_, data := apiJSON(t, h, "GET", "/api/settings", owner, "")
+		apiWantBody(t, data, apiTestShippedSettings())
+	})
+
 	t.Run("a display_language outside the vocabulary answers 422", func(t *testing.T) {
 		_, h, _, owner := newAPITestServer(t)
 
@@ -2073,6 +2092,7 @@ func TestSettingsView(t *testing.T) {
 			{Start: "18:30", Theme: "officraft-illustrated-night"},
 		},
 		DisplayThemeSet:             "officraft-illustrated",
+		ExternalCardLook:            "theme",
 		SuggestedRepliesReplyCard:   []string{},
 		SuggestedRepliesTaskMessage: []string{},
 		SuggestedRepliesLoreMessage: []string{},

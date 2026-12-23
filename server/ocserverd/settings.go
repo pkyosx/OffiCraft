@@ -166,6 +166,10 @@ const (
 
 	settingDisplayLanguage = "display.language"
 
+	// The https origin the links of external reply cards are built from. The
+	// console reports it when the owner opens it there; no settings page shows it.
+	settingExternalBaseURL = "external_cards.base_url"
+
 	settingDisplayWide = "display.wide"
 
 	settingDeveloperMode = "doc.developer_mode"
@@ -177,6 +181,8 @@ const (
 	// names a listed set, the schedule is that set's day parts as THIS build
 	// ships them; the stored schedule row is only what an unlisted id falls back to.
 	settingDisplayThemeSet = "display.theme_set"
+
+	settingExternalCardLook = "external_cards.look"
 	// suggested_replies.*: ONE KEY PER BOX (owner ruling) — the three boxes are
 	// different conversations, and separate rows keep changing one list a single
 	// write instead of an unlocked read-modify-write over a shared blob.
@@ -190,6 +196,8 @@ const (
 	// migration_00059_custom_theme_table.go). That migration spells the key out
 	// itself on purpose: it must describe the schema at its own version.
 )
+
+const externalCardLookTheme = string(SettingsDTOExternalCardLookTheme)
 
 // The built-in theme ids: BUILTIN_THEMES + BUNDLED_BUILTIN_THEMES in
 // frontend/src/lib/themeBundleCore.ts. The seasonal theme (themes/ at the repo
@@ -330,11 +338,13 @@ type authSettings struct {
 	pushContactEmail                 string
 	displayTheme                     string
 	displayLanguage                  string
+	externalBaseURL                  string
 	displayWide                      bool
 	developerMode                    bool
 	displaySeasonalTheme             bool
 	displayThemeSchedule             []ThemeScheduleEntryDTO
 	displayThemeSet                  string
+	externalCardLook                 string
 
 	suggestedRepliesReplyCard   []string
 	suggestedRepliesTaskMessage []string
@@ -526,6 +536,7 @@ func loadAuthSettings(d *DAL, cfg Config, logf func(string)) (authSettings, erro
 		updaterAnnounceFeatures:         true,
 		displaySeasonalTheme:            true,
 		displayThemeSchedule:            []ThemeScheduleEntryDTO{},
+		externalCardLook:                externalCardLookTheme,
 	}
 
 	stored, err := d.GetSetting(settingJWTSecret)
@@ -998,6 +1009,19 @@ func loadAuthSettings(d *DAL, cfg Config, logf func(string)) (authSettings, erro
 		return out, err
 	} else if v != nil {
 		out.displayLanguage = *v
+	}
+	if v, err := d.GetSetting(settingExternalBaseURL); err != nil {
+		return out, err
+	} else if v != nil {
+		out.externalBaseURL = *v
+	}
+	if v, err := d.GetSetting(settingExternalCardLook); err != nil {
+		return out, err
+	} else if v != nil {
+		if !SettingsDTOExternalCardLook(*v).Valid() {
+			return out, fmt.Errorf("settings %s: %s: %q", settingExternalCardLook, externalCardLookRefusal, *v)
+		}
+		out.externalCardLook = *v
 	}
 	return out, nil
 }

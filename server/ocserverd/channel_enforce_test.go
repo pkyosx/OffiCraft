@@ -559,6 +559,7 @@ func TestChannelEnforceGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	shareSig := shareSigForRing(js.api.keys, "att-0000000000000000")
+	askPath := "/api/external-cards/" + js.api.externalCardToken("rc-e1")
 	diffLink := func() string {
 		code, body := js.call(t, "GET", "/api/diff/share-link?before=att-000000000001&after=att-000000000002", owner)
 		var minted DiffShareLinkDTO
@@ -672,6 +673,50 @@ func TestChannelEnforceGate(t *testing.T) {
 		}
 		if code, body := js.call(t, "POST", "/in", ""); code != http.StatusOK {
 			t.Errorf("direct POST /in: want 200, got %d %s", code, body)
+		}
+	})
+
+	t.Run("an external card is read and answered directly, through a link signed before enforce too, and nothing beside it opens", func(t *testing.T) {
+		js.api.credentialFailureFloor = time.Millisecond
+		att := ChatAttachment{ID: "att-0000000000e1", Mime: "text/plain", Data: []byte("x")}
+		if err := js.dal.PutReplyCardWithAttachments(ReplyCard{
+			ID: "rc-e1", FromMember: "a-old", Kind: "decision", Summary: "q", Options: []ReplyCardOption{{Text: "yes"}},
+			Status: "waiting", CreatedTS: 1, Attachments: []any{map[string]any{"id": att.ID, "mime": att.Mime, "filename": "a.txt"}},
+			IsExternal: true,
+		}, []ChatAttachment{att}); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range []struct {
+			method, path string
+			want         int
+		}{
+			{"GET", askPath, http.StatusOK},
+			{"HEAD", askPath, http.StatusOK},
+			{"GET", askPath + "/attachments/att-0000000000e1", http.StatusOK},
+			// Past the gate: no theme here has a background.
+			{"GET", askPath + "/backgrounds/0", http.StatusNotFound},
+			{"GET", "/api/external-cards/none", http.StatusNotFound},
+			// Past the gate: the handler itself refuses an empty answer.
+			{"POST", askPath + "/answer", http.StatusBadRequest},
+			// This one says that the card asks for no secret.
+			{"POST", askPath + "/secret", http.StatusConflict},
+			{"GET", askPath + "/secret", http.StatusForbidden},
+			{"POST", askPath, http.StatusForbidden},
+			{"GET", askPath + "/answer", http.StatusForbidden},
+			{"GET", askPath + "/attachments", http.StatusForbidden},
+			{"DELETE", askPath + "/attachments/att-0000000000e1", http.StatusForbidden},
+			{"GET", askPath + "/backgrounds", http.StatusForbidden},
+			{"POST", askPath + "/backgrounds/0", http.StatusForbidden},
+			{"GET", "/api/external-cards", http.StatusForbidden},
+			{"GET", "/api/reply-cards/rc-e1", http.StatusForbidden},
+			{"POST", "/api/reply-cards/rc-e1/external", http.StatusForbidden},
+			{"POST", "/api/reply-cards/rc-e1/external-answer/confirm", http.StatusForbidden},
+			{"PUT", "/api/external-base-url", http.StatusForbidden},
+			{"GET", "/api/chat/attachment/att-0000000000e1", http.StatusForbidden},
+		} {
+			if code, body := js.call(t, c.method, c.path, ""); code != c.want {
+				t.Errorf("direct %s %s: want %d, got %d %s", c.method, c.path, c.want, code, body)
+			}
 		}
 	})
 
