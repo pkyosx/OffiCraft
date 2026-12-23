@@ -7,7 +7,8 @@
  * 🔴 A joined browser (a record in IndexedDB, written by
  * src/channel/browserChannel.ts) never falls back to a direct request: when
  * the channel fails the page gets a 502 error envelope from here. Before
- * joining, requests go direct as they always did.
+ * joining, requests go direct as they always did, except in the static-host
+ * console (SHELL below), which refuses them.
  *
  * Debug: GET /__channel/status (answered here, never the network) or
  * postMessage {type:"status"} lists joined, server key fingerprint, counts of
