@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 )
 
 var subcommands = []struct{ name, help string }{
@@ -63,6 +64,9 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 		noReconcile, noOutsource, bad := parseServeFlags(rest, out)
 		if bad {
 			return 2
+		}
+		if plist := stationServicePlist(env, runtime.GOOS, os.Getppid()); plist != "" {
+			reloadServiceWithoutCPULimit(realServicePlistOps(), plist, out)
 		}
 		return cmdServe(env, noReconcile, noOutsource, out)
 
@@ -134,6 +138,14 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 
 	case "shared-values":
 		return cmdSharedValues(rest, out)
+
+	// Started by serve, detached from the service it reloads.
+	case reloadServiceSubcommand:
+		if len(rest) != 1 || runtime.GOOS != "darwin" {
+			fmt.Fprintln(out, "[ocserverd] reload-service is started by serve on macOS and takes the plist path")
+			return 2
+		}
+		return cmdReloadService(realServicePlistOps(), os.Getuid(), rest[0], out)
 
 	case "-h", "--help", "help":
 		usage(out)
