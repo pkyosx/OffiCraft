@@ -50,6 +50,7 @@ import {
   expectBuiltinApplied,
   selectBuiltinTheme,
 } from "./builtinThemes";
+import { colorSchemeForBackground } from "../src/lib/themePaint";
 
 type Rgba = { r: number; g: number; b: number; a: number };
 
@@ -348,11 +349,14 @@ const PACK_TASK_ICONS: Record<string, string | undefined> = Object.fromEntries(
 );
 
 /** Paint a pack the way applyThemeToRoot does: each colour as an inline custom
- * property on <html>, over the office :root. */
+ * property on <html>, over the office :root, with the color-scheme its page
+ * background asks for. */
 async function applyPack(page: Page, colors: Record<string, string>) {
+  const scheme = colorSchemeForBackground(colors["--color-bg"]);
+  expect(scheme, "the pack's page background says light or dark").not.toBeNull();
   await page.evaluate((c) => {
     for (const [k, v] of Object.entries(c)) document.documentElement.style.setProperty(k, v);
-  }, colors);
+  }, { ...colors, "color-scheme": scheme! });
 }
 
 type StepTheme = { kind: "builtin"; id: (typeof BUILTIN_THEME_IDS)[number] } | { kind: "pack"; id: string; colors: Record<string, string> };
@@ -496,6 +500,17 @@ for (const theme of STEP_THEMES) {
     console.log(`${theme.id} lowest text contrast on a reply card: ${Math.min(...texts.map((t) => t.ratio)).toFixed(2)}`);
     const failures = texts.filter((t) => t.ratio < 4.5).map((t) => `${t.what}: ${t.ratio.toFixed(2)}:1`);
     expect(failures).toEqual([]);
+
+    const fill = async (id: string) =>
+      parseColor(await cmp.locator(`[data-reply-card-id="${id}"]`).evaluate((el) => getComputedStyle(el).backgroundColor));
+    const plain = parseColor(await resolveToken(page, "--color-card"));
+    const [ordinary, external] = [await fill("rc-plain"), await fill("rc-asked")];
+    const [near, far] = [deltaE(ordinary, plain), deltaE(external, plain)];
+    const lightness = [ordinary, external].map((c) => oklab(c)[0]);
+    console.log(`${theme.id} reply card tints: ${near.toFixed(3)} / ${far.toFixed(3)} from the card, lightness ${lightness.map((l) => l.toFixed(3)).join(" / ")}`);
+    expect(near, "an ordinary card is tinted").toBeGreaterThan(0.015);
+    expect(far, "an external card is a step deeper").toBeGreaterThan(near * 1.5);
+    expect(lightness[1], "an external card is never the brighter one").toBeLessThanOrEqual(lightness[0]);
   });
 }
 

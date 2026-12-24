@@ -122,9 +122,9 @@
   --color-step-waiting-external: var(--color-wait-external);
   --color-step-done: var(--color-success);
   --color-step-superseded: var(--color-status-duplicated);
-  /* 請示卡的框線與淡底:一般與外部各一個顏色,跟卡片狀態無關。主題可以各自設定,
-   * 不填就跟隨。 */
-  --color-reply-card: var(--color-accent);
+  /* 請示卡的框線與淡底:跟卡片狀態無關,只取這裡的色相,深淺由 replies.css 決定
+   * (外部卡深一階)。主題可以各自設定,不填就跟隨。 */
+  --color-reply-card: var(--color-external-card);
   --color-external-card: var(--color-step-waiting-external);
   --color-answered: #6fbf73;           /* 已回覆 gate / reply answered 橄欖綠 */
   --color-on-warn: #17110a;            /* 琥珀 gate badge 底上深墨字 */

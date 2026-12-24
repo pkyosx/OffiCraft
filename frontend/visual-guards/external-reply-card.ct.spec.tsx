@@ -85,8 +85,8 @@ test("the frame and tint say whether a card is ordinary or external, and never i
   await page.evaluate(() => {
     const root = document.documentElement.style;
     root.setProperty("--color-card", "rgb(200, 200, 200)");
-    root.setProperty("--color-reply-card", "rgb(100, 0, 0)");
-    root.setProperty("--color-external-card", "rgb(0, 0, 100)");
+    root.setProperty("--color-reply-card", "rgb(255, 0, 0)");
+    root.setProperty("--color-external-card", "rgb(0, 0, 255)");
   });
   await expect(cmp.locator('[data-reply-card-id="rc-answered"]').getByTestId("task-reply-card-expand")).toContainText("外部回覆");
   const looks = () =>
@@ -94,21 +94,30 @@ test("the frame and tint say whether a card is ordinary or external, and never i
       Object.fromEntries(
         cards.map((card) => {
           const { borderTopColor, borderTopWidth, backgroundColor } = getComputedStyle(card);
-          const srgb = (c: string) => c.match(/[\d.]+/g)!.map((n) => Number(Number(n).toFixed(3))).join(" ");
-          return [(card as HTMLElement).dataset.replyCardId, [borderTopWidth, srgb(borderTopColor), srgb(backgroundColor)].join(" | ")];
+          return [(card as HTMLElement).dataset.replyCardId, [borderTopWidth, borderTopColor, backgroundColor].join(" | ")];
         }),
       ),
     );
-  const ORDINARY = "1px | 0.392 0 0 0.3 | 0.757 0.729 0.729";
-  const EXTERNAL = "1px | 0 0 0.392 0.3 | 0.729 0.729 0.757";
+  const seen = await looks();
+  const { "rc-plain": ordinary, "rc-asked": external } = seen;
+  const strongest = (look: string) =>
+    look
+      .split(" | ")
+      .slice(1)
+      .map((c) => {
+        const rgb = c.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+        return "rgb"[rgb.indexOf(Math.max(...rgb))];
+      });
+  expect(strongest(ordinary), ordinary).toEqual(["r", "r"]);
+  expect(strongest(external), external).toEqual(["b", "b"]);
   const want = {
-    "rc-plain": ORDINARY,
-    "rc-plain-answered": ORDINARY,
-    "rc-asked": EXTERNAL,
-    "rc-review": EXTERNAL,
-    "rc-answered": EXTERNAL,
+    "rc-plain": ordinary,
+    "rc-plain-answered": ordinary,
+    "rc-asked": external,
+    "rc-review": external,
+    "rc-answered": external,
   };
-  expect(await looks()).toEqual(want);
+  expect(seen).toEqual(want);
   for (const id of ["rc-answered", "rc-plain-answered"])
     await cmp.locator(`[data-reply-card-id="${id}"]`).getByTestId("task-reply-card-expand").click();
   await expect(cmp.getByTestId("reply-card-id")).toHaveCount(5);

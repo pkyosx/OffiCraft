@@ -49,7 +49,7 @@
     "--color-step-waiting-external": "var(--color-wait-external)",
     "--color-step-done": "var(--color-success)",
     "--color-step-superseded": "var(--color-status-duplicated)",
-    "--color-reply-card": "var(--color-accent)",
+    "--color-reply-card": "var(--color-external-card)",
     "--color-external-card": "var(--color-step-waiting-external)",
     "--color-answered": "#6fbf73",
     "--color-on-warn": "#17110a",

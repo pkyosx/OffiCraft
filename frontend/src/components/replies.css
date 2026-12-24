@@ -122,13 +122,38 @@
   border-radius: 14px;
   /* What kind of card it is, never its state (owner). */
   --reply-card-color: var(--color-reply-card);
-  border: 1px solid color-mix(in srgb, var(--reply-card-color) 30%, transparent);
-  background: color-mix(in srgb, var(--reply-card-color) 7%, var(--color-card));
+  --reply-card-frame: color-mix(in srgb, var(--reply-card-color) 30%, transparent);
+  --reply-card-fill: color-mix(in srgb, var(--reply-card-color) 5%, var(--color-card));
+  border: 1px solid var(--reply-card-frame);
+  background: var(--reply-card-fill);
   /* On the tint itself an id would fall under AA in office. */
   --id-chip-under: var(--color-card);
 }
 .reply-card--external {
   --reply-card-color: var(--color-external-card);
+  --reply-card-fill: color-mix(in srgb, var(--reply-card-color) 12%, var(--color-card));
+}
+/* The owner's pick: one colour, an external card a step deeper and never the
+ * brighter of the two. A theme gives the hue; how light and how strong is set
+ * here, because on a dark card a deeper tint has to be a dark, saturated one.
+ * The rules above are for a browser that cannot do this. */
+@supports (color: light-dark(oklch(from red l c h), red)) {
+  .reply-card {
+    --reply-card-frame: light-dark(
+      color-mix(in srgb, oklch(from var(--reply-card-color) 0.6 min(0.13, c * 2) h) 36%, transparent),
+      color-mix(in srgb, oklch(from var(--reply-card-color) 0.74 min(0.13, c * 2) h) 42%, transparent)
+    );
+    --reply-card-fill: light-dark(
+      color-mix(in srgb, oklch(from var(--reply-card-color) 0.6 min(0.13, c * 2) h) 6%, var(--color-card)),
+      color-mix(in srgb, oklch(from var(--reply-card-color) 0.74 min(0.12, c * 2) h) 7%, var(--color-card))
+    );
+  }
+  .reply-card--external {
+    --reply-card-fill: light-dark(
+      color-mix(in srgb, oklch(from var(--reply-card-color) 0.6 min(0.13, c * 2) h) 15%, var(--color-card)),
+      color-mix(in srgb, oklch(from var(--reply-card-color) 0.38 min(0.2, c * 2) h) 34%, var(--color-card))
+    );
+  }
 }
 /* The whole card is the open/close toggle (owner 2026-09-11「預設全部折疊」),
    the same mechanism .task-card uses — so it carries the same cursor and the

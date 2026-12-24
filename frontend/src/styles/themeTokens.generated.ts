@@ -103,7 +103,7 @@ export const THEME_ALIAS_DEFAULT_TOKENS: Readonly<Record<string, string>> = {
   "--color-nav-bg": "--color-bg",
   "--color-on-danger": "--color-overlay",
   "--color-on-indigo": "--color-overlay",
-  "--color-reply-card": "--color-accent",
+  "--color-reply-card": "--color-external-card",
   "--color-scrollbar-thumb": "--color-indigo",
   "--color-step-done": "--color-success",
   "--color-step-pending": "--color-text-muted",
