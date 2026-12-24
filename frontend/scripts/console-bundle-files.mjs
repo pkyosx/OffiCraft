@@ -1,5 +1,5 @@
-// The files of a built console and what the station serves of each. The signer
-// and the check before a release both read a dist through this.
+// The files of a built console and what the station serves of each. The list
+// for the signer and the check before a release both read a dist through this.
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,7 +13,7 @@ export function consoleFiles(dist) {
   for (const entry of readdirSync(dist, { recursive: true, withFileTypes: true })) {
     const path = join(entry.parentPath, entry.name).slice(join(dist, "/").length);
     if (entry.isDirectory()) continue;
-    // A link would be read, or written through, wherever it points.
+    // A link would be read wherever it points.
     if (!entry.isFile()) throw new Error(`${path} is not a regular file`);
     if (path === SIGNED_FILE) continue;
     const bytes = readFileSync(join(dist, path));

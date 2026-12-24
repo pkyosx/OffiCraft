@@ -817,7 +817,8 @@ E_SEQUENCE="$(git -C "$SRC" show -s --format=%ct HEAD)"
 signed_console() { # signed_console <name> <key> [<sequence>] — a new built console, signed
   mkdir -p "$WORK/$1/assets"
   echo page > "$WORK/$1/index.html"; echo worker > "$WORK/$1/sw.js"; echo app > "$WORK/$1/assets/app.js"
-  node "$SCRIPTS/sign-console-bundle.mjs" "$WORK/$1" "${3:-$E_SEQUENCE}" < "$WORK/$2.pem" >/dev/null
+  OC_CONSOLE_FILES="$(node "$SCRIPTS/list-console-files.mjs" "$WORK/$1")" \
+    node "$SCRIPTS/sign-console-bundle.mjs" "${3:-$E_SEQUENCE}" "$WORK/$1/console-bundle.signed" < "$WORK/$2.pem" >/dev/null
 }
 signed_console console main || { echo "FATAL: could not sign the fixture's console" >&2; exit 2; }
 E_TARBALL="officraft-$E_TAG-darwin-arm64.tar.gz"
