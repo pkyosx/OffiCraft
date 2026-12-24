@@ -551,7 +551,7 @@ else
 fi
 
 # ── bin/publish-console-shell ───────────────────────────────────────────────
-# Own file, own tempdir with a stand-in repository and npm. The script replaces a
+# Own file, own tempdir with a stand-in repository. The script replaces a
 # whole public branch, and nothing else runs it before a person does.
 PUBSHELL="$HERE/publish-console-shell-guard.sh"
 echo
