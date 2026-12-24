@@ -191,8 +191,7 @@
 .reply-card__status-icon--waiting {
   color: var(--color-step-waiting-owner);
 }
-.reply-card__status-icon--external,
-.reply-card__status-globe {
+.reply-card__status-icon--external {
   color: var(--color-step-waiting-external);
 }
 .reply-card__status-icon--answered {

@@ -75,7 +75,7 @@ import { useMentionRosterContext } from "../hooks/useMentionComposer";
 import {
   ChevronRightIcon,
   CircleCheckIcon,
-  GlyphWithGlobe,
+  GlyphWithShareArrow,
   UserIcon,
 } from "./icons";
 import { ExternalAnswerRow } from "./ReplyCardExternal";
@@ -623,8 +623,8 @@ const STATE_GLYPHS = {
 } satisfies Record<ReplyCardState, unknown>;
 
 /** The icon that leads the first line, or the row of a folded card, and says
- * where the card stands. 🔴 An external card's has a small globe: that and the
- * colour of its frame are all that set it apart (owner). */
+ * where the card stands. 🔴 An external card's has a small share arrow in the
+ * icon's own colour: that and the colour of its frame are all that set it apart (owner). */
 export function ReplyCardStatusIcon({
   state,
   external,
@@ -653,11 +653,7 @@ export function ReplyCardStatusIcon({
       data-testid="reply-status-icon"
       data-state={state}
     >
-      <GlyphWithGlobe
-        Glyph={STATE_GLYPHS[state]}
-        size={18}
-        globeClassName={external ? "reply-card__status-globe" : undefined}
-      />
+      <GlyphWithShareArrow Glyph={STATE_GLYPHS[state]} size={18} shared={external} />
     </span>
   );
 }

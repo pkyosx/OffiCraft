@@ -158,7 +158,7 @@ test("a chat and the 請示 page draw the same frame and tint, a voided card's t
   });
 });
 
-test("the status icon is in the colour of the card's state, and its globe always in the external one", async ({ mount, page }) => {
+test("the status icon is in the colour of the card's state, its share arrow included", async ({ mount, page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const cmp = await mount(<ExternalTaskCardsStory />);
   await page.evaluate(() => {
@@ -173,16 +173,16 @@ test("the status icon is in the colour of the card's state, and its globe always
     Object.fromEntries(
       cards.map((card) => {
         const icon = card.querySelector('[data-testid="reply-status-icon"]')!;
-        const globe = icon.querySelector(".reply-card__status-globe");
-        return [(card as HTMLElement).dataset.replyCardId, [icon.querySelector("svg svg")!, globe].map((el) => el && getComputedStyle(el).stroke)];
+        const arrow = icon.querySelector('[data-testid="share-badge"]');
+        return [(card as HTMLElement).dataset.replyCardId, [icon.querySelector("svg svg")!, arrow].map((el) => el && getComputedStyle(el).stroke)];
       }),
     ),
   );
   expect(colours).toEqual({
     "rc-plain": ["rgb(1, 1, 1)", null],
     "rc-asked": ["rgb(2, 2, 2)", "rgb(2, 2, 2)"],
-    "rc-review": ["rgb(1, 1, 1)", "rgb(2, 2, 2)"],
-    "rc-answered": ["rgb(3, 3, 3)", "rgb(2, 2, 2)"],
+    "rc-review": ["rgb(1, 1, 1)", "rgb(1, 1, 1)"],
+    "rc-answered": ["rgb(3, 3, 3)", "rgb(3, 3, 3)"],
     "rc-plain-answered": ["rgb(3, 3, 3)", null],
   });
 });

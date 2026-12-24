@@ -268,18 +268,12 @@ export function UploadIcon({ size = 16, className }: IconProps) {
   );
 }
 
-const GLOBE = (
-  <>
-    <circle cx="12" cy="12" r="9" />
-    <path d="M3 12h18" />
-    <path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18Z" />
-  </>
-);
-
 export function GlobeIcon({ size = 16, className }: IconProps) {
   return (
     <svg {...base(size)} className={className}>
-      {GLOBE}
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18" />
+      <path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18Z" />
     </svg>
   );
 }
@@ -896,61 +890,55 @@ export function CircleCheckBigIcon({ size = 16, className }: IconProps) {
 }
 
 // Hand-drawn to the owner's reference (rc-f2a7a1dd0c8a), not a lucide glyph.
+const SHARE_ARROW = "M11.1 8.6V3.3L21.5 12L11.1 20.7V15.3C6.6 15.3 3.6 16.4 2.4 19.7C2.6 13.1 4.5 8.6 11.1 8.6Z";
+
 export function ShareArrowIcon({ size = 16, className }: IconProps) {
   return (
     <svg {...base(size)} className={className}>
-      <path d="M11.1 8.6V3.3L21.5 12L11.1 20.7V15.3C6.6 15.3 3.6 16.4 2.4 19.7C2.6 13.1 4.5 8.6 11.1 8.6Z" />
+      <path d={SHARE_ARROW} />
     </svg>
   );
 }
 
-/** The globe struck through, cut open on both sides of the stroke. */
-export function GlobeOffIcon({ size = 16, className }: IconProps) {
+/** ShareArrowIcon struck through, cut open on both sides of the stroke. */
+export function ShareArrowOffIcon({ size = 16, className }: IconProps) {
   return (
     <svg {...base(size)} className={className}>
-      <path d="M8.09 3.89A9 9 0 0 1 20.11 15.91" />
-      <path d="M15.91 20.11A9 9 0 0 1 3.89 8.09" />
-      <path d="M16.2 12H21" />
-      <path d="M3 12h4.8" />
-      <path d="M10.11 5.91A14 14 0 0 1 12 3A14 14 0 0 1 15.25 11.05" />
-      <path d="M13.89 18.09A14 14 0 0 1 12 21A14 14 0 0 1 8.75 12.95" />
+      <path d="M8.8 8.8C9.5 8.7 10.3 8.6 11.1 8.6V3.3L21.5 12L16.3 16.3" />
+      <path d="M13.9 18.3L11.1 20.7V15.3C6.6 15.3 3.6 16.4 2.4 19.7C2.5 15.3 3.4 11.9 5.9 10.1" />
       <path d="M3 3l18 18" />
     </svg>
   );
 }
 
-/** `Glyph` drawn `size` px, with a small globe at its lower right when there is
- * a `globeClassName` to colour it. The box has room for the globe either way, so
- * that what follows the icon lines up with and without one. */
-export function GlyphWithGlobe({
+const BADGE_PLACE = "translate(21.5 19.5) scale(.72) translate(-12 -12)";
+
+/** `Glyph` drawn `size` px, with a small ShareArrowIcon at its lower right when
+ * `shared`. The box has room for the arrow either way, so that what follows the
+ * icon lines up with and without one. */
+export function GlyphWithShareArrow({
   Glyph,
   size,
-  globeClassName,
+  shared,
 }: {
   Glyph: ComponentType<IconProps>;
   size: number;
-  globeClassName?: string;
+  shared: boolean;
 }) {
   const gapId = useId();
   const box = (size * 30) / 24;
   return (
     <svg {...base(box)} viewBox="0 -3 30 30" overflow="visible">
-      {globeClassName ? (
+      {shared ? (
         <>
           <mask id={gapId} maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
             <rect width="24" height="24" fill="white" stroke="none" />
-            <circle cx="21.5" cy="19.5" r="9.6" fill="black" stroke="none" />
+            <path d={SHARE_ARROW} transform={BADGE_PLACE} fill="black" stroke="black" strokeWidth={8} />
           </mask>
           <g mask={`url(#${gapId})`}>
             <Glyph size={24} />
           </g>
-          <g
-            className={globeClassName}
-            transform="translate(21.5 19.5) scale(.72) translate(-12 -12)"
-            strokeWidth={2.55}
-          >
-            {GLOBE}
-          </g>
+          <path d={SHARE_ARROW} transform={BADGE_PLACE} strokeWidth={2.55} data-testid="share-badge" />
         </>
       ) : (
         <Glyph size={24} />
