@@ -29,7 +29,7 @@ const consoleWorker = (release: string) => `
   const text = async (path) => new Response(await ocFrame.file(path));
   ocFrame.on("fetch", (event, respond) => {
     const { pathname, search } = new URL(event.request.url);
-    if (event.request.mode === "navigate") return respond(text("/index.html"));
+    if (event.request.mode === "navigate") return respond(search === "?held" ? new Promise(() => {}) : text("/index.html"));
     if (pathname === "/not-answered") return;
     if (pathname === "/throws") throw new Error("a fault in the console");
     if (pathname.startsWith("/assets/")) return respond(text(pathname));
@@ -40,7 +40,8 @@ const consoleWorker = (release: string) => `
   ocFrame.on("message", async (event) => {
     event.ports[0].postMessage({ from: ocFrame.station, release: "${release}", windows: (await ocFrame.clients()).map((c) => c.id) });
   });
-  ocFrame.on("push", () => saw(["push"]));
+  const others = ["push", "notificationclick", "notificationclose", "pushsubscriptionchange"].map((type) => ocFrame.on(type, () => saw([type])));
+  globalThis.consoleTold = [...others, ocFrame.on("a type of a later release", () => {})];
 `;
 
 export interface Bundle {
@@ -50,6 +51,8 @@ export interface Bundle {
   hashOf: (path: string) => string;
   /** The hash of a file whose connection is lost half way. */
   breaksOff?: string;
+  /** By hash: a file is not sent before this is done. */
+  fileAfter?: Record<string, Promise<unknown>>;
 }
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
@@ -81,9 +84,13 @@ export function bundle(release: string, sequence: number, key: SigningKey, manif
 /** "silent": takes the request and never answers. */
 type Station = Bundle | "unreachable" | "silent" | { status: number };
 type Stores = Record<string, Map<string, unknown>>;
+interface Storage {
+  silent?: boolean;
+  beforeTransaction?: () => void;
+}
 
 /** One database with the stores the frame makes; values are copied, as the real one does. */
-function indexedDbOf(stores: Stores) {
+function indexedDbOf(stores: Stores, storage: Storage) {
   const request = (run: () => unknown, tx: { pending: number; oncomplete?: () => void }) => {
     const req: { result?: unknown } = {};
     tx.pending++;
@@ -96,13 +103,16 @@ function indexedDbOf(stores: Stores) {
   const db = {
     close: () => undefined,
     createObjectStore: (name: string) => void (stores[name] ??= new Map()),
-    transaction: (name: string) => {
+    transaction: (name: string, mode: IDBTransactionMode) => {
       const tx = { pending: 0, oncomplete: undefined, objectStore: () => store };
-      const held = stores[name];
+      storage.beforeTransaction?.();
+      // A reader sees one moment, whatever is written meanwhile.
+      const held = mode === "readonly" ? new Map(stores[name]) : stores[name];
+      const sorted = () => [...held.keys()].sort();
       const store = {
         get: (k: string) => request(() => structuredClone(held.get(k)), tx),
-        getAll: () => request(() => [...held.values()].map((v) => structuredClone(v)), tx),
-        getAllKeys: () => request(() => [...held.keys()], tx),
+        getAll: () => request(() => sorted().map((k) => structuredClone(held.get(k))), tx),
+        getAllKeys: () => request(sorted, tx),
         put: (v: unknown, k: string) => request(() => void held.set(k, structuredClone(v)), tx),
         delete: (k: string) => request(() => void held.delete(k), tx),
       };
@@ -112,7 +122,7 @@ function indexedDbOf(stores: Stores) {
   return {
     open: () => {
       const req: { result?: unknown; onupgradeneeded?: () => void; onsuccess?: () => void } = {};
-      queueMicrotask(() => {
+      if (!storage.silent) queueMicrotask(() => {
         req.result = db;
         if (!stores.kv) req.onupgradeneeded?.();
         req.onsuccess?.();
@@ -133,7 +143,14 @@ export function frameBrowser(initialKeys: SigningKey[], base = FRAME_BASE) {
   const stations = new Map<string, Station>();
   /** What left the worker for the network, the static host included. */
   const network: string[] = [];
+  /** How each of those was asked for. */
+  const askedWith: (RequestInit | undefined)[] = [];
   const stores: Stores = {};
+  const storage: Storage = {};
+  /** What the worker's list of windows waits for. */
+  const listing: { after?: Promise<unknown> } = {};
+  /** `active`: an earlier worker of the frame still serves the open tabs. */
+  const registration: { active: unknown; takeovers: number } = { active: null, takeovers: 0 };
   const windows: { id: string; postMessage: () => void }[] = [];
   let handlers: Record<string, (event: unknown) => void> = {};
   let loads = 0;
@@ -141,6 +158,7 @@ export function frameBrowser(initialKeys: SigningKey[], base = FRAME_BASE) {
   const fetchFromNetwork = async (input: Request | string, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input, FRAME_ORIGIN);
     network.push(url.href);
+    askedWith.push(init);
     if (url.origin === FRAME_ORIGIN) return new Response(url.pathname === base ? FRAME_PAGE : "a file of the static host");
     const station = stations.get(url.origin) ?? "unreachable";
     if (station === "unreachable") throw new TypeError("Failed to fetch");
@@ -149,6 +167,7 @@ export function frameBrowser(initialKeys: SigningKey[], base = FRAME_BASE) {
     }
     if ("status" in station) return new Response("", { status: station.status });
     const asked = url.pathname.slice("/console-bundle/".length);
+    await station.fileAfter?.[asked];
     if (asked === station.breaksOff) {
       const broken = new ReadableStream({
         start(controller) {
@@ -167,14 +186,14 @@ export function frameBrowser(initialKeys: SigningKey[], base = FRAME_BASE) {
     handlers = {};
     const self = {
       location: new URL(`${FRAME_ORIGIN}${base}sw.js`),
-      registration: { active: null },
-      clients: { matchAll: async () => windows, claim: async () => undefined },
-      skipWaiting: async () => undefined,
+      registration,
+      clients: { matchAll: async () => (await listing.after, [...windows]), claim: async () => undefined },
+      skipWaiting: async () => void registration.takeovers++,
       addEventListener: (type: string, fn: (event: unknown) => void) => void (handlers[type] = fn),
       OC_FRAME_KEYS: [] as JsonWebKey[],
     };
     const importScripts = () => void (self.OC_FRAME_KEYS = keys.map((k) => k.jwk));
-    new Function("self", "importScripts", "indexedDB", "fetch", SW_SOURCE)(self, importScripts, indexedDbOf(stores), fetchFromNetwork);
+    new Function("self", "importScripts", "indexedDB", "fetch", SW_SOURCE)(self, importScripts, indexedDbOf(stores, storage), fetchFromNetwork);
   }
   restartWorker();
 
@@ -205,7 +224,12 @@ export function frameBrowser(initialKeys: SigningKey[], base = FRAME_BASE) {
   return {
     stations,
     network,
+    askedWith,
     stores,
+    storage,
+    listing,
+    registration,
+    install: () => handlers.install({ waitUntil: () => undefined }),
     restartWorker,
     request,
     republishedWith: (next: SigningKey[]) => {
@@ -213,10 +237,10 @@ export function frameBrowser(initialKeys: SigningKey[], base = FRAME_BASE) {
       restartWorker();
     },
     /** A page load at the frame's address, in a new window. */
-    load: async (query = "") => {
+    load: async (query = "", { named = true } = {}) => {
       const id = `window-${++loads}`;
       windows.push({ id, postMessage: () => undefined });
-      return { id, text: await request(`${base}${query}`, "", { mode: "navigate" }, id) };
+      return { id, text: await request(`${base}${query}`, "", { mode: "navigate" }, named ? id : "") };
     },
     closeWindow: (id: string) => void windows.splice(windows.findIndex((w) => w.id === id), 1),
     message: (data: Record<string, unknown>, from = "") =>
@@ -228,9 +252,9 @@ export function frameBrowser(initialKeys: SigningKey[], base = FRAME_BASE) {
         };
         handlers.message({ data, source: { id: from }, ports: [channel.port2], waitUntil: () => undefined });
       }),
-    push: async () => {
+    event: async (type: string) => {
       let done: Promise<unknown> = Promise.resolve();
-      handlers.push({ waitUntil: (p: Promise<unknown>) => void (done = p) });
+      handlers[type]({ waitUntil: (p: Promise<unknown>) => void (done = p) });
       await done;
     },
   };

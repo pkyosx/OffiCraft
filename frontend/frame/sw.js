@@ -11,20 +11,35 @@
  * - `worker` is run as the body of a function with one argument, ocFrame:
  *     base      the frame's path
  *     station   the station's origin
- *     on(type, fn)  type: fetch | message | push | notificationclick;
- *                   fn(event, respond) may call respond(promise) once, for fetch
+ *     on(type, fn)  true: fn(event, respond) gets every event of that type;
+ *                   false: this frame does not hand that type on. It hands on
+ *                   those in EVENTS below. respond(promise) answers a fetch,
+ *                   once; fetch and message come from the console's own pages,
+ *                   the others go to the station chosen last.
  *     file(path)    Promise of a listed file's checked bytes; null: not listed
  *     clients()     Promise of the windows that run this station's console
  * - <base>?frame#station=<origin, percent-encoded> is always the frame's own
- *   page. */
+ *   page.
+ * - What frame.js posts here, each with a port for the one answer. A republished
+ *   frame.js talks to the worker before it until every tab is closed, and it
+ *   posts the same again while it waits:
+ *     {ocFrame: "status"}         {station, problem}: the chosen station or
+ *                                 undefined; why it did not open, or null
+ *     {ocFrame: "open", station}  {} once it can be loaded, or {problem}
+ *   problem is {kind, detail}; frame.js shows a kind it does not know as
+ *   "failed". */
 
 importScripts("keys.js");
 
 const BASE = new URL("./", self.location.href).pathname;
+// A worker must listen for these from its start, so a type missing here can only
+// be added by publishing the frame again.
+const EVENTS = ["fetch", "message", "push", "notificationclick", "notificationclose", "pushsubscriptionchange"];
 const BUNDLE_PATH = "/console-bundle/";
 const DB = "officraft-frame";
 const MANIFEST_TIMEOUT_MS = 10_000;
 const FILE_TIMEOUT_MS = 120_000;
+const STORAGE_ANSWER_MS = 3000;
 // How long a page the browser no longer lists may still ask for its files: one
 // that is just opening is not listed yet.
 const CLIENT_KEPT_MS = 10 * 60_000;
@@ -57,6 +72,15 @@ function store(mode, run, name = "kv") {
 }
 const recall = (key) => store("readonly", (s) => s.get(key));
 
+/** Storage can stay silent (WebKit, on a first load): whoever waits for a page
+ * or an answer reads this first, and is told. */
+function chosenStation() {
+  const silence = new Promise((_, reject) => {
+    setTimeout(() => reject(failure("failed", "this browser's storage does not answer")), STORAGE_ANSWER_MS);
+  });
+  return Promise.race([recall("station"), silence]);
+}
+
 // ---- checking -------------------------------------------------------------
 async function sha256(bytes) {
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -79,7 +103,9 @@ async function verified(signed) {
   if (!good) throw failure("signature", "the signature does not match");
   const m = JSON.parse(new TextDecoder().decode(body));
   if (m.format !== 1) throw failure("format", `manifest format ${m.format}`);
-  return { ...m, files: new Map(Object.entries(m.files)) };
+  // The body alone names the bundle: the line before it can be written in more
+  // than one way.
+  return { ...m, files: new Map(Object.entries(m.files)), hash: await sha256(body) };
 }
 
 async function get(url, timeout) {
@@ -124,7 +150,11 @@ function run(id, bundle) {
       new Function("ocFrame", code)({
         base: BASE,
         station: bundle.station,
-        on: (type, fn) => void (handlers[type] = fn),
+        on: (type, fn) => {
+          if (!EVENTS.includes(type)) return false;
+          handlers[type] = fn;
+          return true;
+        },
         file: (path) => fileOf(bundle, path),
         clients: () => windowsOf(bundle.station),
       });
@@ -154,24 +184,28 @@ function latest(station) {
 async function openLatest(station) {
   // 🔴 There, nothing would tell the frame's own files from what a console asks
   // its station, and those requests would go to the static host.
-  if (BASE === "/") throw failure("failed", "this page must be published in a folder, not at the top of its site");
+  if (BASE === "/" || BASE.startsWith("/api/")) {
+    throw failure("failed", "this page must be published in a folder, not at the top of its site or in /api/");
+  }
+  // It deletes the files of no kept bundle, and this one is kept only at the end.
+  await tidying;
   const held = await recall(`current ${station}`);
   const allThere = (bundle) => Promise.all(bundle.manifest.start.map((path) => fileOf(bundle, path)));
   try {
     const signed = await get(`${station}${BUNDLE_PATH}manifest`, MANIFEST_TIMEOUT_MS);
-    const id = `${station} ${await sha256(signed)}`;
     const bundle = { station, manifest: await verified(signed) };
+    const id = `${station} ${bundle.manifest.hash}`;
     const highest = (await recall(`sequence ${station}`)) ?? 0;
     if (!(bundle.manifest.sequence >= highest)) throw failure("older", `${bundle.manifest.sequence} < ${highest}`);
     await allThere(bundle);
     const instance = await run(id, bundle);
-    if (id !== held) {
-      await store("readwrite", (s) => {
-        s.put({ station, signed }, `bundle ${id}`);
-        s.put(bundle.manifest.sequence, `sequence ${station}`);
-        s.put(id, `current ${station}`);
-      });
-    }
+    // Also when it is the one held: it can have been signed again with the key
+    // that a later frame still has.
+    await store("readwrite", (s) => {
+      s.put({ station, signed }, `bundle ${id}`);
+      s.put(bundle.manifest.sequence, `sequence ${station}`);
+      s.put(id, `current ${station}`);
+    });
     return instance;
   } catch (err) {
     // Only silence may be answered with what this browser already ran; anything
@@ -211,9 +245,23 @@ async function windowsOf(station) {
   return all.filter((_, i) => ids[i]?.startsWith(`${station} `));
 }
 
+let tidying = null;
+function tidy() {
+  // The next load does it.
+  if (opening.size || tidying) return tidying;
+  tidying = dropUnused()
+    .catch((err) => console.warn("frame: tidying failed", err))
+    .finally(() => (tidying = null));
+  return tidying;
+}
+
 async function dropUnused() {
   const open = new Set((await self.clients.matchAll({ type: "window", includeUncontrolled: true })).map((c) => c.id));
-  const [keys, values] = await Promise.all([store("readonly", (s) => s.getAllKeys()), store("readonly", (s) => s.getAll())]);
+  // In one transaction, or a write between the two would shift one of them.
+  const [keys, values] = await store("readonly", (s) => {
+    const both = [s.getAllKeys(), s.getAll()];
+    return { get result() { return both.map((r) => r.result); } };
+  });
   const used = new Set();
   const drop = [];
   keys.forEach((key, i) => {
@@ -260,17 +308,20 @@ const framePage = () => fetch(BASE, { cache: "no-cache" });
 
 async function openConsole(event) {
   try {
-    const station = await recall("station");
+    const station = await chosenStation();
     if (station) {
+      // Without it, nothing would tell which console the new page's requests are for.
+      if (!event.resultingClientId) throw failure("unsupported", "this browser does not name the page it opens");
       const instance = await latest(station);
       await bind(event.resultingClientId, instance.id);
       const page = await hand(instance, "fetch", event);
       if (!page) throw failure("failed", "the console gave no page");
       // Not before: the frame's page of the load before may still be asking.
       problem = null;
-      event.waitUntil(dropUnused().catch((err) => console.warn("frame: tidying failed", err)));
+      event.waitUntil(tidy());
       return page;
     }
+    problem = null;
   } catch (err) {
     problem = described(err);
     console.warn("frame: the console was not opened", problem);
@@ -319,8 +370,9 @@ self.addEventListener("message", (event) => {
     return;
   }
   const answer = async () => {
-    if (ask === "status") return { station: await recall("station"), problem };
+    if (ask === "status") return { station: await chosenStation().catch(() => undefined), problem };
     if (ask !== "open") return { problem: { kind: "failed", detail: "unknown request" } };
+    await chosenStation();
     await latest(event.data.station);
     await store("readwrite", (s) => s.put(event.data.station, "station"));
     return {};
@@ -332,7 +384,7 @@ self.addEventListener("message", (event) => {
   );
 });
 
-for (const type of ["push", "notificationclick"]) {
+for (const type of EVENTS.filter((t) => t !== "fetch" && t !== "message")) {
   self.addEventListener(type, (event) => {
     event.waitUntil(
       (async () => {

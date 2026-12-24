@@ -186,6 +186,7 @@ export function loadWorker({
         station: shellStation,
         on: (type: string, fn: (event: unknown) => void) => {
           handlers[type] = fn;
+          return true;
         },
         file: async (path: string) => (path in FRAME_FILES ? new TextEncoder().encode(FRAME_FILES[path]) : null),
         clients: async () => pages,
