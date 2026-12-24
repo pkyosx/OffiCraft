@@ -503,11 +503,12 @@ func TestHandleUpdateReplyCardExternalApiReplyCardsCardIdExternalPatch(t *testin
 		kip.wantFrames()
 	})
 
-	t.Run("once the outside person answered, the message is fixed and the note is not", func(t *testing.T) {
+	t.Run("both texts change while the answer is under review, and only the note once the card is settled", func(t *testing.T) {
 		f := newAPITestExternalFixture(t)
 		id := f.openBound(t)
-		f.answer(t, f.link(t, id), `{"option_idxs":[0]}`)
-		fixed := "the external person already answered reply card '" + id + "', so its message can no longer change; " +
+		link := f.link(t, id)
+		f.answer(t, link, `{"option_idxs":[0]}`)
+		fixed := "reply card '" + id + "' is already answered, so its message can no longer change; " +
 			"send external_note alone to change the note"
 		wantFixed := func() {
 			t.Helper()
@@ -522,22 +523,28 @@ func TestHandleUpdateReplyCardExternalApiReplyCardsCardIdExternalPatch(t *testin
 				}
 			}
 		}
-		wantFixed()
 		kip := apiTestListen(t, f.api, "kip")
-		f.mustWrite(t, "PATCH", id, "/external", `{"external_note":"in review"}`)
+		f.mustWrite(t, "PATCH", id, "/external", `{"message":"Thanks, we got it.","external_note":"in review"}`)
 		kip.wantFrames()
-		wantTexts(t, f, id, "From Kip’s team.", "in review")
+		wantTexts(t, f, id, "Thanks, we got it.", "in review")
+		if status, seen := f.outside(t, "GET", link, ""); status != http.StatusOK || seen["state"] != "review" || seen["message"] != "Thanks, we got it." {
+			t.Errorf("the link under review = %d %v, want the new message", status, seen)
+		}
 		f.wantStep(t, "waiting_owner", "")
 		f.confirm(t, id)
 		wantFixed()
 		f.mustWrite(t, "PATCH", id, "/external", `{"external_note":"settled"}`)
-		wantTexts(t, f, id, "From Kip’s team.", "settled")
+		wantTexts(t, f, id, "Thanks, we got it.", "settled")
 	})
 
-	t.Run("the note of an expired card still changes, and its receipt has no link", func(t *testing.T) {
+	t.Run("only the note of an expired card still changes, and its receipt has no link", func(t *testing.T) {
 		f := newAPITestExternalFixture(t)
 		id := f.open(t, f.kip)
 		f.mustWrite(t, "POST", id, "/expire", "")
+		if status, data := f.write(t, "PATCH", id, "/external", `{"message":"Late"}`); status != http.StatusConflict ||
+			!strings.HasPrefix(apiErrorMessage(t, data), "reply card '"+id+"' is already expired, ") {
+			t.Errorf("the message of an expired card: want 409, got %d %v", status, data)
+		}
 		apiWantBody(t, f.mustWrite(t, "PATCH", id, "/external", `{"external_note":"asked by phone"}`), map[string]any{"id": id, "link": nil})
 		wantTexts(t, f, id, "From Kip’s team.", "asked by phone")
 	})
@@ -2253,7 +2260,6 @@ func TestExternalLinkTokenStaysOutOfTheLog(t *testing.T) {
 // What each write judged before its transaction is judged again inside it.
 func TestExternalCardWritesJudgeTheRowsTheyWrite(t *testing.T) {
 	ownerAnswered := windowAnsweredSQL
-	outsideAnswered := `UPDATE reply_card SET external_answered_ts = 1, external_answer_text = 'x' WHERE id = ?`
 	turnedBack := `UPDATE reply_card SET is_external = 0 WHERE id = ?`
 	const closedToAnswers = "this question can no longer be answered; contact whoever sent you the link"
 	for _, c := range []struct {
@@ -2273,10 +2279,10 @@ func TestExternalCardWritesJudgeTheRowsTheyWrite(t *testing.T) {
 			func(t *testing.T, f apiTestExternalFixture, _, token string) (int, map[string]any) {
 				return f.outside(t, "POST", token+"/answer", `{"text":"x"}`)
 			}, "someone has already answered this question"},
-		{"the outside answer lands while the message changes", outsideAnswered,
+		{"the owner answers while the message changes", ownerAnswered,
 			func(t *testing.T, f apiTestExternalFixture, cardID, _ string) (int, map[string]any) {
 				return f.write(t, "PATCH", cardID, "/external", `{"message":"Ask Bo"}`)
-			}, "the external person already answered reply card '{id}', so its message can no longer change; " +
+			}, "reply card '{id}' is already answered, so its message can no longer change; " +
 				"send external_note alone to change the note"},
 	} {
 		for _, shape := range windowDALShapes {

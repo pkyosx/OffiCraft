@@ -5291,7 +5291,7 @@ const mockApiImpl = {
     if (Object.keys(changed).length === 0) {
       throw mockApiError(`http 400 for ${path}`, 400, "send message or external_note");
     }
-    if (!card.external || (changed.message !== undefined && card.externalAnswer)) {
+    if (!card.external || (changed.message !== undefined && card.status !== "waiting")) {
       throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' does not take this text now`);
     }
     card.external = { ...card.external, ...changed };

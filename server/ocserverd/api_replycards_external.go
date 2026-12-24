@@ -425,9 +425,9 @@ func (s *apiServer) externalTextsGate(reader externalReader, texts externalTexts
 			return refuseInTx(http.StatusForbidden, externalTextsNotYoursMsg)
 		case !card.IsExternal:
 			return notExternalRefusal(card)
-		case texts.message != nil && card.ExternalAnsweredTS > 0:
-			return refuseInTx(http.StatusConflict, "the external person already answered reply card '"+card.ID+
-				"', so its message can no longer change; send external_note alone to change the note")
+		case texts.message != nil && card.Status != replyCardStatusWaiting:
+			return refuseInTx(http.StatusConflict, "reply card '"+card.ID+"' is already "+card.Status+
+				", so its message can no longer change; send external_note alone to change the note")
 		}
 		return nil
 	}

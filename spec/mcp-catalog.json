@@ -5119,7 +5119,7 @@
     },
     {
   "name": "update_external_card",
-  "description": "Change the texts of an external reply card you opened or whose task you execute. Leave a field out to keep it, send \"\" to clear it. `message` is what the outside person reads and is fixed once they have answered. `external_note` is for the owner and members, and can always change: after sending the link, put where you sent it here.\n\nAnswers a receipt (id, link).",
+  "description": "Change the texts of an external reply card you opened or whose task you execute. Leave a field out to keep it, send \"\" to clear it. `message` is what the outside person reads and can change until the owner settles the card. `external_note` is for the owner and members, and can always change: after sending the link, put where you sent it here.\n\nAnswers a receipt (id, link).",
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,

@@ -1454,7 +1454,7 @@ def test_a_card_the_owner_answers_first_still_shows_its_question_outside(client,
     assert r.json()["error"]["message"] == "someone has already answered this question", r.text
 
 
-def test_external_card_texts_change_until_they_are_read(client, owner_token, asker):
+def test_external_card_message_changes_until_the_card_is_settled(client, owner_token, asker):
     card_id, token = _open_external_card(client, owner_token, asker)
     path = f"/api/reply-cards/{card_id}/external"
 
@@ -1474,10 +1474,15 @@ def test_external_card_texts_change_until_they_are_read(client, owner_token, ask
     assert texts() == ("Line one\nline two", "")
     r = client.post(f"/api/external-cards/{token}/answer", json={"option_idxs": [0]})
     assert r.status_code == 200, r.text
+    assert change({"message": "Thanks, we got it"}) == 200
+    assert texts() == ("Thanks, we got it", "")
+    assert client.get(f"/api/external-cards/{token}").json()["message"] == "Thanks, we got it"
+    r = client.post(f"/api/reply-cards/{card_id}/external-answer/confirm", headers=_auth(owner_token))
+    assert r.status_code == 200, r.text
     assert change({"message": "late", "external_note": "late"}) == 409
-    assert texts() == ("Line one\nline two", "")
+    assert texts() == ("Thanks, we got it", "")
     assert change({"external_note": "Answered on Friday"}) == 200
-    assert texts() == ("Line one\nline two", "Answered on Friday")
+    assert texts() == ("Thanks, we got it", "Answered on Friday")
 
 
 def test_the_external_look_follows_the_setting(client, owner_token, asker):

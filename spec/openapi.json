@@ -14978,7 +14978,7 @@
           "message": {
             "type": "string",
             "title": "Message",
-            "description": "What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters. Empty when there is none. It is fixed once the person has answered."
+            "description": "What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters. Empty when there is none. It can change until the card is settled."
           },
           "external_note": {
             "type": "string",
@@ -25693,10 +25693,10 @@
         },
         "summary": "Change the texts of an external reply card (owner, author, or the acting executor of its task).",
         "x-mcp": {
-          "description": "Change the texts of an external reply card you opened or whose task you execute. Leave a field out to keep it, send \"\" to clear it. `message` is what the outside person reads and is fixed once they have answered. `external_note` is for the owner and members, and can always change: after sending the link, put where you sent it here.\n\nAnswers a receipt (id, link).",
+          "description": "Change the texts of an external reply card you opened or whose task you execute. Leave a field out to keep it, send \"\" to clear it. `message` is what the outside person reads and can change until the owner settles the card. `external_note` is for the owner and members, and can always change: after sending the link, put where you sent it here.\n\nAnswers a receipt (id, link).",
           "include": true,
           "legacy": {
-            "descriptor": "{\n  \"name\": \"update_external_card\",\n  \"description\": \"Change the texts of an external reply card you opened or whose task you execute. Leave a field out to keep it, send \\\"\\\" to clear it. `message` is what the outside person reads and is fixed once they have answered. `external_note` is for the owner and members, and can always change: after sending the link, put where you sent it here.\\n\\nAnswers a receipt (id, link).\",\n  \"inputSchema\": {\n    \"type\": \"object\",\n    \"additionalProperties\": false,\n    \"required\": [\n      \"card_id\"\n    ],\n    \"properties\": {\n      \"card_id\": {\n        \"type\": \"string\"\n      },\n      \"message\": {\n        \"type\": \"string\",\n        \"description\": \"Plain text, at most 500 characters.\"\n      },\n      \"external_note\": {\n        \"type\": \"string\",\n        \"description\": \"Markdown, at most 1000 characters. Links can be clicked.\"\n      }\n    }\n  }\n}"
+            "descriptor": "{\n  \"name\": \"update_external_card\",\n  \"description\": \"Change the texts of an external reply card you opened or whose task you execute. Leave a field out to keep it, send \\\"\\\" to clear it. `message` is what the outside person reads and can change until the owner settles the card. `external_note` is for the owner and members, and can always change: after sending the link, put where you sent it here.\\n\\nAnswers a receipt (id, link).\",\n  \"inputSchema\": {\n    \"type\": \"object\",\n    \"additionalProperties\": false,\n    \"required\": [\n      \"card_id\"\n    ],\n    \"properties\": {\n      \"card_id\": {\n        \"type\": \"string\"\n      },\n      \"message\": {\n        \"type\": \"string\",\n        \"description\": \"Plain text, at most 500 characters.\"\n      },\n      \"external_note\": {\n        \"type\": \"string\",\n        \"description\": \"Markdown, at most 1000 characters. Links can be clicked.\"\n      }\n    }\n  }\n}"
           },
           "name": "update_external_card",
           "order": 137

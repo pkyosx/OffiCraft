@@ -11,7 +11,6 @@ import type {
   ReplyCardRow,
 } from "../api/adapter";
 import { isHttpStatus } from "../api/errors";
-import { awaitsExternal } from "../lib/externalCard";
 import { NoPublicAddressError } from "../lib/turnReplyCardExternal";
 import { ClampedText } from "./ClampedText";
 import { Markdown } from "./Markdown";
@@ -242,7 +241,7 @@ export function ReplyCardExternalTextTiles({
   const words = useTextWords();
   if (!card.external) return null;
   const { external } = card;
-  const editable: Record<TextKey, boolean> = { message: awaitsExternal(card), externalNote: true };
+  const editable: Record<TextKey, boolean> = { message: card.status === "waiting", externalNote: true };
   const menuOf = (field: TextKey) =>
     editable[field] && (
       <ExternalTextMenu

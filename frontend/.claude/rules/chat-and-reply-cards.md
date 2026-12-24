@@ -148,7 +148,7 @@ ChatReplyCard 的 doReanswer 保留單卡 refetch：終態 delta 可能被刻意
 - 是誰的卡、在等誰，只有 `lib/externalCard.ts` 一份判準：`awaitsExternal`（等對方）、`awaitsConfirmation`（等 Owner 確認）、`answererOf`（回答者）。provider 的 `waiting`（導覽徽章與聊天室標頭的數字）含等確認的卡、不含等對方的卡；等對方的卡在 `awaitingExternal`，延後中的一律在 `snoozed`。
 - 卡片能做什麼、順序是什麼，只有 `replyCardActionKeys` 一份：電腦的卡頭按鈕與手機的長按選單都由它產生，不要在任一面另列一份。請示頁自己接（一頁多張卡），聊天與任務步驟裡的卡共用 `useInlineReplyCardActions`。
 - 🔴 只能觸控（`hover: none`）的裝置，三個面的卡頭都不畫動作按鈕，全部在長按選單裡（Owner 裁定）。聊天的卡把自己的項目放進 `pressItemsRef`，由 `ChatArea` 排在訊息動作前面；任務步驟的卡自己掛 `useLongPress`。它的選單與確認視窗畫在卡片外面並擋住 click，否則點背景會沿 React 樹收合卡片與任務卡。
-- 🔴 對方的回答只標「外部回覆」，不寫是誰（Owner 裁定：系統不知道是誰打開連結）。卡上帶兩段文字（`ReplyCardExternalTextTiles`）：「給對方的話」對方看得到，畫成純文字，對方回答後不能再改；「外部備註」只有 Owner 和成員看得到，走 `Markdown`（連結可點），結案後也能改。兩段各一塊小卡，寬度夠就並排；空的那一段不畫，只在還能改時留一顆「加上…」按鈕。超過三行用 `ClampedText` 收起；它的按鈕是卡片裡的控制項，按了不會開合卡片。
+- 🔴 對方的回答只標「外部回覆」，不寫是誰（Owner 裁定：系統不知道是誰打開連結）。卡上帶兩段文字（`ReplyCardExternalTextTiles`）：「給對方的話」對方看得到，畫成純文字，結案前都能改（等 Owner 審核時也可以，Owner 裁定）；「外部備註」只有 Owner 和成員看得到，走 `Markdown`（連結可點），結案後也能改。兩段各一塊小卡，寬度夠就並排；空的那一段不畫，只在還能改時留一顆「加上…」按鈕。超過三行用 `ClampedText` 收起；它的按鈕是卡片裡的控制項，按了不會開合卡片。
 - 🔴 外部卡要跟一般卡長得一樣，只差狀態圖示右下角的小地球與框線、淡底的顏色（Owner 裁定）：不另加名稱、狀態文字或版面，第一行在三個面、任何寬度都是一般的第一行（`ReplyCardHead`）。
   - 圖示都用 `ReplyCardStatusIcon`（收合列也是），由 `external` 有沒有值決定畫不畫地球；`GlyphWithGlobe` 的外框有沒有地球都一樣大，編號才對得齊。名字是狀態，外部卡由 `msg.replyExternalCardState` 前面加「外部請示卡」；等 Owner 審核的外部卡叫「待我審核」。
   - 🔴 框線與淡底只表示一般或外部，不隨狀態變（Owner 裁定）。顏色由 `replyCardClass(external)` 給的 class 設在 `--reply-card-color`，配方（30% 框、7% 底，跟 `.task-step` 一樣）只寫在 `.reply-card`，不要在任一面另寫。一般卡是 `--color-reply-card`（預設跟隨 `--color-accent`），外部卡是 `--color-external-card`（預設跟隨 `--color-step-waiting-external`）。淡底會吃掉一點對比，卡上的字由 `theme-contrast` CT 在每個主題量。

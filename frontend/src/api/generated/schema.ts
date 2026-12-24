@@ -15152,7 +15152,7 @@ export interface components {
             link: string | null;
             /**
              * Message
-             * @description What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters. Empty when there is none. It is fixed once the person has answered.
+             * @description What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters. Empty when there is none. It can change until the card is settled.
              */
             message: string;
             /**

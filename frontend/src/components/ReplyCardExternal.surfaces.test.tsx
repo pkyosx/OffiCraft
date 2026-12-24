@@ -332,22 +332,43 @@ describe.each(surfaces)("$name", ({ open, hold, menu }) => {
     await waitFor(() => expect(screen.getByTestId("external-message").textContent).toBe("給對方的話拜託"));
   });
 
-  it("once they answered the message is fixed, and the external note can still change", async () => {
+  it("under review both texts can change", async () => {
     injectReview();
     await open("waiting");
-    expect(screen.getByTestId("external-message").querySelector("button")).toBeNull();
+    fireEvent.click(button("修改給對方的話"));
+    fireEvent.change(textBox("給對方的話"), { target: { value: "謝謝，收到了" } });
+    fireEvent.click(screen.getByRole("button", { name: "儲存" }));
+    await waitFor(() => expect(screen.getByTestId("external-message").textContent).toBe("給對方的話謝謝，收到了"));
     fireEvent.click(button("修改外部備註"));
     fireEvent.change(textBox("外部備註"), { target: { value: "已收到" } });
     fireEvent.click(screen.getByRole("button", { name: "儲存" }));
     await waitFor(() => expect(screen.getByTestId("external-note").textContent).toBe("外部備註已收到"));
-    expect((await stored()).external!.externalNote).toBe("已收到");
+    expect(await stored()).toMatchObject({
+      status: "waiting",
+      external: { message: "謝謝，收到了", externalNote: "已收到" },
+    });
   });
 
-  it("an empty message can no longer be added once they answered", async () => {
+  it("under review an empty message can still be added", async () => {
     injectReview({ external: { ...ASKED, message: "", externalNote: "", answeredTs: now() - 60 } });
     await open("waiting");
-    expect(button("加上外部備註")).toBeTruthy();
-    expect(within(cardEl()).queryByRole("button", { name: "加上給對方的話" })).toBeNull();
+    fireEvent.click(button("加上給對方的話"));
+    fireEvent.change(textBox("給對方的話"), { target: { value: "謝謝" } });
+    fireEvent.click(screen.getByRole("button", { name: "儲存" }));
+    await waitFor(() => expect(screen.getByTestId("external-message").textContent).toBe("給對方的話謝謝"));
+  });
+
+  it("once the card is settled the message is fixed, and the external note can still change", async () => {
+    injectConfirmed();
+    await open("answered");
+    expect(screen.getByTestId("external-message").querySelector("button")).toBeNull();
+    fireEvent.click(button("修改外部備註"));
+    fireEvent.change(textBox("外部備註"), { target: { value: "已結案" } });
+    fireEvent.click(screen.getByRole("button", { name: "儲存" }));
+    await waitFor(() => expect(screen.getByTestId("external-note").textContent).toBe("外部備註已結案"));
+    await expect(mockApi.updateReplyCardExternal((await stored()).id, { message: "晚了" })).rejects.toMatchObject({
+      status: 409,
+    });
   });
 
   it("while it waits the owner can answer himself", async () => {

@@ -3948,7 +3948,7 @@ type ReplyCardExternalDTO struct {
 	// Link The link to send, ``https://<station>/ask#<token>``. Present only while it opens the card, answered or not, and only for the owner, the card's author and the acting executor of its task; ``null`` for everyone else and once the card expired without an answer or the link was revoked. It changes when the station starts signing with a new key; a link sent before then works until the key that signed it is removed.
 	Link *string `json:"link"`
 
-	// Message What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters. Empty when there is none. It is fixed once the person has answered.
+	// Message What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters. Empty when there is none. It can change until the card is settled.
 	Message string `json:"message"`
 }
 
