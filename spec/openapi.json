@@ -25626,7 +25626,7 @@
         }
       },
       "patch": {
-        "description": "- The link keeps working.\n- ``message`` can change until the external person has answered; ``external_note`` can change as long as the card is external, settled or not.\n- 400 no field sent, or a text over its limit; 403 another caller; 404 unknown; 409 not an external card, or a ``message`` sent after the answer (nothing is written then).",
+        "description": "- The link keeps working.\n- ``message`` can change until the card is answered or expired, also while an external answer waits for the owner; ``external_note`` can change as long as the card is external, settled or not.\n- 400 no field sent, or a text over its limit; 403 another caller; 404 unknown; 409 not an external card, or a ``message`` for a card already answered or expired (nothing is written then).",
         "operationId": "handle_update_reply_card_external_api_reply_cards__card_id__external_patch",
         "parameters": [
           {

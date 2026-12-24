@@ -358,8 +358,11 @@ describe.each(surfaces)("$name", ({ open, hold, menu }) => {
     await waitFor(() => expect(screen.getByTestId("external-message").textContent).toBe("給對方的話謝謝"));
   });
 
-  it("once the card is settled the message is fixed, and the external note can still change", async () => {
-    injectConfirmed();
+  it.each([
+    ["answered", () => injectConfirmed()],
+    ["expired", () => inject({ external: { ...ASKED, link: null }, status: "expired", expiredTs: now() - 30 })],
+  ])("once the card is %s the message is fixed, and the external note can still change", async (_, put) => {
+    put();
     await open("answered");
     expect(screen.getByTestId("external-message").querySelector("button")).toBeNull();
     fireEvent.click(button("修改外部備註"));
