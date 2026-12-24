@@ -349,6 +349,8 @@ OC_CONSOLE_SHELL_BASE=/<owner>.github.io/OffiCraft/ OC_CONSOLE_SHELL_URL=https:/
 
 The page's address is then `https://<owner>.github.io/OffiCraft/`.
 
+**If the repository is named `api`**, the page cannot be published from it: the console uses addresses that begin with `/api/` for its own requests. Give the fork another name.
+
 **If you change OffiCraft itself**
 
 The default page, and any unchanged copy of it, refuses a console you changed, because OffiCraft did not sign it. To open your version from a page, you need signing keys of your own, a page that holds their public halves, and a station built with your private key. The [developer guide](https://github.com/pkyosx/OffiCraft/blob/main/docs/dev/README.md) says how. Without them, your station works as usual at its own address.

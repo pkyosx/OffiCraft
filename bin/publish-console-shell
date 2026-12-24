@@ -52,10 +52,11 @@ fi
 SLUG="$(git remote get-url origin | sed -E 's#/$##; s#\.git$##; s#^.*[:/]([^/:]+/[^/]+)$#\1#')"
 OWNER="$(printf '%s' "${SLUG%%/*}" | tr '[:upper:]' '[:lower:]')"
 BASE="${OC_CONSOLE_SHELL_BASE:-/${SLUG##*/}/}"
-# 🔴 Never "/": the frame does not open a console from the top of a site
+# 🔴 Never "/" or in "/api/": the frame opens no console from there, because it
+# could not tell its own files from what a console asks its station
 # (frontend/frame/sw.js).
-if [[ ! "$BASE" =~ ^/([A-Za-z0-9._-]+/)+$ || "$BASE" =~ /\.{1,2}/ ]]; then
-  echo "FAIL — OC_CONSOLE_SHELL_BASE must look like /OffiCraft/, got $BASE" >&2
+if [[ ! "$BASE" =~ ^/([A-Za-z0-9._-]+/)+$ || "$BASE" =~ /\.{1,2}/ || "$BASE" == /api/* ]]; then
+  echo "FAIL — the page's path must look like /OffiCraft/ and not begin with /api/ (OC_CONSOLE_SHELL_BASE sets it), got $BASE" >&2
   exit 1
 fi
 URL="${OC_CONSOLE_SHELL_URL:-https://$OWNER.github.io$BASE}"

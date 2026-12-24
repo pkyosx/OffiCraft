@@ -97,9 +97,9 @@ OUT="$(OC_CONSOLE_SHELL_BASE=/MyCraft/console/ run --push)"
 check "a path below the repository goes in its folder, and what was there before is gone" \
   ".nojekyll console/apple-touch-icon.png console/frame.js console/icon-192.png console/icon-512.png console/index.html console/keys.js console/logo.svg console/manifest.webmanifest console/sw.js " "$(published)"
 check "the new commit follows the one before it" "$FIRST" "$(git -C "$ORIGIN" rev-parse gh-pages^)"
-for base in / MyCraft/ /MyCraft /MyCraft/../ '/My Craft/'; do
+for base in / MyCraft/ /MyCraft /MyCraft/../ '/My Craft/' /api/ /api/console/; do
   OUT="$(OC_CONSOLE_SHELL_BASE="$base" run)"; RC=$?
-  check "the path $base is refused" "1 FAIL — OC_CONSOLE_SHELL_BASE must look like /OffiCraft/, got $base" "$RC $OUT"
+  check "the path $base is refused" "1 FAIL — the page's path must look like /OffiCraft/ and not begin with /api/ (OC_CONSOLE_SHELL_BASE sets it), got $base" "$RC $OUT"
 done
 
 serve() { git -C "$REPO" show "HEAD:$1" > "$TMP/served/${1##*/}"; }
