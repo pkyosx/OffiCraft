@@ -36,6 +36,10 @@
 # release tag. Renaming it is a separate decision (owner's, per this ticket's
 # dispatch) — see the PR description for the callsite count.
 #
+# `--as <version>` prints that version instead, for a release the owner wants to
+# give a number of its own, if it is greater than everything that exists. Stations
+# take the greatest version, so a lower one would never reach them.
+#
 # WHY THE CANDIDATE SET IS THE UNION OF TWO SOURCES
 # `gh release create <tag>` fails if the tag is taken, and a tag can be taken by
 # EITHER a GitHub release or a bare git tag — a release deleted from the Releases
@@ -200,26 +204,49 @@ nbt_next_beta_tag() {
   printf '%s\n' "$next"
 }
 
+# nbt_check_asked <version> — candidates on STDIN. Prints the version when it is
+# a semver tag greater than all of them.
+nbt_check_asked() {
+  local asked="$1" candidates base
+  candidates="$(cat)"
+  printf '%s\n' "$candidates" | nbt_assert_tag_absent "$asked"
+  base="$(printf '%s\n%s\n' "$candidates" "$asked" | nbt_compute | sed -n '1p')" || exit $?
+  [[ "$base" == "$asked" ]] \
+    || nbt_die "'$asked' is not a version (vX.Y.Z) greater than every existing one; the greatest is $base." 4
+  printf '%s\n' "$asked"
+}
+
 if [[ "${BASH_SOURCE[0]}" != "${0}" ]]; then
   return 0
 fi
 
+ASKED=""
 case "${1:-}" in
   "") ;;
+  --as)
+    [[ $# -eq 2 && -n "$2" ]] || nbt_die "--as takes exactly one version." 2
+    ASKED="$2" ;;
   -h|--help|help)
     cat >&2 <<'USAGE'
-usage: bin/next-beta-tag
+usage: bin/next-beta-tag [--as <version>]
 
   Prints the next release tag — v<major>.<minor>.<patch+1>, no suffix — off the
   greatest existing semver tag, where "existing" means git tags AND GitHub
   release tags (old-style -beta.N tags included). Read-only: it creates
   nothing. The base it chose goes to stderr.
+
+  --as <version>  print <version> instead, after checking that it is greater
+                  than every existing tag.
 USAGE
     exit 2 ;;
-  *) nbt_die "unexpected argument '$1' — this command takes none." 2 ;;
+  *) nbt_die "unexpected argument '$1' — the only option is --as <version>." 2 ;;
 esac
 
 CANDIDATES="$(nbt_collect_candidate_tags)"
+if [[ -n "$ASKED" ]]; then
+  printf '%s\n' "$CANDIDATES" | nbt_check_asked "$ASKED"
+  exit 0
+fi
 NEXT="$(printf '%s\n' "$CANDIDATES" | nbt_next_beta_tag)"
 printf '%s\n' "$CANDIDATES" | nbt_assert_tag_absent "$NEXT"
 printf '%s\n' "$NEXT"
