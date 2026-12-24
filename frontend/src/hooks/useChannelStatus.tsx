@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
-import type { ChannelStatusView } from "../types";
+import type { ChannelStatusView, ConsolePageView } from "../types";
 import { api } from "../api";
 import { ApiError } from "../api/errors";
 import { CHANNEL_STATE_EVENT, presentKeyAgain } from "../channel/browserChannel";
@@ -23,7 +23,7 @@ const listeners = new Set<() => void>();
 function freshChannelStatus(): Promise<ChannelStatusView | null> {
   return (inflight ?? Promise.resolve())
     .then(() => refreshChannelStatus())
-    .then(() => current);
+    .then(() => (failed ? null : current));
 }
 
 function refreshAfterJoin() {
@@ -105,6 +105,13 @@ export function refreshChannelStatus(): Promise<void> {
   return inflight;
 }
 
+/** What saving the console page answered, on screen at once. The caller still
+ * reads the status again: a read sent before the save can land after this. */
+export function adoptConsolePage(consolePage: ConsolePageView): void {
+  if (current) current = { ...current, consolePage };
+  emit();
+}
+
 /** Test seam: forget the shared state between tests. */
 export function resetChannelStatusForTest() {
   current = null;
@@ -178,7 +185,7 @@ export interface UseChannelStatus {
   status: ChannelStatusView | null;
   error: boolean;
   /** Reads the status again, after any read already in flight; resolves with
-   * what is on screen afterwards (the last good read when this one failed). */
+   * null when that read failed (the last good one stays on screen). */
   refresh: () => Promise<ChannelStatusView | null>;
 }
 

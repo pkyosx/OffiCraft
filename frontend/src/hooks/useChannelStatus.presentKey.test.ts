@@ -28,6 +28,7 @@ const READY: ChannelStatusView = {
   machines: {},
   legacyMemberIds: [],
   autoEnforcePending: true,
+  consolePage: null,
 };
 
 let workerJoined: boolean;
