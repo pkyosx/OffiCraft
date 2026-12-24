@@ -538,6 +538,44 @@ describe.each(surfaces)("$name", ({ open, hold, menu }) => {
     expect(screen.queryByTestId("external-confirm")).toBeNull();
   });
 
+  const OPTIONS = ["甲", "乙", "丙"].map((text, i) => ({ text, aiPick: i === 0 }));
+  const ticks = () => screen.getAllByTestId("reply-option").map((o) => o.getAttribute("aria-checked"));
+  const stopSharing = async () => {
+    fireEvent.click(button("取消分享"));
+    fireEvent.click(screen.getByTestId("turn-back-confirm-btn"));
+    await waitFor(() => expect(button("分享")).toBeTruthy());
+  };
+
+  it("options ticked over their answer go with it after 取消分享, and do not come back over a new answer", async () => {
+    injectReview({ selectMode: "multi", options: OPTIONS });
+    await open("waiting");
+    fireEvent.click(button("重新決定"));
+    fireEvent.click(screen.getAllByTestId("reply-option")[2]);
+    expect(ticks()).toEqual(["false", "true", "true"]);
+    await stopSharing();
+    expect(ticks()).toEqual(["true", "false", "false"]);
+
+    fireEvent.click(button("分享"));
+    fireEvent.click(screen.getByTestId("external-texts-apply"));
+    await waitFor(() => expect(button("取消分享")).toBeTruthy());
+    const token = (await stored()).external!.link!.split("#")[1];
+    await act(() => mockApi.answerExternalCard(token, { optionIdxs: [0] }));
+    await waitFor(() => expect(answerText()).toBe("外部回覆甲"));
+    expect(button("核准送出")).toBeTruthy();
+    fireEvent.click(button("重新決定"));
+    expect(ticks()).toEqual(["true", "false", "false"]);
+  });
+
+  it("options the owner had ticked before their answer came stay his after 取消分享", async () => {
+    inject({ external: ASKED, selectMode: "multi", options: OPTIONS });
+    await open("external");
+    fireEvent.click(screen.getAllByTestId("reply-option")[2]);
+    await act(() => mockApi.answerExternalCard("tok", { optionIdxs: [1] }));
+    await waitFor(() => expect(answerText()).toBe("外部回覆乙"));
+    await stopSharing();
+    expect(ticks()).toEqual(["true", "false", "true"]);
+  });
+
   it("the options the owner had ticked when their answer arrives stay ticked; 取消 goes back to theirs", async () => {
     const options = ["甲", "乙", "丙"].map((text, i) => ({ text, aiPick: i === 0 }));
     inject({ external: ASKED, selectMode: "multi", options });

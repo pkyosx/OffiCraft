@@ -34,6 +34,8 @@ const h = vi.hoisted(() => ({
   answerReplyCard: vi.fn(),
   expireReplyCard: vi.fn(),
   reanswerReplyCard: vi.fn(),
+  getReplyCard: vi.fn(),
+  turnBackExternalReplyCard: vi.fn(),
   sseHandler: null as ((topic: string, delta?: SseDelta) => void) | null,
 }));
 
@@ -45,6 +47,8 @@ vi.mock("../api", () => ({
     answerReplyCard: h.answerReplyCard,
     expireReplyCard: h.expireReplyCard,
     reanswerReplyCard: h.reanswerReplyCard,
+    getReplyCard: h.getReplyCard,
+    turnBackExternalReplyCard: h.turnBackExternalReplyCard,
     subscribeEvents: (cb: (topic: string, delta?: SseDelta) => void) => {
       h.sseHandler = cb;
       return () => {
@@ -87,14 +91,14 @@ function deferred<T>() {
 // One probe renders BOTH the page's waiting list and the badge's count off the
 // shared provider, so a single DOM read compares the two sources.
 let snoozeFromProbe: ((id: string, untilTs: number | null) => Promise<void>) | null = null;
-let writesFromProbe: Pick<ReturnType<typeof useReplyCards>, "answer" | "expire" | "reanswer" | "loadHandled"> | null =
+let writesFromProbe: Pick<ReturnType<typeof useReplyCards>, "answer" | "expire" | "reanswer" | "loadHandled" | "turnBackExternal"> | null =
   null;
 
 function Probe() {
-  const { waiting, snoozed, snooze, handledCount, handledLoaded, answer, expire, reanswer, loadHandled } = useReplyCards();
+  const { waiting, snoozed, snooze, handledCount, handledLoaded, answer, expire, reanswer, loadHandled, turnBackExternal } = useReplyCards();
   const badge = useReplyCardWaitingCount();
   snoozeFromProbe = snooze;
-  writesFromProbe = { answer, expire, reanswer, loadHandled };
+  writesFromProbe = { answer, expire, reanswer, loadHandled, turnBackExternal };
   return (
     <div>
       <span data-testid="list-ids">{waiting.map((c) => c.id).join(",")}</span>
@@ -322,6 +326,25 @@ describe("useReplyCards snooze", () => {
       calls[3].resolve([card("A"), card("B")]);
     });
     expect(ids()).toEqual({ waiting: "A,B", snoozed: "", badge: "2" });
+  });
+
+  it("a snoozed external card is back in the waiting list once sharing stops, before any new read", async () => {
+    const until = Date.now() / 1000 + 3600;
+    const asked = { ...card("A"), external: { message: "", externalNote: "", answeredTs: 1, link: null } };
+    h.listReplyCards.mockResolvedValue([asked]);
+    h.snoozeReplyCard.mockResolvedValue({ id: "A", snoozedUntilTs: until });
+    renderProvider();
+    await waitFor(() => expect(ids()).toEqual({ waiting: "A", snoozed: "", badge: "1" }));
+    await act(() => snoozeFromProbe!("A", until));
+    expect(ids()).toEqual({ waiting: "", snoozed: "A", badge: "0" });
+
+    const read = deferred<ReplyCard[]>();
+    h.listReplyCards.mockImplementation(() => read.promise);
+    h.turnBackExternalReplyCard.mockResolvedValue({ id: "A" });
+    await act(() => writesFromProbe!.turnBackExternal(asked));
+    expect(ids()).toEqual({ waiting: "A", snoozed: "", badge: "1" });
+    await act(async () => read.resolve([card("A")]));
+    expect(ids()).toEqual({ waiting: "A", snoozed: "", badge: "1" });
   });
 
   it("an unsnooze with a pre-write read in flight → the card stays back in the waiting list", async () => {

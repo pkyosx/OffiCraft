@@ -46,6 +46,14 @@ describe("reportThisAddress", () => {
     expect((await turnReplyCardExternal(ID, {})).link).toMatch(/^https:\/\/studio\.example\/ask#/);
   });
 
+  it("reports again when the same address is loaded again", async () => {
+    const put = vi.spyOn(mockApi, "putExternalBaseUrl");
+    openStationOn("https://studio.example");
+    await reportThisAddress();
+    await reportThisAddress();
+    expect(put.mock.calls).toEqual([["https://studio.example"], ["https://studio.example"]]);
+  });
+
   it("reports nothing on this computer's own address", async () => {
     const put = vi.spyOn(mockApi, "putExternalBaseUrl");
     openStationOn("http://localhost:7755");

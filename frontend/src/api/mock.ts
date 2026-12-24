@@ -5307,6 +5307,7 @@ const mockApiImpl = {
     }
     card.external = null;
     card.externalAnswer = null;
+    card.snoozedUntilTs = null;
     mockHoldOnOwner(id);
     emitTopic("reply_card");
     return mockReplyCardWriteReceipt(card);

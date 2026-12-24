@@ -675,7 +675,8 @@ function useReplyCardsState(): UseReplyCards {
   const turnBackExternal = useCallback(
     async (card: ReplyCardRow) => {
       await turnReplyCardBack(card);
-      foldWaiting(card.id, (c) => ({ ...c, external: null }));
+      heldSnoozeRef.current.delete(card.id);
+      foldWaiting(card.id, (c) => ({ ...c, external: null, snoozedUntilTs: null }));
     },
     [foldWaiting]
   );
