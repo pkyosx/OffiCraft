@@ -24,7 +24,9 @@
  *     clients()     Promise of the windows that run this station's console
  *   A console cannot use web workers: the browser would ask the static host for
  *   the worker's script, and what a blob: worker requests is refused. Its pages
- *   must keep `worker-src 'none'`.
+ *   must keep `worker-src 'none'`. A page in a sandbox, such as a preview, is
+ *   not this worker's: what it loads goes to the static host, so everything it
+ *   shows must be inside it.
  * - <base>?frame#station=<origin, percent-encoded> is always the frame's own
  *   page.
  * - What frame.js posts here, each with a port for the one answer. A republished
@@ -32,7 +34,8 @@
  *   posts the same again while it waits:
  *     {ocFrame: "status"}         {station, problem}: the chosen station or
  *                                 undefined; why it did not open, or null
- *     {ocFrame: "open", station}  {} once it can be loaded, or {problem}
+ *     {ocFrame: "open", station, at}  {} once it can be loaded, or {problem};
+ *                                 at: when Connect was pressed, in ms since 1970
  *   problem is {kind, detail}; frame.js shows a kind it does not know as
  *   "failed". */
 
@@ -411,18 +414,19 @@ const handToItsConsole = (event) =>
   event.waitUntil(instanceOfClient(event.source?.id).then((instance) => instance && hand(instance, event.type, event)));
 self.addEventListener("messageerror", handToItsConsole);
 
-// The station of the newest "open": an older one can end after it.
-let newest;
+// The "open" of the newest press of Connect. An older one can end after it, and
+// its page posts it again while it waits.
+let newest = { at: 0 };
 self.addEventListener("message", (event) => {
   const ask = event.data?.ocFrame;
   if (!ask) return handToItsConsole(event);
-  if (ask === "open") newest = event.data.station;
+  if (ask === "open" && event.data.at >= newest.at) newest = event.data;
   const answer = async () => {
     if (ask === "status") return { station: await chosenStation().catch(() => undefined), problem };
     if (ask !== "open") return { problem: { kind: "failed", detail: "unknown request" } };
     await chosenStation();
     await latest(event.data.station);
-    if (event.data.station !== newest) throw failure("failed", "another station was chosen meanwhile");
+    if (event.data.station !== newest.station) throw failure("failed", "another station was chosen meanwhile");
     await store("readwrite", (s) => s.put(event.data.station, "station"));
     return {};
   };

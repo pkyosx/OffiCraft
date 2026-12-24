@@ -21,7 +21,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const open = (station = STATION) => browser.message({ ocFrame: "open", station });
+let presses = 0;
+/** One press of Connect, later than every one before it. */
+const open = (station = STATION) => browser.message({ ocFrame: "open", station, at: ++presses });
 const status = () => browser.message({ ocFrame: "status" });
 
 /** A browser that has opened release 1 (sequence 100) of the station. */
@@ -320,6 +322,25 @@ describe("a station that was left for another before it opened", () => {
     expect(await status()).toEqual({ station: STATION_TWO, problem: null });
     expect(await open()).toEqual({});
     expect((await browser.load()).text).toBe("the page of slow");
+  });
+
+  it("does not come back in place of the later one when its page asks again", async () => {
+    const [slow, two] = [bundle("slow", 1, MAIN), bundle("two", 1, MAIN)];
+    const finish: Record<string, () => void> = {};
+    for (const [station, release] of [[STATION, slow], [STATION_TWO, two]] as const) {
+      const held = new Promise<void>((resolve) => (finish[station] = resolve));
+      browser.stations.set(station, { ...release, fileAfter: { [release.hashOf("/sw.js")]: held } });
+    }
+    const first = { ocFrame: "open", station: STATION, at: ++presses };
+    const left = browser.message(first);
+    const chosen = open(STATION_TWO);
+    const again = browser.message(first);
+    finish[STATION_TWO]();
+    expect(await chosen).toEqual({});
+    finish[STATION]();
+    const refused = { problem: { kind: "failed", detail: "another station was chosen meanwhile" } };
+    expect([await left, await again]).toEqual([refused, refused]);
+    expect(await status()).toEqual({ station: STATION_TWO, problem: null });
   });
 });
 

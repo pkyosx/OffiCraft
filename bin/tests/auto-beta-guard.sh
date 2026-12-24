@@ -2391,6 +2391,25 @@ check "W8s …and nothing above the jobs sets an environment or a shell for it" 
 check "W8s …and build-console asks for no more than the workflow's read-only token" "null" \
   "$(JOB=build-console q permissions-key)"
 
+# W8c: a Go cache is shared by every job with the same key, and some of them run npm
+# packages. What such a package leaves in it is compiled and run by whoever restores
+# it, and these two jobs hold a token that can change this repo. setup-go caches
+# unless it is told not to, so each use has to say so.
+cat > "$WORK/go-caches.py" <<'PY'
+import json, sys
+file, job = sys.argv[1:]
+for step in json.load(open(file))["jobs"][job]["steps"]:
+    uses = str(step.get("uses", ""))
+    if uses.startswith("actions/cache"):
+        print(job, uses)
+    if uses.startswith("actions/setup-go@"):
+        print(job, "setup-go cache:", (step.get("with") or {}).get("cache", "on"))
+PY
+parse_yaml "$WF_DIR/go-security-bump.yml" "$WORK/bump.json" || fatal "W8c could not parse go-security-bump.yml"
+check "W8c the jobs with a token that can write restore no Go cache" \
+  "$(printf '%s\n' "$JOB setup-go cache: False" "go-security-bump setup-go cache: False" "go-security-bump setup-go cache: False")" \
+  "$(python3 "$WORK/go-caches.py" "$JSON" "$JOB"; python3 "$WORK/go-caches.py" "$WORK/bump.json" go-security-bump)"
+
 # ── W8r: the three steps between the built console and bin/release ─────────
 # Their own bodies, each fed what the one before it wrote. The console brings along
 # what npm, node or a shell would pick up from a folder they run in.

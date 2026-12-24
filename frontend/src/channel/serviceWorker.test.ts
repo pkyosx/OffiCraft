@@ -793,6 +793,23 @@ describe("in the console served from a static host", () => {
     },
   );
 
+  it("the credential comes from a page of the same station, also when the page that asks is not known", async () => {
+    const sw = loadWorker({ shellStation: STATION });
+    sw.pages.shift();
+    await sw.request(shellRequest("/api/chat/attachment/at-1?oc_auth=worker"));
+    expect(sw.programs[0].api.fetch.mock.calls[0][2]).toEqual([["authorization", "Bearer credential-from-page-2"]]);
+  });
+
+  it("each station has a database of its own", async () => {
+    const names = [];
+    for (const shellStation of [STATION, "https://two.example.com"]) {
+      const sw = loadWorker({ shellStation });
+      await sw.request(shellRequest("/api/tasks"));
+      names.push([...sw.idb.names]);
+    }
+    expect(names).toEqual([[`officraft-console ${STATION}`], ["officraft-console https://two.example.com"]]);
+  });
+
   it.each(["/assets/index-DspwtON3.js", "/assets/index-DspwtON3.css"])("%s comes from the signed files", async (path) => {
     const sw = loadWorker({ shellStation: STATION });
     expect(await described(await sw.request(shellRequest(path), {}, { destination: "script" }))).toMatchObject({ status: 200, body: FRAME_FILES[path] });
@@ -855,7 +872,10 @@ describe("in the console served from a static host", () => {
     expect(await page.text()).toBe(
       `<head><meta name="oc-console-shell" content="${SHELL_BASE}" /><meta name="oc-console-station" content="${STATION}" /><title>console</title></head>`,
     );
-    expect(page.headers.get("Content-Security-Policy")).toContain("worker-src 'none'");
+    expect(page.headers.get("Content-Security-Policy")).toBe(
+      "script-src 'self' ; connect-src 'self' data: blob:; worker-src 'none'; frame-src 'none'; " +
+        "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
+    );
     expect(sw.network.mock.calls).toEqual([]);
   });
 

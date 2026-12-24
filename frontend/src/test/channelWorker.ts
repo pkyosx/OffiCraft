@@ -111,7 +111,7 @@ export function loadWorker({
   };
   const network = vi.fn(async (_request: Request | string, _init?: RequestInit) => new Response("sent directly"));
   const instantiate = vi.fn(async () => ({ instance: {} }));
-  const pages = ["page-1", "page-2"].map((id) => ({
+  const [another, ...pages] = ["page-of-another-station", "page-1", "page-2"].map((id) => ({
     id,
     url: pageUrl,
     postMessage: vi.fn((msg: { type?: string }, ports?: MessagePort[]) => {
@@ -123,7 +123,8 @@ export function loadWorker({
   }));
   const clients = {
     claim: async () => undefined,
-    matchAll: async () => pages,
+    // The frame's worker runs the consoles of all its stations.
+    matchAll: async () => (shell ? [another, ...pages] : pages),
     get: async (id: string) => pages.find((p) => p.id === id) ?? null,
   };
   const self: Record<string, unknown> = {

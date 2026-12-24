@@ -57,6 +57,8 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
 const field = () => document.querySelector("input")!;
 const button = () => document.querySelector("button")!;
 const visible = (selector: string) => document.querySelector(selector)!.closest("[hidden]") === null;
+/** When Connect was pressed. */
+const PRESSED: number = expect.any(Number);
 const problem = () => (visible("#problem") ? document.querySelector<HTMLElement>("#problem")!.dataset.kind : null);
 
 async function connect(typed: string) {
@@ -85,7 +87,7 @@ it("a first visit asks for the station; the button waits for an address, and the
     value: "", disabled: true, problem: null, shown: true,
   });
   await connect("office.example.com/anything");
-  expect(asked).toEqual([{ ocFrame: "status" }, { ocFrame: "open", station: STATION }]);
+  expect(asked).toEqual([{ ocFrame: "status" }, { ocFrame: "open", station: STATION, at: PRESSED }]);
   expect(replaced).toEqual(["/repo/"]);
 });
 
@@ -96,7 +98,7 @@ describe("the browser's question about the local network", () => {
     field().dispatchEvent(new Event("input"));
     button().click();
   };
-  const OPEN = { ocFrame: "open", station: "http://localhost:7755" };
+  const OPEN = { ocFrame: "open", station: "http://localhost:7755", at: PRESSED };
 
   it("Connect sends the one request it is asked for, without credentials; nothing does before", async () => {
     await openPage("#station=https%3A%2F%2Fother.example.com");
@@ -165,7 +167,7 @@ describe("the address a person types", () => {
   ])("%s", async (typed, station) => {
     await openPage("");
     await connect(typed);
-    expect(asked[1]).toEqual({ ocFrame: "open", station });
+    expect(asked[1]).toEqual({ ocFrame: "open", station, at: PRESSED });
     // What the field shows from then on is what is being opened.
     expect(field().value).toBe(station);
   });
@@ -195,7 +197,7 @@ describe("a link that names a station", () => {
     expect(problem()).toBeNull();
     expect({ asked, replaced }).toEqual({ asked: [{ ocFrame: "status" }], replaced: [] });
     await connect("mine.example.com");
-    expect(asked[1]).toEqual({ ocFrame: "open", station: "https://mine.example.com" });
+    expect(asked[1]).toEqual({ ocFrame: "open", station: "https://mine.example.com", at: PRESSED });
   });
 
   it.each([
@@ -214,7 +216,7 @@ describe("a link that names a station", () => {
     expect(visible("#from-link")).toBe(true);
     button().click();
     await settled();
-    expect(asked[1]).toEqual({ ocFrame: "open", station });
+    expect(asked[1]).toEqual({ ocFrame: "open", station, at: PRESSED });
   });
 
   it.each([
@@ -283,7 +285,7 @@ describe("a station that did not open", () => {
     expect(document.querySelector("#problem small")!.textContent).toBe(language === "en-US" ? "Technical detail: the detail" : "技術細節：the detail");
     expect({ value: field().value, disabled: button().disabled }).toEqual({ value: STATION, disabled: false });
     await connect("two.example.com");
-    expect(asked[1]).toEqual({ ocFrame: "open", station: "https://two.example.com" });
+    expect(asked[1]).toEqual({ ocFrame: "open", station: "https://two.example.com", at: PRESSED });
     expect(replaced).toEqual(["/repo/"]);
   });
 
@@ -340,7 +342,7 @@ describe("while a station is being opened", () => {
   /** Presses Connect, with a clock the test moves. */
   async function connecting(worker: Worker) {
     await openPage("", worker);
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
     field().value = STATION;
     field().dispatchEvent(new Event("input"));
     button().click();
@@ -355,7 +357,9 @@ describe("while a station is being opened", () => {
     expect({ asked: asked.length, replaced }).toEqual({ asked: 2, replaced: [] });
     await vi.advanceTimersByTimeAsync(100);
     await delivered();
-    expect(asked.slice(1)).toEqual([{ ocFrame: "open", station: STATION }, { ocFrame: "open", station: STATION }]);
+    // Not the time it is asked again: the worker would take that for a newer press.
+    const pressed = { ocFrame: "open", station: STATION, at: Date.now() - 4000 };
+    expect(asked.slice(1)).toEqual([pressed, pressed]);
     expect(replaced).toEqual(["/repo/"]);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(asked).toHaveLength(3);

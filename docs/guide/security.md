@@ -279,6 +279,8 @@ In a console opened from the page, open the avatar menu and press "Change statio
 
 This deletes, in this browser only, the encrypted-channel key for that station, your sign-in, document comments you have not sent, and what the browser remembered about how you used that station: the last chat, folded groups in the member list, and the theme. Send your comments first; they cannot be brought back. Nothing on the station itself is deleted. To use it again, enter its address and your password again.
 
+Entering another station's address on the page itself, without "Change station", does not ask first. It deletes the unsent comments and what the browser remembered about the last station too, but keeps that station's encrypted-channel key and your sign-in there.
+
 **Turning it off, or changing the address**
 
 Both disconnect every browser that joined from the page, and the console asks you to confirm first. If the browser you are using is one of them, the confirmation says so. Browsers that opened the station's own address are not affected.

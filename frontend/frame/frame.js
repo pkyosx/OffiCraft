@@ -187,10 +187,11 @@ form.onsubmit = async (event) => {
     return show({ kind: "address" });
   }
   input.value = station;
+  const at = Date.now();
   connecting = pressed = true;
   show(null);
   await letBrowserAsk(station);
-  const { problem } = await ask({ ocFrame: "open", station });
+  const { problem } = await ask({ ocFrame: "open", station, at });
   if (!problem) return location.replace(location.pathname);
   connecting = false;
   show(problem);

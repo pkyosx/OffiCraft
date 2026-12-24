@@ -80,7 +80,7 @@ cd e2e_test && bash run_all.sh
 
 - `bin/release publish` 在建置前，用**那顆 commit** 的 `keys.js` 驗簽章，並逐檔核對：每個檔案都要和簽過的清單相同，不多也不少。打包後再從每個平台的 `ocserverd` 取出簽過的控制台驗一次。任何一項不過就不上傳。
 - 這樣分開，是為了不讓 npm 套件**偷走私鑰**。擋不住**壞套件改掉這一版的內容**：它在 `build-console` 裡改的東西照樣會被簽進去。
-- 私鑰（PKCS#8 PEM，ECDSA P-256）是 GitHub 上 environment `release` 的 secret `OC_CONSOLE_SIGNING_KEY`。🔴 不要改放成 repository secret：任何人推一條分支，用自己寫的 workflow 就能把它印出來。這個 environment 要在 GitHub 設定成只有 `main` 能用，repo 裡沒有東西替你檢查。
+- 私鑰（PKCS#8 PEM，ECDSA P-256）是 GitHub 上 environment `release` 的 secret `OC_CONSOLE_SIGNING_KEY`。🔴 不要改放成 repository secret：任何人推一條分支，用自己寫的 workflow 就能把它印出來。這個 environment 要在 GitHub 設定成只有 `main` 能用，repo 裡沒有東西替你檢查。能把改動合併進 `main` 的人和 token，都能改 workflow 把私鑰拿走，收回權限也收不回私鑰：給這種權限之前先想清楚，懷疑外流就換鑰匙。
 - 直接跑 `bin/build` 會自己建一份沒簽的控制台。站台在自己的網址上完全正常，只是外框打不開它，會說「這個站台還不能從這裡開啟」。
 
 自己簽一份，再建進 `ocserverd`（fork 或本機測試用），也要分開做。🔴 私鑰不能放在跑過 npm 的帳號讀得到的地方：真的要用的私鑰，放在另一台機器或另一個使用者帳號；只有拿來測試、用完就丟的金鑰才可以都在同一處。

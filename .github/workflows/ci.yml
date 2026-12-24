@@ -866,11 +866,13 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
+      # 🔴 No cache in a job that can write: jobs that run npm packages save to the
+      # same one, and what they put there would be compiled and run here.
       - uses: actions/setup-go@v6
         with:
           go-version: '1.26.12'
           check-latest: false
-          cache-dependency-path: server/ocserverd/go.sum
+          cache: false
 
       - uses: actions/setup-node@v5
         with:

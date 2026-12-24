@@ -34,10 +34,12 @@ export interface FakeIndexedDb {
    * test/channelWorker.ts) a message carrying a CryptoKey from a page to the
    * service worker is never delivered. */
   keysStayWithWriter: boolean;
+  /** The names opened so far. All of them are the one database. */
+  names: Set<string>;
   /** The page's view. */
-  open: () => FakeRequest;
+  open: (name?: string) => FakeRequest;
   /** The same database as another context (the service worker) sees it. */
-  asContext: (context: string) => { open: () => FakeRequest };
+  asContext: (context: string) => { open: (name?: string) => FakeRequest };
 }
 
 /** Whether a value carries a CryptoKey anywhere inside it. */
@@ -49,7 +51,8 @@ export function holdsCryptoKey(v: unknown): boolean {
 
 export function fakeIndexedDb(initial: Record<string, unknown> = {}): FakeIndexedDb {
   let opens = 0;
-  const openAs = (context: string) => () => {
+  const openAs = (context: string) => (name?: string) => {
+    if (name !== undefined) fake.names.add(name);
     const req: FakeRequest = {};
     const nth = ++opens;
     if (fake.hangOpen) return req;
@@ -74,6 +77,7 @@ export function fakeIndexedDb(initial: Record<string, unknown> = {}): FakeIndexe
     refuseKeys: false,
     writers: new Map(Object.keys(initial).map((k) => [k, "page"])),
     keysStayWithWriter: false,
+    names: new Set(),
     open: openAs("page"),
     asContext: (context) => ({ open: openAs(context) }),
   };
