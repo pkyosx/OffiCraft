@@ -77,9 +77,10 @@
 # individually-green PRs can combine into a red trunk and nobody finds out until
 # the next author inherits it.
 #
-# ⚠️ TWO jobs at the bottom are main-only: notify-main-red (T-5d3b), which speaks
+# ⚠️ The jobs at the bottom are main-only: notify-main-red (T-5d3b), which speaks
 # only when a round failed, and auto-beta (T-9fe3), which publishes a prerelease
-# when one is green. Neither CHECKS anything, which is the whole of what the
+# when one is green, after build-console and sign-console made the console it
+# ships. None of them CHECKS anything, which is the whole of what the
 # "main runs no check a pull request does not" rule protects.
 #
 # THE GATE / NOT-A-GATE SPLIT IS DECLARED, NOT GUESSED
@@ -92,20 +93,22 @@
 # job declaring itself not-a-gate reddens even when it is labelled honestly,
 # because leaving auto-beta's required set is a decision with an owner ruling
 # behind it. Adding one means editing the guard, which is the point.
+# A `release-step` is a third kind: a part of the release that runs in a job of
+# its own. It stays inside the set auto-beta waits for, runs only when auto-beta
+# would, and the guard lists those by name too.
 #
-# WHAT THE SPLIT BUYS: auto-beta's `needs` must equal the GATE set exactly, in
-# both directions, so a gate added for pull requests cannot quietly become
-# optional on main.
+# WHAT THE SPLIT BUYS: auto-beta's `needs` must equal the GATE set plus the release
+# steps exactly, in both directions, so a gate added for pull requests cannot
+# quietly become optional on main.
 # ⚠️ auto-beta deliberately does NOT need notify-main-red: notify only runs when
 # something already failed, so an edge to it would mean auto-beta never runs. The
 # edge that DOES exist runs the other way. Wiring both would be a `needs` cycle,
 # which GitHub rejects as a whole-file startup failure: zero jobs.
 #
 # NO GATE IN THIS WORKFLOW USES A SECRET, by design — so a fork PR runs the
-# identical, complete check. The two jobs that are not gates read one secret each:
-# notify-main-red a webhook URL, auto-beta's publish step the key that signs the
-# console. Neither job runs for a pull request, and auto-beta-guard (W8) keeps the
-# key in that one step.
+# identical, complete check. Two jobs read one secret each: notify-main-red a
+# webhook URL, sign-console the key that signs the console. Neither job runs for a
+# pull request, and auto-beta-guard (W8) keeps the key in that one step.
 #
 # The workflow is not permission-FREE, which is a different claim: the gate cells
 # use no token at all, and auto-beta alone holds `permissions: contents: write`
@@ -561,6 +564,8 @@ jobs:
       - e2e-isolation-guard
       - linux-go-checks
       - macos-e2e
+      - build-console
+      - sign-console
       - auto-beta
     if: failure() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -629,6 +634,118 @@ jobs:
             --data-binary @- "$MAIN_RED_WEBHOOK_URL" >/dev/null
 
   # ---------------------------------------------------------------------------
+  # THE CONSOLE, BUILT AND THEN SIGNED, IN TWO JOBS. The page on the static host
+  # runs any console signed with OC_CONSOLE_SIGNING_KEY, and a leaked key cannot be
+  # withdrawn from pages already published. Building runs code of every installed
+  # npm package, and such code can change any file and read any process of its own
+  # job. So the two never share one: build-console has no secret, and sign-console
+  # runs nothing but this repo's signer on plain node, reading the built files as
+  # data. A package can still change the console that gets signed; it cannot take
+  # the key.
+  #
+  # Linux: the console holds nothing of the platform it was built on (JavaScript,
+  # and wasm that Go cross-compiles), and macOS runners are scarce.
+  build-console:
+    # oc-job-role: release-step
+    needs:
+      - go-checks
+      - frontend-checks
+      - frontend-ct
+      - drift-checks
+      - contract-guards
+      - conformance
+      - hygiene
+      - bin-guards
+      - tcc-anchor
+      - e2e-isolation-guard
+      - linux-go-checks
+      - macos-e2e
+    # The same condition as auto-beta's, for the same reasons.
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: is this commit still main's head
+        id: freshness
+        run: bash bin/still-main-head
+      - uses: actions/setup-node@v5
+        if: steps.freshness.outputs.fresh == 'yes'
+        with:
+          node-version: '22.10.0'
+          check-latest: false
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-go@v6
+        if: steps.freshness.outputs.fresh == 'yes'
+        with:
+          go-version: '1.26.12'
+          check-latest: false
+          cache-dependency-path: frontend/channelwasm/go.sum
+      - name: build the console
+        if: steps.freshness.outputs.fresh == 'yes'
+        run: bash bin/build-console
+      - uses: actions/upload-artifact@v4
+        if: steps.freshness.outputs.fresh == 'yes'
+        with:
+          name: console-dist
+          path: frontend/dist
+          if-no-files-found: error
+          # A re-run finds the artifact of the attempt before it.
+          overwrite: true
+
+  # 🔴 Add no step that installs, restores a cache or runs a file of the artifact:
+  # whatever runs in this job can take the key. auto-beta-guard (W8) lists the
+  # steps it may have.
+  sign-console:
+    # oc-job-role: release-step
+    needs: [build-console]
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    # The key is a secret of this environment, which only main may use. As a
+    # repository secret, any pushed branch could print it with a workflow of its own.
+    environment: release
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: is this commit still main's head
+        id: freshness
+        run: bash bin/still-main-head
+      - uses: actions/setup-node@v5
+        if: steps.freshness.outputs.fresh == 'yes'
+        with:
+          node-version: '22.10.0'
+          check-latest: false
+          package-manager-cache: false
+      # Outside the checkout, so that no file of it can take the place of one of ours.
+      - uses: actions/download-artifact@v4
+        if: steps.freshness.outputs.fresh == 'yes'
+        with:
+          name: console-dist
+          path: ${{ runner.temp }}/console
+      # The sequence is the commit's time: a browser refuses a console with a lower
+      # one than it has run.
+      - name: sign the console
+        if: steps.freshness.outputs.fresh == 'yes'
+        env:
+          OC_CONSOLE_SIGNING_KEY: ${{ secrets.OC_CONSOLE_SIGNING_KEY }}
+        run: |
+          set -o pipefail
+          if [[ -z "$OC_CONSOLE_SIGNING_KEY" ]]; then
+            echo "::error::the environment 'release' has no secret OC_CONSOLE_SIGNING_KEY, so the console cannot be signed and no beta is published." >&2
+            exit 1
+          fi
+          printf '%s\n' "$OC_CONSOLE_SIGNING_KEY" \
+            | node frontend/scripts/sign-console-bundle.mjs "$RUNNER_TEMP/console" "$(git show -s --format=%ct HEAD)"
+      - uses: actions/upload-artifact@v4
+        if: steps.freshness.outputs.fresh == 'yes'
+        with:
+          name: console-signature
+          path: ${{ runner.temp }}/console/console-bundle.signed
+          if-no-files-found: error
+          overwrite: true
+
+  # ---------------------------------------------------------------------------
   # AUTOMATIC BETA ON A GREEN TRUNK (T-9fe3). Landing on main did not put anything
   # anywhere: the station runs a GitHub RELEASE and autodeploy follows the newest
   # one, never main. So every merged change waited for a human to remember to cut
@@ -677,9 +794,10 @@ jobs:
   # checks, not the cheap ones. A `needs` that falls behind a newly-added gate
   # would publish on a partially-checked commit, so the guard computes the set
   # difference both ways rather than comparing against a hardcoded list.
-  # ⚠️ EVERY GATE, and deliberately NOTHING ELSE — notify runs only on failure, so
-  # needing it would mean this job never runs, and needing each other would be a
-  # `needs` cycle GitHub answers with zero scheduled jobs.
+  # ⚠️ EVERY GATE and the two release steps above, and deliberately NOTHING ELSE —
+  # notify runs only on failure, so needing it would mean this job never runs, and
+  # needing each other would be a `needs` cycle GitHub answers with zero scheduled
+  # jobs.
   auto-beta:
     # oc-job-role: not-a-gate
     needs:
@@ -695,16 +813,14 @@ jobs:
       - e2e-isolation-guard
       - linux-go-checks
       - macos-e2e
+      - build-console
+      - sign-console
     # Both halves are required, and they exclude different things. The ref test
     # keeps a run started by hand on a working branch from publishing it. The event
     # test excludes any OTHER trigger that also reports refs/heads/main, a schedule
     # for example. bin/tests/auto-beta-guard.sh requires both.
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: macos-15
-    # The console signing key is a secret of this environment, which only main may
-    # use. As a repository secret, any pushed branch could print it with a workflow
-    # of its own.
-    environment: release
     # A budget, not a measurement: reading this round's verdict on a hosted macOS
     # runner plus a real product build plus the upload. (It used to include a
     # full local bin/ci.sh; T-7e6c removed that — see the note on runs-on above.)
@@ -747,8 +863,7 @@ jobs:
         with:
           node-version: '22.10.0'
           check-latest: false
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          package-manager-cache: false
 
       # bin/release builds the product here, and the secret scan in this repo
       # treats a missing gitleaks as a FAILURE rather than a skip — so the tool
@@ -758,31 +873,11 @@ jobs:
       - name: install gitleaks
         run: brew install gitleaks
 
-      # ── IS THIS COMMIT STILL main's HEAD? ─────────────────────────────────
-      # Nothing stops anyone re-running an OLD main run, and the version rule is
-      # "greatest existing + patch", so an older tree would be handed a HIGHER tag
-      # than the current one. The station's update check admits by SEMVER ORDER,
-      # not by publication date, so that older tree would WIN: behaviour rolls
-      # backwards while the version number moves forwards.
-      #
-      # A stale run SKIPS, loudly, and does not fail: the run is not broken and
-      # its gate jobs are still a real verdict on that commit.
+      # Checked again although sign-console did: this job can start much later, and
+      # can be re-run alone.
       - name: is this commit still main's head (a re-run of an old run must not publish)
         id: freshness
-        env:
-          OC_TRIGGER_SHA: ${{ github.sha }}
-        run: |
-          set -o pipefail
-          git fetch --quiet origin main
-          HEAD_SHA="$(git rev-parse FETCH_HEAD)"
-          if [[ "$HEAD_SHA" == "$OC_TRIGGER_SHA" ]]; then
-            echo "fresh=yes" >> "$GITHUB_OUTPUT"
-            echo "this run's commit IS main's head ($HEAD_SHA) — proceeding"
-          else
-            echo "fresh=no" >> "$GITHUB_OUTPUT"
-            echo "::notice title=auto-beta skipped::this run's commit ($OC_TRIGGER_SHA) is no longer main's head ($HEAD_SHA), so publishing it would give OLDER code a HIGHER version than what is already out. Nothing was published."
-            echo "SKIPPING the beta: triggering commit $OC_TRIGGER_SHA is not main's head $HEAD_SHA."
-          fi
+        run: bash bin/still-main-head
 
       # The version number is computed, or the one asked for is checked, by a
       # script in the repo, not by inline shell here. It is read-only and creates
@@ -819,14 +914,22 @@ jobs:
       # body — closing the seam rather than fixing a live hole, but "the values
       # happen to be safe today" is not a property anything enforces.
       #
-      # 🔴 OC_CONSOLE_SIGNING_KEY signs what every browser runs. It belongs in this
-      # step's env and nowhere wider: a job-level env would hand it to every action
-      # above.
+      # --console is what build-console built and sign-console signed. bin/release
+      # checks every file of it, so a mix-up of artifacts stops here.
+      - uses: actions/download-artifact@v4
+        if: steps.freshness.outputs.fresh == 'yes'
+        with:
+          name: console-dist
+          path: ${{ runner.temp }}/console
+      - uses: actions/download-artifact@v4
+        if: steps.freshness.outputs.fresh == 'yes'
+        with:
+          name: console-signature
+          path: ${{ runner.temp }}/console
       - name: publish the beta (prerelease) for this commit
         if: steps.freshness.outputs.fresh == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
-          OC_CONSOLE_SIGNING_KEY: ${{ secrets.OC_CONSOLE_SIGNING_KEY }}
           OC_TAG: ${{ steps.tag.outputs.tag }}
           OC_TARGET_SHA: ${{ github.sha }}
         run: |
@@ -834,6 +937,7 @@ jobs:
           bash bin/release publish \
             --beta "$OC_TAG" \
             --target "$OC_TARGET_SHA" \
+            --console "$RUNNER_TEMP/console" \
             --no-settle 2>&1 | tee "$RUNNER_TEMP/publish.log"
 
       - name: upload the publish log

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Builds the console (the dashboard SPA) into frontend/dist.
+#
+# npm runs code of every installed package, so nothing secret may be in this
+# script's environment, and nobody may run it where the console signing key is.
+set -euo pipefail
+# Build each Go module from its own go.mod, never through the root go.work:
+# in workspace mode Go picks dependency versions across all listed modules,
+# which can differ from what this module's go.mod names (go.work is for editors).
+export GOWORK=off
+cd "$(dirname "${BASH_SOURCE[0]}")/../frontend"
+# npm ci = reproducible install from package-lock.json (committed). Fall back to
+# npm install only if no lockfile is present.
+if [[ -f package-lock.json ]]; then
+  npm ci
+else
+  npm install
+fi
+# :8770 serves the REAL backend (M1 wake demo): build with VITE_USE_MOCK=false so
+# the bundle talks to the live gated API (login -> token -> real members/activate),
+# not the mock fixtures. Frontend index.ts reads USE_MOCK = VITE_USE_MOCK !== "false".
+VITE_USE_MOCK=false npm run build
