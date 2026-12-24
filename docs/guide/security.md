@@ -122,7 +122,7 @@ On a machine, a relay can still read:
 
 A browser joins by itself after you sign in. The console's background worker (a part of the console that runs in the browser alongside the page) makes a key for this purpose and keeps it; the key cannot be copied out of the browser, and the page itself never holds it. From then on, the background worker sends every request the console makes to the server through the channel: sign-ins, chat, tasks, secrets, attachments, and the live event connection. If the channel cannot open, the console shows a page saying so and sends nothing unencrypted. While the console is open, it also keeps checking the answers to most of its signed-in requests: when one did not come back through the channel (the background worker no longer handles the page, for example after it was replaced while the page was open), that request has already reached the server without the channel. From then on the console sends nothing that carries your sign-in until the page reloads, and reloads itself, which brings it back on the channel without signing in again (with something not yet sent on the page, it asks you to reload instead). If the same happens again on the page that reload opened, the console does not reload again and shows "The console did not load" instead. If this browser was removed from the channel in another tab, the console carries on without the channel, like a browser that has not joined.
 
-This protection holds as long as the console's page code is the code the server sent. The page code itself (the HTML, the scripts, and the background worker) is still loaded the usual way, through your forwarding, unless you open the console from a GitHub page (see "Opening the console from a GitHub page").
+This protection holds as long as the console's page code is the code the server sent. The page code itself (the HTML, the scripts, and the background worker) is loaded the usual way, through your forwarding, and nothing checks it, unless you open the console from a GitHub page, which checks it before running it (see "Opening the console from a GitHub page").
 
 In a browser, a relay can still read:
 
@@ -240,15 +240,21 @@ A browser that has no background worker or no stored site data, has no Ed25519 k
 
 ### Opening the console from a GitHub page
 
-Normally the console's page code comes through your tunnel outside the encrypted channel. Whoever controls the tunnel could replace that code, and the replaced code could read your password and everything on the screen. With this setting on, you can open the console from a page on GitHub instead. That page holds only the first screen and the background worker that encrypts; after the browser has joined, the console itself comes from your server through the encrypted channel. The tunnel then carries nothing that runs in your browser, so whoever controls it cannot replace the code.
+Normally a browser loads the console's program through your tunnel, outside the encrypted channel. Whoever controls the tunnel could replace that program, and the replaced program could read your password and everything on the screen. With this setting on, you can open the console from a page on GitHub instead, which does not run a replaced program.
+
+The page is small and hardly ever changes. It asks for your station's address, downloads the console from your station, and checks its **signature** before it runs any of it. A signature is a mark that only the holder of a private key can make and that anyone can check. OffiCraft signs the console of every release, and the page holds the public keys to check it with. When a file is not exactly the one that was released, the page does not run it. The sign-in page, the encryption, and the console itself all belong to your station's version, so one page opens stations of different versions.
+
+The console's files still pass through the tunnel, and whoever controls it can read them. They are the same for every station of that version and contain nothing of yours. Signing in does not send your password, and what you do in the console goes through the encrypted channel.
 
 It does not protect against:
 
-- **Whoever can publish to that page.** They can change the code you type your password into. With the default page, that is the OffiCraft project; with your own page, it is anyone who can push to your repository.
-- **The server itself.** The console still comes from your server, so a compromised server can show and read anything, as before.
-- **Browsers that open the station's own address.** That address keeps working, and its page code still comes through the tunnel. The protection covers only the browsers you open from the page.
+- **Whoever can publish to that page.** They can change the page that does the checking. With the default page, that is the OffiCraft project; with your own page, it is anyone who can push to your repository.
+- **Whoever makes the releases.** The signature proves that OffiCraft released this console, not that the release has no faults.
+- **The server itself.** It holds your studio's data. Whoever controls it can read and change that data, and so what the console shows.
+- **Something in between that holds back updates.** It can keep a browser on the version it already has. To a browser that has never opened this station from the page, it can hand an older version that OffiCraft really released.
+- **Browsers that open the station's own address.** That address keeps working, and nothing checks the program it loads through the tunnel.
 
-**Who should use it**: you reach the console through a tunnel or another relay run by someone else, and you do not want to have to trust them with the page code. **Who does not need it**: you open the console only on the server's own computer, or you are content to trust your tunnel.
+**Who should use it**: you reach the console through a tunnel or another relay run by someone else, and you do not want to have to trust them with the console's program. **Who does not need it**: you open the console only on the server's own computer, or you are content to trust your tunnel.
 
 **Turning it on and opening the page**
 
@@ -257,25 +263,25 @@ It does not protect against:
 3. Press "Open this page". The page opens in a new tab. What it shows depends on this browser:
    - If it has not used the page before, the address you are using for the console now is filled in. Go on with step 4.
    - If it already uses this station from the page, the console or its sign-in page opens. Skip step 4.
-   - If it uses another station from the page, you are asked whether to change. "Change station" makes the browser forget the other station (see "Using another station" below) and fills in this one's address; go on with step 4. "Cancel" keeps the other station.
+   - If it uses another station from the page, you are asked whether to change. "Change station" removes what the browser kept for the other station (see "Using another station" below) and fills in this one's address; go on with step 4. "Cancel" keeps the other station.
 
    If you turned the setting on at `http://localhost:7755`, that address works only on that computer; on another device, open the page and enter the address you use from outside.
-4. Check that the browser's address bar shows the page address you chose and that the station address is yours, then press "Connect".
+4. Check that the browser's address bar shows the page address you chose and that the station address is yours, then press "Connect". The page downloads the console and checks it, and your station's sign-in page opens.
 5. Enter your password, and the two-factor code if you use one, and press "Sign in". The browser joins the encrypted channel and opens the console.
 
-From then on, open the page's address (bookmark it), not the station's. The browser remembers one station. A link in the console that only the station's own address can open is not opened from here, and a message says so.
+From then on, open the page's address (bookmark it), not the station's. It opens the station you connected to last, in the version the station runs now. A link in the console that only the station's own address can open is not opened from here, and a message says so.
 
 **Using another station**
 
-In a console opened from the page, open the avatar menu and press "Change station". On the sign-in page, press "Change" beside the station's address. After you confirm, the browser forgets the current station and asks for a new address.
+In a console opened from the page, open the avatar menu and press "Change station". On the sign-in page, press "Change" beside the station's address. After you confirm, the page with the address field opens; the old address stays in it until you enter another one.
 
-This deletes, in this browser only, the station's address, the encrypted-channel key, your sign-in, document comments you have not sent, and what the browser remembered about how you used that station: the last chat, folded groups in the member list, and the theme. Send your comments first; they cannot be brought back. Nothing on the station itself is deleted. To use it again, enter its address and your password again.
+This deletes, in this browser only, the encrypted-channel key for that station, your sign-in, document comments you have not sent, and what the browser remembered about how you used that station: the last chat, folded groups in the member list, and the theme. Send your comments first; they cannot be brought back. Nothing on the station itself is deleted. To use it again, enter its address and your password again.
 
 **Turning it off, or changing the address**
 
 Both disconnect every browser that joined from the page, and the console asks you to confirm first. If the browser you are using is one of them, the confirmation says so. Browsers that opened the station's own address are not affected.
 
-- After you turn it off, no browser can connect from the page. Turn it on again from the station's own address; every browser then has to join again with the password.
+- After you turn it off, the page can still show your station's sign-in page, but nobody can sign in there. Turn it on again from the station's own address; every browser then has to join again with the password.
 - After you change "Page address" and press "Save", browsers join again with the password on the new page. "Restore default" fills in the official OffiCraft page; press "Save" to use it.
 - `ocserverd channel-enforce off` on the server host turns this off as well. Enforcing encryption again does not turn it back on.
 
@@ -297,24 +303,27 @@ What you did in the console while using the page stays:
 
 **Known limits**
 
-- **All sites under the same web domain share the browser's storage.** The default page is under `pkyosx.github.io`, together with the sites `newsletter` and `veincraft` of the same owner. Those sites could read this console's sign-in from your browser, and a compromised station could read what those sites stored in the same browser. If you mind this, use a page on a domain of its own, for example from a GitHub account that publishes no other site.
+- **A station that goes back to an earlier version is refused.** A browser that has used a newer version of this station from the page does not open an older one, because an older version can have security problems that were already fixed. The page has no way to skip this. Open the station's own address, or update the station again.
+- **The station has to run a version with a signed console.** Official releases have one. A station installed from source does not, and opens only at its own address.
+- **All sites under the same web domain share the browser's storage.** The default page is under `pkyosx.github.io`, together with the sites `newsletter` and `veincraft` of the same owner. Those sites could read this console's sign-in from your browser. If you mind this, use a page on a domain of its own, for example from a GitHub account that publishes no other site.
 - **The station recognizes only the domain, not the path.** Another page on the same domain can also join a browser, but it still needs your password.
+- **A new version of the page itself waits until all its tabs are closed.** Until then, the browser keeps using the earlier one. This is about the page only: a new version of your station opens the next time the page loads.
 - **Passkeys do not work from this page.** Joining needs the password, and "Passkeys" is not in Account security there.
 - **There are no push notifications.** The bell is not shown there. To get them, turn them on in a console opened at the station's own address.
 - **HTML and PDF files are not shown.** Download the file to open it.
 
-**Hosting your own page from a fork**
+**Hosting your own page for official releases**
 
-You need a computer with git, Go, and node (the versions are in "Advanced: installing from source" in [Install, upgrade, and uninstall](install.md)).
+Your own page can open stations that run official OffiCraft releases. You publish the page exactly as it is in OffiCraft's repository; nothing is built. You need a computer with git and node (the version is in "Advanced: installing from source" in [Install, upgrade, and uninstall](install.md)).
 
-1. Fork the OffiCraft repository on GitHub and clone your fork. The script publishes to the remote named `origin`, so `origin` has to be your fork.
-2. In the clone, on `main` with no uncommitted changes, run a rehearsal. It builds the page and lists what would change, without pushing anything:
+1. Fork the OffiCraft repository on GitHub, leave its files unchanged, and clone your fork. The script publishes to the remote named `origin`, so `origin` has to be your fork.
+2. In the clone, on an up-to-date `main` with no uncommitted changes, run a rehearsal. It lists what would change, without pushing anything:
 
    ```bash
    bash bin/publish-console-shell
    ```
 
-   The whole `gh-pages` branch becomes this build: anything else on that branch is deleted, and the rehearsal lists it.
+   The whole `gh-pages` branch becomes this page: anything else on that branch is deleted, and the rehearsal lists it.
 3. Publish it to the `gh-pages` branch of your fork:
 
    ```bash
@@ -322,7 +331,7 @@ You need a computer with git, Go, and node (the versions are in "Advanced: insta
    ```
 
 4. In your fork's Pages settings on GitHub, choose the `gh-pages` branch and its root folder. The page's address is `https://<owner>.github.io/<repository>/`.
-5. Wait a few minutes, then check that the published page is the one you built:
+5. Wait a few minutes, then check that the published page is the same as the one in your clone:
 
    ```bash
    bash bin/publish-console-shell --check
@@ -330,7 +339,19 @@ You need a computer with git, Go, and node (the versions are in "Advanced: insta
 
 6. In the console, set "Page address" to your page's address and press "Save".
 
-When the page says that it is older than the station, bring your fork's `main` up to the version your station runs, and repeat steps 2, 3, and 5. You do not have to publish again for every station update: the console itself always comes from your station.
+Updating your station does not require publishing the page again. It is needed only when OffiCraft changes the page itself, for example the keys it holds. If your page refuses an up-to-date station that the default page opens, bring your fork's `main` up to date with OffiCraft's and repeat steps 2, 3, and 5.
+
+**If the repository is named `<owner>.github.io`**, GitHub publishes it at the top of the domain, where the page opens no station: it has to be in a folder. Name the folder yourself by putting these two settings in front of each of the three commands, with your account name in lowercase for `<owner>`:
+
+```bash
+OC_CONSOLE_SHELL_BASE=/<owner>.github.io/OffiCraft/ OC_CONSOLE_SHELL_URL=https://<owner>.github.io/OffiCraft/ bash bin/publish-console-shell
+```
+
+The page's address is then `https://<owner>.github.io/OffiCraft/`.
+
+**If you change OffiCraft itself**
+
+The default page, and any unchanged copy of it, refuses a console you changed, because OffiCraft did not sign it. To open your version from a page, you need signing keys of your own, a page that holds their public halves, and a station built with your private key. The [developer guide](https://github.com/pkyosx/OffiCraft/blob/main/docs/dev/README.md) says how. Without them, your station works as usual at its own address.
 
 For the messages the page can show, see "The console opened from a GitHub page shows a message" in [Troubleshooting and FAQ](troubleshooting.md).
 
