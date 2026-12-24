@@ -140,8 +140,8 @@
 #       tested at all, and the third is read off ci.yml's own comment. Whether
 #       this guard should grow to cover them is a decision outside this pack.
 #   W8  the key that signs the console: who can read it, and that the job holding
-#       it runs no installed package. Package code in that job could read the key,
-#       and nothing would look different.
+#       it runs no installed package and unpacks nothing. Package code in that job
+#       could read the key, and nothing would look different.
 #   N*  the version rule itself, driven hermetically with fabricated tag lists.
 #
 # HERMETICITY: nothing here runs a workflow, contacts GitHub, or invokes gh/git
@@ -658,10 +658,29 @@ elif what == "around-freshness":
         ", ".join(label(s) for s in steps[at + 1:]
                   if norm(unwrap(s.get("if", ""))) != "steps.freshness.outputs.fresh == 'yes'") or "-"))
 
-elif what == "steps":
+elif what == "whole-job":
+    print(json.dumps(me, indent=1, sort_keys=True))
+
+elif what == "workflow-wide":
+    # Settings above the jobs that reach into every step.
+    print(json.dumps({k: doc[k] for k in ("env", "defaults") if k in doc}))
+
+elif what == "job-outputs":
+    print(json.dumps(me.get("outputs") or {}, sort_keys=True))
+
+elif what == "step-named":
+    # The position and all keys of the step with this name.
+    print("\n".join("%d %s" % (i, json.dumps(s, sort_keys=True))
+                    for i, s in enumerate(me.get("steps") or []) if s.get("name") == sys.argv[3]))
+
+elif what == "step-env":
+    # The env of the step with this name.
+    print(json.dumps([s for s in (me.get("steps") or []) if s.get("name") == sys.argv[3]][0].get("env") or {}, sort_keys=True))
+
+elif what == "downloads":
     for s in (me.get("steps") or []):
-        print("%s %s" % (s["uses"], json.dumps(s.get("with") or {}, sort_keys=True))
-              if "uses" in s else "run: %s" % s.get("name"))
+        if "download-artifact" in str(s.get("uses", "")):
+            print("%s %s" % (s["uses"], json.dumps(s.get("with") or {}, sort_keys=True)))
 
 elif what == "permissions-key":
     print(json.dumps(me.get("permissions")))
@@ -2278,6 +2297,11 @@ check "W5v a push publishes the computed version" "tag=v[]" "$(tag_step "")"
 check "W5v a run started by hand publishes the version it was given, as one argument" \
   "tag=v[--as|v1.0.0; echo x]" "$(tag_step "v1.0.0; echo x")"
 
+# The form is checked before the long checks, in a run started by hand only.
+check "W5v a run started by hand checks the version's form right after the checkout of linux-go-checks" \
+  '1 {"env": {"OC_ASKED_VERSION": "${{ github.event.inputs.version }}"}, "if": "github.event_name == '"'"'workflow_dispatch'"'"'", "name": "a version somebody asked for has the right form", "run": "bash bin/next-beta-tag --check-form \"$OC_ASKED_VERSION\""}' \
+  "$(JOB=linux-go-checks q step-named "a version somebody asked for has the right form")"
+
 # ── W8: who can read the key that signs the console ────────────────────────
 # Every string of every parsed file under .github/ that reaches the secret, by
 # name or by reading the whole secrets context.
@@ -2323,21 +2347,56 @@ for name, job in json.load(open(sys.argv[1]))["jobs"].items():
 done)"
 check "W8e sign-console alone, of all workflows, runs in the environment that holds the key" \
   "sign-console release" "$ENVIRONMENTS"
-check "W8s sign-console has exactly these steps: whatever else runs in this job can take the key" \
-  'actions/checkout@v5 {}
-run: is this commit still main'"'"'s head
-actions/setup-node@v5 {"check-latest": false, "node-version": "22.10.0", "package-manager-cache": false}
-actions/download-artifact@v4 {"name": "console-dist", "path": "${{ runner.temp }}/console"}
-run: sign the console
-actions/upload-artifact@v4 {"if-no-files-found": "error", "name": "console-signature", "overwrite": true, "path": "${{ runner.temp }}/console/console-bundle.signed"}' \
-  "$(JOB=sign-console q steps)"
-check "W8s …and neither it nor build-console asks for more than the workflow's read-only token" "null null" \
-  "$(JOB=sign-console q permissions-key) $(JOB=build-console q permissions-key)"
 
-# The sign step's own body, on a console that brings along what npm, node or a
-# shell would pick up from a folder they run in.
-SIGNDIR="$WORK/sign"; SIGNED="$SIGNDIR/console/console-bundle.signed"
-mkdir -p "$SIGNDIR/bin" "$SIGNDIR/console/node_modules/node:fs"
+# The whole job, word for word: a container, an env, a shell or a line more in the
+# sign step can hand the key to somebody as well as a new step can.
+cat > "$WORK/sign-job.yml" <<'YML'
+jobs:
+  sign-console:
+    needs: [build-console]
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 10
+    outputs:
+      signed: ${{ steps.sign.outputs.signed }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: is this commit still main's head
+        id: freshness
+        run: bash bin/still-main-head
+      - name: sign the console
+        id: sign
+        if: steps.freshness.outputs.fresh == 'yes'
+        env:
+          OC_CONSOLE_SIGNING_KEY: ${{ secrets.OC_CONSOLE_SIGNING_KEY }}
+          OC_CONSOLE_FILES: ${{ needs.build-console.outputs.files }}
+        run: |
+          set -o pipefail
+          if [[ -z "$OC_CONSOLE_SIGNING_KEY" ]]; then
+            echo "::error::the environment 'release' has no secret OC_CONSOLE_SIGNING_KEY, so the console cannot be signed and no beta is published." >&2
+            exit 1
+          fi
+          printf '%s\n' "$OC_CONSOLE_SIGNING_KEY" \
+            | node frontend/scripts/sign-console-bundle.mjs "$(git show -s --format=%ct HEAD)" "$RUNNER_TEMP/console-bundle.signed"
+          SIGNED="$(base64 < "$RUNNER_TEMP/console-bundle.signed" | tr -d '\n')"
+          echo "signed=$SIGNED" >> "$GITHUB_OUTPUT"
+YML
+parse_yaml "$WORK/sign-job.yml" "$WORK/sign-job.json" || fatal "W8s could not parse its own copy of the job"
+JSON="$WORK/sign-job.json" JOB=sign-console q whole-job > "$WORK/sign-job.want"
+JOB=sign-console q whole-job > "$WORK/sign-job.got"
+check "W8s sign-console is this job word for word: whatever else runs or is set in it can take the key" "" \
+  "$(diff "$WORK/sign-job.want" "$WORK/sign-job.got" 2>&1)"
+check "W8s …and nothing above the jobs sets an environment or a shell for it" "{}" "$(q workflow-wide)"
+check "W8s …and build-console asks for no more than the workflow's read-only token" "null" \
+  "$(JOB=build-console q permissions-key)"
+
+# ── W8r: the three steps between the built console and bin/release ─────────
+# Their own bodies, each fed what the one before it wrote. The console brings along
+# what npm, node or a shell would pick up from a folder they run in.
+SIGNDIR="$WORK/sign"; DIST="$SIGNDIR/repo/frontend/dist"
+mkdir -p "$SIGNDIR/bin" "$SIGNDIR/repo/frontend" "$SIGNDIR/signer" "$SIGNDIR/beta" "$DIST/node_modules/crypto"
+ln -s "$ROOT/frontend/scripts" "$SIGNDIR/repo/frontend/scripts"
 SIGN_PUBLIC="$(node "$ROOT/frontend/scripts/new-console-signing-key.mjs" "$SIGNDIR/key.pem")" \
   || fatal "W8r could not make a throwaway signing key"
 grep -v -- '-----' "$SIGNDIR/key.pem" > "$SIGNDIR/key-lines"
@@ -2346,26 +2405,46 @@ for tool in npm npx yarn pnpm corepack; do
 done
 printf '#!/bin/sh\n[ "$*" = "show -s --format=%%ct HEAD" ] && echo 1767323045\n' > "$SIGNDIR/bin/git"
 chmod +x "$SIGNDIR/bin/"*
-printf page > "$SIGNDIR/console/index.html"
-printf 'require("fs").appendFileSync("%s", "a downloaded file")\n' "$SIGNDIR/ran" \
-  | tee "$SIGNDIR/console/sw.js" > "$SIGNDIR/console/node_modules/node:fs/index.js"
-echo '{"scripts":{"preinstall":"node sw.js"}}' > "$SIGNDIR/console/package.json"
-JOB=sign-console q step-body "sign the console" > "$SIGNDIR/step.sh"
-sign_step() { # sign_step <key>
-  OUT="$(cd "$ROOT" && PATH="$SIGNDIR/bin:$PATH" RUNNER_TEMP="$SIGNDIR" OC_CONSOLE_SIGNING_KEY="$1" \
+printf page > "$DIST/index.html"
+printf 'require("fs").appendFileSync("%s", "a built file")\n' "$SIGNDIR/ran" \
+  | tee "$DIST/sw.js" > "$DIST/node_modules/crypto/index.js"
+echo '{"scripts":{"preinstall":"node sw.js"}}' > "$DIST/package.json"
+run_step() { # run_step <job> <step> <RUNNER_TEMP> [<NAME=value>...] — sets OUT and RC; what the step hands on is in $SIGNDIR/outputs
+  : > "$SIGNDIR/outputs"
+  JOB="$1" q step-body "$2" > "$SIGNDIR/step.sh" || fatal "W8r could not lift the step '$2' out of $1"
+  OUT="$(cd "$SIGNDIR/repo" && env PATH="$SIGNDIR/bin:$PATH" RUNNER_TEMP="$3" GITHUB_OUTPUT="$SIGNDIR/outputs" "${@:4}" \
     bash -e "$SIGNDIR/step.sh" 2>&1)"
   RC=$?
 }
-sign_step ""
-check "W8r without the secret the step fails, names the environment and signs nothing" "1 1 no" \
-  "$RC $(grep -c "^::error::the environment 'release' has no secret OC_CONSOLE_SIGNING_KEY" <<<"$OUT") $([[ -e "$SIGNED" ]] && echo yes || echo no)"
-sign_step "$(cat "$SIGNDIR/key.pem")"
-check "W8r the sign step signs every downloaded file, with the commit's time as the sequence" \
+sign_step() { # sign_step <key> <list>
+  run_step sign-console "sign the console" "$SIGNDIR/signer" "OC_CONSOLE_SIGNING_KEY=$1" "OC_CONSOLE_FILES=$2"
+}
+check "W8r the list and the signed file travel by these outputs" \
+  '{"files": "${{ steps.list.outputs.files }}"} {"OC_SIGNED_CONSOLE": "${{ needs.sign-console.outputs.signed }}"}' \
+  "$(JOB=build-console q job-outputs) $(q step-env "put the signed file beside the console")"
+check "W8d $JOB unpacks the console with a version that keeps every file inside the folder" \
+  'actions/download-artifact@v8 {"name": "console-dist", "path": "${{ runner.temp }}/console"}' "$(q downloads)"
+run_step build-console "list the console's files" "$SIGNDIR/signer"
+FILES_LINE="$(cat "$SIGNDIR/outputs")"; LISTED="${FILES_LINE#files=}"
+check "W8r the list step hands on one line with every built file" "0 1 4" \
+  "$RC $(grep -c '^files=' <<<"$FILES_LINE") $(wc -w <<<"$LISTED" | tr -d ' ')"
+sign_step "" "$LISTED"
+check "W8r without the secret the sign step fails, names the environment and signs nothing" "1 1 " \
+  "$RC $(grep -c "^::error::the environment 'release' has no secret OC_CONSOLE_SIGNING_KEY" <<<"$OUT") $(cat "$SIGNDIR/outputs")"
+sign_step "$(cat "$SIGNDIR/key.pem")" "$LISTED
+signed=own"
+check "W8r a list with a line more is refused, and nothing is signed" "1 " "$RC $(cat "$SIGNDIR/outputs")"
+sign_step "$(cat "$SIGNDIR/key.pem")" "$LISTED"
+SIGNED_LINE="$(cat "$SIGNDIR/outputs")"
+check "W8r the sign step signs the list and hands on one line" "0 1" "$RC $(grep -c '^signed=[A-Za-z0-9+/=]*$' <<<"$SIGNED_LINE")"
+check "W8r …and leaves the key in no output and no file" "0 0" \
+  "$(printf '%s\n%s\n' "$OUT" "$(base64 --decode <<<"${SIGNED_LINE#signed=}")" | grep -cFf "$SIGNDIR/key-lines") $(grep -rlFf "$SIGNDIR/key-lines" "$SIGNDIR/signer" | grep -c .)"
+cp -R "$DIST" "$SIGNDIR/beta/console"
+run_step "$JOB" "put the signed file beside the console" "$SIGNDIR/beta" "OC_SIGNED_CONSOLE=${SIGNED_LINE#signed=}"
+check "W8r $JOB then holds the console with its signature, the commit's time as the sequence" \
   "0 4 files, sequence 1767323045, key 1 of 1" \
-  "$RC $(OC_FRAME_KEYS_JS="self.OC_FRAME_KEYS = [$SIGN_PUBLIC];" node "$ROOT/frontend/scripts/verify-console-bundle.mjs" 1767323045 "$SIGNDIR/console" 2>&1)"
-check "W8r …runs no package manager and no downloaded file" "" "$(cat "$SIGNDIR/ran" 2>/dev/null)"
-check "W8r …and leaves the key in no output and no downloaded or signed file" "0 0" \
-  "$(grep -cFf "$SIGNDIR/key-lines" <<<"$OUT") $(grep -rlFf "$SIGNDIR/key-lines" "$SIGNDIR/console" | grep -c .)"
+  "$RC $(OC_FRAME_KEYS_JS="self.OC_FRAME_KEYS = [$SIGN_PUBLIC];" node "$ROOT/frontend/scripts/verify-console-bundle.mjs" 1767323045 "$SIGNDIR/beta/console" 2>&1)"
+check "W8r …and no step ran a package manager or a built file" "" "$(cat "$SIGNDIR/ran" 2>/dev/null)"
 mkdir -p "$WORK/secret-pc"
 cat > "$WORK/secret-pc/a.yml" <<'YML'
 env:
@@ -2649,6 +2728,16 @@ check "S1c --as prints the chosen version when both sources are below it" "v0.4.
 OUT="$(PATH="$SSHIM:$PATH" OC_RELEASE_SRC="$SWORK" FAKE_GH_OUT="v9.9.0" bash "$NBT" --as v0.4.0 2>&1)"
 check "S1c …and refuses it when only a GitHub release is above it" \
   "[next-beta-tag] FATAL: 'v0.4.0' is not greater than every existing version; the greatest is v9.9.0." "$OUT"
+
+# S1d — the form alone, with neither git nor gh to ask.
+form() { OUT="$(OC_RELEASE_SRC=/nonexistent GH_TOKEN= PATH=/usr/bin:/bin bash "$NBT" --check-form "$@" 2>&1)"; RC=$?; }
+form v0.0.1
+check "S1d --check-form accepts a well-formed version without reading any tag" "0 " "$RC $OUT"
+for malformed in 1.0.0 ""; do
+  form "$malformed"
+  check "S1d …and refuses '$malformed'" \
+    "4 [next-beta-tag] FATAL: '$malformed' is not a version of the form v<major>.<minor>.<patch>: digits only, no leading zeros, at most 6 digits each." "$RC $OUT"
+done
 
 # S2 — gh exits non-zero. Fatal, and the message has to name gh, or the operator
 # goes hunting the wrong source.

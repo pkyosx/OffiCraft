@@ -444,6 +444,13 @@ jobs:
         with:
           # TestMigrationLockGrowsOnlyAtItsTail reads origin/main; see go-checks.
           fetch-depth: 0
+      # Here because Linux runners start at once: auto-beta would refuse the version
+      # too, but only after every check.
+      - name: a version somebody asked for has the right form
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          OC_ASKED_VERSION: ${{ github.event.inputs.version }}
+        run: bash bin/next-beta-tag --check-form "$OC_ASKED_VERSION"
       - uses: actions/setup-go@v6
         with:
           go-version: '1.26.12'
@@ -546,9 +553,9 @@ jobs:
   # auto-beta must NOT need this job. Both directions would be a `needs` cycle
   # and GitHub would schedule zero jobs.)
   #
-  # SCOPE: push-to-main only. A pull request is somebody's own branch and its red
-  # is already in front of them. A CANCELLED round does not notify either, because
-  # failure() is false for cancelled.
+  # SCOPE: main only, a push or a run started by hand. A pull request is somebody's
+  # own branch and its red is already in front of them. A CANCELLED round does not
+  # notify either, because failure() is false for cancelled.
   notify-main-red:
     # oc-job-role: not-a-gate
     needs:
@@ -589,6 +596,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COMMIT_SHA: ${{ github.sha }}
           REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           if [[ -z "$MAIN_RED_WEBHOOK_URL" ]]; then
@@ -614,7 +622,14 @@ jobs:
           # "項目" and not "檢查": `needs` includes `auto-beta`, which is NOT a
           # gate — calling it a failed CHECK sends the reader hunting for a broken
           # test that does not exist.
-          body="$(printf '主幹紅了：%s@%s\n非 success 的項目：%s\n執行紀錄：%s' "$REPO" "${COMMIT_SHA:0:12}" "${red:-unknown}" "$RUN_URL")"
+          #
+          # A run started by hand also fails on a refused version or because main
+          # moved on, so its red alone does not say that main is broken.
+          what='主幹紅了'
+          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            what='手動發版沒有完成（不一定是主幹壞了）'
+          fi
+          body="$(printf '%s：%s@%s\n非 success 的項目：%s\n執行紀錄：%s' "$what" "$REPO" "${COMMIT_SHA:0:12}" "${red:-unknown}" "$RUN_URL")"
           # --fail-with-body: without it curl exits 0 on 404/502/400 and this step
           # stays green while nobody was told.
           #
@@ -639,9 +654,10 @@ jobs:
   # withdrawn from pages already published. Building runs code of every installed
   # npm package, and such code can change any file and read any process of its own
   # job. So the two never share one: build-console has no secret, and sign-console
-  # runs nothing but this repo's signer on plain node, reading the built files as
-  # data. A package can still change the console that gets signed; it cannot take
-  # the key.
+  # gets none of its files, only the list of them as one line of text (a job
+  # output), which the signer checks before use. Not an artifact: unpacking an
+  # archive that a package could have made can write outside its folder, over the
+  # signer. A package can still change the console that gets signed.
   #
   # Linux: the console holds nothing of the platform it was built on (JavaScript,
   # and wasm that Go cross-compiles), and macOS runners are scarce.
@@ -664,6 +680,8 @@ jobs:
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      files: ${{ steps.list.outputs.files }}
     steps:
       - uses: actions/checkout@v5
       - name: is this commit still main's head
@@ -685,6 +703,12 @@ jobs:
       - name: build the console
         if: steps.freshness.outputs.fresh == 'yes'
         run: bash bin/build-console
+      - name: list the console's files
+        id: list
+        if: steps.freshness.outputs.fresh == 'yes'
+        run: |
+          FILES="$(node frontend/scripts/list-console-files.mjs frontend/dist)"
+          echo "files=$FILES" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: steps.freshness.outputs.fresh == 'yes'
         with:
@@ -694,9 +718,10 @@ jobs:
           # A re-run finds the artifact of the attempt before it.
           overwrite: true
 
-  # 🔴 Add no step that installs, restores a cache or runs a file of the artifact:
-  # whatever runs in this job can take the key. auto-beta-guard (W8) lists the
-  # steps it may have.
+  # 🔴 Add no action, no download and nothing that installs or restores a cache:
+  # whatever runs in this job can take the key. That includes setup-node; the
+  # signer needs nothing newer than the node of the runner's image. auto-beta-guard
+  # (W8) pins this whole job.
   sign-console:
     # oc-job-role: release-step
     needs: [build-console]
@@ -706,29 +731,22 @@ jobs:
     # repository secret, any pushed branch could print it with a workflow of its own.
     environment: release
     timeout-minutes: 10
+    outputs:
+      signed: ${{ steps.sign.outputs.signed }}
     steps:
       - uses: actions/checkout@v5
       - name: is this commit still main's head
         id: freshness
         run: bash bin/still-main-head
-      - uses: actions/setup-node@v5
-        if: steps.freshness.outputs.fresh == 'yes'
-        with:
-          node-version: '22.10.0'
-          check-latest: false
-          package-manager-cache: false
-      # Outside the checkout, so that no file of it can take the place of one of ours.
-      - uses: actions/download-artifact@v4
-        if: steps.freshness.outputs.fresh == 'yes'
-        with:
-          name: console-dist
-          path: ${{ runner.temp }}/console
       # The sequence is the commit's time: a browser refuses a console with a lower
-      # one than it has run.
+      # one than it has run. The signed file goes out as base64: an output of one
+      # line needs no delimiter.
       - name: sign the console
+        id: sign
         if: steps.freshness.outputs.fresh == 'yes'
         env:
           OC_CONSOLE_SIGNING_KEY: ${{ secrets.OC_CONSOLE_SIGNING_KEY }}
+          OC_CONSOLE_FILES: ${{ needs.build-console.outputs.files }}
         run: |
           set -o pipefail
           if [[ -z "$OC_CONSOLE_SIGNING_KEY" ]]; then
@@ -736,14 +754,9 @@ jobs:
             exit 1
           fi
           printf '%s\n' "$OC_CONSOLE_SIGNING_KEY" \
-            | node frontend/scripts/sign-console-bundle.mjs "$RUNNER_TEMP/console" "$(git show -s --format=%ct HEAD)"
-      - uses: actions/upload-artifact@v4
-        if: steps.freshness.outputs.fresh == 'yes'
-        with:
-          name: console-signature
-          path: ${{ runner.temp }}/console/console-bundle.signed
-          if-no-files-found: error
-          overwrite: true
+            | node frontend/scripts/sign-console-bundle.mjs "$(git show -s --format=%ct HEAD)" "$RUNNER_TEMP/console-bundle.signed"
+          SIGNED="$(base64 < "$RUNNER_TEMP/console-bundle.signed" | tr -d '\n')"
+          echo "signed=$SIGNED" >> "$GITHUB_OUTPUT"
 
   # ---------------------------------------------------------------------------
   # AUTOMATIC BETA ON A GREEN TRUNK (T-9fe3). Landing on main did not put anything
@@ -914,18 +927,20 @@ jobs:
       # body — closing the seam rather than fixing a live hole, but "the values
       # happen to be safe today" is not a property anything enforces.
       #
-      # --console is what build-console built and sign-console signed. bin/release
-      # checks every file of it, so a mix-up of artifacts stops here.
-      - uses: actions/download-artifact@v4
+      # --console is what build-console built, with the file sign-console signed.
+      # bin/release checks every file of it, so anything but the listed files stops
+      # there. 🔴 Not download-artifact v4 to v6: from an archive made for it they
+      # write outside the folder, here over the scripts that publish.
+      - uses: actions/download-artifact@v8
         if: steps.freshness.outputs.fresh == 'yes'
         with:
           name: console-dist
           path: ${{ runner.temp }}/console
-      - uses: actions/download-artifact@v4
+      - name: put the signed file beside the console
         if: steps.freshness.outputs.fresh == 'yes'
-        with:
-          name: console-signature
-          path: ${{ runner.temp }}/console
+        env:
+          OC_SIGNED_CONSOLE: ${{ needs.sign-console.outputs.signed }}
+        run: printf '%s' "$OC_SIGNED_CONSOLE" | base64 --decode > "$RUNNER_TEMP/console/console-bundle.signed"
       - name: publish the beta (prerelease) for this commit
         if: steps.freshness.outputs.fresh == 'yes'
         env:

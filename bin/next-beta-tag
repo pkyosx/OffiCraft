@@ -39,6 +39,7 @@
 # `--as <version>` prints that version instead, for a release the owner wants to
 # give a number of its own, if it is greater than everything that exists. Stations
 # take the greatest version, so a lower one would never reach them.
+# `--check-form <version>` checks only how it is written, without reading any tag.
 #
 # WHY THE CANDIDATE SET IS THE UNION OF TWO SOURCES
 # `gh release create <tag>` fails if the tag is taken, and a tag can be taken by
@@ -204,15 +205,21 @@ nbt_next_beta_tag() {
   printf '%s\n' "$next"
 }
 
-# nbt_check_asked <version> — candidates on STDIN. Prints the version when it is
-# a plain vX.Y.Z greater than all of them. Every later version counts up from
-# this one, and it cannot be taken back: a suffix, a leading zero or a number too
-# large for some reader of the version would stay with every release after it.
+# nbt_check_form <version> — is it a plain vX.Y.Z? Every later version counts up
+# from a chosen one, and it cannot be taken back: a suffix, a leading zero or a
+# number too large for some reader of the version would stay with every release
+# after it.
+nbt_check_form() {
+  local n='(0|[1-9][0-9]{0,5})'
+  [[ "$1" =~ ^v$n\.$n\.$n$ ]] \
+    || nbt_die "'$1' is not a version of the form v<major>.<minor>.<patch>: digits only, no leading zeros, at most 6 digits each." 4
+}
+
+# nbt_check_asked <version> — candidates on STDIN. Prints the version when it has
+# the right form and is greater than all of them.
 nbt_check_asked() {
   local asked="$1" candidates base
-  local n='(0|[1-9][0-9]{0,5})'
-  [[ "$asked" =~ ^v$n\.$n\.$n$ ]] \
-    || nbt_die "'$asked' is not a version of the form v<major>.<minor>.<patch>: digits only, no leading zeros, at most 6 digits each." 4
+  nbt_check_form "$asked"
   candidates="$(cat)"
   printf '%s\n' "$candidates" | nbt_assert_tag_absent "$asked"
   base="$(printf '%s\n%s\n' "$candidates" "$asked" | nbt_compute | sed -n '1p')" || exit $?
@@ -231,9 +238,13 @@ case "${1:-}" in
   --as)
     [[ $# -eq 2 && -n "$2" ]] || nbt_die "--as takes exactly one version." 2
     ASKED="$2" ;;
+  --check-form)
+    [[ $# -eq 2 ]] || nbt_die "--check-form takes exactly one version." 2
+    nbt_check_form "$2"
+    exit 0 ;;
   -h|--help|help)
     cat >&2 <<'USAGE'
-usage: bin/next-beta-tag [--as <version>]
+usage: bin/next-beta-tag [--as <version> | --check-form <version>]
 
   Prints the next release tag — v<major>.<minor>.<patch+1>, no suffix — off the
   greatest existing semver tag, where "existing" means git tags AND GitHub
@@ -243,9 +254,12 @@ usage: bin/next-beta-tag [--as <version>]
   --as <version>  print <version> instead, after checking that it is
                   v<major>.<minor>.<patch>, at most 6 digits each, and greater
                   than every existing tag.
+  --check-form <version>
+                  only check that <version> is written that way. Prints nothing
+                  and reads no tags.
 USAGE
     exit 2 ;;
-  *) nbt_die "unexpected argument '$1' — the only option is --as <version>." 2 ;;
+  *) nbt_die "unexpected argument '$1' — the options are --as <version> and --check-form <version>." 2 ;;
 esac
 
 CANDIDATES="$(nbt_collect_candidate_tags)"

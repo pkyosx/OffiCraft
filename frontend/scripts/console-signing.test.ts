@@ -37,6 +37,12 @@ function builtConsole() {
 
 const signedFile = (dist: string) => join(dist, "console-bundle.signed");
 
+const list = (dist: string) => run("list-console-files.mjs", [dist]);
+const signList = (files: string, sequence: string, signed: string, key: string | Buffer = readFileSync(keyFile)) =>
+  run("sign-console-bundle.mjs", [sequence, signed], key, { OC_CONSOLE_FILES: files });
+const sign = (dist: string, sequence: string, key?: string | Buffer) =>
+  signList(list(dist).stdout.trimEnd(), sequence, signedFile(dist), key);
+
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
 beforeAll(() => {
@@ -77,10 +83,62 @@ describe("new-console-signing-key", () => {
   });
 });
 
-describe("sign-console-bundle", () => {
-  it("lists every file by the bytes the station serves, and what is needed to start", () => {
+describe("list-console-files", () => {
+  it("prints one line with the path and the served bytes' sha256 of every file", () => {
+    const listed = list(builtConsole());
+    expect(listed).toMatchObject({ status: 0, stderr: "" });
+    expect(listed.stdout.trimEnd().split(" ").sort()).toEqual(
+      [
+        `${sha256("app")}=/assets/app.js`,
+        `${sha256("page")}=/index.html`,
+        `${sha256("style")}=/assets/app.css`,
+        `${sha256("theme")}=/assets/themes/winter.json`,
+        `${sha256("wasm")}=/channel/occhannel.wasm`,
+        `${sha256("worker")}=/sw.js`,
+      ].sort(),
+    );
+    expect(listed.stdout.match(/\n/g)).toHaveLength(1);
+  });
+
+  it("refuses a console holding a link", () => {
+    const outside = join(root, "outside");
+    writeFileSync(outside, "untouched");
+    for (const path of ["assets/link.js", "console-bundle.signed"]) {
+      const dist = builtConsole();
+      symlinkSync(outside, join(dist, path));
+      expect(list(dist)).toMatchObject({ status: 1, stdout: "", stderr: expect.stringContaining(`${path} is not a regular file`) });
+    }
+  });
+
+  it("refuses two files the station would serve at one path", () => {
     const dist = builtConsole();
-    const signed = run("sign-console-bundle.mjs", [dist, "1766561000"], readFileSync(keyFile));
+    writeFileSync(join(dist, "channel/occhannel.wasm"), "another");
+    expect(list(dist)).toMatchObject({
+      status: 1,
+      stdout: "",
+      stderr: expect.stringContaining("two files are served at /channel/occhannel.wasm"),
+    });
+  });
+
+  it("refuses a file name the signer would refuse", () => {
+    const dist = builtConsole();
+    writeFileSync(join(dist, "assets/two words.js"), "app");
+    expect(list(dist)).toMatchObject({ status: 1, stdout: "", stderr: expect.stringContaining("of the list is not <sha256>=/<path>") });
+  });
+
+  it("asks for a folder", () => {
+    expect(run("list-console-files.mjs", [])).toMatchObject({
+      status: 1,
+      stdout: "",
+      stderr: expect.stringContaining("usage: list-console-files.mjs <dist>"),
+    });
+  });
+});
+
+describe("sign-console-bundle", () => {
+  it("signs every file by the bytes the station serves, and what is needed to start", () => {
+    const dist = builtConsole();
+    const signed = sign(dist, "1766561000");
     expect(signed).toEqual({
       status: 0,
       stdout: "[sign-console-bundle] sequence 1766561000, 6 files, 5 needed to start\n",
@@ -105,41 +163,15 @@ describe("sign-console-bundle", () => {
 
   it("does not list its own earlier result", () => {
     const dist = builtConsole();
-    run("sign-console-bundle.mjs", [dist, "1"], readFileSync(keyFile));
-    expect(run("sign-console-bundle.mjs", [dist, "2"], readFileSync(keyFile)).stdout).toBe(
+    sign(dist, "1");
+    expect(sign(dist, "2").stdout).toBe(
       "[sign-console-bundle] sequence 2, 6 files, 5 needed to start\n",
     );
   });
 
-  it("refuses a console holding a link, and does not write through one", () => {
-    const outside = join(root, "outside");
-    writeFileSync(outside, "untouched");
-    for (const path of ["assets/link.js", "console-bundle.signed"]) {
-      const dist = builtConsole();
-      symlinkSync(outside, join(dist, path));
-      expect(run("sign-console-bundle.mjs", [dist, "1"], readFileSync(keyFile))).toMatchObject({
-        status: 1,
-        stdout: "",
-        stderr: expect.stringContaining(`${path} is not a regular file`),
-      });
-      expect(readFileSync(outside, "utf8")).toBe("untouched");
-    }
-  });
-
-  it("refuses two files the station would serve at one path", () => {
-    const dist = builtConsole();
-    writeFileSync(join(dist, "channel/occhannel.wasm"), "another");
-    expect(run("sign-console-bundle.mjs", [dist, "1"], readFileSync(keyFile))).toMatchObject({
-      status: 1,
-      stdout: "",
-      stderr: expect.stringContaining("two files are served at /channel/occhannel.wasm"),
-    });
-    expect(existsSync(signedFile(dist))).toBe(false);
-  });
-
   it("signs what WebCrypto verifies, and nothing else", async () => {
     const dist = builtConsole();
-    run("sign-console-bundle.mjs", [dist, "7"], readFileSync(keyFile));
+    sign(dist, "7");
     const signed = readFileSync(signedFile(dist));
     const end = signed.indexOf(10);
     const signature = Uint8Array.from(atob(signed.subarray(0, end).toString()), (c) => c.charCodeAt(0));
@@ -158,7 +190,7 @@ describe("sign-console-bundle", () => {
   ])("refuses a key of another kind: %s", (_, make) => {
     const dist = builtConsole();
     const pem = make().privateKey.export({ type: "pkcs8", format: "pem" });
-    expect(run("sign-console-bundle.mjs", [dist, "1"], pem)).toMatchObject({
+    expect(sign(dist, "1", pem)).toMatchObject({
       status: 1,
       stdout: "",
       stderr: expect.stringContaining("the signing key must be an ECDSA P-256 private key"),
@@ -169,7 +201,7 @@ describe("sign-console-bundle", () => {
   it("does not repeat what it was given instead of a key", () => {
     const dist = builtConsole();
     const damaged = readFileSync(keyFile, "utf8").replace("BEGIN PRIVATE", "BEGIN");
-    const refused = run("sign-console-bundle.mjs", [dist, "1"], damaged);
+    const refused = sign(dist, "1", damaged);
     expect(refused).toMatchObject({ status: 1, stdout: "" });
     expect(refused.stderr).not.toContain(damaged.split("\n")[1]);
     expect(existsSync(signedFile(dist))).toBe(false);
@@ -177,12 +209,72 @@ describe("sign-console-bundle", () => {
 
   it.each(["", "0", "-1", "1.5", "yesterday"])("refuses %j as the sequence", (sequence) => {
     const dist = builtConsole();
-    expect(run("sign-console-bundle.mjs", [dist, sequence], readFileSync(keyFile))).toMatchObject({
+    expect(sign(dist, sequence)).toMatchObject({
       status: 1,
       stdout: "",
       stderr: expect.stringContaining("the sequence is a positive whole number"),
     });
     expect(existsSync(signedFile(dist))).toBe(false);
+  });
+
+  describe("given a list that somebody made up", () => {
+    const sha = "a".repeat(64);
+    const good = `${sha}=/index.html`;
+    const entries = (count: number) => Array.from({ length: count }, (_, i) => `${sha}=/${i}`).join(" ");
+    const refusedAs = {
+      form: (n: number) => `entry ${n} of the list is not <sha256>=/<path> with plain letters, digits, ".", "_" and "-"`,
+      repeat: (n: number) => `entry ${n} of the list repeats a path`,
+      long: (n: number) => `the path of entry ${n} of the list is longer than 200 characters`,
+    };
+
+    it.each([
+      ["nothing", "", refusedAs.form(1)],
+      ["another entry on a new line", `${good}\n${sha}=/a.js`, refusedAs.form(1)],
+      ["a newline at the end", `${good}\n`, refusedAs.form(1)],
+      ["a carriage return", `${good}\r`, refusedAs.form(1)],
+      ["two spaces between entries", `${good}  ${sha}=/a.js`, refusedAs.form(2)],
+      ["a double quote", `${good} ${sha}=/a"b`, refusedAs.form(2)],
+      ["a single quote", `${sha}=/a'b`, refusedAs.form(1)],
+      ["a backslash", `${sha}=/a\\u002fb`, refusedAs.form(1)],
+      ["shell characters", `${sha}=/$(id>x);\`id\`|&`, refusedAs.form(1)],
+      ["a parent folder", `${sha}=/a/../../sw.js`, refusedAs.form(1)],
+      ["the folder itself", `${sha}=/./sw.js`, refusedAs.form(1)],
+      ["a hidden file", `${sha}=/.env`, refusedAs.form(1)],
+      ["an empty name", `${sha}=//sw.js`, refusedAs.form(1)],
+      ["a folder", `${sha}=/assets/`, refusedAs.form(1)],
+      ["a path without a slash, here __proto__", `${sha}=__proto__`, refusedAs.form(1)],
+      ["an address", `${sha}=https://example.com/a.js`, refusedAs.form(1)],
+      ["a letter that is not ASCII", `${sha}=/\u0430pp.js`, refusedAs.form(1)],
+      ["an escaped path", `${sha}=/%2e%2e/a.js`, refusedAs.form(1)],
+      ["a hash in capitals", `${"A".repeat(64)}=/a.js`, refusedAs.form(1)],
+      ["a short hash", `${"a".repeat(63)}=/a.js`, refusedAs.form(1)],
+      ["no hash", "/a.js", refusedAs.form(1)],
+      ["JSON", `{"/index.html":"${sha}"}`, refusedAs.form(1)],
+      ["a second JSON document", `${good} {"format":1,"files":{}}`, refusedAs.form(2)],
+      ["a GitHub command", `::stop-commands::x\n::error::own text`, refusedAs.form(1)],
+      ["GitHub's older command form", `${good} ##[add-mask]a`, refusedAs.form(2)],
+      ["the delimiter of a GitHub output", `${good}\nEOF\nsigned=x`, refusedAs.form(1)],
+      ["a GitHub expression", "${{secrets.OC_CONSOLE_SIGNING_KEY}}", refusedAs.form(1)],
+      ["one path twice, with another hash", `${good} ${"b".repeat(64)}=/index.html`, refusedAs.repeat(2)],
+      ["a path of 201 characters", `${sha}=/${"a".repeat(200)}`, refusedAs.long(1)],
+      ["301 entries", entries(301), "the list has 301 entries; at most 300 are allowed"],
+    ])("refuses %s and repeats none of it", (_, files, message) => {
+      const signed = join(mkdtempSync(join(root, "made-up-")), "signed");
+      const refused = signList(files, "1", signed);
+      expect(refused).toMatchObject({ status: 1, stdout: "", stderr: expect.stringContaining(`Error: ${message}\n`) });
+      expect(refused.stderr).not.toMatch(/^::|##\[|\$\{\{secrets|own text/m);
+      expect(existsSync(signed)).toBe(false);
+    });
+
+    it("signs up to 300 entries and paths of 200 characters, and takes names of object properties as names", () => {
+      const signed = join(mkdtempSync(join(root, "made-up-")), "signed");
+      const long = `/${"a".repeat(199)}`;
+      const files = `${entries(297)} ${sha}=${long} ${sha}=/__proto__ ${sha}=/constructor`;
+      expect(signList(files, "1", signed)).toMatchObject({ status: 0, stderr: "" });
+      const listed = JSON.parse(readFileSync(signed, "utf8").split("\n")[1]).files;
+      expect(Object.keys(listed)).toHaveLength(300);
+      expect([listed[long], listed["/__proto__"], listed["/constructor"]]).toEqual([sha, sha, sha]);
+    });
   });
 });
 
@@ -190,7 +282,7 @@ describe("verify-console-bundle", () => {
   let signed: Buffer;
   beforeAll(() => {
     const dist = builtConsole();
-    run("sign-console-bundle.mjs", [dist, "42"], readFileSync(keyFile));
+    sign(dist, "42");
     signed = readFileSync(signedFile(dist));
   });
   const other = () => generateKeyPairSync("ec", { namedCurve: "P-256" }).publicKey.export({ format: "jwk" });
@@ -225,7 +317,7 @@ describe("verify-console-bundle", () => {
   describe("given a folder", () => {
     const signedConsole = (sequence = "42") => {
       const dist = builtConsole();
-      run("sign-console-bundle.mjs", [dist, sequence], readFileSync(keyFile));
+      sign(dist, sequence);
       return dist;
     };
     const verifyFolder = (dist: string, keys: unknown[] = [jwk]) =>

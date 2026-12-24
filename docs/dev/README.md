@@ -74,20 +74,34 @@ cd e2e_test && bash run_all.sh
 
 私鑰外洩就收不回來，而建置會執行每個 npm 套件的程式，它們改得到同一個 job 裡的任何檔案、也讀得到其他程式的記憶體。所以 `ci.yml` 在全部檢查通過後，分三個 job 發版：
 
-1. `build-console`：沒有任何 secret。用 `bin/build-console` 建出 `frontend/dist`，上傳成 artifact。
-2. `sign-console`：唯一拿得到私鑰的 job。下載 artifact、只當資料讀，用 `frontend/scripts/sign-console-bundle.mjs` 簽，上傳簽章檔。🔴 不要在這個 job 加任何會執行 npm 套件、還原 cache 或執行 artifact 內容的步驟；`bin/tests/auto-beta-guard.sh` 逐項釘住它有哪些步驟。
-3. `auto-beta`：把兩個 artifact 合成一個資料夾，交給 `bin/release publish --console <資料夾>`。
+1. `build-console`：沒有任何 secret。用 `bin/build-console` 建出 `frontend/dist`，上傳成 artifact；再用 `frontend/scripts/list-console-files.mjs` 列出每個檔案的路徑和 sha256，一行文字，當成 job output 交出去。
+2. `sign-console`：唯一拿得到私鑰的 job。它不下載任何東西，只收到那一行清單。`frontend/scripts/sign-console-bundle.mjs` 先逐項檢查清單的格式，再做出要簽的內容並簽名，簽好的檔案也用 job output 交出去。🔴 不要在這個 job 加任何 action、下載、安裝或還原 cache 的步驟：解壓縮別人做的壓縮檔，就可能寫到資料夾外面、蓋掉簽名程式。`bin/tests/auto-beta-guard.sh` 逐字釘住整個 job。
+3. `auto-beta`：下載控制台，把簽好的檔案放進同一個資料夾，交給 `bin/release publish --console <資料夾>`。
 
 - `bin/release publish` 在建置前，用**那顆 commit** 的 `keys.js` 驗簽章，並逐檔核對：每個檔案都要和簽過的清單相同，不多也不少。打包後再從每個平台的 `ocserverd` 取出簽過的控制台驗一次。任何一項不過就不上傳。
-- 這樣擋住的是**偷走私鑰**，擋不住**壞套件改掉這一版的內容**：它在 `build-console` 裡改的東西照樣會被簽進去。
+- 這樣分開，是為了不讓 npm 套件**偷走私鑰**。擋不住**壞套件改掉這一版的內容**：它在 `build-console` 裡改的東西照樣會被簽進去。
 - 私鑰（PKCS#8 PEM，ECDSA P-256）是 GitHub 上 environment `release` 的 secret `OC_CONSOLE_SIGNING_KEY`。🔴 不要改放成 repository secret：任何人推一條分支，用自己寫的 workflow 就能把它印出來。這個 environment 要在 GitHub 設定成只有 `main` 能用，repo 裡沒有東西替你檢查。
 - 直接跑 `bin/build` 會自己建一份沒簽的控制台。站台在自己的網址上完全正常，只是外框打不開它，會說「這個站台還不能從這裡開啟」。
 
-自己簽一份，再建進 `ocserverd`（fork 或本機測試用；三行都在 repo 根目錄跑）：
+自己簽一份，再建進 `ocserverd`（fork 或本機測試用），也要分開做。🔴 私鑰不能放在跑過 npm 的帳號讀得到的地方：真的要用的私鑰，放在另一台機器或另一個使用者帳號；只有拿來測試、用完就丟的金鑰才可以都在同一處。
+
+在平常的 checkout 建置並列出檔案（指令都在 repo 根目錄跑）：
 
 ```bash
 bash bin/build-console
-node frontend/scripts/sign-console-bundle.mjs frontend/dist "$(git show -s --format=%ct HEAD)" < <私鑰檔>
+node frontend/scripts/list-console-files.mjs frontend/dist > console-files
+```
+
+在放私鑰的地方，另外 `git clone` 一份沒跑過 npm 的、切到同一個 commit，只把 `console-files` 帶過去簽：
+
+```bash
+OC_CONSOLE_FILES="$(cat console-files)" node frontend/scripts/sign-console-bundle.mjs \
+  "$(git show -s --format=%ct HEAD)" console-bundle.signed < <私鑰檔>
+```
+
+把 `console-bundle.signed` 帶回第一個 checkout，放進 `frontend/dist/`，再建置：
+
+```bash
 OC_CONSOLE_DIST="$PWD/frontend/dist" bash bin/build
 ```
 
@@ -130,7 +144,7 @@ bash bin/publish-console-shell
 - **只替官方版本放頁面**：檔案原封不動，照上面發佈就好，不用 Go、不用建置、也不用金鑰。官方頁面換了內容（例如金鑰）才要同步 fork 並重新發佈。
 - **改了 OffiCraft 本身**：官方頁面不會執行你的控制台，要用自己的一套。
   1. 做兩把金鑰，把 `keys.js` 的內容**換成**自己的兩把公鑰，合併到 fork 的 `main`，再發佈自己的頁面。
-  2. 用自己的私鑰簽，照〈發版時怎麼簽〉最後那三行。`bin/ocserver install` 會呼叫 `bin/build`，所以把第三行換成帶著同一個 `OC_CONSOLE_DIST` 跑它即可。
+  2. 用自己的私鑰簽，照〈發版時怎麼簽〉最後那幾步。`bin/ocserver install` 會呼叫 `bin/build`，所以把最後一行換成帶著同一個 `OC_CONSOLE_DIST` 跑它即可。
   3. 要由 fork 的 GitHub Actions 發版，就在 fork 建立 environment `release` 和它的 secret，並把 `ci.yml` 裡 `bin/next-beta-tag` 與 `bin/release` 兩步的 `OC_RELEASE_GH_REPO` 設成自己的 repo：不設就會對官方 repo 操作。站台檢查更新的來源是 `server/ocserverd/update_check.go` 的 `releaseRepo`，安裝腳本的是 `OC_INSTALL_REPO`，也要一起改，否則站台會更新回官方版本。
 
 ### 本機測試的核心上限：`OC_LOCAL_TEST_WORKERS`（預設 4）
@@ -290,7 +304,7 @@ cd /path/to/another-copy && bash bin/ci.sh   # 與別份副本並跑是支援的
 
 **雲端 check（`.github/workflows/ci.yml`）**：`pull_request` **與 push-to-`main`** 兩個觸發（後者由 T-ab2a 補上：在那之前，合併之後沒有任何東西會跑，所以兩個各自綠的 PR 併起來讓主幹變紅時，要等到下一個開 PR 的人繼承那片紅才會有人發現）。兩個觸發跑的是**同一組檢查、同一份定義**——刻意不為 `main` 另列一份清單。⚠️ **「同一組 job」已經不字面為真**:`notify-main-red`(T-5d3b)、`auto-beta`(T-9fe3)和它前面的 `build-console`、`sign-console` 都是 main-only,PR 上不會跑。字面成立的是**檢查**這一層——這幾個 job 都不檢查任何東西,`main` 不會跑任何 PR 跑不到的檢查——而這一層由 `bin/tests/auto-beta-guard.sh` 用差集擋住(見〈自動發 beta〉)。`main` 上另外**關掉 cancel-in-progress**：被取消的 run 回的是 `cancelled` 而不是紅，那會讓真正弄壞主幹的那顆 commit 完全沒有判決，在 commit 列表上跟「通過了」長得一樣。內容是「雲端跑得動的全部」,而**清單刻意不複製到這裡**(見根目錄 `AGENTS.md` 規則 6:不把會漂的清單寫進文字;本檔下面那句「裡面沒有、也不准有第二份模組清單或閘門清單」講的就是這件事,而這一段本來自己就是那第二份)——以 `Makefile` 的具名項目為準:`grep -nE '^[a-z][a-z0-9-]*:' Makefile`。⚠️ **上行契約那一對是 T-uplink-cloud 從「只在本機」搬上來的，而且兩支一起搬**：它純用 python3 標準函式庫掃 tracked 檔，不要服務、不要金鑰、沒有 macOS 形狀（python3 本來就是這支腳本的硬相依——conformance venv 就在用）。只搬掃描器不搬陽性對照會更糟：沒被驗過的掃描器照樣印綠，那正是「綠得有洞」。⚠️ **這是新增、不是搬離**：`bin/ci.sh` 兩支照跑。⚠️ 🔴 **這一段原本接著寫「`bin/ci.sh` 是完整集合、仍是 land 權威，雲端這份是它在乾淨 Linux 機器上的子集 cross-check」——那句話今天兩個部分都不成立，一併改掉**：(a) **判準已經改在雲端**（owner 2026-08-11，見〈CI〉那段的原話）；(b) **雲端不是本機的子集**：Linux runner 上只重跑 Go 的檢查，其餘都在 macOS。今天的實況是：**兩邊呼叫的是同一份做法**（`Makefile` 的具名項目），差別只在**誰在跑、以誰為準**——雲端那一輪是判準，本機那支是開發當下自己驗自己那塊用的。
 
-**主幹紅了誰會知道（T-5d3b）**：上面那句「要等到下一個開 PR 的人繼承那片紅才會有人發現」原本只被修掉一半——判決確實掛在那顆 commit 上了，但「有人收到通知」這半沒有任何機制（GitHub 的預設失敗通知是每個帳號自己的設定，從 repo 這邊讀不到）。現在 workflow 多一個 `notify-main-red` job：**只在 push-to-`main` 且有 job 失敗時**，打一發回呼到維護者（Kyle）的收件匣，內容是一行「哪顆 commit、哪些 job 紅、執行紀錄連結」。owner 裁定（`rc-c2edbfdc36a1`）**只做回呼、不自動開 issue**。
+**主幹紅了誰會知道（T-5d3b）**：上面那句「要等到下一個開 PR 的人繼承那片紅才會有人發現」原本只被修掉一半——判決確實掛在那顆 commit 上了，但「有人收到通知」這半沒有任何機制（GitHub 的預設失敗通知是每個帳號自己的設定，從 repo 這邊讀不到）。現在 workflow 多一個 `notify-main-red` job：**只在 `main` 的 run 有 job 失敗時**，打一發回呼到維護者（Kyle）的收件匣，內容是「哪顆 commit、哪些 job 紅、執行紀錄連結」。手動啟動的那一輪（指定版號）開頭寫的是「手動發版沒有完成」，因為版號被拒或 `main` 又前進也會讓它變紅，不代表主幹壞了。owner 裁定（`rc-c2edbfdc36a1`）**只做回呼、不自動開 issue**。
 
 ⚠️ **它保證的比你想的少，三條都要知道**：
 
@@ -345,7 +359,14 @@ bin/release promote <tag> --notes <file> [--no-announce] [--dry-run]
 gh workflow run ci.yml --repo pkyosx/OffiCraft --ref main -f version=vX.Y.Z
 ```
 
-它先對 `main` 最新的 commit 跑完全部檢查,全綠才以這個版號發成 beta。版號只能是 `v<major>.<minor>.<patch>`(純數字、沒有前導零、每段最多 6 位),而且必須大於所有現存版本,否則不發。🔴 跑的期間 `main` 又前進了,就什麼都不會發佈,這一輪會變紅並說明原因:重新啟動一次。`--ref` 不是 `main` 時只跑檢查,不發版。
+它先對 `main` 最新的 commit 跑完全部檢查,全綠才以這個版號發成 beta。版號只能是 `v<major>.<minor>.<patch>`(純數字、沒有前導零、每段最多 6 位),而且必須大於所有現存版本,否則不發。寫法不對,`linux-go-checks` 一開始就會變紅,其他檢查仍會跑完;取消這一輪再重新啟動即可。是不是大於現存版本,要到 `auto-beta` 才檢查。
+
+🔴 啟動之後要自己去看這一輪的結果,`main` 又前進時什麼都不會發佈:
+
+- 這一輪已經在跑:它會變紅並說明原因。
+- 這一輪還在等前一輪 `main` 跑完:下一個合併會直接把它取消,**不會有任何通知**(GitHub 每組只留一輪在等)。
+
+兩種情況都是重新啟動一次。`--ref` 不是 `main` 時只跑檢查,不發版。
 
 - `publish` 從 `<sha>` 切一個**丟棄式 detached staging worktree**(不是「當前 tree 乾淨就好」——bytes 來自你指名的那個 commit),在裡面 build、打包每個支援平台各一個 tarball(平台清單是 `bin/release` 的 `RELEASE_PLATFORMS`),**上傳前先驗 artifact**(每個 tarball 的 member list、每顆 binary 都是該 tarball 平台的執行檔格式、從 `go version -m` 讀 ocserverd 真正被 link 進去的 `appVersion`/`buildSHA`、`shasum -c`),然後**一次** `gh release create --prerelease --target <sha>` 帶齊全部 asset(所以不存在「release 已建立但 asset 只上傳一半」的視窗)。
 - 🔴 **`publish` 在 build 之前會先讀「這顆 commit 自己那一輪 GitHub Actions 的判決」,不綠就不發(T-b65e 立閘;T-7e6c 換證據來源,owner 卡 `rc-56fecb4d5aa3`)**。它**不再自己重跑一輪 CI**,而是拿 `GITHUB_RUN_ID` 去問 Actions API 兩件事:

@@ -24,7 +24,9 @@ git config --global user.email test@example.com
 REPO="$TMP/repo"
 mkdir -p "$REPO/bin" "$REPO/frontend/scripts" "$REPO/server/ocserverd" "$TMP/shims" "$TMP/embedded"
 cp "$ROOT/bin/build" "$ROOT/bin/build-console" "$REPO/bin/"
-cp "$ROOT/frontend/scripts/sign-console-bundle.mjs" "$ROOT/frontend/scripts/console-bundle-files.mjs" "$REPO/frontend/scripts/"
+for script in console-bundle-files console-file-list list-console-files sign-console-bundle; do
+  cp "$ROOT/frontend/scripts/$script.mjs" "$REPO/frontend/scripts/"
+done
 echo '{}' > "$REPO/frontend/package-lock.json"
 export SEEN="$TMP/seen" EMBEDDED="$TMP/embedded"
 
@@ -67,12 +69,19 @@ $STEPS" "$RC $(cat "$SEEN")"
 check "and embeds it unsigned, talking to the real server" "./.gitkeep ./assets/app.js ./index.html ./sw.js mock=false" \
   "$(embedded plain) $(cat "$EMBEDDED/plain/index.html")"
 
-# The commands docs/dev/README.md gives a fork, in its order.
+# The commands docs/dev/README.md gives a fork, in its order: the console is built
+# and listed here, and signed in another checkout that gets the list alone.
+CLEAN="$TMP/clean"
+git clone -q "$REPO" "$CLEAN"
 run - bash bin/build-console
 check "bin/build-console builds the console alone" "0 npm ci
 npm run" "$RC $(cat "$SEEN")"
-run - bash -c 'node frontend/scripts/sign-console-bundle.mjs frontend/dist "$(git show -s --format=%ct HEAD)" < "$0"' "$TMP/key.pem"
-check "the signer signs it" "0 [sign-console-bundle] sequence 1767323045, 3 files, 3 needed to start" "$RC $OUT"
+run - bash -c 'node frontend/scripts/list-console-files.mjs frontend/dist > console-files'
+check "its files are listed" "0 3" "$RC $(wc -w < "$REPO/console-files" | tr -d ' ')"
+OUT="$(cd "$CLEAN" && OC_CONSOLE_FILES="$(cat "$REPO/console-files")" node frontend/scripts/sign-console-bundle.mjs \
+  "$(git show -s --format=%ct HEAD)" console-bundle.signed < "$TMP/key.pem" 2>&1)"
+check "the signer signs the list in a checkout that has no console" "0 [sign-console-bundle] sequence 1767323045, 3 files, 3 needed to start" "$? $OUT"
+cp "$CLEAN/console-bundle.signed" "$REPO/frontend/dist/"
 run signed env OC_CONSOLE_DIST=frontend/dist bash bin/build
 check "a build given that console runs no npm" "0 $STEPS" "$RC $(cat "$SEEN")"
 mv "$EMBEDDED/signed/.gitkeep" "$TMP/"
