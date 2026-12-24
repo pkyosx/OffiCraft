@@ -78,7 +78,7 @@ func TestConsoleBundle(t *testing.T) {
 			h := rec.Header()
 			got := answer{rec.Code, h.Get("Content-Type"), h.Get("Content-Encoding"), h.Get("Cache-Control"), strings.TrimSpace(rec.Body.String())}
 			if got != c.want {
-				t.Errorf("got  %+v\nwant %+v", got, c.want)
+				t.Errorf("got  %#v\nwant %#v", got, c.want)
 			}
 			if h.Get("Access-Control-Allow-Origin") != "*" || h.Get("X-Content-Type-Options") != "nosniff" {
 				t.Errorf("another origin must be able to read this, and only as what it is: %v", h)
