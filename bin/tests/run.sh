@@ -565,6 +565,21 @@ else
   bad "bin/tests/publish-console-shell-guard.sh is missing"
 fi
 
+# ── bin/build and the console signing key ───────────────────────────────────
+# Own file, own tempdir with a stand-in repository, npm and go. A key that
+# reaches npm's environment changes nothing anyone would notice.
+BUILDSIGN="$HERE/build-signing-guard.sh"
+echo
+if [[ -f "$BUILDSIGN" ]]; then
+  if run_guard "$BUILDSIGN"; then
+    ok "bin/build console signing suite passed"
+  else
+    bad "bin/build console signing suite FAILED (see output above)"
+  fi
+else
+  bad "bin/tests/build-signing-guard.sh is missing"
+fi
+
 # ── guard-of-the-guard (T-d3e3 rework) ──────────────────────────────────────
 # The ci success-marker guard is dispatched at the very BOTTOM of this file,
 # AFTER the `[[ "$FAIL" == "0" ]] || exit 1` enforcement below, so its exit code
