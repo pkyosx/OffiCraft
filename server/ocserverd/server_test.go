@@ -716,6 +716,16 @@ func TestCmdServe(t *testing.T) {
 		t.Fatalf("cmdServe announced a server after bind failure:\n%s", out.String())
 	}
 
+	t.Run("backs up before migrating, and not again when nothing is left to migrate", func(t *testing.T) {
+		w := newServeWorld(t)
+		backupTestBootDoor(t, w.dbPath, func() {
+			var out strings.Builder
+			if rc := cmdServe(w.env, true, true, &out); rc != 1 || !strings.Contains(out.String(), "already in use") {
+				t.Fatalf("cmdServe returned %d, want the held-port refusal; output:\n%s", rc, out.String())
+			}
+		})
+	})
+
 	t.Run("a value past its deadline is destroyed on the way up and one inside it stays", func(t *testing.T) {
 		const due, live = "rc-aaaaaaaaaaaa", "rc-bbbbbbbbbbbb"
 		w := newServeWorld(t)

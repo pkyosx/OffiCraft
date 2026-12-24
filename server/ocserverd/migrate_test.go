@@ -242,6 +242,16 @@ func TestCmdMigrate(t *testing.T) {
 		t.Fatalf("seeded member count = %d, want at least the default pair", members)
 	}
 
+	t.Run("backs up before migrating, and not again when nothing is left to migrate", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "officraft.db")
+		backupTestBootDoor(t, path, func() {
+			var out strings.Builder
+			if rc := cmdMigrate(envOf(map[string]string{envDatabaseURL: "sqlite:///" + path}), &out); rc != 0 {
+				t.Fatalf("cmdMigrate rc = %d, output=%s", rc, out.String())
+			}
+		})
+	})
+
 	var unsupported strings.Builder
 	if rc := cmdMigrate(func(name string) string {
 		if name == envDatabaseURL {

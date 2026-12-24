@@ -560,7 +560,8 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 	}
 	defer db.Close()
 	// Snapshot BEFORE migrations: a migration, not the binary swap, is what can
-	// hurt the data. Never fatal on purpose — a failed backup must not become an outage.
+	// hurt the data, so an update without one takes no snapshot. Never fatal on
+	// purpose — a failed backup must not become an outage.
 	backupBeforeMigrations(db, dbPath, time.Now(), processSHA)
 	if err := runMigrations(db); err != nil {
 		fmt.Fprintf(out, "[ocserverd] FATAL: goose up: %v\n", err)
