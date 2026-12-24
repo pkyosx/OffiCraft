@@ -404,7 +404,7 @@ def match_card(phase, since, name, batch, task_id, run):
                      re.search(r"驗收|審閱|審核|過目|交付|確認.*索引|索引.*確認|accept", body, re.I))
         else:
             match = (not link and (name in body or batch.casefold() in body.casefold()) and
-                     re.search(r"確認|同意|核准|開始|開工|confirm|approve", body, re.I) and
+                     re.search(r"確認|同意|核准|開始|開工|confirm|approve|" + INTAKE, body, re.I) and
                      (phase != "wait-revised" or re.search(r"\bhigh\b|高強度|高推理", body, re.I)))
         if match:
             print(card["id"])
