@@ -325,9 +325,9 @@ func consolePageOrigin(pageURL string) string {
 	return origin
 }
 
-// consolePagePaths is everything the console page reads on a direct
+// consolePagePaths is everything the console page asks of the API on a direct
 // connection, with its one method: what it needs to join the encrypted
-// channel. 🔴 Never add a path that answers to a credential: everything else
+// channel. (The signed console it runs is public: console_bundle.go.) 🔴 Never add a path that answers to a credential: everything else
 // that page does goes through /api/channel, and a CORS grant here would open
 // that path to the page outside the channel.
 var consolePagePaths = map[string]string{

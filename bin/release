@@ -97,9 +97,9 @@
 # the artifacts.
 #
 # So --no-settle is an EXPLICIT, per-invocation opt-out and nothing else:
-#   * the DEFAULT is unchanged — a human publishing by hand still waits for the
-#     station, and still fails if it never arrives. That wait is worth keeping
-#     for the operator who IS standing in front of that station.
+#   * the DEFAULT is to wait for the station, and to fail if it never arrives.
+#     That wait is worth keeping for an operator who IS standing in front of
+#     that station.
 #   * it is a flag, not an env var and not a changed default, because the caller
 #     that declines to check has to say so where anyone reading the command can
 #     see it.
@@ -955,7 +955,9 @@ macos-e2e"
 # directory, which outlives the run. Nothing here ever prints the value; the log
 # says only which mode was used.
 #
-# 🔴 THE ONE PATH WITH NO VERDICT: A HAND-RUN PUBLISH. Outside Actions there is
+# 🔴 THE ONE PATH WITH NO VERDICT: A HAND-RUN PUBLISH. In practice a rehearsal:
+# without the console signing key, which only the auto-beta job is given, nothing
+# but a --dry-run gets this far. Outside Actions there is
 # no GITHUB_RUN_ID, hence no round of this commit's own to read, and the owner
 # ruled on card rc-538d9ca1ad1d that this WARNS AND PUBLISHES rather than
 # refusing. That is a real cost, accepted explicitly: a publish run by hand
