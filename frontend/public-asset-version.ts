@@ -80,12 +80,8 @@ export function serviceWorkerRevision(read: ReadPublic): string {
  * sha) moves the URL exactly when the worker's bytes change; package.json runs
  * build:channel before vite, so public/channel/ is there by now. Every mode
  * (build, dev, vitest, the Playwright CT harness) needs it: the page reads it
- * unconditionally. A config whose root is not frontend/ passes the public dir;
- * a build that changes a worker file as it writes it passes that change. */
-export function serviceWorkerRevisionDefine(
-  publicDirOverride?: string,
-  asShipped: (read: ReadPublic) => ReadPublic = (read) => read,
-): Plugin {
+ * unconditionally. A config whose root is not frontend/ passes the public dir. */
+export function serviceWorkerRevisionDefine(publicDirOverride?: string): Plugin {
   return {
     name: "oc-service-worker-revision",
     config(config) {
@@ -93,7 +89,7 @@ export function serviceWorkerRevisionDefine(
       const publicDir =
         publicDirOverride ??
         (typeof config.publicDir === "string" ? resolve(root, config.publicDir) : resolve(root, "public"));
-      return { define: { __OC_SW_REV__: JSON.stringify(serviceWorkerRevision(asShipped(publicReader(() => publicDir)))) } };
+      return { define: { __OC_SW_REV__: JSON.stringify(serviceWorkerRevision(publicReader(() => publicDir))) } };
     },
   };
 }

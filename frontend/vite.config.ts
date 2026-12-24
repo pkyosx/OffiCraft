@@ -55,12 +55,7 @@ function testWorkerOptions(mode: string) {
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [
-    inlinePrePaint(),
-    versionPublicLinks(),
-    serviceWorkerRevisionDefine(),
-    react(),
-  ],
+  plugins: [inlinePrePaint(), versionPublicLinks(), serviceWorkerRevisionDefine(), react()],
   server: {
     // api/seeds.ts imports the repo-root seeds/*.md (the single source of truth)
     // via `?raw`. Those files live one level above the Vite root (frontend/), so

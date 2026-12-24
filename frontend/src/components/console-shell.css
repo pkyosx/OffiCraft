@@ -33,12 +33,6 @@
   overflow-wrap: anywhere;
 }
 
-.console-shell-label {
-  margin-bottom: -8px;
-  font-size: 13px;
-  color: var(--color-text-muted);
-}
-
 .console-shell-notice {
   display: flex;
   gap: 10px;

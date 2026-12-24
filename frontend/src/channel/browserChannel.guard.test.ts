@@ -607,7 +607,7 @@ describe("a direct request refused because the station only accepts the channel"
   let idb: ReturnType<typeof fakeIndexedDb>;
 
   // A page load: the guard runs first, as main.tsx does.
-  async function loadPage(record: Record<string, unknown> | null, guard = startChannelGuard) {
+  async function loadPage(record: Record<string, unknown> | null) {
     idb = fakeIndexedDb(record ? { browser: record } : {});
     vi.stubGlobal("indexedDB", idb);
     vi.stubGlobal(
@@ -625,7 +625,7 @@ describe("a direct request refused because the station only accepts the channel"
     });
     reload = vi.fn();
     Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, reload } });
-    expect(await guard()).toEqual({ kind: "ok" });
+    expect(await startChannelGuard()).toEqual({ kind: "ok" });
   }
 
   beforeEach(() => sessionStorage.clear());

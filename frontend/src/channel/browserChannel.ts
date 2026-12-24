@@ -32,7 +32,7 @@ const KEEPALIVE_MS = 10_000;
 // changes them registers at a URL the CDN has never seen; sw.js passes its query
 // on to the scripts it imports. Register only through registerServiceWorker():
 // a register() at another URL flips the registration to that URL.
-export const SW_URL = `${import.meta.env.BASE_URL}sw.js?rev=${__OC_SW_REV__}`;
+export const SW_URL = `/sw.js?rev=${__OC_SW_REV__}`;
 
 const registrations = new WeakMap<ServiceWorkerContainer, Promise<ServiceWorkerRegistration>>();
 

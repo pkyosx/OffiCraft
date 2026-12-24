@@ -12,7 +12,6 @@ export const ORIGIN = "https://station.test";
 /** The shell as published: a static host's origin, under a path. */
 export const SHELL_ORIGIN = "https://name.github.io";
 export const SHELL_BASE = "/repo/console/";
-const WASM_CACHE_PREFIX = "oc-channel-";
 /** The files of the signed console the frame hands the worker. */
 export const FRAME_FILES: Record<string, string> = {
   "/index.html": "<head><title>console</title></head>",
@@ -79,9 +78,6 @@ export interface Harness {
   message: (data: Record<string, unknown>, sourceId?: string) => Promise<Record<string, unknown>>;
   /** What a page sees as navigator.serviceWorker.controller (and `.active`). */
   controller: { postMessage: (data: Record<string, unknown>, ports?: MessagePort[]) => void };
-  /** The worker's Cache Storage by cache name, then by path; the channel
-   * client's own cache is not in it. */
-  kept: Map<string, Map<string, Response>>;
   /** What the worker script imported, as it asked for it. */
   imported: string[];
   /** Every message a page posted to the worker, delivered or not. */
@@ -99,8 +95,7 @@ export function loadWorker({
   join = async () => ({}),
   passkeyJoinStart = async () => ({}),
   passkeyJoinFinish = async () => ({}),
-  kept = new Map(),
-}: { kept?: Map<string, Map<string, Response>>; joined?: boolean; shellStation?: string; stored?: FakeIndexedDb; join?: GoCall; passkeyJoinStart?: GoCall; passkeyJoinFinish?: GoCall } = {}): Harness {
+}: { joined?: boolean; shellStation?: string; stored?: FakeIndexedDb; join?: GoCall; passkeyJoinStart?: GoCall; passkeyJoinFinish?: GoCall } = {}): Harness {
   const shell = shellStation !== undefined;
   const pageUrl = shell ? `${SHELL_ORIGIN}${SHELL_BASE}` : `${ORIGIN}/`;
   const idb = stored ?? fakeIndexedDb({ ...(joined ? JOINED : {}) });
@@ -146,23 +141,8 @@ export function loadWorker({
     self.OC_CHANNEL_BUILD = { hash: "b1", wasm: "/channel/occhannel.wasm?v=b1" };
   };
   const caches = {
-    open: async (name: string) => {
-      if (name.startsWith(WASM_CACHE_PREFIX)) {
-        return { match: async () => new Response("wasm"), put: async () => undefined };
-      }
-      const held = kept.get(name) ?? new Map<string, Response>();
-      kept.set(name, held);
-      return {
-        match: async (path: string) => held.get(path)?.clone(),
-        // As the real one: the entry is there only once the whole body arrived.
-        put: async (path: string, r: Response) => {
-          const body = await r.arrayBuffer();
-          held.set(path, new Response(body, { status: r.status, headers: r.headers }));
-        },
-      };
-    },
-    keys: async () => [...kept.keys()],
-    delete: async (name: string) => kept.delete(name),
+    open: async () => ({ match: async () => new Response("wasm"), put: async () => undefined }),
+    keys: async () => [],
   };
   class Go {
     importObject = {};
@@ -251,7 +231,6 @@ export function loadWorker({
         deliver(data, [ch.port2], sourceId);
       }),
     controller: { postMessage: (data, ports = []) => deliver(data, ports, "page-1") },
-    kept,
     imported,
     posted,
   };

@@ -1,8 +1,13 @@
 import { isBundledBuiltinTheme, type ThemeBundle } from "./themeBundleCore";
 import { themeFileLoaders } from "./themeFileFetch";
-import { BUNDLED_BUILTIN_THEME_URLS } from "./themeFileUrls";
 
-// Not importable by the pre-paint script (import.meta.glob).
+// Each file ships as its own JSON asset, fetched the first time its theme is
+// shown or previewed. Not importable by the pre-paint script (import.meta.glob).
+const FILE_URLS = import.meta.glob<string>(
+  ["../../../themes/modern-office-desk-*.theme.json", "../../../themes/officraft-illustrated-*.theme.json"],
+  { query: "?url&no-inline", import: "default", eager: true }
+);
+
 export function bundledBuiltinThemeLoaderFrom(
   files: Record<string, () => Promise<ThemeBundle>>
 ): (id: string) => Promise<ThemeBundle> {
@@ -12,4 +17,4 @@ export function bundledBuiltinThemeLoaderFrom(
   };
 }
 
-export const loadBundledBuiltinTheme = bundledBuiltinThemeLoaderFrom(themeFileLoaders(BUNDLED_BUILTIN_THEME_URLS));
+export const loadBundledBuiltinTheme = bundledBuiltinThemeLoaderFrom(themeFileLoaders(FILE_URLS));

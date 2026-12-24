@@ -8,7 +8,7 @@ import { SHELL_PATH } from "./mode";
 function carriedByOurWorker(): boolean {
   const script = navigator.serviceWorker?.controller?.scriptURL;
   // Another site on this origin can have a worker of its own.
-  return script !== undefined && new URL(script).pathname === `${SHELL_PATH ?? import.meta.env.BASE_URL}sw.js`;
+  return script !== undefined && new URL(script).pathname === `${SHELL_PATH ?? "/"}sw.js`;
 }
 
 export function wouldLeavePastWorker(target: string | URL): boolean {
