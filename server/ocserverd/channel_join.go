@@ -36,7 +36,7 @@ const (
 	channelJoinMaxPending  = 32
 
 	channelJoinRefusedMsg  = "the join did not complete: wrong password or code, or the exchange was altered on the way"
-	channelJoinNoRecordMsg = "password join is not ready on this station: sign in with the password once on a browser that has already joined (or with enforce mode off) to set it up"
+	channelJoinNoRecordMsg = "password join is not ready on this station: sign in with the password once on a browser that has already joined (or with enforce mode off) to set it up; after a reset with `ocserverd set-password`, restart the server first"
 	// Enforce mode is public (the page carries it), so this answers at once.
 	channelJoinEnforceOffMsg = "enforce mode is off on this station: sign in with the password instead (the browser joins the encrypted channel after the sign-in)"
 )
@@ -59,6 +59,10 @@ type channelJoinSession struct {
 	serverSPKI []byte
 	expires    time.Time
 	alert      joinAlertMark
+	// from is what the start came from. Kept because the finish may no longer say
+	// it: a browser may send that one on a cached preflight after the page was
+	// turned off, or directly after a start sent through the channel.
+	from browserKeySource
 }
 
 func loadOrCreateChannelJoin(path string) (*channelJoinState, error) {
@@ -122,8 +126,8 @@ func (j *channelJoinState) server() (*opaque.Server, error) {
 }
 
 // storedOpaqueRecord is bound to the key material and to the password hash it
-// was made with: after a password change by any path (including the host CLI,
-// which never sees this file) the old record stops matching, so the old
+// was made with: after a password change by any path (including a host
+// CLI that could not make a new one) the old record stops matching, so the old
 // password can no longer join. It is also bound to joinOpaqueConfID.
 type storedOpaqueRecord struct {
 	Record []byte `json:"record"`
@@ -284,12 +288,40 @@ func (s *apiServer) storeOpaqueRecordOrWarn(password, phc string) {
 	}
 }
 
+var errPasswordResetOnHost = errors.New("the password was reset on the server host after this server started; restart the server first")
+
 func (s *apiServer) storeOpaqueRecord(password, phc string) error {
 	blob, err := s.channelJoin.buildOpaqueRecord(password, phc)
 	if err != nil {
 		return err
 	}
-	return s.dal.PutSetting(settingOpaqueRecord, blob)
+	return s.dal.inTx(func(tx *writeTx) error {
+		// Until the restart this process still signs in with the old password; its
+		// record must not replace the one set-password stored for the new one.
+		stored, err := getSettingOn(tx, settingPasswordHash)
+		if err != nil {
+			return err
+		}
+		if stored == nil || *stored != phc {
+			return errPasswordResetOnHost
+		}
+		return putSettingOn(tx, settingOpaqueRecord, blob)
+	})
+}
+
+// opaqueRecordOnHost makes the record for a host command. It makes no key
+// file: serve makes a missing one, and a record made with another would not
+// match it.
+func opaqueRecordOnHost(d *DAL, password, phc string) (string, error) {
+	raw, err := opaqueKeyMaterialOnHost(d)
+	if err != nil {
+		return "", err
+	}
+	skm, err := joinOpaqueConf().DecodeServerKeyMaterial(raw)
+	if err != nil {
+		return "", err
+	}
+	return newChannelJoinState(skm, raw).buildOpaqueRecord(password, phc)
 }
 
 func (j *channelJoinState) put(id string, sess *channelJoinSession) bool {
@@ -377,6 +409,22 @@ func (s *apiServer) HandleChannelJoinStartApiChannelJoinStartPost(w http.Respons
 		writeError(w, http.StatusServiceUnavailable, channelUnavailableMsg)
 		return
 	}
+	from, err := s.passwordJoinSourceOf(r)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	if from.consolePageOrigin != "" {
+		allowed, err := consolePageAllowsOn(s.dal.rdb, from.consolePageOrigin)
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		if !allowed {
+			writeError(w, http.StatusForbidden, consolePageOffJoinMsg)
+			return
+		}
+	}
 	rec, err := s.currentOpaqueRecord()
 	if err != nil {
 		internalError(w, err)
@@ -418,7 +466,7 @@ func (s *apiServer) HandleChannelJoinStartApiChannelJoinStartPost(w http.Respons
 	id := "jn-" + newHexID(16)
 	if !s.channelJoin.put(id, &channelJoinSession{
 		out: out, transcript: joinTranscript(ke1Raw, ke2Raw, serverSPKI), serverSPKI: serverSPKI,
-		expires: time.Now().Add(channelJoinSessionTTL),
+		expires: time.Now().Add(channelJoinSessionTTL), from: from,
 	}) {
 		writeThrottled(w, throttleBurstWait)
 		return
@@ -504,9 +552,7 @@ func (s *apiServer) HandleChannelJoinFinishApiChannelJoinFinishPost(w http.Respo
 		writeError(w, http.StatusUnprocessableEntity, refusal)
 		return
 	}
-	// Minted before the key is stored, so a station that cannot sign (no
-	// signing key) stores no key it cannot hand a session to.
-	token, ttl, err := s.freshOwnerToken()
+	from, err := s.passwordJoinSourceOf(r)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -515,13 +561,9 @@ func (s *apiServer) HandleChannelJoinFinishApiChannelJoinFinishPost(w http.Respo
 	if l := strings.TrimSpace(p.Label); l != "" {
 		label = truncateRunes(l, channelKeyLabelMaxRunes)
 	}
-	key, _, err := s.dal.registerBrowserChannelKey(spki, label, nowSecs())
-	if errors.Is(err, errChannelBrowserKeyRefused) {
-		writeError(w, http.StatusConflict, channelBrowserKeyRefusedMsg)
-		return
-	}
+	key, token, ttl, err := s.joinBrowser(spki, label, sess.from, from)
 	if err != nil {
-		internalError(w, err)
+		writeBrowserKeyError(w, err)
 		return
 	}
 	log.Printf("[channel] browser key %s (%s…) %q joined by password", key.ID, channelKeyFingerprint(spki)[:16], label)

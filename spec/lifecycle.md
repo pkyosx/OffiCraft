@@ -30,6 +30,9 @@
     was minted onto. Omitted entirely when empty. Owner tokens and warden
     tokens carry no `machine_id`. The SSE listener projects observed position from this
     claim (spec/sse.md §5).
+  - `channel_key_id` — OPTIONAL, owner tokens only: the channel key of the console-page
+    browser the token was given to. The token is valid only while that key is active
+    (§1.3 cut 6). Omitted for every other owner token.
 - Verification MUST, in order: check the 3-segment shape; reject any header `alg` other
   than `HS256` (no `alg:none` downgrade); compare the signature **constant-time** against
   each key in the signing-key ring (§1.2) until one matches; require a
@@ -277,7 +280,8 @@ ceiling of the warden lifetime setting (§1.6).
   `/api/login` and junk join traffic cannot make the owner's login answer 429. What waits for the floor is what comes after the
   slot is taken, and the two routes take it at different points:
   - `…/start` answers at once everything it refuses before taking a slot: a malformed
-    body or `ke1` (422), enforce mode off (409), no channel (503), no password-join record
+    body or `ke1` (422), enforce mode off (409), no channel (503), a request from the
+    console page while that page is off (403), no password-join record
     yet (409). From the slot on, every answer is held to
     the floor, the success included — a wrong password is discovered only by the browser,
     which then never sends `…/finish`, so the attempt itself is what must cost — and so
@@ -285,14 +289,18 @@ ceiling of the warden lifetime setting (§1.6).
   - `…/finish` takes its slot before anything but a malformed body (422), enforce mode off
     (409) or no channel (503). Its 401 refusals — unknown or expired join, wrong `ke3`, a payload that does not
     open, a wrong second factor — are held to the floor. A key that cannot be a browser
-    key (422), a key revoked earlier or registered to a machine (409), and the success answer at once.
+    key (422), a key revoked earlier or registered to a machine (409), a
+    join from the console page after that page was turned off or its address changed (409), a
+    join sent through the channel by a browser key revoked meanwhile (403), and
+    the success answer at once.
 
   The passkey join (`POST /api/channel/join/passkey/start` + `…/finish`, reachable only
   inside a join connection of the encrypted channel and answered only while enforce mode
   is on) also ends in an active browser key and an owner token. Its `…/start` does no
   credential work and takes no slot, as `/api/auth/passkey-login/begin`. Its `…/finish`
   takes a slot in the password join's pool before anything but a malformed body (422),
-  a request outside a join connection (409), enforce mode off (409) or no channel (503);
+  a request outside a join connection (409), enforce mode off (409) or no channel (503).
+  At the console page's address `…/start` is refused at once (403) and `…/finish` with the 401;
   every 401 refusal is held to the floor, and a key revoked earlier or registered to a
   machine (409) and the success answer at once. A passkey cannot be guessed, so nothing
   about it is counted as an unfinished join, and a refusal never raises the sign-in alert.
@@ -560,6 +568,22 @@ ceiling of the warden lifetime setting (§1.6).
      200, and the release that close performs is what ends its credentials. Like the other
      per-request cuts it does not tear down an SSE stream that is already open; the close
      enqueues the session STOP in the same call, and the stream ends with the session.
+
+  6. **owner scope — the console page's browser keys.** An owner token that carries
+     `channel_key_id` MUST be refused (401 `invalid token`) by every gated route while that
+     channel key is not active: revoked, missing, or not readable (a failed read MUST refuse
+     here). It does not matter how the request arrives, directly or through another channel
+     key. Turning the console page off, changing its address (`POST
+     /api/channel/console-page`) and `ocserverd channel-enforce off` revoke those keys, and
+     so end exactly the sign-ins of the browsers that joined from the page.
+
+     Every route that issues an owner token MUST decide the claim the same way: the claim of
+     the owner token presented on the request, if it has one; else the channel key the
+     request came through, when that key joined from the console page; else none. The two
+     joins judge the key they have just stored. Without the first rule, a change of password
+     sent through another channel key would turn such a token into one that outlives the
+     page. An event stream already open with such a token ends within seconds of the
+     revocation, also when it was opened through another key.
 
   For every other agent token — a `kind="warden"` credential, and any token on a member
   that has never reported waking — **expiry is not the only invalidation any more**: cut 4

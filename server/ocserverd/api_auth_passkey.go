@@ -331,11 +331,14 @@ func (s *apiServer) HandleBeginPasskeyRegistrationApiAuthPasskeysRegisterBeginPo
 	}
 	var handle []byte
 	if err := s.dal.inTx(func(tx *writeTx) error {
-		var err error
+		err := refusePasskeyFromConsolePageOn(tx, s.browserKeySourceOf(r))
+		if err != nil {
+			return err
+		}
 		handle, err = ensurePasskeyUserHandleOn(tx)
 		return err
 	}); err != nil {
-		internalError(w, err)
+		writeTxError(w, err)
 		return
 	}
 	var exclude []protocol.CredentialDescriptor
@@ -452,6 +455,9 @@ func (s *apiServer) HandleFinishPasskeyRegistrationApiAuthPasskeysRegisterFinish
 		row.AttestationType = "none"
 	}
 	err = s.dal.inTx(func(tx *writeTx) error {
+		if err := refusePasskeyFromConsolePageOn(tx, s.browserKeySourceOf(r)); err != nil {
+			return err
+		}
 		// Read again inside the transaction: a reset between begin and finish
 		// would otherwise let this passkey land under a handle that is gone.
 		current, err := getSettingOn(tx, settingPasskeyUserHandle)
@@ -578,7 +584,7 @@ func (s *apiServer) HandleFinishPasskeyLoginApiAuthPasskeyLoginFinishPost(w http
 		writeError(w, http.StatusUnauthorized, passkeyLoginFailedMsg)
 		return
 	}
-	s.writeOwnerToken(w, s.ownerTokenTTLValue(), time.Now().Unix())
+	s.writeOwnerToken(w, r, s.ownerTokenTTLValue(), time.Now().Unix())
 }
 
 // verifyPasskeyAssertion checks credential against a ceremony already taken

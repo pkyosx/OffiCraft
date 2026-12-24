@@ -358,6 +358,70 @@ func TestChannelEntry(t *testing.T) {
 		})
 	})
 
+	t.Run("a key revoked while the first two requests of one HTTP/2 connection are let in: both are refused, whichever the revoke missed", func(t *testing.T) {
+		srv, api := channelGatewayStack(t)
+		tok := putTestWarden(t, api, "m-chan")
+		key := testP256Key(t, 0x44)
+		keyID := registerTestChannelKey(t, api, tok, key)
+		lookUp := api.channel.lookUpKey
+		var lookups atomic.Int32
+		revoked := make(chan struct{})
+		bothFound := make(chan struct{})
+		api.channel.lookUpKey = func(spki []byte) (*ChannelClientKey, error) {
+			k, err := lookUp(spki)
+			// The first is the handshake's; the next two are the first look of each request.
+			switch lookups.Add(1) {
+			case 3:
+				close(bothFound)
+				<-revoked
+			case 2:
+				<-revoked
+			}
+			return k, err
+		}
+		conf := channelTLSConfig(t, key, testChannelServerSPKI(t))
+		conf.NextProtos = []string{"h2"}
+		tc, err := channelDial(t.Context(), srv.URL, conf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := &http.Client{Timeout: time.Minute, Transport: &http.Transport{ForceAttemptHTTP2: true, MaxConnsPerHost: 1,
+			DialTLSContext: func(context.Context, string, string) (net.Conn, error) { return tc, nil }}}
+		answers := make(chan string, 2)
+		for range 2 {
+			go func() {
+				req, _ := http.NewRequest("GET", "https://station/api/events", nil)
+				req.Header.Set("Authorization", "Bearer "+tok)
+				resp, err := c.Do(req)
+				if err != nil {
+					answers <- err.Error()
+					return
+				}
+				defer resp.Body.Close()
+				if resp.StatusCode == http.StatusOK {
+					answers <- "200, streaming"
+					return
+				}
+				b, _ := io.ReadAll(resp.Body)
+				answers <- strconv.Itoa(resp.StatusCode) + " " + string(b)
+			}()
+		}
+		select {
+		case <-bothFound:
+		case <-time.After(30 * time.Second):
+			t.Fatal("the two requests did not reach their key lookup")
+		}
+		revokeTestChannelKey(t, api, keyID)
+		api.channel.closeKeyConns([]string{keyID}, nil)
+		close(revoked)
+		want := `403 {"error":{"code":"forbidden","message":"channel client key refused: client key ` + keyID + ` is revoked"}}`
+		for range 2 {
+			if got := <-answers; got != want {
+				t.Errorf("a first request: want %s, got %s", want, got)
+			}
+		}
+	})
+
 	t.Run("while the key cannot be read the key is not refused and no request is served; once it can, the same key works", func(t *testing.T) {
 		eachChannelProtocol(t, func(t *testing.T, proto string, offer func(*tls.Config) *tls.Config) {
 			srv, api := channelGatewayStack(t)

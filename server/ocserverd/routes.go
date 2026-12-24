@@ -443,6 +443,9 @@ func (routeAuths) ChannelStatusApiChannelStatusGet() routeAuth                  
 
 // Owner personal security, like passkeys: an AI member must not switch it.
 func (routeAuths) ChannelEnforceApiChannelEnforcePost() routeAuth { return Gated(principalOwner) }
+func (routeAuths) ChannelConsolePageApiChannelConsolePagePost() routeAuth {
+	return Gated(principalOwner)
+}
 
 // Owner only: what the assistant is asked to do is the Owner's call.
 func (routeAuths) ChannelMigrationAskAssistantApiChannelMigrationAskAssistantPost() routeAuth {
