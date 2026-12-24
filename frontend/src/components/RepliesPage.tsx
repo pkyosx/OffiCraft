@@ -76,7 +76,6 @@ import type {
 import type { Member } from "../types";
 import { isHttpStatus } from "../api/errors";
 import { cardChangedMeanwhile } from "../lib/turnReplyCardExternal";
-import { useIsMobile } from "../hooks/useIsMobile";
 import { useMembers } from "../hooks/useMembers";
 import { outsourceWorkersOf } from "../hooks/sharedRoster";
 import { MentionRosterContext, useMentionRoster } from "../hooks/useMentionComposer";
@@ -167,8 +166,8 @@ import {
   ReplyCardExpiredBody,
   ReplyCardLinkComments,
   ReplyCardHandledRow,
-  ReplyCardAskerLine,
   ReplyCardHead,
+  replyCardClass,
   ReplyCardQuestionAttachments,
   ReplyCardTaskRow,
   replyCardAskerTask,
@@ -259,7 +258,6 @@ export function RepliesPage({
   openerId?: string;
 }) {
   const { t, msg, locale } = useI18n();
-  const mobile = useIsMobile();
   const { members, loading: membersLoading } = useMembers({ showsUnread: false });
   const workers = outsourceWorkersOf(members);
   const {
@@ -1691,8 +1689,6 @@ export function RepliesPage({
     }
   }
 
-  const idBelow = (row: ReplyCardRow) => mobile && row.external != null;
-
   /** The card's first line, drawn from the LIGHT ROW so it costs no read:
    * where the card stands, its own id, then at the right end what the card
    * offers and 複製整張卡片內容 with a mouse, the waited pill, and the chevron. */
@@ -1708,7 +1704,6 @@ export function RepliesPage({
         external={row.external}
         state={state}
         lapsed={secretLapsed(row)}
-        idBelow={idBelow(row)}
       >
         <div className="reply-card__head-end">
           <div className="reply-card__actions">
@@ -1807,7 +1802,7 @@ export function RepliesPage({
         // padding for ChatReplyCard's bare one-line stub, and this page's
         // collapsed card is a REAL card (head, title, meta) that keeps its box.
         className={
-          opts.className +
+          `${replyCardClass(row.external)} ${opts.className}`.trimEnd() +
           (row.id === selectingId ? " reply-card--selecting" : "") +
           (row.id === pressMenu ? " reply-card--pressed" : "")
         }
@@ -1825,9 +1820,7 @@ export function RepliesPage({
             })}
       >
         {renderHead(row, opts.state, open, opts.stamp)}
-        <ReplyCardAskerLine id={row.id} idHere={idBelow(row)}>
-          {renderAsker(row)}
-        </ReplyCardAskerLine>
+        {renderAsker(row)}
         {opts.notice}
         {/* The ask's TITLE, drawn once and in ONE place — always visible, above
           * the fold of a collapsed card. It is the third line of the head strip
@@ -1878,7 +1871,7 @@ export function RepliesPage({
     const until = row.snoozedUntilTs ?? null;
     return renderCard(row, {
       testId: `${state}-card`,
-      className: asSnoozed ? "reply-card reply-card--snoozed" : "reply-card",
+      className: asSnoozed ? "reply-card--snoozed" : "",
       state,
       // ONE stamp, at the head's right edge, AFTER 作廢 (owner 2026-09-11).
       // 🔴 No absolute 開卡 stamp beside it — owner saw one on this very head and
@@ -1952,9 +1945,7 @@ export function RepliesPage({
     const ts = handledTsOf(row);
     return renderCard(row, {
       testId: expired ? "expired-card" : "answered-card",
-      className: `reply-card ${
-        expired ? "reply-card--expired" : "reply-card--answered"
-      }`,
+      className: expired ? "reply-card--expired" : "reply-card--answered",
       state: expired ? "expired" : "answered",
       // A secret card shows no time (owner).
       handled:

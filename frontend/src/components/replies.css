@@ -118,11 +118,17 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  --reply-card-pad-x: 18px;
-  padding: 16px var(--reply-card-pad-x);
+  padding: 16px 18px;
   border-radius: 14px;
-  border: 1px solid color-mix(in srgb, var(--color-overlay) 6%, transparent);
-  background: var(--color-card);
+  /* What kind of card it is, never its state (owner). */
+  --reply-card-color: var(--color-reply-card);
+  border: 1px solid color-mix(in srgb, var(--reply-card-color) 30%, transparent);
+  background: color-mix(in srgb, var(--reply-card-color) 7%, var(--color-card));
+  /* On the tint itself an id would fall under AA in office. */
+  --id-chip-under: var(--color-card);
+}
+.reply-card--external {
+  --reply-card-color: var(--color-external-card);
 }
 /* The whole card is the open/close toggle (owner 2026-09-11「預設全部折疊」),
    the same mechanism .task-card uses — so it carries the same cursor and the
@@ -160,7 +166,8 @@
 .reply-card__status-icon--waiting {
   color: var(--color-step-waiting-owner);
 }
-.reply-card__status-icon--external {
+.reply-card__status-icon--external,
+.reply-card__status-globe {
   color: var(--color-step-waiting-external);
 }
 .reply-card__status-icon--answered {
@@ -168,77 +175,6 @@
 }
 .reply-card__id {
   min-width: 0;
-}
-/* An external card: its first line is a band across the top of the card, in a
- * colour a theme can set on its own. */
-.reply-card:has(> .reply-card__head--external) {
-  padding-top: 0;
-  border-color: color-mix(in srgb, var(--color-external-card) 50%, transparent);
-}
-.reply-card__head--external {
-  margin: 0 calc(-1 * var(--reply-card-pad-x));
-  padding: 8px var(--reply-card-pad-x);
-  border-radius: 13px 13px 0 0;
-  background: color-mix(in srgb, var(--color-external-card) 20%, var(--color-card));
-}
-.reply-card__external-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13.5px;
-  font-weight: 700;
-  white-space: nowrap;
-  color: var(--color-text-strong);
-}
-.reply-card__external-name svg {
-  flex: none;
-  color: var(--color-external-card);
-}
-.reply-card__external-state {
-  padding: 3px 10px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--color-external-card) 20%, transparent);
-  color: var(--color-text-strong);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.reply-card__folded-external {
-  flex: none;
-  max-width: 60%;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.reply-card__folded-external > .reply-card__external-state {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.reply-card__folded-external > [role="img"] {
-  flex: none;
-  display: inline-flex;
-  color: var(--color-external-card);
-}
-/* The one state that asks the owner for something. */
-.reply-card__external-state--waiting {
-  background: var(--color-step-waiting-owner);
-  color: var(--color-on-warn);
-}
-.reply-card__external-state--answered {
-  background: color-mix(in srgb, var(--color-step-done) 20%, transparent);
-}
-.reply-card__asker-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 10px;
-}
-.reply-card__asker-line > .person-block {
-  flex: 1 1 120px;
-}
-.reply-card__asker-line > .reply-card__id {
-  flex: none;
 }
 .reply-card__fold {
   flex: none;
@@ -637,7 +573,8 @@
   white-space: nowrap;
 }
 .reply-tag--ai {
-  background: var(--color-accent-soft);
+  /* On a reply card's tint itself the accent falls under AA in the night themes. */
+  background: linear-gradient(var(--color-accent-soft), var(--color-accent-soft)), var(--color-card);
   color: var(--color-accent);
 }
 .reply-tag--pick {
@@ -910,9 +847,7 @@
  * message column and leaves only the timestamp column beside it. */
 .reply-card--chat {
   width: 100%;
-  --reply-card-pad-x: 15px;
-  padding: 13px var(--reply-card-pad-x);
-  border-color: color-mix(in srgb, var(--color-accent) 30%, transparent);
+  padding: 13px 15px;
 }
 /* The options and the answer of a chat card: a grouping for the selection
  * mode to hide, with no box of its own. */
@@ -921,12 +856,7 @@
 }
 @media (max-width: 720px) {
   .reply-card {
-    --reply-card-pad-x: 14px;
     padding: 14px;
-  }
-  /* A chat card has no asker's line to take the id: it goes under the name. */
-  .reply-card--chat > .reply-card__head--external > .reply-card__id {
-    order: 1;
   }
   /* An outsource asker's task title: one line, ending in 「…」 when cut. */
   .reply-card__worker-task .current-task-title {

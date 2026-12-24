@@ -80,6 +80,8 @@ export interface Messages {
   replyExpireConfirmTitle: (summary: string) => string;
   replyTurnBackTitle: (summary: string) => string;
   replyRevokeLinkTitle: (summary: string) => string;
+  /** 「外部請示卡 · 待外部回覆」 */
+  replyExternalCardState: (state: string) => string;
   /** 「最多 2,000 字」 */
   askTooLong: (maxChars: number) => string;
   replySelectedCount: (n: number) => string;
@@ -473,6 +475,7 @@ export function makeMessages(t: Dict, language: Lang): Messages {
       `${replies.expireConfirmTitleLead}${summary}${replies.expireConfirmTitleTail}`,
     replyTurnBackTitle: (summary) =>
       `${replies.turnBackTitleLead}${summary}${replies.turnBackTitleTail}`,
+    replyExternalCardState: (state) => `${t.replies.externalCardName} · ${state}`,
     replyRevokeLinkTitle: (summary) =>
       `${replies.revokeLinkTitleLead}${summary}${replies.revokeLinkTitleTail}`,
     askTooLong: (maxChars) => `${ask.tooLongLead} ${num(maxChars)} ${ask.tooLongTail}`,

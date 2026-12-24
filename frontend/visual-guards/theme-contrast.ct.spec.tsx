@@ -34,6 +34,8 @@
 //      which share the card head with it.
 //   ⑨ a theme that does not set the --color-step-* tokens still paints each
 //      icon in the colour its own pack gives the token that status follows.
+//   ⑩ every text on a reply card, ordinary and external, clears AA on the card's
+//      own tint.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,6 +44,7 @@ import type { Page } from "@playwright/test";
 import { ThemeContrastStory } from "./stories/ThemeContrastStory";
 import { TaskCardDueStory } from "./stories/TaskCardDueStory";
 import { TaskCardSectionsStory } from "./stories/TaskCardSectionsStory";
+import { ExternalTaskCardsStory } from "./stories/ExternalReplyCardStory";
 import {
   BUILTIN_THEME_IDS,
   expectBuiltinApplied,
@@ -449,6 +452,50 @@ for (const theme of STEP_THEMES) {
     for (const [which, ratio] of Object.entries(ratios)) {
       expect.soft(Number(ratio), `${which}: ${ratio}:1`).toBeGreaterThanOrEqual(4.5);
     }
+  });
+}
+
+/** Every text of the cards on screen: its colour, and what is painted under it. */
+async function cardTexts(page: Page) {
+  const raw = await page.locator("[data-reply-card-id]").evaluateAll((cards) =>
+    cards.flatMap((card) =>
+      [...card.querySelectorAll<HTMLElement>("*")]
+        .filter((el) => el.getClientRects().length > 0 && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()))
+        .map((el) => {
+          const layers: string[] = [];
+          for (let n: HTMLElement | null = el; n; n = n.parentElement) {
+            const { backgroundImage, backgroundColor } = getComputedStyle(n);
+            // One colour laid over another is written as a gradient from it to itself.
+            const veil = backgroundImage.match(/^linear-gradient\((rgba?\([^)]+\)), \1\)$/)?.[1];
+            layers.push(...(veil ? [veil] : []), backgroundColor);
+          }
+          return { what: `${(card as HTMLElement).dataset.replyCardId} ${el.className || el.tagName}`, color: getComputedStyle(el).color, layers };
+        }),
+    ),
+  );
+  return raw.map(({ what, color, layers }) => {
+    const under = foldZone(layers);
+    return { what, ratio: contrast(over(parseColor(color), under), under) };
+  });
+}
+
+for (const theme of STEP_THEMES) {
+  test(`${theme.id}: every text of ordinary and external reply cards clears AA (≥4.5:1) on their tint`, async ({ mount, page }) => {
+    await page.setViewportSize({ width: 1280, height: 1400 });
+    if (theme.kind === "builtin") await selectBuiltinTheme(page, theme.id);
+    else await applyPack(page, theme.colors);
+    const cmp = await mount(<ExternalTaskCardsStory />);
+    for (const id of ["rc-answered", "rc-plain-answered"])
+      await cmp.locator(`[data-reply-card-id="${id}"]`).getByTestId("task-reply-card-expand").click();
+    for (const id of ["rc-plain", "rc-asked", "rc-review"])
+      await cmp.locator(`[data-reply-card-id="${id}"] header`).click({ position: { x: 3, y: 3 } });
+    await expect(cmp.getByTestId("external-answer")).toHaveCount(2);
+    if (theme.kind === "builtin") await expectBuiltinApplied(page, theme.id);
+    const texts = await cardTexts(page);
+    expect(texts.length).toBeGreaterThan(30);
+    console.log(`${theme.id} lowest text contrast on a reply card: ${Math.min(...texts.map((t) => t.ratio)).toFixed(2)}`);
+    const failures = texts.filter((t) => t.ratio < 4.5).map((t) => `${t.what}: ${t.ratio.toFixed(2)}:1`);
+    expect(failures).toEqual([]);
   });
 }
 

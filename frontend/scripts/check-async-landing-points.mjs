@@ -274,23 +274,9 @@ const REGISTRY = [
   {
     file: "lib/turnReplyCardExternal.ts",
     kind: "await",
-    count: 4,
+    count: 6,
     verdict:
-      "returns the receipt to its caller, which folds it by card id",
-  },
-  {
-    file: "lib/publicAddressReport.ts",
-    kind: ".then/.catch/.finally",
-    count: 1,
-    verdict:
-      "logs a failed report; the next page load sends it again",
-  },
-  {
-    file: "lib/publicAddressReport.ts",
-    kind: "await",
-    count: 2,
-    verdict:
-      "remembers in this browser the address the station took; no screen shows it",
+      "returns the receipt to its caller, which folds it by card id; taking a card back returns nothing or throws. Writes nothing itself",
   },
   {
     file: "components/ReplyCardBody.tsx",
@@ -500,6 +486,13 @@ const REGISTRY = [
     count: 2,
     verdict:
       "the selection-mode bar's ResizeObserver on itself and the selected row, and its MutationObserver on the thread that acts only when the selected row's place in the list moved. Neither writes React state: the room the bar covers (a CSS variable on the thread's parent pane) and, only while that row is under the bar and its top is still below the thread's top (never upwards), the thread's scrollTop (the thread handed in as `root`), both re-measured from the DOM as it is now. The bar is mounted only while that one message is in selection mode, so leaving the mode or the room disconnects both and removes the variable in the same cleanup",
+  },
+  {
+    file: "components/ClampedText.tsx",
+    kind: "Observer",
+    count: 1,
+    verdict:
+      "re-measures this block's own text and writes only its own two flags (cut off, open), read from the element as it is now; disconnected in the same effect's cleanup, so a block that is gone gets no write",
   },
   {
     file: "components/IdChips.tsx",

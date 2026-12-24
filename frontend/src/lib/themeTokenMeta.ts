@@ -242,6 +242,10 @@ const TOKEN_META: Record<string, TokenMeta> = {
     group: "status",
     label: { zh: "步驟已取代", en: "Step superseded" },
   },
+  "--color-reply-card": {
+    group: "status",
+    label: { zh: "請示卡", en: "Reply card" },
+  },
   "--color-external-card": {
     group: "status",
     label: { zh: "外部請示卡", en: "External reply card" },

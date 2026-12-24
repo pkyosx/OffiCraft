@@ -34,7 +34,6 @@ import { formatAbsolute } from "../lib/dateFormat";
 import { avatarKindForMember } from "../lib/avatarKind";
 import { OWNER_ID } from "../lib/ownerUnread";
 import { useReplyCardSnoozed, useWaitingReplyCardRow } from "../hooks/useReplyCards";
-import { useIsMobile } from "../hooks/useIsMobile";
 import { awaitsExternal, standingExternalAnswer } from "../lib/externalCard";
 import { useLongPress } from "../hooks/useLongPress";
 import { useWorkerAvatarUrls, useWorkerCodenames } from "../hooks/useWorkerCodenames";
@@ -43,11 +42,11 @@ import {
   ReplyCardAnsweredBody,
   ReplyCardExpiredBody,
   ReplyCardHandledRow,
-  ReplyCardAskerLine,
   ReplyCardHead,
   ReplyCardLinkComments,
   ReplyCardQuestionAttachments,
-  ReplyCardFoldedState,
+  ReplyCardStatusIcon,
+  replyCardClass,
   ReplyCardWaitingBody,
   replyCardAskerTask,
 } from "./ReplyCardBody";
@@ -91,7 +90,6 @@ export function TaskReplyCard({
   workers?: OutsourceWorkerView[];
 }) {
   const { t, msg } = useI18n();
-  const mobile = useIsMobile();
   const [, setRoute] = useHashRoute();
   const [card, setCard] = useState<ReplyCard | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -335,7 +333,7 @@ export function TaskReplyCard({
     return (
       <>
         <div
-          className="reply-card task-reply-card task-reply-card--collapsed"
+          className={`${replyCardClass(facts?.external)} task-reply-card task-reply-card--collapsed`}
           {...longPress}
           data-testid="task-reply-card"
           data-reply-card-id={replyCardId}
@@ -351,7 +349,7 @@ export function TaskReplyCard({
             onClick={() => setOpen(true)}
           >
             <ChevronRightIcon size={12} className="reply-card__caret" />
-            <ReplyCardFoldedState
+            <ReplyCardStatusIcon
               external={facts?.external}
               state={expiredStub ? "expired" : "answered"}
               id={stubIconId}
@@ -396,8 +394,6 @@ export function TaskReplyCard({
       ? (card.status === "expired" ? card.expiredTs : card.answeredTs) ?? null
       : null;
 
-  const idBelow = mobile && card != null && facts?.external != null;
-
   // The same first line, asker, title, meta rows and divider as the 請示 page's card.
   // No 相關任務 row: the card already sits inside its task.
   return (
@@ -407,7 +403,7 @@ export function TaskReplyCard({
       chatMessageId={card?.chatMessageId}
     >
       <div
-        className="reply-card task-reply-card"
+        className={`${replyCardClass(facts?.external)} task-reply-card`}
         {...longPress}
         data-testid="task-reply-card"
         data-reply-card-id={replyCardId}
@@ -427,7 +423,6 @@ export function TaskReplyCard({
           external={facts?.external}
           state={headState}
           lapsed={secretLapsed(card)}
-          idBelow={idBelow}
         >
           <div className="reply-card__head-end">
             <div className="reply-card__actions">
@@ -453,7 +448,6 @@ export function TaskReplyCard({
         </ReplyCardHead>
 
         {card && (
-          <ReplyCardAskerLine id={replyCardId} idHere={idBelow}>
           <PersonBlock
             name={askerMember?.name ?? askerWorker?.codename ?? unlistedNames.get(askerId) ?? askerId}
             avatar={{
@@ -480,7 +474,6 @@ export function TaskReplyCard({
             avatarTestId="reply-card-opener"
             nameTestId="reply-card-asker-name"
           />
-          </ReplyCardAskerLine>
         )}
         {/* T-a20b: summary is agent-authored free text (markdown), like body. */}
         {card?.summary && (

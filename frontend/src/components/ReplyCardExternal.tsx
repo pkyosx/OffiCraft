@@ -13,6 +13,7 @@ import type {
 import { isHttpStatus } from "../api/errors";
 import { awaitsExternal } from "../lib/externalCard";
 import { NoPublicAddressError } from "../lib/turnReplyCardExternal";
+import { ClampedText } from "./ClampedText";
 import { Markdown } from "./Markdown";
 import { ReplyCardActionPopover } from "./ReplyCardActionPopover";
 import { MakeExternalActionIcon } from "./replyCardActionIcons";
@@ -274,13 +275,15 @@ export function ReplyCardExternalTextTiles({
             tileOf(
               "message",
               "external-message",
-              <div className="reply-external__message">{external.message}</div>,
+              <ClampedText text={external.message} testId="external-message-text" />,
             )}
           {external.externalNote &&
             tileOf(
               "externalNote",
               "external-note",
-              <Markdown source={external.externalNote} breaks className="reply-external__note doc-md" />,
+              <ClampedText testId="external-note-text">
+                <Markdown source={external.externalNote} breaks className="reply-external__note doc-md" />
+              </ClampedText>,
             )}
         </div>
       )}

@@ -25,10 +25,14 @@
   margin-bottom: 4px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--color-text-muted);
+  /* The muted colour falls under AA here in office. */
+  color: var(--color-text);
 }
-.reply-external__message {
-  white-space: pre-wrap;
+.reply-external__tile > .clamped-text {
+  --clamped-text-line-height: 1.55em;
+}
+.reply-external__tile .clamped-text__body {
+  line-height: var(--clamped-text-line-height);
 }
 .reply-external__note.doc-md {
   padding: 0;

@@ -51,7 +51,8 @@ import {
   ReplyCardHandledRow,
   ReplyCardHead,
   ReplyCardQuestionAttachments,
-  ReplyCardFoldedState,
+  ReplyCardStatusIcon,
+  replyCardClass,
   type ReplyCardState,
   ReplyCardTaskRow,
   ReplyCardWaitingBody,
@@ -401,7 +402,7 @@ export function ChatReplyCard({
     const stubState = stateOf(stubStatus);
     return (
       <div
-        className="reply-card reply-card--chat reply-card--collapsed"
+        className={`${replyCardClass(facts?.external)} reply-card--chat reply-card--collapsed`}
         data-testid="chat-reply-card"
         data-reply-card-id={replyCardId}
         data-reply-card-status={stubStatus}
@@ -417,7 +418,7 @@ export function ChatReplyCard({
           onClick={() => setExpanded(true)}
         >
           <ChevronRightIcon size={12} className="reply-card__caret" />
-          <ReplyCardFoldedState external={facts?.external} state={stubState} id={stubIconId} />
+          <ReplyCardStatusIcon external={facts?.external} state={stubState} id={stubIconId} />
           <span className="reply-card__collapsed-summary">
             {fallbackSummary}
           </span>
@@ -452,7 +453,7 @@ export function ChatReplyCard({
     >
       <>
         <div
-          className="reply-card reply-card--chat"
+          className={`${replyCardClass(facts?.external)} reply-card--chat`}
           data-testid="chat-reply-card"
           data-reply-card-id={replyCardId}
           role="button"

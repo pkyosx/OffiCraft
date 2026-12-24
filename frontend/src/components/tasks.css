@@ -1446,10 +1446,6 @@ button.task-card__waiting--dep:focus-visible {
 }
 
 /* ── embedded reply card (task 面) ── */
-.task-reply-card {
-  border-color: color-mix(in srgb, var(--color-dot-waking) 35%, transparent);
-  background: color-mix(in srgb, var(--color-overlay) 2%, transparent);
-}
 /* 卡內嵌在所屬 step 內 (owner 2026-07-14) */
 .task-step .task-reply-card {
   margin-top: 8px;
@@ -1462,7 +1458,6 @@ button.task-card__waiting--dep:focus-visible {
 }
 @media (max-width: 480px) {
   .task-step .task-reply-card {
-    --reply-card-pad-x: 12px;
     padding: 12px;
   }
 }

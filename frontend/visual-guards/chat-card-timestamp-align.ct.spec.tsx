@@ -237,10 +237,9 @@ for (const width of [320, 390, 1440]) {
 }
 
 const STATUS_NAMES = {
-  zh: { waiting: "待我回覆", external: "待外部回覆", snoozed: "已延後", answered: "已回覆", expired: "已作廢" },
-  en: { waiting: "Awaiting my reply", external: "Awaiting external reply", snoozed: "Snoozed", answered: "Answered", expired: "Voided" },
+  zh: { waiting: "待我回覆", external: "外部請示卡 · 待外部回覆", snoozed: "已延後", answered: "已回覆", expired: "已作廢" },
+  en: { waiting: "Awaiting my reply", external: "External reply card · Awaiting external reply", snoozed: "Snoozed", answered: "Answered", expired: "Voided" },
 } as const;
-const EXTERNAL_CARD_NAME = { zh: "外部請示卡", en: "External reply card" } as const;
 
 for (const width of [320, 390, 1440]) {
   for (const language of ["zh", "en"] as const) {
@@ -262,16 +261,11 @@ for (const width of [320, 390, 1440]) {
         const name = STATUS_NAMES[language][state];
         const row = cmp.locator(`[data-reply-card-id="rc-chat-${state}"] [data-testid="chat-reply-card-expand"]`);
         await expect(row, tag).toBeVisible();
-        // An external card's icon names the card, and its state is written beside it.
-        const external = state === "external";
-        const iconName = external ? EXTERNAL_CARD_NAME[language] : name;
-        const icon = row.getByRole("img", { name: iconName, exact: true });
-        await expect(icon, `${tag}: the icon is named ${iconName}`).toHaveCount(1);
-        await expect(icon, `${tag}: hovering the icon says the same`).toHaveAttribute("title", iconName);
-        await expect(row, `${tag}: the row's description is the state`).toHaveAccessibleDescription(
-          external ? `${iconName} ${name}` : name,
-        );
-        if (!external) await expect(icon, `${tag}: the icon shows the card's state`).toHaveAttribute("data-state", state);
+        const icon = row.getByRole("img", { name, exact: true });
+        await expect(icon, `${tag}: the icon is named ${name}`).toHaveCount(1);
+        await expect(icon, `${tag}: hovering the icon says the same`).toHaveAttribute("title", name);
+        await expect(row, `${tag}: the row's description is the state`).toHaveAccessibleDescription(name);
+        await expect(icon, `${tag}: the icon shows the card's state`).toHaveAttribute("data-state", state);
         await expect(row.locator(".reply-tag"), `${tag}: no text tag`).toHaveCount(0);
 
         const g = await row.evaluate((el) => {

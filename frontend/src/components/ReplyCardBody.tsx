@@ -76,10 +76,11 @@ import { useMentionRosterContext } from "../hooks/useMentionComposer";
 import {
   ChevronRightIcon,
   CircleCheckIcon,
-  UserClockIcon,
+  GlyphWithGlobe,
+  UserIcon,
 } from "./icons";
 import { ExternalAnswerRow } from "./ReplyCardExternal";
-import { ExpireActionIcon, MakeExternalActionIcon, SnoozeActionIcon } from "./replyCardActionIcons";
+import { ExpireActionIcon, SnoozeActionIcon } from "./replyCardActionIcons";
 import { CopyIdChip } from "./IdChips";
 import { TaskDueChip, TaskIdChip, TaskPriorityBadge } from "./TaskChips";
 import { effectiveLeadMinutes } from "../lib/dueDate";
@@ -614,19 +615,35 @@ function replyCardStateLabel(t: Dict, state: ReplyCardState, lapsed: boolean): s
   }[state];
 }
 
-/** The icon that leads the first line and says where the card stands. */
-function ReplyCardStatusIcon({
+const STATE_GLYPHS = {
+  waiting: UserIcon,
+  external: UserIcon,
+  snoozed: SnoozeActionIcon,
+  answered: CircleCheckIcon,
+  expired: ExpireActionIcon,
+} satisfies Record<ReplyCardState, unknown>;
+
+/** The icon that leads the first line, or the row of a folded card, and says
+ * where the card stands. 🔴 An external card's has a small globe: that and the
+ * colour of its frame are all that set it apart (owner). */
+export function ReplyCardStatusIcon({
   state,
+  external,
   id,
   lapsed = false,
 }: {
   state: ReplyCardState;
+  external: ReplyCardRow["external"] | undefined;
   id?: string;
   /** `secretLapsed` of an expired card. */
   lapsed?: boolean;
 }) {
-  const { t } = useI18n();
-  const label = replyCardStateLabel(t, state, lapsed);
+  const { t, msg } = useI18n();
+  const label = external
+    ? msg.replyExternalCardState(
+        state === "waiting" ? t.replies.externalToConfirm : replyCardStateLabel(t, state, lapsed),
+      )
+    : replyCardStateLabel(t, state, lapsed);
   return (
     <span
       id={id}
@@ -637,105 +654,40 @@ function ReplyCardStatusIcon({
       data-testid="reply-status-icon"
       data-state={state}
     >
-      {state === "waiting" ? (
-        <UserClockIcon size={16} />
-      ) : state === "external" ? (
-        <MakeExternalActionIcon size={16} />
-      ) : state === "snoozed" ? (
-        <SnoozeActionIcon size={16} />
-      ) : state === "answered" ? (
-        <CircleCheckIcon size={16} />
-      ) : (
-        <ExpireActionIcon size={16} />
-      )}
+      <GlyphWithGlobe
+        Glyph={STATE_GLYPHS[state]}
+        size={18}
+        globeClassName={external ? "reply-card__status-globe" : undefined}
+      />
     </span>
   );
 }
 
-/** The first line. An EXTERNAL card's is a colour band that names it and says
- * where it stands in words, in every state (owner: it must never look like an
- * ordinary card). `children` is the right end. */
+/** The card's box, framed and tinted in the colour of an ordinary or an external card. */
+export function replyCardClass(external: ReplyCardRow["external"] | undefined): string {
+  return external ? "reply-card reply-card--external" : "reply-card";
+}
+
+/** The first line. `children` is the right end. */
 export function ReplyCardHead({
   id,
   external,
   state,
   lapsed,
-  idBelow = false,
   children,
 }: {
   id: string;
   external: ReplyCardRow["external"] | undefined;
   state: ReplyCardState;
   lapsed: boolean;
-  /** `ReplyCardAskerLine` draws the id instead. */
-  idBelow?: boolean;
   children: ReactNode;
 }) {
-  const { t } = useI18n();
-  if (!external) {
-    return (
-      <header className="reply-card__head">
-        <ReplyCardStatusIcon state={state} lapsed={lapsed} />
-        <ReplyCardIdChip id={id} />
-        {children}
-      </header>
-    );
-  }
   return (
-    <header className="reply-card__head reply-card__head--external">
-      <span className="reply-card__external-name">
-        <MakeExternalActionIcon size={16} />
-        {t.replies.externalCardName}
-      </span>
-      {!idBelow && <ReplyCardIdChip id={id} />}
-      <ExternalCardState state={state} lapsed={lapsed} />
+    <header className="reply-card__head">
+      <ReplyCardStatusIcon state={state} external={external} lapsed={lapsed} />
+      <ReplyCardIdChip id={id} />
       {children}
     </header>
-  );
-}
-
-function ExternalCardState({ state, lapsed }: { state: ReplyCardState; lapsed: boolean }) {
-  const { t } = useI18n();
-  return (
-    <span
-      className={`reply-card__external-state reply-card__external-state--${state}`}
-      data-testid="external-card-state"
-    >
-      {state === "waiting" ? t.replies.externalToConfirm : replyCardStateLabel(t, state, lapsed)}
-    </span>
-  );
-}
-
-/** What leads a card folded to one row. */
-export function ReplyCardFoldedState({
-  id,
-  external,
-  state,
-}: {
-  id: string;
-  external: ReplyCardRow["external"] | undefined;
-  state: ReplyCardState;
-}) {
-  const { t } = useI18n();
-  if (!external) return <ReplyCardStatusIcon state={state} id={id} />;
-  return (
-    <span className="reply-card__folded-external" id={id}>
-      <span role="img" aria-label={t.replies.externalCardName} title={t.replies.externalCardName}>
-        <MakeExternalActionIcon size={16} />
-      </span>
-      <ExternalCardState state={state} lapsed={false} />
-    </span>
-  );
-}
-
-/** The asker's line. On a phone the band has no room for an external card's id. */
-export function ReplyCardAskerLine({ id, idHere, children }: { id: string; idHere: boolean; children: ReactNode }) {
-  if (!idHere) return <>{children}</>;
-  return (
-    <div className="reply-card__asker-line">
-      {children}
-      <ReplyCardIdChip id={id} />
-    </div>
   );
 }
 
