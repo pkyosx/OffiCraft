@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // The signed console, for the page on a static host that opens it (frontend/frame/sw.js
@@ -17,10 +18,13 @@ import (
 const (
 	consoleBundlePrefix = "/console-bundle/"
 	consoleBundleFile   = "console-bundle.signed"
+	// Whatever the file is: nothing served here is to run as this station's own
+	// page, and a CDN still compresses text.
+	consoleBundleType = "text/plain; charset=utf-8"
 )
 
 // readConsoleBundle returns the signed file and the listed files' names by hash.
-// Both are nil for a build made without a signing key. The signature is not
+// Both are nil for a build whose console was not signed. The signature is not
 // checked: only the page knows which keys it trusts.
 func readConsoleBundle(dist fs.FS) (signed []byte, nameByHash map[string]string, err error) {
 	signed, err = fs.ReadFile(dist, consoleBundleFile)
@@ -69,7 +73,8 @@ func newConsoleBundleHandler(dist fs.FS) http.Handler {
 				writeError(w, http.StatusNotFound, "this station has no signed console")
 				return
 			}
-			writeConsoleBundleText(w, r, signed)
+			h.Set("Content-Type", consoleBundleType)
+			http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(signed))
 			return
 		}
 		name, listed := nameByHash[asked]
@@ -80,22 +85,12 @@ func newConsoleBundleHandler(dist fs.FS) http.Handler {
 		if servePrecompressedWasm(w, r, dist, name, cacheForever) {
 			return
 		}
-		data, err := fs.ReadFile(dist, name)
-		if err != nil {
+		if info, err := fs.Stat(dist, name); err != nil || info.IsDir() {
 			writeError(w, http.StatusNotFound, "not found")
 			return
 		}
+		h.Set("Content-Type", consoleBundleType)
 		h.Set("Cache-Control", cacheForever)
-		writeConsoleBundleText(w, r, data)
+		http.ServeFileFS(w, r, dist, name)
 	})
-}
-
-// Text, whatever the file is: nothing served here is to run as this station's
-// own page, and a CDN still compresses it.
-func writeConsoleBundleText(w http.ResponseWriter, r *http.Request, data []byte) {
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	if r.Method != http.MethodHead {
-		_, _ = w.Write(data)
-	}
 }
