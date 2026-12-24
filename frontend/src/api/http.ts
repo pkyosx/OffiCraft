@@ -72,6 +72,8 @@ import type {
   MemberActivateResult,
   MemberRelocateResult,
 } from "../types";
+import { withoutStation } from "../consoleShell/links";
+import { CONSOLE_SHELL } from "../consoleShell/mode";
 import type { AvatarState, ThemeBundle } from "../lib/themeBundle";
 import type { ThemeSet, ThemeSetItem } from "../lib/themeSets";
 import type {
@@ -277,13 +279,15 @@ function readFileBytes(file: Blob): Promise<ArrayBuffer> {
 // the param is OUTSIDE the OpenAPI schema). A page whose requests go through the
 // encrypted channel's worker gets the worker's marker instead, and the worker adds
 // the credential inside the channel: the token never enters that URL, so a
-// download sent past the worker carries none. Only same-origin API paths are rewritten;
+// download sent past the worker carries none. Only paths are rewritten, and in the
+// console opened from a static host the station's full address, which becomes one;
 // inline `data:`/`blob:` URIs (the composer's pending preview, mock mode) carry
 // their bytes and need no auth, so they pass through untouched.
 export function authedAttachmentUrl(url: string): string;
 export function authedAttachmentUrl(url: undefined): undefined;
 export function authedAttachmentUrl(url?: string): string | undefined;
-export function authedAttachmentUrl(url?: string): string | undefined {
+export function authedAttachmentUrl(address?: string): string | undefined {
+  const url = address && withoutStation(address);
   if (!url || !url.startsWith("/")) return url;
   const u = stationUrl(url);
   if (!u) return url;
@@ -768,13 +772,19 @@ function resyncAll(): void {
  * browser's own request-type classification. */
 export const SSE_PROBE_TIMEOUT_MS = 8000;
 
+/** The shell's page never writes the token into a URL, which would hand it to
+ * the static host if the worker ever missed the request; the worker adds it. */
+function eventsUrl(token: string): string {
+  return CONSOLE_SHELL ? `/api/events?${WORKER_AUTH_PARAM}=worker` : `/api/events?token=${encodeURIComponent(token)}`;
+}
+
 async function probeEventsEndpoint(): Promise<number> {
   const t = ownerToken();
   if (!t) return 401; // no token at all — the same conclusion, without a request
   const ctrl = new AbortController();
   const deadline = setTimeout(() => ctrl.abort(), SSE_PROBE_TIMEOUT_MS);
   try {
-    const res = await fetch(`/api/events?token=${encodeURIComponent(t)}`, {
+    const res = await fetch(eventsUrl(t), {
       method: "GET",
       headers: { Accept: "text/event-stream", "X-OC-SSE-Probe": "1" },
       signal: ctrl.signal,
@@ -969,7 +979,7 @@ function ensureSseSource(): void {
     );
     return;
   }
-  const es = new EventSource(`/api/events?token=${encodeURIComponent(t)}`);
+  const es = new EventSource(eventsUrl(t));
   es.addEventListener("heartbeat", noteSseData);
   es.onopen = () => {
     markSseAlive();

@@ -607,7 +607,7 @@ describe("a direct request refused because the station only accepts the channel"
   let idb: ReturnType<typeof fakeIndexedDb>;
 
   // A page load: the guard runs first, as main.tsx does.
-  async function loadPage(record: Record<string, unknown> | null) {
+  async function loadPage(record: Record<string, unknown> | null, guard = startChannelGuard) {
     idb = fakeIndexedDb(record ? { browser: record } : {});
     vi.stubGlobal("indexedDB", idb);
     vi.stubGlobal(
@@ -625,7 +625,7 @@ describe("a direct request refused because the station only accepts the channel"
     });
     reload = vi.fn();
     Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, reload } });
-    expect(await startChannelGuard()).toEqual({ kind: "ok" });
+    expect(await guard()).toEqual({ kind: "ok" });
   }
 
   beforeEach(() => sessionStorage.clear());
@@ -664,6 +664,19 @@ describe("a direct request refused because the station only accepts the channel"
     await loadPage({ keyId: "k1" });
     expect(await resolveChannelRequired()).toBeNull();
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("another tab changes the station: this one sends nothing more and reloads", async () => {
+    // The page listens to its worker once per load of the module.
+    vi.resetModules();
+    const { startChannelGuard: guard } = await import("./browserChannel");
+    const { credentialRoute: route } = await import("./channelCredential");
+    await loadPage({ keyId: "k1" }, guard);
+    expect(route()).toBe("worker");
+    const listen = navigator.serviceWorker.addEventListener as unknown as ReturnType<typeof vi.fn>;
+    const fromWorker = listen.mock.calls.find(([type]) => type === "message")![1] as (e: unknown) => void;
+    fromWorker({ data: { type: "station-changed" }, ports: [] });
+    expect({ route: route(), reloads: reload.mock.calls.length }).toEqual({ route: "none", reloads: 1 });
   });
 
   it("several refusals at once reload once", async () => {

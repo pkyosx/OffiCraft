@@ -2,12 +2,15 @@
  * encrypted channel.
  *
  * Web Push is deliberately network-only: the cockpit contains live owner data
- * and must not become a stale offline cache.
+ * and must not become a stale offline cache. The static-host console (SHELL
+ * below) keeps the station's hashed script, style and theme files, never its
+ * page or an API answer.
  *
  * 🔴 A joined browser (a record in IndexedDB, written by
  * src/channel/browserChannel.ts) never falls back to a direct request: when
  * the channel fails the page gets a 502 error envelope from here. Before
- * joining, requests go direct as they always did.
+ * joining, requests go direct as they always did, except in the static-host
+ * console (SHELL below), which refuses them.
  *
  * Debug: GET /__channel/status (answered here, never the network) or
  * postMessage {type:"status"} lists joined, server key fingerprint, counts of
@@ -18,7 +21,15 @@
  * worker. Without build.js (a frontend built without Go) push keeps working
  * and the channel reports itself unavailable. */
 
-const CHANNEL_DB = "officraft-channel"; // shared with src/channel/browserChannel.ts
+// True only in the copy the static-host build writes (vite.config.ts): this
+// origin is then not a station, holds other sites too, and nothing may ever be
+// sent to it that is meant for the station.
+const SHELL = self.OC_CONSOLE_SHELL === true;
+// "/" on a station; the shell can live under a path.
+const BASE = new URL("./", self.location.href).pathname;
+// Shared with src/channel/channelDb.ts, like the keys below.
+const CHANNEL_DB = SHELL ? "officraft-console-shell" : "officraft-channel";
+const SHELL_STATION = "station";
 const CHANNEL_STORE = "kv";
 const CHANNEL_RECORD = "browser";
 // 🔴 Written only here: in a Safari tab a CryptoKey in IndexedDB reads as null
@@ -32,18 +43,41 @@ const PENDING_KEYS_KEPT = 4;
 // Shared with src/api/http.ts: a URL carrying this parameter wants the owner
 // credential added here, so the page never puts the credential in a URL.
 const WORKER_AUTH_PARAM = "oc_auth";
-const CHANNEL_CACHE_PREFIX = "oc-channel-";
+const CHANNEL_CACHE_PREFIX = SHELL ? "officraft-console-shell-channel-" : "oc-channel-";
 const CHECK_TIMEOUT_MS = 20_000;
 const CREDENTIAL_ASK_MS = 2000;
 const CHANNEL_FAILURE_KINDS = new Set(["key_refused", "server_key_mismatch", "unreachable"]);
+// The console page's own origin. 🔴 Not the station's address: see stationOrigin().
 const ORIGIN = self.location.origin;
+// What the shell never fills from the station, whose answers can be files anyone
+// sent to it: everything a browser would run or lay out as a page.
+const CODE_DESTINATIONS = new Set([
+  "script", "style", "worker", "sharedworker", "serviceworker", "audioworklet", "paintworklet",
+  "document", "iframe", "frame", "object", "embed", "manifest", "xslt",
+]);
+// The exception: the scripts and styles of the station's page, where Vite puts
+// them (build.assetsDir). 🔴 An allow-list of plain names, not "all but /api/":
+// the station decodes a path before it routes it, so /%61pi/ is /api/ there.
+const STATION_CODE = /^\/assets\/[\w.-]+\.(?:js|css)$/;
+// Shared with src/consoleShell/mode.ts: marks the station's page as running
+// here, and carries the path of the shell.
+const SHELL_META = "oc-console-shell";
+// Shared with frontend/index.html. 🔴 A station's page that does not name it
+// would take this origin for its own station, so it is not opened. Raise it
+// when what the page and this worker say to each other stops being compatible.
+const SHELL_CONTRACT = 1;
+const CONTRACT_META = /<meta name="oc-console-shell-contract" content="(\d+)" \/>/;
+// The station's own files whose names carry a hash of their content (Vite's
+// build.assetsDir), kept for the version of the console now in use.
+const ASSET_CACHE_PREFIX = "officraft-console-shell-assets-";
+const HASHED_ASSET = /^\/assets\/[^/]+-[\w-]{8}\.\w+$/;
 const SW_INSTANCE = Math.random().toString(16).slice(2, 10);
 
 let channelBuild = null;
 try {
   // Same CDN trap as the worker's own URL (see SW_URL in browserChannel.ts):
   // the page's ?rev= is a hash that covers these two files as well.
-  importScripts(`/channel/build.js${self.location.search}`, `/channel/wasm_exec.js${self.location.search}`);
+  importScripts(`${BASE}channel/build.js${self.location.search}`, `${BASE}channel/wasm_exec.js${self.location.search}`);
   channelBuild = self.OC_CHANNEL_BUILD || null;
 } catch (err) {
   channelBuild = null;
@@ -82,6 +116,27 @@ function inStore(mode, run) {
       db.close();
     }
   });
+}
+
+// As chosenStation() last read it, for the one question that cannot wait: whether
+// to leave a request to the browser.
+let knownStation = null;
+
+async function chosenStation() {
+  knownStation = await inStore("readonly", (store) => {
+    const req = store.get(SHELL_STATION);
+    return () => req.result || null;
+  });
+  return knownStation;
+}
+
+// The station every request is for. The shell's page wrote it, in the same
+// transaction that dropped the join of the station before it.
+async function stationOrigin() {
+  if (!SHELL) return ORIGIN;
+  const chosen = await chosenStation();
+  if (!chosen) throw new Error("no station was chosen in this browser");
+  return chosen;
 }
 
 function sameBytes(a, b) {
@@ -245,6 +300,7 @@ async function commitJoin(record) {
 // ---- telling the pages ----------------------------------------------------
 async function tellWindows(msg, exceptId) {
   for (const c of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) {
+    if (SHELL && !new URL(c.url).pathname.startsWith(BASE)) continue; // another site's page
     if (c.id !== exceptId) c.postMessage(msg);
   }
 }
@@ -269,12 +325,13 @@ function cacheName() {
 }
 
 async function wasmResponse() {
+  const wasmUrl = BASE + channelBuild.wasm.slice(1);
   const cache = await caches.open(cacheName());
-  let resp = await cache.match(channelBuild.wasm);
+  let resp = await cache.match(wasmUrl);
   if (!resp) {
-    resp = await fetch(channelBuild.wasm, { cache: "no-cache" });
+    resp = await fetch(wasmUrl, { cache: "no-cache" });
     if (!resp.ok) throw new Error(`channel client download failed: HTTP ${resp.status}`);
-    await cache.put(channelBuild.wasm, resp.clone());
+    await cache.put(wasmUrl, resp.clone());
   }
   return resp;
 }
@@ -334,7 +391,7 @@ function goCall(rt, call) {
 }
 
 // ---- the layer: this browser's key and pin loaded into the Go program ------
-let layerPromise = null; // resolves to {rt, record} or {rt:null, record:null}
+let layerPromise = null; // resolves to {rt, record, station}, all null before joining
 let layerReady = false;
 let layerFingerprint = null;
 
@@ -349,15 +406,16 @@ function loadLayer() {
     layerFingerprint = record ? record.serverFingerprint : null;
     if (!record) {
       layerReady = false;
-      return { rt: null, record: null };
+      return { rt: null, record: null, station: null };
     }
     if (!record.privateKey) {
       throw new Error("the channel worker found no join record for this browser, although this page has one");
     }
+    const station = await stationOrigin();
     const rt = await ensureGo();
-    await goCall(rt, (api) => api.load(ORIGIN, record.serverSpki, record.privateKey, record.publicSpki));
+    await goCall(rt, (api) => api.load(station, record.serverSpki, record.privateKey, record.publicSpki));
     layerReady = true;
-    return { rt, record };
+    return { rt, record, station };
   })();
   layerPromise = p;
   p.catch((err) => {
@@ -426,6 +484,8 @@ function errorEnvelope(status, code, message) {
 }
 
 function wantsChannel(url) {
+  // The station's page asks for its files at the paths the station has them.
+  if (SHELL && !url.pathname.startsWith(BASE)) return true;
   if (url.pathname === "/api/channel") return false;
   return url.pathname.startsWith("/api/") || url.searchParams.has("token") || url.searchParams.has(WORKER_AUTH_PARAM);
 }
@@ -550,7 +610,16 @@ async function direct(request) {
   return resp;
 }
 
-async function handleApi(request, clientId) {
+function isStationCode({ destination, url }) {
+  return (destination === "script" || destination === "style") && STATION_CODE.test(new URL(url).pathname);
+}
+
+async function handleApi(event) {
+  const { request, clientId } = event;
+  if (SHELL && CODE_DESTINATIONS.has(request.destination) && !isStationCode(request)) {
+    stats.refused++;
+    return errorEnvelope(502, "channel_unavailable", "this console runs only the station's own console files; nothing was sent");
+  }
   let layer;
   try {
     layer = await loadLayer();
@@ -562,8 +631,39 @@ async function handleApi(request, clientId) {
       `the encrypted channel client did not start; nothing was sent: ${messageOf(err)}`,
     );
   }
-  if (!layer.rt) return direct(request);
+  if (!layer.rt) {
+    if (!SHELL) return direct(request);
+    stats.refused++;
+    return errorEnvelope(502, "channel_unavailable", "this browser has not joined a station's encrypted channel; nothing was sent");
+  }
+  if (SHELL && isHashedAsset(request)) return stationAsset(event, layer);
   return viaChannel(request, layer, clientId);
+}
+
+// Like portOf and atStation in src/consoleShell/links.ts.
+const portOf = (url) => (url.port === "80" || url.port === "443" ? "" : url.port);
+function isAtStation(url, station) {
+  const own = new URL(station);
+  return /^https?:$/.test(url.protocol) && url.hostname.replace(/\.$/, "") === own.hostname && portOf(url) === portOf(own);
+}
+
+// 🔴 The page asks the station for its status before joining (fetchStationStatus
+// in src/consoleShell/station.ts); anything else at its address would go past the
+// channel. Refused here and not by the page's policy: pictures from any other
+// site are allowed, as on the station's own console, and a policy cannot name
+// all sites but one.
+async function fromElsewhere(request) {
+  const url = new URL(request.url);
+  try {
+    const station = await chosenStation();
+    const statusRead = request.method === "GET" && request.destination === "" && url.pathname === "/api/auth/status" && !url.search;
+    if (station && isAtStation(url, station) && !statusRead) throw new Error("the station is only reached through the encrypted channel");
+  } catch (err) {
+    stats.refused++;
+    noteError(`${request.method} ${url.origin}${url.pathname}: ${messageOf(err)}`);
+    return Response.error();
+  }
+  return fetch(request);
 }
 
 function withTimeout(p, ms, what) {
@@ -574,6 +674,141 @@ function withTimeout(p, ms, what) {
       timer = setTimeout(() => reject(new Error(`${what} did not answer within ${ms / 1000} s`)), ms);
     }),
   ]).finally(() => clearTimeout(timer));
+}
+
+// ---- the station's console, run on the static host's origin ----------------
+// Why the last navigation got the static host's page although this browser has
+// joined; that page shows it when the channel itself is fine.
+let stationPageError = null;
+// "station-outdated" or "page-outdated" when the versions do not fit; the kinds
+// are shared with ChannelBlockReason in src/channel/browserChannel.ts.
+let stationPageMismatch = null;
+
+async function sha256(text) {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+}
+
+async function sha256Base64(text) {
+  return btoa(String.fromCharCode(...(await sha256(text))));
+}
+
+async function sha256Hex(text) {
+  return Array.from(await sha256(text), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// 🔴 By address and pinned key together: neither another station nor a new one
+// at the same address may run what this one sent.
+async function assetCachePrefix({ station, record }) {
+  return `${ASSET_CACHE_PREFIX}${await sha256Hex(`${station} ${record.serverFingerprint}`)}-`;
+}
+
+async function dropAssetCaches(except) {
+  for (const name of await caches.keys()) {
+    if (name.startsWith(ASSET_CACHE_PREFIX) && name !== except) await caches.delete(name);
+  }
+}
+
+// One cache for each station page: the page names its scripts by their hash, so
+// a new version of the console is a new page and starts empty.
+async function startAssetCache(layer, html) {
+  const name = (await assetCachePrefix(layer)) + (await sha256Hex(html));
+  await dropAssetCaches(name);
+  await caches.open(name);
+}
+
+// Looked up by name: this worker may have restarted since the page was opened.
+async function currentAssetCache(layer) {
+  const prefix = await assetCachePrefix(layer);
+  const name = (await caches.keys()).find((k) => k.startsWith(prefix));
+  return name ? caches.open(name) : null;
+}
+
+function isHashedAsset(request) {
+  const url = new URL(request.url);
+  return request.method === "GET" && !url.search && !request.headers.has("range") && HASHED_ASSET.test(url.pathname);
+}
+
+async function stationAsset(event, layer) {
+  const path = new URL(event.request.url).pathname;
+  // Storage that fails costs a download, never the console.
+  const cache = await currentAssetCache(layer).catch(() => null);
+  const kept = cache && (await cache.match(path, { ignoreVary: true }).catch(() => undefined));
+  if (kept) return kept;
+  const resp = await viaChannel(event.request, layer, event.clientId);
+  if (cache && resp.status === 200) {
+    // A body that breaks off rejects the put, which then keeps nothing.
+    event.waitUntil(cache.put(path, resp.clone()).catch((err) => noteError(`keeping ${path}: ${messageOf(err)}`)));
+  }
+  return resp;
+}
+
+// Null when the page fits this worker.
+function versionMismatch(html) {
+  const contract = Number(CONTRACT_META.exec(html)?.[1] ?? 0);
+  if (contract === SHELL_CONTRACT) return null;
+  return {
+    kind: contract > SHELL_CONTRACT ? "page-outdated" : "station-outdated",
+    detail: `the station's console has contract ${contract || "none"}, this page has ${SHELL_CONTRACT}`,
+  };
+}
+
+// 🔴 Everything this page runs must come through this worker: `worker-src` keeps
+// it from replacing the worker, `connect-src` from calling the station directly.
+async function stationPagePolicy(html) {
+  const inline = await Promise.all(
+    [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(async ([, code]) => `'sha256-${await sha256Base64(code)}'`),
+  );
+  return [
+    `script-src 'self' ${inline.join(" ")}`,
+    "connect-src 'self' data: blob:",
+    "worker-src 'none'",
+    "frame-src 'none'",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join("; ");
+}
+
+// Null when this browser has not joined.
+async function readStationPage() {
+  const layer = await loadLayer();
+  if (!layer.rt) return null;
+  const resp = await viaChannel(new Request(`${ORIGIN}/`), layer, null);
+  if (!resp.ok) throw new Error(`the station's console page answered HTTP ${resp.status}`);
+  const html = await resp.text();
+  if (!html.includes("<head>")) throw new Error("the station did not answer with its console page");
+  const mismatch = versionMismatch(html);
+  if (mismatch) {
+    stationPageMismatch = mismatch.kind;
+    throw new Error(mismatch.detail);
+  }
+  await startAssetCache(layer, html).catch((err) => noteError(`console files are not kept: ${messageOf(err)}`));
+  const page = html
+    .replace("<head>", () => `<head><meta name="${SHELL_META}" content="${BASE}" />`)
+    // The browser fetches these past the worker, so they are the static host's own.
+    .replace(/(<link rel="(?:icon|manifest|apple-touch-icon)"[^>]* href=")\//g, (_, tag) => tag + BASE);
+  return new Response(page, {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Content-Security-Policy": await stationPagePolicy(page),
+    },
+  });
+}
+
+async function stationPage(request) {
+  stationPageError = null;
+  stationPageMismatch = null;
+  try {
+    const page = await withTimeout(readStationPage(), CHECK_TIMEOUT_MS, "the station");
+    if (page) return page;
+  } catch (err) {
+    stationPageError = messageOf(err);
+    noteError(`console page: ${stationPageError}`);
+  }
+  // 🔴 Without the query: a link meant for the station can carry a credential.
+  return fetch(ORIGIN + BASE, { cache: request.cache });
 }
 
 // Opens the channel for real: a loaded layer only means the key and pin parsed.
@@ -617,6 +852,7 @@ async function statusBody(withCheck) {
     boot_ms: stats.boot_ms,
     go_exits: stats.go_exits,
     last_error: stats.last_error,
+    ...(SHELL ? { station_page_error: stationPageError, station_page_mismatch: stationPageMismatch } : {}),
     layer: layerReady && goRuntime ? goRuntime.api.stats() : null,
   };
 }
@@ -630,14 +866,25 @@ function jsonResponse(body, extra) {
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  if (url.origin !== ORIGIN) return;
+  if (url.origin !== ORIGIN) {
+    // Sent from here a picture's request says Sec-Fetch-Dest: empty, which a host
+    // that guards its pictures may refuse. So the browser sends what is known not
+    // to be the station's; a worker that just started has to look first.
+    if (SHELL && (!knownStation || isAtStation(url, knownStation))) event.respondWith(fromElsewhere(event.request));
+    return;
+  }
   if (url.pathname === "/__channel/status" || url.pathname === "/__channel/probe") {
     const withCheck = url.pathname === "/__channel/probe";
     event.respondWith(statusBody(withCheck).then((b) => jsonResponse(b, { "X-OC-Channel-Probe": "1" })));
     return;
   }
+  if (SHELL && event.request.mode === "navigate") {
+    // The query stays in the address bar; the station is not sent it.
+    if (event.request.method === "GET" && (url.pathname === BASE || url.pathname === `${BASE}index.html`)) event.respondWith(stationPage(event.request));
+    return;
+  }
   if (!wantsChannel(url)) return; // console page code and assets: fetched normally
-  event.respondWith(handleApi(event.request, event.clientId));
+  event.respondWith(handleApi(event));
 });
 
 // ---- local control (postMessage never touches the network) ----------------
@@ -665,6 +912,17 @@ self.addEventListener("message", (event) => {
         if (layer && layer.rt) await tellWindows({ type: "channel-joined" }, event.source && event.source.id);
         return { ok: true, ...(await statusBody(false)) };
       }
+      case "station-changed":
+        knownStation = null;
+        layerPromise = null;
+        layerReady = false;
+        layerFingerprint = null;
+        pageCredential = null;
+        toldBroken.clear();
+        if (goRuntime) await goCall(goRuntime, (api) => api.closeIdle()).catch(() => undefined);
+        await dropAssetCaches(null).catch(() => undefined);
+        await tellWindows({ type: "station-changed" }, event.source && event.source.id);
+        return { ok: true };
       case "generate-key":
         return { ok: true, publicSpki: await generateKey() };
       case "commit-join":
@@ -677,22 +935,31 @@ self.addEventListener("message", (event) => {
       case "password-join": {
         // Password join (OPAQUE) runs in the Go client: only OPAQUE messages and
         // blobs sealed under the OPAQUE session key go out; the password stays here.
+        // The address before the key: a change of station drops the key, so a
+        // key still here was made for this address.
+        const station = await stationOrigin();
         await keyForJoin(d.publicSpki);
         const rt = await ensureGo();
-        const r = await goCall(rt, (api) => api.join(ORIGIN, d.password, d.code || "", d.label || "", d.publicSpki));
+        const r = await goCall(rt, (api) => api.join(station, d.password, d.code || "", d.label || "", d.publicSpki)).catch((err) => {
+          // Neither end refused, so nothing answered as a station would.
+          if (SHELL && !err.kind && !err.status) err.kind = "unreachable";
+          throw err;
+        });
         return { ok: true, ...r };
       }
       case "passkey-join-start": {
         const privateKey = await keyForJoin(d.publicSpki);
+        const station = await stationOrigin();
         const rt = await ensureGo();
-        const r = await goCall(rt, (api) => api.passkeyJoinStart(ORIGIN, privateKey, d.publicSpki));
+        const r = await goCall(rt, (api) => api.passkeyJoinStart(station, privateKey, d.publicSpki));
         return { ok: true, ...r };
       }
       case "passkey-join-finish": {
         const privateKey = await keyForJoin(d.publicSpki);
+        const station = await stationOrigin();
         const rt = await ensureGo();
         const r = await goCall(rt, (api) =>
-          api.passkeyJoinFinish(ORIGIN, privateKey, d.publicSpki, d.serverSpki, d.joinId, d.credential, d.label || ""),
+          api.passkeyJoinFinish(station, privateKey, d.publicSpki, d.serverSpki, d.joinId, d.credential, d.label || ""),
         );
         return { ok: true, ...r };
       }
@@ -716,8 +983,8 @@ self.addEventListener("push", (event) => {
   const title = data.title || "OffiCraft";
   const options = {
     body: data.body || "你有新的通知。",
-    icon: "/icon-192.png",
-    badge: "/icon-192.png",
+    icon: `${BASE}icon-192.png`,
+    badge: `${BASE}icon-192.png`,
     tag: data.reply_card_id || data.chat_id || "officraft",
     data,
   };
@@ -737,9 +1004,9 @@ self.addEventListener("notificationclick", (event) => {
       const existing = windows[0];
       if (existing) {
         existing.focus();
-        return existing.navigate(`/${hash}`);
+        return existing.navigate(`${BASE}${hash}`);
       }
-      return clients.openWindow(`/${hash}`);
+      return clients.openWindow(`${BASE}${hash}`);
     }),
   );
 });

@@ -25,3 +25,7 @@ interface ImportMeta {
 /** The service worker's revision, a hash of the files it runs; defined at build
  * by serviceWorkerRevisionDefine (public-asset-version.ts). Read it as SW_URL. */
 declare const __OC_SW_REV__: string;
+
+/** Defined by vite.config.ts for `vite` and `vite build` only. Read it as
+ * CONSOLE_SHELL (consoleShell/mode.ts). */
+declare const __OC_CONSOLE_SHELL__: boolean;

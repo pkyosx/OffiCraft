@@ -10,6 +10,7 @@ dist-ssr
 playwright/.cache
 test-results/
 dist-paint-guard/
+dist-console-shell/
 
 # tsc's incremental build state; written beside the tsconfig on every run.
 *.tsbuildinfo

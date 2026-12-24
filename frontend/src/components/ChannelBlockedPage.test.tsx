@@ -48,8 +48,8 @@ describe("ChannelBlockedPage", () => {
     const utils = show("key-removed", "the station refused this browser's key");
     expect(card(utils)).toEqual({
       lines: [
-        "主控台沒有載入",
-        "站台不再接受這個瀏覽器的加密通道金鑰（例如在 server 主機上重設過），所以主控台沒有載入。按「重新加入」：這個瀏覽器會忘掉舊金鑰並重新整理；登入還沒過期時，它會自己用新的金鑰加入，否則在你登入時加入。站台只接受加密通道時，改用密碼或通行密鑰加入，加入後就直接登入。",
+        "控制台沒有載入",
+        "站台不再接受這個瀏覽器的加密通道金鑰（例如在 server 主機上重設過），所以控制台沒有載入。按「重新加入」：這個瀏覽器會忘掉舊金鑰並重新整理；登入還沒過期時，它會自己用新的金鑰加入，否則在你登入時加入。站台只接受加密通道時，改用密碼或通行密鑰加入，加入後就直接登入。",
         "原因：the station refused this browser's key",
       ],
       buttons: ["重新加入"],
@@ -77,8 +77,8 @@ describe("ChannelBlockedPage", () => {
     await waitFor(() => utils.getByText("這個瀏覽器記住的 server 金鑰指紋：3f9a1c7e5b2d4a6f"));
     expect(card(utils)).toEqual({
       lines: [
-        "主控台沒有載入",
-        "站台出示的金鑰跟這個瀏覽器記住的不一樣。可能有人在你和站台之間攔截連線，也可能是站台的身分金鑰被換掉了。主控台沒有載入，也沒有送出任何資料。不確定原因時不要繼續，先在 server 主機上確認。",
+        "控制台沒有載入",
+        "站台出示的金鑰跟這個瀏覽器記住的不一樣。可能有人在你和站台之間攔截連線，也可能是站台的身分金鑰被換掉了。控制台沒有載入，也沒有送出任何資料。不確定原因時不要繼續，先在 server 主機上確認。",
         "這個瀏覽器記住的 server 金鑰指紋：3f9a1c7e5b2d4a6f",
         "原因：server identity mismatch",
         FORGET_NOTE,
@@ -97,13 +97,13 @@ describe("ChannelBlockedPage", () => {
   });
 
   it.each([
-    ["unreachable", "這個瀏覽器已加入加密通道，但現在連不上站台的加密通道。為了不以明文送出任何資料，主控台沒有載入。通常是網路或站台暫時中斷，稍後按「重新載入」再試。"],
-    ["layer-failed", "這個瀏覽器已加入加密通道，但負責加密的程式沒有啟動，或讀不到這個瀏覽器存的加入紀錄。為了不以明文送出任何資料，主控台沒有載入。"],
-    ["no-control", "這個瀏覽器已加入加密通道，但負責加密的背景程式沒有接管這個頁面。為了不以明文送出任何資料，主控台沒有載入。"],
+    ["unreachable", "這個瀏覽器已加入加密通道，但現在連不上站台的加密通道。為了不以明文送出任何資料，控制台沒有載入。通常是網路或站台暫時中斷，稍後按「重新載入」再試。"],
+    ["layer-failed", "這個瀏覽器已加入加密通道，但負責加密的程式沒有啟動，或讀不到這個瀏覽器存的加入紀錄。為了不以明文送出任何資料，控制台沒有載入。"],
+    ["no-control", "這個瀏覽器已加入加密通道，但負責加密的背景程式沒有接管這個頁面。為了不以明文送出任何資料，控制台沒有載入。"],
   ] as const)("%s: reload first, leaving second and only after asking", async (reason, body) => {
     const utils = show(reason);
     expect(card(utils)).toEqual({
-      lines: ["主控台沒有載入", body, FORGET_NOTE],
+      lines: ["控制台沒有載入", body, FORGET_NOTE],
       buttons: ["重新載入", "讓這個瀏覽器退出加密通道"],
     });
     fireEvent.click(utils.getByRole("button", { name: "讓這個瀏覽器退出加密通道" }));

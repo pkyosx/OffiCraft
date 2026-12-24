@@ -16,6 +16,8 @@
 
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { useI18n } from "../i18n";
+import { withoutStation } from "../consoleShell/links";
+import { CONSOLE_SHELL } from "../consoleShell/mode";
 import type { ContentKind } from "../lib/contentKind";
 import { formatJson, formatXml, parseCsv, yamlParses } from "../lib/formatContent";
 import { Markdown } from "./Markdown";
@@ -116,6 +118,7 @@ export function ContentView({
   );
 
   if (failed) return status(p.error);
+  if (CONSOLE_SHELL && (kind === "html" || kind === "pdf")) return status(t.consoleShell.noFramePreview);
   const linkPending = () =>
     status(shareHref === null && !shareFailed ? p.loading : (unavailable ?? p.unavailable));
 
@@ -133,7 +136,7 @@ export function ContentView({
   if (kind === "video") {
     if (typeof shareHref !== "string") return linkPending();
     return (
-      <VideoView src={shareHref} label={label} unavailable={unavailable ?? p.unavailable} testId={testId} />
+      <VideoView src={withoutStation(shareHref)} label={label} unavailable={unavailable ?? p.unavailable} testId={testId} />
     );
   }
 
@@ -184,7 +187,7 @@ export function ContentView({
   }
 
   if (kind === "binary") {
-    if (typeof shareHref !== "string" || !newTabLink) return status(unavailable ?? p.unavailable);
+    if (CONSOLE_SHELL || typeof shareHref !== "string" || !newTabLink) return status(unavailable ?? p.unavailable);
     return (
       <div className="md-preview__status" data-testid={testId}>
         <span>{p.unavailableHere}</span>
