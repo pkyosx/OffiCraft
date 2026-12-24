@@ -35,7 +35,8 @@
 //   ⑨ a theme that does not set the --color-step-* tokens still paints each
 //      icon in the colour its own pack gives the token that status follows.
 //   ⑩ every text on a reply card, ordinary and external, clears AA on the card's
-//      own tint.
+//      own tint; an external card's tint is a step deeper than an ordinary one's
+//      and never the brighter of the two.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -484,7 +485,7 @@ async function cardTexts(page: Page) {
 }
 
 for (const theme of STEP_THEMES) {
-  test(`${theme.id}: every text of ordinary and external reply cards clears AA (≥4.5:1) on their tint`, async ({ mount, page }) => {
+  test(`${theme.id}: every text of ordinary and external reply cards clears AA (≥4.5:1) on their tint, and an external card is the deeper one, never the brighter`, async ({ mount, page }) => {
     await page.setViewportSize({ width: 1280, height: 1400 });
     if (theme.kind === "builtin") await selectBuiltinTheme(page, theme.id);
     else await applyPack(page, theme.colors);

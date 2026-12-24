@@ -33,6 +33,7 @@ import {
   LS_THEME_SCHEDULE,
   PAINT_CACHE_VERSION,
   applyThemeToRoot,
+  colorSchemeForBackground,
   colourPaintRecordFor,
   paintRecordFor,
   readThemeSchedule,
@@ -40,6 +41,7 @@ import {
   readValidatedPaint,
   readValidatedSchedulePaint,
 } from "./themePaint";
+import { isValidColorValue } from "./themeBundleCore";
 import {
   CACHED_BG_HEX,
   EXPECT_APPLIED_TOKENS,
@@ -337,5 +339,33 @@ describe("applyThemeToRoot — POSITIVE: every branch actually reaches the DOM",
     });
     expect(unreadable.style.getPropertyValue("color-scheme")).toBe("");
     expect(ledger).toEqual(["--color-bg"]);
+  });
+
+  it.each([
+    ["#fff", "light"],
+    ["#112", "dark"],
+    ["#fffc", "light"],
+    ["#112c", "dark"],
+    ["#F8F0E2F2", "light"],
+    ["#15101ff2", "dark"],
+    ["rgb(248, 240, 226)", "light"],
+    ["rgba(21.5 16 31 / 90%)", "dark"],
+    ["rgb(97%, 94%, 89%)", "light"],
+    ["rgb(8% 6% 12%)", "dark"],
+    ["hsl(39, 30%, 89%)", "light"],
+    ["hsla(260deg 32% 9% / 0.9)", "dark"],
+    // The same lightness and strength: only the hue tells yellow from blue.
+    ["hsl(60, 100%, 50%)", "light"],
+    ["hsl(240, 100%, 50%)", "dark"],
+    ["hsl(230grad 100% 50%)", "light"],
+    ["hsl(266.7grad 100% 50%)", "dark"],
+    ["hsl(1.047rad 100% 50%)", "light"],
+    ["hsl(4.189rad 100% 50%)", "dark"],
+    ["hsl(0.1667turn 100% 50%)", "light"],
+    ["hsl(0.6667turn 100% 50%)", "dark"],
+    ["transparent", null],
+  ])("reads the page background %s, a form a theme may use, as %s", (bg, scheme) => {
+    expect(isValidColorValue(bg)).toBe(true);
+    expect(colorSchemeForBackground(bg)).toBe(scheme);
   });
 });

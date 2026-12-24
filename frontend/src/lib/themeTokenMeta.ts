@@ -9,6 +9,8 @@
 // a theme "override the name of --color-accent", which is meaningless. So the
 // labels carry their own {zh,en} here and are picked by the active language.
 
+import { toHex6 } from "./themeBundleCore";
+
 /** The purpose buckets a colour token can belong to (owner: 主色/背景/文字/
  * 狀態/裝飾…). Order below is the render order in the editor. */
 export type TokenGroup =
@@ -389,13 +391,6 @@ export function groupLabel(group: TokenGroup, language: "zh" | "en"): string {
   return GROUP_LABEL[group][language];
 }
 
-/**
- * Convert a stored colour value to a `#rrggbb` the native `<input type=color>`
- * can seat its swatch on, or null when it has no lossless 6-digit-hex form (the
- * swatch then shows a neutral fallback while the exact value stays in the text
- * field). Accepts #rgb / #rgba / #rrggbb / #rrggbbaa — alpha is dropped for the
- * swatch only (the text field keeps the full value).
- */
 /** The alpha of a colour value as a 0-100 percentage, or null when the value is
  * not one this editor can put an opacity slider on (T-081b). `#RRGGBBAA` and
  * `#RGBA` carry it in the last channel; a plain hex is fully opaque. rgb()/hsl()
@@ -424,18 +419,4 @@ export function withAlphaPercent(value: string, pct: number): string | null {
     .toString(16)
     .padStart(2, "0");
   return `${base}${aa}`;
-}
-
-export function toHex6(value: string): string | null {
-  const v = value.trim().toLowerCase();
-  const m = /^#([0-9a-f]{3,8})$/.exec(v);
-  if (!m) return null;
-  const h = m[1];
-  if (h.length === 3 || h.length === 4) {
-    return `#${h[0]}${h[0]}${h[1]}${h[1]}${h[2]}${h[2]}`;
-  }
-  if (h.length === 6 || h.length === 8) {
-    return `#${h.slice(0, 6)}`;
-  }
-  return null;
 }

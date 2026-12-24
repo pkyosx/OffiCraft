@@ -4,6 +4,7 @@
 import {
   validateThemeBundleWith,
   DEFAULT_BACKGROUND_MODE,
+  toHex6,
   type BackgroundMode,
   type ThemeBundle,
 } from "./themeBundleCore";
@@ -138,17 +139,32 @@ export function readThemeSchedule(): ThemeScheduleEntry[] {
   return parseThemeSchedule(readJSON(LS_THEME_SCHEDULE));
 }
 
-/** "dark" or "light" from a `#rrggbb` / `rgb()` page background; null when the
- * value cannot be read. */
+const NUM = "(\\d*\\.?\\d+)";
+const RGB_CHANNELS = new RegExp(`^rgba?\\(\\s*${NUM}(%?)[\\s,]+${NUM}(%?)[\\s,]+${NUM}(%?)`);
+const HSL_CHANNELS = new RegExp(`^hsla?\\(\\s*${NUM}(deg|grad|rad|turn)?[\\s,]+${NUM}%?[\\s,]+${NUM}%?`);
+const DEGREES_PER = { deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 };
+
+/** The 0-255 channels of any colour a theme may hold, its alpha left out; null
+ * for `transparent` and for what is not a colour. */
+function rgbChannels(color: string): number[] | null {
+  const hex = toHex6(color);
+  if (hex) return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const rgb = RGB_CHANNELS.exec(color);
+  if (rgb) return [1, 3, 5].map((i) => Math.min(255, Number(rgb[i]) * (rgb[i + 1] ? 2.55 : 1)));
+  const hsl = HSL_CHANNELS.exec(color);
+  if (!hsl) return null;
+  const hue = Number(hsl[1]) * DEGREES_PER[(hsl[2] ?? "deg") as keyof typeof DEGREES_PER];
+  const [s, l] = [hsl[3], hsl[4]].map((v) => Math.min(1, Number(v) / 100));
+  return [0, 8, 4].map((n) => {
+    const k = (n + hue / 30) % 12;
+    return 255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)));
+  });
+}
+
+/** Whether a page background is dark or light; null when it is `transparent` or
+ * not a colour. */
 export function colorSchemeForBackground(bg: string | undefined): "dark" | "light" | null {
-  if (!bg) return null;
-  const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(bg.trim());
-  const rgb = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(bg.trim());
-  const parts = hex
-    ? hex.slice(1, 4).map((h) => parseInt(h, 16))
-    : rgb
-      ? rgb.slice(1, 4).map(Number)
-      : null;
+  const parts = bg ? rgbChannels(bg.trim().toLowerCase()) : null;
   if (!parts) return null;
   const [r, g, b] = parts.map((c) => {
     const v = c / 255;

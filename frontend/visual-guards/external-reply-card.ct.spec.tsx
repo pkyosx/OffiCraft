@@ -3,11 +3,11 @@
 // in a real browser: the answer page and the card's faces never widen the screen,
 // every control stays inside it, and a touch-only screen draws none of a card's
 // action buttons outside the 請示 page either. An external card's first line is laid
-// out as an ordinary one's, its frame and tint have a colour of their own whatever
-// its state, and its two texts are clamped at three lines.
+// out as an ordinary one's, its tint is another step than an ordinary one's whatever
+// its state and wherever it is shown, and its two texts are clamped at three lines.
 import { expect, test } from "@playwright/experimental-ct-react";
-import type { Page } from "@playwright/test";
-import { ExternalAskStory, ExternalTaskCardsStory } from "./stories/ExternalReplyCardStory";
+import type { Locator, Page } from "@playwright/test";
+import { ExternalAskStory, ExternalChatCardsStory, ExternalDeskStory, ExternalTaskCardsStory } from "./stories/ExternalReplyCardStory";
 
 const measure = (page: Page) =>
   page.evaluate(() => ({
@@ -79,49 +79,82 @@ for (const width of [320, 390, 1280]) {
   });
 }
 
-test("the frame and tint say whether a card is ordinary or external, and never its state", async ({ mount, page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  const cmp = await mount(<ExternalTaskCardsStory />);
-  await page.evaluate(() => {
+/** Each card's frame and tint, colours to two decimals. */
+const looks = (cards: Locator) =>
+  cards.evaluateAll((els) =>
+    Object.fromEntries(
+      els.map((card) => {
+        const { borderTopColor, borderTopWidth, backgroundColor } = getComputedStyle(card);
+        const short = (c: string) => c.replace(/[\d.]+/g, (n) => String(Number(Number(n).toFixed(2))));
+        return [(card as HTMLElement).dataset.replyCardId!, [borderTopWidth, short(borderTopColor), short(backgroundColor)].join(" | ")];
+      }),
+    ),
+  );
+
+/** Red for an ordinary card and blue for an external one, on a grey card. */
+const paintKinds = (page: Page) =>
+  page.evaluate(() => {
     const root = document.documentElement.style;
     root.setProperty("--color-card", "rgb(200, 200, 200)");
     root.setProperty("--color-reply-card", "rgb(255, 0, 0)");
     root.setProperty("--color-external-card", "rgb(0, 0, 255)");
   });
+const ORDINARY = "1px | color(srgb 0.95 0.54 0.48 / 0.42) | color(srgb 0.79 0.77 0.76)";
+const EXTERNAL = "1px | color(srgb 0.5 0.66 0.99 / 0.42) | color(srgb 0.52 0.58 0.74)";
+
+test("the frame and tint say whether a card is ordinary or external, and never its state", async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const cmp = await mount(<ExternalTaskCardsStory />);
   await expect(cmp.locator('[data-reply-card-id="rc-answered"]').getByTestId("task-reply-card-expand")).toContainText("外部回覆");
-  const looks = () =>
-    cmp.locator("[data-reply-card-id]").evaluateAll((cards) =>
-      Object.fromEntries(
-        cards.map((card) => {
-          const { borderTopColor, borderTopWidth, backgroundColor } = getComputedStyle(card);
-          return [(card as HTMLElement).dataset.replyCardId, [borderTopWidth, borderTopColor, backgroundColor].join(" | ")];
-        }),
-      ),
-    );
-  const seen = await looks();
-  const { "rc-plain": ordinary, "rc-asked": external } = seen;
-  const strongest = (look: string) =>
-    look
-      .split(" | ")
-      .slice(1)
-      .map((c) => {
-        const rgb = c.match(/[\d.]+/g)!.slice(0, 3).map(Number);
-        return "rgb"[rgb.indexOf(Math.max(...rgb))];
-      });
-  expect(strongest(ordinary), ordinary).toEqual(["r", "r"]);
-  expect(strongest(external), external).toEqual(["b", "b"]);
+  const cards = cmp.locator("[data-reply-card-id]");
+  const shipped = await looks(cards);
+  const [plain, asked] = [shipped["rc-plain"], shipped["rc-asked"]].map((look) => look.split(" | "));
+  expect(plain.slice(0, 2), "one frame for both until a theme sets its own").toEqual(asked.slice(0, 2));
+  expect(plain[2], "an external card's tint is another step").not.toBe(asked[2]);
+
+  await paintKinds(page);
   const want = {
-    "rc-plain": ordinary,
-    "rc-plain-answered": ordinary,
-    "rc-asked": external,
-    "rc-review": external,
-    "rc-answered": external,
+    "rc-plain": ORDINARY,
+    "rc-plain-answered": ORDINARY,
+    "rc-asked": EXTERNAL,
+    "rc-review": EXTERNAL,
+    "rc-answered": EXTERNAL,
   };
-  expect(seen).toEqual(want);
+  expect(await looks(cards)).toEqual(want);
   for (const id of ["rc-answered", "rc-plain-answered"])
     await cmp.locator(`[data-reply-card-id="${id}"]`).getByTestId("task-reply-card-expand").click();
   await expect(cmp.getByTestId("reply-card-id")).toHaveCount(5);
-  expect(await looks(), "opened").toEqual(want);
+  expect(await looks(cards), "opened").toEqual(want);
+});
+
+test("a chat and the 請示 page draw the same frame and tint, a voided card's too", async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const chat = await mount(<ExternalChatCardsStory />);
+  await paintKinds(page);
+  await expect(chat.getByTestId("chat-reply-card")).toHaveCount(7);
+  expect(await looks(chat.getByTestId("chat-reply-card"))).toEqual({
+    "rc-plain": ORDINARY,
+    "rc-plain-answered": ORDINARY,
+    "rc-plain-expired": ORDINARY,
+    "rc-asked": EXTERNAL,
+    "rc-review": EXTERNAL,
+    "rc-answered": EXTERNAL,
+    "rc-expired": EXTERNAL,
+  });
+  await chat.unmount();
+
+  await mount(<ExternalDeskStory />);
+  await page.getByTestId("replies-tab-answered").click();
+  const settled = page.locator(
+    ["rc-plain-answered", "rc-plain-expired", "rc-answered", "rc-expired"].map((id) => `.reply-card[data-reply-card-id="${id}"]`).join(", "),
+  );
+  await expect(settled).toHaveCount(4);
+  expect(await looks(settled)).toEqual({
+    "rc-plain-answered": ORDINARY,
+    "rc-plain-expired": ORDINARY,
+    "rc-answered": EXTERNAL,
+    "rc-expired": EXTERNAL,
+  });
 });
 
 test("the status icon is in the colour of the card's state, and its globe always in the external one", async ({ mount, page }) => {

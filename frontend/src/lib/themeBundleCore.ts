@@ -256,6 +256,27 @@ export function isValidColorValue(v: string): boolean {
   return COLOR_HEX_RE.test(v) || COLOR_RGB_RE.test(v) || COLOR_HSL_RE.test(v);
 }
 
+/**
+ * Convert a stored colour value to a `#rrggbb` the native `<input type=color>`
+ * can seat its swatch on, or null when it has no lossless 6-digit-hex form (the
+ * swatch then shows a neutral fallback while the exact value stays in the text
+ * field). Accepts #rgb / #rgba / #rrggbb / #rrggbbaa — alpha is dropped for the
+ * swatch only (the text field keeps the full value).
+ */
+export function toHex6(value: string): string | null {
+  const v = value.trim().toLowerCase();
+  const m = /^#([0-9a-f]{3,8})$/.exec(v);
+  if (!m) return null;
+  const h = m[1];
+  if (h.length === 3 || h.length === 4) {
+    return `#${h[0]}${h[0]}${h[1]}${h[1]}${h[2]}${h[2]}`;
+  }
+  if (h.length === 6 || h.length === 8) {
+    return `#${h.slice(0, 6)}`;
+  }
+  return null;
+}
+
 // Structure-breaking substrings a font-family stack can never legitimately
 // hold — the same defence-in-depth pass colours get. A font value is admitted
 // only by EXACT membership in SAFE_FONT_STACK_SET (a closed allowlist), so a

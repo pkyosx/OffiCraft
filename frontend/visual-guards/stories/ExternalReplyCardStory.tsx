@@ -1,9 +1,14 @@
 // CT stories for external reply cards: the answer page, and the card as a task
 // shows it before, while and after someone outside is asked, and once the owner
-// answered it, every free text one unbreakable token.
+// answered it, every free text one unbreakable token; and ordinary and external
+// cards side by side in a chat and on the 請示 page.
 import { I18nProvider } from "../../src/i18n";
 import { ExternalAskPage } from "../../src/components/ExternalAskPage";
+import { ChatReplyCard } from "../../src/components/ChatReplyCard";
+import { ReplyCardQuoteProvider } from "../../src/components/ChatSelectionReply";
+import { RepliesPage } from "../../src/components/RepliesPage";
 import { TaskReplyCard } from "../../src/components/TaskReplyCard";
+import { ReplyCardsProvider } from "../../src/hooks/useReplyCards";
 import { __injectMockReplyCard } from "../../src/api/mock";
 import type { ReplyCard } from "../../src/api/adapter";
 import "../../src/components/office.css"; // the attachment chips a card draws
@@ -60,6 +65,8 @@ function seed() {
   __injectMockReplyCard(card("rc-asked", {}));
   __injectMockReplyCard(card("rc-review", theirs));
   __injectMockReplyCard(card("rc-answered", { ...theirs, status: "answered", answeredTs: now - 60 }));
+  __injectMockReplyCard(card("rc-expired", { status: "expired", expiredTs: now - 60 }));
+  __injectMockReplyCard(card("rc-plain-expired", { external: null, status: "expired", expiredTs: now - 60 }));
 }
 
 export function ExternalAskStory() {
@@ -81,6 +88,48 @@ export function ExternalTaskCardsStory() {
           <TaskReplyCard key={id} replyCardId={id} />
         ))}
       </div>
+    </I18nProvider>
+  );
+}
+
+const CHAT_CARDS = [
+  ["rc-plain", "waiting"],
+  ["rc-plain-answered", "answered"],
+  ["rc-plain-expired", "expired"],
+  ["rc-asked", "waiting"],
+  ["rc-review", "waiting"],
+  ["rc-answered", "answered"],
+  ["rc-expired", "expired"],
+] as const;
+
+export function ExternalChatCardsStory() {
+  seed();
+  return (
+    <I18nProvider>
+      <ReplyCardsProvider>
+        <ReplyCardQuoteProvider>
+          {CHAT_CARDS.map(([id, status]) => (
+            <ChatReplyCard
+              key={id}
+              replyCardId={id}
+              fallbackSummary={id}
+              initialStatus={status}
+              initialExternal={!id.startsWith("rc-plain")}
+            />
+          ))}
+        </ReplyCardQuoteProvider>
+      </ReplyCardsProvider>
+    </I18nProvider>
+  );
+}
+
+export function ExternalDeskStory() {
+  seed();
+  return (
+    <I18nProvider>
+      <ReplyCardsProvider>
+        <RepliesPage />
+      </ReplyCardsProvider>
     </I18nProvider>
   );
 }
