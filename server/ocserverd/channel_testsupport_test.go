@@ -177,7 +177,9 @@ func channelTestClient(t *testing.T, stationURL string, conf *tls.Config) (c *ht
 		ForceAttemptHTTP2: true,
 	}
 	t.Cleanup(tr.CloseIdleConnections)
-	return &http.Client{Transport: tr, Timeout: 10 * time.Second}, dials
+	// Only there to end a hung test. Turning enforce mode on hashes the password
+	// twice, which under -race on a busy machine takes many seconds.
+	return &http.Client{Transport: tr, Timeout: 2 * time.Minute}, dials
 }
 
 // channelDo sends one request through the channel; the host part of the URL

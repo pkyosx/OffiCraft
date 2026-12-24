@@ -150,8 +150,8 @@ func (st enforceStack) withPasswordJoin(t *testing.T) {
 }
 
 // resetPasswordOnHostAndRestart runs `ocserverd set-password` and gives the
-// server what its next start loads.
-func (js joinedStation) resetPasswordOnHostAndRestart(t *testing.T, password string) {
+// server what its next start loads. It returns what the command printed.
+func (js joinedStation) resetPasswordOnHostAndRestart(t *testing.T, password string) string {
 	t.Helper()
 	var out strings.Builder
 	if rc := cmdSetPassword(envOf(map[string]string{
@@ -164,6 +164,19 @@ func (js joinedStation) resetPasswordOnHostAndRestart(t *testing.T, password str
 		t.Fatalf("stored password hash: %v %v", phc, err)
 	}
 	js.api.passwordHash = *phc
+	return out.String()
+}
+
+func (js joinedStation) withOpaqueKeyFileAway(t *testing.T, during func()) {
+	t.Helper()
+	path := channelOpaqueKeyPathFor(js.dbPath)
+	if err := os.Rename(path, path+".away"); err != nil {
+		t.Fatal(err)
+	}
+	during()
+	if err := os.Rename(path+".away", path); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // withoutPasswordJoinRecord puts the station where an upgrade leaves it: a
@@ -415,8 +428,8 @@ func TestHandleChannelEnforceApiChannelEnforcePost(t *testing.T) {
 			js.withoutPasswordJoinRecord(t)
 			return enforceTestPassword
 		},
-		"the record was made before the password was reset on the host": func(t *testing.T, js joinedStation) string {
-			js.resetPasswordOnHostAndRestart(t, "reset on the host")
+		"the password was reset on the host while channel-opaque.key was away": func(t *testing.T, js joinedStation) string {
+			js.withOpaqueKeyFileAway(t, func() { js.resetPasswordOnHostAndRestart(t, "reset on the host") })
 			return "reset on the host"
 		},
 	} {
@@ -763,8 +776,8 @@ func TestCmdChannelEnforce(t *testing.T) {
 			js.withoutPasswordJoinRecord(t)
 			return enforceTestPassword
 		},
-		"after the password was reset on the host": func(t *testing.T, js joinedStation) string {
-			js.resetPasswordOnHostAndRestart(t, "reset on the host")
+		"after the password was reset on the host while channel-opaque.key was away": func(t *testing.T, js joinedStation) string {
+			js.withOpaqueKeyFileAway(t, func() { js.resetPasswordOnHostAndRestart(t, "reset on the host") })
 			return "reset on the host"
 		},
 	} {
@@ -951,7 +964,11 @@ func TestCmdChannelEnforce(t *testing.T) {
                  already on it changes nothing
   off            accept old direct connections again; credentials that stopped
                  working when it was turned on stay invalid, and a new station
-                 no longer turns enforce mode on by itself when a browser joins
+                 no longer turns enforce mode on by itself when a browser joins.
+                 The console page on another web address is turned off too, and
+                 the browsers that joined from it are signed out and their
+                 keys revoked; other browsers, members and machines stay
+                 signed in
                  (only here, not in the console)
 Like every ocserverd subcommand it acts on the station whose configuration it
 reads: $OC_CONFIG, or ./oc.toml when unset. On a host with several stations, set
@@ -1148,11 +1165,13 @@ var keyIDPattern = regexp.MustCompile(`^ck-[0-9a-f]{12}$`)
 // outside this code.
 const testServerFingerprint = "76805a63a6980c18075424a13f32772d02d7c71b4965754c1ce84f5841220327"
 
+const consolePageNeverSet = `"console_page":{"default_url":"https://pkyosx.github.io/OffiCraft/","enabled":false,"url":"https://pkyosx.github.io/OffiCraft/"}`
+
 // statusOf is GET /api/channel/status on a station whose migration is
 // complete.
 func statusOf(enforce bool, machines string) string {
 	return `{"enforce":` + fmt.Sprint(enforce) + `,"channel_available":true,"migration_complete":true,"unmigrated_machines":[],` +
-		`"unmigrated_members":[],"machines":[` + machines + `]}`
+		`"unmigrated_members":[],"machines":[` + machines + `],` + consolePageNeverSet + `}`
 }
 
 const serverHostNotJoined = `{"machine_id":"m-server-self","state":"not_joined"}`
@@ -1268,7 +1287,7 @@ const (
 	migrationIncomplete = `{"enforce":false,"channel_available":true,"migration_complete":false,` +
 		`"unmigrated_machines":[{"machine_id":"m-marked","name":"m-marked","reason":"conflict"},{"machine_id":"m-unjoined","name":"m-unjoined","reason":"not_joined"}],` +
 		`"unmigrated_members":[{"member_id":"a-ada","name":"Ada"},{"member_id":"a-bo","name":"Bo"}],` +
-		`"machines":` + migrationMachines + `}`
+		`"machines":` + migrationMachines + `,` + consolePageNeverSet + `}`
 	migratedMachines = `{"machine_id":"m-fresh","state":"not_joined"},{"machine_id":"m-joined","state":"joined"},` + serverHostNotJoined
 )
 
@@ -1509,7 +1528,7 @@ func TestAMachineWhoseKeysWereRevoked(t *testing.T) {
 		js, _ := newRevokedStation(t)
 		want := `{"enforce":false,"channel_available":true,"migration_complete":false,` +
 			`"unmigrated_machines":[{"machine_id":"m-reset","name":"m-reset","reason":"revoked"}],"unmigrated_members":[],` +
-			`"machines":[{"machine_id":"m-reset","state":"revoked"},` + serverHostNotJoined + `]}`
+			`"machines":[{"machine_id":"m-reset","state":"revoked"},` + serverHostNotJoined + `],` + consolePageNeverSet + `}`
 		if code, body := channelCall(t, js.browser, "GET", "/api/channel/status", js.signInDirect(t), ""); code != http.StatusOK || body != want {
 			t.Errorf("status: want 200 %s, got %d %s", want, code, body)
 		}
@@ -1589,7 +1608,7 @@ func TestAMachineLastSeenBeforeTokenKeyIDsStillHoldsTheMigration(t *testing.T) {
 	}
 	want := `{"enforce":false,"channel_available":true,"migration_complete":false,` +
 		`"unmigrated_machines":[{"machine_id":"m-veteran","name":"m-veteran","reason":"not_joined"}],"unmigrated_members":[],` +
-		`"machines":[` + serverHostNotJoined + `,{"machine_id":"m-veteran","state":"not_joined"}]}`
+		`"machines":[` + serverHostNotJoined + `,{"machine_id":"m-veteran","state":"not_joined"}],` + consolePageNeverSet + `}`
 	if code, body := channelCall(t, js.browser, "GET", "/api/channel/status", js.signInDirect(t), ""); code != http.StatusOK || body != want {
 		t.Errorf("status: want 200 %s, got %d %s", want, code, body)
 	}

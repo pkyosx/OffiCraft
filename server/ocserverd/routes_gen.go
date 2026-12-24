@@ -84,6 +84,7 @@ type routeAuthTable interface {
 	ChannelStatusApiChannelStatusGet() routeAuth
 	ChannelMigrationAskAssistantApiChannelMigrationAskAssistantPost() routeAuth
 	ChannelEnforceApiChannelEnforcePost() routeAuth
+	ChannelConsolePageApiChannelConsolePagePost() routeAuth
 	ChannelJoinStartApiChannelJoinStartPost() routeAuth
 	ChannelJoinFinishApiChannelJoinFinishPost() routeAuth
 	ChannelPasskeyJoinStartApiChannelJoinPasskeyStartPost() routeAuth
@@ -331,6 +332,7 @@ func generatedRouteSpecs(w *ServerInterfaceWrapper, auths routeAuthTable) []Rout
 		auths.ChannelStatusApiChannelStatusGet().route(routeOp{Method: "GET", Path: "/api/channel/status", Handler: w.HandleChannelStatusApiChannelStatusGet, MCPExclude: true}),
 		auths.ChannelMigrationAskAssistantApiChannelMigrationAskAssistantPost().route(routeOp{Method: "POST", Path: "/api/channel/migration/ask-assistant", Handler: w.HandleChannelMigrationAskAssistantApiChannelMigrationAskAssistantPost, MCPExclude: true}),
 		auths.ChannelEnforceApiChannelEnforcePost().route(routeOp{Method: "POST", Path: "/api/channel/enforce", Handler: w.HandleChannelEnforceApiChannelEnforcePost, MCPExclude: true}),
+		auths.ChannelConsolePageApiChannelConsolePagePost().route(routeOp{Method: "POST", Path: "/api/channel/console-page", Handler: w.HandleChannelConsolePageApiChannelConsolePagePost, MCPExclude: true}),
 		auths.ChannelJoinStartApiChannelJoinStartPost().route(routeOp{Method: "POST", Path: "/api/channel/join/start", Handler: w.HandleChannelJoinStartApiChannelJoinStartPost, MCPExclude: true}),
 		auths.ChannelJoinFinishApiChannelJoinFinishPost().route(routeOp{Method: "POST", Path: "/api/channel/join/finish", Handler: w.HandleChannelJoinFinishApiChannelJoinFinishPost, MCPExclude: true}),
 		auths.ChannelPasskeyJoinStartApiChannelJoinPasskeyStartPost().route(routeOp{Method: "POST", Path: "/api/channel/join/passkey/start", Handler: w.HandleChannelPasskeyJoinStartApiChannelJoinPasskeyStartPost, MCPExclude: true}),

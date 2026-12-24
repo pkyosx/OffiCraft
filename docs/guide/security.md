@@ -205,6 +205,8 @@ Run it with the same configuration the server runs with (for a second studio, th
 
 Run it with the same configuration the server runs with; a running server follows within seconds. Direct, unencrypted connections are accepted again; credentials that stopped working when encryption was enforced stay invalid. On a new installation, encryption is then no longer enforced automatically.
 
+If you allowed a console page on another web address, the command turns that page off too, removes the browsers that joined from it from the encrypted channel, and signs them out. Browsers that joined at your server's own address, machines, and members stay signed in.
+
 ### Joining a new browser while encryption is enforced
 
 A browser that has not joined does not get the usual sign-in page while encryption is enforced. It gets the sign-in page a browser that has not joined yet sees: it looks and works like the usual one, and signing in there also joins this browser to the encrypted channel. Joining this way exists only while encryption is enforced (while it is not, a browser joins when you sign in). There are two ways to join.
@@ -230,7 +232,7 @@ Joining asks for the same password and two-factor code as signing in, so anyone 
 
 If encryption stops being enforced while the sign-in page a browser that has not joined yet sees is open, pressing "Sign in" or "Sign in with a passkey" shows "This station does not need a join right now. Reload the page and sign in." with a "Reload" button: reload, and sign in on the usual sign-in page instead.
 
-Password joining uses `channel-opaque.key` in the same folder as the database, together with a record the server makes from your password. The record is made when you set your password on a new installation, at your first password sign-in after an upgrade, whenever you change the password in the console, and whenever you enter it to enforce encryption there. `ocserverd set-password` on the server host takes effect when the server restarts. Until then the old password still signs in and still joins a browser; after the restart, password joining is unavailable until you sign in once with the new password, in a browser that has already joined or while encryption is not enforced.
+Password joining uses `channel-opaque.key` in the same folder as the database, together with a record the server makes from your password. The record is made when you set your password on a new installation, at your first password sign-in after an upgrade, whenever you change the password in the console, whenever you enter it to enforce encryption there, and when you reset it with `ocserverd set-password` on the server host. That reset takes effect when the server restarts. Until then the old password still signs in, but no browser can join with a password; after the restart, the new password signs in and joins browsers. If `channel-identity.key` or `channel-opaque.key` is missing or unreadable when you run `ocserverd set-password`, it stores only the password, and password joining is then unavailable until you sign in once with the new password, in a browser that has already joined or while encryption is not enforced.
 
 A browser that has no background worker or no stored site data, has no Ed25519 keys, or cannot store its key, cannot join, and it cannot sign in either, whether or not encryption is enforced: the sign-in page says "This browser can't use the encrypted channel. Use another browser." (see "A browser's stored data was cleared" in [Troubleshooting and FAQ](troubleshooting.md)).
 
