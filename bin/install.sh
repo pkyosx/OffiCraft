@@ -1852,6 +1852,7 @@ $claude_entry$codex_entry$cfg_entry    <key>OC_NO_OPEN_BROWSER</key><string>1</s
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>10</integer>
+  <key>ProcessType</key><string>Interactive</string>
   <key>StandardOutPath</key><string>$SERVE_LOG</string>
   <key>StandardErrorPath</key><string>$SERVE_LOG</string>
 </dict>

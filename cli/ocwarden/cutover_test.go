@@ -450,7 +450,7 @@ func TestEnsureAnchorPresent(t *testing.T) {
 			t.Errorf("promoted anchor = %q, want %q", rec.files[p.anchorPath], "anchor-bytes")
 		}
 		wantLog := []string{fmt.Sprintf(
-			"[ocwarden] anchor cutover: no anchor on this machine; staged, probed and promoted %s (12 bytes)", p.anchorPath)}
+			"[ocwarden] plist cutover: no anchor on this machine; staged, probed and promoted %s (12 bytes)", p.anchorPath)}
 		if !reflect.DeepEqual(log, wantLog) {
 			t.Errorf("log = %#v, want %#v", log, wantLog)
 		}
@@ -565,7 +565,7 @@ func TestEnsureAnchorPresent(t *testing.T) {
 			t.Errorf("links = %v, want none to have taken", rec.links)
 		}
 		wantLog := []string{fmt.Sprintf(
-			"[ocwarden] anchor cutover: %s appeared while this run was staging one; keeping the existing anchor", p.anchorPath)}
+			"[ocwarden] plist cutover: %s appeared while this run was staging one; keeping the existing anchor", p.anchorPath)}
 		if !reflect.DeepEqual(log, wantLog) {
 			t.Errorf("log = %#v, want %#v", log, wantLog)
 		}
@@ -744,7 +744,7 @@ func TestAcquireCutoverLock(t *testing.T) {
 	})
 }
 
-func TestMaybeStartAnchorCutover(t *testing.T) {
+func TestMaybeStartPlistCutover(t *testing.T) {
 	root := "/Users/eva/.officraft"
 	p := cutoverPaths(root)
 	const ppid = 4242
@@ -767,7 +767,7 @@ func TestMaybeStartAnchorCutover(t *testing.T) {
 		bindCutoverOps(t, rec)
 		var log []string
 
-		maybeStartAnchorCutover(p, ppid, "darwin", func(f string, a ...any) { log = append(log, fmt.Sprintf(f, a...)) })
+		maybeStartPlistCutover(p, ppid, "darwin", func(f string, a ...any) { log = append(log, fmt.Sprintf(f, a...)) })
 
 		if len(rec.spawns) != 1 {
 			t.Fatalf("%d spawns, want exactly one converter", len(rec.spawns))
@@ -798,7 +798,26 @@ func TestMaybeStartAnchorCutover(t *testing.T) {
 			t.Errorf("removes = %v, want the lock left for the converter to release", rec.removes)
 		}
 		wantLog := []string{fmt.Sprintf(
-			"[ocwarden] anchor cutover: legacy shape detected; detached converter started (log: %s)", logPath)}
+			"[ocwarden] plist cutover: legacy shape detected; detached converter started (log: %s)", logPath)}
+		if !reflect.DeepEqual(log, wantLog) {
+			t.Errorf("log = %#v, want %#v", log, wantLog)
+		}
+	})
+
+	t.Run("an anchor machine whose plist limits the CPU is converted", func(t *testing.T) {
+		rec := legacyRec()
+		rec.ppidExe[ppid] = p.anchorPath
+		rec.files[p.plistPath] = "<key>ThrottleInterval</key><integer>10</integer>"
+		bindCutoverOps(t, rec)
+		var log []string
+
+		maybeStartPlistCutover(p, ppid, "darwin", func(f string, a ...any) { log = append(log, fmt.Sprintf(f, a...)) })
+
+		if len(rec.spawns) != 1 || !reflect.DeepEqual(rec.spawns[0].args, []string{"cutover-anchor"}) {
+			t.Fatalf("spawns = %v, want exactly one converter", rec.spawns)
+		}
+		wantLog := []string{fmt.Sprintf("[ocwarden] plist cutover: the installed plist limits this machine's CPU; "+
+			"detached converter started (log: %s)", logPath)}
 		if !reflect.DeepEqual(log, wantLog) {
 			t.Errorf("log = %#v, want %#v", log, wantLog)
 		}
@@ -810,7 +829,7 @@ func TestMaybeStartAnchorCutover(t *testing.T) {
 		namespaced := p
 		namespaced.namespace = "beta"
 
-		maybeStartAnchorCutover(namespaced, ppid, "darwin", func(string, ...any) {})
+		maybeStartPlistCutover(namespaced, ppid, "darwin", func(string, ...any) {})
 
 		if len(rec.spawns) != 1 {
 			t.Fatalf("%d spawns, want one", len(rec.spawns))
@@ -820,20 +839,25 @@ func TestMaybeStartAnchorCutover(t *testing.T) {
 		}
 	})
 
-	t.Run("a machine that is not on the legacy shape is left alone", func(t *testing.T) {
+	t.Run("a machine that needs no conversion, or cannot be classified, is left alone", func(t *testing.T) {
 		for _, c := range []struct {
-			name string
-			exe  string
+			name  string
+			exe   string
+			plist string
 		}{
-			{"already converted", p.anchorPath},
-			{"an unclassifiable parent", "/bin/zsh"},
+			{"already converted", p.anchorPath, "<key>ProcessType</key><string>Interactive</string>"},
+			{"an unclassifiable parent", "/bin/zsh", "<key>ThrottleInterval</key><integer>10</integer>"},
+			{"a plist that cannot be read", p.anchorPath, ""},
 		} {
 			rec := legacyRec()
 			rec.ppidExe[ppid] = c.exe
+			if c.plist != "" {
+				rec.files[p.plistPath] = c.plist
+			}
 			bindCutoverOps(t, rec)
 			var log []string
 
-			maybeStartAnchorCutover(p, ppid, "darwin", func(f string, a ...any) { log = append(log, fmt.Sprintf(f, a...)) })
+			maybeStartPlistCutover(p, ppid, "darwin", func(f string, a ...any) { log = append(log, fmt.Sprintf(f, a...)) })
 
 			if len(rec.spawns) != 0 || len(rec.created) != 0 || len(log) != 0 {
 				t.Errorf("%s: %d spawns, %d locks, %d log lines, want none", c.name, len(rec.spawns), len(rec.created), len(log))
@@ -847,13 +871,13 @@ func TestMaybeStartAnchorCutover(t *testing.T) {
 		bindCutoverOps(t, rec)
 		var log []string
 
-		maybeStartAnchorCutover(p, ppid, "darwin", func(f string, a ...any) { log = append(log, fmt.Sprintf(f, a...)) })
+		maybeStartPlistCutover(p, ppid, "darwin", func(f string, a ...any) { log = append(log, fmt.Sprintf(f, a...)) })
 
 		if len(rec.spawns) != 0 || len(rec.created) != 0 {
 			t.Errorf("%d spawns, locks=%v, want nothing", len(rec.spawns), rec.created)
 		}
 		wantLog := []string{fmt.Sprintf(
-			"[ocwarden] anchor cutover: skipped — a previous attempt rolled back (%s)", failedPath)}
+			"[ocwarden] plist cutover: skipped — a previous attempt rolled back (%s)", failedPath)}
 		if !reflect.DeepEqual(log, wantLog) {
 			t.Errorf("log = %#v, want %#v", log, wantLog)
 		}
@@ -868,13 +892,13 @@ func TestMaybeStartAnchorCutover(t *testing.T) {
 		bindCutoverOps(t, rec)
 		var log []string
 
-		maybeStartAnchorCutover(p, ppid, "darwin", func(f string, a ...any) { log = append(log, fmt.Sprintf(f, a...)) })
+		maybeStartPlistCutover(p, ppid, "darwin", func(f string, a ...any) { log = append(log, fmt.Sprintf(f, a...)) })
 
 		if len(rec.spawns) != 0 || len(rec.created) != 0 {
 			t.Errorf("%d spawns, locks=%v, want nothing", len(rec.spawns), rec.created)
 		}
 		wantLog := []string{fmt.Sprintf(
-			"[ocwarden] anchor cutover: skipped — no anchor at %s, no usable source at %s, and this ocwarden carries no embedded anchor",
+			"[ocwarden] plist cutover: skipped — no anchor at %s, no usable source at %s, and this ocwarden carries no embedded anchor",
 			p.anchorPath, p.anchorSrc)}
 		if !reflect.DeepEqual(log, wantLog) {
 			t.Errorf("log = %#v, want %#v", log, wantLog)
@@ -887,12 +911,12 @@ func TestMaybeStartAnchorCutover(t *testing.T) {
 		bindCutoverOps(t, rec)
 		var log []string
 
-		maybeStartAnchorCutover(p, ppid, "darwin", func(f string, a ...any) { log = append(log, fmt.Sprintf(f, a...)) })
+		maybeStartPlistCutover(p, ppid, "darwin", func(f string, a ...any) { log = append(log, fmt.Sprintf(f, a...)) })
 
 		if len(rec.spawns) != 0 || len(rec.created) != 0 {
 			t.Errorf("%d spawns, locks=%v, want nothing", len(rec.spawns), rec.created)
 		}
-		wantLog := []string{fmt.Sprintf("[ocwarden] anchor cutover: skipped — anchor preflight: %s exited 0, "+
+		wantLog := []string{fmt.Sprintf("[ocwarden] plist cutover: skipped — anchor preflight: %s exited 0, "+
 			"want 2 (a build whose anchor does not reject arguments is not the anchor this expects)", p.anchorPath)}
 		if !reflect.DeepEqual(log, wantLog) {
 			t.Errorf("log = %#v, want %#v", log, wantLog)
@@ -906,12 +930,12 @@ func TestMaybeStartAnchorCutover(t *testing.T) {
 		bindCutoverOps(t, rec)
 		var log []string
 
-		maybeStartAnchorCutover(p, ppid, "darwin", func(f string, a ...any) { log = append(log, fmt.Sprintf(f, a...)) })
+		maybeStartPlistCutover(p, ppid, "darwin", func(f string, a ...any) { log = append(log, fmt.Sprintf(f, a...)) })
 
 		if len(rec.spawns) != 0 {
 			t.Errorf("%d spawns, want none", len(rec.spawns))
 		}
-		wantLog := []string{fmt.Sprintf("[ocwarden] anchor cutover: skipped — another conversion holds %s", lockPath)}
+		wantLog := []string{fmt.Sprintf("[ocwarden] plist cutover: skipped — another conversion holds %s", lockPath)}
 		if !reflect.DeepEqual(log, wantLog) {
 			t.Errorf("log = %#v, want %#v", log, wantLog)
 		}
@@ -923,7 +947,7 @@ func TestMaybeStartAnchorCutover(t *testing.T) {
 		bindCutoverOps(t, rec)
 		var log []string
 
-		maybeStartAnchorCutover(p, ppid, "darwin", func(f string, a ...any) { log = append(log, fmt.Sprintf(f, a...)) })
+		maybeStartPlistCutover(p, ppid, "darwin", func(f string, a ...any) { log = append(log, fmt.Sprintf(f, a...)) })
 
 		if len(rec.spawns) != 0 {
 			t.Errorf("%d spawns, want none", len(rec.spawns))
@@ -931,7 +955,7 @@ func TestMaybeStartAnchorCutover(t *testing.T) {
 		if want := []string{lockPath}; !reflect.DeepEqual(rec.removes, want) {
 			t.Errorf("removes = %v, want %v — a lock nobody holds must not block the next start", rec.removes, want)
 		}
-		wantLog := []string{"[ocwarden] anchor cutover: could not start converter: no such file or directory"}
+		wantLog := []string{"[ocwarden] plist cutover: could not start converter: no such file or directory"}
 		if !reflect.DeepEqual(log, wantLog) {
 			t.Errorf("log = %#v, want %#v", log, wantLog)
 		}

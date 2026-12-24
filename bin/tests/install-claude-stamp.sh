@@ -173,6 +173,12 @@ else
   bad "claude on PATH: serve plist is MISSING PATH:
 $PLIST_BODY"
 fi
+if plist_has "<key>ProcessType</key><string>Interactive</string>"; then
+  ok "serve plist asks launchd to run the station without a CPU limit"
+else
+  bad "serve plist does not set ProcessType to Interactive — launchd would limit the station's CPU:
+$PLIST_BODY"
+fi
 
 # ── 2. no runtime at all → the install is REFUSED before anything is written ─
 # CONTRACT CHANGE (T-7f38): this case used to assert "install still succeeds (the
@@ -521,6 +527,12 @@ $OCS_OUT"
     ok "ocserver: the rendered serve plist passes plutil -lint with both stamps"
   else
     bad "ocserver: the rendered serve plist is NOT valid — launchd would refuse it:
+$OCS_OUT"
+  fi
+  if ocs_has "<key>ProcessType</key><string>Interactive</string>"; then
+    ok "ocserver: the serve plist asks launchd to run the station without a CPU limit"
+  else
+    bad "ocserver: the serve plist does not set ProcessType to Interactive — launchd would limit the station's CPU:
 $OCS_OUT"
   fi
 

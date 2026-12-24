@@ -326,6 +326,8 @@ Each field under **Settings › System update & backup**:
 
 After the server upgrades, the warden and ocagent on each machine update automatically. The new warden and ocagent are included in the server; each warden checks with the server every 15 minutes, and also checks immediately when it reconnects to the server or receives an instruction from it. When it finds a new version, it updates itself, usually within 15 minutes.
 
+On a Mac installed with an older version, macOS limits how much CPU the background services and the members can use. The first warden update that includes this change removes the limit from the warden's background service; this restarts the warden once. Members on that computer can lose their connection for about 20 seconds and then reconnect by themselves; their work continues. Members that keep running stay limited: the limit is gone after the computer restarts, or once every member on that computer has been stopped and is started again. The warden's service file is written again, so settings you added to it by hand, such as a proxy, are replaced; the previous file stays next to it as `com.officraft.ocwarden.plist.prev`.
+
 ---
 
 ## Advanced: other uninstall options

@@ -1,4 +1,7 @@
-// cutover.go — automatic legacy→anchor launchd SHAPE migration.
+// cutover.go — automatic migration of an installed launchd plist: from the legacy
+// to the anchor SHAPE, and from a plist that limits the CPU to one that does not
+// (plistNoCPULimit). Both end in the same re-install, because a plist can only be
+// changed by rendering it again and booting the job out and in.
 //
 // The anchor shape's plist names the never-replaced TCC identity anchor
 // `officraft`, which forks the sibling ocwarden. Self-update only swaps BINARIES
@@ -275,12 +278,12 @@ func ensureAnchorPresent(ops cutoverOps, p wardenPaths, logf func(string, ...any
 	}
 	if err := ops.link(probe, p.anchorPath); err != nil {
 		if errors.Is(err, os.ErrExist) {
-			logf("[ocwarden] anchor cutover: %s appeared while this run was staging one; keeping the existing anchor", p.anchorPath)
+			logf("[ocwarden] plist cutover: %s appeared while this run was staging one; keeping the existing anchor", p.anchorPath)
 			return nil
 		}
 		return fmt.Errorf("promote the staged anchor to %s: %w", p.anchorPath, err)
 	}
-	logf("[ocwarden] anchor cutover: no anchor on this machine; staged, probed and promoted %s (%d bytes)", p.anchorPath, len(data))
+	logf("[ocwarden] plist cutover: no anchor on this machine; staged, probed and promoted %s (%d bytes)", p.anchorPath, len(data))
 	return nil
 }
 
@@ -317,42 +320,57 @@ func realRunExit(name string, args ...string) (int, error) {
 	return -1, err
 }
 
+// cutoverReason answers why the installed plist must be replaced, or "" to leave
+// it alone. An unknown shape or an unreadable plist is left alone.
+func cutoverReason(ops cutoverOps, p wardenPaths, ppid int) string {
+	switch detectShape(ops, ppid, p.anchorPath) {
+	case shapeLegacy:
+		return "legacy shape detected"
+	case shapeAnchor:
+		plist, err := ops.readFile(p.plistPath)
+		if err == nil && !strings.Contains(string(plist), plistNoCPULimit) {
+			return "the installed plist limits this machine's CPU"
+		}
+	}
+	return ""
+}
+
 // Best-effort and NEVER fails the warden: a warden that will not start is
 // strictly worse than one running the old shape.
 //
 // darwin only: the anchor exists for macOS privacy grants, and shape detection
 // reads `ps -o comm=` as an executable path, which elsewhere is a short name.
-func maybeStartAnchorCutover(p wardenPaths, ppid int, goos string, logf func(string, ...any)) {
+func maybeStartPlistCutover(p wardenPaths, ppid int, goos string, logf func(string, ...any)) {
 	if goos != "darwin" {
 		return
 	}
 	ops := newCutoverOps()
 	wardenDir := filepath.Join(p.root, "warden")
 
-	shape := detectShape(ops, ppid, p.anchorPath)
-	if shape != shapeLegacy {
+	reason := cutoverReason(ops, p, ppid)
+	if reason == "" {
 		return
 	}
 	failedPath := filepath.Join(wardenDir, cutoverFailedName)
 	if _, err := ops.readFile(failedPath); err == nil {
-		logf("[ocwarden] anchor cutover: skipped — a previous attempt rolled back (%s)", failedPath)
+		logf("[ocwarden] plist cutover: skipped — a previous attempt rolled back (%s)", failedPath)
 		return
 	}
 	// After the sentinel check, so a machine that already rejected the
 	// conversion is touched by nothing.
 	if err := ensureAnchorPresent(ops, p, logf); err != nil {
-		logf("[ocwarden] anchor cutover: skipped — %v", err)
+		logf("[ocwarden] plist cutover: skipped — %v", err)
 		return
 	}
 	// Still on p.anchorPath, not the staged copy: THE FILE LAUNCHD WILL RUN is
 	// what must answer correctly.
 	if err := anchorPreflight(ops, p.anchorPath); err != nil {
-		logf("[ocwarden] anchor cutover: skipped — %v", err)
+		logf("[ocwarden] plist cutover: skipped — %v", err)
 		return
 	}
 	lockPath := filepath.Join(wardenDir, cutoverLockName)
 	if !acquireCutoverLock(ops, lockPath) {
-		logf("[ocwarden] anchor cutover: skipped — another conversion holds %s", lockPath)
+		logf("[ocwarden] plist cutover: skipped — another conversion holds %s", lockPath)
 		return
 	}
 	env := append(os.Environ(),
@@ -366,10 +384,10 @@ func maybeStartAnchorCutover(p wardenPaths, ppid int, goos string, logf func(str
 	logPath := filepath.Join(p.logDir, "cutover.log")
 	if err := ops.spawnDetached(p.binPath, []string{cutoverSubcmd}, env, logPath); err != nil {
 		_ = ops.remove(lockPath)
-		logf("[ocwarden] anchor cutover: could not start converter: %v", err)
+		logf("[ocwarden] plist cutover: could not start converter: %v", err)
 		return
 	}
-	logf("[ocwarden] anchor cutover: legacy shape detected; detached converter started (log: %s)", logPath)
+	logf("[ocwarden] plist cutover: %s; detached converter started (log: %s)", reason, logPath)
 }
 
 func acquireCutoverLock(ops cutoverOps, lockPath string) bool {
