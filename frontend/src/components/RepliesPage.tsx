@@ -90,7 +90,7 @@ import {
   type Answerer,
   type ReplyCardActionKey,
 } from "../lib/externalCard";
-import { MakeExternalMenu, ReplyCardExternalTextTiles } from "./ReplyCardExternal";
+import { MakeExternalMenu, ReplyCardExternalTextRows } from "./ReplyCardExternal";
 import { ReplyCardConfirm, type ReplyCardConfirmKind } from "./ReplyCardConfirm";
 import { useDueSoonLeadMinutes } from "../hooks/useDueSoonLeadMinutes";
 import { useNowSeconds } from "../hooks/useNowSeconds";
@@ -1755,7 +1755,7 @@ export function RepliesPage({
     if (!row.task && !row.external && !handled) return null;
     return (
       <div className="card-meta">
-        <ReplyCardExternalTextTiles card={row} onChange={(texts) => doUpdateExternal(row.id, texts)} />
+        <ReplyCardExternalTextRows card={row} onChange={(texts) => doUpdateExternal(row.id, texts)} />
         {renderTaskRow(row)}
         {handled}
       </div>

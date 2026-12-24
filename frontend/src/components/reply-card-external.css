@@ -1,37 +1,24 @@
 /* External reply cards (ReplyCardExternal.tsx): the two texts such a card carries,
  * and the boxes that ask for them. */
-/* As many tiles side by side as the card is wide enough for. */
-.reply-external__tiles {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
-  gap: 10px;
+/* A text may run over several lines: its label stays on the first. */
+.reply-external__label {
+  align-self: start;
+  line-height: 20px;
 }
-.reply-external__tile {
+.reply-external__value {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
   min-width: 0;
-  padding: 10px 13px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--color-overlay) 5%, transparent);
   color: var(--color-text);
   font-size: 13px;
-  line-height: 1.55;
   /* Free text that may hold a token with no break opportunity. */
   overflow-wrap: anywhere;
 }
-.reply-external__tile-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 4px;
-  font-size: 12px;
-  font-weight: 600;
-  /* The muted colour falls under AA here in office. */
-  color: var(--color-text);
+.reply-external__value > .clamped-text {
+  --clamped-text-line-height: 20px;
 }
-.reply-external__tile > .clamped-text {
-  --clamped-text-line-height: 1.55em;
-}
-.reply-external__tile .clamped-text__body {
+.reply-external__value .clamped-text__body {
   line-height: var(--clamped-text-line-height);
 }
 .reply-external__note.doc-md {
@@ -39,15 +26,16 @@
   font-size: inherit;
   line-height: inherit;
 }
-.reply-external__note.doc-md > :first-child {
+.reply-external__note.doc-md > :first-child,
+.reply-external__note.doc-md > :first-child > li:first-child {
   margin-top: 0;
 }
 .reply-external__note.doc-md > :last-child {
   margin-bottom: 0;
 }
-/* The head keeps the height of a line of text. */
+/* The row keeps the height of a line of text. */
 .reply-external__edit {
-  margin: -5px -5px -5px auto;
+  margin: -2px -5px -2px auto;
 }
 .reply-external__adds {
   grid-column: 1 / -1;

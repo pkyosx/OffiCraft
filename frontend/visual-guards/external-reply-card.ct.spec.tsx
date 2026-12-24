@@ -4,7 +4,8 @@
 // every control stays inside it, and a touch-only screen draws none of a card's
 // action buttons outside the 請示 page either. An external card's first line is laid
 // out as an ordinary one's, its tint is another step than an ordinary one's whatever
-// its state and wherever it is shown, and its two texts are clamped at three lines.
+// its state and wherever it is shown, and its two texts are rows in
+// line with its others, clamped at three lines.
 import { expect, test } from "@playwright/experimental-ct-react";
 import type { Locator, Page } from "@playwright/test";
 import { ExternalAskStory, ExternalChatCardsStory, ExternalDeskStory, ExternalTaskCardsStory } from "./stories/ExternalReplyCardStory";
@@ -185,6 +186,36 @@ test("the status icon is in the colour of the card's state, and its globe always
     "rc-plain-answered": ["rgb(3, 3, 3)", null],
   });
 });
+
+for (const width of [320, 1280]) {
+  test(`width ${width}: the two texts line up with the card's other rows, each name and pencil on the first line of its text`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const cmp = await mount(<ExternalTaskCardsStory />);
+    const card = cmp.locator('[data-reply-card-id="rc-answered"]');
+    await card.getByTestId("task-reply-card-expand").click();
+    await expect(card.getByTestId("external-note-card")).toBeVisible();
+    const rows = await card.locator(".card-meta").evaluate((meta) =>
+      [...meta.querySelectorAll<HTMLElement>(".card-meta__label")].map((label) => {
+        const firstLine = (el: Element) => {
+          const range = document.createRange();
+          range.selectNodeContents(document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode()!);
+          return range.getClientRects()[0];
+        };
+        const [name, value] = [firstLine(label), firstLine(label.nextElementSibling!)];
+        const pencil = label.nextElementSibling!.querySelector(".reply-external__edit")?.getBoundingClientRect() ?? value;
+        return {
+          name: label.textContent,
+          left: Math.round(name.left),
+          valueLeft: Math.round(value.left),
+          apart: Math.max(...[name, pencil].map((r) => Math.abs((r.top + r.bottom) / 2 - (value.top + value.bottom) / 2))),
+        };
+      }),
+    );
+    expect(rows.map((r) => r.name)).toEqual(["給對方的話", "外部備註", "處理時間"]);
+    expect(new Set(rows.map((r) => `${r.left} ${r.valueLeft}`)).size, JSON.stringify(rows)).toBe(1);
+    for (const r of rows) expect(r.apart, r.name!).toBeLessThanOrEqual(2);
+  });
+}
 
 test("each of the two texts longer than three lines is cut there until 展開全文; the card stays as it was", async ({ mount, page }) => {
   await page.setViewportSize({ width: 390, height: 900 });

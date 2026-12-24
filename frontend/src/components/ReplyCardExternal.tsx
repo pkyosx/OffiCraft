@@ -229,9 +229,9 @@ function ExternalTextMenu({
   );
 }
 
-/** 給對方的話 and 外部備註 of an external card, a tile each at the top of its
+/** 給對方的話 and 外部備註 of an external card, the first rows of its
  * `.card-meta`; what is empty and can still be filled in is a button under them. */
-export function ReplyCardExternalTextTiles({
+export function ReplyCardExternalTextRows({
   card,
   onChange,
 }: {
@@ -252,40 +252,32 @@ export function ReplyCardExternalTextTiles({
         onSubmit={onChange}
       />
     );
-  const tileOf = (field: TextKey, testId: string, text: ReactNode) => {
-    const Icon = TEXT_ICONS[field];
-    return (
-      <div className="reply-external__tile" data-testid={testId}>
-        <div className="reply-external__tile-head">
-          <Icon size={14} />
-          <span>{words[field].label}</span>
-          {menuOf(field)}
-        </div>
+  const rowOf = (field: TextKey, testId: string, text: ReactNode) => (
+    <div className="card-meta__row" data-testid={testId}>
+      <span className="card-meta__label reply-external__label">{words[field].label}</span>
+      <div className="reply-external__value">
         {text}
+        {menuOf(field)}
       </div>
-    );
-  };
+    </div>
+  );
   const addable = TEXT_KEYS.filter((field) => !external[field] && editable[field]);
   return (
     <>
-      {(external.message || external.externalNote) && (
-        <div className="reply-external__tiles">
-          {external.message &&
-            tileOf(
-              "message",
-              "external-message",
-              <ClampedText text={external.message} testId="external-message-text" />,
-            )}
-          {external.externalNote &&
-            tileOf(
-              "externalNote",
-              "external-note",
-              <ClampedText testId="external-note-text">
-                <Markdown source={external.externalNote} breaks className="reply-external__note doc-md" />
-              </ClampedText>,
-            )}
-        </div>
-      )}
+      {external.message &&
+        rowOf(
+          "message",
+          "external-message",
+          <ClampedText text={external.message} testId="external-message-text" />,
+        )}
+      {external.externalNote &&
+        rowOf(
+          "externalNote",
+          "external-note",
+          <ClampedText testId="external-note-text">
+            <Markdown source={external.externalNote} breaks className="reply-external__note doc-md" />
+          </ClampedText>,
+        )}
       {addable.length > 0 && <div className="reply-external__adds">{addable.map(menuOf)}</div>}
     </>
   );
