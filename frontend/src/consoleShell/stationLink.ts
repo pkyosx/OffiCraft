@@ -44,9 +44,9 @@ export function subscribeLinkedStation(cb: () => void): () => void {
 function takeLink(addressToKeep: string): void {
   const station = currentStation();
   const linked = stationInFragment(window.location.hash);
-  if (station === null || linked === null) return;
+  if (station === null || !window.location.hash.startsWith(STATION_FRAGMENT)) return;
   window.history.replaceState(window.history.state, "", addressToKeep);
-  if (linked.origin !== station) setOtherStation(linked.origin);
+  if (linked !== null && linked.origin !== station) setOtherStation(linked.origin);
 }
 
 /** Takes the station out of the address and keeps it for linkedOtherStation.

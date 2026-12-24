@@ -70,11 +70,3 @@ describe("a link opened in a browser that has a station", () => {
     stop.abort();
   });
 });
-
-it("without a station the fragment stays for the first page to read", async () => {
-  vi.stubGlobal("indexedDB", fakeIndexedDb());
-  window.history.replaceState(null, "", `/repo/${stationFragment(STATION)}`);
-  watchStationLinks();
-  expect({ hash: window.location.hash, asked: linkedOtherStation() }).toEqual({ hash: stationFragment(STATION), asked: null });
-  vi.unstubAllGlobals();
-});

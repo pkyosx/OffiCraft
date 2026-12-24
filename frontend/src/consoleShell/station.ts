@@ -2,8 +2,7 @@
 // belongs to. Its worker put the address in the page (mode.ts).
 
 import { clearToken } from "../api/auth";
-import { setCredentialRoute } from "../channel/channelCredential";
-import { idb, RECORD_KEY, WORKER_KEY, WORKER_PENDING_KEYS } from "../channel/channelDb";
+import { forgetThisBrowser } from "../channel/browserChannel";
 import { CHAT_GROUP_COLLAPSED_PREFIX } from "../lib/chatGroupCollapse";
 import { DOC_COMMENT_DRAFT_PREFIX } from "../lib/docComments";
 import { LAST_OFFICE_CHAT_KEY } from "../lib/lastOfficeChat";
@@ -64,12 +63,7 @@ export function claimStationStorage(): void {
  * the frame's own page to choose another. The key stays registered at the
  * station, where nothing can use it without the private half dropped here. */
 export async function leaveStation(next?: string): Promise<void> {
-  setCredentialRoute("none");
-  await idb("readwrite", (s) => {
-    s.delete(WORKER_KEY);
-    s.delete(WORKER_PENDING_KEYS);
-    return s.delete(RECORD_KEY);
-  });
+  await forgetThisBrowser();
   clearToken();
   try {
     forgetStationStorage();

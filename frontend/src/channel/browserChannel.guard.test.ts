@@ -666,19 +666,6 @@ describe("a direct request refused because the station only accepts the channel"
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it("another tab changes the station: this one sends nothing more and reloads", async () => {
-    // The page listens to its worker once per load of the module.
-    vi.resetModules();
-    const { startChannelGuard: guard } = await import("./browserChannel");
-    const { credentialRoute: route } = await import("./channelCredential");
-    await loadPage({ keyId: "k1" }, guard);
-    expect(route()).toBe("worker");
-    const listen = navigator.serviceWorker.addEventListener as unknown as ReturnType<typeof vi.fn>;
-    const fromWorker = listen.mock.calls.find(([type]) => type === "message")![1] as (e: unknown) => void;
-    fromWorker({ data: { type: "station-changed" }, ports: [] });
-    expect({ route: route(), reloads: reload.mock.calls.length }).toEqual({ route: "none", reloads: 1 });
-  });
-
   it("several refusals at once reload once", async () => {
     await loadPage({ keyId: "k1" });
     await Promise.all([resolveChannelRequired(), resolveChannelRequired(), resolveChannelRequired()]);

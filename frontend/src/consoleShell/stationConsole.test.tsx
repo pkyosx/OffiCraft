@@ -9,8 +9,9 @@ vi.mock("../api", async (importOriginal) => ({ ...(await importOriginal<typeof i
 import { api } from "../api";
 import { TOKEN_KEY } from "../api/auth";
 import { authedAttachmentUrl, httpApi } from "../api/http";
-import { joinReadiness, readChannelRecord, registerServiceWorker, stationSaysChannelOnly } from "../channel/browserChannel";
+import { joinReadiness, registerServiceWorker, stationSaysChannelOnly } from "../channel/browserChannel";
 import { credentialRoute, setCredentialRoute } from "../channel/channelCredential";
+import { idb } from "../channel/channelDb";
 import { ContentView } from "../components/ContentView";
 import { LoginPage } from "../components/LoginPage";
 import { Markdown } from "../components/Markdown";
@@ -60,7 +61,7 @@ it("sends no credential before the worker is known to carry it", () => {
 it("keeps its database under a name of this station, as its worker does", async () => {
   const open = vi.fn(fakeIndexedDb().open);
   vi.stubGlobal("indexedDB", { open });
-  await readChannelRecord().catch(() => null);
+  await idb("readonly", (s) => s.get("browser"));
   expect(open.mock.calls).toEqual([[`officraft-console ${STATION}`, 1]]);
 });
 

@@ -80,7 +80,9 @@ describe("shellLinkAction", () => {
     ["over https with the port of http", "https://localhost:80/x", "blocked"],
     ["another port", "http://localhost:8080/x", "follow"],
   ])("a station at http://localhost, %s", async (_what, href, action) => {
-    vi.stubGlobal("indexedDB", fakeIndexedDb({ station: "http://localhost" }));
+    document.querySelector<HTMLMetaElement>('meta[name="oc-console-station"]')!.content = "http://localhost";
+    vi.resetModules();
+    const { shellLinkAction } = await import("./links");
       expect(shellLinkAction(link(href), true)).toBe(action);
   });
 });
