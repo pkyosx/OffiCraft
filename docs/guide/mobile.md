@@ -19,6 +19,8 @@ On your phone you sign in the same way as on the computer, with your password an
 
 After you sign in, the phone's browser joins the encrypted channel by itself, the encrypted connection that a tunnel in between cannot read. While encryption is enforced (the setting that makes the server accept only the encrypted channel), a phone that has not joined shows a sign-in page that looks the same, with your password and your two-factor code if you use one; signing in there also joins the phone's browser to the encrypted channel and opens the console. With a passkey added at this address, "Sign in with a passkey" does the same without the password. Each address counts as a separate browser, so a phone that opens a new forwarded address joins again there. See "Encrypted channel" in [Protect your studio](security.md).
 
+If you do not want to trust the tunnel with the console's page code, you can open the console from a GitHub page instead, without passkeys and push notifications. See "Opening the console from a GitHub page" in [Protect your studio](security.md).
+
 ## Home screen and push notifications
 
 - **Add to Home Screen**: use "Share › Add to Home Screen" in Safari or "Add to Home screen" in the Chrome menu. After that, the console opens full screen like a standalone app.

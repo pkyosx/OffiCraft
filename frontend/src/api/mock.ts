@@ -21,6 +21,7 @@ import type {
   BackupHealthView,
   SigningKeyView,
   ChannelStatusView,
+  ConsolePageView,
   ChannelMigrationAskOutcome,
   BrowserChannelKeyView,
   SecretView,
@@ -175,6 +176,7 @@ import {
   toBackupHealth,
   toSigningKeys,
   toChannelStatus,
+  toConsolePage,
   toSecret,
   toSecrets,
   toSharedDoc,
@@ -336,6 +338,8 @@ import {
   type ThemeSet,
   type ThemeSetItem,
 } from "../lib/themeSets";
+import { consolePageUrlAsStored } from "../lib/consolePageUrl";
+import { isLoopbackHost } from "../lib/httpsRedirect";
 import { TERMINAL_TASK_STATUSES } from "../lib/taskStatus";
 
 // The always-present server-self machine id (mirrors the server seed):
@@ -3424,15 +3428,40 @@ let relocationDeferredNext = false;
 // placeholder: it is how an install that predates the ring reports a key whose
 // creation time was never recorded, so the card's "unknown" branch is exercised
 // by default.
-const mockChannelStatus: WireChannelStatus = {
+const MOCK_CONSOLE_PAGE_DEFAULT_URL = "https://pkyosx.github.io/OffiCraft/";
+const MOCK_WIRE_CHANNEL_STATUS: WireChannelStatus = {
   enforce: false,
   channel_available: true,
   migration_complete: true,
   unmigrated_machines: [],
   unmigrated_members: [],
   machines: [],
+  console_page: {
+    enabled: false,
+    url: MOCK_CONSOLE_PAGE_DEFAULT_URL,
+    default_url: MOCK_CONSOLE_PAGE_DEFAULT_URL,
+  },
 };
+let mockChannelStatus = structuredClone(MOCK_WIRE_CHANNEL_STATUS);
 let mockChannelAskSent = false;
+
+/** The address as the server stores it, or its 422 (parseConsolePageURL in
+ * console_page.go, without the host spellings only a browser rewrites). */
+function mockConsolePageUrl(raw: string): string {
+  const refuse = (reason: string) => mockApiError("http 422 for POST /api/channel/console-page", 422, reason);
+  if (/[?#\\]/.test(raw)) throw refuse("url must not have a query, a fragment or a backslash");
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw refuse(`url must be a full address like ${MOCK_CONSOLE_PAGE_DEFAULT_URL}`);
+  }
+  if (url.username || url.password) throw refuse("url must not have a user name or password");
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && isLoopbackHost(url.host))) {
+    throw refuse("url must use https (http only for localhost and 127.0.0.1)");
+  }
+  return consolePageUrlAsStored(raw)!;
+}
 
 const MOCK_WIRE_SIGNING_KEYS: WireSigningKeys["keys"] = [
   { key_id: "k-a1b2c3d4e5f60718", created_ts: 0, is_signing: true },
@@ -7269,6 +7298,16 @@ const mockApiImpl = {
     mockChannelStatus.enforce = true;
   },
 
+  async setConsolePage(enabled: boolean, url: string): Promise<ConsolePageView> {
+    const stored = mockConsolePageUrl(url);
+    if (enabled && !mockChannelStatus.enforce) {
+      throw mockApiError("http 409 for POST /api/channel/console-page", 409, "the console page can be turned on only while enforce mode is on: turn enforce mode on first");
+    }
+    const page = { enabled, url: stored, default_url: MOCK_CONSOLE_PAGE_DEFAULT_URL };
+    mockChannelStatus.console_page = page;
+    return toConsolePage(page);
+  },
+
   async askChannelMigrationAssistant(): Promise<ChannelMigrationAskOutcome> {
     if (mockChannelStatus.migration_complete) return "not_needed";
     if (mockChannelAskSent) return "already_sent";
@@ -9352,6 +9391,8 @@ export function __resetMock(): void {
   // test that rotates leaves a two-key ring for whatever runs next, and the
   // failure lands on the innocent test.
   mockSigningKeys = structuredClone(MOCK_WIRE_SIGNING_KEYS);
+  mockChannelStatus = structuredClone(MOCK_WIRE_CHANNEL_STATUS);
+  mockChannelAskSent = false;
   mockSecrets = structuredClone(MOCK_WIRE_SECRETS);
   mockSharedDocs = structuredClone(MOCK_WIRE_SHARED_DOCS);
   mockSharedDocVersions = structuredClone(MOCK_WIRE_SHARED_DOC_VERSIONS);

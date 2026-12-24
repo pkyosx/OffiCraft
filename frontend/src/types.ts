@@ -1184,6 +1184,15 @@ export interface ChannelStatusView {
   /** A new station that has not turned enforce mode on by itself yet: a joined
    * browser presenting its key again turns it on once the migration is complete. */
   autoEnforcePending: boolean;
+  /** null: the station is from before this setting existed. */
+  consolePage: ConsolePageView | null;
+}
+
+/** The one page on another web address from which browsers may join. */
+export interface ConsolePageView {
+  enabled: boolean;
+  url: string;
+  defaultUrl: string;
 }
 
 /** What POST /api/channel/migration/ask-assistant did; an outcome this build

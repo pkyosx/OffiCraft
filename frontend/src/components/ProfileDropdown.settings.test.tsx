@@ -253,7 +253,7 @@ describe("ProfileDropdown · encrypted channel row", () => {
   ])("the row under account security says whether encryption is enforced (enforced: %s)", async (enforce, sub) => {
     resetChannelStatusForTest();
     vi.spyOn(api, "getChannelStatus").mockResolvedValue({
-      enforce, channelAvailable: true, migrationComplete: true, unmigratedMachines: [], unmigratedMembers: [], machines: {}, legacyMemberIds: [], autoEnforcePending: false,
+      enforce, channelAvailable: true, migrationComplete: true, unmigratedMachines: [], unmigratedMembers: [], machines: {}, legacyMemberIds: [], autoEnforcePending: false, consolePage: null,
     });
     const utils = render(
       <I18nProvider>

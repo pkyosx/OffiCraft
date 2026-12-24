@@ -218,8 +218,8 @@ interface InlineOpts {
  * one (`SAFE_PATH_RE`) — has already said yes before this component is
  * reached; every link it renders is a link the renderer was going to render
  * anyway. What is
- * added is a CLICK HANDLER on same-origin `/diff?…` links, and three things
- * have to be true for it to fire — same origin, exactly the /diff path, and
+ * added is a CLICK HANDLER on this station's `/diff?…` links, and three things
+ * have to be true for it to fire — this station, exactly the /diff path, and
  * params that parse as two addresses (lib/diffLink.ts). Anything else keeps the
  * ordinary anchor, which is also what happens outside the studio, where
  * `useDiffOpener()` answers null.
@@ -231,7 +231,7 @@ interface InlineOpts {
  * <button> here (the doc-link class's shape) would take all four of those away,
  * and this link is one people are meant to be able to copy and paste onward.
  *
- * A same-origin link to one stored blob (lib/attachmentLink.ts) is the
+ * A link to one stored blob of this station (lib/attachmentLink.ts) is the
  * exception to that last paragraph: every click on it — modified and middle
  * clicks too — opens the in-app preview, because the tab any of them would
  * open answers 401 (the serve route wants the token this page holds, which no
@@ -442,7 +442,7 @@ function autolinkBareUrls(text: string): ReactNode[] {
     // someone is how a comparison travels — so the autolinked form goes
     // through the same component as the written [text](url) form. It widens
     // nothing: ExternalOrDiffLink only intercepts when all three of its
-    // conditions hold (same origin, exactly /diff, params that parse as two
+    // conditions hold (this station, exactly /diff, params that parse as two
     // addresses) and otherwise renders the identical anchor.
     out.push(<ExternalOrDiffLink key={key++} href={url} label={url} />);
     last = BARE_URL_RE.lastIndex;
