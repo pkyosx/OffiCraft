@@ -371,6 +371,10 @@ describe("colorSchemeForBackground", () => {
     // A channel over its range counts as full: blue is dark however large.
     ["rgb(0 0 999)", "dark"],
     ["hsl(240 400% 50%)", "dark"],
+    // Nearly opaque: still what its colour is.
+    ["rgba(248, 240, 226, 0.95)", "light"],
+    ["rgb(97% 94% 89% / 95%)", "light"],
+    ["hsl(39 30% 89% / 0.95)", "light"],
     // White the page's dark canvas shows through.
     ["#ffffff14", "dark"],
     ["#fff1", "dark"],

@@ -201,7 +201,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe.each(surfaces)("$name", ({ open, hold, menu }) => {
+describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
   // The head's buttons and the menu a touch-only screen has in their place are
   // the same list, so neither can lose an action the other has.
   it.each([
@@ -314,6 +314,15 @@ describe.each(surfaces)("$name", ({ open, hold, menu }) => {
     const note = screen.getByTestId("external-note");
     expect(note.textContent).toBe("外部備註請 Amy 回覆，在 討論串");
     expect(note.querySelector("a")!.getAttribute("href")).toBe("https://slack.example/x");
+  });
+
+  it("draws the two texts above the card's other rows", async () => {
+    injectConfirmed({
+      task: { id: "T-9", typeKey: "", title: "籌備", priority: "mid", dueTs: null, dueSoonLeadMinutes: null },
+    });
+    const card = await open("answered");
+    const others = name === "task" ? ["處理時間"] : ["相關任務", "處理時間"]; // a task's own card names no task
+    expect([...card.querySelectorAll(".card-meta__label")].map((el) => el.textContent)).toEqual(["給對方的話", "外部備註", ...others]);
   });
 
   it("while it waits each text can change on its own; an empty one is a button that adds it", async () => {
