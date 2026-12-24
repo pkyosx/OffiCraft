@@ -164,7 +164,10 @@ Other tests pin the length and content hash of seed files too; those for `system
 
 For `seeds/task_manual_*.md`, the character count is also written in tests. Take the old count from `TestDocumentSeedContent` (`wc -m` on the file can give a different number), search for it with `git grep -nw <old count> -- server/ conformance/`, do the same for the old content hash, update every hit at once, then run the tests whose names contain `TaskManual`, `DocSizes` or `DocumentSeed`.
 
-No test shows whether members act differently after a new wording. [seven_gate/evals/AGENTS.md](../../e2e_test/seven_gate/evals/AGENTS.md) describes how to measure it.
+No test shows whether members act differently after a new wording. When a change can have that effect (a rule is added, dropped, moved or said in another way; not a typo or a link), measure the old and the new text with real members before the merge. [seven_gate/evals/AGENTS.md](../../e2e_test/seven_gate/evals/AGENTS.md) describes how. It uses paid quota of the `claude` and `codex` accounts on your machine, so get the approval of the person who pays for them first.
+
+- **You measured**: put the scenes, the models, how many runs passed with each text, and the changed rules that no scene tests into the pull request.
+- **You cannot measure**: say so in the pull request and name the behaviour that may change. A maintainer decides whether it is measured before the merge.
 
 ### Calls in `cli/` that send data
 
