@@ -12,10 +12,13 @@ interface Worker {
   open?: { problem?: Problem };
   refusesToRegister?: string;
   silent?: boolean;
+  /** The browser ends the worker while it works on this many messages. */
+  endsDuring?: number;
 }
 
 let asked: Record<string, unknown>[];
 let replaced: string[];
+let registered: unknown[][];
 let page: { hash: string; pathname: string; search: string; replace: (to: string) => void };
 
 async function openPage(address: string, worker: Worker = {}, language = "zh-TW") {
@@ -25,11 +28,13 @@ async function openPage(address: string, worker: Worker = {}, language = "zh-TW"
   const active = {
     postMessage: (message: Record<string, unknown>, [port]: MessagePort[]) => {
       asked.push(message);
-      if (!worker.silent) port.postMessage(message.ocFrame === "status" ? { problem: null, ...worker.status } : (worker.open ?? {}));
+      const lost = message.ocFrame === "open" && worker.endsDuring && worker.endsDuring-- > 0;
+      if (!worker.silent && !lost) port.postMessage(message.ocFrame === "status" ? { problem: null, ...worker.status } : (worker.open ?? {}));
     },
   };
   const serviceWorker = {
-    register: async () => {
+    register: async (...how: unknown[]) => {
+      registered.push(how);
       if (worker.refusesToRegister) throw new TypeError(worker.refusesToRegister);
     },
     ready: Promise.resolve({ active }),
@@ -54,9 +59,13 @@ async function connect(typed: string) {
 beforeEach(() => {
   asked = [];
   replaced = [];
+  registered = [];
   sessionStorage.clear();
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 it("a first visit asks for the station; the button waits for an address, and the station opens once it was checked", async () => {
   await openPage("");
@@ -80,10 +89,15 @@ describe("the address a person types", () => {
     ["127.0.0.1:7755/#tasks", "http://127.0.0.1:7755"],
     ["https://localhost:7755", "https://localhost:7755"],
     ["localhost.example.com", "https://localhost.example.com"],
+    ["localhost:443", "http://localhost:443"],
+    ["localhost:80", "http://localhost"],
+    ["office.example.com..", STATION],
   ])("%s", async (typed, station) => {
     await openPage("");
     await connect(typed);
     expect(asked[1]).toEqual({ ocFrame: "open", station });
+    // What the field shows from then on is what is being opened.
+    expect(field().value).toBe(station);
   });
 
   it.each([
@@ -114,6 +128,55 @@ describe("a link that names a station", () => {
     expect(asked[1]).toEqual({ ocFrame: "open", station: "https://mine.example.com" });
   });
 
+  it.each([
+    ["a line end", "https://evil.example\n", "https://evil.example"],
+    ["control characters around it", "\r\n\thttps://evil.example\u00a0", "https://evil.example"],
+    ["a path like another station", "evil.example/https://office.example.com", "https://evil.example"],
+    ["a backslash before another station", "evil.example\\@office.example.com", "https://evil.example"],
+    ["a query and fragment", "https://evil.example?https://office.example.com#office.example.com", "https://evil.example"],
+    ["letters that look like others", "https://\u043effice.example.com", "https://xn--ffice-iye.example.com"],
+    ["a full-width full stop", "https://office\uff0eexample.com.evil.example", "https://office.example.com.evil.example"],
+    ["characters that are not drawn", "https://of\u00adfice.example.com", STATION],
+    ["capitals, a port and a trailing dot", "HTTPS://Office.Example.com.:443/", STATION],
+  ])("written with %s: shows the address that Connect opens, and says that a link filled it in", async (_what, named, station) => {
+    await openPage(`#station=${encodeURIComponent(named)}`);
+    expect(field().value).toBe(station);
+    expect(visible("#from-link")).toBe(true);
+    button().click();
+    await settled();
+    expect(asked[1]).toEqual({ ocFrame: "open", station });
+  });
+
+  it.each([
+    "javascript:alert(1)", "http://office.example.com", "https://office.example.com@evil.example", "https://office.example.com%2F@evil.example",
+    "https://\u202emoc.elpmaxe.eciffo", "https://office.example.com\u2066.evil.example", "https://office.example.com\n.evil.example", "https://office.example.com evil.example", "\u0000https://evil.example",
+  ])("that names no usable address (%j) fills in nothing", async (named) => {
+    await openPage(`#station=${encodeURIComponent(named)}`);
+    expect({ shown: visible("main"), value: field().value, note: visible("#from-link"), disabled: button().disabled }).toEqual({
+      shown: true, value: "", note: false, disabled: true,
+    });
+  });
+
+  it("whose address is longer than the field: the note shows all of it", async () => {
+    const long = "https://office.example.com.sign-in.of-another-site.example";
+    const width = vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(500);
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(270);
+    await openPage(`#station=${encodeURIComponent(long)}`);
+    expect(document.querySelector("#from-link b")!.textContent).toBe(long);
+    expect(visible("#from-link b")).toBe(true);
+    width.mockReturnValue(270);
+    window.dispatchEvent(new Event("resize"));
+    expect(visible("#from-link b")).toBe(false);
+  });
+
+  it("followed while a station is being opened, does not change the address shown", async () => {
+    await openPage("", { endsDuring: 1 });
+    await connect(STATION);
+    page.hash = link;
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    expect({ value: field().value, label: button().textContent }).toEqual({ value: STATION, label: "連線中…" });
+  });
+
   it("the note goes once the person changes the address", async () => {
     await openPage(link);
     field().value = "https://mine.example.com";
@@ -121,8 +184,8 @@ describe("a link that names a station", () => {
     expect(visible("#from-link")).toBe(false);
   });
 
-  it("naming the station that did not open, still shows why", async () => {
-    await openPage(`#station=${encodeURIComponent(STATION)}`, { status: { station: STATION, problem: { kind: "older" } } });
+  it.each([STATION, `${STATION}/`])("naming the station that did not open (%s), still shows why", async (named) => {
+    await openPage(`#station=${encodeURIComponent(named)}`, { status: { station: STATION, problem: { kind: "older" } } });
     expect(problem()).toBe("older");
   });
 
@@ -136,14 +199,6 @@ describe("a link that names a station", () => {
   it.each(["#station=%", "#station=", `#station=${"a".repeat(1025)}`, "#stations=x"])("that cannot be read (%s) leaves the page usable", async (hash) => {
     await openPage(hash);
     expect({ shown: visible("main"), value: field().value }).toEqual({ shown: true, value: "" });
-  });
-
-  it("with an address that cannot be used is refused when the person connects", async () => {
-    await openPage("#station=javascript%3Aalert(1)");
-    button().click();
-    await settled();
-    expect(problem()).toBe("address");
-    expect(asked).toEqual([{ ocFrame: "status" }]);
   });
 });
 
@@ -182,6 +237,76 @@ describe("a station that did not open", () => {
   });
 });
 
+describe("the line for a first visit", () => {
+  it.each([["zh-TW", "輸入你平常打開 OffiCraft 的網址。"], ["en-US", "Enter the address you use to open your OffiCraft."]])("%s: says which address to enter", async (language, text) => {
+    await openPage("", {}, language);
+    expect({ text: document.querySelector("#hint")!.textContent, shown: visible("#hint") }).toEqual({ text, shown: true });
+  });
+
+  it.each([
+    ["beside a message", "", { status: { problem: { kind: "unreachable" } } }],
+    ["beside the note about a link", "#station=https%3A%2F%2Fother.example.com", {}],
+    ["to a person who has used a station here", "?frame", { status: { station: STATION } }],
+  ])("is not shown %s", async (_when, address, worker) => {
+    await openPage(address, worker);
+    expect(visible("#hint")).toBe(false);
+  });
+
+  it("comes back when the message goes", async () => {
+    await openPage("", { open: { problem: { kind: "unreachable" } } });
+    await connect(STATION);
+    expect(visible("#hint")).toBe(false);
+    field().dispatchEvent(new Event("input"));
+    expect(visible("#hint")).toBe(true);
+  });
+});
+
+it("the browser is told to look for a new worker and its keys past its own cache", async () => {
+  await openPage("");
+  expect(registered).toEqual([["sw.js", { updateViaCache: "none" }]]);
+});
+
+describe("while a station is being opened", () => {
+  /** Presses Connect, with a clock the test moves. */
+  async function connecting(worker: Worker) {
+    await openPage("", worker);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    field().value = STATION;
+    field().dispatchEvent(new Event("input"));
+    button().click();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+  const delivered = () => new Promise((resolve) => setImmediate(() => setImmediate(resolve)));
+
+  it("the worker is asked again when the browser ended it, and the station opens", async () => {
+    await connecting({ endsDuring: 1 });
+    await vi.advanceTimersByTimeAsync(4900);
+    await delivered();
+    expect({ asked: asked.length, replaced }).toEqual({ asked: 2, replaced: [] });
+    await vi.advanceTimersByTimeAsync(100);
+    await delivered();
+    expect(asked.slice(1)).toEqual([{ ocFrame: "open", station: STATION }, { ocFrame: "open", station: STATION }]);
+    expect(replaced).toEqual(["/repo/"]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(asked).toHaveLength(3);
+  });
+
+  it("a download longer than the worker's own limits is waited for; without any answer the page says so and can try again", async () => {
+    await connecting({ endsDuring: 1000 });
+    await vi.advanceTimersByTimeAsync(150_000);
+    await delivered();
+    expect({ problem: problem(), label: button().textContent }).toEqual({ problem: null, label: "連線中…" });
+    await vi.advanceTimersByTimeAsync(30_000);
+    await delivered();
+    expect({ problem: problem(), label: button().textContent, disabled: button().disabled, readOnly: field().readOnly }).toEqual({
+      problem: "failed", label: "連線", disabled: false, readOnly: false,
+    });
+    const before = asked.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(asked).toHaveLength(before);
+  });
+});
+
 it("a browser that cannot run the worker is told so, also when the person tries again", async () => {
   await openPage("", { refusesToRegister: "blocked" });
   expect(problem()).toBe("unsupported");
@@ -195,12 +320,36 @@ it("`?frame` shows the address of the station in use and does not go back to it"
   expect({ value: field().value, problem: problem(), replaced }).toEqual({ value: STATION, problem: null, replaced: [] });
 });
 
-it("loaded past the worker, it loads again once, then says that the console did not open", async () => {
-  await openPage("", { status: { station: STATION } });
-  expect(replaced).toEqual(["/repo/"]);
-  await openPage("", { status: { station: STATION } });
-  expect(replaced).toEqual(["/repo/"]);
-  expect(problem()).toBe("failed");
+describe("loaded past the worker", () => {
+  /** The load of a page that has been open for this long. */
+  const load = (open: number) => {
+    vi.spyOn(performance, "now").mockReturnValue(open);
+    return openPage("", { status: { station: STATION } });
+  };
+
+  it("loads again once, then says that the console did not open", async () => {
+    await load(0);
+    expect({ replaced, problem: problem() }).toEqual({ replaced: ["/repo/"], problem: null });
+    await load(0);
+    expect({ replaced, problem: problem() }).toEqual({ replaced: ["/repo/"], problem: "failed" });
+  });
+
+  it("loads again each time a person does it, when the console had opened in between", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    for (let i = 1; i <= 4; i++) {
+      await load(0);
+      expect({ times: replaced.length, problem: problem() }).toEqual({ times: i, problem: null });
+      vi.setSystemTime(Date.now() + 1500);
+    }
+  });
+
+  it("says so too when the second load was slow", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    await load(0);
+    vi.setSystemTime(Date.now() + 60_000);
+    await load(60_000);
+    expect(problem()).toBe("failed");
+  });
 });
 
 it("a worker that never answers does not leave the page empty", async () => {

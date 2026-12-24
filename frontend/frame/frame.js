@@ -30,8 +30,8 @@ const PROBLEMS = {
     ["This page needs an update", "The station is newer than this page can understand. Nothing is wrong with the station.", "Close every tab of this page and open it again in a few minutes.", "If it still happens, use the station's own address and tell the station's owner."],
   ),
   unsupported: say(
-    ["這個瀏覽器現在不能開啟控制台", "這個頁面需要的背景程式沒有啟動。", "確認這台裝置連得上網路，再重新載入這個頁面。", "如果你在無痕視窗，請改用一般視窗；還是不行，請更新瀏覽器或換一個。"],
-    ["This browser can't open the console now", "The background program this page needs did not start.", "Check that this device is online, then reload this page.", "In a private window, use a normal one instead. If that does not help, update the browser or use another one."],
+    ["這個瀏覽器現在不能開啟控制台", "這個頁面需要的背景程式沒有啟動，或這個瀏覽器不支援它。", "確認這台裝置連得上網路，再重新載入這個頁面。", "如果你在無痕視窗，請改用一般視窗；還是不行，請更新瀏覽器或換一個。"],
+    ["This browser can't open the console now", "The background program this page needs did not start, or this browser does not support it.", "Check that this device is online, then reload this page.", "In a private window, use a normal one instead. If that does not help, update the browser or use another one."],
   ),
   address: say(
     ["網址格式不對", "", "請輸入像 office.example.com 這樣的網址。", "http:// 只能用在這台電腦自己的站台（localhost 或 127.0.0.1）。"],
@@ -44,25 +44,37 @@ const PROBLEMS = {
 };
 // Storage can stay silent (WebKit, on a first load): the page then opens empty.
 const WORKER_ANSWER_MS = 3000;
+const ASK_AGAIN_MS = 5000;
+// Longer than the worker itself waits for a manifest and its files (sw.js), so
+// a slow first download is never cut off here.
+const GIVE_UP_MS = 180_000;
 
 const main = document.querySelector("main");
 const notice = document.querySelector("#problem");
 const form = document.querySelector("form");
+const hint = form.querySelector("#hint");
 const input = form.querySelector("input");
 const fromLink = form.querySelector("#from-link");
 const submit = form.querySelector("button");
+const whole = document.createElement("b");
+let known = false; // a station was chosen in this browser before
 let linked = null;
 let connecting = false;
 
 document.documentElement.lang = say("zh-Hant", "en");
 form.querySelector("label").textContent = say("站台網址", "Station address");
-fromLink.textContent = say("這個網址是連結帶來的。確認是你的站台，再按「連線」。", "A link filled in this address. Make sure it is your station before you press Connect.");
+hint.textContent = say("輸入你平常打開 OffiCraft 的網址。", "Enter the address you use to open your OffiCraft.");
+fromLink.append(say("這個網址是連結帶來的。確認是你的站台，再按「連線」。", "A link filled in this address. Make sure it is your station before you press Connect."), whole);
 
 function draw() {
   submit.textContent = connecting ? say("連線中…", "Connecting…") : say("連線", "Connect");
   submit.disabled = connecting || input.value.trim() === "";
   input.readOnly = connecting;
   fromLink.hidden = linked === null || input.value !== linked;
+  // The field cuts off the end of a long address, which is what names its owner.
+  whole.textContent = linked;
+  whole.hidden = input.scrollWidth <= input.clientWidth;
+  hint.hidden = known || !notice.hidden || !fromLink.hidden;
 }
 
 function show(problem) {
@@ -78,10 +90,13 @@ function show(problem) {
     );
     notice.querySelector("small").textContent = problem.detail ? say("技術細節：", "Technical detail: ") + problem.detail : "";
   }
-  draw();
   main.hidden = false;
+  draw();
 }
 
+/** The worker's answer. Asked again while there is none: the browser can end the
+ * worker at any time, a phone does in the background, and the next message starts
+ * it again. Asking twice downloads nothing twice. */
 async function ask(message) {
   try {
     await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
@@ -89,11 +104,20 @@ async function ask(message) {
     return { problem: { kind: "unsupported", detail: String(err) } };
   }
   const worker = (await navigator.serviceWorker.ready).active;
-  return new Promise((resolve) => {
-    const channel = new MessageChannel();
-    channel.port1.onmessage = (event) => resolve(event.data);
-    worker.postMessage(message, [channel.port2]);
+  let again, late;
+  const answer = await new Promise((resolve) => {
+    const send = () => {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = (event) => resolve(event.data);
+      worker.postMessage(message, [channel.port2]);
+    };
+    send();
+    again = setInterval(send, ASK_AGAIN_MS);
+    late = setTimeout(() => resolve({ problem: { kind: "failed", detail: "the background program does not answer" } }), GIVE_UP_MS);
   });
+  clearInterval(again);
+  clearTimeout(late);
+  return answer;
 }
 
 /** The scheme may be left out, a path is dropped. Plain http only for this
@@ -103,20 +127,26 @@ function originOf(typed) {
   // One slash is enough: a browser reads `https:/host` as https://host, and with
   // another scheme in front `https` would be the host.
   const hasScheme = /^[a-z][a-z0-9+.-]*:[\\/]/i.test(text);
-  const url = new URL(hasScheme ? text : `https://${text}`);
-  // The same name with a trailing dot would count as another station.
-  url.hostname = url.hostname.replace(/\.$/, "");
+  const read = (address) => {
+    const url = new URL(address);
+    // The same name with a trailing dot would count as another station.
+    url.hostname = url.hostname.replace(/\.+$/, "");
+    return url;
+  };
+  let url = read(hasScheme ? text : `https://${text}`);
   const local = ["localhost", "127.0.0.1"].includes(url.hostname);
+  if (local && !hasScheme) url = read(`http://${text}`);
   if (/\s/.test(text) || url.username || url.password || !(url.protocol === "https:" || (url.protocol === "http:" && local))) throw new Error(text);
-  return hasScheme || !local ? url.origin : `http://${url.host}`;
+  return url.origin;
 }
 
-/** 🔴 Anyone can write such a link: what it names is only filled in. */
+/** 🔴 Anyone can write such a link: what it names is only filled in, and as the
+ * origin Connect opens, never as the link spells it. */
 function fillFromLink() {
   const encoded = /^#station=(.{1,1024})$/.exec(location.hash)?.[1];
   if (encoded === undefined) return;
   try {
-    linked = decodeURIComponent(encoded);
+    linked = originOf(decodeURIComponent(encoded));
   } catch {
     return;
   }
@@ -124,7 +154,9 @@ function fillFromLink() {
 }
 
 input.oninput = () => show(null);
+window.addEventListener("resize", draw);
 window.addEventListener("hashchange", () => {
+  if (connecting) return;
   fillFromLink();
   show(null);
 });
@@ -138,6 +170,7 @@ form.onsubmit = async (event) => {
   } catch {
     return show({ kind: "address" });
   }
+  input.value = station;
   connecting = true;
   show(null);
   const { problem } = await ask({ ocFrame: "open", station });
@@ -146,24 +179,29 @@ form.onsubmit = async (event) => {
   show(problem);
 };
 
+// When this page loaded itself again. 🔴 A console that then opens cannot remove
+// it, so it counts only for the load that began right after it was set.
 const AGAIN = "officraft-frame.again";
+const AT_ONCE_MS = 1000;
 
 (async () => {
   fillFromLink();
   const late = setTimeout(() => show(null), WORKER_ANSWER_MS);
   const { station, problem } = await ask({ ocFrame: "status" });
   clearTimeout(late);
+  known = station !== undefined;
   if (station && !input.value) input.value = station;
   // A link to another station, or a person who came to change theirs: why the
   // current one did not open is no longer the question.
   const choosing = (linked !== null && linked !== station) || new URLSearchParams(location.search).has("frame");
-  const loadedAgain = sessionStorage.getItem(AGAIN) !== null;
+  const loadBegan = Date.now() - performance.now();
+  const loadedAgain = Math.abs(loadBegan - Number(sessionStorage.getItem(AGAIN))) < AT_ONCE_MS;
   sessionStorage.removeItem(AGAIN);
   if (choosing) return show(null);
   // Loaded past the worker (the very first load, Shift+reload): load again, once.
   if (station && !problem) {
     if (loadedAgain) return show({ kind: "failed" });
-    sessionStorage.setItem(AGAIN, "1");
+    sessionStorage.setItem(AGAIN, String(Date.now()));
     return location.replace(location.pathname);
   }
   show(problem);
