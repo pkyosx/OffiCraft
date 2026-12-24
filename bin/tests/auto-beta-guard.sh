@@ -2297,6 +2297,11 @@ check "W5v a push publishes the computed version" "tag=v[]" "$(tag_step "")"
 check "W5v a run started by hand publishes the version it was given, as one argument" \
   "tag=v[--as|v1.0.0; echo x]" "$(tag_step "v1.0.0; echo x")"
 
+# The form is checked before the long checks, in a run started by hand only.
+check "W5v a run started by hand checks the version's form right after the checkout of linux-go-checks" \
+  '1 {"env": {"OC_ASKED_VERSION": "${{ github.event.inputs.version }}"}, "if": "github.event_name == '"'"'workflow_dispatch'"'"'", "name": "a version somebody asked for has the right form", "run": "bash bin/next-beta-tag --check-form \"$OC_ASKED_VERSION\""}' \
+  "$(JOB=linux-go-checks q step-named "a version somebody asked for has the right form")"
+
 # ── W8: who can read the key that signs the console ────────────────────────
 # Every string of every parsed file under .github/ that reaches the secret, by
 # name or by reading the whole secrets context.
@@ -2723,6 +2728,16 @@ check "S1c --as prints the chosen version when both sources are below it" "v0.4.
 OUT="$(PATH="$SSHIM:$PATH" OC_RELEASE_SRC="$SWORK" FAKE_GH_OUT="v9.9.0" bash "$NBT" --as v0.4.0 2>&1)"
 check "S1c …and refuses it when only a GitHub release is above it" \
   "[next-beta-tag] FATAL: 'v0.4.0' is not greater than every existing version; the greatest is v9.9.0." "$OUT"
+
+# S1d — the form alone, with neither git nor gh to ask.
+form() { OUT="$(OC_RELEASE_SRC=/nonexistent GH_TOKEN= PATH=/usr/bin:/bin bash "$NBT" --check-form "$@" 2>&1)"; RC=$?; }
+form v0.0.1
+check "S1d --check-form accepts a well-formed version without reading any tag" "0 " "$RC $OUT"
+for malformed in 1.0.0 ""; do
+  form "$malformed"
+  check "S1d …and refuses '$malformed'" \
+    "4 [next-beta-tag] FATAL: '$malformed' is not a version of the form v<major>.<minor>.<patch>: digits only, no leading zeros, at most 6 digits each." "$RC $OUT"
+done
 
 # S2 — gh exits non-zero. Fatal, and the message has to name gh, or the operator
 # goes hunting the wrong source.

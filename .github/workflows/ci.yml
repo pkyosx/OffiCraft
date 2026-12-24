@@ -444,6 +444,13 @@ jobs:
         with:
           # TestMigrationLockGrowsOnlyAtItsTail reads origin/main; see go-checks.
           fetch-depth: 0
+      # Here because Linux runners start at once: auto-beta would refuse the version
+      # too, but only after every check.
+      - name: a version somebody asked for has the right form
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          OC_ASKED_VERSION: ${{ github.event.inputs.version }}
+        run: bash bin/next-beta-tag --check-form "$OC_ASKED_VERSION"
       - uses: actions/setup-go@v6
         with:
           go-version: '1.26.12'
@@ -546,9 +553,9 @@ jobs:
   # auto-beta must NOT need this job. Both directions would be a `needs` cycle
   # and GitHub would schedule zero jobs.)
   #
-  # SCOPE: push-to-main only. A pull request is somebody's own branch and its red
-  # is already in front of them. A CANCELLED round does not notify either, because
-  # failure() is false for cancelled.
+  # SCOPE: main only, a push or a run started by hand. A pull request is somebody's
+  # own branch and its red is already in front of them. A CANCELLED round does not
+  # notify either, because failure() is false for cancelled.
   notify-main-red:
     # oc-job-role: not-a-gate
     needs:
@@ -589,6 +596,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COMMIT_SHA: ${{ github.sha }}
           REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           if [[ -z "$MAIN_RED_WEBHOOK_URL" ]]; then
@@ -614,7 +622,14 @@ jobs:
           # "項目" and not "檢查": `needs` includes `auto-beta`, which is NOT a
           # gate — calling it a failed CHECK sends the reader hunting for a broken
           # test that does not exist.
-          body="$(printf '主幹紅了：%s@%s\n非 success 的項目：%s\n執行紀錄：%s' "$REPO" "${COMMIT_SHA:0:12}" "${red:-unknown}" "$RUN_URL")"
+          #
+          # A run started by hand also fails on a refused version or because main
+          # moved on, so its red alone does not say that main is broken.
+          what='主幹紅了'
+          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            what='手動發版沒有完成（不一定是主幹壞了）'
+          fi
+          body="$(printf '%s：%s@%s\n非 success 的項目：%s\n執行紀錄：%s' "$what" "$REPO" "${COMMIT_SHA:0:12}" "${red:-unknown}" "$RUN_URL")"
           # --fail-with-body: without it curl exits 0 on 404/502/400 and this step
           # stays green while nobody was told.
           #
