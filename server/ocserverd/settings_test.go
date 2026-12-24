@@ -556,6 +556,12 @@ func TestCmdSetPassword(t *testing.T) {
 		dbPath := filepath.Join(dir, "set-password.db")
 		configPath := filepath.Join(dir, "absent.toml")
 		dsn := "sqlite:///" + dbPath
+		realDir, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		noJoinRecord := "[ocserverd] set-password: before a new browser can join the encrypted channel with this password, sign in with it once in a browser that has already joined " +
+			"(or with enforce mode off): the join record could not be made here: lstat " + filepath.Join(realDir, "channel-identity.key") + ": no such file or directory\n"
 		env := func(password string) func(string) string {
 			return envOf(map[string]string{
 				envConfigPath:  configPath,
@@ -585,7 +591,7 @@ func TestCmdSetPassword(t *testing.T) {
 				"[ocserverd] set-password: database    = %s (DSN %s), from $OC_DATABASE_URL\n"+
 				"[ocserverd] settings: minted a fresh JWT signing secret into DB settings (new install)\n"+"[ocserverd] set-password: owner password hash stored in DB settings (takes effect at the next serve start)\n",
 			configPath, dbPath, dsn,
-		)
+		) + noJoinRecord
 		if first.String() != wantFirst {
 			t.Fatalf("first set-password output: got=%q want=%q", first.String(), wantFirst)
 		}
@@ -619,7 +625,7 @@ func TestCmdSetPassword(t *testing.T) {
 				"[ocserverd] set-password: database    = %s (DSN %s), from $OC_DATABASE_URL\n"+
 				"[ocserverd] set-password: owner password hash stored in DB settings (takes effect at the next serve start)\n",
 			configPath, dbPath, dsn,
-		)
+		) + noJoinRecord
 		if second.String() != wantSecond {
 			t.Fatalf("replacement set-password output: got=%q want=%q", second.String(), wantSecond)
 		}
@@ -841,12 +847,18 @@ func TestCmdClaimToken(t *testing.T) {
 		if rc := cmdSetPassword(envWithPassword, &setOut); rc != 0 {
 			t.Fatalf("set password before claim: want rc 0, got %d output=%s", rc, setOut.String())
 		}
+		realDir, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
 		wantSet := fmt.Sprintf(
 			"[ocserverd] set-password: config file = none (looked at %s, from $OC_CONFIG)\n"+
 				"[ocserverd] set-password: to point this run at a config file, set OC_CONFIG=/path/to/oc.toml; it is set now, but names a file that is not there, and while it is set ./oc.toml is not consulted. Without one, nothing is read from oc.toml — $OC_DATABASE_URL and the built-in defaults decide the rest.\n"+
 				"[ocserverd] set-password: database    = %s (DSN %s), from $OC_DATABASE_URL\n"+
-				"[ocserverd] set-password: owner password hash stored in DB settings (takes effect at the next serve start)\n",
-			configPath, dbPath, dsn,
+				"[ocserverd] set-password: owner password hash stored in DB settings (takes effect at the next serve start)\n"+
+				"[ocserverd] set-password: before a new browser can join the encrypted channel with this password, sign in with it once in a browser that has already joined "+
+				"(or with enforce mode off): the join record could not be made here: lstat %s: no such file or directory\n",
+			configPath, dbPath, dsn, filepath.Join(realDir, "channel-identity.key"),
 		)
 		if setOut.String() != wantSet {
 			t.Fatalf("set-password output before claim: got=%q want=%q", setOut.String(), wantSet)

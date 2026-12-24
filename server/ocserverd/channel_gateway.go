@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"shared"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -49,9 +50,10 @@ type channelGateway struct {
 
 	mu      sync.Mutex
 	touched map[string]time.Time
-	// machineConns: the open connections each machine's key has made a request
-	// on, so a deleted machine's connections can be closed at once.
-	machineConns map[net.Conn]string
+	// conns: every open connection, so a revoked key's can be closed at once.
+	conns map[net.Conn]channelConnState
+	// lookUpKey is the database read; a test makes it wait.
+	lookUpKey func(spki []byte) (*ChannelClientKey, error)
 	// closing and handlers let close wait for the handlers still running:
 	// http.Server.Close does not, and an SSE handler's detach still writes
 	// the database, which serve closes right after.
@@ -61,8 +63,16 @@ type channelGateway struct {
 
 type channelConnKey struct{}
 
+type channelConnState struct {
+	peer channelPeer // the key that has made a request on it; zero until then
+	// checked: the key was found active after peer was noted. From then on a
+	// revoke finds the connection.
+	checked bool
+}
+
 func newChannelGateway(api *apiServer) *channelGateway {
-	g := &channelGateway{api: api, ln: newChanListener(), touched: map[string]time.Time{}, machineConns: map[net.Conn]string{}}
+	g := &channelGateway{api: api, ln: newChanListener(), touched: map[string]time.Time{}, conns: map[net.Conn]channelConnState{},
+		lookUpKey: api.dal.GetChannelClientKeyByPublicKey}
 	g.conf = &tls.Config{
 		MinVersion:   tls.VersionTLS13,
 		MaxVersion:   tls.VersionTLS13,
@@ -85,10 +95,13 @@ func newChannelGateway(api *apiServer) *channelGateway {
 			return context.WithValue(ctx, channelConnKey{}, c)
 		},
 		ConnState: func(c net.Conn, st http.ConnState) {
-			if st == http.StateClosed || st == http.StateHijacked {
-				g.mu.Lock()
-				delete(g.machineConns, c)
-				g.mu.Unlock()
+			g.mu.Lock()
+			defer g.mu.Unlock()
+			switch st {
+			case http.StateNew:
+				g.conns[c] = channelConnState{}
+			case http.StateClosed, http.StateHijacked:
+				delete(g.conns, c)
 			}
 		},
 		// Trap: net/http closes a TLS connection whose ALPN protocol has no
@@ -119,6 +132,9 @@ func (g *channelGateway) serveJoinConn(_ *http.Server, c *tls.Conn, _ http.Handl
 		ReadHeaderTimeout: 30 * time.Second,
 		IdleTimeout:       time.Minute,
 		ErrorLog:          log.New(channelLogWriter{}, "", 0),
+		ConnContext: func(ctx context.Context, _ net.Conn) context.Context {
+			return context.WithValue(ctx, channelConnKey{}, c)
+		},
 	}
 	// Not a *tls.Conn any more, so the inner server does not look at the ALPN
 	// protocol again; ConnectionState still fills r.TLS.
@@ -206,6 +222,8 @@ func (g *channelGateway) tracked(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+const channelKeyRefusedMsgPrefix = "channel client key refused: "
+
 const channelKeyLookupFailedMsg = "the station could not check this channel client key just now; try again shortly"
 
 // channelKeyRefusal is the station's decision against a key. Any other error
@@ -217,7 +235,7 @@ func refuseChannelKey(format string, args ...any) error {
 }
 
 func (g *channelGateway) usableKey(spki []byte) (*ChannelClientKey, error) {
-	k, err := g.api.dal.GetChannelClientKeyByPublicKey(spki)
+	k, err := g.lookUpKey(spki)
 	if err != nil {
 		return nil, err
 	}
@@ -272,13 +290,22 @@ func (g *channelGateway) serveInner(w http.ResponseWriter, r *http.Request) {
 	// Looked up per request, not per connection: a revoke must cut a
 	// long-lived keep-alive connection at its next request. A request already
 	// streaming is not cut.
-	k, err := g.usableKey(r.TLS.PeerCertificates[0].RawSubjectPublicKeyInfo)
+	spki := r.TLS.PeerCertificates[0].RawSubjectPublicKeyInfo
+	k, err := g.usableKey(spki)
+	if err == nil && g.noteConnKey(r, k) {
+		// Looked up again now that a revoke can find the connection: one that
+		// committed after the first look closed nothing here. Every request does
+		// so until one has passed: several can be the first on HTTP/2.
+		if k, err = g.usableKey(spki); err == nil {
+			g.markConnChecked(r)
+		}
+	}
 	var refusal channelKeyRefusal
 	if errors.As(err, &refusal) {
 		// Closing makes the peer's next request redo the handshake, where a
 		// warden recognises the refusal and stops presenting this key.
 		w.Header().Set("Connection", "close")
-		writeError(w, http.StatusForbidden, "channel client key refused: "+err.Error())
+		writeError(w, http.StatusForbidden, channelKeyRefusedMsgPrefix+err.Error())
 		return
 	}
 	if err != nil {
@@ -287,18 +314,40 @@ func (g *channelGateway) serveInner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g.touch(k.ID)
-	if c, ok := r.Context().Value(channelConnKey{}).(net.Conn); ok && k.MachineID != "" {
-		g.mu.Lock()
-		g.machineConns[c] = k.MachineID
-		g.mu.Unlock()
-	}
 	h := g.api.loopback
 	if h == nil {
 		writeError(w, http.StatusServiceUnavailable, channelUnavailableMsg)
 		return
 	}
-	ctx := withChannelPeer(r.Context(), channelPeer{KeyID: k.ID, KeyKind: k.Kind, MachineID: k.MachineID})
+	ctx := withChannelPeer(r.Context(), peerOfKey(k))
 	h.ServeHTTP(w, r.WithContext(ctx))
+}
+
+func peerOfKey(k *ChannelClientKey) channelPeer {
+	return channelPeer{KeyID: k.ID, KeyKind: k.Kind, MachineID: k.MachineID}
+}
+
+// noteConnKey answers whether the key must be looked up once more.
+func (g *channelGateway) noteConnKey(r *http.Request, k *ChannelClientKey) bool {
+	c, _ := r.Context().Value(channelConnKey{}).(net.Conn)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	st, open := g.conns[c]
+	if !open || st.checked {
+		return false
+	}
+	g.conns[c] = channelConnState{peer: peerOfKey(k)}
+	return true
+}
+
+func (g *channelGateway) markConnChecked(r *http.Request) {
+	c, _ := r.Context().Value(channelConnKey{}).(net.Conn)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if st, open := g.conns[c]; open {
+		st.checked = true
+		g.conns[c] = st
+	}
 }
 
 // joinConnPaths: a join connection's key is unknown by definition, so it
@@ -332,25 +381,37 @@ func (g *channelGateway) serveJoin(w http.ResponseWriter, r *http.Request) {
 	h.ServeHTTP(w, r.WithContext(ctx))
 }
 
-// closeMachineConns closes the connections the machine's key opened. Closing
-// rather than waiting for the next request also ends a request still
-// streaming on one (an event stream).
 func (g *channelGateway) closeMachineConns(machineID string) {
+	if n := g.closeConns(func(_ net.Conn, p channelPeer) bool { return p.MachineID == machineID }); n > 0 {
+		log.Printf("[channel] closed %d connection(s) of deleted machine %s", n, machineID)
+	}
+}
+
+// closeKeyConns leaves except open; nil: none.
+func (g *channelGateway) closeKeyConns(keyIDs []string, except net.Conn) {
+	if n := g.closeConns(func(c net.Conn, p channelPeer) bool { return c != except && slices.Contains(keyIDs, p.KeyID) }); n > 0 {
+		log.Printf("[channel] closed %d connection(s) of revoked browser keys", n)
+	}
+}
+
+// closeConns closes the matching connections. Closing rather than waiting for
+// the next request also ends a request still streaming on one (an event
+// stream). All at once: closing one whose peer stopped reading takes seconds.
+func (g *channelGateway) closeConns(match func(net.Conn, channelPeer) bool) int {
 	g.mu.Lock()
 	var conns []net.Conn
-	for c, id := range g.machineConns {
-		if id == machineID {
+	for c, st := range g.conns {
+		if st.peer.KeyID != "" && match(c, st.peer) {
 			conns = append(conns, c)
-			delete(g.machineConns, c)
 		}
 	}
 	g.mu.Unlock()
+	var closing sync.WaitGroup
 	for _, c := range conns {
-		_ = c.Close()
+		closing.Go(func() { _ = c.Close() })
 	}
-	if len(conns) > 0 {
-		log.Printf("[channel] closed %d connection(s) of deleted machine %s", len(conns), machineID)
-	}
+	closing.Wait()
+	return len(conns)
 }
 
 func (g *channelGateway) touch(keyID string) {
@@ -398,6 +459,9 @@ func (s *apiServer) HandleChannelApiChannelGet(w http.ResponseWriter, r *http.Re
 	ctx, cancel := context.WithCancel(context.Background())
 	hangUp := func() { _ = c.Close(websocket.StatusNormalClosure, "") }
 	nc := pipedConn(websocket.NetConn(ctx, c, websocket.MessageBinary), hangUp, cancel)
+	if origin := r.Header.Get("Origin"); origin != "" && originIsOwn(origin, r.Host) {
+		nc = stationOriginConn{Conn: nc, origin: origin}
+	}
 	go pingUntilDead(ctx, c, cancel)
 	g.ln.Push(tls.Server(nc, g.conf))
 }

@@ -801,6 +801,13 @@
     "auth": "gated",
     "mcp_tool": null,
     "method": "POST",
+    "path": "/api/channel/console-page",
+    "requires": "owner"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": null,
+    "method": "POST",
     "path": "/api/channel/enforce",
     "requires": "owner"
   },
