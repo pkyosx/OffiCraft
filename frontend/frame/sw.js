@@ -152,6 +152,9 @@ function latest(station) {
 }
 
 async function openLatest(station) {
+  // 🔴 There, nothing would tell the frame's own files from what a console asks
+  // its station, and those requests would go to the static host.
+  if (BASE === "/") throw failure("failed", "this page must be published in a folder, not at the top of its site");
   const held = await recall(`current ${station}`);
   const allThere = (bundle) => Promise.all(bundle.manifest.start.map((path) => fileOf(bundle, path)));
   try {
@@ -222,8 +225,10 @@ async function dropUnused() {
   const files = new Set();
   for (const [i, key] of keys.entries()) {
     if (!key.startsWith("bundle ")) continue;
-    if (!used.has(key.slice(7))) drop.push(key);
-    else for (const sha of (await verified(values[i].signed)).files.values()) files.add(sha);
+    // One signed with a key this frame no longer has cannot run any more.
+    const manifest = used.has(key.slice(7)) && (await verified(values[i].signed).catch(() => null));
+    if (!manifest) drop.push(key);
+    else for (const sha of manifest.files.values()) files.add(sha);
   }
   if (drop.length) await store("readwrite", (s) => drop.forEach((key) => s.delete(key)));
   for (const id of ready.keys()) if (!used.has(id)) ready.delete(id), running.delete(id);
@@ -239,11 +244,19 @@ const described = (err) => ({ kind: err.kind ?? "failed", detail: err.message })
 
 function hand(instance, type, event) {
   let answer;
-  instance.handlers[type]?.(event, (promise) => {
-    answer = Promise.resolve(promise);
-  });
+  try {
+    instance.handlers[type]?.(event, (promise) => {
+      answer = Promise.resolve(promise);
+    });
+  } catch (err) {
+    // 🔴 Not thrown on: a fetch event nobody answers goes to the static host.
+    answer = Promise.reject(err);
+  }
   return answer;
 }
+
+// 🔴 Without the query: a link meant for a station can carry a credential.
+const framePage = () => fetch(BASE, { cache: "no-cache" });
 
 async function openConsole(event) {
   try {
@@ -262,8 +275,7 @@ async function openConsole(event) {
     problem = described(err);
     console.warn("frame: the console was not opened", problem);
   }
-  // 🔴 Without the query: a link meant for a station can carry a credential.
-  return fetch(BASE, { cache: "no-cache" });
+  return framePage();
 }
 
 // 🔴 A republished frame waits until its tabs are closed: taking over ends the
@@ -278,7 +290,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (request.mode === "navigate") {
     const page = url.pathname === BASE || url.pathname === `${BASE}index.html`;
-    if (page && request.method === "GET" && !url.searchParams.has("frame")) event.respondWith(openConsole(event));
+    if (page && request.method === "GET") event.respondWith(url.searchParams.has("frame") ? framePage() : openConsole(event));
     return;
   }
   // 🔴 What a console asks of its own origin must never reach the static host:
@@ -325,7 +337,7 @@ for (const type of ["push", "notificationclick"]) {
     event.waitUntil(
       (async () => {
         const id = await recall(`current ${await recall("station")}`);
-        if (id) hand(ready.get(id) ?? (await runKept(id)), type, event);
+        if (id) await hand(ready.get(id) ?? (await runKept(id)), type, event);
       })(),
     );
   });

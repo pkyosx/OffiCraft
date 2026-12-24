@@ -1,0 +1,320 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { bundle, FRAME_PAGE, FRAME_URL, frameBrowser, signingKey, type Bundle } from "../src/test/frameWorker";
+
+const [MAIN, SPARE, OTHER] = [signingKey(), signingKey(), signingKey()];
+const STATION = "https://office.example.com";
+const STATION_TWO = "https://two.example.com";
+const saw: unknown[][] = [];
+
+let browser: ReturnType<typeof frameBrowser>;
+
+beforeEach(() => {
+  saw.length = 0;
+  vi.stubGlobal("consoleSaw", saw);
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  browser = frameBrowser([MAIN, SPARE]);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+const open = (station = STATION) => browser.message({ ocFrame: "open", station });
+const status = () => browser.message({ ocFrame: "status" });
+
+/** A browser that has opened release 1 (sequence 100) of the station. */
+async function opened(): Promise<Bundle> {
+  const release = bundle("release 1", 100, MAIN);
+  browser.stations.set(STATION, release);
+  expect(await open()).toEqual({});
+  expect((await browser.load()).text).toBe("the page of release 1");
+  browser.network.length = 0;
+  return release;
+}
+
+/** The same bundle, with one file's bytes replaced on the way. */
+function altered(release: Bundle, path: string): Bundle {
+  return { ...release, files: new Map(release.files).set(release.hashOf(path), new TextEncoder().encode("saw(['altered code ran'])")) };
+}
+
+describe("a station's console opens only when its signature is right", () => {
+  it.each([["main", MAIN], ["spare", SPARE]])("signed with the %s key: it opens", async (_which, key) => {
+    browser.stations.set(STATION, bundle("release 1", 100, key));
+    expect(await open()).toEqual({});
+    const page = await browser.load();
+    expect(page.text).toBe("the page of release 1");
+    expect(await browser.request("/assets/app.js", page.id)).toBe("the script of release 1");
+    expect(await status()).toEqual({ station: STATION, problem: null });
+  });
+
+  const good = () => bundle("release 1", 100, MAIN);
+  const text = (b: Bundle) => new TextDecoder().decode(b.signed);
+  const withSigned = (signed: string): Bundle => ({ ...good(), signed: new TextEncoder().encode(signed) });
+  it.each([
+    ["signed with a key the frame does not have", () => bundle("release 1", 100, OTHER), "signature", "the signature does not match"],
+    ["whose manifest was altered", () => withSigned(text(good()).replace('"sequence":100', '"sequence":101')), "signature", "the signature does not match"],
+    ["whose signature is not base64", () => withSigned(text(good()).replace(/^[^\n]*/, "%%%")), "signature", expect.stringMatching(/^the signature cannot be read: /)],
+    ["without a signature", () => withSigned("no line end"), "signature", "the manifest has no signature"],
+    ["in a manifest format the frame does not know", () => bundle("release 1", 100, MAIN, { format: 2 }), "format", "manifest format 2"],
+    ["with an altered page", () => altered(good(), "/index.html"), "changed", "/index.html"],
+    ["with an altered script", () => altered(good(), "/assets/app.js"), "changed", "/assets/app.js"],
+    ["with an altered worker", () => altered(good(), "/sw.js"), "changed", "/sw.js"],
+  ])("%s: refused, never run, and not chosen", async (_what, served, kind, detail) => {
+    browser.stations.set(STATION, served());
+    expect(await open()).toEqual({ problem: { kind, detail } });
+    expect(await status()).toEqual({ station: undefined, problem: null });
+    expect((await browser.load()).text).toBe(FRAME_PAGE);
+    expect(saw).toEqual([]);
+  });
+
+  it.each([
+    ["does not answer", "unreachable" as const, "unreachable", "TypeError: Failed to fetch"],
+    ["fails", { status: 502 }, "unreachable", "HTTP 502"],
+    ["has no signed console", { status: 404 }, "unsigned", "HTTP 404"],
+  ])("a station that %s: the page can say so", async (_what, station, kind, detail) => {
+    browser.stations.set(STATION, station);
+    expect(await open()).toEqual({ problem: { kind, detail } });
+  });
+});
+
+describe("a browser that has used the station", () => {
+  it.each([
+    ["an altered script", (r: Bundle) => altered(r, "/assets/app.js"), "/assets/app.js"],
+    ["an altered worker", (r: Bundle) => altered(r, "/sw.js"), "/sw.js"],
+  ])("an update with %s is refused, and the kept console does not stand in for it", async (_what, alter, path) => {
+    await opened();
+    browser.stations.set(STATION, alter(bundle("release 2", 200, MAIN)));
+    expect((await browser.load()).text).toBe(FRAME_PAGE);
+    expect(await status()).toEqual({ station: STATION, problem: { kind: "changed", detail: path } });
+    expect(saw).toEqual([]);
+  });
+
+  it("asks only for the manifest and the frame's page when nothing changed", async () => {
+    await opened();
+    expect((await browser.load()).text).toBe("the page of release 1");
+    expect(browser.network).toEqual([`${STATION}/console-bundle/manifest`]);
+  });
+
+  it.each(["unreachable" as const, { status: 502 }])("opens the kept console when the station is silent (%s)", async (silent) => {
+    await opened();
+    browser.stations.set(STATION, silent);
+    expect((await browser.load()).text).toBe("the page of release 1");
+    expect(await status()).toEqual({ station: STATION, problem: null });
+  });
+
+  it("does so after the worker was stopped too", async () => {
+    await opened();
+    browser.stations.set(STATION, "unreachable");
+    browser.restartWorker();
+    expect((await browser.load()).text).toBe("the page of release 1");
+  });
+
+  it.each([
+    ["has no signed console any more", { status: 404 }, "unsigned", "HTTP 404"],
+    ["answers with a wrong signature", bundle("release 1", 100, OTHER), "signature", "the signature does not match"],
+  ])("does not open it when the station %s", async (_what, station, kind, detail) => {
+    await opened();
+    browser.stations.set(STATION, station);
+    expect((await browser.load()).text).toBe(FRAME_PAGE);
+    expect(await status()).toEqual({ station: STATION, problem: { kind, detail } });
+  });
+
+  it("replaces a kept file that was altered in the browser's storage", async () => {
+    const release = await opened();
+    const hash = release.hashOf("/assets/app.js");
+    browser.stores.files.set(hash, new TextEncoder().encode("altered in storage"));
+    const page = await browser.load();
+    expect(await browser.request("/assets/app.js", page.id)).toBe("the script of release 1");
+    expect(browser.stores.files.get(hash)).toEqual(release.files.get(hash));
+  });
+
+  it("does not open an altered kept file while the station is silent", async () => {
+    const release = await opened();
+    browser.stores.files.set(release.hashOf("/index.html"), new TextEncoder().encode("altered in storage"));
+    browser.stations.set(STATION, "unreachable");
+    expect((await browser.load()).text).toBe(FRAME_PAGE);
+    expect(await status()).toMatchObject({ problem: { kind: "unreachable" } });
+  });
+
+  it("does not run a kept manifest that was altered in the browser's storage", async () => {
+    await opened();
+    const [key, kept] = [...browser.stores.kv].find(([k]) => k.startsWith("bundle "))! as [string, { station: string; signed: Uint8Array }];
+    browser.stores.kv.set(key, { ...kept, signed: bundle("release 1", 100, OTHER).signed });
+    browser.stations.set(STATION, "unreachable");
+    browser.restartWorker();
+    expect((await browser.load()).text).toBe(FRAME_PAGE);
+    expect(await status()).toMatchObject({ problem: { kind: "signature" } });
+  });
+
+  it("refuses an older release, on every load, and opens the same or a newer one", async () => {
+    await opened();
+    browser.stations.set(STATION, bundle("release 0", 99, MAIN));
+    for (let i = 0; i < 2; i++) {
+      expect((await browser.load()).text).toBe(FRAME_PAGE);
+      expect(await status()).toEqual({ station: STATION, problem: { kind: "older", detail: "99 < 100" } });
+    }
+    browser.stations.set(STATION, bundle("release 1 again", 100, MAIN));
+    expect((await browser.load()).text).toBe("the page of release 1 again");
+    expect(await status()).toEqual({ station: STATION, problem: null });
+    browser.stations.set(STATION, bundle("release 2", 101, MAIN));
+    expect((await browser.load("index.html")).text).toBe("the page of release 2");
+  });
+
+  it("does not wait for a station that never answers: after 10 s the kept console opens", async () => {
+    await opened();
+    const limit = new AbortController();
+    const limits: number[] = [];
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => (limits.push(ms), limit.signal));
+    browser.stations.set(STATION, "silent");
+    const loading = browser.load();
+    await vi.waitFor(() => expect(limits).toEqual([10_000]));
+    limit.abort(new DOMException("timed out", "TimeoutError"));
+    expect((await loading).text).toBe("the page of release 1");
+  });
+
+  it("keeps nothing of a file that broke off on the way, and gets it whole the next time", async () => {
+    await opened();
+    const next = bundle("release 2", 200, MAIN);
+    browser.stations.set(STATION, { ...next, breaksOff: next.hashOf("/assets/app.js") });
+    expect((await browser.load()).text).toBe("the page of release 1");
+    expect(browser.stores.files.has(next.hashOf("/assets/app.js"))).toBe(false);
+    browser.stations.set(STATION, next);
+    expect((await browser.load()).text).toBe("the page of release 2");
+  });
+
+  it("remembers the highest release per station", async () => {
+    await opened();
+    browser.stations.set(STATION_TWO, bundle("two", 1, MAIN));
+    expect(await open(STATION_TWO)).toEqual({});
+    expect((await browser.load()).text).toBe("the page of two");
+  });
+
+  it("a page keeps its release while the next load gets the new one, also after the worker was stopped", async () => {
+    await opened();
+    const before = await browser.load();
+    browser.stations.set(STATION, bundle("release 2", 200, MAIN));
+    const after = await browser.load();
+    for (let i = 0; i < 2; i++) {
+      expect(await browser.request("/assets/app.js", before.id)).toBe("the script of release 1");
+      expect(await browser.request("/assets/app.js", after.id)).toBe("the script of release 2");
+      browser.restartWorker();
+    }
+  });
+
+  it("forgets a release once no window runs it", async () => {
+    const first = await opened();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 11 * 60_000 });
+    browser.stations.set(STATION, bundle("release 2", 200, MAIN));
+    await browser.load();
+    expect([...browser.stores.files.keys()]).toContain(first.hashOf("/index.html"));
+    browser.closeWindow("window-1");
+    await browser.load();
+    expect([...browser.stores.files.keys()]).not.toContain(first.hashOf("/index.html"));
+    expect([...browser.stores.kv.keys()].filter((k) => k.startsWith("bundle "))).toHaveLength(1);
+  });
+
+  it("tidies up although an older frame's key, which signed one kept release, is gone", async () => {
+    await opened();
+    browser.stations.set(STATION_TWO, bundle("two", 1, SPARE));
+    await open(STATION_TWO);
+    await browser.load();
+    browser.republishedWith([SPARE]);
+    await browser.load();
+    expect([...browser.stores.kv.keys()].filter((k) => k.startsWith("bundle "))).toEqual([expect.stringContaining(STATION_TWO)]);
+  });
+});
+
+it("a stopped worker answers an open page from storage alone, and hands its messages and pushes on", async () => {
+  const release = await opened();
+  await browser.load();
+  browser.network.length = 0;
+  browser.restartWorker();
+  expect(await browser.request("/api/tasks", "window-1", { headers: { authorization: "Bearer one" } })).toBe(`release 1 of ${STATION}`);
+  expect(await browser.request("/assets/app.js", "window-1")).toBe("the script of release 1");
+  browser.restartWorker();
+  expect(await browser.message({ type: "status" }, "window-1")).toMatchObject({ from: STATION, release: "release 1" });
+  browser.restartWorker();
+  await browser.push();
+  expect(saw).toEqual([
+    [STATION, "release 1", "request", "/api/tasks", "Bearer one"],
+    [STATION, "release 1", "push"],
+  ]);
+  expect(browser.network).toEqual([]);
+  expect(release.files.size).toBe(4);
+});
+
+it("two stations open at once: each page gets its own files, and its requests and windows reach only its own console", async () => {
+  await opened();
+  browser.stations.set(STATION_TWO, bundle("two", 5, MAIN));
+  await open(STATION_TWO);
+  expect((await browser.load()).id).toBe("window-2");
+  for (let i = 0; i < 2; i++) {
+    saw.length = 0;
+    const answers = await Promise.all(["window-1", "window-2"].flatMap((id) => [
+      browser.request("/assets/app.js", id),
+      browser.request("/api/tasks", id, { headers: { authorization: `Bearer ${id}` } }),
+      browser.message({ type: "status" }, id),
+    ]));
+    expect(answers).toEqual([
+      "the script of release 1", `release 1 of ${STATION}`, { from: STATION, release: "release 1", windows: ["window-1"] },
+      "the script of two", `two of ${STATION_TWO}`, { from: STATION_TWO, release: "two", windows: ["window-2"] },
+    ]);
+    expect(saw.sort()).toEqual([
+      [STATION, "release 1", "request", "/api/tasks", "Bearer window-1"],
+      [STATION_TWO, "two", "request", "/api/tasks", "Bearer window-2"],
+    ]);
+    browser.restartWorker();
+  }
+});
+
+describe("what never reaches the static host", () => {
+  it.each([
+    ["a request the console does not answer", "/not-answered", "window-1"],
+    ["a request the console fails on", "/throws", "window-1"],
+    ["a request of a page no console belongs to", "/api/tasks", "window-of-nobody"],
+  ])("%s, also after the worker was stopped", async (_what, address, clientId) => {
+    await opened();
+    for (let i = 0; i < 2; i++) {
+      expect(await browser.request(address, clientId, { headers: { authorization: "Bearer one" } })).toBe("network error");
+      browser.restartWorker();
+    }
+    expect(browser.network).toEqual([]);
+  });
+
+  it.each(["?login=one-time-code", "?frame&login=one-time-code", "index.html?login=one-time-code"])("the query of the page's address: %s", async (query) => {
+    await browser.load(query);
+    expect(browser.network).toEqual([FRAME_URL]);
+    await opened();
+    await browser.load(query);
+    expect(browser.network.join()).not.toContain("one-time-code");
+  });
+
+  it("anything, from a frame published at the top of its site, where it could not tell the two apart", async () => {
+    browser = frameBrowser([MAIN], "/");
+    browser.stations.set(STATION, bundle("release 1", 100, MAIN));
+    expect(await open()).toEqual({
+      problem: { kind: "failed", detail: "this page must be published in a folder, not at the top of its site" },
+    });
+    expect(browser.network).toEqual([]);
+  });
+});
+
+it("`?frame` is the frame's own page although a station is chosen", async () => {
+  await opened();
+  expect((await browser.load("?frame")).text).toBe(FRAME_PAGE);
+});
+
+it.each([
+  ["a form sent to the page's address", "/repo/", "POST"],
+  ["another page of the static host", "/repo/notes/", "GET"],
+])("%s is left to the browser", async (_what, address, method) => {
+  await opened();
+  expect(await browser.request(address, "", { mode: "navigate", method }, "window-2")).toBe("browser");
+});
+
+it("the frame's own files are left to the browser on a console's page", async () => {
+  await opened();
+  expect(await browser.request("/repo/logo.svg", "window-1")).toBe("browser");
+});

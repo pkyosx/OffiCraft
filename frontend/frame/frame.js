@@ -1,36 +1,93 @@
 // The frame's own page: which station to open, and why it could not be opened.
 const zh = /^zh/i.test(navigator.language);
 const say = (chinese, english) => (zh ? chinese : english);
-const PROBLEMS = {
-  unreachable: say("連不到這個站台，或它沒有提供簽署過的控制台。", "This station cannot be reached, or it offers no signed console."),
-  unsigned: say("這個站台沒有提供簽署過的控制台，請更新站台。", "This station offers no signed console. Update the station."),
-  signature: say("站台送來的控制台簽章不正確，可能在途中被改過，所以沒有開啟。", "The console this station sent has a wrong signature. It may have been changed on the way, so it was not opened."),
-  changed: say("站台送來的檔案和簽署的內容不同，可能在途中被改過，所以沒有開啟。", "A file this station sent is not the one that was signed. It may have been changed on the way, so it was not opened."),
-  older: say("站台送來的控制台比這個瀏覽器用過的版本舊，所以沒有開啟。", "The console this station sent is older than the one this browser has already used, so it was not opened."),
-  format: say("這個頁面太舊，開不了這個站台的控制台。", "This page is too old to open this station's console."),
-  unsupported: say("這個瀏覽器不支援或不允許 service worker，無法開啟控制台。", "This browser does not support or allow service workers, so it cannot open the console."),
-  address: say("請輸入完整的站台網址，例如 https://office.example.com。", "Enter the station's full address, such as https://office.example.com."),
-  failed: say("無法開啟控制台。", "The console could not be opened."),
-};
-const main = document.querySelector("main");
-const [notice, form] = [document.querySelector("#problem"), document.querySelector("form")];
-const [input, submit] = [form.querySelector("input"), form.querySelector("button")];
-form.querySelector("label").textContent = say("站台網址", "Station address");
-submit.textContent = say("連線", "Connect");
-notice.querySelector("button").textContent = say("再試一次", "Try again");
-notice.querySelector("button").onclick = () => location.replace(location.pathname);
 
-function show(problem, canRetry) {
-  main.hidden = false;
+// By the kind the worker gives (sw.js): a title, what happened where the title
+// does not say it all, then what to do.
+const PROBLEMS = {
+  unreachable: say(
+    ["連不上這個站台", "", "確認網址沒有打錯，而且站台開著。", "確認這台裝置連得上網路，再按「連線」。", "如果站台自己的網址打得開，可能是站台的版本太舊，請站長更新。"],
+    ["Can't reach this station", "", "Check that the address is right and that the station is running.", "Check that this device is online, then press Connect.", "If the station's own address opens, its version may be too old for this page; ask its owner to update it."],
+  ),
+  unsigned: say(
+    ["這個站台還不能從這裡開啟", "這個網址有回應，但沒有這個頁面需要的控制台。", "確認網址是你的 OffiCraft 站台。", "如果網址沒錯，請站長更新站台。更新前，請用站台自己的網址開啟。"],
+    ["This station can't be opened from here yet", "The address answered, but without the console this page needs.", "Check that the address is your OffiCraft station.", "If the address is right, ask the station's owner to update it. Until then, use the station's own address."],
+  ),
+  signature: say(
+    ["為了安全，沒有開啟控制台", "無法確認收到的控制台是 OffiCraft 發行的，它可能在途中被改過。你的資料沒有送出。", "換一個網路，再按「連線」。", "如果還是這樣，請告訴站長。"],
+    ["Not opened, to keep you safe", "This page could not confirm that the console it received was released by OffiCraft. It may have been changed on the way. None of your data was sent.", "Switch to another network, then press Connect.", "If it still happens, tell the station's owner."],
+  ),
+  changed: say(
+    ["為了安全，沒有開啟控制台", "收到的檔案和 OffiCraft 發行的不一樣，可能在途中被改過或沒有傳完整。你的資料沒有送出。", "再按一次「連線」；不行的話，換一個網路。", "如果還是這樣，請告訴站長。"],
+    ["Not opened, to keep you safe", "A file this page received is not the one OffiCraft released. It may have been changed on the way, or arrived incomplete. None of your data was sent.", "Press Connect again; if that fails, switch to another network.", "If it still happens, tell the station's owner."],
+  ),
+  older: say(
+    ["站台的版本比之前舊", "這個瀏覽器用過這個站台較新的版本。舊版可能有已經修好的安全問題，所以不會開啟。", "請站長把站台更新到最新版，再按「連線」。"],
+    ["The station's version is older than before", "This browser has used a newer version of this station. An older one can have security problems that were already fixed, so it is not opened.", "Ask the station's owner to update it to the latest version, then press Connect."],
+  ),
+  format: say(
+    ["這個頁面需要更新", "站台比這個頁面新，這個頁面還看不懂它。站台沒有問題。", "關閉這個頁面的所有分頁，過幾分鐘再打開。", "如果還是這樣，請用站台自己的網址開啟，並告訴站長。"],
+    ["This page needs an update", "The station is newer than this page can understand. Nothing is wrong with the station.", "Close every tab of this page and open it again in a few minutes.", "If it still happens, use the station's own address and tell the station's owner."],
+  ),
+  unsupported: say(
+    ["這個瀏覽器現在不能開啟控制台", "這個頁面需要的背景程式沒有啟動。", "確認這台裝置連得上網路，再重新載入這個頁面。", "如果你在無痕視窗，請改用一般視窗；還是不行，請更新瀏覽器或換一個。"],
+    ["This browser can't open the console now", "The background program this page needs did not start.", "Check that this device is online, then reload this page.", "In a private window, use a normal one instead. If that does not help, update the browser or use another one."],
+  ),
+  address: say(
+    ["網址格式不對", "", "請輸入像 office.example.com 這樣的網址。", "http:// 只能用在這台電腦自己的站台（localhost 或 127.0.0.1）。"],
+    ["That is not a valid address", "", "Enter one like office.example.com.", "http:// works only for a station on this computer (localhost or 127.0.0.1)."],
+  ),
+  failed: say(
+    ["控制台沒有開啟", "這個瀏覽器在開啟途中出錯。你的資料沒有送出。", "再按一次「連線」。", "如果還是這樣，確認這台裝置還有儲存空間，或換一個瀏覽器。"],
+    ["The console did not open", "Something went wrong in this browser on the way. None of your data was sent.", "Press Connect again.", "If it still happens, check that this device has free storage, or use another browser."],
+  ),
+};
+// Storage can stay silent (WebKit, on a first load): the page then opens empty.
+const WORKER_ANSWER_MS = 3000;
+
+const main = document.querySelector("main");
+const notice = document.querySelector("#problem");
+const form = document.querySelector("form");
+const input = form.querySelector("input");
+const fromLink = form.querySelector("#from-link");
+const submit = form.querySelector("button");
+let linked = null;
+let connecting = false;
+
+document.documentElement.lang = say("zh-Hant", "en");
+form.querySelector("label").textContent = say("站台網址", "Station address");
+fromLink.textContent = say("這個網址是連結帶來的。確認是你的站台，再按「連線」。", "A link filled in this address. Make sure it is your station before you press Connect.");
+
+function draw() {
+  submit.textContent = connecting ? say("連線中…", "Connecting…") : say("連線", "Connect");
+  submit.disabled = connecting || input.value.trim() === "";
+  input.readOnly = connecting;
+  fromLink.hidden = linked === null || input.value !== linked;
+}
+
+function show(problem) {
   notice.hidden = !problem;
-  if (!problem) return;
-  notice.dataset.kind = problem.kind;
-  notice.querySelector("strong").textContent = PROBLEMS[problem.kind] ?? PROBLEMS.failed;
-  notice.querySelector("small").textContent = problem.detail ?? "";
-  notice.querySelector("button").hidden = !canRetry;
+  if (problem) {
+    const [title, what, ...steps] = PROBLEMS[problem.kind] ?? PROBLEMS.failed;
+    notice.dataset.kind = problem.kind;
+    notice.querySelector("h1").textContent = title;
+    notice.querySelector("p").textContent = what;
+    notice.querySelector("p").hidden = what === "";
+    notice.querySelector("ul").replaceChildren(
+      ...steps.map((step) => Object.assign(document.createElement("li"), { textContent: step })),
+    );
+    notice.querySelector("small").textContent = problem.detail ? say("技術細節：", "Technical detail: ") + problem.detail : "";
+  }
+  draw();
+  main.hidden = false;
 }
 
 async function ask(message) {
+  try {
+    await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
+  } catch (err) {
+    return { problem: { kind: "unsupported", detail: String(err) } };
+  }
   const worker = (await navigator.serviceWorker.ready).active;
   return new Promise((resolve) => {
     const channel = new MessageChannel();
@@ -39,50 +96,76 @@ async function ask(message) {
   });
 }
 
+/** The scheme may be left out, a path is dropped. Plain http only for this
+ * computer itself, and there it is the default. */
 function originOf(typed) {
   const text = typed.trim();
-  const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`);
+  // One slash is enough: a browser reads `https:/host` as https://host, and with
+  // another scheme in front `https` would be the host.
+  const hasScheme = /^[a-z][a-z0-9+.-]*:[\\/]/i.test(text);
+  const url = new URL(hasScheme ? text : `https://${text}`);
+  // The same name with a trailing dot would count as another station.
+  url.hostname = url.hostname.replace(/\.$/, "");
   const local = ["localhost", "127.0.0.1"].includes(url.hostname);
   if (/\s/.test(text) || url.username || url.password || !(url.protocol === "https:" || (url.protocol === "http:" && local))) throw new Error(text);
-  url.hostname = url.hostname.replace(/\.$/, "");
-  return url.origin;
+  return hasScheme || !local ? url.origin : `http://${url.host}`;
 }
+
+/** 🔴 Anyone can write such a link: what it names is only filled in. */
+function fillFromLink() {
+  const encoded = /^#station=(.{1,1024})$/.exec(location.hash)?.[1];
+  if (encoded === undefined) return;
+  try {
+    linked = decodeURIComponent(encoded);
+  } catch {
+    return;
+  }
+  input.value = linked;
+}
+
+input.oninput = () => show(null);
+window.addEventListener("hashchange", () => {
+  fillFromLink();
+  show(null);
+});
 
 form.onsubmit = async (event) => {
   event.preventDefault();
+  if (submit.disabled) return;
   let station;
   try {
     station = originOf(input.value);
   } catch {
     return show({ kind: "address" });
   }
-  submit.disabled = true;
-  submit.textContent = say("連線中…", "Connecting…");
+  connecting = true;
+  show(null);
   const { problem } = await ask({ ocFrame: "open", station });
   if (!problem) return location.replace(location.pathname);
-  submit.disabled = false;
-  submit.textContent = say("連線", "Connect");
+  connecting = false;
   show(problem);
 };
 
+const AGAIN = "officraft-frame.again";
+
 (async () => {
-  try {
-    await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
-  } catch (err) {
-    return show({ kind: "unsupported", detail: String(err) });
-  }
+  fillFromLink();
+  const late = setTimeout(() => show(null), WORKER_ANSWER_MS);
   const { station, problem } = await ask({ ocFrame: "status" });
-  // 🔴 Anyone can write such a link: what it names is only filled in.
-  const named = /^#station=(.{1,1024})$/.exec(location.hash);
-  input.value = named ? decodeURIComponent(named[1]) : (station ?? "");
-  const wanted = new URLSearchParams(location.search).has("frame");
+  clearTimeout(late);
+  if (station && !input.value) input.value = station;
+  // A link to another station, or a person who came to change theirs: why the
+  // current one did not open is no longer the question.
+  const choosing = (linked !== null && linked !== station) || new URLSearchParams(location.search).has("frame");
+  const loadedAgain = sessionStorage.getItem(AGAIN) !== null;
+  sessionStorage.removeItem(AGAIN);
+  if (choosing) return show(null);
   // Loaded past the worker (the very first load, Shift+reload): load again, once.
-  if (station && !problem && !wanted && !named) {
-    if (sessionStorage.getItem("officraft-frame.again") === null) {
-      sessionStorage.setItem("officraft-frame.again", "1");
-      return location.replace(location.pathname);
-    }
-    show({ kind: "failed" }, true);
-  } else show(wanted ? null : problem, true);
-  sessionStorage.removeItem("officraft-frame.again");
+  if (station && !problem) {
+    if (loadedAgain) return show({ kind: "failed" });
+    sessionStorage.setItem(AGAIN, "1");
+    return location.replace(location.pathname);
+  }
+  show(problem);
+  if (!input.value) input.focus();
 })();
