@@ -31,7 +31,6 @@ describe("App", () => {
   });
 
   it("tells the station the public address it is opened on", () => {
-    localStorage.clear();
     openStationOn("https://station.example");
     const put = vi.spyOn(mockApi, "putExternalBaseUrl");
     render(

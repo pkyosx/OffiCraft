@@ -1171,7 +1171,7 @@ let mockChatSeq = 0;
 // recorded watermarks, never a fabricated peer read.
 const chatReads = new Map<string, ChatReadReceipt>();
 
-// In-memory reply cards (等我回覆卡). HONEST HARD LINE (same as chatLog): the
+// In-memory reply cards (請示卡). HONEST HARD LINE (same as chatLog): the
 // mock NEVER fabricates an agent's ask — a real card is opened by a live agent
 // through the MCP tool, so out of the box this is empty (the page shows its
 // honest ✓ empty state). Tests inject cards via __injectMockReplyCard to
@@ -1855,7 +1855,9 @@ function mockAwaitsExternal(card: ReplyCard): boolean {
 let mockRevokedLinks = new Set<string>();
 
 function mockLinkWorks(card: ReplyCard): boolean {
-  return Boolean(card.external?.link) && card.status !== "expired" && !mockRevokedLinks.has(card.id);
+  // As on the server, a secret that lapsed after the answer keeps its link.
+  const ended = card.status === "expired" && card.answeredTs === null;
+  return Boolean(card.external?.link) && !ended && !mockRevokedLinks.has(card.id);
 }
 
 /** Stands in for the server's signature: a card always gets the same link. */
@@ -1888,7 +1890,7 @@ function mockExternalCardByToken(token: string, path: string): ReplyCard {
 
 function mockExternalState(card: ReplyCard): ExternalCardView["state"] {
   if (!mockLinkWorks(card)) return "closed";
-  if (card.status === "answered") return card.externalAnswer ? "handled" : "taken";
+  if (card.status !== "waiting") return card.externalAnswer ? "handled" : "taken";
   return card.externalAnswer ? "review" : "open";
 }
 
@@ -5313,7 +5315,7 @@ const mockApiImpl = {
   async revokeExternalLink(id: string): Promise<ReplyCardWriteReceipt> {
     const path = `DELETE /api/reply-cards/${id}/external-link`;
     const card = findReplyCard(id);
-    if (card.status !== "answered" || !mockLinkWorks(card)) {
+    if (card.status === "waiting" || !mockLinkWorks(card)) {
       throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' has no working link to stop`);
     }
     mockRevokedLinks.add(id);
@@ -5443,7 +5445,7 @@ const mockApiImpl = {
   async getReplyCardCount(): Promise<ReplyCardCounts> {
     // Same rule as the server's count endpoint: `waiting` is the nav badge
     // (answered never counts it); `answered` is the recently-answered (24h)
-    // count the 等我回覆 page uses for its collapsed header, matching the
+    // count the 請示 page uses for its collapsed header, matching the
     // listReplyCards("answered") window.
     const cutoff = Date.now() / 1000 - 24 * 3600;
     const snoozes = replyCards

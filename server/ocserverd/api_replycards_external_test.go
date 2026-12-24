@@ -873,6 +873,83 @@ func TestExternalCardIsReadThroughItsLink(t *testing.T) {
 		}
 	})
 
+	t.Run("a secret card keeps reading the same after nobody retrieved its value, until the owner revokes the link", func(t *testing.T) {
+		text := func(t *testing.T, f apiTestExternalFixture, id string) {
+			f.mustWrite(t, "POST", id, "/answer", `{"text":"not needed"}`)
+		}
+		ownValue := func(t *testing.T, f apiTestExternalFixture, id string) {
+			f.mustWrite(t, "POST", id, "/secret", `{"value":"dummy-owner-key"}`)
+		}
+		confirm := func(t *testing.T, f apiTestExternalFixture, id string) { f.confirm(t, id) }
+		type way struct {
+			name    string
+			settle  func(t *testing.T, f apiTestExternalFixture, id string)
+			expires bool
+		}
+		for state, c := range map[string]struct {
+			outsideFirst bool
+			ways         []way
+		}{
+			"handled": {true, []way{{"the owner writes a text", text, false}, {"the owner confirms", confirm, true},
+				{"the owner gives a value", ownValue, true}}},
+			"taken": {false, []way{{"the owner writes a text", text, false}, {"the owner gives a value", ownValue, true}}},
+		} {
+			for end, run := range map[string]func(t *testing.T, f apiTestExternalFixture){
+				"the task ended": func(t *testing.T, f apiTestExternalFixture) {
+					if status, data := apiJSON(t, f.h, "POST", "/api/tasks/T-1/mark-terminated", f.owner, `{}`); status != 200 {
+						t.Fatalf("terminate: %d %v", status, data)
+					}
+				},
+				"the value's time ran out": func(_ *testing.T, f apiTestExternalFixture) {
+					f.api.runSecretCardSweepTick(nowSecs() + float64(f.api.secretCardUnretrievedTTL()) + 1)
+				},
+			} {
+				t.Run(state+", "+end, func(t *testing.T) {
+					f := newAPITestExternalFixture(t)
+					att := apiTestUploadNamed(t, f, "a.txt", "x")
+					ids, tokens := make([]string, len(c.ways)), make([]string, len(c.ways))
+					for i, w := range c.ways {
+						ids[i] = apiTestOpenReplyCard(t, f.h, f.kip, apiTestAskSecretBody+`null,"about_task_id":"T-1","attachments":[{"id":"`+att+`"}]}`)
+						tokens[i] = f.link(t, ids[i])
+						if c.outsideFirst {
+							f.provide(t, tokens[i], "dummy-outside-key")
+						}
+						w.settle(t, f, ids[i])
+					}
+					read := func(token string) string {
+						t.Helper()
+						p := apiRequest(t, f.h, "GET", "/api/external-cards/"+token, "", "")
+						a := apiRequest(t, f.h, "GET", "/api/external-cards/"+token+"/attachments/"+att, "", "")
+						return strconv.Itoa(p.Code) + p.Body.String() + strconv.Itoa(a.Code) + a.Body.String()
+					}
+					want := read(tokens[0])
+					if !strings.HasPrefix(want, "200") || !strings.Contains(want, `"state":"`+state+`"`) || !strings.HasSuffix(want, "200x") {
+						t.Fatalf("just settled: %s", want)
+					}
+					for i, w := range c.ways {
+						if got := read(tokens[i]); got != want {
+							t.Errorf("%s, just settled: %s, want %s", w.name, got, want)
+						}
+					}
+					run(t, f)
+					for i, w := range c.ways {
+						if got := read(tokens[i]); got != want {
+							t.Errorf("%s, afterwards: %s, want %s", w.name, got, want)
+						}
+						if got := f.card(t, ids[i], f.owner)["status"] == "expired"; got != w.expires {
+							t.Errorf("%s: the card expired = %v, want %v", w.name, got, w.expires)
+						}
+						f.link(t, ids[i])
+						f.mustWrite(t, "DELETE", ids[i], "/external-link", "")
+						if status, _ := f.outside(t, "GET", tokens[i], ""); status != http.StatusNotFound {
+							t.Errorf("%s, after the link is revoked: want 404, got %d", w.name, status)
+						}
+					}
+				})
+			}
+		}
+	})
+
 	t.Run("a card the owner answered first still shows the question, but not the owner's answer", func(t *testing.T) {
 		f := newAPITestExternalFixture(t)
 		att := apiTestUploadNamed(t, f, "a.txt", "x")
@@ -1555,6 +1632,42 @@ func TestHandleConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPost
 		}
 		if status, _ := f.write(t, "POST", "rc-none", "/external-answer/confirm", ""); status != http.StatusNotFound {
 			t.Errorf("unknown card: want 404, got %d", status)
+		}
+	})
+
+	t.Run("the card counts as answered when the owner confirms, not when the outside person wrote", func(t *testing.T) {
+		f := newAPITestExternalFixture(t)
+		id := f.open(t, f.kip)
+		f.answer(t, f.link(t, id), `{"option_idxs":[0]}`)
+		// The answer waited for two days, longer than the answered list looks back.
+		if _, err := f.d.wdb.Exec(`UPDATE reply_card SET external_answered_ts = external_answered_ts - 172800 WHERE id = ?`, id); err != nil {
+			t.Fatal(err)
+		}
+		since := nowSecs()
+		f.confirm(t, id)
+		if at, _ := f.card(t, id, f.kip)["answered_ts"].(float64); at < since || at > nowSecs() {
+			t.Errorf("answered at %v, want the confirmation at %v", at, since)
+		}
+		if rows := apiTestReplyCardPane(t, f.h, f.kip, "?status=answered"); len(rows) != 1 || rows[0].(map[string]any)["id"] != id {
+			t.Errorf("answered in the last 24 hours = %v, want %s", rows, id)
+		}
+	})
+
+	t.Run("an answer is not confirmed once the task ended", func(t *testing.T) {
+		f := newAPITestExternalFixture(t)
+		id := f.openBound(t)
+		f.answer(t, f.link(t, id), `{"option_idxs":[0]}`)
+		// Closing a task through the API expires its waiting cards; a station that
+		// stopped in between leaves one waiting.
+		if _, err := f.d.wdb.Exec(`UPDATE task SET status = 'terminated' WHERE id = 'T-1'`); err != nil {
+			t.Fatal(err)
+		}
+		if status, data := f.write(t, "POST", id, "/external-answer/confirm", ""); status != http.StatusConflict ||
+			apiErrorMessage(t, data) != "task 'T-1' is already closed (terminated) — this card is orphaned and can no longer be answered" {
+			t.Errorf("got %d %v", status, data)
+		}
+		if got := f.card(t, id, f.owner); got["status"] != "waiting" || got["answered_ts"] != nil {
+			t.Errorf("card = %v, want it still waiting", got)
 		}
 	})
 

@@ -11,7 +11,6 @@ import { RepliesPage } from "./RepliesPage";
 import { ReplyCardsProvider } from "../hooks/useReplyCards";
 import { __injectMockReplyCard, __resetMock, __setMockExternalBaseUrl, mockApi } from "../api/mock";
 import type { ReplyCard } from "../api/adapter";
-import { ApiError } from "../api/errors";
 import { selectRepliesTab } from "../test/tasksFilter";
 
 const CARD_ID = "rc-aaaaaaaaaaaa";
@@ -420,13 +419,69 @@ describe.each(surfaces)("$name", ({ open, hold, menu }) => {
   });
 
   it("a press on a card that changed meanwhile says so and shows it as it is now", async () => {
+    // Without live updates only the refusal can bring the change.
+    vi.spyOn(mockApi, "subscribeEvents").mockReturnValue(() => {});
     injectAsked();
     await open("external");
-    vi.spyOn(mockApi, "turnBackExternalReplyCard").mockRejectedValue(new ApiError("x", 409, "", ""));
+    await act(() => mockApi.answerExternalCard("tok", { optionIdxs: [1] }));
+    expect(screen.queryByTestId("external-answer")).toBeNull();
     fireEvent.click(button("取消分享"));
     fireEvent.click(screen.getByTestId("turn-back-confirm-btn"));
     expect(await screen.findByText("這張卡剛才已經有變更，請先看最新的內容")).toBeTruthy();
     expect(screen.queryByTestId("turn-back-confirm")).toBeNull();
+    await waitFor(() => expect(headLabels(cardEl())).not.toContain("取消分享"));
+    await waitFor(() => expect(answerText()).toBe("外部回覆拿掉欄位"));
+  });
+
+  it("their answer takes the place of the options in a card that is open when it arrives", async () => {
+    injectAsked();
+    await open("external");
+    expect(screen.getAllByTestId("reply-option")).toHaveLength(2);
+    await act(() => mockApi.answerExternalCard("tok", { optionIdxs: [1] }));
+    await waitFor(() => expect(button("核准送出")).toBeTruthy());
+    expect(answerText()).toBe("外部回覆拿掉欄位");
+    expect(screen.queryByTestId("reply-option")).toBeNull();
+  });
+
+  it("what the owner had typed when their answer arrives stays in the box, below it", async () => {
+    injectAsked();
+    await open("external");
+    const box = () => cardEl().querySelector<HTMLTextAreaElement>("textarea")!;
+    fireEvent.change(box(), { target: { value: "我自己決定" } });
+    await act(() => mockApi.answerExternalCard("tok", { optionIdxs: [1] }));
+    await waitFor(() => expect(answerText()).toBe("外部回覆拿掉欄位"));
+    expect(box().value).toBe("我自己決定");
+    expect(screen.queryByTestId("external-confirm")).toBeNull();
+  });
+
+  it("the options the owner had ticked when their answer arrives stay ticked; 取消 goes back to theirs", async () => {
+    const options = ["甲", "乙", "丙"].map((text, i) => ({ text, aiPick: i === 0 }));
+    inject({ external: ASKED, selectMode: "multi", options });
+    await open("external");
+    const ticked = () => screen.getAllByTestId("reply-option").map((o) => o.getAttribute("aria-checked"));
+    expect(ticked()).toEqual(["true", "false", "false"]);
+    fireEvent.click(screen.getAllByTestId("reply-option")[2]);
+    await act(() => mockApi.answerExternalCard("tok", { optionIdxs: [1] }));
+    await waitFor(() => expect(answerText()).toBe("外部回覆乙"));
+    expect(ticked()).toEqual(["true", "false", "true"]);
+    fireEvent.click(button("取消"));
+    expect(button("核准送出")).toBeTruthy();
+    fireEvent.click(button("重新決定"));
+    expect(ticked()).toEqual(["false", "true", "false"]);
+  });
+
+  it("核准送出 pressed twice passes the answer on once", async () => {
+    injectReview();
+    await open("waiting");
+    let finish = () => {};
+    const confirm = vi
+      .spyOn(mockApi, "confirmExternalAnswer")
+      .mockImplementation(() => new Promise((_, reject) => (finish = () => reject(new TypeError("offline")))));
+    fireEvent.click(button("核准送出"));
+    fireEvent.click(button("核准送出"));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+    await waitFor(() => expect(button("核准送出").disabled).toBe(false));
   });
 });
 

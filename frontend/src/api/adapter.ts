@@ -489,7 +489,7 @@ export interface ReplyCardSecretView {
 }
 
 /**
- * One reply card (等我回覆卡) in view-model form. `status` is the closed set
+ * One reply card (請示卡) in view-model form. `status` is the closed set
  * `waiting` | `answered` | `expired` — the only transitions are
  * waiting→answered via an answer (the owner's positive close; no generic
  * close/skip surface anywhere) and waiting→expired via the expire action, open to
@@ -537,7 +537,7 @@ export interface ReplyCard {
    * hand-built test fixtures stay valid (same precedent as Member.roleName);
    * the mapper always sets it (null when the wire carries none). */
   task?: TaskRefView | null;
-  /** The owner's 稍後再看: epoch seconds the card stays out of the badge and the
+  /** The owner's 延後: epoch seconds the card stays out of the badge and the
    * waiting list until. The server sends it only on a waiting card while that
    * time is ahead; null otherwise. OPTIONAL for hand-built fixtures; the mapper
    * always sets it. */
@@ -2699,7 +2699,7 @@ export interface Api {
   getReplyCard(id: string): Promise<ReplyCard>;
   /** Reply-card counts behind `GET /api/reply-cards/count`. `waiting` is the nav
    * badge (answered cards never count it). `answered` is the recently-answered
-   * (24h) count the 等我回覆 page uses to render its collapsed 「近期已回覆 · N」
+   * (24h) count the 請示 page uses to render its collapsed 「已回覆」
    * header (and hide the pane at zero) WITHOUT fetching the answered list. Kept
    * as its own cheap endpoint so both refetch on every `reply_card` SSE delta
    * without pulling the lists. */
@@ -2753,7 +2753,7 @@ export interface Api {
    */
   provideReplyCardSecret(id: string, value: string): Promise<ReplyCardWriteReceipt>;
   /**
-   * The owner's 稍後再看 (`PUT /api/reply-cards/{id}/snooze`): keep a WAITING
+   * The owner's 延後 (`PUT /api/reply-cards/{id}/snooze`): keep a WAITING
    * card out of the badge until `untilTs` (epoch seconds, later than now and at
    * most 90 days ahead), or bring it back now with `null`. The card stays
    * waiting and can still be answered or expired. 422 past/too far, 409 the

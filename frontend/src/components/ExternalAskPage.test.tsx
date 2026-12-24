@@ -525,6 +525,55 @@ describe("an answer that does not go through", () => {
     expect(await unsent()).toBe("你的回覆沒有送出。你填的內容：我的回答");
     fireEvent.click(screen.getByRole("button", { name: "再試一次" }));
     await shown("review");
-    expect(await unsent()).toContain("你填的內容：我的回答");
+    expect(await unsent()).toBe("你的回覆沒有送出，因為已經有人先回覆了。你填的內容：我的回答");
+  });
+
+  /** The first try is stored but its reply is lost; the second is refused, and
+   * the card cannot be read. */
+  async function sendTwiceUnread() {
+    const real = mockApi.answerExternalCard.bind(mockApi);
+    vi.spyOn(mockApi, "answerExternalCard").mockImplementationOnce(async (token, answer) => {
+      await real(token, answer);
+      throw new TypeError("the reply was lost");
+    });
+    fireEvent.click(send());
+    await screen.findByTestId("ask-send-error");
+    vi.spyOn(mockApi, "getExternalCard").mockRejectedValueOnce(new TypeError("offline"));
+    fireEvent.click(send());
+    await screen.findByTestId("ask-failed");
+  }
+
+  it("stored although its reply was lost: not called unsent while unread, and shown as sent after a retry", async () => {
+    await fillIn();
+    await sendTwiceUnread();
+    expect(await unsent()).toBe("你填的內容：我的回答");
+    fireEvent.click(screen.getByRole("button", { name: "再試一次" }));
+    await shown("review");
+    expect(answerText()).toBe("你的回覆我的回答");
+    expect(screen.queryByTestId("ask-unsent")).toBeNull();
+  });
+
+  it("stored although its reply was lost, and the card then ended: not called unsent", async () => {
+    await fillIn();
+    await sendTwiceUnread();
+    await mockApi.expireReplyCard("rc-tttttt");
+    fireEvent.click(screen.getByRole("button", { name: "再試一次" }));
+    await screen.findByTestId("ask-closed");
+    expect(await unsent()).toBe("你填的內容：我的回答");
+  });
+
+  it("refused but the card is still open after a retry: the words are shown until an answer goes through", async () => {
+    await fillIn();
+    vi.spyOn(mockApi, "answerExternalCard").mockRejectedValueOnce(new ApiError("x", 409, "", ""));
+    vi.spyOn(mockApi, "getExternalCard").mockRejectedValueOnce(new TypeError("offline"));
+    fireEvent.click(send());
+    await screen.findByTestId("ask-failed");
+    fireEvent.click(screen.getByRole("button", { name: "再試一次" }));
+    await shown("open");
+    expect(await unsent()).toBe("你的回覆沒有送出。你填的內容：我的回答");
+    type("再一次");
+    fireEvent.click(send());
+    await shown("review");
+    expect(screen.queryByTestId("ask-unsent")).toBeNull();
   });
 });

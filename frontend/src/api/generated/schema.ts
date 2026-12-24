@@ -3483,8 +3483,8 @@ export interface paths {
         };
         /**
          * Read the one card an external link is for (public, by token).
-         * @description - No login: the token is the whole credential, and it reaches this card only. It is the card's id and a signature made with the station's signing key: removing that key ends the link, and the same card always has the same link under the same key.
-         *     - The link keeps opening the card after it is answered. It stays open after the card's task closes, until the owner revokes it. A card that expired answers 200 with ``state`` ``closed`` and no content.
+         * @description - No login: the token is the whole credential, and it reaches this card only. It is the card's id and a signature made with the station's signing key: the same card always has the same link under the same key. Once the station starts signing with a new key the card shows a new link; the old one keeps working until the key that signed it is removed.
+         *     - The link keeps opening the card after it is answered. It stays open after the card's task closes, until the owner revokes it. A card that expired without an answer answers 200 with ``state`` ``closed`` and no content. A secret card that expired after it was answered, because its author did not retrieve the value, reads as it did before: a change would tell the holder what the owner had decided.
          *     - An unknown token is a 404, answered only after 3 seconds, and only a few such refusals are held at a time (429 beyond that). A token that opens a card never waits on them.
          *     - One token takes at most 60 requests a minute, attachments and answers included (429).
          */
@@ -15131,7 +15131,7 @@ export interface components {
             answered_ts: number | null;
             /**
              * Link
-             * @description The link to send, ``https://<station>/ask#<token>``. Present only while it opens the card, answered or not, and only for the owner, the card's author and the acting executor of its task; ``null`` for everyone else and once the card expired or the link was revoked.
+             * @description The link to send, ``https://<station>/ask#<token>``. Present only while it opens the card, answered or not, and only for the owner, the card's author and the acting executor of its task; ``null`` for everyone else and once the card expired without an answer or the link was revoked. It changes when the station starts signing with a new key; a link sent before then works until the key that signed it is removed.
              */
             link: string | null;
             /**
@@ -15218,7 +15218,7 @@ export interface components {
         };
         /**
          * ExternalCardDTO
-         * @description What the holder of a link sees. ``state``: ``open`` (can be answered), ``review`` (answered by the holder, not settled yet), ``handled`` (answered by the holder and settled), ``taken`` (the owner answered first; the content without any answer), ``closed`` (voided, as a card still waiting is when its task closes; no content). The holder reads only what was answered through the link: nothing here says whether the owner confirmed that answer or decided otherwise, or when. It never carries the member's name, the external note, the task or the owner's answer.
+         * @description What the holder of a link sees. ``state``: ``open`` (can be answered), ``review`` (answered by the holder, not settled yet), ``handled`` (answered by the holder and settled), ``taken`` (the owner answered first; the content without any answer), ``closed`` (voided before it was answered, as a card still waiting is when its task closes; no content). The holder reads only what was answered through the link: nothing here says whether the owner confirmed that answer or decided otherwise, or when. It never carries the member's name, the external note, the task or the owner's answer.
          */
         ExternalCardDTO: {
             /** Attachments */

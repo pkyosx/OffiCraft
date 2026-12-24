@@ -1,9 +1,9 @@
-// TaskReplyCard — a reply card (等我回覆卡) rendered INLINE on a task card
-// (SPEC §3.2 內嵌等我回覆卡, M3). A task step's ARMED gate carries
+// TaskReplyCard — a reply card (請示卡) rendered INLINE on a task card
+// (SPEC §3.2 內嵌請示卡, M3). A task step's ARMED gate carries
 // `replyCardId`; this component refetches the SINGLE card for its full shape
 // (options / status / answer) and again on every `reply_card` SSE delta —
 // exactly the ChatReplyCard pattern, so answering HERE fans the same topic the
-// 等我回覆 page's lists + nav badge reconcile on (回覆同步反映到等我回覆頁),
+// 請示 page's lists + nav badge reconcile on (回覆同步反映到請示頁),
 // and answering THERE flips this card in place. One task card may embed
 // MULTIPLE of these (一問一卡), each answered/closed independently.
 //
@@ -176,7 +176,7 @@ export function TaskReplyCard({
 
   useEffect(() => {
     // Reconcile-by-refetch (contract B): a reply_card delta — an answer from
-    // the 等我回覆 page, the chat card, another window — re-pulls THIS card so a
+    // the 請示 page, the chat card, another window — re-pulls THIS card so a
     // still-waiting card flips to answered in place. But the reply_card topic
     // is NOT per-card: any card being opened/answered fans it to every mounted
     // card. Once THIS card is answered (a terminal state) the only thing that

@@ -1021,9 +1021,19 @@ export function ReplyCardWaitingBody({
   /** Pass the external answer on. Every surface that shows real cards gives it. */
   onConfirmExternal?: () => Promise<void>;
 }) {
+  // Held here because the box below is another one once someone outside answers.
+  const [touched, setTouched] = useState<number[] | null>(null);
   const answer = box.card.externalAnswer;
-  if (!answer) return <ReplyCardAnswerBox {...box} />;
-  return <ReplyCardExternalReview {...box} answer={answer} onConfirm={onConfirmExternal} />;
+  const picks = { touched, onTouched: setTouched };
+  if (!answer) return <ReplyCardAnswerBox {...box} {...picks} />;
+  return <ReplyCardExternalReview {...box} {...picks} answer={answer} onConfirm={onConfirmExternal} />;
+}
+
+/** The options the owner has set on a multi card; null while they stand as the
+ * card proposes. */
+interface OwnerPicks {
+  touched: number[] | null;
+  onTouched: React.Dispatch<React.SetStateAction<number[] | null>>;
 }
 
 /** The answer of someone outside that the owner has not passed on yet. 重新決定
@@ -1033,12 +1043,14 @@ function ReplyCardExternalReview({
   answer,
   onConfirm,
   ...box
-}: WaitingBodyProps & { answer: ReplyCardExternalAnswerView; onConfirm?: () => Promise<void> }) {
+}: WaitingBodyProps & OwnerPicks & { answer: ReplyCardExternalAnswerView; onConfirm?: () => Promise<void> }) {
   const { t } = useI18n();
   const { card } = box;
   const draftKey = replyCardAnswerDraftKey(card.id);
   const sending = useOutgoing<OutgoingAnswer>(draftKey).length > 0;
-  const [editing, setEditing] = useState(() => sending || hasComposedAnswer(draftKey));
+  const [editing, setEditing] = useState(
+    () => sending || box.touched !== null || hasComposedAnswer(draftKey),
+  );
   const [busy, setBusy] = useState(false);
 
   async function confirm() {
@@ -1065,6 +1077,7 @@ function ReplyCardExternalReview({
               className="reply-card__cancel"
               onClick={() => {
                 clearChatDraft(draftKey);
+                box.onTouched(null);
                 setEditing(false);
               }}
             >
@@ -1104,14 +1117,18 @@ function ReplyCardAnswerBox({
   autoFocusSecret = false,
   onSecretAutoFocused,
   revising,
-}: WaitingBodyProps & {
+  touched,
+  onTouched,
+}: WaitingBodyProps & OwnerPicks & {
   /** The external answer the owner is replacing. */
   revising?: ReplyCardExternalAnswerView;
 }) {
   const { t } = useI18n();
-  const [selected, setSelected] = useState<number[]>(() =>
-    revising && card.selectMode === "multi" ? (revising.optionIdxs ?? []) : initialSelection(card),
-  );
+  const proposed =
+    revising && card.selectMode === "multi" ? (revising.optionIdxs ?? []) : initialSelection(card);
+  const selected = touched ?? proposed;
+  const setSelected = (next: React.SetStateAction<number[]>) =>
+    onTouched((prev) => (typeof next === "function" ? next(prev ?? proposed) : next));
   const draftKey = replyCardAnswerDraftKey(card.id);
   const [excerpt, setExcerpt] = useDraftQuote(draftKey);
   const focusRef = useRef<(() => void) | null>(null);

@@ -94,7 +94,7 @@ If you suspect a sign-in or a share link has leaked:
 2. Wait until every machine has come online at least once, so that it switches to the new key.
 3. Press "Remove" next to the old key.
 
-**Removing cannot be undone and takes effect immediately**: every sign-in, share link and external reply card link signed with the old key stops working, and people holding those links are not notified. An external reply card then shows a new link for you to copy and send again. Machines that have not yet switched to the new key are disconnected immediately. So before removing, make sure every machine has come online.
+**Removing cannot be undone and takes effect immediately**: every sign-in, share link and external reply card link signed with the old key stops working, and people holding those links are not notified. An external reply card shows a new link from the moment you create the new key; copy it and send it again before you remove the old one. Machines that have not yet switched to the new key are disconnected immediately. So before removing, make sure every machine has come online.
 
 **After encryption has been enforced** (the setting that makes the server accept only its encrypted channel), these steps reach only what was signed since then. Enforcing encryption takes every older key off the card: sign-ins signed with them stop working at once, but share links made with them keep working, and those keys can no longer be seen or removed anywhere. A share link made before encryption was enforced therefore cannot be stopped from the console.
 

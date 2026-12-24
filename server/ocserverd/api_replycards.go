@@ -28,7 +28,7 @@ const (
 	replyCardSelectModeSingle = "single"
 	replyCardSelectModeMulti  = "multi"
 
-	// Retention of the recent answered AND expired panes (SPEC: 近期已回覆保留一天).
+	// Retention of the recent answered AND expired panes (SPEC: 已回覆 keeps one day).
 	replyCardRecentWindowSecs = 24 * 60 * 60
 
 	replyCardAnswerTextPreview = 200

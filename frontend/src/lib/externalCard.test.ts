@@ -67,6 +67,7 @@ describe("replyCardActionKeys", () => {
     ["one settled whose link ended", { status: "answered", external: gone }, ["jump"]],
     ["an ordinary answered card", { status: "answered", external: null }, ["jump"]],
     ["a voided one", { status: "expired", external: gone }, ["jump"]],
+    ["a secret nobody retrieved in time", { status: "expired", external: ANSWERED }, ["copyLink", "jump", "revokeLink"]],
   ] as const)("%s", (_name, card, keys) => {
     expect(replyCardActionKeys(card)).toEqual(keys);
   });

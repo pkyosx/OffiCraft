@@ -228,7 +228,7 @@ const TOKEN_META: Record<string, TokenMeta> = {
   },
   "--color-step-waiting-owner": {
     group: "status",
-    label: { zh: "步驟等我回覆", en: "Step waiting on owner" },
+    label: { zh: "步驟待我回覆", en: "Step waiting on owner" },
   },
   "--color-step-waiting-external": {
     group: "status",

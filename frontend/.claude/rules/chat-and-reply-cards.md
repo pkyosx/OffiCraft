@@ -143,7 +143,7 @@ ChatReplyCard 的 doReanswer 保留單卡 refetch：終態 delta 可能被刻意
 
 ## 外部請示卡
 
-`external` 有值的卡由 OffiCraft 以外的人用連結（`/ask#<token>`）回答，不用登入。成員直接開，或 Owner 按「分享」；三種 kind 都可以。token 是 server 對卡片編號的簽章，前端當成一整串、不拆解；同一張卡的連結固定，取消分享再分享還是同一個。對方回答後 Owner 按「核准送出」或「重新決定」，成員才讀得到。
+`external` 有值的卡由 OffiCraft 以外的人用連結（`/ask#<token>`）回答，不用登入。成員直接開，或 Owner 按「分享」；三種 kind 都可以。token 是 server 對卡片編號的簽章，前端當成一整串、不拆解；同一把簽章金鑰下同一張卡的連結固定，取消分享再分享還是同一個；換了簽章金鑰會變。對方回答後 Owner 按「核准送出」或「重新決定」，成員才讀得到。
 
 - 是誰的卡、在等誰，只有 `lib/externalCard.ts` 一份判準：`awaitsExternal`（等對方）、`awaitsConfirmation`（等 Owner 確認）、`answererOf`（回答者）。provider 的 `waiting`（導覽徽章與聊天室標頭的數字）含等確認的卡、不含等對方的卡；等對方的卡在 `awaitingExternal`，延後中的一律在 `snoozed`。
 - 卡片能做什麼、順序是什麼，只有 `replyCardActionKeys` 一份：電腦的卡頭按鈕與手機的長按選單都由它產生，不要在任一面另列一份。請示頁自己接（一頁多張卡），聊天與任務步驟裡的卡共用 `useInlineReplyCardActions`。
@@ -152,10 +152,10 @@ ChatReplyCard 的 doReanswer 保留單卡 refetch：終態 delta 可能被刻意
 - 🔴 外部卡在任何狀態都不能看起來像一般卡（Owner 裁定；一般卡不加色帶）。三個面的第一行都用 `ReplyCardHead`，收合列都用 `ReplyCardFoldedState`，由 `external` 有沒有值決定畫色帶還是一般圖示，不要在任一面自己畫。狀態用文字寫，只有等 Owner 審核的狀態用等待 Owner 的顏色。手機的編號由 `ReplyCardAskerLine` 畫。色帶要貼齊卡片邊，卡片的左右內距走 `--reply-card-pad-x`，改內距要改這個變數。顏色是 `--color-external-card`，預設跟隨 `--color-step-waiting-external`。聊天裡已結案、沒讀過的卡沒有 `external` 可看，收合列仍是一般圖示。
 - 🔴 對方寫的文字是不可信的資料：只經 `ExternalAnswerRow`（對外頁是 `AskAnswered`）畫成純文字節點，不進 `Markdown`、`MentionText` 或 `unlinkMentions`。
 - 分享是 `MakeExternalMenu`，修改那兩段文字用同一份表單（`ExternalTextsForm`），都跟延後共用 `ReplyCardActionPopover`（電腦是浮出視窗，手機與從長按選單打開時是底部面板）；作廢、取消分享、作廢連結共用 `ReplyCardConfirm`。
-- 等確認的卡由 `ReplyCardWaitingBody` 換成 `ReplyCardExternalReview`；重新決定走一般回答的 POST 與同一個作答草稿鍵，因為卡還是 waiting。Owner 已經打了字或正在送出時直接開著回答框，否則那些字會看不到。確認之後的重新決定才是 PUT。
-- 回答、確認、任務結束都不會讓連結失效，只有作廢（任務結束時還在等的卡也會作廢）、取消分享、作廢連結與移除簽章金鑰會。結案後連結與外部備註還會變、卻不改 status，所以 `settledCardMayStillChange` 對外部卡一律為真，請示頁的 `rowVersion` 也要帶 `external` 的這幾欄。
+- 等確認的卡由 `ReplyCardWaitingBody` 換成 `ReplyCardExternalReview`；重新決定走一般回答的 POST 與同一個作答草稿鍵，因為卡還是 waiting。Owner 已經打了字、改過複選卡的勾選或正在送出時直接開著回答框，否則那些內容會看不到；勾選放在 `ReplyCardWaitingBody`，因為換成 `ReplyCardExternalReview` 時底下的回答框是另一個。確認之後的重新決定才是 PUT。
+- 回答、確認、任務結束都不會讓連結失效，只有作廢還在等的卡（任務結束時還在等的卡也會作廢）、取消分享、作廢連結與移除簽章金鑰會。🔴 回答過的密鑰卡在成員取用前到期會變成 expired，連結照舊，所以卡能不能作廢連結看 `external.link`，不看 status。結案後連結與外部備註還會變、卻不改 status，所以 `settledCardMayStillChange` 對外部卡一律為真，請示頁的 `rowVersion` 也要帶 `external` 的這幾欄。
 - 分享、修改文字、取消分享之後卡仍是 waiting，寫入後重讀等待清單，不像回答那樣握住結果：快照裡沒有可以比新舊的戳記。請示頁剛分享或取消分享的卡留在原處（`convertedIdsRef`；即時更新、收合、「回答者」篩選都不會拿掉它，張數照實算），按鈕當場換成複製外部連結・取消分享，切換標籤或離開頁面後才歸位。從長按選單分享時，送出後選單帶著新的動作再打開一次（`onHandedOutFromPressMenu`），Owner 可以直接複製連結。
-- 連結由站台記住的對外網址組成。主控台在 https 對外網址打開時回報一次（`lib/publicAddressReport.ts`，每個瀏覽器每個網址一次）；`turnReplyCardExternal` 收到 409 時重讀卡片分辨是「卡已被處理」還是「沒有對外網址」，後者能補報就補報再試一次，不能就請 Owner 改用對外網址打開。
+- 連結由站台記住的對外網址組成。主控台每次在 https 對外網址載入都回報（`lib/publicAddressReport.ts`；🔴 不要在瀏覽器裡記「已回報」：localStorage 依網址分開，Owner 換過網址再回來時，那個記號會讓站台一直留著外面的人打不開的網址）；`turnReplyCardExternal` 收到 409 時重讀卡片分辨是「卡已被處理」還是「沒有對外網址」，後者能補報就補報再試一次，不能就請 Owner 改用對外網址打開。
 - 回答者只選「外部」的已回覆是另一份資料（`useExternalReplyHistory`）：answered 與 expired 各自分頁，合併時只畫到「還有下一頁的那份」最舊的一列為止，否則後載入的卡會插到已經看過的卡上面。全部載入前張數不印，選項的張數也不印。
 - 🔴 `ExternalAskPage` 由 main.tsx 直接掛，不經 AuthGate、不跑 `startChannelGuard`，並把 credential route 設成 `none`：開連結的可能是登入中的 Owner，他的憑證不可以跟著出去。讀卡與作答走 `api/externalCard.ts` 的裸 fetch，不走 typed client（它會帶 Authorization，401 還會登出）；錯誤訊息只寫路由樣板，不寫 token。`I18nProvider` 的 `visitorLanguage` 讓這一頁跟瀏覽器語言走，不讀、不訂閱站台設定，也不替它上色。
 - 🔴 那一頁只讓對方看到自己的回答（Owner 裁定）：不出現成員的名字與頭像（包含分頁標題），`handled` 不透露 Owner 是確認還是另作決定，也不寫時間；`taken`（Owner 先回答了）照樣畫題目、附件與選項，但選項不能按、沒有回答框，狀態寫負責人已回覆（Owner 裁定），不透露 Owner 回答了什麼。
@@ -163,7 +163,7 @@ ChatReplyCard 的 doReanswer 保留單卡 refetch：終態 delta 可能被刻意
 - 那一頁的外觀由卡片回應的 `look` 決定（設定 › 一般「外部請示卡的頁面外觀」；null＝粉彩）：`lib/askPageTheme.ts` 用主控台同一批函式依對方的當地時間挑主題（應景 > 時間表 > 顯示主題），只套顏色與背景圖。讀到卡之前、`closed`、沒有背景圖的主題都用 `lib/pastelLook.ts`，pre-paint 先畫的也是它。🔴 內容要一出現就是對的顏色：出貨主題的顏色來自只有顏色的 `virtual:theme-colours`（`theme-colours-module.ts`，建置時從 `themes/` 產生），不可改成等 1 MB 的主題檔；背景圖解碼好才淡入，失敗就只留顏色。
 - 那一頁沿用請示卡的元件（`ReplyOptionChips`、`ReplyCardSecretBox`）；回答框不用 `ReplyComposer`，因為它會讀站台的建議回覆、提及名冊與附件上傳。單選卡點選項就送出，已經打的字一起送。
 - 🔴 那一頁的附件只用 server 的網址開，不要抓成 `blob:`：blob 頁面會在本站的 origin 執行，server 回應上的 sandbox 就失效了。同站的連結畫成文字（`Markdown` 的 `stationLinksAsText`）。
-- 409 之後重讀卡片並留住對方打的字；前一次送出沒收到回應、而站台存的正是那個回答時，那次其實已經成功，不說沒有送出。密鑰的值不留在畫面上。
+- 409 之後重讀卡片並留住對方打的字；前一次送出沒收到回應、而站台存的正是那個回答時，那次其實已經成功，不說沒有送出；重讀也失敗時只留住字、不說有沒有送出，按再試一次讀到卡才判斷。密鑰的值不留在畫面上。
 
 ## 請示卡頁的排序、任務列與延後
 

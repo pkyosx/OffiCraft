@@ -54,7 +54,8 @@ type DeadEnd = "closed" | "throttled" | "failed";
 /** An answer this reader tried to send that was refused. `words` stay on screen:
  * the form they were typed in is gone. */
 interface Unsent {
-  taken: boolean;
+  /** `unknown`: an earlier try may be stored, and the card did not show whether. */
+  why: "taken" | "notSent" | "unknown";
   words: string[];
 }
 
@@ -73,7 +74,7 @@ function deadEndOf(e: unknown): DeadEnd {
 
 /** The card and the theme it shows in, together: the page draws no content in
  * other colours first. */
-async function readView(token: string, unsentOf: (card: ExternalCardView) => Unsent | undefined): Promise<View> {
+async function readView(token: string, refused: Refusal | null, formOnScreen: boolean): Promise<View> {
   const card = await api.getExternalCard(token);
   const theme =
     card.look &&
@@ -81,9 +82,26 @@ async function readView(token: string, unsentOf: (card: ExternalCardView) => Uns
       console.warn("ExternalAskPage: theme colours failed", e);
       return null;
     }));
-  const unsent = unsentOf(card);
+  const unsent = refused ? unsentOf(card, refused, formOnScreen) : undefined;
   if (card.state === "closed") return { kind: "closed", unsent };
   return { kind: "card", card, theme, unsent };
+}
+
+/** What to say about a refused answer once the card is read. */
+function unsentOf(card: ExternalCardView, refused: Refusal, formOnScreen: boolean): Unsent | undefined {
+  const { sent, words, mayHaveLanded } = refused;
+  if (card.state === "closed") return unsentUnread(refused);
+  if (mayHaveLanded && card.externalAnswer !== null && sent(card.externalAnswer)) return undefined;
+  if (card.state === "open") return formOnScreen ? undefined : { why: "notSent", words };
+  return { why: "taken", words };
+}
+
+/** The same when the card could not be read, or is closed and shows no answer. */
+function unsentUnread(refused: Refusal | null): Unsent | undefined {
+  if (!refused) return undefined;
+  const { words, mayHaveLanded } = refused;
+  if (mayHaveLanded && words.length === 0) return undefined;
+  return { why: mayHaveLanded ? "unknown" : "notSent", words };
 }
 
 export function ExternalAskPage() {
@@ -108,20 +126,21 @@ export function ExternalAskPage() {
 function Ask({ token }: { token: string }) {
   const [view, setView] = useState<View>(() => ({ kind: token ? "loading" : "closed" }));
   const [attempt, setAttempt] = useState(0);
-  // Kept across a failed re-read, so that trying again still shows the words.
-  const unsentRef = useRef<Unsent | undefined>(undefined);
+  // Kept across a failed re-read: the next one still has to tell whether the
+  // answer was stored, and the form that held the words is gone.
+  const refusedRef = useRef<Refusal | null>(null);
 
   useEffect(() => {
     if (!token) return;
     let alive = true;
     setView({ kind: "loading" });
-    readView(token, () => unsentRef.current).then(
+    readView(token, refusedRef.current, false).then(
       (next) => {
         if (alive) setView(next);
       },
       (e: unknown) => {
         console.warn("ExternalAskPage: read failed", e);
-        if (alive) setView({ kind: deadEndOf(e), unsent: unsentRef.current });
+        if (alive) setView({ kind: deadEndOf(e), unsent: unsentUnread(refusedRef.current) });
       },
     );
     return () => {
@@ -135,21 +154,13 @@ function Ask({ token }: { token: string }) {
 
   /** The server refused an answer: the card is no longer open. */
   const onRefused = useCallback(
-    async ({ sent, words, mayHaveLanded }: Refusal) => {
+    async (refusal: Refusal) => {
       try {
-        const next = await readView(token, (card) => {
-          const landed = mayHaveLanded && card.externalAnswer !== null && sent(card.externalAnswer);
-          unsentRef.current =
-            card.state === "open" || landed
-              ? undefined
-              : { taken: card.state !== "closed", words };
-          return unsentRef.current;
-        });
-        setView(next);
+        setView(await readView(token, refusal, true));
       } catch (e) {
         console.warn("ExternalAskPage: re-read after a refusal failed", e);
-        unsentRef.current = { taken: false, words };
-        setView({ kind: deadEndOf(e), unsent: unsentRef.current });
+        refusedRef.current = refusal;
+        setView({ kind: deadEndOf(e), unsent: unsentUnread(refusal) });
       }
     },
     [token],
@@ -169,7 +180,7 @@ function Ask({ token }: { token: string }) {
             card={view.card}
             unsent={view.unsent}
             onSent={(answer) =>
-              setView({ ...view, card: { ...view.card, state: "review", externalAnswer: answer } })
+              setView({ ...view, unsent: undefined, card: { ...view.card, state: "review", externalAnswer: answer } })
             }
             onRefused={onRefused}
           />
@@ -350,7 +361,9 @@ function UnsentWords({ unsent }: { unsent: Unsent }) {
   useEffect(() => ref.current?.focus(), []);
   return (
     <div className="ask__unsent" role="alert" tabIndex={-1} ref={ref} data-testid="ask-unsent">
-      <span className="ask__unsent-why">{unsent.taken ? t.ask.takenNote : t.ask.notSentNote}</span>
+      {unsent.why !== "unknown" && (
+        <span className="ask__unsent-why">{unsent.why === "taken" ? t.ask.takenNote : t.ask.notSentNote}</span>
+      )}
       {unsent.words.length > 0 && <span>{t.ask.unsentWordsLabel}</span>}
       {unsent.words.map((w, i) => (
         <span className="ask__unsent-words" key={i}>

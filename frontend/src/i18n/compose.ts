@@ -500,7 +500,7 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     // file uses, so a multi-select decision is punctuated like a list and not
     // like a sentence someone concatenated.
     replyPickedOptions: (options) => options.join(listSep),
-    // 「3 小時後」/「In 3 hours」 — the 稍後再看 presets.
+    // 「3 小時後」/「In 3 hours」 — the 延後 presets.
     replySnoozeIn: (amount, unit) =>
       [
         replies.snoozeInLead,

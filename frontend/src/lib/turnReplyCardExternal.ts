@@ -2,7 +2,6 @@ import { api } from "../api";
 import type { ReplyCardExternalReceipt, ReplyCardExternalTexts } from "../api/adapter";
 import { isHttpStatus } from "../api/errors";
 import { externalBaseUrl } from "./externalCard";
-import { reportExternalBaseUrl } from "./publicAddressReport";
 import { TERMINAL_TASK_STATUSES } from "./taskStatus";
 
 /** The station knows no address other people can open it on, and this page is
@@ -18,8 +17,8 @@ async function refusedForAddress(id: string): Promise<boolean> {
   );
 }
 
-/** Hand a waiting card to someone outside. A station that lost the address this
- * browser reported once gets it again. */
+/** Hand a waiting card to someone outside. A station that has lost its
+ * address gets this page's again. */
 export async function turnReplyCardExternal(
   id: string,
   texts: ReplyCardExternalTexts,
@@ -30,7 +29,7 @@ export async function turnReplyCardExternal(
     if (!isHttpStatus(e, 409) || !(await refusedForAddress(id).catch(() => false))) throw e;
     const baseUrl = externalBaseUrl();
     if (baseUrl === null) throw new NoPublicAddressError();
-    await reportExternalBaseUrl(baseUrl);
+    await api.putExternalBaseUrl(baseUrl);
     return api.makeReplyCardExternal(id, texts);
   }
 }

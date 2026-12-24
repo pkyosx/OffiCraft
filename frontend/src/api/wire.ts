@@ -137,7 +137,7 @@ export type WireRuntimeUpgrade = components["schemas"]["RuntimeUpgradeDTO"];
 export type WireTeardownHereResult =
   components["schemas"]["MachineTeardownHereResultDTO"];
 
-// ── Reply cards (等我回覆卡, B1 wire) ──────────────────────────────────────────
+// ── Reply cards (請示卡, B1 wire) ──────────────────────────────────────────
 
 /** Mirrors `ReplyCardDTO`: one reply card. `status` is the closed set
  * `waiting` | `answered` (the ONLY transition is waiting→answered via an
@@ -175,7 +175,7 @@ export type WireReplyCardOption = components["schemas"]["ReplyCardOptionDTO"];
 export type WireReplyCardCount = components["schemas"]["ReplyCardCountDTO"];
 
 /** Mirrors `ReplyCardSnoozeReceiptDTO`: the snooze as stored after the owner's
- * 稍後再看 / 取消延後. */
+ * 延後 / 取消延後. */
 export type WireReplyCardSnoozeReceipt =
   components["schemas"]["ReplyCardSnoozeReceiptDTO"];
 

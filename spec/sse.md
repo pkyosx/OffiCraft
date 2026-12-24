@@ -130,7 +130,7 @@ data: {"seq":42,"topic":"member","op":"patch","data":{"entity":"member","key":"o
   - `settings`: `payload` is `null`; refetch `GET /api/settings` (and, for the display
     preferences, `GET /api/themes`)
   - `reply_card`: `{id, from, status, task_executor}` (create / answer / answer revision /
-    expire / the owner's snooze / the owner's changes to a card's external side / the external
+    expire / the owner's snooze / a change to a card's external side / the external
     person's answer / the owner's confirmation of it all ride `patch`; refetch the card for the full
     context — the payload never carries the answer, nor an external card's link or texts). The external
     person's answer leaves `status` at `waiting`; its `trigger` is `server`, because nobody was
@@ -261,7 +261,7 @@ is the M1 freeze):
 | `chat_group` | group set replaced (`PUT /api/chat/groups`); a new outsource worker auto-joined to a group by its task type | patch |
 | `chat_suggested_reply` | one member's list replaced (`PUT /api/chat/suggested-replies/{member_id}`) | patch |
 | `settings` | a `PATCH /api/settings` that stored at least one field; a `PUT /api/owner/avatar`, or a `DELETE /api/owner/avatar` that removed one; a theme delete that also cleared `display_theme` or rewrote `display_theme_schedule` (`DELETE /api/themes/{theme_id}`). Creating, editing or deleting a theme without touching those two settings does NOT emit it — a theme list is re-read when the theme settings are opened | patch |
-| `reply_card` | reply-card create / answer / answer revision / expire / the owner's snooze or unsnooze / the owner turning a card external or back, changing whom it asks, or revoking its link (`status` stays as it is) / an external person's answer (`status` stays `waiting`) / the owner's confirmation of that answer | patch |
+| `reply_card` | reply-card create / answer / answer revision / expire / the owner's snooze or unsnooze / the owner turning a card external or back, or revoking its link / a change of an external card's texts (`status` stays as it is) / an external person's answer (`status` stays `waiting`) / the owner's confirmation of that answer | patch |
 | `task` | any durable task write (create / status / priority / plan / step / deps / executor assignment / terminate); a change to the workspace due-soon lead | patch |
 | `task_manual` | manual create / edit / delete | patch |
 | `task_manual_suggested_reply` | one task type's list replaced (`PUT /api/task-manual-suggested-replies/{type_key}`); a manual delete that removed that type's list | patch |

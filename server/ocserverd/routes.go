@@ -387,7 +387,7 @@ func (routeAuths) ConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmP
 	return Gated(principalOwner)
 }
 
-// Public: the link's 256-bit token IS the gate, and it reaches one card.
+// Public: the link's signed token IS the gate, and it reaches one card.
 func (routeAuths) GetExternalCardApiExternalCardsTokenGet() routeAuth { return Public() }
 func (routeAuths) GetExternalCardAttachmentApiExternalCardsTokenAttachmentsAttachmentIdGet() routeAuth {
 	return Public()

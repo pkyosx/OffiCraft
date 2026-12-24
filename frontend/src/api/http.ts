@@ -1993,7 +1993,7 @@ export const httpApi: Api = {
 
   async getReplyCardCount(): Promise<ReplyCardCounts> {
     // GET /api/reply-cards/count -> {waiting, answered, expired}. Cheap counts
-    // (the nav badge's waiting; the 等我回覆 page's recently-handled header
+    // (the nav badge's waiting; the 請示 page's recently-handled header
     // sum), refetched on every reply_card SSE delta without pulling the lists.
     return toReplyCardCounts(unwrap(await client.GET("/api/reply-cards/count")));
   },

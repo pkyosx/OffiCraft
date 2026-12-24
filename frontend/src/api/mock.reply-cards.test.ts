@@ -386,16 +386,19 @@ describe("an external card when its task closes", () => {
       answeredTs: 1,
       answer: { optionIdxs: [0], text: "", attachments: [] },
     });
+    handedOut("rc-lapsed", { status: "expired", answeredTs: 1, expiredTs: 2, externalAnswer: picked });
     handedOut("rc-waits");
     await mockApi.terminateTask("T-7");
-    expect([await opened("rc-theirs"), await opened("rc-owners"), await opened("rc-waits")]).toEqual([
-      "handled",
-      "taken",
-      "closed",
-    ]);
+    expect([
+      await opened("rc-theirs"),
+      await opened("rc-owners"),
+      await opened("rc-lapsed"),
+      await opened("rc-waits"),
+    ]).toEqual(["handled", "taken", "handled", "closed"]);
     expect((await mockApi.getReplyCard("rc-waits")).status).toBe("expired");
     await mockApi.revokeExternalLink("rc-theirs");
-    expect(await opened("rc-theirs")).toBe("closed");
+    await mockApi.revokeExternalLink("rc-lapsed");
+    expect([await opened("rc-theirs"), await opened("rc-lapsed")]).toEqual(["closed", "closed"]);
   });
 });
 

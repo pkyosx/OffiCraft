@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { __injectMockReplyCard, __resetMock, __setMockExternalBaseUrl, mockApi } from "../api/mock";
 import { openStationOn } from "../test/stationAddress";
-import { reportThisAddressOnce } from "./publicAddressReport";
+import { reportThisAddress } from "./publicAddressReport";
 import { NoPublicAddressError, turnReplyCardExternal } from "./turnReplyCardExternal";
 
 const ID = "rc-aaaaaaaaaaaa";
@@ -30,30 +30,34 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("reportThisAddressOnce", () => {
-  it("reports a public https address once, and again when the console opens on another one", async () => {
+describe("reportThisAddress", () => {
+  it("reports on every load, so going back to a public address corrects the one opened in between", async () => {
     const put = vi.spyOn(mockApi, "putExternalBaseUrl");
-    openStationOn("https://one.example");
-    await reportThisAddressOnce();
-    await reportThisAddressOnce();
-    openStationOn("https://two.example");
-    await reportThisAddressOnce();
-    expect(put.mock.calls).toEqual([["https://one.example"], ["https://two.example"]]);
+    for (const origin of ["https://studio.example", "https://mac.tail1.ts.net", "https://studio.example"]) {
+      openStationOn(origin);
+      await reportThisAddress();
+    }
+    expect(put.mock.calls).toEqual([
+      ["https://studio.example"],
+      ["https://mac.tail1.ts.net"],
+      ["https://studio.example"],
+    ]);
+    inject();
+    expect((await turnReplyCardExternal(ID, {})).link).toMatch(/^https:\/\/studio\.example\/ask#/);
   });
 
   it("reports nothing on this computer's own address", async () => {
     const put = vi.spyOn(mockApi, "putExternalBaseUrl");
     openStationOn("http://localhost:7755");
-    await reportThisAddressOnce();
+    await reportThisAddress();
     expect(put).not.toHaveBeenCalled();
   });
 
-  it("a report that failed is sent again next time", async () => {
+  it("a report that fails does not break the page", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     openStationOn("https://one.example");
-    const put = vi.spyOn(mockApi, "putExternalBaseUrl").mockRejectedValueOnce(new Error("offline"));
-    await reportThisAddressOnce();
-    await reportThisAddressOnce();
-    expect(put).toHaveBeenCalledTimes(2);
+    vi.spyOn(mockApi, "putExternalBaseUrl").mockRejectedValueOnce(new Error("offline"));
+    await expect(reportThisAddress()).resolves.toBeUndefined();
   });
 });
 

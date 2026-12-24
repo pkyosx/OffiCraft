@@ -94,16 +94,25 @@ func externalSecretProvided(c ReplyCard) bool {
 	return c.Kind == replyCardKindSecret && c.ExternalAnsweredTS > 0 && c.ExternalAnswerText == ""
 }
 
+// wasSettledByAnswer stays true on a secret card that expired after it was
+// answered, because nobody retrieved its value.
+func wasSettledByAnswer(c ReplyCard) bool {
+	return c.AnsweredTS > 0
+}
+
 // externalCardState decides what a link opens, for its holder and for the
 // members who are shown the link.
+//
+// 🔴 Only a provided value can expire after the answer. Showing that as closed
+// would tell the link's holder that the owner took a value, not wrote a text.
 func externalCardState(c ReplyCard, taskClosed bool) ExternalCardDTOState {
 	switch {
-	case c.Status == replyCardStatusExpired || c.Status == replyCardStatusWaiting && taskClosed:
-		return ExternalCardDTOStateClosed
-	case c.Status == replyCardStatusAnswered && c.ExternalAnsweredTS > 0:
+	case wasSettledByAnswer(c) && c.ExternalAnsweredTS > 0:
 		return ExternalCardDTOStateHandled
-	case c.Status == replyCardStatusAnswered:
+	case wasSettledByAnswer(c):
 		return ExternalCardDTOStateTaken
+	case c.Status == replyCardStatusExpired || taskClosed:
+		return ExternalCardDTOStateClosed
 	case c.ExternalAnsweredTS > 0:
 		return ExternalCardDTOStateReview
 	default:
@@ -281,7 +290,7 @@ func revokeLinkGate(card ReplyCard, _ func(string) (*Task, error)) error {
 	case card.Status == replyCardStatusWaiting:
 		return refuseInTx(http.StatusConflict,
 			"reply card '"+card.ID+"' is still waiting — expire it, or turn it back into an ordinary card")
-	case card.Status != replyCardStatusAnswered || card.ExternalLinkRevoked:
+	case !wasSettledByAnswer(card) || card.ExternalLinkRevoked:
 		return refuseInTx(http.StatusConflict, "the link of reply card '"+card.ID+"' has already stopped working")
 	}
 	return nil
