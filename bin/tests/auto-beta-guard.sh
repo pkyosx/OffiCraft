@@ -2379,10 +2379,18 @@ asked v1.0.0
 check "N5 …also when it skips ahead" "0 v1.0.0" "$RC $OUT"
 asked v0.5.78
 check "N5 a version that exists is refused" "4 1" "$RC $(grep -c 'v0.5.78 ALREADY EXISTS' <<<"$OUT")"
-for lower in v0.5.10 v0.5.78-beta.2 1.0.0 v1.0 latest; do
+asked v999999.999999.999999
+check "N5 …up to six digits each" "0 v999999.999999.999999" "$RC $OUT"
+for lower in v0.5.10 v0.5.77; do
   asked "$lower"
-  check "N5 '$lower' is refused: lower, or not a version" \
-    "4 [next-beta-tag] FATAL: '$lower' is not a version (vX.Y.Z) greater than every existing one; the greatest is v0.5.78." "$RC $OUT"
+  check "N5 '$lower' is refused: lower by precedence" \
+    "4 [next-beta-tag] FATAL: '$lower' is not greater than every existing version; the greatest is v0.5.78." "$RC $OUT"
+done
+for malformed in v1.0.0-beta.2 v1.0.0+x 1.0.0 v1.0 v1.0.0.0 V1.0.0 v01.0.0 v1.00.0 v1.0.01 \
+  v1000000.0.0 v1.1000000.0 v1.0.1000000 v1.0.x latest ' v1.0.0' $'v1.0.0\nv2.0.0'; do
+  asked "$malformed"
+  check "N5 '${malformed//$'\n'/ and }' is refused: not v<major>.<minor>.<patch>" \
+    "4 [next-beta-tag] FATAL: '$malformed' is not a version of the form v<major>.<minor>.<patch>: digits only, no leading zeros, at most 6 digits each." "$RC $OUT"
 done
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -2513,7 +2521,7 @@ OUT="$(PATH="$SSHIM:$PATH" OC_RELEASE_SRC="$SWORK" FAKE_GH_OUT="v0.2.0" bash "$N
 check "S1c --as prints the chosen version when both sources are below it" "v0.4.0" "$OUT"
 OUT="$(PATH="$SSHIM:$PATH" OC_RELEASE_SRC="$SWORK" FAKE_GH_OUT="v9.9.0" bash "$NBT" --as v0.4.0 2>&1)"
 check "S1c …and refuses it when only a GitHub release is above it" \
-  "[next-beta-tag] FATAL: 'v0.4.0' is not a version (vX.Y.Z) greater than every existing one; the greatest is v9.9.0." "$OUT"
+  "[next-beta-tag] FATAL: 'v0.4.0' is not greater than every existing version; the greatest is v9.9.0." "$OUT"
 
 # S2 — gh exits non-zero. Fatal, and the message has to name gh, or the operator
 # goes hunting the wrong source.

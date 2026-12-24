@@ -205,14 +205,19 @@ nbt_next_beta_tag() {
 }
 
 # nbt_check_asked <version> — candidates on STDIN. Prints the version when it is
-# a semver tag greater than all of them.
+# a plain vX.Y.Z greater than all of them. Every later version counts up from
+# this one, and it cannot be taken back: a suffix, a leading zero or a number too
+# large for some reader of the version would stay with every release after it.
 nbt_check_asked() {
   local asked="$1" candidates base
+  local n='(0|[1-9][0-9]{0,5})'
+  [[ "$asked" =~ ^v$n\.$n\.$n$ ]] \
+    || nbt_die "'$asked' is not a version of the form v<major>.<minor>.<patch>: digits only, no leading zeros, at most 6 digits each." 4
   candidates="$(cat)"
   printf '%s\n' "$candidates" | nbt_assert_tag_absent "$asked"
   base="$(printf '%s\n%s\n' "$candidates" "$asked" | nbt_compute | sed -n '1p')" || exit $?
   [[ "$base" == "$asked" ]] \
-    || nbt_die "'$asked' is not a version (vX.Y.Z) greater than every existing one; the greatest is $base." 4
+    || nbt_die "'$asked' is not greater than every existing version; the greatest is $base." 4
   printf '%s\n' "$asked"
 }
 
@@ -235,7 +240,8 @@ usage: bin/next-beta-tag [--as <version>]
   release tags (old-style -beta.N tags included). Read-only: it creates
   nothing. The base it chose goes to stderr.
 
-  --as <version>  print <version> instead, after checking that it is greater
+  --as <version>  print <version> instead, after checking that it is
+                  v<major>.<minor>.<patch>, at most 6 digits each, and greater
                   than every existing tag.
 USAGE
     exit 2 ;;
