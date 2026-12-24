@@ -2367,3 +2367,76 @@ func TestWakeSnapshotSaysAnOutsiderAnswered(t *testing.T) {
 		}
 	})
 }
+
+// What a folded card in chat or on a task is drawn from.
+func TestMessagesAndStepsSayTheirCardIsExternal(t *testing.T) {
+	f := newAPITestExternalFixture(t)
+	type said struct {
+		Status   string `json:"reply_card_status"`
+		External bool   `json:"reply_card_external"`
+	}
+	want := func(t *testing.T, cardID string, want said) {
+		t.Helper()
+		step := f.step(t)
+		read := func(path string, into any) {
+			t.Helper()
+			rec := apiRequest(t, f.h, "GET", path, f.owner, "")
+			if err := json.Unmarshal(rec.Body.Bytes(), into); err != nil || rec.Code != 200 {
+				t.Fatalf("GET %s: %d %v", path, rec.Code, err)
+			}
+		}
+		messageID, _ := f.card(t, cardID, f.owner)["chat_message_id"].(string)
+		var byID, list struct {
+			Messages []struct {
+				ID string `json:"id"`
+				said
+			} `json:"messages"`
+		}
+		read("/api/chat?ids="+messageID, &byID)
+		read("/api/chat?with=kip&limit=50", &list)
+		for name, messages := range map[string][]struct {
+			ID string `json:"id"`
+			said
+		}{"by id": byID.Messages, "listed": list.Messages} {
+			found := false
+			for _, m := range messages {
+				if m.ID != messageID {
+					continue
+				}
+				found = true
+				if m.said != want {
+					t.Errorf("message %s: %+v, want %+v", name, m.said, want)
+				}
+			}
+			if !found {
+				t.Errorf("message %s: not there", name)
+			}
+		}
+		var task struct {
+			Steps []struct {
+				ID string `json:"id"`
+				said
+			} `json:"steps"`
+		}
+		read("/api/tasks/"+step.TaskID, &task)
+		for _, s := range task.Steps {
+			if s.ID == step.ID && s.said != want {
+				t.Errorf("step in the task: %+v, want %+v", s.said, want)
+			}
+		}
+		var alone said
+		read("/api/tasks/"+step.TaskID+"/steps/"+step.ID, &alone)
+		if alone != want {
+			t.Errorf("step alone: %+v, want %+v", alone, want)
+		}
+	}
+
+	id := f.openBound(t)
+	want(t, id, said{"waiting", true})
+	f.mustWrite(t, "DELETE", id, "/external", "")
+	want(t, id, said{"waiting", false})
+	f.mustWrite(t, "POST", id, "/external", "{}")
+	f.answer(t, f.link(t, id), `{"option_idxs":[0]}`)
+	f.confirm(t, id)
+	want(t, id, said{"answered", true})
+}

@@ -1994,6 +1994,9 @@ type ChatMessageDTO struct {
 	Id       string                  `json:"id"`
 	Meta     *map[string]interface{} `json:"meta,omitempty"`
 
+	// ReplyCardExternal Read-time join: true when the reply card this message carries is an external one, answered through a link by someone without an account. Left out when it is not. A folded chat card is drawn from this.
+	ReplyCardExternal *bool `json:"reply_card_external,omitempty"`
+
 	// ReplyCardStatus Read-time join: the CURRENT status (``waiting`` | ``answered`` | ``expired``) of the reply card this message carries (``meta.reply_card_id``); ``""`` when the message carries no card. Lets the inline chat card (ChatReplyCard) label its COLLAPSED row (待回覆 / 已回覆 / 已過期) WITHOUT a per-card GET. Since T-48 (owner ruling on card rc-d8844e709f42) every chat card mounts COLLAPSED regardless of status and fetches the full card only on expand, so this field no longer decides eager-vs-lazy — it decides what the row SAYS while nothing has been fetched. TaskStepDTO.reply_card_status is UNCHANGED: the task-embedded card still decides eager-vs-lazy at mount. NOT stored — computed each read from the card's live status (the stored ``meta`` only ever holds the id, stamped ``waiting`` at open and never updated on answer).
 	ReplyCardStatus *string `json:"reply_card_status,omitempty"`
 
@@ -6064,7 +6067,10 @@ type TaskStepDTO struct {
 	NoteSizeChars *int    `json:"note_size_chars,omitempty"`
 	OrderIdx      int     `json:"order_idx"`
 	ParallelGroup *string `json:"parallel_group,omitempty"`
-	ReplyCardId   *string `json:"reply_card_id,omitempty"`
+
+	// ReplyCardExternal Read-time join: true when the reply card bound to this step is an external one, answered through a link by someone without an account. Left out when it is not. A folded task card is drawn from this.
+	ReplyCardExternal *bool   `json:"reply_card_external,omitempty"`
+	ReplyCardId       *string `json:"reply_card_id,omitempty"`
 
 	// ReplyCardStatus Read-time join: the CURRENT status (``waiting`` | ``answered`` | ``expired``) of the reply card bound to this step (``reply_card_id``); ``""`` when the step carries no card. Lets the task-embedded card (TaskReplyCard) decide AT MOUNT whether to load eagerly (waiting — the live ask / the H4 answered-awaiting-pickup transitional) or lazily (answered — collapsed one-line summary, fetch on expand) WITHOUT a per-card GET, and lets the board derive the H4 badge without the child round-trip. NOT stored — computed each read from the card's live status.
 	ReplyCardStatus *string  `json:"reply_card_status,omitempty"`
@@ -6094,7 +6100,10 @@ type TaskStepDetailDTO struct {
 	NoteSizeChars int     `json:"note_size_chars"`
 	OrderIdx      int     `json:"order_idx"`
 	ParallelGroup *string `json:"parallel_group,omitempty"`
-	ReplyCardId   *string `json:"reply_card_id,omitempty"`
+
+	// ReplyCardExternal Same as TaskStepDTO.reply_card_external.
+	ReplyCardExternal *bool   `json:"reply_card_external,omitempty"`
+	ReplyCardId       *string `json:"reply_card_id,omitempty"`
 
 	// ReplyCardStatus Read-time join: the CURRENT status (``waiting`` | ``answered`` | ``expired``) of the reply card bound to this step; ``""`` when the step carries no card. Same computation as TaskStepDTO.reply_card_status.
 	ReplyCardStatus *string  `json:"reply_card_status,omitempty"`

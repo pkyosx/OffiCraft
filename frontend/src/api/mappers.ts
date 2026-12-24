@@ -467,6 +467,7 @@ export function toChatMessage(w: WireChatMessage): ChatMessage {
       w.reply_card_status === "expired"
         ? w.reply_card_status
         : null,
+    replyCardExternal: w.reply_card_external ?? false,
     // Generic attachments (0..N; image is the special case). Honest
     // passthrough of the server list — an absent/defaulted wire field reads as
     // an empty list, never fabricated entries.
@@ -794,6 +795,7 @@ export function toTaskStep(w: WireTaskStep): TaskStepView {
       w.reply_card_status === "expired"
         ? w.reply_card_status
         : null,
+    replyCardExternal: w.reply_card_external ?? false,
     parallelGroup: w.parallel_group ?? "",
     orderIdx: w.order_idx,
     startedTs: w.started_ts ?? 0,

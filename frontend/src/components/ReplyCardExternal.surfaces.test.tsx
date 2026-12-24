@@ -595,6 +595,39 @@ it("a settled task card folded back to its row keeps the status icon with its gl
 });
 
 it.each([
+  ["answered", true, "外部請示卡 · 已回覆 + globe", "external"],
+  ["expired", true, "外部請示卡 · 已作廢 + globe", "external"],
+  ["answered", false, "已回覆", "ordinary"],
+  ["expired", false, "已作廢", "ordinary"],
+] as const)("a settled card nobody has opened is drawn from its message or step, without a read: %s, external %s", (status, external, icon, kind) => {
+  injectConfirmed();
+  const read = vi.spyOn(mockApi, "getReplyCard");
+  const chat = page(
+    <ChatReplyCard replyCardId={CARD_ID} fallbackSummary={TITLE} initialStatus={status} initialExternal={external} />,
+  );
+  expect(iconOf(cardEl())).toBe(icon);
+  expect(kindOf(cardEl())).toBe(kind);
+  chat.unmount();
+  page(<TaskReplyCard replyCardId={CARD_ID} fallbackSummary={TITLE} initialStatus={status} initialExternal={external} />);
+  expect(iconOf(cardEl())).toBe(icon);
+  expect(kindOf(cardEl())).toBe(kind);
+  expect(read).not.toHaveBeenCalled();
+});
+
+it("once a card is read, what it says replaces its message's or step's word", async () => {
+  inject();
+  const chat = page(
+    <ChatReplyCard replyCardId={CARD_ID} fallbackSummary={TITLE} initialStatus="waiting" initialExternal />,
+  );
+  await waitFor(() => expect(iconOf(cardEl())).toBe("待我回覆"));
+  expect(kindOf(cardEl())).toBe("ordinary");
+  chat.unmount();
+  page(<TaskReplyCard replyCardId={CARD_ID} initialStatus="waiting" initialExternal />);
+  await waitFor(() => expect(iconOf(cardEl())).toBe("待我回覆"));
+  expect(kindOf(cardEl())).toBe("ordinary");
+});
+
+it.each([
   ["snoozed", { snoozedUntilTs: now() + 3600 }, "waiting", "已延後"],
   ["voided", { status: "expired", expiredTs: now() - 60 }, "expired", "已作廢"],
   [

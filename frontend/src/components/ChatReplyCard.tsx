@@ -70,6 +70,7 @@ export function ChatReplyCard({
   replyCardId,
   fallbackSummary,
   initialStatus,
+  initialExternal = false,
   commentRecipientFor,
   expandWhen = false,
   selecting = false,
@@ -88,6 +89,8 @@ export function ChatReplyCard({
    * has been fetched. Null/undefined (unknown) is treated as 待我回覆; the first
    * expand replaces it with the card's own status. */
   initialStatus?: ReplyCard["status"] | null;
+  /** The same hint for whether the card is an external one. */
+  initialExternal?: boolean;
   /** Who a document linked from the card is commented to, by author id;
    * absent ⇒ such documents open read-only. */
   commentRecipientFor?: (id: string) => DocCommentRecipient | null;
@@ -385,6 +388,7 @@ export function ChatReplyCard({
   });
 
   const facts = card ?? waitingRow;
+  const isExternal = facts ? facts.external != null : initialExternal;
   const stateOf = (status: ReplyCard["status"]): ReplyCardState => {
     if (status !== "waiting") return status;
     if (snoozed) return "snoozed";
@@ -402,7 +406,7 @@ export function ChatReplyCard({
     const stubState = stateOf(stubStatus);
     return (
       <div
-        className={`${replyCardClass(facts?.external)} reply-card--chat reply-card--collapsed`}
+        className={`${replyCardClass(isExternal)} reply-card--chat reply-card--collapsed`}
         data-testid="chat-reply-card"
         data-reply-card-id={replyCardId}
         data-reply-card-status={stubStatus}
@@ -418,7 +422,7 @@ export function ChatReplyCard({
           onClick={() => setExpanded(true)}
         >
           <ChevronRightIcon size={12} className="reply-card__caret" />
-          <ReplyCardStatusIcon external={facts?.external} state={stubState} id={stubIconId} />
+          <ReplyCardStatusIcon external={isExternal} state={stubState} id={stubIconId} />
           <span className="reply-card__collapsed-summary">
             {fallbackSummary}
           </span>
@@ -453,7 +457,7 @@ export function ChatReplyCard({
     >
       <>
         <div
-          className={`${replyCardClass(facts?.external)} reply-card--chat`}
+          className={`${replyCardClass(isExternal)} reply-card--chat`}
           data-testid="chat-reply-card"
           data-reply-card-id={replyCardId}
           role="button"
@@ -484,7 +488,7 @@ export function ChatReplyCard({
          * (shared components). No 開卡人 row: the room is the asker's. */}
           <ReplyCardHead
             id={replyCardId}
-            external={facts?.external}
+            external={isExternal}
             state={headState}
             lapsed={secretLapsed(card)}
           >

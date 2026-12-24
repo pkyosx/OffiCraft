@@ -562,6 +562,7 @@ describe("httpApi · perf-light query contracts (T-2b9d/cf91/ec2c)", () => {
       card: null,
       replyCardId: null,
       replyCardStatus: null,
+      replyCardExternal: false,
       replyTo: null,
       replyToChat: null,
       deletedTs: 0,

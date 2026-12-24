@@ -59,7 +59,6 @@ import type {
   ReplyCard,
   ReplyCardAnswerInput,
   ReplyCardExternalAnswerView,
-  ReplyCardRow,
   ReplyCardSecretView,
 } from "../api/adapter";
 import {
@@ -633,7 +632,7 @@ export function ReplyCardStatusIcon({
   lapsed = false,
 }: {
   state: ReplyCardState;
-  external: ReplyCardRow["external"] | undefined;
+  external: boolean;
   id?: string;
   /** `secretLapsed` of an expired card. */
   lapsed?: boolean;
@@ -664,7 +663,7 @@ export function ReplyCardStatusIcon({
 }
 
 /** The card's box, framed and tinted in the colour of an ordinary or an external card. */
-export function replyCardClass(external: ReplyCardRow["external"] | undefined): string {
+export function replyCardClass(external: boolean): string {
   return external ? "reply-card reply-card--external" : "reply-card";
 }
 
@@ -677,7 +676,7 @@ export function ReplyCardHead({
   children,
 }: {
   id: string;
-  external: ReplyCardRow["external"] | undefined;
+  external: boolean;
   state: ReplyCardState;
   lapsed: boolean;
   children: ReactNode;

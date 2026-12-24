@@ -458,4 +458,24 @@ describe("TaskCard 卡綁 step", () => {
     fireEvent.click(embedded.querySelector(".reply-card__summary")!);
     expect(embedded.getAttribute("aria-expanded")).toBe("false");
   });
+
+  it("draws a settled external card nobody has opened as external, without fetching it", async () => {
+    const external = { message: "", externalNote: "", answeredTs: 1, link: null };
+    __injectMockReplyCard(mkCard({ id: "rc-ext", status: "answered", answeredTs: 2, external }));
+    __injectMockReplyCard(mkCard({ id: "rc-own", status: "answered", answeredTs: 2 }));
+    __injectMockTask(
+      mkTask({
+        steps: ["rc-ext", "rc-own"].map((replyCardId, orderIdx) => mkStep({ status: "done", replyCardId, orderIdx })),
+      }),
+    );
+    const getSpy = vi.spyOn(api, "getReplyCard");
+    const { findByTestId, findAllByTestId } = renderPage();
+    fireEvent.click(await findByTestId("task-card"));
+    const cards = await findAllByTestId("task-reply-card");
+    expect(cards.map((c) => [c.dataset.replyCardId, c.classList.contains("reply-card--external")])).toEqual([
+      ["rc-ext", true],
+      ["rc-own", false],
+    ]);
+    expect(getSpy).not.toHaveBeenCalled();
+  });
 });

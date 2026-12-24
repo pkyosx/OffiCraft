@@ -230,7 +230,7 @@ export function ChatRow({
               className="mp-resume__cardstatus"
               data-testid="mp-resume-chat-cardstatus"
             >
-              {r.replyCardStatusLabel}
+              {m.replyCardExternal ? t.replies.externalCardName : r.replyCardStatusLabel}
               {": "}
               {m.replyCardStatus}
             </span>

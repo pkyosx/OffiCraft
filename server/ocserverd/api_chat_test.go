@@ -3683,11 +3683,13 @@ func TestResumeChatMessageDTO(t *testing.T) {
 			"answered_at_display":  resumeDisplayTime(1700000000),
 		})
 
-		got, err = api.resumeChatMessageDTO("kip", msg, nil, cards)
+		external := cards["rc-1"]
+		external.IsExternal = true
+		got, err = api.resumeChatMessageDTO("kip", msg, nil, map[string]ReplyCard{"rc-1": external})
 		if err != nil {
 			t.Fatalf("resumeChatMessageDTO: %v", err)
 		}
-		if got.ReplyCardStatus != "answered" || got.Card != nil {
+		if got.ReplyCardStatus != "answered" || !got.ReplyCardExternal || got.Card != nil {
 			t.Fatalf("someone else's card: status %q, card %#v", got.ReplyCardStatus, got.Card)
 		}
 

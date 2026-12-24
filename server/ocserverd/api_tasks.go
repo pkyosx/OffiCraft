@@ -130,7 +130,7 @@ func (s *apiServer) taskDTOOf(t Task) (taskDTO, error) {
 	if err != nil {
 		return taskDTO{}, err
 	}
-	dto := newTaskDTO(t, steps, deps, s.replyCardStatusesForSteps(steps), s.stepNoteCap())
+	dto := newTaskDTO(t, steps, deps, s.replyCardsForSteps(steps), s.stepNoteCap())
 	artifactCount, err := s.dal.CountTaskArtifacts(t.ID)
 	if err != nil {
 		return taskDTO{}, err
@@ -187,8 +187,8 @@ func (s *apiServer) taskArtifactDTOs(taskID string) ([]taskArtifactDTO, error) {
 	return out, nil
 }
 
-func (s *apiServer) replyCardStatusesForSteps(steps []TaskStep) map[string]string {
-	out := map[string]string{}
+func (s *apiServer) replyCardsForSteps(steps []TaskStep) map[string]stepReplyCard {
+	out := map[string]stepReplyCard{}
 	for _, st := range steps {
 		if st.ReplyCardID == "" {
 			continue
@@ -197,7 +197,7 @@ func (s *apiServer) replyCardStatusesForSteps(steps []TaskStep) map[string]strin
 			continue
 		}
 		if c, err := s.dal.GetReplyCard(st.ReplyCardID); err == nil && c != nil {
-			out[st.ReplyCardID] = c.Status
+			out[st.ReplyCardID] = stepReplyCard{Status: c.Status, External: c.IsExternal}
 		}
 	}
 	return out

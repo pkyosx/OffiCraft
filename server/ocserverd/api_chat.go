@@ -495,12 +495,13 @@ func chatPostReceiptOf(m ChatMessage) chatPostReceiptDTO {
 }
 
 // Stored meta holds only the card id (never updated on answer), so
-// reply_card_status is joined here, best-effort.
+// reply_card_status and reply_card_external are joined here, best-effort.
 func (s *apiServer) servedChatMessageDTO(m ChatMessage) (chatMessageDTO, error) {
 	dto := newChatMessageDTO(m)
 	if id := replyCardIDFromMeta(m.Meta); id != "" {
 		if c, err := s.dal.GetReplyCard(id); err == nil && c != nil {
 			dto.ReplyCardStatus = c.Status
+			dto.ReplyCardExternal = c.IsExternal
 		}
 	}
 	// The quote is joined HERE so every door that serves a message serves it (the
@@ -1447,6 +1448,7 @@ func (s *apiServer) resumeChatMessageDTO(subject string, m ChatMessage, names ma
 		// question.
 		if c, ok := cards[id]; ok && c.ChatMessageID == m.ID {
 			d.ReplyCardStatus = c.Status
+			d.ReplyCardExternal = c.IsExternal
 			if c.FromMember == subject {
 				options := c.Options
 				if options == nil {

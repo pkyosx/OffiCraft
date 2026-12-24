@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setToken } from "./auth";
 import { httpApi } from "./http";
+import { toTaskStep } from "./mappers";
 
 const WIRE_CARD = {
   state: "handled",
@@ -170,4 +171,13 @@ describe("the owner's calls", () => {
       "/api/reply-cards?status=expired&external=true&limit=30&before_id=rc-9",
     ]);
   });
+});
+
+it("a message and a step say whether their card is external, which the server leaves out when it is not", async () => {
+  const message = { id: "c-1", from: "m-1", to: "owner", body: "?", ts: 1, meta: { reply_card_id: "rc-1" }, reply_card_status: "answered" };
+  answer = { status: 200, body: { messages: [{ ...message, reply_card_external: true }, { ...message, id: "c-2" }] } };
+  expect((await httpApi.listChat("m-1")).map((m) => m.replyCardExternal)).toEqual([true, false]);
+  const step = { id: "ts-1", task_id: "T-1", name: "ask", status: "done", order_idx: 0, reply_card_id: "rc-1" };
+  type Wire = Parameters<typeof toTaskStep>[0];
+  expect([{ ...step, reply_card_external: true }, step].map((w) => toTaskStep(w as Wire).replyCardExternal)).toEqual([true, false]);
 });

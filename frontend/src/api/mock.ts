@@ -2046,16 +2046,15 @@ function mockReplyCardWriteReceipt(card: ReplyCard): ReplyCardWriteReceipt {
   });
 }
 
-/** Read-time join mirroring the server's `reply_card_status`: the CURRENT
- * status of the card a chat message / task step carries, or null when it
- * carries none (or the card is missing). Computed at read time — the mock,
+/** Read-time join mirroring the server's `reply_card_status` and
+ * `reply_card_external`: the CURRENT status of the card a chat message / task
+ * step carries, or null when it carries none (or the card is missing). Computed at read time — the mock,
  * like the server, never stores this on the message/step. */
-function mockReplyCardStatusOf(
+function mockReplyCardFactsOf(
   replyCardId: string | null
-): "waiting" | "answered" | "expired" | null {
-  if (!replyCardId) return null;
-  const card = replyCards.find((c) => c.id === replyCardId);
-  return card ? card.status : null;
+): Pick<ChatMessage, "replyCardStatus" | "replyCardExternal"> {
+  const card = replyCardId ? replyCards.find((c) => c.id === replyCardId) : undefined;
+  return { replyCardStatus: card?.status ?? null, replyCardExternal: card?.external != null };
 }
 
 
@@ -2120,7 +2119,7 @@ function mockReplyToChatOf(
 function mockServedChatMessage(m: ChatMessage): ChatMessage {
   return {
     ...m,
-    replyCardStatus: mockReplyCardStatusOf(m.replyCardId),
+    ...mockReplyCardFactsOf(m.replyCardId),
     replyToChat: mockReplyToChatOf(m.replyTo, chatReplyExcerpts.get(m.id)),
     deletedTs: m.deletedTs ?? 0,
     taskId: m.taskId ?? null,
@@ -4554,7 +4553,7 @@ const mockApiImpl = {
             (s) =>
               s.status === "in_progress" &&
               s.replyCardId !== "" &&
-              mockReplyCardStatusOf(s.replyCardId) === "answered"
+              mockReplyCardFactsOf(s.replyCardId).replyCardStatus === "answered"
           )
           .map((s) => ({
             stepId: s.id,
@@ -5741,7 +5740,7 @@ const mockApiImpl = {
       depTasks: undefined,
       steps: task.steps.map((st) => ({
         ...st,
-        replyCardStatus: mockReplyCardStatusOf(st.replyCardId || null),
+        ...mockReplyCardFactsOf(st.replyCardId || null),
       })),
       // A COUNT and nothing else (T-92) — server parity.
       artifactCount: (stored ?? []).length,
@@ -5774,7 +5773,7 @@ const mockApiImpl = {
     }
     return {
       ...structuredClone(step),
-      replyCardStatus: mockReplyCardStatusOf(step.replyCardId || null),
+      ...mockReplyCardFactsOf(step.replyCardId || null),
       detailLevel: "full",
       note: "",
       noteSizeChars: 0,

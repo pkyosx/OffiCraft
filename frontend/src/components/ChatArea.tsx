@@ -2420,6 +2420,7 @@ export function ChatArea({
           replyCardId={m.replyCardId}
           fallbackSummary={m.body}
           initialStatus={m.replyCardStatus}
+          initialExternal={m.replyCardExternal}
           commentRecipientFor={docCommentRecipientFor}
           expandWhen={m.id === searchCurrentId}
           selecting={m.id === selectingId}

@@ -102,6 +102,8 @@ export interface ChatMessage {
    * `ReplyCard.task`); the mapper always sets it (null when the wire carries
    * ""). */
   replyCardStatus?: "waiting" | "answered" | "expired" | null;
+  /** The same join: the card is an external one (`reply_card_external`). */
+  replyCardExternal?: boolean;
   /** The sender's DISPLAY name, resolved server-side from the roster (wire
    * `from_name`). `from` stays the ADDRESS and never changes meaning — this
    * rides ALONGSIDE it, never instead of it. `""` when the sender does not
@@ -689,6 +691,8 @@ export interface TaskStepView {
    * expand) WITHOUT a per-card GET. OPTIONAL so hand-built test fixtures stay
    * valid; the mapper always sets it. */
   replyCardStatus?: "waiting" | "answered" | "expired" | null;
+  /** The same join: the card is an external one (`reply_card_external`). */
+  replyCardExternal?: boolean;
   /** One-line reason the step is parked in `waiting_external`; "" otherwise
    * (T-9ca5). The task's display `waitingReason` mirrors the highest-priority
    * waiting step's reason. OPTIONAL so hand-built fixtures stay valid (the

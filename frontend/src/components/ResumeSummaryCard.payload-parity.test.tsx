@@ -409,10 +409,10 @@ function assertWireKeysAreMapped(
 
 const MAPPED = () => toMemberResumeSummary(WIRE);
 
-/** One test needs the SAME snapshot with a single marker down, to prove the
- * cockpit draws nothing rather than an empty line. Everything else reads the
- * fixture unchanged, so the override is a null-by-default slot rather than a
- * second mock. */
+/** A test that needs the SAME snapshot with one field changed puts it here, for
+ * example a marker down, to prove the cockpit draws nothing rather than an
+ * empty line. Everything else reads the fixture unchanged, so the override is a
+ * null-by-default slot rather than a second mock. */
 const OVERRIDE: { value: MemberResumeSummaryView | null } = { value: null };
 
 vi.mock("../api", () => ({
@@ -538,7 +538,7 @@ describe("ResumeSummaryCard renders the SAME snapshot the agent receives", () =>
     expect(u.getAllByTestId("mp-resume-chat-card")).toHaveLength(1);
   });
 
-  it("carries the message's reply-card status and attachments across", async () => {
+  it("carries the message's reply-card status across, naming an external card", async () => {
     // WHOLE-STRING, composed from the same wire row plus the label the card
     // prints beside it. `toContain(reply_card_status)` was satisfied by a row
     // that printed the status with no label at all, or with the wrong one — and
@@ -548,6 +548,17 @@ describe("ResumeSummaryCard renders the SAME snapshot the agent receives", () =>
     expect(txt(u.getByTestId("mp-resume-chat-cardstatus"))).toBe(
       `${R.replyCardStatusLabel}: ${WIRE.chat![0].reply_card_status}`,
     );
+    u.unmount();
+    const external = structuredClone(WIRE);
+    external.chat![0].reply_card_external = true;
+    OVERRIDE.value = toMemberResumeSummary(external);
+    expect(txt((await open()).getByTestId("mp-resume-chat-cardstatus"))).toBe(
+      `${zh.replies.externalCardName}: ${WIRE.chat![0].reply_card_status}`,
+    );
+  });
+
+  it("carries the message's attachments across", async () => {
+    const u = await open();
     expect(txt(u.getByTestId("mp-resume-chat-attachments"))).toBe(
       `${R.cardAttachmentsLabel} ${WIRE.chat![1].attachments![0].filename}`,
     );
@@ -1050,6 +1061,7 @@ describe("the roll-call: a field the seam gains cannot stay undrawn", () => {
         "from",
         "fromName",
         "id",
+        "replyCardExternal",
         "replyCardId",
         "replyCardStatus",
         // T-4e95: the two halves of a reply, and they are deliberately two.

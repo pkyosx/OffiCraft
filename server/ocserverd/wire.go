@@ -609,8 +609,10 @@ type chatMessageDTO struct {
 	Card *chatInlineReplyCardDTO `json:"card,omitempty"`
 	// ReplyCardStatus is a read-time join filled by servedChatMessageDTO; the
 	// inline ChatReplyCard lazy-loads answered cards from it.
-	ReplyCardStatus string              `json:"reply_card_status"`
-	Attachments     []chatAttachmentDTO `json:"attachments"`
+	ReplyCardStatus string `json:"reply_card_status"`
+	// ReplyCardExternal is the same join; absent for an ordinary card.
+	ReplyCardExternal bool                `json:"reply_card_external,omitempty"`
+	Attachments       []chatAttachmentDTO `json:"attachments"`
 	// ReplyTo is stamped once at post time and never rewritten, even after the
 	// target is gone. It may point into another conversation (owner ruling
 	// 2026-08-21).
@@ -1708,7 +1710,8 @@ type taskStepDTO struct {
 	IsGate        bool   `json:"is_gate"`
 	ReplyCardID   string `json:"reply_card_id"`
 
-	ReplyCardStatus string `json:"reply_card_status"`
+	ReplyCardStatus   string `json:"reply_card_status"`
+	ReplyCardExternal bool   `json:"reply_card_external,omitempty"`
 
 	WaitingReason string `json:"waiting_reason"`
 	// 🔴 No Note field, deliberately (owner ruling rc-4c8065fb30a5): the text is
@@ -1725,23 +1728,24 @@ type taskStepDTO struct {
 // sometimes-filled Note makes "" ambiguous again. No task fields, no sibling
 // steps.
 type taskStepDetailDTO struct {
-	DetailLevel     string  `json:"detail_level"`
-	ID              string  `json:"id"`
-	TaskID          string  `json:"task_id"`
-	OrderIdx        int     `json:"order_idx"`
-	Name            string  `json:"name"`
-	DoD             string  `json:"dod"`
-	Status          string  `json:"status"`
-	ParallelGroup   string  `json:"parallel_group"`
-	IsGate          bool    `json:"is_gate"`
-	ReplyCardID     string  `json:"reply_card_id"`
-	ReplyCardStatus string  `json:"reply_card_status"`
-	WaitingReason   string  `json:"waiting_reason"`
-	Note            string  `json:"note"`
-	NoteSizeChars   int     `json:"note_size_chars"`
-	NoteCapChars    int     `json:"note_cap_chars"`
-	StartedTS       float64 `json:"started_ts"`
-	FinishedTS      float64 `json:"finished_ts"`
+	DetailLevel       string  `json:"detail_level"`
+	ID                string  `json:"id"`
+	TaskID            string  `json:"task_id"`
+	OrderIdx          int     `json:"order_idx"`
+	Name              string  `json:"name"`
+	DoD               string  `json:"dod"`
+	Status            string  `json:"status"`
+	ParallelGroup     string  `json:"parallel_group"`
+	IsGate            bool    `json:"is_gate"`
+	ReplyCardID       string  `json:"reply_card_id"`
+	ReplyCardStatus   string  `json:"reply_card_status"`
+	ReplyCardExternal bool    `json:"reply_card_external,omitempty"`
+	WaitingReason     string  `json:"waiting_reason"`
+	Note              string  `json:"note"`
+	NoteSizeChars     int     `json:"note_size_chars"`
+	NoteCapChars      int     `json:"note_cap_chars"`
+	StartedTS         float64 `json:"started_ts"`
+	FinishedTS        float64 `json:"finished_ts"`
 }
 
 const (
@@ -2171,21 +2175,28 @@ type outsourceWorkerProjection struct {
 	modelCallLastSuccess float64
 }
 
+// stepReplyCard is what a step's row says about the card bound to it.
+type stepReplyCard struct {
+	Status   string
+	External bool
+}
+
 // noteCap is the caller's s.stepNoteCap() — the ceiling writes are refused
 // against, so the reported and enforced numbers match.
-func newTaskStepDTO(st TaskStep, cardStatus map[string]string, noteCap int) taskStepDTO {
+func newTaskStepDTO(st TaskStep, cards map[string]stepReplyCard, noteCap int) taskStepDTO {
 	return taskStepDTO{
-		ID:              st.ID,
-		TaskID:          st.TaskID,
-		OrderIdx:        st.OrderIdx,
-		Name:            st.Name,
-		DoD:             st.DoD,
-		Status:          st.Status,
-		ParallelGroup:   st.ParallelGroup,
-		IsGate:          st.IsGate,
-		ReplyCardID:     st.ReplyCardID,
-		ReplyCardStatus: cardStatus[st.ReplyCardID],
-		WaitingReason:   st.WaitingReason,
+		ID:                st.ID,
+		TaskID:            st.TaskID,
+		OrderIdx:          st.OrderIdx,
+		Name:              st.Name,
+		DoD:               st.DoD,
+		Status:            st.Status,
+		ParallelGroup:     st.ParallelGroup,
+		IsGate:            st.IsGate,
+		ReplyCardID:       st.ReplyCardID,
+		ReplyCardStatus:   cards[st.ReplyCardID].Status,
+		ReplyCardExternal: cards[st.ReplyCardID].External,
+		WaitingReason:     st.WaitingReason,
 
 		NoteSizeChars: utf8.RuneCountInString(st.Note),
 		NoteCapChars:  noteCap,
@@ -2194,35 +2205,36 @@ func newTaskStepDTO(st TaskStep, cardStatus map[string]string, noteCap int) task
 	}
 }
 
-func newTaskStepDetailDTO(st TaskStep, cardStatus map[string]string, noteCap int) taskStepDetailDTO {
+func newTaskStepDetailDTO(st TaskStep, cards map[string]stepReplyCard, noteCap int) taskStepDetailDTO {
 	return taskStepDetailDTO{
-		DetailLevel:     taskDetailLevelFull,
-		ID:              st.ID,
-		TaskID:          st.TaskID,
-		OrderIdx:        st.OrderIdx,
-		Name:            st.Name,
-		DoD:             st.DoD,
-		Status:          st.Status,
-		ParallelGroup:   st.ParallelGroup,
-		IsGate:          st.IsGate,
-		ReplyCardID:     st.ReplyCardID,
-		ReplyCardStatus: cardStatus[st.ReplyCardID],
-		WaitingReason:   st.WaitingReason,
-		Note:            st.Note,
-		NoteSizeChars:   utf8.RuneCountInString(st.Note),
-		NoteCapChars:    noteCap,
-		StartedTS:       st.StartedTS,
-		FinishedTS:      st.FinishedTS,
+		DetailLevel:       taskDetailLevelFull,
+		ID:                st.ID,
+		TaskID:            st.TaskID,
+		OrderIdx:          st.OrderIdx,
+		Name:              st.Name,
+		DoD:               st.DoD,
+		Status:            st.Status,
+		ParallelGroup:     st.ParallelGroup,
+		IsGate:            st.IsGate,
+		ReplyCardID:       st.ReplyCardID,
+		ReplyCardStatus:   cards[st.ReplyCardID].Status,
+		ReplyCardExternal: cards[st.ReplyCardID].External,
+		WaitingReason:     st.WaitingReason,
+		Note:              st.Note,
+		NoteSizeChars:     utf8.RuneCountInString(st.Note),
+		NoteCapChars:      noteCap,
+		StartedTS:         st.StartedTS,
+		FinishedTS:        st.FinishedTS,
 	}
 }
 
-func newTaskDTO(t Task, steps []TaskStep, deps []string, cardStatus map[string]string, noteCap int) taskDTO {
+func newTaskDTO(t Task, steps []TaskStep, deps []string, cards map[string]stepReplyCard, noteCap int) taskDTO {
 	if deps == nil {
 		deps = []string{}
 	}
 	stepDTOs := []taskStepDTO{}
 	for _, st := range steps {
-		stepDTOs = append(stepDTOs, newTaskStepDTO(st, cardStatus, noteCap))
+		stepDTOs = append(stepDTOs, newTaskStepDTO(st, cards, noteCap))
 	}
 	done, total := TaskProgress(steps)
 	inputs := t.Inputs

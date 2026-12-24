@@ -66,6 +66,7 @@ import "./card-meta.css";
 export function TaskReplyCard({
   replyCardId,
   initialStatus,
+  initialExternal = false,
   fallbackSummary,
   commentRecipientFor,
   members = [],
@@ -77,6 +78,8 @@ export function TaskReplyCard({
    * 已回覆卡預設不載); it loads only on expand. WAITING (the live ask) or
    * null/undefined loads eagerly, as before. */
   initialStatus?: ReplyCard["status"] | null;
+  /** The bound step's hint for whether the card is an external one. */
+  initialExternal?: boolean;
   /** Shown in the collapsed stub of a lazy answered card BEFORE it is fetched
    * (the step name — the only summary available without the card). Once the
    * card loads, its own summary + answer replace it. */
@@ -268,6 +271,7 @@ export function TaskReplyCard({
   }
 
   const facts = card ?? waitingRow;
+  const isExternal = facts ? facts.external != null : initialExternal;
   const actions = useInlineReplyCardActions({
     cardId: replyCardId,
     card: facts,
@@ -333,7 +337,7 @@ export function TaskReplyCard({
     return (
       <>
         <div
-          className={`${replyCardClass(facts?.external)} task-reply-card task-reply-card--collapsed`}
+          className={`${replyCardClass(isExternal)} task-reply-card task-reply-card--collapsed`}
           {...longPress}
           data-testid="task-reply-card"
           data-reply-card-id={replyCardId}
@@ -350,7 +354,7 @@ export function TaskReplyCard({
           >
             <ChevronRightIcon size={12} className="reply-card__caret" />
             <ReplyCardStatusIcon
-              external={facts?.external}
+              external={isExternal}
               state={expiredStub ? "expired" : "answered"}
               id={stubIconId}
             />
@@ -403,7 +407,7 @@ export function TaskReplyCard({
       chatMessageId={card?.chatMessageId}
     >
       <div
-        className={`${replyCardClass(facts?.external)} task-reply-card`}
+        className={`${replyCardClass(isExternal)} task-reply-card`}
         {...longPress}
         data-testid="task-reply-card"
         data-reply-card-id={replyCardId}
@@ -420,7 +424,7 @@ export function TaskReplyCard({
       >
         <ReplyCardHead
           id={replyCardId}
-          external={facts?.external}
+          external={isExternal}
           state={headState}
           lapsed={secretLapsed(card)}
         >

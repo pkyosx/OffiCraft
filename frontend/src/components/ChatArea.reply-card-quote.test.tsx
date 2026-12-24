@@ -113,4 +113,17 @@ describe("ChatArea: the card row's quote branch", () => {
       rowOf(container, "c-1").querySelectorAll("[data-testid='msg-quote']").length,
     ).toBe(0);
   });
+
+  it("draws a settled card nobody has opened as external when its message says so", () => {
+    messages = [
+      mkMsg({ id: "c-4", body: "外部", replyCardId: "rc-4", replyCardStatus: "answered", replyCardExternal: true }),
+      mkMsg({ id: "c-5", body: "一般", replyCardId: "rc-5", replyCardStatus: "answered", replyCardExternal: false }),
+    ];
+    const { container } = render(
+      <I18nProvider><ChatArea member={m1} /></I18nProvider>,
+    );
+    const external = (id: string) =>
+      rowOf(container, id).querySelector(".reply-card")!.classList.contains("reply-card--external");
+    expect([external("c-4"), external("c-5")]).toEqual([true, false]);
+  });
 });
