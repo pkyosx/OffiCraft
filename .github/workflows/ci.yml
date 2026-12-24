@@ -701,6 +701,10 @@ jobs:
     # for example. bin/tests/auto-beta-guard.sh requires both.
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: macos-15
+    # The console signing key is a secret of this environment, which only main may
+    # use. As a repository secret, any pushed branch could print it with a workflow
+    # of its own.
+    environment: release
     # A budget, not a measurement: reading this round's verdict on a hosted macOS
     # runner plus a real product build plus the upload. (It used to include a
     # full local bin/ci.sh; T-7e6c removed that — see the note on runs-on above.)

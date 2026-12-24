@@ -2240,6 +2240,9 @@ secret_readers() { # secret_readers <dir>
 check "W8 the console signing key reaches $JOB's publish step and nothing else under .github/" \
   "workflows/ci.yml: jobs > $JOB > steps > publish the beta (prerelease) for this commit > env > OC_CONSOLE_SIGNING_KEY" \
   "$(secret_readers "$ROOT/.github")"
+parse_yaml "$ROOT/.github/workflows/ci.yml" "$WORK/environment.json"
+check "W8e $JOB runs in the environment that holds the key" release \
+  "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["jobs"][sys.argv[2]].get("environment"))' "$WORK/environment.json" "$JOB")"
 mkdir -p "$WORK/secret-pc"
 cat > "$WORK/secret-pc/a.yml" <<'YML'
 env:
