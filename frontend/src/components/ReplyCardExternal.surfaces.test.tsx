@@ -593,8 +593,9 @@ describe.each(surfaces)("$name", ({ open, hold, menu }) => {
     fireEvent.click(screen.getAllByTestId("reply-option")[2]);
     await act(() => mockApi.answerExternalCard("tok", { optionIdxs: [1] }));
     await waitFor(() => expect(answerText()).toBe("外部回覆乙"));
+    fireEvent.click(screen.getAllByTestId("reply-option")[0]);
     await stopSharing();
-    expect(ticks()).toEqual(["true", "false", "true"]);
+    expect(ticks()).toEqual(["false", "false", "true"]);
   });
 
   it("the options the owner had ticked when their answer arrives stay ticked; 取消 goes back to theirs", async () => {

@@ -150,12 +150,12 @@ ChatReplyCard 的 doReanswer 保留單卡 refetch：終態 delta 可能被刻意
 - 🔴 只能觸控（`hover: none`）的裝置，三個面的卡頭都不畫動作按鈕，全部在長按選單裡（Owner 裁定）。聊天的卡把自己的項目放進 `pressItemsRef`，由 `ChatArea` 排在訊息動作前面；任務步驟的卡自己掛 `useLongPress`。它的選單與確認視窗畫在卡片外面並擋住 click，否則點背景會沿 React 樹收合卡片與任務卡。
 - 🔴 對方的回答只標「外部回覆」，不寫是誰（Owner 裁定：系統不知道是誰打開連結）。卡上帶兩段文字（`ReplyCardExternalTextTiles`）：「給對方的話」對方看得到，畫成純文字，結案前都能改（等 Owner 審核時也可以，Owner 裁定）；「外部備註」只有 Owner 和成員看得到，走 `Markdown`（連結可點），結案後也能改。兩段各一塊小卡，寬度夠就並排；空的那一段不畫，只在還能改時留一顆「加上…」按鈕。超過三行用 `ClampedText` 收起；它的按鈕是卡片裡的控制項，按了不會開合卡片。
 - 🔴 外部卡要跟一般卡長得一樣，只差狀態圖示右下角的小地球與框線、淡底的顏色（Owner 裁定）：不另加名稱、狀態文字或版面，第一行在三個面、任何寬度都是一般的第一行（`ReplyCardHead`）。
-  - 圖示都用 `ReplyCardStatusIcon`（收合列也是），由 `external` 有沒有值決定畫不畫地球；`GlyphWithGlobe` 的外框有沒有地球都一樣大，編號才對得齊。名字是狀態，外部卡由 `msg.replyExternalCardState` 前面加「外部請示卡」；等 Owner 審核的外部卡叫「待我審核」。
+  - 圖示都用 `ReplyCardStatusIcon`（收合列也是），由 `external` 有沒有值決定畫不畫地球（卡還沒讀過時看訊息或步驟的 `reply_card_external`）；`GlyphWithGlobe` 的外框有沒有地球都一樣大，編號才對得齊。名字是狀態，外部卡由 `msg.replyExternalCardState` 前面加「外部請示卡」；等 Owner 審核的外部卡叫「待我審核」。
   - 🔴 框線與淡底只表示一般或外部，不隨狀態變（Owner 裁定）。顏色由 `replyCardClass(external)` 給的 class 設在 `--reply-card-color`，配方（30% 框、7% 底，跟 `.task-step` 一樣）只寫在 `.reply-card`，不要在任一面另寫。一般卡是 `--color-reply-card`（預設跟隨 `--color-accent`），外部卡是 `--color-external-card`（預設跟隨 `--color-step-waiting-external`）。淡底會吃掉一點對比，卡上的字由 `theme-contrast` CT 在每個主題量。
-  - 聊天與任務裡已結案、沒讀過的卡沒有 `external` 可看，收合列仍是一般卡的樣子。
+  - 聊天與任務裡已結案的卡，沒打開過也要看得出是外部（Owner 裁定）：收合列的地球、框線與淡底依訊息或步驟的 `reply_card_external`，讀過卡之後以卡為準。一般卡不帶這個欄位。
 - 🔴 對方寫的文字是不可信的資料：只經 `ExternalAnswerRow`（對外頁是 `AskAnswered`）畫成純文字節點，不進 `Markdown`、`MentionText` 或 `unlinkMentions`。
 - 分享是 `MakeExternalMenu`，修改那兩段文字用同一份表單（`ExternalTextsForm`），都跟延後共用 `ReplyCardActionPopover`（電腦是浮出視窗，手機與從長按選單打開時是底部面板）；作廢、取消分享、作廢連結共用 `ReplyCardConfirm`。🔴 對方已回答時也能取消分享，回答會跟著丟掉、救不回來：確認視窗要照畫面上最新的卡寫明這件事；送出走 `turnReplyCardBack`，Owner 看到的卡還沒有回答時它先重讀一次，已經有回答就當成「卡片有變更」，不丟掉 Owner 沒看過的回答。
-- 等確認的卡由 `ReplyCardWaitingBody` 換成 `ReplyCardExternalReview`；重新決定走一般回答的 POST 與同一個作答草稿鍵，因為卡還是 waiting。Owner 已經打了字、改過複選卡的勾選或正在送出時直接開著回答框，否則那些內容會看不到；勾選放在 `ReplyCardWaitingBody`，因為換成 `ReplyCardExternalReview` 時底下的回答框是另一個。確認之後的重新決定才是 PUT。
+- 等確認的卡由 `ReplyCardWaitingBody` 換成 `ReplyCardExternalReview`；重新決定走一般回答的 POST 與同一個作答草稿鍵，因為卡還是 waiting。Owner 已經打了字、改過複選卡的勾選或正在送出時直接開著回答框，否則那些內容會看不到；勾選放在 `ReplyCardWaitingBody`，因為換成 `ReplyCardExternalReview` 時底下的回答框是另一個。🔴 疊在對方回答上的勾選跟著那份回答消失（取消分享後不能留著對方的選項，否則會當成 Owner 的回答送出）；Owner 在對方回答前就開始勾的留著。確認之後的重新決定才是 PUT。
 - 回答、確認、任務結束都不會讓連結失效，只有作廢還在等的卡（任務結束時還在等的卡也會作廢）、取消分享、作廢連結與移除簽章金鑰會。🔴 回答過的密鑰卡在成員取用前到期會變成 expired，連結照舊，所以卡能不能作廢連結看 `external.link`，不看 status。結案後連結與外部備註還會變、卻不改 status，所以 `settledCardMayStillChange` 對外部卡一律為真，請示頁的 `rowVersion` 也要帶 `external` 的這幾欄。
 - 分享、修改文字、取消分享之後卡仍是 waiting，寫入後重讀等待清單，不像回答那樣握住結果：快照裡沒有可以比新舊的戳記。請示頁剛分享或取消分享的卡留在原處（`convertedIdsRef`；即時更新、收合、「回答者」篩選都不會拿掉它，張數照實算），按鈕當場換成複製外部連結・取消分享（等對方與等確認時都是這兩顆），切換標籤或離開頁面後才歸位。從長按選單分享時，送出後選單帶著新的動作再打開一次（`onHandedOutFromPressMenu`），Owner 可以直接複製連結。
 - 連結由站台記住的對外網址組成。主控台每次在 https 對外網址載入都回報（`lib/publicAddressReport.ts`；🔴 不要在瀏覽器裡記「已回報」：localStorage 依網址分開，Owner 換過網址再回來時，那個記號會讓站台一直留著外面的人打不開的網址）；`turnReplyCardExternal` 收到 409 時重讀卡片分辨是「卡已被處理」還是「沒有對外網址」，後者能補報就補報再試一次，不能就請 Owner 改用對外網址打開。

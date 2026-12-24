@@ -2445,4 +2445,6 @@ func TestMessagesAndStepsSayTheirCardIsExternal(t *testing.T) {
 	f.answer(t, f.link(t, id), `{"option_idxs":[0]}`)
 	f.confirm(t, id)
 	want(t, id, said{"answered", true})
+	f.mustWrite(t, "DELETE", id, "/external-link", "")
+	want(t, id, said{"answered", true})
 }
