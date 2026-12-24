@@ -130,17 +130,18 @@ describe("the browser's question about the local network", () => {
     expect(replaced).toEqual(["/repo/"]);
   });
 
-  it("is waited for 20 s", async () => {
+  it("is waited for 20 s, and the press still counts from its own time", async () => {
     windowRequest = () => new Promise(() => {});
     await openPage("");
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
     field().value = STATION;
     field().dispatchEvent(new Event("input"));
+    const at = Date.now();
     button().click();
     await vi.advanceTimersByTimeAsync(19_900);
     expect(asked).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(200);
-    expect(asked).toHaveLength(2);
+    expect(asked.slice(1)).toEqual([{ ocFrame: "open", station: STATION, at }]);
   });
 
   it("the page's policy lets the request go to every address Connect accepts, and to no other plain http", () => {
