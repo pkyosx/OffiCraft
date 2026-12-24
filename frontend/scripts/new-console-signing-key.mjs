@@ -1,6 +1,7 @@
 // Makes the key pair that signs consoles. The private key goes to a new file
-// only its owner can read: it becomes the CI secret OC_CONSOLE_SIGNING_KEY. The
-// public key is printed, as an entry for frame/keys.js.
+// only its owner can read: it becomes the secret OC_CONSOLE_SIGNING_KEY of the
+// GitHub environment "release". The public key is printed, as an entry for
+// frame/keys.js.
 //
 //   node scripts/new-console-signing-key.mjs <new private key file>
 import { generateKeyPairSync } from "node:crypto";

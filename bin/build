@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# officraft — zero-argument frontend build: produce frontend/dist to serve.
+# officraft — zero-argument build of the deploy binary, console included.
 #
 # The dashboard (frontend/) is a Vite + React + TypeScript app. Its built output
 # (frontend/dist, gitignored) is the static bundle the server serves at "/" so a
@@ -9,33 +9,20 @@
 # current UI. Fail-loud: a non-zero npm exit propagates (set -e), so the
 # autodeploy keeps the previous version instead of serving a broken/absent bundle.
 set -euo pipefail
-# Out of the environment before anything else runs: npm runs code of every
-# installed package. Only the signer gets the key, on stdin.
-console_signing_key="${OC_CONSOLE_SIGNING_KEY:-}"
-unset OC_CONSOLE_SIGNING_KEY
 # Build each Go module from its own go.mod, never through the root go.work:
 # in workspace mode Go picks dependency versions across all listed modules,
 # which can differ from what this module's go.mod names (go.work is for editors).
 export GOWORK=off
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$ROOT/frontend"
-# npm ci = reproducible install from package-lock.json (committed). Fall back to
-# npm install only if no lockfile is present.
-if [[ -f package-lock.json ]]; then
-  npm ci
+# OC_CONSOLE_DIST names a console that is already built, for example a signed one;
+# it is embedded as it is. Without it the console is built here, unsigned: the
+# station runs all the same, only the page on a static host cannot open it.
+if [[ -n "${OC_CONSOLE_DIST:-}" ]]; then
+  [[ -f "$OC_CONSOLE_DIST/index.html" ]] || { echo "[build] FATAL: OC_CONSOLE_DIST=$OC_CONSOLE_DIST holds no built console" >&2; exit 1; }
+  CONSOLE_DIST="$(cd "$OC_CONSOLE_DIST" && pwd)"
 else
-  npm install
-fi
-# :8770 serves the REAL backend (M1 wake demo): build with VITE_USE_MOCK=false so
-# the bundle talks to the live gated API (login -> token -> real members/activate),
-# not the mock fixtures. Frontend index.ts reads USE_MOCK = VITE_USE_MOCK !== "false".
-VITE_USE_MOCK=false npm run build
-# Without a key the station still runs; only the page on a static host cannot
-# open its console.
-if [[ -n "$console_signing_key" ]]; then
-  # A browser refuses a console with a lower sequence than one it has run.
-  console_sequence="$(git show -s --format=%ct HEAD)"
-  printf '%s\n' "$console_signing_key" | node scripts/sign-console-bundle.mjs dist "$console_sequence"
+  bash "$ROOT/bin/build-console"
+  CONSOLE_DIST="$ROOT/frontend/dist"
 fi
 
 # M4 switch: the deploy artifact is the Go server with the SPA, the seed .md
@@ -55,7 +42,7 @@ cd "$ROOT"
 WEBDIST="$ROOT/server/ocserverd/webdist"
 rm -rf "$WEBDIST"
 mkdir -p "$WEBDIST"
-cp -R "$ROOT/frontend/dist/." "$WEBDIST/"
+cp -R "$CONSOLE_DIST/." "$WEBDIST/"
 touch "$WEBDIST/.gitkeep"
 bash "$ROOT/bin/build-seedsdist"
 bash "$ROOT/bin/build-docsdist"

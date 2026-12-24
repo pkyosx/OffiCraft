@@ -565,19 +565,19 @@ else
   bad "bin/tests/publish-console-shell-guard.sh is missing"
 fi
 
-# ── bin/build and the console signing key ───────────────────────────────────
-# Own file, own tempdir with a stand-in repository, npm and go. A key that
-# reaches npm's environment changes nothing anyone would notice.
-BUILDSIGN="$HERE/build-signing-guard.sh"
+# ── bin/build and the console it embeds ─────────────────────────────────────
+# Own file, own tempdir with a stand-in repository, npm and go. It walks the way a
+# fork builds a signed server, which nothing else here takes.
+BUILDCONSOLE="$HERE/build-console-guard.sh"
 echo
-if [[ -f "$BUILDSIGN" ]]; then
-  if run_guard "$BUILDSIGN"; then
-    ok "bin/build console signing suite passed"
+if [[ -f "$BUILDCONSOLE" ]]; then
+  if run_guard "$BUILDCONSOLE"; then
+    ok "bin/build console suite passed"
   else
-    bad "bin/build console signing suite FAILED (see output above)"
+    bad "bin/build console suite FAILED (see output above)"
   fi
 else
-  bad "bin/tests/build-signing-guard.sh is missing"
+  bad "bin/tests/build-console-guard.sh is missing"
 fi
 
 # ── guard-of-the-guard (T-d3e3 rework) ──────────────────────────────────────

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { spawnSync } from "node:child_process";
 import { createHash, generateKeyPairSync, webcrypto } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -111,6 +111,32 @@ describe("sign-console-bundle", () => {
     );
   });
 
+  it("refuses a console holding a link, and does not write through one", () => {
+    const outside = join(root, "outside");
+    writeFileSync(outside, "untouched");
+    for (const path of ["assets/link.js", "console-bundle.signed"]) {
+      const dist = builtConsole();
+      symlinkSync(outside, join(dist, path));
+      expect(run("sign-console-bundle.mjs", [dist, "1"], readFileSync(keyFile))).toMatchObject({
+        status: 1,
+        stdout: "",
+        stderr: expect.stringContaining(`${path} is not a regular file`),
+      });
+      expect(readFileSync(outside, "utf8")).toBe("untouched");
+    }
+  });
+
+  it("refuses two files the station would serve at one path", () => {
+    const dist = builtConsole();
+    writeFileSync(join(dist, "channel/occhannel.wasm"), "another");
+    expect(run("sign-console-bundle.mjs", [dist, "1"], readFileSync(keyFile))).toMatchObject({
+      status: 1,
+      stdout: "",
+      stderr: expect.stringContaining("two files are served at /channel/occhannel.wasm"),
+    });
+    expect(existsSync(signedFile(dist))).toBe(false);
+  });
+
   it("signs what WebCrypto verifies, and nothing else", async () => {
     const dist = builtConsole();
     run("sign-console-bundle.mjs", [dist, "7"], readFileSync(keyFile));
@@ -194,5 +220,41 @@ describe("verify-console-bundle", () => {
     ["the server has two", () => verify(server(signed, "\0", signed), [jwk]), "the server holds 2 signed consoles instead of one\n"],
   ])("refuses when %s", (_, refused, stderr) => {
     expect(refused()).toEqual({ status: 1, stdout: "", stderr });
+  });
+
+  describe("given a folder", () => {
+    const signedConsole = (sequence = "42") => {
+      const dist = builtConsole();
+      run("sign-console-bundle.mjs", [dist, sequence], readFileSync(keyFile));
+      return dist;
+    };
+    const verifyFolder = (dist: string, keys: unknown[] = [jwk]) =>
+      run("verify-console-bundle.mjs", ["42", dist], "", { OC_FRAME_KEYS_JS: `self.OC_FRAME_KEYS = ${JSON.stringify(keys)};` });
+
+    it("accepts it when its files are the signed ones", () => {
+      expect(verifyFolder(signedConsole())).toEqual({ status: 0, stdout: "6 files, sequence 42, key 1 of 1\n", stderr: "" });
+    });
+
+    it("names every file that is changed, missing or not signed", () => {
+      const dist = signedConsole();
+      writeFileSync(join(dist, "assets/app.js"), "evil");
+      writeFileSync(join(dist, "channel/occhannel.wasm.gz"), gzipSync("evil"));
+      renameSync(join(dist, "assets/app.css"), join(dist, "assets/themes/app.css"));
+      expect(verifyFolder(dist)).toEqual({
+        status: 1,
+        stdout: "",
+        stderr:
+          "these files are not the signed ones: /assets/app.css (missing), /assets/app.js (changed), " +
+          "/assets/themes/app.css (not signed), /channel/occhannel.wasm (changed)\n",
+      });
+    });
+
+    it.each([
+      ["it is not signed", () => verifyFolder(builtConsole()), "the folder has no console-bundle.signed\n"],
+      ["another key signed it", () => verifyFolder(signedConsole(), [other()]), "none of the 1 public keys in frontend/frame/keys.js made this signature\n"],
+      ["it is of another commit", () => verifyFolder(signedConsole("41")), "the signed sequence is 41, not 42\n"],
+    ])("refuses it when %s", (_, refused, stderr) => {
+      expect(refused()).toEqual({ status: 1, stdout: "", stderr });
+    });
   });
 });

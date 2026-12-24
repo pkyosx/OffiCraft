@@ -72,9 +72,24 @@ cd e2e_test && bash run_all.sh
 
 #### 發版時怎麼簽
 
-- `bin/build` 在環境變數 `OC_CONSOLE_SIGNING_KEY`（私鑰，PKCS#8 PEM，ECDSA P-256）有值時，用 `frontend/scripts/sign-console-bundle.mjs` 簽建好的前端，結果嵌進 `ocserverd`。沒有金鑰照樣建得出來，站台在自己的網址上完全正常，只是外框打不開它，會說「這個站台還不能從這裡開啟」。
-- `bin/release publish` 沒有金鑰就什麼都不建、直接報錯；只有 `--dry-run` 可以沒有。打包後它會從每個平台的 `ocserverd` 取出簽過的控制台，用**那顆 commit** 的 `keys.js` 驗一次，驗不過就不上傳。
-- 私鑰是 GitHub 上 environment `release` 的 secret `OC_CONSOLE_SIGNING_KEY`，只交給 `ci.yml` 的 `auto-beta` 裡發佈那一步。🔴 不要改放成 repository secret：任何人推一條分支，用自己寫的 workflow 就能把它印出來。這個 environment 要在 GitHub 設定成只有 `main` 能用，repo 裡沒有東西替你檢查。
+私鑰外洩就收不回來，而建置會執行每個 npm 套件的程式，它們改得到同一個 job 裡的任何檔案、也讀得到其他程式的記憶體。所以 `ci.yml` 在全部檢查通過後，分三個 job 發版：
+
+1. `build-console`：沒有任何 secret。用 `bin/build-console` 建出 `frontend/dist`，上傳成 artifact。
+2. `sign-console`：唯一拿得到私鑰的 job。下載 artifact、只當資料讀，用 `frontend/scripts/sign-console-bundle.mjs` 簽，上傳簽章檔。🔴 不要在這個 job 加任何會執行 npm 套件、還原 cache 或執行 artifact 內容的步驟；`bin/tests/auto-beta-guard.sh` 逐項釘住它有哪些步驟。
+3. `auto-beta`：把兩個 artifact 合成一個資料夾，交給 `bin/release publish --console <資料夾>`。
+
+- `bin/release publish` 在建置前，用**那顆 commit** 的 `keys.js` 驗簽章，並逐檔核對：每個檔案都要和簽過的清單相同，不多也不少。打包後再從每個平台的 `ocserverd` 取出簽過的控制台驗一次。任何一項不過就不上傳。
+- 這樣擋住的是**偷走私鑰**，擋不住**壞套件改掉這一版的內容**：它在 `build-console` 裡改的東西照樣會被簽進去。
+- 私鑰（PKCS#8 PEM，ECDSA P-256）是 GitHub 上 environment `release` 的 secret `OC_CONSOLE_SIGNING_KEY`。🔴 不要改放成 repository secret：任何人推一條分支，用自己寫的 workflow 就能把它印出來。這個 environment 要在 GitHub 設定成只有 `main` 能用，repo 裡沒有東西替你檢查。
+- 直接跑 `bin/build` 會自己建一份沒簽的控制台。站台在自己的網址上完全正常，只是外框打不開它，會說「這個站台還不能從這裡開啟」。
+
+自己簽一份，再建進 `ocserverd`（fork 或本機測試用；三行都在 repo 根目錄跑）：
+
+```bash
+bash bin/build-console
+node frontend/scripts/sign-console-bundle.mjs frontend/dist "$(git show -s --format=%ct HEAD)" < <私鑰檔>
+OC_CONSOLE_DIST="$PWD/frontend/dist" bash bin/build
+```
 
 #### 金鑰
 
@@ -115,7 +130,7 @@ bash bin/publish-console-shell
 - **只替官方版本放頁面**：檔案原封不動，照上面發佈就好，不用 Go、不用建置、也不用金鑰。官方頁面換了內容（例如金鑰）才要同步 fork 並重新發佈。
 - **改了 OffiCraft 本身**：官方頁面不會執行你的控制台，要用自己的一套。
   1. 做兩把金鑰，把 `keys.js` 的內容**換成**自己的兩把公鑰，合併到 fork 的 `main`，再發佈自己的頁面。
-  2. 建置時帶上自己的私鑰，例如 `OC_CONSOLE_SIGNING_KEY="$(cat <私鑰檔>)" bash bin/build`。`bin/ocserver install` 會呼叫 `bin/build`，同樣帶著這個變數即可。
+  2. 用自己的私鑰簽，照〈發版時怎麼簽〉最後那三行。`bin/ocserver install` 會呼叫 `bin/build`，所以把第三行換成帶著同一個 `OC_CONSOLE_DIST` 跑它即可。
   3. 要由 fork 的 GitHub Actions 發版，就在 fork 建立 environment `release` 和它的 secret，並把 `ci.yml` 裡 `bin/next-beta-tag` 與 `bin/release` 兩步的 `OC_RELEASE_GH_REPO` 設成自己的 repo：不設就會對官方 repo 操作。站台檢查更新的來源是 `server/ocserverd/update_check.go` 的 `releaseRepo`，安裝腳本的是 `OC_INSTALL_REPO`，也要一起改，否則站台會更新回官方版本。
 
 ### 本機測試的核心上限：`OC_LOCAL_TEST_WORKERS`（預設 4）
@@ -273,7 +288,7 @@ cd /path/to/another-copy && bash bin/ci.sh   # 與別份副本並跑是支援的
 
 （這裡曾經寫過兩個「為什麼判準留在本機」的理由，**兩個今天都不成立，留著是為了讓下一個人知道它們被推翻了、不要再重提**：①「不付 GitHub Actions」——repo 轉 PUBLIC 後就不成立，公開 repo 用標準 runner 是免費的；②「gate 裡有大量 host-shaped 與逐位元組比對的步驟，不想把權威搬到雲上」——**T-4d88 把每一格都改在 macOS runner 上跑之後，那個顧慮消失了**，而 owner 2026-08-11 已裁定判準改看雲端。）
 
-**雲端 check（`.github/workflows/ci.yml`）**：`pull_request` **與 push-to-`main`** 兩個觸發（後者由 T-ab2a 補上：在那之前，合併之後沒有任何東西會跑，所以兩個各自綠的 PR 併起來讓主幹變紅時，要等到下一個開 PR 的人繼承那片紅才會有人發現）。兩個觸發跑的是**同一組檢查、同一份定義**——刻意不為 `main` 另列一份清單。⚠️ **「同一組 job」已經不字面為真**:`notify-main-red`(T-5d3b)與 `auto-beta`(T-9fe3)都是 main-only,PR 上不會跑。字面成立的是**檢查**這一層——那兩個 job 都不檢查任何東西,`main` 不會跑任何 PR 跑不到的檢查——而這一層由 `bin/tests/auto-beta-guard.sh` 用差集擋住(見〈自動發 beta〉)。`main` 上另外**關掉 cancel-in-progress**：被取消的 run 回的是 `cancelled` 而不是紅，那會讓真正弄壞主幹的那顆 commit 完全沒有判決，在 commit 列表上跟「通過了」長得一樣。內容是「雲端跑得動的全部」,而**清單刻意不複製到這裡**(見根目錄 `AGENTS.md` 規則 6:不把會漂的清單寫進文字;本檔下面那句「裡面沒有、也不准有第二份模組清單或閘門清單」講的就是這件事,而這一段本來自己就是那第二份)——以 `Makefile` 的具名項目為準:`grep -nE '^[a-z][a-z0-9-]*:' Makefile`。⚠️ **上行契約那一對是 T-uplink-cloud 從「只在本機」搬上來的，而且兩支一起搬**：它純用 python3 標準函式庫掃 tracked 檔，不要服務、不要金鑰、沒有 macOS 形狀（python3 本來就是這支腳本的硬相依——conformance venv 就在用）。只搬掃描器不搬陽性對照會更糟：沒被驗過的掃描器照樣印綠，那正是「綠得有洞」。⚠️ **這是新增、不是搬離**：`bin/ci.sh` 兩支照跑。⚠️ 🔴 **這一段原本接著寫「`bin/ci.sh` 是完整集合、仍是 land 權威，雲端這份是它在乾淨 Linux 機器上的子集 cross-check」——那句話今天兩個部分都不成立，一併改掉**：(a) **判準已經改在雲端**（owner 2026-08-11，見〈CI〉那段的原話）；(b) **雲端不是本機的子集**：Linux runner 上只重跑 Go 的檢查，其餘都在 macOS。今天的實況是：**兩邊呼叫的是同一份做法**（`Makefile` 的具名項目），差別只在**誰在跑、以誰為準**——雲端那一輪是判準，本機那支是開發當下自己驗自己那塊用的。
+**雲端 check（`.github/workflows/ci.yml`）**：`pull_request` **與 push-to-`main`** 兩個觸發（後者由 T-ab2a 補上：在那之前，合併之後沒有任何東西會跑，所以兩個各自綠的 PR 併起來讓主幹變紅時，要等到下一個開 PR 的人繼承那片紅才會有人發現）。兩個觸發跑的是**同一組檢查、同一份定義**——刻意不為 `main` 另列一份清單。⚠️ **「同一組 job」已經不字面為真**:`notify-main-red`(T-5d3b)、`auto-beta`(T-9fe3)和它前面的 `build-console`、`sign-console` 都是 main-only,PR 上不會跑。字面成立的是**檢查**這一層——這幾個 job 都不檢查任何東西,`main` 不會跑任何 PR 跑不到的檢查——而這一層由 `bin/tests/auto-beta-guard.sh` 用差集擋住(見〈自動發 beta〉)。`main` 上另外**關掉 cancel-in-progress**：被取消的 run 回的是 `cancelled` 而不是紅，那會讓真正弄壞主幹的那顆 commit 完全沒有判決，在 commit 列表上跟「通過了」長得一樣。內容是「雲端跑得動的全部」,而**清單刻意不複製到這裡**(見根目錄 `AGENTS.md` 規則 6:不把會漂的清單寫進文字;本檔下面那句「裡面沒有、也不准有第二份模組清單或閘門清單」講的就是這件事,而這一段本來自己就是那第二份)——以 `Makefile` 的具名項目為準:`grep -nE '^[a-z][a-z0-9-]*:' Makefile`。⚠️ **上行契約那一對是 T-uplink-cloud 從「只在本機」搬上來的，而且兩支一起搬**：它純用 python3 標準函式庫掃 tracked 檔，不要服務、不要金鑰、沒有 macOS 形狀（python3 本來就是這支腳本的硬相依——conformance venv 就在用）。只搬掃描器不搬陽性對照會更糟：沒被驗過的掃描器照樣印綠，那正是「綠得有洞」。⚠️ **這是新增、不是搬離**：`bin/ci.sh` 兩支照跑。⚠️ 🔴 **這一段原本接著寫「`bin/ci.sh` 是完整集合、仍是 land 權威，雲端這份是它在乾淨 Linux 機器上的子集 cross-check」——那句話今天兩個部分都不成立，一併改掉**：(a) **判準已經改在雲端**（owner 2026-08-11，見〈CI〉那段的原話）；(b) **雲端不是本機的子集**：Linux runner 上只重跑 Go 的檢查，其餘都在 macOS。今天的實況是：**兩邊呼叫的是同一份做法**（`Makefile` 的具名項目），差別只在**誰在跑、以誰為準**——雲端那一輪是判準，本機那支是開發當下自己驗自己那塊用的。
 
 **主幹紅了誰會知道（T-5d3b）**：上面那句「要等到下一個開 PR 的人繼承那片紅才會有人發現」原本只被修掉一半——判決確實掛在那顆 commit 上了，但「有人收到通知」這半沒有任何機制（GitHub 的預設失敗通知是每個帳號自己的設定，從 repo 這邊讀不到）。現在 workflow 多一個 `notify-main-red` job：**只在 push-to-`main` 且有 job 失敗時**，打一發回呼到維護者（Kyle）的收件匣，內容是一行「哪顆 commit、哪些 job 紅、執行紀錄連結」。owner 裁定（`rc-c2edbfdc36a1`）**只做回呼、不自動開 issue**。
 
@@ -317,11 +332,12 @@ CI 的 wire-freeze gate 擋任何未過 spec 的漂移；行為面由 `conforman
 發版只有兩條指令,`bin/release` 全包,**不再有「印一行 `gh release create` 給人貼」的半套形式**(舊的 `bash bin/release <tag>` 已移除,打它會拿到非零退出 + 正確替代指令):
 
 ```
-bin/release publish --beta <tag> --target <sha> [--dry-run] [--no-settle]
+bin/release publish --beta <tag> --target <sha> --console <dir> [--no-settle]
+bin/release publish --beta <tag> --target <sha> --dry-run [--console <dir>]
 bin/release promote <tag> --notes <file> [--no-announce] [--dry-run]
 ```
 
-🔴 **真正的 `publish` 只在 GitHub Actions 裡跑。** 它要用簽控制台的私鑰,而那把私鑰只有 `auto-beta` 的發佈步驟拿得到(見〈從靜態主機（GitHub Pages）開啟的控制台〉)。在自己的機器上只能用 `--dry-run` 彩排,那不需要金鑰。`promote` 不重 build、不簽任何東西,在本機跑,也不需要金鑰。
+🔴 **真正的 `publish` 在 GitHub Actions 裡跑。** 它要一份簽過的控制台(`--console`),而私鑰只有 `sign-console` 這個 job 拿得到(見〈從靜態主機（GitHub Pages）開啟的控制台〉)。沒有 `--console` 就什麼都不建、直接報錯。在自己的機器上用 `--dry-run` 彩排,那不需要 `--console`,控制台會是沒簽的。`promote` 不重 build、不簽任何東西,在本機跑,也不需要金鑰。
 
 平常不用指定版號:合併到 `main` 就會自動發一顆 beta(見〈主幹綠自動發 beta〉)。要自己選版號時,手動啟動 `ci` 這支 workflow:
 
@@ -329,7 +345,7 @@ bin/release promote <tag> --notes <file> [--no-announce] [--dry-run]
 gh workflow run ci.yml --repo pkyosx/OffiCraft --ref main -f version=vX.Y.Z
 ```
 
-它先對 `main` 最新的 commit 跑完全部檢查,全綠才以這個版號發成 beta。版號必須大於所有現存版本,否則不發。🔴 跑的期間 `main` 又前進了,就什麼都不會發佈,而且這一輪仍是綠的,只留一則 `auto-beta skipped` 的提示:發完要確認版本真的出現,沒有就重新啟動一次。`--ref` 不是 `main` 時只跑檢查,不發版。
+它先對 `main` 最新的 commit 跑完全部檢查,全綠才以這個版號發成 beta。版號只能是 `v<major>.<minor>.<patch>`(純數字、沒有前導零、每段最多 6 位),而且必須大於所有現存版本,否則不發。🔴 跑的期間 `main` 又前進了,就什麼都不會發佈,這一輪會變紅並說明原因:重新啟動一次。`--ref` 不是 `main` 時只跑檢查,不發版。
 
 - `publish` 從 `<sha>` 切一個**丟棄式 detached staging worktree**(不是「當前 tree 乾淨就好」——bytes 來自你指名的那個 commit),在裡面 build、打包每個支援平台各一個 tarball(平台清單是 `bin/release` 的 `RELEASE_PLATFORMS`),**上傳前先驗 artifact**(每個 tarball 的 member list、每顆 binary 都是該 tarball 平台的執行檔格式、從 `go version -m` 讀 ocserverd 真正被 link 進去的 `appVersion`/`buildSHA`、`shasum -c`),然後**一次** `gh release create --prerelease --target <sha>` 帶齊全部 asset(所以不存在「release 已建立但 asset 只上傳一半」的視窗)。
 - 🔴 **`publish` 在 build 之前會先讀「這顆 commit 自己那一輪 GitHub Actions 的判決」,不綠就不發(T-b65e 立閘;T-7e6c 換證據來源,owner 卡 `rc-56fecb4d5aa3`)**。它**不再自己重跑一輪 CI**,而是拿 `GITHUB_RUN_ID` 去問 Actions API 兩件事:
@@ -342,7 +358,7 @@ gh workflow run ci.yml --repo pkyosx/OffiCraft --ref main -f version=vX.Y.Z
     - 🔴 **token 在但被拒(401／403)⇒ 照樣 fail closed,不退回匿名重試**。理由:那代表閘自己的接線壞了(workflow 就是為此才給 `actions: read`),誠實的答案是停下來;退回匿名會讓判決的**來源變得不確定**(同一次發版在不同日子用兩種方式驗,只能細讀 log 才分得出來),而來源可證正是這道閘存在的意義;而且它在「看起來最該保護」的那格根本沒用——匿名正是我們帶 token 要離開的那條路。代價是一次紅的 auto-beta(改 `permissions:` 幾分鐘可修),而靜默降級的代價是一個沒人說得出來源的判決。
     - **token 不進 argv、不落地**:用 `curl --config -`(從 stdin 讀設定),所以 `ps` 看不到、也不會留在 per-run 證據目錄裡(那個目錄比那次執行活得久)。log 只說用了哪一種模式,從不印值。
   - 🔴 **涵蓋範圍反而變大**:`bin/ci.sh` 的 29 個 target 裡**沒有 `macos-e2e`**(真瀏覽器 e2e),而那是全線唯一真正在驗行為的一項。舊的「自己重跑一輪」結構上**看不到它**,新的看得到。`bin/tests/release-guard.sh` 的 G2b 專門釘住「`macos-e2e` 必須在被檢查的清單內」,`bin/tests/auto-beta-guard.sh` 的 W1b 釘住那份清單與 workflow 的 gate set 不得漂移。
-  - 🔴 **在 Actions 以外跑沒有這道閘**(owner 卡 `rc-538d9ca1ad1d` 明示接受):沒有 `GITHUB_RUN_ID`,也就沒有「這一輪」可讀 ⇒ **印警告(逐字說 NO CI VERDICT WAS CHECKED)後繼續**。沒有簽章私鑰時,走得到這裡的只有 `--dry-run` 彩排。⚠️ 這不是跳過開關:**沒有任何 flag / env / 參數可以關掉這道閘**,自動那條路(auto-beta)永遠在一個 run 裡,永遠會硬擋。舊卡 `rc-ffb4b06ad1d9` 的「no exceptions」是在「閘=本地跑一輪 CI」的前提下拍的,已被上面兩張卡取代。
+  - 🔴 **在 Actions 以外跑沒有這道閘**(owner 卡 `rc-538d9ca1ad1d` 明示接受):沒有 `GITHUB_RUN_ID`,也就沒有「這一輪」可讀 ⇒ **印警告(逐字說 NO CI VERDICT WAS CHECKED)後繼續**。沒有 Actions 簽過的控制台時,走得到這裡的只有 `--dry-run` 彩排。⚠️ 這不是跳過開關:**沒有任何 flag / env / 參數可以關掉這道閘**,自動那條路(auto-beta)永遠在一個 run 裡,永遠會硬擋。舊卡 `rc-ffb4b06ad1d9` 的「no exceptions」是在「閘=本地跑一輪 CI」的前提下拍的,已被上面兩張卡取代。
   - **代價變了**:staging worktree 那一輪 10 分鐘以上的重跑**沒有了**,`--dry-run` 彩排也跟著變便宜。證據目錄仍**不會自動清理**(`dist/release/ci/`,gitignored,自己看著清)。
   - `promote` **刻意不再驗一次**:它不重 build,出貨的 bytes 就是那顆 beta 已經被這道閘驗過的 bytes。
 - 🔴 **出 GA 前的那一輪由人自己跑,不在 `promote` 裡**:`publish` 那道閘讀的是雲端那一輪,裡面的 `e2e-isolation-guard` **一支 playwright spec 都沒跑**(它只驗 `run_all.sh` 的 wiring 形狀);真正跑瀏覽器的是 `macos-e2e`,但那也不等於 `bin/local-ci.sh` 的完整 pre-GA 輪。要在出 GA 前真的把 spec 跑過一遍,跑 `bash bin/local-ci.sh`(改到 live-agent 行為時加 `--live-agent`,會花錢),見〈CI〉。**這刻意沒有被接進 `bin/release`**——那會讓每一顆 beta 都多付一輪 e2e,而自動發 beta 是無人值守的。
@@ -410,9 +426,9 @@ isDraft False | isPrerelease True | targetCommitish fb89a69aad8c
 
 實作分三塊,`.github/workflows/ci.yml` 裡只有呼叫、沒有邏輯(照該檔檔頭「WHAT runs 一律住在 repo 的腳本裡」):
 
-- **`bin/next-beta-tag`** —— 唯讀算版號,`v<major>.<minor>.<patch+1>`(不帶後綴 —— rc-d388651a4e2a option 0 定案:發出來那一刻就叫 vX.Y.Z,不分 beta/final 兩種名字),基底是**現存最大 semver**。「現存」= **git tag ∪ GitHub release 的 tag** 兩者聯集(release 被刪掉會留下 git tag、手推的 tag 從來沒有 release,只讀一邊算出來的名字會撞);比較是 **semver 語意**不是字串排序(`beta.10` > `beta.9`,`v0.5.78` > `v0.5.9`),這也涵蓋轉正前遺留的舊式 `-beta.1` tag(不重寫舊 tag,只是新算出來的名字不再帶後綴);候選集合是空的就**硬失敗**,不會退回 `v0.0.1`(空集合的現實原因是查詢壞了,而那個「貼心的」退路會在一個有上百個 release 的 repo 上重發史前版號)。任一邊查詢失敗一律致命。腳本名字和「next beta tag」這個說法還沒改 —— 它已經不算 beta 了,改名是另一個決定(見 PR)。帶 `--as <version>` 時改為檢查指定的版號:必須大於所有現存版本,通過就原樣印出。
-- **`ci.yml` 的 `auto-beta` job** —— `needs` 是**全部** gate job(「主幹綠」必須是指全部檢查),`if` 要求 `event_name` 是 `push` 或 `workflow_dispatch`(手動指定版號),而且 `ref == 'refs/heads/main'`,`runs-on: macos-15`(`bin/release publish` 只跑 darwin/arm64,而且它在 build 前讀的是**這一輪 workflow 對這顆 commit 已經跑出來的判決**,不是自己另外跑一輪——⚠️ T-7e6c 之前這裡是「在 staging worktree 裡跑完整 `bin/ci.sh` 再 build」,那句舊文在 T-7e6c 之後已經是假的(owner 裁定見 card rc-56fecb4d5aa3)),`permissions: contents: write` **只掛在這一個 job**、workflow 層維持 `read`、用內建 `GITHUB_TOKEN`(無 PAT);唯一的 secret 是 environment `release` 的 `OC_CONSOLE_SIGNING_KEY`,只寫在發佈那一步的 `env:`。publish 那一步釘的是**觸發那一顆 commit**、不是 job 開跑時 `main` 指到哪,而值是**走 `env:` 進去的**(`OC_TARGET_SHA: ${{ github.sha }}`,`run:` 裡用加引號的 `"$OC_TARGET_SHA"`)——**不是把 `${{ }}` 直接插進 `run:` 腳本本體**。⚠️ 這一句以前寫的是插值形狀,而樹上早就是 `env:` 了;照舊文改回插值不會有任何東西紅(守衛只認語意、不認寫法,見下一條),所以這裡把實際形狀寫死。理由在 `ci.yml` 那段註解裡:插值是 shell 之前的文字替換,`env:` 不需要「值剛好安全」這種運氣。
-- **`bin/tests/auto-beta-guard.sh`** —— 由 `bin/tests/run.sh` 派出(即 `make test-bin-guards`)。⚠️ **這是全 repo 唯一會解析 `.github/workflows/*.yml` 的東西**:曾經有一次改動本機全綠、GitHub 直接 startup failure(零 job、什麼都沒跑,而畫面上跟「沒紅」一樣),所以第一條斷言就是「它 parse 得動」,而且**拿不到 parser 是 FAIL 不是 skip**。parser 用 **ruby + 內建 psych**——hosted macOS runner **沒有 PyYAML**,ruby 兩邊都有;另有一組**陽性對照**先確認那個 parser 是真的(餵一份確定無效的 YAML 必須被拒、餵一份最小合法 workflow 必須被接受),因為「解析器有解析到」是其餘每條斷言的前提,而審查者實測用一個假 `ruby` 讓一份壞掉的 ci.yml 拿到滿分。其餘擋:`needs` 與**已宣告的 gate job 集合**的**差集兩個方向都必須為空**(判準是計算式不是列舉表:少一個 gate 會叫,把非 gate 的 job 塞進 `needs` 也會叫)。⚠️ **差集的對象是 gate 集合、不是「全部 job 扣掉自己」**——T-5d3b 的 `notify-main-red` 只在失敗時跑,`auto-beta` 等它就永遠不會跑,而 `notify-main-red` 又必須 needs `auto-beta`,兩條加起來會是 `needs` 循環、GitHub 整份拒絕零個 job。**哪個 job 是 gate 由 job 自己在 `ci.yml` 裡用 `# oc-job-role:` 標記宣告,並且由守衛強制**:沒標記、標兩個、值讀不懂、或文字掃描與 YAML parser 對「有哪些 job」看法不一致,一律 **FAIL 並點名那幾行**(分類不出來絕不默默歸邊);標記還要被佐證——宣告非 gate 的 job 必須把 `if` 釘在 `refs/heads/main`,宣告 gate 的不准釘,所以「給一道真的閘加 `if` 讓它在 PR 上跳過」不能拿來把它移出必等集合。⚠️ **另有 W1x:宣告 not-a-gate 的 job 集合必須恰好是 `{notify-main-red, auto-beta}`**——老實標、`if` 也釘對的**第三個**非閘 job 一樣會紅並被點名行號。理由是「離開 auto-beta 的必等集合」是一個有 owner 裁定在背後的決定:裁定豁免的 job 就是這道守衛裡 `RULED_EXEMPT` 列的那些,沒有別的名單;新增一個要先有它自己的 owner 裁定,再加進這道守衛,而那就是裁定要求的有意識動作。其餘擋:`if` 兩個條件都在、`contents: write` 只在這個 job、`.github/` 底下**除了 `ga-promote.yml` 那一支之外不得出現** beta→final 那個子命令的名字、**也不得出現會搬動 Latest 指向或發佈 draft 的那組 `gh release edit` 旗標**(W4/W4b;而豁免的那一支要付代價,見 W4e)、publish 呼叫必須帶 `--no-settle` 且 `--target`／`--beta` 的值**在語意上**綁到觸發 commit 的 SHA 與算出來的 tag(走 `env:` 或直接插值都算,守衛不寫死其中一種形狀)、publish step 必須被 staleness 那一關 gate 住、checkout 必須 `fetch-depth: 0` **且** `fetch-tags: true`、`.github/workflows/` 底下**除 `ci.yml` 外只能有 `ga-promote.yml` 與 `go-security-bump.yml`,前者只能 `workflow_dispatch` 觸發,後者只能 `schedule` 加 `workflow_dispatch`**(W4c/W4f)。版號規則本身用假 tag 清單直接餵函式測(`beta.9` vs `beta.10`、只有正式版、清單為空、撞名拒絕),**候選集怎麼湊出來的另有一組(S 段)直接驅動 `nbt_collect_candidate_tags`**:兩源聯集真的是聯集、任一源非零退出致命、任一源 rc=0 但回空**也**致命。
+- **`bin/next-beta-tag`** —— 唯讀算版號,`v<major>.<minor>.<patch+1>`(不帶後綴 —— rc-d388651a4e2a option 0 定案:發出來那一刻就叫 vX.Y.Z,不分 beta/final 兩種名字),基底是**現存最大 semver**。「現存」= **git tag ∪ GitHub release 的 tag** 兩者聯集(release 被刪掉會留下 git tag、手推的 tag 從來沒有 release,只讀一邊算出來的名字會撞);比較是 **semver 語意**不是字串排序(`beta.10` > `beta.9`,`v0.5.78` > `v0.5.9`),這也涵蓋轉正前遺留的舊式 `-beta.1` tag(不重寫舊 tag,只是新算出來的名字不再帶後綴);候選集合是空的就**硬失敗**,不會退回 `v0.0.1`(空集合的現實原因是查詢壞了,而那個「貼心的」退路會在一個有上百個 release 的 repo 上重發史前版號)。任一邊查詢失敗一律致命。腳本名字和「next beta tag」這個說法還沒改 —— 它已經不算 beta 了,改名是另一個決定(見 PR)。帶 `--as <version>` 時改為檢查指定的版號:格式要是 `v<major>.<minor>.<patch>`、每段最多 6 位,而且大於所有現存版本,通過就原樣印出。
+- **`ci.yml` 的 `auto-beta` job** —— `needs` 是**全部** gate job(「主幹綠」必須是指全部檢查)加上 `build-console` 與 `sign-console`,`if` 要求 `event_name` 是 `push` 或 `workflow_dispatch`(手動指定版號),而且 `ref == 'refs/heads/main'`,`runs-on: macos-15`(`bin/release publish` 只跑 darwin/arm64,而且它在 build 前讀的是**這一輪 workflow 對這顆 commit 已經跑出來的判決**,不是自己另外跑一輪——⚠️ T-7e6c 之前這裡是「在 staging worktree 裡跑完整 `bin/ci.sh` 再 build」,那句舊文在 T-7e6c 之後已經是假的(owner 裁定見 card rc-56fecb4d5aa3)),`permissions: contents: write` **只掛在這一個 job**、workflow 層維持 `read`、用內建 `GITHUB_TOKEN`(無 PAT),沒有任何 secret。publish 那一步釘的是**觸發那一顆 commit**、不是 job 開跑時 `main` 指到哪,而值是**走 `env:` 進去的**(`OC_TARGET_SHA: ${{ github.sha }}`,`run:` 裡用加引號的 `"$OC_TARGET_SHA"`)——**不是把 `${{ }}` 直接插進 `run:` 腳本本體**。⚠️ 這一句以前寫的是插值形狀,而樹上早就是 `env:` 了;照舊文改回插值不會有任何東西紅(守衛只認語意、不認寫法,見下一條),所以這裡把實際形狀寫死。理由在 `ci.yml` 那段註解裡:插值是 shell 之前的文字替換,`env:` 不需要「值剛好安全」這種運氣。
+- **`bin/tests/auto-beta-guard.sh`** —— 由 `bin/tests/run.sh` 派出(即 `make test-bin-guards`)。⚠️ **這是全 repo 唯一會解析 `.github/workflows/*.yml` 的東西**:曾經有一次改動本機全綠、GitHub 直接 startup failure(零 job、什麼都沒跑,而畫面上跟「沒紅」一樣),所以第一條斷言就是「它 parse 得動」,而且**拿不到 parser 是 FAIL 不是 skip**。parser 用 **ruby + 內建 psych**——hosted macOS runner **沒有 PyYAML**,ruby 兩邊都有;另有一組**陽性對照**先確認那個 parser 是真的(餵一份確定無效的 YAML 必須被拒、餵一份最小合法 workflow 必須被接受),因為「解析器有解析到」是其餘每條斷言的前提,而審查者實測用一個假 `ruby` 讓一份壞掉的 ci.yml 拿到滿分。其餘擋:`needs` 與**已宣告的 gate job 集合**的**差集兩個方向都必須為空**(判準是計算式不是列舉表:少一個 gate 會叫,把非 gate 的 job 塞進 `needs` 也會叫)。⚠️ **差集的對象是 gate 集合、不是「全部 job 扣掉自己」**——T-5d3b 的 `notify-main-red` 只在失敗時跑,`auto-beta` 等它就永遠不會跑,而 `notify-main-red` 又必須 needs `auto-beta`,兩條加起來會是 `needs` 循環、GitHub 整份拒絕零個 job。**哪個 job 是 gate 由 job 自己在 `ci.yml` 裡用 `# oc-job-role:` 標記宣告,並且由守衛強制**:沒標記、標兩個、值讀不懂、或文字掃描與 YAML parser 對「有哪些 job」看法不一致,一律 **FAIL 並點名那幾行**(分類不出來絕不默默歸邊);標記還要被佐證——宣告非 gate 的 job 必須把 `if` 釘在 `refs/heads/main`,宣告 gate 的不准釘,所以「給一道真的閘加 `if` 讓它在 PR 上跳過」不能拿來把它移出必等集合。⚠️ **另有 W1x:宣告 not-a-gate 的 job 集合必須恰好是 `{notify-main-red, auto-beta}`**——老實標、`if` 也釘對的**第三個**非閘 job 一樣會紅並被點名行號。理由是「離開 auto-beta 的必等集合」是一個有 owner 裁定在背後的決定:裁定豁免的 job 就是這道守衛裡 `RULED_EXEMPT` 列的那些,沒有別的名單;新增一個要先有它自己的 owner 裁定,再加進這道守衛,而那就是裁定要求的有意識動作。發版流程中自成一個 job 的部分另有角色 `release-step`:它**留在** `auto-beta` 的必等集合裡,`if` 必須和 `auto-beta` 相同,名單是守衛裡的 `RELEASE_STEPS`。其餘擋:`if` 兩個條件都在、`contents: write` 只在這個 job、`.github/` 底下**除了 `ga-promote.yml` 那一支之外不得出現** beta→final 那個子命令的名字、**也不得出現會搬動 Latest 指向或發佈 draft 的那組 `gh release edit` 旗標**(W4/W4b;而豁免的那一支要付代價,見 W4e)、publish 呼叫必須帶 `--no-settle` 且 `--target`／`--beta` 的值**在語意上**綁到觸發 commit 的 SHA 與算出來的 tag(走 `env:` 或直接插值都算,守衛不寫死其中一種形狀)、publish step 必須被 staleness 那一關 gate 住、checkout 必須 `fetch-depth: 0` **且** `fetch-tags: true`、`.github/workflows/` 底下**除 `ci.yml` 外只能有 `ga-promote.yml` 與 `go-security-bump.yml`,前者只能 `workflow_dispatch` 觸發,後者只能 `schedule` 加 `workflow_dispatch`**(W4c/W4f)。版號規則本身用假 tag 清單直接餵函式測(`beta.9` vs `beta.10`、只有正式版、清單為空、撞名拒絕),**候選集怎麼湊出來的另有一組(S 段)直接驅動 `nbt_collect_candidate_tags`**:兩源聯集真的是聯集、任一源非零退出致命、任一源 rc=0 但回空**也**致命。
   - ⚠️ **兩個宣稱要讀窄**:①「GA 只能由具名的人手動觸發」實際保證的是「那個子命令的名字 + 那組旗標」這兩個形狀**在 `ga-promote.yml` 以外**不出現,加上那一支**確實帶著會擋人的權限閘**(W4e/W4eD 把它的 `run:` body 抓出來**真的執行**——餵一支假 `gh`,逐格驗 admin／write 放行、read／none／triage 擋、以及查詢失敗一律擋——不是讀 wiring);workflow 仍可經由它呼叫的腳本、`gh api` 或 REST 繞過這兩個形狀。②「主幹綠 = 全部檢查」實際作用域是 **ci.yml 這一個檔案內的 job**(GitHub 沒有跨檔 `needs`)。守衛原本用「只能有 ci.yml」來釘這個前提,現在改釘**真正的前提**:「ci.yml 以外的 workflow 一律只能 `workflow_dispatch` 或 `schedule` 觸發」——這兩種觸發的檔案在 push/PR 上排 0 個 job,所以 W1 推理的集合仍然等於 push 那一輪實際產生的集合。排程那一輪會在 main 最新的 commit 上掛自己的 check(失敗時那顆 commit 會出現紅叉),但 auto-beta 跑在 push 那一輪、`bin/release` 只讀自己那一輪的 job,兩者都不讀它。⚠️ **W1 本身沒有被放寬、也還是不能跨檔看**:要是哪天真需要一支帶 push/PR 觸發的第二個 workflow,那是要當場做的決定(併回 ci.yml,或把 W1 改成讀全部檔案),不是往白名單加一個 key。
 
 **這條路徑上仍然沒有任何跳過開關**:`publish` 在 build 前讀那一輪 GitHub Actions 判決那道閘照跑(⚠️ T-7e6c 把證據來源從「自己跑一輪 `bin/ci.sh`」換成「讀該 commit 已經跑出來的判決」,閘本身沒有被移除也沒有被放寬,只是換了來源),第 7 步回讀照跑。
