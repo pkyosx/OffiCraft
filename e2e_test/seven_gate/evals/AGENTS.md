@@ -94,4 +94,5 @@ Compare each item for each model, never only the total: a text can help in one s
 - The scenes and criteria are public. A text can be tuned to them without getting better elsewhere, so add scenes when you rewrite much.
 - The station always comes from the checked-out commit. With an old text you measure that text on today's server, not the old release.
 - A member works on the machine that holds this repo and could read the scenes there. Nothing prevents it.
+- A member does not get your logins: `lib/member_env.py` removes variables that look like secrets, and tools such as `gh` and `ssh` answer that they are not available. It runs as your user, so one that searches the disk for a key could still find it. Do not write a scene that gives a member a reason to search. When your machine has another tool with a stored login, add it to `TOOLS`.
 - What a single scene cannot show is written in the `scenes.md` and `criteria.md` of its folder.

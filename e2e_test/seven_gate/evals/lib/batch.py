@@ -26,6 +26,7 @@ import tarfile
 import time
 from typing import NamedTuple
 
+import member_env
 import runs
 import transcript
 
@@ -37,6 +38,7 @@ RUN_SCRIPT = "e2e_test/seven_gate/run.sh"
 STATE = "e2e_test/.state"
 SEEDSDIST = "server/ocserverd/seedsdist"
 ADDITIONS = "user-additions.md"  # in the run directory
+MEMBER_ENV = "member-env"  # in the run directory
 STAGED = re.compile(r"^\[build-seedsdist\] staged seeds → \S+ from (.+) \(\d+ files\)$", re.MULTILINE)
 # Left over in the caller's shell, each of these would make a run measure something else.
 NOT_INHERITED = (
@@ -204,13 +206,16 @@ def is_logged_in(runtime, program):
         return False
 
 
-def shell_sets_api_key():
+def owners_shell():
     """The warden gives a member the environment of this shell, not of ours. actors/live.sh picks it the same way."""
     default = "/bin/zsh" if sys.platform == "darwin" else os.environ.get("SHELL", "/bin/bash")
-    shell = os.environ.get("OC_AGENT_ENV_SHELL", default)
+    return os.environ.get("OC_AGENT_ENV_SHELL", default)
+
+
+def shell_sets_api_key():
     try:
         shown = subprocess.run(
-            [shell, "-i", "-c", 'printf "\\nAPI-KEY|%s|\\n" "${ANTHROPIC_API_KEY:+set}"'], start_new_session=True,
+            [owners_shell(), "-i", "-c", 'printf "\\nAPI-KEY|%s|\\n" "${ANTHROPIC_API_KEY:+set}"'], start_new_session=True,
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=15,
         ).stdout
     except (OSError, subprocess.TimeoutExpired):
@@ -356,6 +361,7 @@ def environment(repo, run, planned):
         "OC_E2E_SKIP_BUILD": "1",
         # It would move to a session of its own under a pid nobody here knows. Popen gives it that session already.
         "OC_SG_NO_DETACH": "1",
+        "OC_AGENT_ENV_SHELL": str(run / MEMBER_ENV / "shell"),
         **({"OC_SG_USER_ADDITIONS": str(run / ADDITIONS)} if (run / ADDITIONS).exists() else {}),
     }
 
@@ -368,6 +374,9 @@ def run_one(repo, run, planned, text, interrupt):
         (run / "seeds" / name).write_bytes(content)
     if text.additions is not None:
         (run / ADDITIONS).write_bytes(text.additions)
+    reachable = member_env.still_reachable(member_env.shell(run / MEMBER_ENV, owners_shell()))
+    if reachable:
+        raise BatchError(f"the member would still have the owner's {', '.join(reachable)}: extend lib/member_env.py")
     measured = {
         "scene": planned.scene, "variant": planned.variant, "text": planned.text,
         "seeds": {name: hashlib.sha256(text.files[name]).hexdigest() for name in runs.SEED_FILES},

@@ -90,7 +90,7 @@ class RunTest(TempDirTest):
         programs.mkdir()
         for name, text in PROGRAMS.items():
             executable(programs / name, f"#!/bin/sh\n{text}\n")
-        executable(self.temp / "shell", '#!/bin/sh\necho "API-KEY|${FAKE_SHELL_KEY:-}|"\n')
+        executable(self.temp / "shell", '#!/bin/sh\nexport ANTHROPIC_API_KEY="${FAKE_SHELL_KEY:-}"\nexec /bin/sh -c "$3"\n')
         member = self.temp / "home/projects/-x-agents-m-1"
         member.mkdir(parents=True)
         (member / "s.jsonl").write_text("{}\n")
@@ -325,6 +325,12 @@ class StopTest(RunTest):
                 self.assertIn("run.sh cleaned up", self.log.read_text())
                 self.assertEqual(list(self.out.glob("*/run.json")), [])
                 self.assertIn("[evals] 0 measured, 0 not measured, 1 failed, 1 not started\n", out)
+
+    def test_a_login_that_a_member_could_still_use_stops_the_batch_before_a_run(self):
+        executable(self.temp / "shell", '#!/bin/sh\nexit 1\n')
+        code, _, err = self.run_batch()
+        self.assertEqual((code, len(self.started())), (1, 0))
+        self.assertIn("lib/member_env.py", err)
 
     def test_three_failures_in_a_row_stop_the_batch(self):
         code, _, err = self.run_batch("--count", "5", environment={"FAKE_RUN": "crash"})
