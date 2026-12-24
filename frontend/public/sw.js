@@ -614,6 +614,8 @@ async function consoleFile(path) {
 
 // The one thing asked outside the channel in the frame, before this browser has
 // joined: how it can join. Nothing in it is authenticated; the join decides.
+// 🔴 Answered as this worker's own: a passed-on answer keeps the station's
+// address, which the page's policy refuses.
 function joinReadiness() {
   return fetch(`${STATION}/api/auth/status`, {
     cache: "no-store",
@@ -621,7 +623,9 @@ function joinReadiness() {
     redirect: "error",
     referrerPolicy: "no-referrer",
     signal: AbortSignal.timeout(STATUS_TIMEOUT_MS),
-  }).catch((err) => errorEnvelope(502, "channel_unavailable", `the station did not answer: ${messageOf(err)}`));
+  }).then(
+    async (r) => new Response(await r.text(), { status: r.status, headers: { "Content-Type": "application/json" } }),
+  ).catch((err) => errorEnvelope(502, "channel_unavailable", `the station did not answer: ${messageOf(err)}`));
 }
 
 async function handleApi(event) {
