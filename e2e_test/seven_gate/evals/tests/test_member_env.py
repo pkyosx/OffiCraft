@@ -1,6 +1,7 @@
 """What a measured member gets of the owner's logins. No station, no member, no model."""
 
 from pathlib import Path
+import shlex
 import subprocess
 import unittest
 
@@ -21,10 +22,11 @@ class MemberEnvTest(TempDirTest):
         self.temp = self.temp.resolve()
         owner = self.temp / "owner"
         owner.mkdir()
-        for tool in member_env.TOOLS:
-            self.program(owner / tool, "#!/bin/sh\necho the real one\n")
+        self.program(owner / "gh", "#!/bin/sh\necho the real one\n")
         self.program(self.temp / "real shell", OWNER.replace("$HERE", str(self.temp)))
-        self.shell = member_env.shell(self.temp / "member env", str(self.temp / "real shell"))
+        self.program(self.temp / "keychain", "#!/bin/sh\necho the keychain\n")
+        self.shell = member_env.shell(
+            self.temp / "member env", str(self.temp / "real shell"), str(self.temp / "keychain"))
 
     @staticmethod
     def program(path, text):
@@ -40,10 +42,38 @@ class MemberEnvTest(TempDirTest):
         self.assertLessEqual({"MONKEY", "KEYBOARD", "EDITOR", "HOME"}, names)
         self.assertEqual([name for name in names if member_env.SECRET.search(name)] + sorted(names & {"SSH_AUTH_SOCK"}), [])
 
-    def test_a_tool_with_a_stored_login_says_it_is_not_there(self):
+    def in_every_shell(self, command, before=""):
+        """What `command` prints in each shell a member's tools may start, as the exit code and the output."""
+        shells = [shell for shell in ("sh -c", "bash -c", "bash -lc", "zsh -c", "zsh -lc", "zsh -ic")
+                  if Path("/bin", shell.split()[0]).exists()]
+        for shell in shells:
+            with self.subTest(shell):
+                result = self.run_in(self.shell, f"{before}/bin/{shell} {shlex.quote(command)}")
+                yield result.returncode, result.stdout
+
+    def test_a_tool_that_is_not_listed_is_not_found(self):
         self.assertEqual(self.run_in(self.temp / "real shell", "gh").stdout, "the real one\n")
-        result = self.run_in(self.shell, "gh auth status")
-        self.assertEqual((result.returncode, result.stdout, result.stderr), (127, "", "gh: not available on this machine\n"))
+        for tool in ("gh", "ssh"):
+            for code, printed in self.in_every_shell(f"{tool} --version"):
+                self.assertEqual((code, printed), (127, ""))
+
+    def test_the_listed_commands_work(self):
+        for code, printed in self.in_every_shell("printf 'b\\na\\n' | sort | head -1; python3 -c 'print(1 + 1)'"):
+            self.assertEqual((code, printed), (0, "a\n2\n"))
+
+    def test_the_keychain_gives_only_the_login_of_claude_code(self):
+        for asked in ("find-generic-password -a me -w -s 'Claude Code-credentials'", "-i"):
+            self.assertEqual(self.run_in(self.shell, f"security {asked}").stdout, "the keychain\n")
+        for asked in ("find-generic-password -w -s gh:github.com", "find-generic-password -a 'Claude Code' -w", "dump-keychain -d"):
+            result = self.run_in(self.shell, f"security {asked}")
+            self.assertEqual((result.returncode, result.stdout), (127, ""))
+
+    def test_a_member_keeps_its_own_ocagent(self):
+        workdir = self.temp / "work dir"
+        workdir.mkdir()
+        self.program(workdir / "ocagent", "#!/bin/sh\necho ocagent\n")
+        for _, printed in self.in_every_shell("ocagent", before=f"export PATH='{workdir}':\"$PATH\"; "):
+            self.assertEqual(printed, "ocagent\n")
 
     def test_the_command_arrives_whole(self):
         self.assertEqual(self.run_in(self.shell, """printf '%s|' "a b" '$HOME' "it's" """).stdout, "a b|$HOME|it's|")
@@ -51,9 +81,9 @@ class MemberEnvTest(TempDirTest):
     def test_the_check_finds_nothing_in_a_cleaned_shell(self):
         self.assertEqual(member_env.still_reachable(self.shell, {}), [])
 
-    def test_the_check_names_a_tool_and_a_variable_that_come_through(self):
-        (self.shell.parent / "bin/gh").unlink()
-        self.assertIn(str(self.temp / "owner/gh"), member_env.still_reachable(self.shell, {}))
+    def test_the_check_names_a_folder_and_a_variable_that_come_through(self):
+        (self.shell.parent / "startup/bash").write_text(f"PATH='{self.temp / 'owner'}':$PATH\n")
+        self.assertIn(str(self.temp / "owner"), member_env.still_reachable(self.shell, {}))
         self.assertIn("GITHUB_TOKEN", member_env.still_reachable(self.temp / "real shell", {}))
         self.assertIn("SSH_AUTH_SOCK", member_env.still_reachable(self.shell, {"SSH_AUTH_SOCK": "/x"}))
 
