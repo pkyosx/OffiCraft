@@ -73,7 +73,7 @@ async function section() {
 }
 
 const TITLE = "從 GitHub 頁面打開控制台";
-const SUMMARY = "網頁程式不再經過 tunnel 直接下載，能控制 tunnel 的人換不掉它。";
+const SUMMARY = "這個頁面會先檢查控制台的程式是 OffiCraft 發行的，能控制 tunnel 的人換不掉它。";
 const NEEDS_ENFORCE = "要先強制加密才能打開。";
 const URL_HINT = "預設是 OffiCraft 官方頁面。也可以改成你自己 fork 的頁面。";
 const OFF_CONFIRM =
@@ -411,7 +411,7 @@ describe("the console page section of ChannelPanel", () => {
       const view = render(<I18nProvider><ChannelPanel onBack={() => undefined} /></I18nProvider>);
       const el = await view.findByTestId("console-page");
       expect(el.textContent).toBe(
-        "Open the console from a GitHub pageThe console's code is no longer downloaded directly through the tunnel, so whoever controls the tunnel can't replace it.Page addressThe default is the official OffiCraft page. You can also use the page of your own fork.Open this page ↗",
+        "Open the console from a GitHub pageThe page first checks that OffiCraft released the console's code, so whoever controls the tunnel can't replace it.Page addressThe default is the official OffiCraft page. You can also use the page of your own fork.Open this page ↗",
       );
       fireEvent.click(view.getByRole("switch"));
       expect(view.getByRole("dialog").textContent).toBe(

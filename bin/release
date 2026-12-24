@@ -295,7 +295,7 @@ cmd_publish() {
     die "OC_CONSOLE_SIGNING_KEY is empty, so this release's console would be unsigned and the page on the static host could not open it. Nothing was built or published.
   The key exists only as a GitHub secret. To publish main's newest commit under a version of your choice, run the ci workflow there:
     gh workflow run ci.yml --repo $GH_REPO --ref main -f version=$TAG
-  If this IS that workflow, the repository secret OC_CONSOLE_SIGNING_KEY is missing. To rehearse without a key, add --dry-run." 2
+  If this IS that workflow, the secret OC_CONSOLE_SIGNING_KEY of the environment 'release' is missing. To rehearse without a key, add --dry-run." 2
   fi
 
   say "publish $TAG (prerelease) from $SHORT ($SHA)"
