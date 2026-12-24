@@ -250,7 +250,6 @@ function hand(instance, type, event) {
 }
 
 async function openConsole(event) {
-  problem = null;
   try {
     const station = await recall("station");
     if (station) {
@@ -258,6 +257,8 @@ async function openConsole(event) {
       await bind(event.resultingClientId, instance.id);
       const page = await hand(instance, "fetch", event);
       if (!page) throw failure("failed", "the console gave no page");
+      // Not before: the frame's page of the load before may still be asking.
+      problem = null;
       event.waitUntil(dropUnused().catch((err) => console.warn("frame: tidying failed", err)));
       return page;
     }
