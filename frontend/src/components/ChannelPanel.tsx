@@ -13,6 +13,7 @@ import { useChannelStatus } from "../hooks/useChannelStatus";
 import { useMachines } from "../hooks/useMachines";
 import { useMembers } from "../hooks/useMembers";
 import type { ChannelStatusView, Member } from "../types";
+import { ConsolePageSection } from "./ConsolePageSection";
 import { InfoHint } from "./InfoHint";
 import { InstantHint } from "./InstantHint";
 import { legacyMemberHint, unjoinedMachineHint } from "./ChannelMarks";
@@ -353,6 +354,10 @@ export function ChannelPanel({ onBack }: { onBack: () => void }) {
           <div className="profile-dd__hint" data-testid="channel-enforce-not-via">
             {c.notViaChannelCannotEnforce}
           </div>
+        )}
+
+        {status.consolePage && (
+          <ConsolePageSection page={status.consolePage} enforce={status.enforce} refresh={refresh} />
         )}
       </div>
     </>

@@ -82,7 +82,7 @@ bash bin/publish-console-shell --check   # 建置，再逐檔比對已發佈的�
 
 路徑跟著 repo 名稱，所以 fork 會發佈到自己的 `https://<owner>.github.io/<repo>/`；repo 的 Pages 設定要選 `gh-pages` 分支的根目錄。`gh-pages` 的 commit 訊息寫著建置來源的 commit；驗證時切到那個 commit，用同一版 Go（wasm 的內容跟著 Go 版本變）。
 
-站台要用 `POST /api/channel/console-page` 允許這個頁面的網址；要先開啟「強制加密」才能允許，關掉強制加密時會一起關閉。
+站台要允許這個頁面的網址（頭像選單 › 帳號安全 › 加密通道，或 `POST /api/channel/console-page`）；要先開啟「強制加密」才能允許，關掉強制加密時會一起關閉。
 
 同一個 origin 底下的其他網站讀得到這個控制台的登入憑證，也用得到它的 worker 與金鑰；那些網站要跟控制台一樣可信。
 

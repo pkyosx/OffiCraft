@@ -26,6 +26,7 @@ import type {
   BackupHealthView,
   SigningKeyView,
   ChannelStatusView,
+  ConsolePageView,
   ChannelMigrationAskOutcome,
   BrowserChannelKeyView,
   SecretView,
@@ -3139,6 +3140,11 @@ export interface Api {
    * credential dies, this session's too: the implementation stores the fresh
    * owner token it answers. There is no off. */
   enableChannelEnforce(currentPassword: string): Promise<void>;
+  /** POST /api/channel/console-page — the page browsers may join from (owner
+   * only). Turning it off or changing the address cuts off every browser that
+   * joined from it, this one too when it did. Rejects with 422 for an address
+   * the station refuses and 409 while enforce mode is off. */
+  setConsolePage(enabled: boolean, url: string): Promise<ConsolePageView>;
   /** POST /api/channel/migration/ask-assistant — ask the assistant to help
    * move what is left onto the channel (owner only). Rejects with the 409
    * ApiError when the roster has no assistant. */

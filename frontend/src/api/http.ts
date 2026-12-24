@@ -32,6 +32,7 @@ import type {
   BackupHealthView,
   SigningKeyView,
   ChannelStatusView,
+  ConsolePageView,
   ChannelMigrationAskOutcome,
   BrowserChannelKeyView,
   SecretView,
@@ -169,6 +170,7 @@ import {
   toBackupHealth,
   toSigningKeys,
   toChannelStatus,
+  toConsolePage,
   toSecret,
   toSecrets,
   toSharedDoc,
@@ -2861,6 +2863,10 @@ export const httpApi: Api = {
         settled();
       }
     });
+  },
+
+  async setConsolePage(enabled: boolean, url: string): Promise<ConsolePageView> {
+    return toConsolePage(unwrap(await client.POST("/api/channel/console-page", { body: { enabled, url } })));
   },
 
   async askChannelMigrationAssistant(): Promise<ChannelMigrationAskOutcome> {

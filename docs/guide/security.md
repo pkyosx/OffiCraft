@@ -122,7 +122,7 @@ On a machine, a relay can still read:
 
 A browser joins by itself after you sign in. The console's background worker (a part of the console that runs in the browser alongside the page) makes a key for this purpose and keeps it; the key cannot be copied out of the browser, and the page itself never holds it. From then on, the background worker sends every request the console makes to the server through the channel: sign-ins, chat, tasks, secrets, attachments, and the live event connection. If the channel cannot open, the console shows a page saying so and sends nothing unencrypted. While the console is open, it also keeps checking the answers to most of its signed-in requests: when one did not come back through the channel (the background worker no longer handles the page, for example after it was replaced while the page was open), that request has already reached the server without the channel. From then on the console sends nothing that carries your sign-in until the page reloads, and reloads itself, which brings it back on the channel without signing in again (with something not yet sent on the page, it asks you to reload instead). If the same happens again on the page that reload opened, the console does not reload again and shows "The console did not load" instead. If this browser was removed from the channel in another tab, the console carries on without the channel, like a browser that has not joined.
 
-This protection holds as long as the console's page code is the code the server sent. The page code itself (the HTML, the scripts, and the background worker) is still loaded the usual way, through your forwarding.
+This protection holds as long as the console's page code is the code the server sent. The page code itself (the HTML, the scripts, and the background worker) is still loaded the usual way, through your forwarding, unless you open the console from a GitHub page (see "Opening the console from a GitHub page").
 
 In a browser, a relay can still read:
 
@@ -131,7 +131,7 @@ In a browser, a relay can still read:
 
 ### What the channel does not protect
 
-- **The console's page code.** Someone who can change what your relay delivers can replace the console's page code, and the replaced code can read the password you type and everything the console shows. The encrypted channel does not stop this.
+- **The console's page code.** Someone who can change what your relay delivers can replace the console's page code, and the replaced code can read the password you type and everything the console shows. The encrypted channel alone does not stop this; opening the console from a GitHub page does (see "Opening the console from a GitHub page").
 - **The install of a new machine, while it runs.** The install command downloads the install script and the warden through your relay, outside the channel. The script checks the warden against the SHA-256 it holds, but nothing checks the script. A compromised relay could replace both, run its own program on the new computer, and use the join code in the command. Once a machine installed with the genuine script and warden has joined, what it sends to the server is protected as described above. Installing through an address that does not pass through a relay avoids this: the command uses the address you opened the console at (see "Adding a second machine" in [Install, upgrade, and uninstall](install.md)).
 - **Share links.** They keep working while encryption is enforced, for anyone who has them, and their content passes the relay readable when they are opened in a browser that has not joined. A share link made before encryption was enforced can no longer be stopped by removing a signing key: enforcing encryption keeps the signing keys of that time for share links only, out of sight in the console, and every later time encryption is enforced adds the keys of its own time.
 - **Webhook endpoints.** Outside services send their events to the webhook address directly, readable to the relay.
@@ -161,6 +161,8 @@ Below that, the page shows exactly one of:
 - **"Enter your password again to turn on enforced encryption."**, with a password field and the button "Enforce encryption", while encryption is not enforced, everything is on the encrypted channel, and this browser's requests go through the channel (see "Enforce encryption").
 - **"New browsers can't join with the password right now, so encryption can't be enforced yet. Fix it on the server host; the server's startup log says why."**, with no field and no button, in the same case when the server cannot use `channel-opaque.key` (see "The server log mentions channel-opaque.key" in [Troubleshooting and FAQ](troubleshooting.md)).
 - **"Enforce encryption from a browser that uses the encrypted channel."**, with no button, in the same case when this browser's requests do not go through the channel: it needs a reload, or it is a browser that cannot join at all.
+
+Below a dividing line, the switch "Open the console from a GitHub page" follows (see "Opening the console from a GitHub page"). It cannot be pressed until encryption is enforced.
 
 On a server that cannot use its `channel-identity.key`, the page says "The encrypted channel is disabled on this server (no identity key)." while encryption is not enforced.
 
@@ -235,6 +237,102 @@ If encryption stops being enforced while the sign-in page a browser that has not
 Password joining uses `channel-opaque.key` in the same folder as the database, together with a record the server makes from your password. The record is made when you set your password on a new installation, at your first password sign-in after an upgrade, whenever you change the password in the console, whenever you enter it to enforce encryption there, and when you reset it with `ocserverd set-password` on the server host. That reset takes effect when the server restarts. Until then the old password still signs in, but no browser can join with a password; after the restart, the new password signs in and joins browsers. If `channel-identity.key` or `channel-opaque.key` is missing or unreadable when you run `ocserverd set-password`, it stores only the password, and password joining is then unavailable until you sign in once with the new password, in a browser that has already joined or while encryption is not enforced.
 
 A browser that has no background worker or no stored site data, has no Ed25519 keys, or cannot store its key, cannot join, and it cannot sign in either, whether or not encryption is enforced: the sign-in page says "This browser can't use the encrypted channel. Use another browser." (see "A browser's stored data was cleared" in [Troubleshooting and FAQ](troubleshooting.md)).
+
+### Opening the console from a GitHub page
+
+Normally the console's page code comes through your tunnel outside the encrypted channel. Whoever controls the tunnel could replace that code, and the replaced code could read your password and everything on the screen. With this setting on, you can open the console from a page on GitHub instead. That page holds only the first screen and the background worker that encrypts; after the browser has joined, the console itself comes from your server through the encrypted channel. The tunnel then carries nothing that runs in your browser, so whoever controls it cannot replace the code.
+
+It does not protect against:
+
+- **Whoever can publish to that page.** They can change the code you type your password into. With the default page, that is the OffiCraft project; with your own page, it is anyone who can push to your repository.
+- **The server itself.** The console still comes from your server, so a compromised server can show and read anything, as before.
+- **Browsers that open the station's own address.** That address keeps working, and its page code still comes through the tunnel. The protection covers only the browsers you open from the page.
+
+**Who should use it**: you reach the console through a tunnel or another relay run by someone else, and you do not want to have to trust them with the page code. **Who does not need it**: you open the console only on the server's own computer, or you are content to trust your tunnel.
+
+**Turning it on and opening the page**
+
+1. Enforce encryption first (see "Enforce encryption"). Until then the switch cannot be pressed.
+2. Open the avatar menu › Account security › Encrypted channel and turn on "Open the console from a GitHub page". It asks no question: turning it on disconnects nobody.
+3. Press "Open this page". The page opens in a new tab. What it shows depends on this browser:
+   - If it has not used the page before, the address you are using for the console now is filled in. Go on with step 4.
+   - If it already uses this station from the page, the console or its sign-in page opens. Skip step 4.
+   - If it uses another station from the page, you are asked whether to change. "Change station" makes the browser forget the other station (see "Using another station" below) and fills in this one's address; go on with step 4. "Cancel" keeps the other station.
+
+   If you turned the setting on at `http://localhost:7755`, that address works only on that computer; on another device, open the page and enter the address you use from outside.
+4. Check that the browser's address bar shows the page address you chose and that the station address is yours, then press "Connect".
+5. Enter your password, and the two-factor code if you use one, and press "Sign in". The browser joins the encrypted channel and opens the console.
+
+From then on, open the page's address (bookmark it), not the station's. The browser remembers one station. A link in the console that only the station's own address can open is not opened from here, and a message says so.
+
+**Using another station**
+
+In a console opened from the page, open the avatar menu and press "Change station". On the sign-in page, press "Change" beside the station's address. After you confirm, the browser forgets the current station and asks for a new address.
+
+This deletes, in this browser only, the station's address, the encrypted-channel key, your sign-in, document comments you have not sent, and what the browser remembered about how you used that station: the last chat, folded groups in the member list, and the theme. Send your comments first; they cannot be brought back. Nothing on the station itself is deleted. To use it again, enter its address and your password again.
+
+**Turning it off, or changing the address**
+
+Both disconnect every browser that joined from the page, and the console asks you to confirm first. If the browser you are using is one of them, the confirmation says so. Browsers that opened the station's own address are not affected.
+
+- After you turn it off, no browser can connect from the page. Turn it on again from the station's own address; every browser then has to join again with the password.
+- After you change "Page address" and press "Save", browsers join again with the password on the new page. "Restore default" fills in the official OffiCraft page; press "Save" to use it.
+- `ocserverd channel-enforce off` on the server host turns this off as well. Enforcing encryption again does not turn it back on.
+
+**What still works after you turn it off**
+
+What you did in the console while using the page stays:
+
+- Machines you added stay connected. An install command you copied works once, for up to 10 minutes after you copied it.
+- Members you added stay, and keep their own sign-ins.
+- Share links you made keep opening.
+
+**If you think someone tampered with the page**, they may have done these things in your name, and may know your password:
+
+1. Turn the setting off.
+2. Open the console at the station's own address and change your password (Account security › Change password). Under Account security › Passkeys, delete any passkey that is not yours.
+3. Under Monitor › Machines, delete every machine you did not add (the machine name menu › "Delete"). If members are online on it, stop them first.
+4. Under Settings › Roles, delete every role you did not add; its member leaves with it. For an outsource member you did not ask for, drop its task.
+5. The console has no list of share links. To stop them, create a new signing key and remove the old one, as described under "Signing keys" on this page. This stops every share link made since encryption was enforced, yours too.
+
+**Known limits**
+
+- **All sites under the same web domain share the browser's storage.** The default page is under `pkyosx.github.io`, together with the sites `newsletter` and `veincraft` of the same owner. Those sites could read this console's sign-in from your browser, and a compromised station could read what those sites stored in the same browser. If you mind this, use a page on a domain of its own, for example from a GitHub account that publishes no other site.
+- **The station recognizes only the domain, not the path.** Another page on the same domain can also join a browser, but it still needs your password.
+- **Passkeys do not work from this page.** Joining needs the password, and "Passkeys" is not in Account security there.
+- **There are no push notifications.** The bell is not shown there. To get them, turn them on in a console opened at the station's own address.
+- **HTML and PDF files are not shown.** Download the file to open it.
+
+**Hosting your own page from a fork**
+
+You need a computer with git, Go, and node (the versions are in "Advanced: installing from source" in [Install, upgrade, and uninstall](install.md)).
+
+1. Fork the OffiCraft repository on GitHub and clone your fork. The script publishes to the remote named `origin`, so `origin` has to be your fork.
+2. In the clone, on `main` with no uncommitted changes, run a rehearsal. It builds the page and lists what would change, without pushing anything:
+
+   ```bash
+   bash bin/publish-console-shell
+   ```
+
+   The whole `gh-pages` branch becomes this build: anything else on that branch is deleted, and the rehearsal lists it.
+3. Publish it to the `gh-pages` branch of your fork:
+
+   ```bash
+   bash bin/publish-console-shell --push
+   ```
+
+4. In your fork's Pages settings on GitHub, choose the `gh-pages` branch and its root folder. The page's address is `https://<owner>.github.io/<repository>/`.
+5. Wait a few minutes, then check that the published page is the one you built:
+
+   ```bash
+   bash bin/publish-console-shell --check
+   ```
+
+6. In the console, set "Page address" to your page's address and press "Save".
+
+When the page says that it is older than the station, bring your fork's `main` up to the version your station runs, and repeat steps 2, 3, and 5. You do not have to publish again for every station update: the console itself always comes from your station.
+
+For the messages the page can show, see "The console opened from a GitHub page shows a message" in [Troubleshooting and FAQ](troubleshooting.md).
 
 ### When a device is lost
 

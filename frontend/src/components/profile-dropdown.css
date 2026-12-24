@@ -642,3 +642,60 @@
 .profile-dd__channel-name .profile-dd__channel-icon {
   color: var(--color-text-muted);
 }
+
+.profile-dd__console-page,
+.profile-dd__console-page-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.profile-dd__console-page {
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--color-overlay) 10%, transparent);
+}
+.profile-dd__console-page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.profile-dd__console-page-title {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-strong);
+}
+.profile-dd__console-page-form {
+  margin-top: 4px;
+}
+.profile-dd__console-page-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.profile-dd__console-page .profile-dd__error {
+  margin: 0 2px;
+  overflow-wrap: anywhere;
+}
+.profile-dd__console-page-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.profile-dd__console-page-actions .profile-dd__submit {
+  padding: 0 18px;
+}
+.profile-dd__console-page-open {
+  align-self: flex-start;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-accent);
+  text-decoration: none;
+}
+.profile-dd__console-page-open:hover {
+  text-decoration: underline;
+}
+.profile-dd__console-page-self {
+  display: block;
+  margin-top: 8px;
+}

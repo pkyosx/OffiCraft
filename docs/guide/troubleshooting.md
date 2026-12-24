@@ -365,6 +365,18 @@ Otherwise the page shows the reason under the fields:
 
 Every passkey join that completes is reported to the assistant, like a password join; refused passkey joins are not counted or reported.
 
+### The console opened from a GitHub page shows a message
+
+These messages appear only on the page described under "Opening the console from a GitHub page" in [Protect your studio](security.md).
+
+- **"Can't reach this station"**: the station address is wrong, the station is not running, this device is offline, or the station does not allow this page. The browser cannot tell these apart. Open the station's own address: if that works, check in Account security › Encrypted channel that "Open the console from a GitHub page" is on and that "Page address" is the page you opened. If the station address is `http://localhost…`, the browser may ask whether this page may connect to your local network or to apps on this device; if you refused, allow it in the browser's settings for this page and try again.
+- **"The station no longer accepts this browser's encrypted-channel key…"**: the setting was turned off, the page's address was changed, or the browser keys were reset on the server host. Press "Join again" and enter the password. If it then says it can't reach the station, check the setting as above.
+- **"This station's version is too old to open from this page…"**: update the station (see "Upgrading" in [Install, upgrade, and uninstall](install.md)), then press "Reload". Until then, open the console at the station's own address.
+- **"This page is older than the station, so it can't open the station's console…"**: wait a few minutes and press "Reload", because the browser or GitHub may still hold the earlier page. If that does not help, whoever publishes the page has to publish it again; for your own page, see "Hosting your own page from a fork" in [Protect your studio](security.md). Until then, open the console at the station's own address.
+- **"This station cannot join a new browser by password yet…"**: sign in once with your password in a browser that already works with this station, then try again here. For the causes, see "Joining a new browser with the password fails".
+- **"This station cannot join a browser by password right now, and signing in does not change that…"**: signing in elsewhere does not help; it has to be fixed on the server host. See what "Joining a new browser with the password fails" says about this message. Passkeys, mentioned there as another way in, do not work from this page.
+- **"This browser reached the station's encrypted channel but did not get its console…"**: press "Reload" after a moment.
+
 ### The server log mentions channel-opaque.key
 
 `channel-opaque.key` in `~/.officraft/server/data/` lets a new browser join with your password while encryption is enforced.
