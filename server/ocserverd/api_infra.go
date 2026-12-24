@@ -30,6 +30,7 @@ const (
 	sseDetachReasonTakeover        = kickReasonTakeover
 	sseDetachReasonChannelEnforce  = kickReasonChannelEnforce
 	sseDetachReasonMachineRemoved  = kickReasonMachineRemoved
+	sseDetachReasonKeyRevoked      = "channel-key-revoked"
 	sseDetachReasonPeerClosed      = "peer-closed"
 	sseDetachReasonWriteFailed     = "write-failed"
 	sseDetachReasonStationShutdown = "station-shutdown"
@@ -207,6 +208,8 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 	}
 	lastTokenExpiryReminder := int64(0)
 	nextTokenExpiryCheck := int64(0)
+	tiedToKeyID, tied := ownerTokenKeyID(claimsFromContext(r.Context()))
+	var nextKeyCheck time.Time
 
 	// SOFT, always: the first context threshold is only an advance warning, so it
 	// quotes no deadline.
@@ -248,6 +251,15 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 		if s.directStreamRefused(viaChannel) {
 			setDetachReason(sseDetachReasonChannelEnforce)
 			return
+		}
+		// Closing the revoked key's own connections does not reach a stream that
+		// this token opened through another key.
+		if tied && !time.Now().Before(nextKeyCheck) {
+			if !s.channelKeyActive(tiedToKeyID) {
+				setDetachReason(sseDetachReasonKeyRevoked)
+				return
+			}
+			nextKeyCheck = time.Now().Add(channelEnforceRecheck)
 		}
 		if ctx.Err() != nil {
 			setDetachReason(s.sseContextDetachReason())
@@ -340,7 +352,10 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 }
 
 func (s *apiServer) directStreamRefused(viaChannel bool) bool {
-	return !viaChannel && s.channelEnforce != nil && s.channelEnforce.enabled()
+	// Asked for a stream through the channel too: on a station that gets no
+	// request, that is what closes the connections of the keys the host CLI
+	// revoked, this stream's included (consolePageKeyWatch).
+	return s.channelEnforce != nil && s.channelEnforce.enabled() && !viaChannel
 }
 
 // sseHeartbeatFrame: only an owner (browser) connection gets the named event its

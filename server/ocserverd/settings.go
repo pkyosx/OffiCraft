@@ -1120,11 +1120,23 @@ func cmdSetPassword(env func(string) string, out io.Writer) int {
 		fmt.Fprintf(out, "[ocserverd] FATAL: hash password: %v\n", err)
 		return 1
 	}
-	if err := d.PutSetting(settingPasswordHash, phc); err != nil {
+	record, recordErr := opaqueRecordOnHost(d, password, phc)
+	if err := d.inTx(func(tx *writeTx) error {
+		if err := putSettingOn(tx, settingPasswordHash, phc); err != nil || recordErr != nil {
+			return err
+		}
+		return putSettingOn(tx, settingOpaqueRecord, record)
+	}); err != nil {
 		fmt.Fprintf(out, "[ocserverd] FATAL: store password hash: %v\n", err)
 		return 1
 	}
 	fmt.Fprintln(out, "[ocserverd] set-password: owner password hash stored in DB settings (takes effect at the next serve start)")
+	if recordErr != nil {
+		fmt.Fprintf(out, "[ocserverd] set-password: before a new browser can join the encrypted channel with this password, sign in with it once in a browser that has already joined "+
+			"(or with enforce mode off): the join record could not be made here: %v\n", recordErr)
+	} else {
+		fmt.Fprintln(out, "[ocserverd] set-password: from that start on, a new browser can also join the encrypted channel with this password; until then no browser can join with a password")
+	}
 	return 0
 }
 

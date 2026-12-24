@@ -849,7 +849,7 @@ func TestWriteOwnerToken(t *testing.T) {
 		now, ttl := int64(1700000000), int64(3600)
 		rec := httptest.NewRecorder()
 
-		api.writeOwnerToken(rec, ttl, now)
+		api.writeOwnerToken(rec, httptest.NewRequest("POST", "/api/login", nil), ttl, now)
 		if rec.Code != 200 {
 			t.Fatalf("want 200, got %d (%s)", rec.Code, rec.Body.String())
 		}
@@ -877,7 +877,7 @@ func TestWriteOwnerToken(t *testing.T) {
 		api, _, _, _ := newAPITestStackWithoutSigningSecret(t)
 		rec := httptest.NewRecorder()
 
-		api.writeOwnerToken(rec, 3600, 1700000000)
+		api.writeOwnerToken(rec, httptest.NewRequest("POST", "/api/login", nil), 3600, 1700000000)
 		if rec.Code != 401 {
 			t.Fatalf("want 401, got %d (%s)", rec.Code, rec.Body.String())
 		}

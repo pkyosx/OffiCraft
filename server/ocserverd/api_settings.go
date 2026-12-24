@@ -171,7 +171,7 @@ func (s *apiServer) HandleAuthStatusApiAuthStatusGet(w http.ResponseWriter, r *h
 		DisplayLanguage:       s.displayLanguageSnapshot(),
 		PasswordJoinAvailable: s.passwordJoinReady(),
 		PasswordJoinDisabled:  s.passwordJoinDisabled(),
-		PasskeyJoinAvailable:  s.passkeyJoinAvailable(r.Host),
+		PasskeyJoinAvailable:  s.passkeyJoinAvailable(r),
 	})
 }
 
@@ -299,7 +299,7 @@ func (s *apiServer) HandleActivateApiAuthActivatePost(w http.ResponseWriter, r *
 			s.updaterAutoUpdate = true
 		}
 	})
-	s.writeOwnerToken(w, s.ownerTokenTTL, time.Now().Unix())
+	s.writeOwnerToken(w, r, s.ownerTokenTTL, time.Now().Unix())
 	// Kicked in the BACKGROUND: the run installs a launchd job and then waits
 	// for the warden's SSE connect, which must not sit inside settingsWriteMu. Its
 	// outcome is persisted and served on GET /api/settings.
@@ -356,25 +356,7 @@ func (s *apiServer) HandleChangePasswordApiAuthChangePasswordPost(w http.Respons
 		s.passwordHash = phc
 		s.passwordChangedAt = now
 	})
-	s.writeOwnerToken(w, s.ownerTokenTTL, now)
-}
-
-func (s *apiServer) writeOwnerToken(w http.ResponseWriter, ttl, now int64) {
-	if len(s.keys.signingSecret()) == 0 {
-		writeError(w, http.StatusUnauthorized, "auth not configured")
-		return
-	}
-	token, err := mintJWT(wireOwnerID, "owner", ttl, s.keys.signingSecret(), now, "")
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, tokenDTO{
-		Token:     token,
-		TokenType: "bearer",
-		ExpiresIn: ttl,
-		OwnerID:   wireOwnerID,
-	})
+	s.writeOwnerToken(w, r, s.ownerTokenTTL, now)
 }
 
 func (s *apiServer) HandleGetSettingsApiSettingsGet(w http.ResponseWriter, r *http.Request) {
