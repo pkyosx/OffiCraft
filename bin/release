@@ -44,6 +44,8 @@
 #                   with appVersion stamped to <tag> and buildSHA/buildTime to
 #                   <sha> (so /api/version self-identifies the release), plus one
 #                   cross-built ocserverd per other RELEASE_PLATFORMS entry.
+#                   OC_CONSOLE_SIGNING_KEY signs the console in each of them;
+#                   without that key only a --dry-run gets past step 1.
 #   4. package    — dist/release/officraft-<tag>-<os>-<arch>.tar.gz, one per
 #                   RELEASE_PLATFORMS entry (ocserverd,
 #                   ocwarden, ocagent, officraft, install.sh, LICENSE, README.md)
@@ -55,6 +57,8 @@
 #   5. VERIFY THE ARTIFACTS before anything is uploaded — member list, each
 #                   tarball's binaries being its own platform's format, the version/sha actually linked into ocserverd
 #                   (`go version -m`, i.e. the linker flags, not a hopeful grep),
+#                   the signed console inside each ocserverd against the public
+#                   keys in <sha>'s frontend/frame/keys.js,
 #                   and `shasum -c` against the checksums file we are about to
 #                   publish.
 #   6. upload     — ONE `gh release create --prerelease --target <sha>` carrying
@@ -138,6 +142,9 @@
 #
 # knobs (env) — all defaulted; the overrides exist so bin/tests/release-guard.sh
 # can drive the real control flow hermetically:
+#   OC_CONSOLE_SIGNING_KEY  the private key (PKCS#8 PEM, ECDSA P-256) that signs the
+#                          console. It exists only as a GitHub secret, which
+#                          only the auto-beta job's publish step receives.
 #   OC_RELEASE_SRC        git repo the staging worktree is cut from (default: this repo)
 #   OC_RELEASE_OUT        artifact output dir (default: <repo>/dist/release)
 #   OC_RELEASE_GH_REPO    GitHub repo for gh calls (default: pkyosx/OffiCraft)
@@ -170,6 +177,10 @@
 # real ones rot. The tests must bind to THESE functions, not to copies of them.
 set -euo pipefail
 
+# Out of the environment before anything else runs: only bin/build gets it.
+console_signing_key="${OC_CONSOLE_SIGNING_KEY:-}"
+unset OC_CONSOLE_SIGNING_KEY
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 SRC="${OC_RELEASE_SRC:-$ROOT}"
@@ -200,6 +211,9 @@ usage:
   publish   build <tag> from a clean staging worktree at <sha>, verify the
             artifacts, upload them as a PRERELEASE in one call, read back what
             GitHub stored, then wait for the live station to be on <sha>.
+            Needs the console signing key in OC_CONSOLE_SIGNING_KEY, which
+            only GitHub Actions has: for a version number of your choice, run
+            the "ci" workflow by hand on main and enter it there.
   promote   flip an existing, verified prerelease to the final release.
             Rebuilds nothing. Reads back that the flip landed.
   --notes <file>
@@ -214,9 +228,9 @@ usage:
             section, refused when it has one.
 
   --dry-run publish: stop after artifact verification and print the upload
-            command. promote: verify the notes file, the prerelease and its
-            current notes, print the notes it would write and the flip
-            command; write and flip nothing.
+            command; works without a signing key. promote: verify the notes
+            file, the prerelease and its current notes, print the notes it
+            would write and the flip command; write and flip nothing.
   --no-settle
             publish: do NOT wait for a station to upgrade (step 8). Whether a
             self-hosted station moved is not a success condition for a release
@@ -277,6 +291,13 @@ cmd_publish() {
     die "release builds run on darwin/arm64 (the darwin-arm64 asset is built natively)."
   fi
 
+  if [[ -z "$console_signing_key" && "$DRY" == 0 ]]; then
+    die "OC_CONSOLE_SIGNING_KEY is empty, so this release's console would be unsigned and the page on the static host could not open it. Nothing was built or published.
+  The key exists only as a GitHub secret. To publish main's newest commit under a version of your choice, run the ci workflow there:
+    gh workflow run ci.yml --repo $GH_REPO --ref main -f version=$TAG
+  If this IS that workflow, the repository secret OC_CONSOLE_SIGNING_KEY is missing. To rehearse without a key, add --dry-run." 2
+  fi
+
   say "publish $TAG (prerelease) from $SHORT ($SHA)"
 
   # 2. staging worktree at exactly $SHA. Detached, throwaway, removed on exit.
@@ -313,7 +334,7 @@ cmd_publish() {
     [[ "$p" == darwin-arm64 ]] || CROSS="${CROSS:+$CROSS }${p/-//}"
   done
   say "build: OC_APP_VERSION=$TAG OC_BUILD_CROSS_PLATFORMS=\"$CROSS\" bash $BUILDER (in the staging worktree)"
-  ( cd "$STAGE" && OC_APP_VERSION="$TAG" OC_BUILD_CROSS_PLATFORMS="$CROSS" bash "$STAGE/$BUILDER" ) \
+  ( cd "$STAGE" && OC_CONSOLE_SIGNING_KEY="$console_signing_key" OC_APP_VERSION="$TAG" OC_BUILD_CROSS_PLATFORMS="$CROSS" bash "$STAGE/$BUILDER" ) \
     || die "the release build failed — nothing was uploaded."
 
   # 4. package. bindist still holds the exact ocwarden/ocagent builds that were
@@ -350,6 +371,11 @@ cmd_publish() {
 
   # 5. verify the artifacts BEFORE any upload.
   verify_artifacts "$TAG" "$SHA" "$SHORT"
+  if [[ -n "$console_signing_key" ]]; then
+    verify_signed_console "$TAG" "$SHA"
+  else
+    say "⚠️  NO SIGNING KEY: the console in these artifacts is NOT signed, and publish would refuse to release them."
+  fi
 
   local -a ASSETS=()
   local a
@@ -1213,6 +1239,23 @@ for m in tarfile.open(sys.argv[1]).getmembers(): print(m.name)' "$OUT/$NAME.tar.
 
   rm -rf "$vdir"
   say "  $NAME: $PLATFORM binaries, ocserverd stamp appVersion=$TAG buildSHA=$SHORT, ocagent stamp buildSHA=$SHORT"
+}
+
+# verify_signed_console <tag> <sha> — every platform's packaged ocserverd holds a
+# console signed by a key that <sha> itself tells the frame to trust. Read from
+# the tarballs, so a wrong or outdated secret cannot ship.
+verify_signed_console() {
+  local TAG="$1" SHA="$2" p name sequence keys said
+  sequence="$(git -C "$SRC" show -s --format=%ct "$SHA")"
+  keys="$(git -C "$SRC" show "$SHA:frontend/frame/keys.js")" \
+    || fail_item signed-console "$SHA has no frontend/frame/keys.js, so there is no public key to check the console against."
+  for p in $RELEASE_PLATFORMS; do
+    name="officraft-$TAG-$p"
+    said="$(tar -xzOf "$OUT/$name.tar.gz" "$name/ocserverd" \
+      | OC_FRAME_KEYS_JS="$keys" node "$ROOT/frontend/scripts/verify-console-bundle.mjs" "$sequence" 2>&1)" \
+      || fail_item signed-console "$name: $said"
+    say "  $name: signed console OK ($said)"
+  done
 }
 
 # verify_stored_release <tag> <expected-target-or-empty> <prerelease|final> <expected-latest-or-empty: true|false>

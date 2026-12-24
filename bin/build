@@ -9,6 +9,10 @@
 # current UI. Fail-loud: a non-zero npm exit propagates (set -e), so the
 # autodeploy keeps the previous version instead of serving a broken/absent bundle.
 set -euo pipefail
+# Out of the environment before anything else runs: npm runs code of every
+# installed package. Only the signer gets the key, on stdin.
+console_signing_key="${OC_CONSOLE_SIGNING_KEY:-}"
+unset OC_CONSOLE_SIGNING_KEY
 # Build each Go module from its own go.mod, never through the root go.work:
 # in workspace mode Go picks dependency versions across all listed modules,
 # which can differ from what this module's go.mod names (go.work is for editors).
@@ -28,8 +32,10 @@ fi
 VITE_USE_MOCK=false npm run build
 # Without a key the station still runs; only the page on a static host cannot
 # open its console.
-if [[ -n "${OC_CONSOLE_SIGNING_KEY_FILE:-}" ]]; then
-  npm run sign:console -- dist "$OC_CONSOLE_SIGNING_KEY_FILE" "${OC_CONSOLE_SEQUENCE:-$(git show -s --format=%ct HEAD)}"
+if [[ -n "$console_signing_key" ]]; then
+  # A browser refuses a console with a lower sequence than one it has run.
+  console_sequence="$(git show -s --format=%ct HEAD)"
+  printf '%s\n' "$console_signing_key" | node scripts/sign-console-bundle.mjs dist "$console_sequence"
 fi
 
 # M4 switch: the deploy artifact is the Go server with the SPA, the seed .md

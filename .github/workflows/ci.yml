@@ -102,8 +102,10 @@
 # which GitHub rejects as a whole-file startup failure: zero jobs.
 #
 # NO GATE IN THIS WORKFLOW USES A SECRET, by design — so a fork PR runs the
-# identical, complete check. Exactly one secret exists here and it is not a gate:
-# notify-main-red reads a webhook URL, and it runs ONLY on push-to-main.
+# identical, complete check. The two jobs that are not gates read one secret each:
+# notify-main-red a webhook URL, auto-beta's publish step the key that signs the
+# console. Neither job runs for a pull request, and auto-beta-guard (W8) keeps the
+# key in that one step.
 #
 # The workflow is not permission-FREE, which is a different claim: the gate cells
 # use no token at all, and auto-beta alone holds `permissions: contents: write`
@@ -120,7 +122,8 @@ name: ci
 #   • The VALUE of each trigger below is pinned verbatim. Adding or changing a
 #     filter under `pull_request` or `push` reddens W7.
 #   • A trigger KEY on W7's allowlist may be ADDED here without touching the
-#     guard. `workflow_dispatch` is on that list today.
+#     guard. `workflow_dispatch` is on that list, and used: it publishes main's
+#     newest commit under a version somebody chose (see auto-beta).
 #   • Any other trigger (`schedule`, `pull_request_target`, …) is refused until it
 #     is added to the allowlist in that guard, in the SAME commit — and that edit
 #     is the review. `pull_request_target` is the one this matters most for: it
@@ -129,6 +132,12 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Publish the newest commit of main as a beta with this version, e.g. v1.0.0. Runs every check first. Must be greater than every existing version. Choose the branch main; on another branch only the checks run.'
+        required: true
+        type: string
 
 # A new push to the same PR makes the in-flight run obsolete — cancel it rather
 # than pay for (and wait on) a result nobody will read.
@@ -686,21 +695,23 @@ jobs:
       - e2e-isolation-guard
       - linux-go-checks
       - macos-e2e
-    # Both halves are required, and they exclude different things. The ref test is
-    # what holds the line TODAY: without it every push to a working branch would
-    # try to publish. The event test excludes any OTHER trigger that also reports
-    # refs/heads/main — it is there for the edit that adds a workflow_dispatch or
-    # a schedule, which would otherwise become a publish-on-demand button nobody
-    # reviewed as one. bin/tests/auto-beta-guard.sh requires both.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Both halves are required, and they exclude different things. The ref test
+    # keeps a run started by hand on a working branch from publishing it. The event
+    # test excludes any OTHER trigger that also reports refs/heads/main, a schedule
+    # for example. bin/tests/auto-beta-guard.sh requires both.
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: macos-15
+    # The console signing key is a secret of this environment, which only main may
+    # use. As a repository secret, any pushed branch could print it with a workflow
+    # of its own.
+    environment: release
     # A budget, not a measurement: reading this round's verdict on a hosted macOS
     # runner plus a real product build plus the upload. (It used to include a
     # full local bin/ci.sh; T-7e6c removed that — see the note on runs-on above.)
     timeout-minutes: 90
     # The ONLY elevated permission in this workflow, and it lives on this job
     # alone — the workflow default stays read-only, so the gate cells cannot write
-    # anything even by mistake. Built-in GITHUB_TOKEN only: no PAT, no secret.
+    # anything even by mistake. Built-in GITHUB_TOKEN only: no PAT.
     #
     # ⚠️ A JOB-LEVEL `permissions:` BLOCK REPLACES THE SET WHOLESALE — every key
     # not listed here is `none` for this job, whatever the workflow default says.
@@ -773,16 +784,18 @@ jobs:
             echo "SKIPPING the beta: triggering commit $OC_TRIGGER_SHA is not main's head $HEAD_SHA."
           fi
 
-      # The version number is computed by a script in the repo, not by inline
-      # shell here. It is read-only and creates nothing.
+      # The version number is computed, or the one asked for is checked, by a
+      # script in the repo, not by inline shell here. It is read-only and creates
+      # nothing. A push has no inputs, so OC_ASKED_VERSION is then empty.
       - name: compute the next beta tag
         id: tag
         if: steps.freshness.outputs.fresh == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
+          OC_ASKED_VERSION: ${{ github.event.inputs.version }}
         run: |
           set -o pipefail
-          TAG="$(bash bin/next-beta-tag)"
+          TAG="$(bash bin/next-beta-tag ${OC_ASKED_VERSION:+--as "$OC_ASKED_VERSION"})"
           [[ -n "$TAG" ]] || { echo "bin/next-beta-tag printed nothing" >&2; exit 1; }
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "next beta tag: $TAG"
@@ -805,10 +818,15 @@ jobs:
       # Values reach the shell through `env:`, never interpolated into the script
       # body — closing the seam rather than fixing a live hole, but "the values
       # happen to be safe today" is not a property anything enforces.
+      #
+      # 🔴 OC_CONSOLE_SIGNING_KEY signs what every browser runs. It belongs in this
+      # step's env and nowhere wider: a job-level env would hand it to every action
+      # above.
       - name: publish the beta (prerelease) for this commit
         if: steps.freshness.outputs.fresh == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
+          OC_CONSOLE_SIGNING_KEY: ${{ secrets.OC_CONSOLE_SIGNING_KEY }}
           OC_TAG: ${{ steps.tag.outputs.tag }}
           OC_TARGET_SHA: ${{ github.sha }}
         run: |

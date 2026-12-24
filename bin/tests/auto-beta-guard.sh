@@ -82,6 +82,8 @@
 #       'pull_request'` contains both substrings and puts the only job holding
 #       `contents: write` on pull requests, publishing unmerged code as a real
 #       prerelease.
+#       A run started by hand (workflow_dispatch) publishes too, by the same steps
+#       and after the same gates, under the version it was given.
 #   W3  `contents: write` leaking to another job or to the workflow default: the
 #       three gate jobs run untrusted fork code and must not be able to write.
 #   W4  GA becoming automatic. The beta→final flip is a human decision (owner
@@ -493,8 +495,7 @@ elif what == "on-shape":
     #     REQUEST, because a PR run has a different `github.ref` and therefore a
     #     different concurrency group from anything a dispatch can occupy
     #     (reasoned from ci.yml's `group: ci-${{ github.ref }}`, NOT tested on
-    #     GitHub). And auto-beta's `github.event_name == 'push'` half separately
-    #     stops a dispatched run from publishing.
+    #     GitHub). A dispatched run on main does publish; W2 pins that condition.
     #     ⚠️ ON MAIN IT DOES NOT HOLD: main runs with cancel-in-progress: false
     #     queue in one shared group with a single pending slot, so a manually
     #     dispatched run against main can displace a queued trunk commit, whose
@@ -624,6 +625,15 @@ elif what == "step-run":
         else:
             print("export %s=%s" % (k, json.dumps(v)))
     print(SHA_RX.sub('"$OC_PC_TRIGGER_SHA"', str(step.get("run", ""))))
+
+elif what == "tag-step":
+    # The `run:` body of the step the publish step takes its tag from, and the
+    # expression each of its env values comes from.
+    step = [s for s in (me.get("steps") or []) if str(s.get("id", "")) == "tag"][0]
+    if sys.argv[3] == "run":
+        print(step.get("run", ""))
+    else:
+        print(str((step.get("env") or {}).get(sys.argv[3], "-")))
 
 elif what == "checkout-with":
     # fetch-depth alone is not the whole requirement: tags have to arrive too, and
@@ -1253,7 +1263,7 @@ fi
 # query for the mutant that walked through that. One authority, exact comparison,
 # which is this repo's existing style for a condition that must not drift
 # (bin/tests/main-red-notify-guard.sh's WANT_IF does the same for notify).
-WANT_IF="github.event_name == 'push' && github.ref == 'refs/heads/main'"
+WANT_IF="(github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'"
 IF_RAW="$(q if-raw)"
 if [[ "$IF_RAW" == DOUBLE-QUOTED-LITERAL!* ]]; then
   # Its own branch rather than a want/got, because the reason matters more than the
@@ -2177,6 +2187,82 @@ GITSH
   fi
 fi
 
+# ── W5v: the version somebody asked for ─────────────────────────────────────
+# The step's own body, run with a stand-in for bin/next-beta-tag that prints what
+# it was asked.
+check "W5v the asked version is this run's own input" \
+  "\${{ github.event.inputs.version }}" "$(q tag-step OC_ASKED_VERSION)"
+VERDIR="$WORK/version"; mkdir -p "$VERDIR/bin"
+printf '%s\n' '#!/usr/bin/env bash' 'IFS="|"; echo "v[$*]"' > "$VERDIR/bin/next-beta-tag"
+q tag-step run > "$VERDIR/step.sh"
+tag_step() { # tag_step <asked version> — the tag the step hands to the publish step
+  : > "$VERDIR/out"
+  ( cd "$VERDIR" && OC_ASKED_VERSION="$1" GITHUB_OUTPUT="$VERDIR/out" bash -e step.sh >/dev/null 2>&1 )
+  cat "$VERDIR/out"
+}
+check "W5v a push publishes the computed version" "tag=v[]" "$(tag_step "")"
+check "W5v a run started by hand publishes the version it was given, as one argument" \
+  "tag=v[--as|v1.0.0; echo x]" "$(tag_step "v1.0.0; echo x")"
+
+# ── W8: who can read the key that signs the console ────────────────────────
+# Every string of every parsed file under .github/ that reaches the secret, by
+# name or by reading the whole secrets context.
+cat > "$WORK/secret-readers.py" <<'PY'
+import json, re, sys
+RX = re.compile(r"OC_CONSOLE_SIGNING_KEY|\bsecrets\b(?!\s*\.\s*[A-Za-z_])")
+def walk(node, path):
+    if isinstance(node, dict):
+        for k, v in node.items():
+            # `secrets: inherit` hands a called workflow every secret.
+            if k == "secrets" and v == "inherit":
+                yield path + [k]
+            yield from walk(v, path + [k])
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            name = v.get("name") if isinstance(v, dict) else None
+            yield from walk(v, path + [name or str(i)])
+    elif isinstance(node, str) and any(RX.search(e) for e in re.findall(r"\$\{\{.*?\}\}", node, re.S)):
+        yield path
+for file in sys.argv[2:]:
+    for path in walk(json.load(open(file)), []):
+        print("%s: %s" % (sys.argv[1], " > ".join(path)))
+PY
+secret_readers() { # secret_readers <dir>
+  local f
+  find "$1" -type f \( -name '*.yml' -o -name '*.yaml' \) | LC_ALL=C sort | while IFS= read -r f; do
+    if parse_yaml "$f" "$WORK/secret.json"; then
+      python3 "$WORK/secret-readers.py" "${f#"$1"/}" "$WORK/secret.json"
+    else
+      echo "${f#"$1"/}: NOT PARSED"
+    fi
+  done
+}
+check "W8 the console signing key reaches $JOB's publish step and nothing else under .github/" \
+  "workflows/ci.yml: jobs > $JOB > steps > publish the beta (prerelease) for this commit > env > OC_CONSOLE_SIGNING_KEY" \
+  "$(secret_readers "$ROOT/.github")"
+parse_yaml "$ROOT/.github/workflows/ci.yml" "$WORK/environment.json"
+check "W8e $JOB runs in the environment that holds the key" release \
+  "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["jobs"][sys.argv[2]].get("environment"))' "$WORK/environment.json" "$JOB")"
+mkdir -p "$WORK/secret-pc"
+cat > "$WORK/secret-pc/a.yml" <<'YML'
+env:
+  WIDE: ${{ secrets.OC_CONSOLE_SIGNING_KEY }}
+jobs:
+  a:
+    env:
+      ALL: ${{ toJSON(secrets) }}
+      BY_INDEX: ${{ secrets['OC_CONSOLE_' ] }}
+      ANOTHER: ${{ secrets.OC_MAIN_RED_WEBHOOK_URL }}
+  b:
+    uses: x/y/.github/workflows/z.yml@v1
+    secrets: inherit
+YML
+check "W8pc the scan finds a planted wider use, the whole secrets context and an inherited one, and not another secret" \
+  "a.yml: env > WIDE
+a.yml: jobs > a > env > ALL
+a.yml: jobs > a > env > BY_INDEX
+a.yml: jobs > b > secrets" "$(secret_readers "$WORK/secret-pc")"
+
 # ── W6: the checkout is deep AND brings tags ───────────────────────────────
 check "W6 $JOB checks out with fetch-depth: 0 AND fetch-tags: true (worktree add <sha> + the tag union need both)" \
   "depth=0,tags=True" "$(q checkout-with)"
@@ -2282,6 +2368,22 @@ fi
 nbt "v0.5.78-beta.1
 v0.5.77-beta.1" nbt_assert_tag_absent v0.5.79-beta.1
 check "N4b sentinel — an unused tag passes the collision check" "0" "$RC"
+
+# N5 — a version somebody chose. It has to be greater than all, by precedence.
+asked() { nbt "v0.5.9
+v0.5.78
+some-tag" nbt_check_asked "$1"; }
+asked v0.5.100
+check "N5 a chosen version above every existing one is printed as it is" "0 v0.5.100" "$RC $OUT"
+asked v1.0.0
+check "N5 …also when it skips ahead" "0 v1.0.0" "$RC $OUT"
+asked v0.5.78
+check "N5 a version that exists is refused" "4 1" "$RC $(grep -c 'v0.5.78 ALREADY EXISTS' <<<"$OUT")"
+for lower in v0.5.10 v0.5.78-beta.2 1.0.0 v1.0 latest; do
+  asked "$lower"
+  check "N5 '$lower' is refused: lower, or not a version" \
+    "4 [next-beta-tag] FATAL: '$lower' is not a version (vX.Y.Z) greater than every existing one; the greatest is v0.5.78." "$RC $OUT"
+done
 
 # ═══════════════════════════════════════════════════════════════════════════
 # T — THE TRANSITION: this repo's 246 existing releases include a batch tagged
@@ -2405,6 +2507,13 @@ case "$OUT" in
   *"base: v0.3.0"*) ok "S1b …and a git-only tag that is greater decides it as well" ;;
   *) bad "S1b …and a git-only tag that is greater decides it as well (out: $(printf '%s' "$OUT" | tr '\n' '|'))" ;;
 esac
+
+# S1c — the command itself, with a chosen version.
+OUT="$(PATH="$SSHIM:$PATH" OC_RELEASE_SRC="$SWORK" FAKE_GH_OUT="v0.2.0" bash "$NBT" --as v0.4.0 2>/dev/null)"
+check "S1c --as prints the chosen version when both sources are below it" "v0.4.0" "$OUT"
+OUT="$(PATH="$SSHIM:$PATH" OC_RELEASE_SRC="$SWORK" FAKE_GH_OUT="v9.9.0" bash "$NBT" --as v0.4.0 2>&1)"
+check "S1c …and refuses it when only a GitHub release is above it" \
+  "[next-beta-tag] FATAL: 'v0.4.0' is not a version (vX.Y.Z) greater than every existing one; the greatest is v9.9.0." "$OUT"
 
 # S2 — gh exits non-zero. Fatal, and the message has to name gh, or the operator
 # goes hunting the wrong source.
