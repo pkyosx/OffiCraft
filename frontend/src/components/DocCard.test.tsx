@@ -21,10 +21,11 @@
 //    and nothing on screen. Both halves are asserted below — the cockpit-side
 //    refusal, and the server's own words when a save fails anyway.
 //
-// 🔴 使用者自訂 PASSES NO `usage` AND IS THEREFORE UNTOUCHED BY ALL OF IT. That
-// is the control: global_context genuinely has no cap (docCap.ts's
-// CAPPED_FIELDS.global_context is empty), so a card that grew a cap door for
-// everyone would be inventing a limit the server does not enforce.
+// 🔴 使用者自訂 PASSES A SIZE WITH NO CAP, so it shows the size alone and is
+// never refused for its length. That is the control: global_context genuinely
+// has no cap (docCap.ts's CAPPED_FIELDS.global_context is empty), so a card
+// that grew a cap door for everyone would be inventing a limit the server does
+// not enforce.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, fireEvent, waitFor } from "@testing-library/react";
@@ -239,15 +240,19 @@ describe("DocCard", () => {
     expect(line.textContent).toBe(s.docActionFailed);
   });
 
-  it("invents no budget for the document that genuinely has no cap", async () => {
-    // 使用者自訂 passes no `usage`, so none of the above reaches it: no readout,
-    // no refusal, and an arbitrarily long draft still saves.
+  it("shows the size alone for the document that has no cap, follows the draft, and never refuses it", async () => {
+    // The emoji is one character to the server and two UTF-16 units to JS.
+    await mockApi.saveGlobalContext("多用 🙂 回覆");
     const utils = await openCustomDoc();
-    expect(utils.queryByTestId("doc-card-usage")).toBeNull();
+    const usage = () => utils.getByTestId("doc-card-usage").textContent;
+    expect(usage()).toBe("7 字");
+
     fireEvent.click(utils.getAllByTestId("doc-card-edit")[0]);
+    expect(usage()).toBe("7 字");
     fireEvent.change(utils.getByTestId("doc-card-editor"), {
-      target: { value: "字".repeat(DOC_CAP_CHARS_DEFAULTS.duty * 50) },
+      target: { value: "字".repeat(300000) },
     });
+    expect(usage()).toBe("300,000 字");
     expect(utils.queryByTestId("doc-card-over-cap")).toBeNull();
     expect(
       (utils.getByTestId("doc-card-save") as HTMLButtonElement).disabled

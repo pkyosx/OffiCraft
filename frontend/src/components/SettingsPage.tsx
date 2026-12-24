@@ -49,7 +49,7 @@ import { BootDocPage } from "./BootDocPage";
 import { DocCard } from "./DocCard";
 import { InsightCard } from "./InsightCard";
 import { navigateHash, useHashRoute } from "../lib/hashRoute";
-import { DOC_CAP_CHARS_MIN, DOC_CAP_CHARS_MAX } from "../api/docCap";
+import { DOC_CAP_CHARS_MIN, DOC_CAP_CHARS_MAX, runeLength } from "../api/docCap";
 import { BOOT_DOCS } from "../lib/sharedValues.generated";
 import {
   CHAT_BUDGET_CHARS_MAX,
@@ -956,6 +956,8 @@ export function SettingsPage({
           crumbGlobalContext,
           { label: t.settings.customName },
         ]}
+        // The server sets no cap on this document, so only its size is shown.
+        usage={gc.ctx ? { size: runeLength(gc.ctx.text) } : undefined}
         onSave={gc.save}
         onReset={gc.reset}
         // Restoring rewrites the live block, so the visible doc is re-read

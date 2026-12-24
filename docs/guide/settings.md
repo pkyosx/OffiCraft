@@ -29,7 +29,7 @@ All the documents sent to members are on this page; after you save, members read
 The cards at the top, under "User preferences", are **User language** and then **User additions**. They can be edited at any time, developer mode or not, so they carry no "editable" tag:
 
 - **User language** tells members which language to write to you in. Every member reads it when it starts, before User additions; its character limit is 37500. Until you edit it, it follows the display language: Chinese gives the Chinese default, English (or not set) gives the English default. Once you edit it, members read your text whatever the display language. If you sync it to default, or save text that matches either default, it follows the display language again.
-- **User additions** has no character limit; every member reads it when it starts.
+- **User additions** has no character limit; every member reads it when it starts. The card's title bar shows how many characters it has now, and the number changes as you type.
 
 The other documents are locked while developer mode is off (turn it on in Settings › Advanced settings › Developer mode). While locked, the document rows carry no "editable" tag; you can open a document and read it in full, but there is no edit button. Once developer mode is on, every document can be edited.
 

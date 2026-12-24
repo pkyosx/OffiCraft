@@ -30,8 +30,8 @@
 // reached nothing but an unhandled promise rejection, and the editor sat there
 // looking like nothing had happened. So: the readout follows the DRAFT while
 // editing, a document over its cap refuses in the cockpit with both numbers,
-// and a save that fails anyway prints what the server said. Documents that pass
-// no `usage` (使用者自訂 genuinely has no cap) are untouched by all of it.
+// and a save that fails anyway prints what the server said. A document with no
+// cap (使用者自訂) shows its size alone and is never refused for it.
 
 import { useState, type ReactNode } from "react";
 import { useI18n } from "../i18n";
@@ -113,15 +113,14 @@ export interface DocCardProps {
    * row). Wins over the doc's own flag so the status remains accurate while
    * the body read is in flight or failed. */
   isDefault?: boolean;
-  /** This document's size budget, `{size, cap}` in CHARACTERS (T-ae38). Passed
-   * only by documents that HAVE a cap; the global-context views omit it because
-   * they genuinely have none, and showing a "0 / 0" there would invent a limit
-   * the server does not enforce.
+  /** This document's size and cap in CHARACTERS (T-ae38). A document the server
+   * does not limit leaves `cap` out: the head then shows the size alone and no
+   * draft is refused, because a cap here would invent a limit.
    *
    * `size` is the STORED size. While the editor is open the readout — and the
    * refusal below it — follow the draft instead, which is the only way a
    * cockpit-side block can be honest about a document nobody has saved yet. */
-  usage?: { size: number; cap: number };
+  usage?: { size: number; cap?: number };
   /** A heading inside the card head, before the badge — for a page that shows
    * the document under a title that is not the document's own name (the role
    * page's title is the role; the card is its Duty). */
@@ -247,10 +246,12 @@ export function DocCard({
   // kind of duplication that goes wrong in one copy only. Read the WHY there;
   // it was not deleted, it was moved whole.
   const shownSize = usage ? shownDocSize(usage.size, text, editing ? draft : null) : 0;
+  const cap = usage?.cap;
   const overCap =
     usage !== undefined &&
+    cap !== undefined &&
     editing &&
-    docCapBlockedBySize(usage.cap, usage.size, shownSize);
+    docCapBlockedBySize(cap, usage.size, shownSize);
   const unchanged = requireDirty && draft === text;
 
   // ⚠️ NO SCROLL CORRECTION HERE, AND THE REASON IS THAT NONE IS POSSIBLE —
@@ -468,7 +469,7 @@ export function DocCard({
                 </span>
               )
             )}
-            {/* Always rendered when this document has a cap — including while
+            {/* Always rendered once the size is known — including while
               * editing, which is precisely when the number is wanted, and
               * including at 0 chars, since that is when someone is about to
               * write the first thing into it. */}
@@ -478,7 +479,7 @@ export function DocCard({
                 data-testid="doc-card-usage"
                 title={t.settings.docUsage}
               >
-                {shownSize} / {usage.cap}
+                {cap === undefined ? msg.docSize(shownSize) : `${shownSize} / ${cap}`}
               </span>
             )}
           </span>
@@ -536,9 +537,9 @@ export function DocCard({
         {/* Blocked in the cockpit, with BOTH numbers, before anything is sent —
           * the alternative is a refusal the owner only meets as a 400, or (as
           * this card did until T-c33e) as nothing at all. */}
-        {overCap && usage && (
+        {overCap && cap !== undefined && (
           <div className="set-error" data-testid="doc-card-over-cap">
-            {msg.docOverCap(shownSize, usage.cap)}
+            {msg.docOverCap(shownSize, cap)}
           </div>
         )}
         {/* A failure that got past the cockpit still has to SAY what the server

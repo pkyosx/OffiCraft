@@ -236,6 +236,7 @@ export interface Messages {
   docHistoryActor: (name: string, actorId: string) => string;
   bootDocNoteHistory: (kept: number) => string;
   docOverCap: (size: number, cap: number) => string;
+  docSize: (size: number) => string;
   deleteManualConfirm: (key: string) => string;
   manualEditSection: (section: string) => string;
   // ── account security › encrypted channel ──
@@ -849,6 +850,7 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     // is — that is the difference between this and a silent truncation.
     docOverCap: (size, cap) =>
       `${set.docOverCapLead}${size}${set.docOverCapMid}${cap}${set.docOverCapTail}`,
+    docSize: (size) => `${num(size)}${t.lore.charsTail}`,
 
     // Reports the longer side's line count, the only number the refused diff
     // still knows (lib/lineDiff returns the counts even when it declines).
