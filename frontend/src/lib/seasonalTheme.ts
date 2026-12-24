@@ -1,26 +1,12 @@
 import type { ThemeBundle } from "./themeBundleCore";
 import { themeFileLoaders } from "./themeFileFetch";
+import { SEASONAL_THEME_URLS } from "./themeFileUrls";
 import {
   SEASONAL_SCHEDULE,
   type SeasonalDayPart,
   type SeasonalScheduleEntry,
   type SeasonalWindow,
 } from "./seasonalSchedule";
-
-// Only the URLs are in the app bundle; each theme file ships as its own JSON
-// asset, fetched when a window opens and load() is called. The theme.css
-// built-ins' files feed theme.css through gen-builtin-themes.mjs and must not
-// ship at all; the bundled built-ins are lib/bundledBuiltinThemes.ts's.
-const THEME_FILE_URLS = import.meta.glob<string>(
-  [
-    "../../../themes/*.theme.json",
-    "!../../../themes/office.theme.json",
-    "!../../../themes/office-light.theme.json",
-    "!../../../themes/modern-office-desk-*.theme.json",
-    "!../../../themes/officraft-illustrated-*.theme.json",
-  ],
-  { query: "?url&no-inline", import: "default", eager: true }
-);
 
 export interface LoadableSeasonalWindow extends SeasonalWindow {
   schedule?: readonly SeasonalDayPart[];
@@ -47,7 +33,7 @@ export function seasonalWindowsFrom(
 }
 
 /** The theme files a seasonal window can load, keyed as seasonalWindowsFrom reads them. */
-export const SEASONAL_THEME_FILES = themeFileLoaders(THEME_FILE_URLS);
+export const SEASONAL_THEME_FILES = themeFileLoaders(SEASONAL_THEME_URLS);
 
 export const SEASONAL_WINDOWS: readonly LoadableSeasonalWindow[] = seasonalWindowsFrom(
   SEASONAL_SCHEDULE,

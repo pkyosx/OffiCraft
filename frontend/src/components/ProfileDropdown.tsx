@@ -11,13 +11,16 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   GearIcon,
+  GlobeIcon,
   BellIcon,
   LogOutIcon,
   KeyIcon,
 } from "./icons";
 import { InlineEdit } from "./InlineEdit";
 import { PasskeysPanel } from "./PasskeysPanel";
+import { CONSOLE_SHELL } from "../consoleShell/mode";
 import { ChannelPanel } from "./ChannelPanel";
+import { ConsoleShellChangeStation, shellStationHost } from "./ConsoleShellStation";
 import { useChannelStatusContext } from "../hooks/useChannelStatus";
 import { qrSvg } from "../lib/qrSvg";
 import { ThemeAppearanceDialog, ThemeEntryRow } from "./ThemeAppearanceDialog";
@@ -112,10 +115,14 @@ export function ProfileDropdown({
       onClose={() => setAvatarDialogOpen(false)}
     />
   );
-  const dialogs = themeDialog || avatarDialog ? (
+  const [changingStation, setChangingStation] = useState(false);
+  const stationHost = shellStationHost();
+  const stationDialog = changingStation && <ConsoleShellChangeStation onClose={() => setChangingStation(false)} />;
+  const dialogs = themeDialog || avatarDialog || stationDialog ? (
     <>
       {themeDialog}
       {avatarDialog}
+      {stationDialog}
     </>
   ) : null;
 
@@ -512,6 +519,23 @@ export function ProfileDropdown({
             <ChevronRightIcon size={16} className="profile-dd__row-chevron" />
           </button>
 
+          {stationHost !== null && (
+            <button
+              type="button"
+              className="profile-dd__row"
+              onClick={() => {
+                setChangingStation(true);
+                onClose();
+              }}
+            >
+              <span className="profile-dd__row-icon"><GlobeIcon size={16} /></span>
+              <span className="profile-dd__row-body">
+                <span className="profile-dd__row-title">{t.consoleShell.changeStation}</span>
+                <span className="profile-dd__row-sub profile-dd__row-sub--address">{stationHost}</span>
+              </span>
+            </button>
+          )}
+
           <div className="profile-dd__divider" />
 
           {/* logout (honest: local-only reset in M1) */}
@@ -547,11 +571,13 @@ export function ProfileDropdown({
             <ChevronRightIcon size={16} className="profile-dd__row-chevron" />
           </button>
 
-          <button type="button" className="profile-dd__row" aria-labelledby={`${rowsId}-passkeys`} onClick={() => setView("passkeys")}>
-            <span className="profile-dd__row-icon"><GearIcon size={16} /></span>
-            <RowText id={`${rowsId}-passkeys`} title={t.profile.passkeys} />
-            <ChevronRightIcon size={16} className="profile-dd__row-chevron" />
-          </button>
+          {!CONSOLE_SHELL && (
+            <button type="button" className="profile-dd__row" aria-labelledby={`${rowsId}-passkeys`} onClick={() => setView("passkeys")}>
+              <span className="profile-dd__row-icon"><GearIcon size={16} /></span>
+              <RowText id={`${rowsId}-passkeys`} title={t.profile.passkeys} />
+              <ChevronRightIcon size={16} className="profile-dd__row-chevron" />
+            </button>
+          )}
 
           <button type="button" className="profile-dd__row" data-testid="profile-channel-row" onClick={() => setView("channel")}>
             <span className="profile-dd__row-icon"><GearIcon size={16} /></span>

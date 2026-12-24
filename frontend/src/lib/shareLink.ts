@@ -19,6 +19,7 @@
 
 import { api } from "../api";
 import type { DiffParams } from "./diffLink";
+import { stationPublicOrigin } from "../consoleShell/station";
 
 /** The attachment's share link, absolutized against the page origin — what
  * the share dialog shows and copies, and the `href` of the preview overlay's
@@ -31,7 +32,7 @@ export async function attachmentShareLinkUrl(
   attachmentId: string,
 ): Promise<string> {
   const path = await api.getChatAttachmentShareLink(attachmentId);
-  return new URL(path, window.location.origin).toString();
+  return new URL(path, stationPublicOrigin()).toString();
 }
 
 /** The comparison's external link, absolutized against the page origin.
@@ -39,5 +40,5 @@ export async function attachmentShareLinkUrl(
  * carrying one is re-minted rather than echoed. Throws on API failure. */
 export async function diffShareLinkUrl(params: DiffParams): Promise<string> {
   const path = await api.getDiffShareLink(params);
-  return new URL(path, window.location.origin).toString();
+  return new URL(path, stationPublicOrigin()).toString();
 }

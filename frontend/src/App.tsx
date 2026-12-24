@@ -37,6 +37,8 @@ import { ConnectionBanner } from "./components/ConnectionBanner";
 import { BuildUpdateBanner } from "./components/BuildUpdateBanner";
 import { ChannelReloadBanner } from "./components/ChannelReloadBanner";
 import { PushNotifications } from "./components/PushNotifications";
+import { CONSOLE_SHELL } from "./consoleShell/mode";
+import { readLastOfficeChat, writeLastOfficeChat } from "./lib/lastOfficeChat";
 import { OwnerNameProvider, useOwnerName } from "./hooks/useOwnerName";
 import { OwnerAvatarProvider, useOwnerAvatar } from "./hooks/useOwnerAvatar";
 import { ChatSuggestedRepliesProvider, useChatSuggestedReplies } from "./hooks/useChatSuggestedReplies";
@@ -50,30 +52,6 @@ import { useTaskCount } from "./hooks/useTaskCount";
 import "./components/chrome.css";
 
 type Tab = NavTabKey;
-
-// Which peer the office was last left on. Browser-local by nature (it is this
-// browser's last position, not studio state), so it stays out of the server and
-// out of the hash. Every access is guarded: Safari's private mode and 3rd-party
-// storage blocking make localStorage throw, and losing the memory must degrade
-// to "open the roster", never to a blank console.
-const LAST_OFFICE_CHAT_KEY = "oc_last_office_chat";
-
-function readLastOfficeChat(): string | undefined {
-  try {
-    return window.localStorage.getItem(LAST_OFFICE_CHAT_KEY) || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function writeLastOfficeChat(id: string | undefined): void {
-  try {
-    if (id) window.localStorage.setItem(LAST_OFFICE_CHAT_KEY, id);
-    else window.localStorage.removeItem(LAST_OFFICE_CHAT_KEY);
-  } catch {
-    /* storage unavailable — the in-memory ref still covers this session */
-  }
-}
 
 export default function App({ onLogout }: { onLogout?: () => void } = {}) {
   const { t, msg } = useI18n();
@@ -291,7 +269,8 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
           >
             <RefreshIcon size={16} />
           </button>
-          <PushNotifications />
+          {/* A push arrives at the worker of the station's own address. */}
+          {!CONSOLE_SHELL && <PushNotifications />}
           <button
             className={`icon-btn${settingsOpen ? " icon-btn--active" : ""}`}
             type="button"

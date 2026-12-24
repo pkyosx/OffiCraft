@@ -162,7 +162,7 @@ describe("FirstRunPage", () => {
     const utils = renderForm();
     const form = utils.getByRole("form", { name: "開始使用" });
     const wordmark = utils.getByRole("img", { name: "OffiCraft" });
-    const intro = utils.getByText("第一次使用，先設定登入這個主控台的密碼。");
+    const intro = utils.getByText("第一次使用，先設定登入這個控制台的密碼。");
     const claim = utils.getByLabelText("啟用碼");
     const pwd = utils.getByLabelText("新密碼（至少 8 個字）");
     expect(form.firstElementChild).toBe(wordmark);
