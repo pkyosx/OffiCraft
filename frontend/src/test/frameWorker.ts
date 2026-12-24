@@ -40,7 +40,7 @@ const consoleWorker = (release: string) => `
   ocFrame.on("message", async (event) => {
     event.ports[0].postMessage({ from: ocFrame.station, release: "${release}", windows: (await ocFrame.clients()).map((c) => c.id) });
   });
-  const others = ["push", "notificationclick", "notificationclose", "pushsubscriptionchange"].map((type) => ocFrame.on(type, () => saw([type])));
+  const others = ["messageerror", "push", "notificationclick", "notificationclose", "pushsubscriptionchange", "sync", "periodicsync"].map((type) => ocFrame.on(type, () => saw([type])));
   globalThis.consoleTold = [...others, ocFrame.on("a type of a later release", () => {})];
 `;
 
@@ -250,11 +250,11 @@ export function frameBrowser(initialKeys: SigningKey[], base = FRAME_BASE) {
           channel.port1.close();
           resolve(e.data as Record<string, unknown>);
         };
-        handlers.message({ data, source: { id: from }, ports: [channel.port2], waitUntil: () => undefined });
+        handlers.message({ type: "message", data, source: { id: from }, ports: [channel.port2], waitUntil: () => undefined });
       }),
-    event: async (type: string) => {
+    event: async (type: string, from = "") => {
       let done: Promise<unknown> = Promise.resolve();
-      handlers[type]({ waitUntil: (p: Promise<unknown>) => void (done = p) });
+      handlers[type]({ type, source: { id: from }, waitUntil: (p: Promise<unknown>) => void (done = p) });
       await done;
     },
   };

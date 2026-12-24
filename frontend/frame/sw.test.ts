@@ -138,14 +138,27 @@ describe("a browser that has used the station", () => {
     expect(await status()).toMatchObject({ problem: { kind: "unreachable" } });
   });
 
-  it("does not run a kept manifest that was altered in the browser's storage", async () => {
+  it("does not run a kept manifest that was altered in the browser's storage, and says that the station is silent", async () => {
     await opened();
     const [key, kept] = [...browser.stores.kv].find(([k]) => k.startsWith("bundle "))! as [string, { station: string; signed: Uint8Array }];
     browser.stores.kv.set(key, { ...kept, signed: bundle("release 1", 100, OTHER).signed });
     browser.stations.set(STATION, "unreachable");
     browser.restartWorker();
     expect((await browser.load()).text).toBe(FRAME_PAGE);
-    expect(await status()).toMatchObject({ problem: { kind: "signature" } });
+    expect(await status()).toMatchObject({ problem: { kind: "unreachable" } });
+  });
+
+  it("is told that a station is silent, not that it was altered, when the key of the kept console was replaced", async () => {
+    await opened();
+    browser.stations.set(STATION_TWO, bundle("two", 1, SPARE));
+    browser.republishedWith([SPARE]);
+    browser.stations.set(STATION, "unreachable");
+    const problem = { kind: "unreachable", detail: "TypeError: Failed to fetch" };
+    expect(await open()).toEqual({ problem });
+    // Tidied, the kept console is gone.
+    await open(STATION_TWO);
+    await browser.load();
+    expect(await open()).toEqual({ problem });
   });
 
   it("refuses an older release, on every load, and opens the same or a newer one", async () => {
@@ -236,15 +249,17 @@ it("a stopped worker answers an open page from storage alone, and hands its mess
   browser.restartWorker();
   expect(await browser.message({ type: "status" }, "window-1")).toMatchObject({ from: STATION, release: "release 1" });
   browser.restartWorker();
-  for (const type of ["push", "notificationclick", "notificationclose", "pushsubscriptionchange"]) await browser.event(type);
+  for (const type of ["push", "notificationclick", "notificationclose", "pushsubscriptionchange", "sync", "periodicsync"]) await browser.event(type);
   expect(saw).toEqual([
     [STATION, "release 1", "request", "/api/tasks", "Bearer one"],
     [STATION, "release 1", "push"],
     [STATION, "release 1", "notificationclick"],
     [STATION, "release 1", "notificationclose"],
     [STATION, "release 1", "pushsubscriptionchange"],
+    [STATION, "release 1", "sync"],
+    [STATION, "release 1", "periodicsync"],
   ]);
-  expect((globalThis as unknown as { consoleTold: boolean[] }).consoleTold).toEqual([true, true, true, true, false]);
+  expect((globalThis as unknown as { consoleTold: boolean[] }).consoleTold).toEqual([true, true, true, true, true, true, true, false]);
   expect(browser.network).toEqual([]);
   expect(release.files.size).toBe(4);
 });
@@ -271,6 +286,33 @@ it("two stations open at once: each page gets its own files, and its requests an
     ]);
     browser.restartWorker();
   }
+});
+
+it("a message that cannot be read goes to the console of the page that sent it", async () => {
+  await opened();
+  browser.stations.set(STATION_TWO, bundle("two", 5, MAIN));
+  await open(STATION_TWO);
+  await browser.load();
+  await browser.event("messageerror", "window-1");
+  await browser.event("messageerror", "window-of-nobody");
+  expect(saw).toEqual([[STATION, "release 1", "messageerror"]]);
+});
+
+describe("a station that was left for another before it opened", () => {
+  it("does not become the one the next load opens, and its page is told", async () => {
+    const slow = bundle("slow", 1, MAIN);
+    let finish = () => {};
+    const held = new Promise<void>((resolve) => (finish = resolve));
+    browser.stations.set(STATION, { ...slow, fileAfter: { [slow.hashOf("/sw.js")]: held } });
+    browser.stations.set(STATION_TWO, bundle("two", 1, MAIN));
+    const left = open();
+    expect(await open(STATION_TWO)).toEqual({});
+    finish();
+    expect(await left).toEqual({ problem: { kind: "failed", detail: "another station was chosen meanwhile" } });
+    expect(await status()).toEqual({ station: STATION_TWO, problem: null });
+    expect(await open()).toEqual({});
+    expect((await browser.load()).text).toBe("the page of slow");
+  });
 });
 
 describe("what never reaches the static host", () => {
@@ -358,6 +400,95 @@ it("storage that never answers: after 3 s the frame's page opens and says so, an
     await vi.waitFor(() => expect(answered).toEqual(answer));
     vi.useFakeTimers({ toFake: ["setTimeout"] });
   }
+});
+
+describe("one answer of the browser that never comes", () => {
+  const TIMERS = { toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] } as const;
+  const steps = async () => {
+    for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+  };
+  const seconds = async (n: number) => {
+    for (let i = 0; i < n; i++) {
+      await vi.advanceTimersByTimeAsync(1000);
+      await steps();
+    }
+  };
+  /** Loses the nth database that is opened from now on; the count so far. */
+  function lose(nth: number) {
+    let count = 0;
+    Object.defineProperty(browser.storage, "silent", { get: () => ++count === nth, configurable: true });
+    return () => count;
+  }
+
+  it("of storage, at any step of an opening: that load ends within 30 s, and the next one opens", async () => {
+    for (let nth = 1, asked = nth; nth <= asked; nth++) {
+      browser = frameBrowser([MAIN, SPARE]);
+      await opened();
+      browser.restartWorker();
+      const count = lose(nth);
+      vi.useFakeTimers({ toFake: [...TIMERS.toFake] });
+      let first = "";
+      void browser.load().then((page) => (first = page.text));
+      await steps();
+      let second = "";
+      void browser.load().then((page) => (second = page.text));
+      await seconds(31);
+      expect({ nth, first }).toEqual({ nth, first: expect.stringMatching(/^the (page of release 1|frame's own page)$/) });
+      void browser.load().then((page) => (second = page.text));
+      await seconds(2);
+      expect({ nth, second }).toEqual({ nth, second: "the page of release 1" });
+      asked = Math.min(count(), 12);
+      expect(asked).toBeGreaterThan(5);
+      vi.useRealTimers();
+    }
+  });
+
+  it("while tidying: a reload and another station wait 30 s at most", async () => {
+    await opened();
+    browser.stations.set(STATION_TWO, bundle("two", 1, MAIN));
+    vi.useFakeTimers({ toFake: [...TIMERS.toFake] });
+    browser.listing.after = new Promise(() => {});
+    void browser.load();
+    await steps();
+    browser.listing.after = undefined;
+    let page = "";
+    let answer: unknown;
+    void browser.load().then((loaded) => (page = loaded.text));
+    void open(STATION_TWO).then((a) => (answer = a));
+    await seconds(29);
+    expect({ page, answer }).toEqual({ page: "", answer: undefined });
+    await seconds(2);
+    expect({ page, answer }).toEqual({ page: "the page of release 1", answer: {} });
+  });
+
+  it("only late, because the device was suspended for minutes in between: the station still opens", async () => {
+    // As after a suspension: each timer that is due fires once.
+    const due = new Set<() => void>();
+    vi.stubGlobal("setInterval", (fn: () => void) => (due.add(fn), fn));
+    vi.stubGlobal("clearInterval", (fn: () => void) => due.delete(fn));
+    vi.stubGlobal("setTimeout", (fn: () => void) => (due.add(fn), fn));
+    await opened();
+    let listed = () => {};
+    browser.listing.after = new Promise<void>((resolve) => (listed = resolve));
+    const loading = browser.load();
+    await steps();
+    expect(due.size).toBeGreaterThan(0);
+    for (const fire of [...due]) fire();
+    await steps();
+    expect(console.warn).not.toHaveBeenCalled();
+    listed();
+    expect((await loading).text).toBe("the page of release 1");
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+});
+
+it("storage without its stores: the frame's page opens and says so", async () => {
+  await opened();
+  browser.storage.beforeTransaction = () => {
+    throw new DOMException("no such store", "NotFoundError");
+  };
+  expect((await browser.load()).text).toBe(FRAME_PAGE);
+  expect(await open()).toEqual({ problem: { kind: "failed", detail: "no such store" } });
 });
 
 it("before a station is chosen, storage that answers again leaves no message behind", async () => {

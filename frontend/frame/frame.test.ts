@@ -14,6 +14,8 @@ interface Worker {
   silent?: boolean;
   /** The browser ends the worker while it works on this many messages. */
   endsDuring?: number;
+  /** Until when the answer to "status" is held back. */
+  statusAfter?: Promise<unknown>;
 }
 
 let asked: Record<string, unknown>[];
@@ -24,11 +26,15 @@ let page: { hash: string; pathname: string; search: string; replace: (to: string
 async function openPage(address: string, worker: Worker = {}, language = "zh-TW") {
   document.body.innerHTML = PAGE.slice(PAGE.indexOf("<main"), PAGE.indexOf("<script"));
   const url = new URL(address, "https://name.github.io/repo/");
-  page = { hash: url.hash, pathname: url.pathname, search: url.search, replace: (to) => void replaced.push(to) };
+  page = { hash: url.hash, pathname: url.pathname, search: url.search, replace: () => undefined };
+  // Its timers outlive a test: what they ask later must not count in the next one.
+  const [askedHere, replacedHere] = [asked, replaced];
+  page.replace = (to) => void replacedHere.push(to);
   const active = {
     postMessage: (message: Record<string, unknown>, [port]: MessagePort[]) => {
-      asked.push(message);
+      askedHere.push(message);
       const lost = message.ocFrame === "open" && worker.endsDuring && worker.endsDuring-- > 0;
+      if (message.ocFrame === "status" && worker.statusAfter) return void worker.statusAfter.then(() => port.postMessage({ problem: null, ...worker.status }));
       if (!worker.silent && !lost) port.postMessage(message.ocFrame === "status" ? { problem: null, ...worker.status } : (worker.open ?? {}));
     },
   };
@@ -280,7 +286,7 @@ describe("while a station is being opened", () => {
 
   it("the worker is asked again when the browser ended it, and the station opens", async () => {
     await connecting({ endsDuring: 1 });
-    await vi.advanceTimersByTimeAsync(4900);
+    await vi.advanceTimersByTimeAsync(3900);
     await delivered();
     expect({ asked: asked.length, replaced }).toEqual({ asked: 2, replaced: [] });
     await vi.advanceTimersByTimeAsync(100);
@@ -304,6 +310,63 @@ describe("while a station is being opened", () => {
     const before = asked.length;
     await vi.advanceTimersByTimeAsync(60_000);
     expect(asked).toHaveLength(before);
+  });
+});
+
+it("the worker is not asked again when its 10 s for a manifest end", async () => {
+  await openPage("", { endsDuring: 1000 });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+  field().value = STATION;
+  field().dispatchEvent(new Event("input"));
+  button().click();
+  await vi.advanceTimersByTimeAsync(9000);
+  const before = asked.length;
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(asked).toHaveLength(before);
+});
+
+describe("an answer to the first question that comes late", () => {
+  it.each([
+    ["with the station in use", { station: STATION, problem: null }],
+    ["with an old message", { station: STATION, problem: { kind: "older" } }],
+  ])("%s changes nothing once the person pressed Connect", async (_what, status) => {
+    let answer = (_: unknown) => {};
+    await openPage("", { status, statusAfter: new Promise((resolve) => (answer = resolve)), endsDuring: 1 });
+    await connect("two.example.com");
+    answer(null);
+    await settled();
+    expect({ replaced, problem: problem(), label: button().textContent, value: field().value }).toEqual({
+      replaced: [], problem: null, label: "連線中…", value: "https://two.example.com",
+    });
+  });
+
+  it("nor when that station already did not open", async () => {
+    let answer = (_: unknown) => {};
+    await openPage("", { status: { station: STATION }, statusAfter: new Promise((resolve) => (answer = resolve)), open: { problem: { kind: "unsigned" } } });
+    await connect("two.example.com");
+    answer(null);
+    await settled();
+    expect({ replaced, problem: problem() }).toEqual({ replaced: [], problem: "unsigned" });
+  });
+});
+
+describe("a browser that blocks site data", () => {
+  const blocked = () => vi.stubGlobal("sessionStorage", { getItem: refuse, setItem: refuse, removeItem: refuse });
+  const refuse = () => {
+    throw new DOMException("Access is denied for this document.", "SecurityError");
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("shows why the console cannot open", async () => {
+    blocked();
+    await openPage("", { refusesToRegister: "blocked" });
+    expect({ shown: visible("main"), problem: problem() }).toEqual({ shown: true, problem: "unsupported" });
+  });
+
+  it("does not load itself again without the mark that stops it", async () => {
+    blocked();
+    await openPage("", { status: { station: STATION } });
+    expect({ replaced, shown: visible("main"), problem: problem() }).toEqual({ replaced: [], shown: true, problem: "failed" });
   });
 });
 

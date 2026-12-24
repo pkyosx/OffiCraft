@@ -14,11 +14,16 @@
  *     on(type, fn)  true: fn(event, respond) gets every event of that type,
  *                   except requests for files below base, which are the frame's;
  *                   false: this frame does not hand that type on. It hands on
- *                   those in EVENTS below. respond(promise) answers a fetch,
- *                   once; fetch and message come from the console's own pages,
- *                   the others go to the station chosen last.
+ *                   those in EVENTS below.
+ *                   respond(promise) answers a fetch, once, and only when
+ *                   called before fn returns. fetch, message and messageerror
+ *                   come from the console's own pages, the others go to the
+ *                   station chosen last.
  *     file(path)    Promise of a listed file's checked bytes; null: not listed
  *     clients()     Promise of the windows that run this station's console
+ *   A console cannot use web workers: the browser would ask the static host for
+ *   the worker's script, and what a blob: worker requests is refused. Its pages
+ *   must keep `worker-src 'none'`.
  * - <base>?frame#station=<origin, percent-encoded> is always the frame's own
  *   page.
  * - What frame.js posts here, each with a port for the one answer. A republished
@@ -35,18 +40,37 @@ importScripts("keys.js");
 const BASE = new URL("./", self.location.href).pathname;
 // A worker must listen for these from its start, so a type missing here can only
 // be added by publishing the frame again.
-const EVENTS = ["fetch", "message", "push", "notificationclick", "notificationclose", "pushsubscriptionchange"];
+const EVENTS = [
+  "fetch", "message", "messageerror", "push", "notificationclick", "notificationclose", "pushsubscriptionchange", "sync", "periodicsync",
+];
 const BUNDLE_PATH = "/console-bundle/";
 const DB = "officraft-frame";
 const MANIFEST_TIMEOUT_MS = 10_000;
 const FILE_TIMEOUT_MS = 120_000;
 const STORAGE_ANSWER_MS = 3000;
+// Far more than a slow phone needs for one answer.
+const BROWSER_ANSWER_S = 30;
 // How long a page the browser no longer lists may still ask for its files: one
 // that is just opening is not listed yet.
 const CLIENT_KEPT_MS = 10 * 60_000;
 
 function failure(kind, detail) {
   return Object.assign(new Error(detail), { kind });
+}
+
+/** What the browser itself is asked, with a limit: an answer that never comes
+ * would keep every later load waiting. Counted in seconds this worker ran, not by
+ * the clock: a phone can suspend it in between, and the answer is then only late. */
+function answered(work) {
+  return new Promise((resolve, reject) => {
+    let left = BROWSER_ANSWER_S;
+    const tick = setInterval(() => {
+      if (--left > 0) return;
+      clearInterval(tick);
+      reject(failure("failed", "this browser's storage does not answer"));
+    }, 1000);
+    new Promise(work).then(resolve, reject).finally(() => clearInterval(tick));
+  });
 }
 
 // ---- what is remembered ---------------------------------------------------
@@ -58,16 +82,21 @@ function failure(kind, detail) {
 // The files are in a store of their own, by sha256. Not in Cache Storage: a
 // WebKit was measured that takes what is put there and never gives it back.
 function store(mode, run, name = "kv") {
-  return new Promise((resolve, reject) => {
+  return answered((resolve, reject) => {
     const open = indexedDB.open(DB, 1);
     open.onupgradeneeded = () => ["kv", "files"].forEach((n) => open.result.createObjectStore(n));
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const db = open.result;
-      const tx = db.transaction(name, mode);
-      const result = run(tx.objectStore(name));
-      tx.oncomplete = () => (db.close(), resolve(result && result.result));
-      tx.onabort = tx.onerror = () => (db.close(), reject(tx.error));
+      try {
+        const tx = db.transaction(name, mode);
+        const result = run(tx.objectStore(name));
+        tx.oncomplete = () => (db.close(), resolve(result && result.result));
+        tx.onabort = tx.onerror = () => (db.close(), reject(tx.error));
+      } catch (err) {
+        db.close();
+        reject(err);
+      }
     };
   });
 }
@@ -212,9 +241,14 @@ async function openLatest(station) {
     // Only silence may be answered with what this browser already ran; anything
     // that was served and does not check out is shown as an error.
     if (err.kind !== "unreachable" || !held) throw err;
-    const instance = await runKept(held);
-    await allThere(instance);
-    return instance;
+    try {
+      const instance = await runKept(held);
+      await allThere(instance);
+      return instance;
+    } catch {
+      // Why the kept one does not run says nothing about the station.
+      throw err;
+    }
   }
 }
 
@@ -257,7 +291,8 @@ function tidy() {
 }
 
 async function dropUnused() {
-  const open = new Set((await self.clients.matchAll({ type: "window", includeUncontrolled: true })).map((c) => c.id));
+  const windows = await answered((resolve, reject) => self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(resolve, reject));
+  const open = new Set(windows.map((c) => c.id));
   // In one transaction, or a write between the two would shift one of them.
   const [keys, values] = await store("readonly", (s) => {
     const both = [s.getAllKeys(), s.getAll()];
@@ -367,17 +402,22 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
+const handToItsConsole = (event) =>
+  event.waitUntil(instanceOfClient(event.source?.id).then((instance) => instance && hand(instance, event.type, event)));
+self.addEventListener("messageerror", handToItsConsole);
+
+// The station of the newest "open": an older one can end after it.
+let newest;
 self.addEventListener("message", (event) => {
   const ask = event.data?.ocFrame;
-  if (!ask) {
-    event.waitUntil(instanceOfClient(event.source?.id).then((instance) => instance && hand(instance, "message", event)));
-    return;
-  }
+  if (!ask) return handToItsConsole(event);
+  if (ask === "open") newest = event.data.station;
   const answer = async () => {
     if (ask === "status") return { station: await chosenStation().catch(() => undefined), problem };
     if (ask !== "open") return { problem: { kind: "failed", detail: "unknown request" } };
     await chosenStation();
     await latest(event.data.station);
+    if (event.data.station !== newest) throw failure("failed", "another station was chosen meanwhile");
     await store("readwrite", (s) => s.put(event.data.station, "station"));
     return {};
   };
@@ -388,7 +428,7 @@ self.addEventListener("message", (event) => {
   );
 });
 
-for (const type of EVENTS.filter((t) => t !== "fetch" && t !== "message")) {
+for (const type of EVENTS.filter((t) => !["fetch", "message", "messageerror"].includes(t))) {
   self.addEventListener(type, (event) => {
     event.waitUntil(
       (async () => {

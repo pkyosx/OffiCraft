@@ -14,8 +14,8 @@ const PROBLEMS = {
     ["This station can't be opened from here yet", "The address answered, but without the console this page needs.", "Check that the address is your OffiCraft station.", "If the address is right, ask the station's owner to update it. Until then, use the station's own address."],
   ),
   signature: say(
-    ["為了安全，沒有開啟控制台", "無法確認收到的控制台是 OffiCraft 發行的，它可能在途中被改過。你的資料沒有送出。", "換一個網路，再按「連線」。", "如果還是這樣，請告訴站長。"],
-    ["Not opened, to keep you safe", "This page could not confirm that the console it received was released by OffiCraft. It may have been changed on the way. None of your data was sent.", "Switch to another network, then press Connect.", "If it still happens, tell the station's owner."],
+    ["為了安全，沒有開啟控制台", "無法確認收到的控制台是 OffiCraft 發行的，它可能在途中被改過。你的資料沒有送出。", "關閉這個頁面的所有分頁再打開，或換一個網路，再按「連線」。", "如果還是這樣，請告訴站長。"],
+    ["Not opened, to keep you safe", "This page could not confirm that the console it received was released by OffiCraft. It may have been changed on the way. None of your data was sent.", "Close every tab of this page and open it again, or switch to another network, then press Connect.", "If it still happens, tell the station's owner."],
   ),
   changed: say(
     ["為了安全，沒有開啟控制台", "收到的檔案和 OffiCraft 發行的不一樣，可能在途中被改過或沒有傳完整。你的資料沒有送出。", "再按一次「連線」；不行的話，換一個網路。", "如果還是這樣，請告訴站長。"],
@@ -44,7 +44,9 @@ const PROBLEMS = {
 };
 // Storage can stay silent (WebKit, on a first load): the page then opens empty.
 const WORKER_ANSWER_MS = 3000;
-const ASK_AGAIN_MS = 5000;
+// Not a divisor of the 10 s the worker waits for a manifest: asked in the moment
+// that ends, it would begin a second download after the person was told.
+const ASK_AGAIN_MS = 4000;
 // Longer than the worker itself waits for a manifest and its files (sw.js), so
 // a slow first download is never cut off here.
 const GIVE_UP_MS = 180_000;
@@ -60,6 +62,7 @@ const whole = document.createElement("b");
 let known = false; // a station was chosen in this browser before
 let linked = null;
 let connecting = false;
+let pressed = false; // Connect, for a usable address, since this page was loaded
 
 document.documentElement.lang = say("zh-Hant", "en");
 form.querySelector("label").textContent = say("站台網址", "Station address");
@@ -171,7 +174,7 @@ form.onsubmit = async (event) => {
     return show({ kind: "address" });
   }
   input.value = station;
-  connecting = true;
+  connecting = pressed = true;
   show(null);
   const { problem } = await ask({ ocFrame: "open", station });
   if (!problem) return location.replace(location.pathname);
@@ -189,19 +192,25 @@ const AT_ONCE_MS = 1000;
   const late = setTimeout(() => show(null), WORKER_ANSWER_MS);
   const { station, problem } = await ask({ ocFrame: "status" });
   clearTimeout(late);
+  if (pressed) return;
   known = station !== undefined;
   if (station && !input.value) input.value = station;
   // A link to another station, or a person who came to change theirs: why the
   // current one did not open is no longer the question.
   const choosing = (linked !== null && linked !== station) || new URLSearchParams(location.search).has("frame");
-  const loadBegan = Date.now() - performance.now();
-  const loadedAgain = Math.abs(loadBegan - Number(sessionStorage.getItem(AGAIN))) < AT_ONCE_MS;
-  sessionStorage.removeItem(AGAIN);
   if (choosing) return show(null);
   // Loaded past the worker (the very first load, Shift+reload): load again, once.
   if (station && !problem) {
-    if (loadedAgain) return show({ kind: "failed" });
-    sessionStorage.setItem(AGAIN, String(Date.now()));
+    try {
+      const loadBegan = Date.now() - performance.now();
+      const loadedAgain = Math.abs(loadBegan - Number(sessionStorage.getItem(AGAIN))) < AT_ONCE_MS;
+      sessionStorage.removeItem(AGAIN);
+      if (loadedAgain) return show({ kind: "failed" });
+      sessionStorage.setItem(AGAIN, String(Date.now()));
+    } catch (err) {
+      // Without the mark it would load itself for ever.
+      return show({ kind: "failed", detail: String(err) });
+    }
     return location.replace(location.pathname);
   }
   show(problem);
