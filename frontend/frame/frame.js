@@ -38,8 +38,8 @@ const PROBLEMS = {
     ["That is not a valid address", "", "Enter one like office.example.com.", "http:// works only for a station on this computer (localhost or 127.0.0.1)."],
   ),
   failed: say(
-    ["控制台沒有開啟", "這個瀏覽器在開啟途中出錯。你的資料沒有送出。", "再按一次「連線」。", "如果還是這樣，確認這台裝置還有儲存空間，或換一個瀏覽器。"],
-    ["The console did not open", "Something went wrong in this browser on the way. None of your data was sent.", "Press Connect again.", "If it still happens, check that this device has free storage, or use another browser."],
+    ["控制台沒有開啟", "這個瀏覽器在開啟途中出錯。你的資料沒有送出。", "重新載入這個頁面，或再按一次「連線」。", "如果還是這樣，確認這台裝置還有儲存空間，或換一個瀏覽器。"],
+    ["The console did not open", "Something went wrong in this browser on the way. None of your data was sent.", "Reload this page, or press Connect again.", "If it still happens, check that this device has free storage, or use another browser."],
   ),
 };
 // Storage can stay silent (WebKit, on a first load): the page then opens empty.
