@@ -23,7 +23,6 @@ importScripts("keys.js");
 const BASE = new URL("./", self.location.href).pathname;
 const BUNDLE_PATH = "/console-bundle/";
 const DB = "officraft-frame";
-const FILES = "officraft-frame-files";
 const MANIFEST_TIMEOUT_MS = 10_000;
 const FILE_TIMEOUT_MS = 120_000;
 // How long a page the browser no longer lists may still ask for its files: one
@@ -40,15 +39,17 @@ function failure(kind, detail) {
 // sequence <origin>    the highest sequence run for it
 // bundle <id>          {station, signed}
 // client <client id>   {bundle, at}
-function store(mode, run) {
+// The files are in a store of their own, by sha256. Not in Cache Storage: a
+// WebKit was measured that takes what is put there and never gives it back.
+function store(mode, run, name = "kv") {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open(DB, 1);
-    open.onupgradeneeded = () => open.result.createObjectStore("kv");
+    open.onupgradeneeded = () => ["kv", "files"].forEach((n) => open.result.createObjectStore(n));
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const db = open.result;
-      const tx = db.transaction("kv", mode);
-      const result = run(tx.objectStore("kv"));
+      const tx = db.transaction(name, mode);
+      const result = run(tx.objectStore(name));
       tx.oncomplete = () => (db.close(), resolve(result && result.result));
       tx.onabort = tx.onerror = () => (db.close(), reject(tx.error));
     };
@@ -103,17 +104,11 @@ async function get(url, timeout) {
 async function fileOf(bundle, path) {
   const want = bundle.manifest.files.get(path);
   if (want === undefined) return null;
-  const at = `${BASE}kept/${want}`;
-  const cache = await caches.open(FILES);
-  const kept = await cache.match(at);
-  if (kept) {
-    const bytes = new Uint8Array(await kept.arrayBuffer());
-    if ((await sha256(bytes)) === want) return bytes;
-    await cache.delete(at);
-  }
+  const kept = await store("readonly", (s) => s.get(want), "files");
+  if (kept instanceof Uint8Array && (await sha256(kept)) === want) return kept;
   const bytes = await get(`${bundle.station}${BUNDLE_PATH}${want}`, FILE_TIMEOUT_MS);
   if ((await sha256(bytes)) !== want) throw failure("changed", path);
-  await cache.put(at, new Response(bytes));
+  await store("readwrite", (s) => void s.put(bytes, want), "files");
   return bytes;
 }
 
@@ -232,8 +227,9 @@ async function dropUnused() {
   }
   if (drop.length) await store("readwrite", (s) => drop.forEach((key) => s.delete(key)));
   for (const id of ready.keys()) if (!used.has(id)) ready.delete(id), running.delete(id);
-  const cache = await caches.open(FILES);
-  for (const req of await cache.keys()) if (!files.has(req.url.slice(-64))) await cache.delete(req);
+  const kept = await store("readonly", (s) => s.getAllKeys(), "files");
+  const unused = kept.filter((sha) => !files.has(sha));
+  if (unused.length) await store("readwrite", (s) => unused.forEach((sha) => s.delete(sha)), "files");
 }
 
 // ---- events ---------------------------------------------------------------
