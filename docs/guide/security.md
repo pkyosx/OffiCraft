@@ -267,6 +267,8 @@ It does not protect against:
 
    If you turned the setting on at `http://localhost:7755`, that address works only on that computer; on another device, open the page and enter the address you use from outside.
 4. Check that the browser's address bar shows the page address you chose and that the station address is yours, then press "Connect". The page downloads the console and checks it, and your station's sign-in page opens.
+
+   If the station is on this computer (`http://localhost…`), on your home or office network, or on a private network such as Tailscale, the browser may ask whether this page may connect to your local network or to apps on this device. Allow it: without it the page cannot reach the station. The permission counts for every page at the same web address (for the default page, everything under `pkyosx.github.io`), and you can take it back in the browser's settings for the page. If you miss the question or refuse it, see "Can't reach this station" in [Troubleshooting](troubleshooting.md).
 5. Enter your password, and the two-factor code if you use one, and press "Sign in". The browser joins the encrypted channel and opens the console.
 
 From then on, open the page's address (bookmark it), not the station's. It opens the station you connected to last, in the version the station runs now. A link in the console that only the station's own address can open is not opened from here, and a message says so.

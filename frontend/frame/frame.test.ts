@@ -21,6 +21,9 @@ interface Worker {
 let asked: Record<string, unknown>[];
 let replaced: string[];
 let registered: unknown[][];
+/** What the window itself asked for, and what became of it. */
+let fetched: unknown[][];
+let windowRequest: () => Promise<unknown>;
 let page: { hash: string; pathname: string; search: string; replace: (to: string) => void };
 
 async function openPage(address: string, worker: Worker = {}, language = "zh-TW") {
@@ -45,7 +48,8 @@ async function openPage(address: string, worker: Worker = {}, language = "zh-TW"
     },
     ready: Promise.resolve({ active }),
   };
-  new Function("navigator", "location", SCRIPT)({ language, serviceWorker }, page);
+  const fetchFromWindow = (...how: unknown[]) => (fetched.push(how), windowRequest());
+  new Function("navigator", "location", "fetch", SCRIPT)({ language, serviceWorker }, page, fetchFromWindow);
   await settled();
 }
 
@@ -66,6 +70,8 @@ beforeEach(() => {
   asked = [];
   replaced = [];
   registered = [];
+  fetched = [];
+  windowRequest = async () => undefined;
   sessionStorage.clear();
 });
 afterEach(() => {
@@ -81,6 +87,64 @@ it("a first visit asks for the station; the button waits for an address, and the
   await connect("office.example.com/anything");
   expect(asked).toEqual([{ ocFrame: "status" }, { ocFrame: "open", station: STATION }]);
   expect(replaced).toEqual(["/repo/"]);
+});
+
+describe("the browser's question about the local network", () => {
+  const send = async () => {
+    await openPage("");
+    field().value = "http://localhost:7755";
+    field().dispatchEvent(new Event("input"));
+    button().click();
+  };
+  const OPEN = { ocFrame: "open", station: "http://localhost:7755" };
+
+  it("Connect sends the one request it is asked for, without credentials; nothing does before", async () => {
+    await openPage("#station=https%3A%2F%2Fother.example.com");
+    expect(fetched).toEqual([]);
+    await connect(STATION);
+    expect(fetched).toEqual([[
+      "https://office.example.com/console-bundle/manifest",
+      { cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" },
+    ]]);
+  });
+
+  it("the worker opens the station once it was answered", async () => {
+    let allow = (_: unknown) => {};
+    windowRequest = () => new Promise((resolve) => (allow = resolve));
+    await send();
+    await settled();
+    expect({ asked, label: button().textContent }).toEqual({ asked: [{ ocFrame: "status" }], label: "連線中…" });
+    allow(new Response("whatever it says", { status: 500 }));
+    await settled();
+    expect(asked[1]).toEqual(OPEN);
+    expect(replaced).toEqual(["/repo/"]);
+  });
+
+  it("the worker tries also when that request fails", async () => {
+    windowRequest = () => Promise.reject(new TypeError("Failed to fetch"));
+    await send();
+    await settled();
+    expect(asked[1]).toEqual(OPEN);
+    expect(replaced).toEqual(["/repo/"]);
+  });
+
+  it("is waited for 20 s", async () => {
+    windowRequest = () => new Promise(() => {});
+    await openPage("");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    field().value = STATION;
+    field().dispatchEvent(new Event("input"));
+    button().click();
+    await vi.advanceTimersByTimeAsync(19_900);
+    expect(asked).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(asked).toHaveLength(2);
+  });
+
+  it("the page's policy lets the request go to every address Connect accepts, and to no other plain http", () => {
+    const policy = /Content-Security-Policy" content="([^"]*)"/.exec(PAGE)![1];
+    expect(policy.split("; ").find((rule) => rule.startsWith("connect-src"))).toBe("connect-src https: http://localhost:* http://127.0.0.1:*");
+  });
 });
 
 describe("the address a person types", () => {

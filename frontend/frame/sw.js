@@ -12,9 +12,10 @@
  *     base      the frame's path
  *     station   the station's origin
  *     on(type, fn)  true: fn(event, respond) gets every event of that type,
- *                   except requests for files below base, which are the frame's;
- *                   false: this frame does not hand that type on. It hands on
- *                   those in EVENTS below.
+ *                   except requests for files below base, which are the frame's,
+ *                   and for a station's manifest, which go straight out (see
+ *                   the fetch listener); false: this frame does not hand that
+ *                   type on. It hands on those in EVENTS below.
  *                   respond(promise) answers a fetch, once, and only when
  *                   called before fn returns. fetch, message and messageerror
  *                   come from the console's own pages, the others go to the
@@ -386,6 +387,10 @@ self.addEventListener("fetch", (event) => {
   // The frame's own files. Before anything is read from storage: its page has to
   // open when that stays silent.
   if (forStation && url.pathname.startsWith(BASE)) return;
+  // A page asks for this itself so that the browser can ask the person whether
+  // the page may reach the local network: for a request a worker sends, answering
+  // a page's included, Chrome refuses without asking.
+  if (!forStation && url.pathname === `${BUNDLE_PATH}manifest`) return;
   const instance = ready.get(bundleOfClient.get(clientId));
   if (instance) {
     const answer = hand(instance, "fetch", event);

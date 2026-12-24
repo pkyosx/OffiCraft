@@ -6,8 +6,8 @@ const say = (chinese, english) => (zh ? chinese : english);
 // does not say it all, then what to do.
 const PROBLEMS = {
   unreachable: say(
-    ["連不上這個站台", "", "確認網址沒有打錯，而且站台開著。", "確認這台裝置連得上網路，再按「連線」。", "如果站台自己的網址打得開，可能是站台的版本太舊，請站長更新。"],
-    ["Can't reach this station", "", "Check that the address is right and that the station is running.", "Check that this device is online, then press Connect.", "If the station's own address opens, its version may be too old for this page; ask its owner to update it."],
+    ["連不上這個站台", "", "確認網址沒有打錯，而且站台開著。", "確認這台裝置連得上網路，再按「連線」。", "如果瀏覽器問過能不能連到區域網路或這台裝置，請在這個頁面的網站設定裡允許，再按「連線」。", "如果站台自己的網址打得開，可能是站台的版本太舊，請站長更新。"],
+    ["Can't reach this station", "", "Check that the address is right and that the station is running.", "Check that this device is online, then press Connect.", "If your browser asked about access to your local network or this device, allow it in the site settings of this page, then press Connect.", "If the station's own address opens, its version may be too old for this page; ask its owner to update it."],
   ),
   unsigned: say(
     ["這個站台還不能從這裡開啟", "這個網址有回應，但沒有這個頁面需要的控制台。", "確認網址是你的 OffiCraft 站台。", "如果網址沒錯，請站長更新站台。更新前，請用站台自己的網址開啟。"],
@@ -50,6 +50,8 @@ const ASK_AGAIN_MS = 4000;
 // Longer than the worker itself waits for a manifest and its files (sw.js), so
 // a slow first download is never cut off here.
 const GIVE_UP_MS = 180_000;
+// Time to read and answer the browser's question about the local network.
+const QUESTION_MS = 20_000;
 
 const main = document.querySelector("main");
 const notice = document.querySelector("#problem");
@@ -123,6 +125,17 @@ async function ask(message) {
   return answer;
 }
 
+/** One request from this window, whose answer nobody uses. Chrome asks the person
+ * whether a page may reach the local network only for a window's request, and
+ * refuses the worker's until that was allowed. The worker lets this one address
+ * through (sw.js). Not aborted at the limit: that could take the question away. */
+function letBrowserAsk(station) {
+  const request = fetch(`${station}/console-bundle/manifest`, {
+    cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
+  }).catch(() => undefined);
+  return Promise.race([request, new Promise((resolve) => setTimeout(resolve, QUESTION_MS))]);
+}
+
 /** The scheme may be left out, a path is dropped. Plain http only for this
  * computer itself, and there it is the default. */
 function originOf(typed) {
@@ -176,6 +189,7 @@ form.onsubmit = async (event) => {
   input.value = station;
   connecting = pressed = true;
   show(null);
+  await letBrowserAsk(station);
   const { problem } = await ask({ ocFrame: "open", station });
   if (!problem) return location.replace(location.pathname);
   connecting = false;

@@ -298,6 +298,14 @@ it("a message that cannot be read goes to the console of the page that sent it",
   expect(saw).toEqual([[STATION, "release 1", "messageerror"]]);
 });
 
+it("a page's own request for a station's manifest is left to the browser, which can then ask about the local network", async () => {
+  const manifest = "http://localhost:7755/console-bundle/manifest";
+  expect(await browser.request(manifest, "window-of-the-frame")).toBe("browser");
+  await opened();
+  expect(await browser.request(manifest, "window-1")).toBe("browser");
+  expect(await browser.request("/console-bundle/manifest", "window-1")).toBe("network error");
+});
+
 describe("a station that was left for another before it opened", () => {
   it("does not become the one the next load opens, and its page is told", async () => {
     const slow = bundle("slow", 1, MAIN);
