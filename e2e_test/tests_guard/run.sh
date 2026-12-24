@@ -5288,7 +5288,7 @@ if path == "/api/members/m-peer":
 call("other:%s %s" % (method, path)); sys.exit(8)
 PY
 }
-sg_own_kill_pids() { echo kill-ledger >> "$FAKE_DIR/calls.log"; }
+sg_own_kill_pids() { echo kill-ledger >> "$FAKE_DIR/calls.log"; [[ -z "${SGPW_SIGNAL:-}" ]] || kill "-$SGPW_SIGNAL" $$; }
 sg_own_wait_pids() { return 0; }
 sg_own_kill_sessions() { echo kill-sessions >> "$FAKE_DIR/calls.log"; }
 sg_connectors_teardown() { echo "connectors-teardown:$1" >> "$FAKE_DIR/calls.log"; }
@@ -5371,6 +5371,11 @@ print(json.loads(open(sys.argv[1]).readline()).get("ok"))' "$SGPW/lcup/peer-woke
   SGPW_NOPEER=1 _sg_pw lcnopeer "online online start" "" "$_sg_lc" >/dev/null
   check "seven_gate: live.sh's EXIT trap without OC_SG_PEER makes no call and still kills the ledger" \
     "kill-ledger;kill-sessions;connectors-teardown:rd;after:agent-side;" "$(_sg_pw_calls lcnopeer)"
+  for _sg_sig in TERM INT HUP; do
+    SGPW_SIGNAL="$_sg_sig" _sg_pw "lcsignal$_sg_sig" "offline offline" "" "$_sg_lc" >/dev/null
+    check "seven_gate: live.sh's EXIT trap finishes when SIG$_sg_sig arrives in the middle of it" \
+      "get:live-owner;kill-ledger;kill-sessions;connectors-teardown:rd;after:agent-side;" "$(_sg_pw_calls "lcsignal$_sg_sig")"
+  done
   OC_SG_PEER_STOP_WAIT=2 _sg_pw lcstuck "online online start" "" "$_sg_lc" >/dev/null
   check "seven_gate: live.sh's EXIT trap with a colleague that does not stop still kills the ledger" \
     "get:live-owner;force-stop:live-owner;get:live-owner;get:live-owner;kill-ledger;kill-sessions;connectors-teardown:rd;after:agent-side;" "$(_sg_pw_calls lcstuck)"
@@ -7465,6 +7470,19 @@ grep -qE '\[\[ -n "\$ANSWERS" \]\] && break' "$SG_DIR/actors/live.sh" \
   && bad "seven_gate: friction wait: actors/live.sh still breaks on the agent's first message after the questions" \
   || ok "seven_gate: friction wait: actors/live.sh has no break on the agent's first message"
 
+# ── 34) seven_gate: every eval scene still generates its harness ─────────────
+# The harnesses in seven_gate/evals are cut out of run.sh, actors/live.sh,
+# lib/http.sh and collect.py by matching their text, so an edit there can break
+# every scene and show only on a paid run. The Python tests start no station and
+# no member.
+# unittest before Python 3.12 exits 0 when it finds no test, hence the count.
+_sg34_out="$(python3 -B -m unittest discover -s "$SG_DIR/evals/tests" -v 2>&1)"; _sg34_rc=$?
+_sg34_ran=0
+while IFS= read -r _sg34_line; do
+  case "$_sg34_line" in *" ... ok") ok "seven_gate: evals: ${_sg34_line%% *}"; _sg34_ran=$((_sg34_ran + 1)) ;; esac
+done <<< "$_sg34_out"
+[[ "$_sg34_rc" -eq 0 && "$_sg34_ran" -gt 0 ]] || bad "seven_gate: evals/tests failed or ran nothing: $_sg34_out"
+
 echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 [[ "$FAIL" -eq 0 ]] || exit 1
 
@@ -7527,7 +7545,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=1476
+PASS_FLOOR=1571
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2

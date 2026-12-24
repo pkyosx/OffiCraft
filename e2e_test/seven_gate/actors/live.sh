@@ -198,6 +198,8 @@ live_peer_reclaim() {
 # A warden asleep in its one-minute reconnect backoff acts on TERM only when it
 # wakes, hence the long wait before KILL.
 live_cleanup() {
+  # A signal would end the shell in the middle of this and leave the rest up.
+  trap '' TERM INT HUP
   live_peer_reclaim
   sg_own_kill_pids "$OWNED_PIDS"
   if ! sg_own_wait_pids "$OWNED_PIDS" 75; then

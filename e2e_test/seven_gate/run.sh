@@ -11,6 +11,9 @@
 #   OC_SEEDS_SRC=/tmp/candidate-seeds bash …/run.sh          # candidate boot context
 #   OC_SG_SKIP_STEP=reply_card bash …/run.sh                 # prove the gate can say no
 #   OC_SG_ACTOR=actors/live.sh bash …/run.sh                 # 🔴 real agent — burns quota
+#   OC_SG_LIVE_AGENT=1 OC_SG_SCENE=q61-wait-1 bash …/run.sh  # 🔴 one eval scene (evals/)
+#                                    # started like this the member HAS your logins;
+#                                    # only `evals/eval.py run` keeps them out
 #
 #   OC_SG_PEER_MODE=model bash …/run.sh                      # 🔴 the model colleague
 #                                    # with the stub actor — pays for the colleague
@@ -27,6 +30,22 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# OC_SG_SCENE. One eval scene (evals/scenes.json) in place of the purchasing scene.
+# Its harness is cut out of this file, this block included, so the variable is
+# cleared before the hand-over: otherwise the copy would generate itself again.
+EVAL_SCENE="${OC_SG_SCENE:-}"
+if [[ -n "$EVAL_SCENE" ]]; then
+  umask 077
+  RUN_DIR="${OC_SG_RUN_DIR:-$HERE/runs/$(date -u '+%Y%m%dT%H%M%SZ')}"
+  mkdir -p "$RUN_DIR" && RUN_DIR="$(cd "$RUN_DIR" && pwd)" || exit 2
+  python3 -B "$HERE/evals/lib/harness.py" "$RUN_DIR/harness" "$EVAL_SCENE" || exit 2
+  unset OC_SG_SCENE
+  export OC_SG_RUN_DIR="$RUN_DIR"
+  exec bash "$RUN_DIR/harness/run.sh"
+fi
+# end OC_SG_SCENE.
+
 E2E="$HERE/.."
 . "$E2E/lib/common.sh"
 . "$HERE/lib/http.sh"
