@@ -40,9 +40,11 @@ SEEDSDIST = "server/ocserverd/seedsdist"
 ADDITIONS = "user-additions.md"  # in the run directory
 MEMBER_ENV = "member-env"  # in the run directory
 STAGED = re.compile(r"^\[build-seedsdist\] staged seeds → \S+ from (.+) \(\d+ files\)$", re.MULTILINE)
+# The OC_ variables that are settings of the harness. A caller that is itself a member also has those of its own station.
+SETTINGS = ("OC_SG_", "OC_E2E_", "OC_CANONICAL_", "OC_CLAUDE_BIN", "OC_CODEX_BIN")
 # Left over in the caller's shell, each of these would make a run measure something else.
 NOT_INHERITED = (
-    "OC_AGENT_HOME", "OC_E2E_LIVE_AGENT", "OC_SG_ACTOR", "OC_SG_DETACHED", "OC_SG_NAMESPACE", "OC_SG_OCWARDEN",
+    "OC_E2E_LIVE_AGENT", "OC_SG_ACTOR", "OC_SG_DETACHED", "OC_SG_NAMESPACE", "OC_SG_OCWARDEN",
     "OC_SG_PEER", "OC_SG_SKIP_STEP", "OC_SG_USER_ADDITIONS",
 )
 INSTALLED = ("git", "go", "tmux", "pdftotext")
@@ -346,7 +348,8 @@ def wrong_text(repo, run, text):
 
 
 def environment(repo, run, planned):
-    inherited = {name: value for name, value in os.environ.items() if name not in NOT_INHERITED}
+    inherited = {name: value for name, value in member_env.without_secrets(os.environ).items()
+                 if name not in NOT_INHERITED and (not name.startswith("OC_") or name.startswith(SETTINGS))}
     return {
         "OC_E2E_PORT": station_port(repo),
         **inherited,
@@ -374,7 +377,8 @@ def run_one(repo, run, planned, text, interrupt):
         (run / "seeds" / name).write_bytes(content)
     if text.additions is not None:
         (run / ADDITIONS).write_bytes(text.additions)
-    reachable = member_env.still_reachable(member_env.shell(run / MEMBER_ENV, owners_shell()))
+    given = environment(repo, run, planned)
+    reachable = member_env.still_reachable(member_env.shell(run / MEMBER_ENV, owners_shell()), given)
     if reachable:
         raise BatchError(f"the member would still have the owner's {', '.join(reachable)}: extend lib/member_env.py")
     measured = {
@@ -386,7 +390,7 @@ def run_one(repo, run, planned, text, interrupt):
     }
     with (run / "launcher.log").open("wb") as log:
         carrier = subprocess.Popen(
-            ["bash", str(repo / RUN_SCRIPT)], cwd=repo, env=environment(repo, run, planned), start_new_session=True,
+            ["bash", str(repo / RUN_SCRIPT)], cwd=repo, env=given, start_new_session=True,
             stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
         )
     stopper = Stopper(carrier.pid, run)

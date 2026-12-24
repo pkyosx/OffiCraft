@@ -2,11 +2,13 @@
 
 usage: python3 member_env.py <folder> <command>    run <command> in this environment, cleaned
 
-The warden gives a member everything the owner's interactive shell exports, and every
-command-line tool on this machine finds the owner's login in the home folder. A scene
-in which a member means to use GitHub or Jira would then touch the real one.
+A member gets the variables of the process that started the batch, through run.sh, the
+warden and tmux, and on top of them everything the owner's interactive shell exports.
+Every command-line tool on this machine finds the owner's login in the home folder. A
+scene in which a member means to use GitHub or Jira would then touch the real one.
 
-shell() writes a stand-in for that shell. The warden calls it as `<shell> -i -c <command>`.
+without_secrets() cleans the first. shell() writes a stand-in for the owner's shell, which
+the warden calls as `<shell> -i -c <command>`.
 This stops a member that simply uses a tool. It is the same user on the same machine, so
 it does not stop one that calls a tool by its full path, starts a login bash, or searches
 the disk for a key.
@@ -47,9 +49,16 @@ def executable(path, body):
     path.chmod(0o755)
 
 
+def is_secret(name):
+    return bool(SECRET.search(name.upper())) or name in ALSO_REMOVED
+
+
+def without_secrets(environment):
+    return {name: value for name, value in environment.items() if not is_secret(name)}
+
+
 def cleaned(environment, folder):
-    kept = {name: value for name, value in environment.items()
-            if not SECRET.search(name.upper()) and name not in (*ALSO_REMOVED, "MEMBER_COMMAND")}
+    kept = {name: value for name, value in without_secrets(environment).items() if name != "MEMBER_COMMAND"}
     config = str(folder / "config")
     return {
         **kept,
@@ -64,8 +73,8 @@ def cleaned(environment, folder):
     }
 
 
-def still_reachable(stand_in):
-    """What a member started with this shell would still have: names of variables, and tools with a login."""
+def still_reachable(stand_in, inherited):
+    """What a member with this shell and these variables would still have: names of variables, and tools with a login."""
     look = f"for tool in {' '.join(TOOLS)}; do command -v $tool || echo $tool; done"
     # Codex runs commands in a login zsh, which rebuilds PATH from /etc before the startup files.
     shells = ["/bin/sh -c", *(["/bin/zsh -lc"] if Path("/bin/zsh").exists() else [])]
@@ -76,7 +85,7 @@ def still_reachable(stand_in):
     if not found:
         return [f"{stand_in} gave no answer"]
     ours = str(stand_in.parent / "bin")
-    return sorted({name for name in names.splitlines() if SECRET.search(name.upper())}
+    return sorted({name for name in (*names.splitlines(), *inherited) if is_secret(name)}
                   | {tool for tool in tools.splitlines() if str(Path(tool).parent) != ours})
 
 

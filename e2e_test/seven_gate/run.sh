@@ -12,6 +12,8 @@
 #   OC_SG_SKIP_STEP=reply_card bash …/run.sh                 # prove the gate can say no
 #   OC_SG_ACTOR=actors/live.sh bash …/run.sh                 # 🔴 real agent — burns quota
 #   OC_SG_LIVE_AGENT=1 OC_SG_SCENE=q61-wait-1 bash …/run.sh  # 🔴 one eval scene (evals/)
+#                                    # started like this the member HAS your logins;
+#                                    # only `evals/eval.py run` keeps them out
 #
 #   OC_SG_PEER_MODE=model bash …/run.sh                      # 🔴 the model colleague
 #                                    # with the stub actor — pays for the colleague

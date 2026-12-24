@@ -50,6 +50,10 @@ if [[ "$FAKE_RUN" == slow ]]; then
 fi
 [[ "$FAKE_RUN" == not-measured ]] && echo "not-measured final-readback" > "$RUN/phase" || echo complete > "$RUN/phase"
 [[ "$FAKE_RUN" == crash ]] && exit 2
+if [[ "$FAKE_RUN" == warden ]]; then  # the real way to start one, and a warden that shows what it was given
+  . "$FAKE_LIB/scrub.sh" && . "$FAKE_LIB/warden.sh"
+  sg_warden_start "$RUN" machine http://127.0.0.1:1 ns "" "" "$FAKE_WARDEN" "$RUN/warden.log" && wait "$SG_WARDEN_PID"
+fi
 exit 0
 """
 # The shape of actors/live.sh: a warden in a ledger, a foreground child, and an exit trap that needs the warden alive.
@@ -331,6 +335,25 @@ class StopTest(RunTest):
         code, _, err = self.run_batch()
         self.assertEqual((code, len(self.started())), (1, 0))
         self.assertIn("lib/member_env.py", err)
+
+    def test_what_the_shell_that_starts_the_batch_holds_does_not_reach_the_member(self):
+        executable(self.temp / "warden", "#!/bin/sh\nenv\n")
+        secret = dict.fromkeys(("GITHUB_TOKEN", "JIRA_BASIC_TOKEN", "SSH_AUTH_SOCK", "OC_LOCAL_SECRET"), "of-the-owner")
+        station = dict.fromkeys(("OC_BASE", "OC_ID", "OC_TOKEN", "OC_WARDEN_TOKFILE", "OC_NAMESPACE", "OC_LOCAL_PORT"), "real-station")
+        code, out, _ = self.run_batch(environment={
+            **secret, **station, "MONKEY": "1", "FAKE_RUN": "warden", "FAKE_WARDEN": str(self.temp / "warden"),
+            "FAKE_LIB": str(evals.REPO / "e2e_test/seven_gate/lib")})
+        self.assertEqual(code, 0, out)
+        given = (self.out / "q61-now-current-opus56-1/warden.log").read_text()
+        self.assertIn("MONKEY=1\n", given)
+        self.assertIn("OC_NAMESPACE=ns\n", given)
+        self.assertEqual([line for line in given.splitlines() if "of-the-owner" in line or "real-station" in line], [])
+
+    def test_a_secret_that_run_sh_would_be_given_stops_the_batch(self):
+        with mock.patch.object(evals.batch, "environment", lambda *_: {"GITHUB_TOKEN": "x"}):
+            code, _, err = self.run_batch()
+        self.assertEqual((code, len(self.started())), (1, 0))
+        self.assertIn("GITHUB_TOKEN", err)
 
     def test_three_failures_in_a_row_stop_the_batch(self):
         code, _, err = self.run_batch("--count", "5", environment={"FAKE_RUN": "crash"})

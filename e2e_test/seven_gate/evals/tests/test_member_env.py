@@ -49,16 +49,17 @@ class MemberEnvTest(TempDirTest):
         self.assertEqual(self.run_in(self.shell, """printf '%s|' "a b" '$HOME' "it's" """).stdout, "a b|$HOME|it's|")
 
     def test_the_check_finds_nothing_in_a_cleaned_shell(self):
-        self.assertEqual(member_env.still_reachable(self.shell), [])
+        self.assertEqual(member_env.still_reachable(self.shell, {}), [])
 
     def test_the_check_names_a_tool_and_a_variable_that_come_through(self):
         (self.shell.parent / "bin/gh").unlink()
-        self.assertIn(str(self.temp / "owner/gh"), member_env.still_reachable(self.shell))
-        self.assertIn("GITHUB_TOKEN", member_env.still_reachable(self.temp / "real shell"))
+        self.assertIn(str(self.temp / "owner/gh"), member_env.still_reachable(self.shell, {}))
+        self.assertIn("GITHUB_TOKEN", member_env.still_reachable(self.temp / "real shell", {}))
+        self.assertIn("SSH_AUTH_SOCK", member_env.still_reachable(self.shell, {"SSH_AUTH_SOCK": "/x"}))
 
     def test_a_shell_that_does_not_start_is_not_taken_for_clean(self):
         self.program(self.shell, "#!/bin/sh\nexit 1\n")
-        self.assertEqual(member_env.still_reachable(self.shell), [f"{self.shell} gave no answer"])
+        self.assertEqual(member_env.still_reachable(self.shell, {}), [f"{self.shell} gave no answer"])
 
 
 if __name__ == "__main__":
