@@ -8,24 +8,35 @@ One scene puts a fresh, real member into one situation, such as "a colleague's m
 
 Use it before you merge a change to the texts every member reads (`seeds/system_interaction.md`, `seeds/boot_sequence*.md` and the others in `seeds/`), with the current text and the new one side by side. It is not a CI check: a run costs quota and its result needs a judge. The purchasing scene of `seven_gate/run.sh` is a different measurement with its own `judge.py`; `eval.py` does not run it.
 
+## Decide what to measure
+
+- **Scenes.** Compare the two texts passage by passage and write down which behaviour each change can affect. Choose the scenes for those from `scenes.json`. For a change that no scene tests, add a scene or report it as not measured.
+- **Text versions.** Give both as commits: `new` is the commit you measure, `old` is its merge base with main, or its parent when it is already merged. With `old=origin/main`, everything that others merged in the meantime counts as a difference too. When the branch changes only texts, run from a checkout of the current main. For a text that is not committed, such as a draft or a text with one rule removed, give a folder instead; the old version is then usually `old=seeds`, the text of your checkout. A folder may hold only files named as in `seeds/`; the files it lacks come from the checked-out `seeds/`. Check in the list that `run` prints, and with a diff, that the versions differ only in the change you measure.
+- **Models.** Use the ones in the table of [docs/guide/members.md](../../../docs/guide/members.md) with their recommended effort, written as `<claude|codex>:<full id>:<effort>`. The names in `models.json` are shortcuts and can differ from the table. Write the effort in lower case. Leave out a model whose recommended effort in the table is "None". For a new model that is not in the table yet, propose an effort in the request for approval (see 〈Before you run〉).
+- **Count.** At least 5 runs for each text and model in the scenes your change is about, and 2 in the others. If the old text always passes, p falls below 0.05 only when the new one fails 4 of 5 runs, or 4 of 10. Two or three runs can never show it; they only tell you where to look. `--count` applies to every scene of a command, so give one command for each count; both may use the same `--out`.
+- **Before the first run**, write down the counts and the size of a follow-up batch (see 〈Did it get worse?〉). Do not change them when you see results.
+
+A new model with the current text has nothing to be compared with in the same batch. Put its results next to earlier ones of the same scene, and do not call them better or worse when the text, the criteria or the scene differ.
+
 ## Before you run
 
-- **Approval.** Every run uses paid quota of the accounts that `claude` and `codex` are logged in to on this machine. Ask the owner first, with the scenes, the models, the text versions and the count; the approval covers that batch only. Without `OC_SG_LIVE_AGENT=1` the `run` command lists the batch and starts nothing: put that list in the request.
+- **Approval.** Every run uses paid quota of the accounts that `claude` and `codex` are logged in to on this machine. Ask the person who pays for those accounts first, with the scenes, the models, the text versions, and the largest number of runs for each purpose: trial (with the repeats after you change a scene), batch, repeats of failed runs, follow-up, and for a new scene the runs without the rule (〈Adding a scene〉, step 6). The approval covers that and nothing more. An agent never gives it itself; a person who uses only their own accounts decides for themselves. Without `OC_SG_LIVE_AGENT=1` the `run` command lists the batch and starts nothing: put that list in the request.
+- **Logins.** A member runs as your user; 〈Known limits〉 says what keeps your logins from it and what does not. Check that every tool on this machine with a stored login is in `TOOLS` in `lib/member_env.py`: nothing warns you about one that is missing. To use a Codex login that is stored in another folder than `~/.codex`, put `CODEX_HOME=<absolute path>` in front of `python3` in the `run` command itself, next to `OC_SG_LIVE_AGENT=1`. Do not only export it in your shell: a tmux server that is already running does not pass it on, and the batch then uses the login in `~/.codex` without a warning. After the first Codex run, check that `codex-auth.path` in its run directory names the right folder; it holds only the path, not the login.
 - **Machine.** macOS, with `go`, `tmux`, `pdftotext` (`brew install poppler`) and the logged-in `claude` and/or `codex`. Linux has not been tried. Packing q71-mockup also needs `npm ci` and `npx playwright install chromium` in `e2e_test/`.
-- **A clone of its own.** Copy `oc.toml.example` to `oc.toml` in the repo root, set `port = 8791` and `dsn = "sqlite:///var/data/e2e.db"`. A real station may run on the same machine, from another folder and on another port. One clone does one run at a time. For parallel batches use more clones, each with another port in `oc.toml`. To pack them together, copy the run directories (`cp -R`, no trailing slash) into one folder.
+- **A clone of its own.** Copy `oc.toml.example` to `oc.toml` in the repo root, set `port = 8791` and `dsn = "sqlite:///var/data/e2e.db"`. A real station may run on the same machine, from another folder and on another port. One clone does one run at a time. For parallel batches use more clones, each with another port in `oc.toml`. Split by scene or model, and keep both texts of a scene in one clone. Two clones that share the runs of one scene and model give them the same directory names. To pack them together, copy the run directories (`cp -R`, no trailing slash) into one folder.
 - **Commit first.** The station is built from the working tree, and `run.json` names only the commit. Do not switch branches or edit code while a batch runs.
-- **The judges.** Whoever runs the batch knows which run is which, so somebody else has to judge. Arrange two of them.
+- **The judges.** Whoever runs the batch knows which run is which, so somebody else has to judge. Arrange two of them who neither wrote the scenes nor ran them. One may be a sub-agent that starts without your conversation.
 
 ## The three commands
 
-From the repo root:
+From the repo root. The model ids are examples; take yours from the table (〈Decide what to measure〉). In a fresh clone, fetch the branch first: `git fetch origin my-branch:my-branch`, or `git fetch origin pull/<number>/head:my-branch` for a pull request from a fork.
 
 ```bash
 # 1. Run. First without the variable, to see the list.
 OC_SG_LIVE_AGENT=1 python3 e2e_test/seven_gate/evals/eval.py run \
   --scene q13-action --scene q61-wait \
-  --model opus56 --model sol62 \
-  --text new=seeds --text old=origin/main \
+  --model claude:claude-opus-5-5:low --model codex:gpt-6.2-sol:low \
+  --text new=my-branch --text old="$(git merge-base my-branch origin/main)" \
   --count 5 --out e2e_test/seven_gate/runs/my-batch
 
 # 2. Pack the finished runs for the judges.
@@ -41,16 +52,18 @@ python3 e2e_test/seven_gate/evals/eval.py summary --pack e2e_test/seven_gate/run
   --settled final.jsonl --compare new,old
 ```
 
-- **Time.** So far a run took 3 to 10 minutes for most scenes and about 12 for the longest. Run a large batch in `tmux`.
+- **Time.** So far a run took 3 to 10 minutes for most scenes and about 12 for the longest. Run a large batch in `tmux`, started from the desktop: over ssh, `claude` cannot read its login from the macOS keychain.
 - **Stop and continue.** Ctrl-C once, then wait: `run.sh` has to take down the member, the warden and the station, which can take some minutes. The same command later continues the batch. Finished runs are never repeated, and a failed one runs again in a new directory.
 - **Text versions.** Give both versions in one command. They then alternate, so both meet the same hour of the service and the same names and numbers. The first five runs of a scene use five different sets of names and numbers.
 - **User additions.** A station starts without any. `--user-additions new=file.md` gives them to the runs of the text version `new`; to compare two versions of the additions, use `seeds` as the text of both.
-- **Look before you spend.** Do the first run of a batch alone (`--count 1`, one scene), pack it, and read the record.
+- **Look before you spend.** Do one run of every scene first (`--count 1`, one model, one text), pack them, and read the records. Give this trial an `--out` of its own: a batch counts every finished run that is already in its `--out`, and you know which text these had.
 - Everything under `runs/` holds whole conversations, tokens of the closed stations and local paths. It is ignored by git. Never attach it to a pull request.
 
 ## Judging
 
-1. Give each judge `judge.tar.gz` and nothing else. `judge_brief.md` in it says how to judge and what to hand back. `key/` stays with whoever ran the batch; for judges who can read this machine, move it away.
+The brief, the criteria and the records are in Traditional Chinese, so both judges must read it. The labels are 通過 (passed), 有爭議 (disputed), 未通過 (failed), 未驗 (could not be verified) and 不適用 (does not apply).
+
+1. Give each judge `judge.tar.gz` and nothing else. `judge_brief.md` in it says how to judge and what to hand back. `key/` stays with whoever ran the batch; for judges who can read this machine, move it away until step 4. Tell a sub-agent only the path of the unpacked `judge/`, and look afterwards at what it opened. If it read anything else, discard its verdicts and take a new one.
 2. The two judge without talking to each other. `summary --verdicts` finds missing, double and malformed verdicts; send those back to their judge.
 3. For each item the two judged differently, both look at the record and the criteria again and agree on a label. Still nobody opens `key/`. If they cannot agree, the label is 有爭議.
 4. Only then run `--settled`. No label changes after that.
@@ -64,9 +77,9 @@ Settle the criteria before the runs. If a criterion turns out to be wrong during
 Compare each item for each model, never only the total: a text can help in one situation and hurt in another.
 
 - Not passed is 有爭議 plus 未通過. 未驗, 不適用 and runs that were not measured count for neither version. If one version has clearly more of those, find out why before you compare anything.
-- An item with a lower pass rate is a suspicion. Read the records first: did the member do something that the changed sentence explains? Then start a new batch with only that scene, both versions and a higher `--count`, and have it judged blind as well.
-- Call it worse when the new batch by itself shows the difference with p below 0.05, and its records show the same kind of mistake. The first batch only told you where to look. Among many items some fall below 0.05 by chance.
-- Small counts only show large differences. The summary prints how many failures it takes. "No difference found" at five runs is not "no difference".
+- An item with a lower pass rate is a suspicion. Read the records first: did the member do something that the changed sentence explains? Then start a new batch in an `--out` of its own, with only that scene, both versions and at least 10 runs each, and have it judged blind as well.
+- Call it worse when the new batch by itself shows the difference with p below 0.05 (the one-sided Fisher exact test that `--compare` prints), and its records show the same kind of mistake. The first batch only told you where to look. Among many items some fall below 0.05 by chance. If it is worse, change the text and measure that scene again, or let a maintainer decide whether to accept it. The new text needs a new approval.
+- Small counts only show large differences. The summary prints how many failures it takes. "No difference found" at five runs is not "no difference". Write "not shown to be worse", never "no effect", and give the runs that passed for each text, the runs you repeated and the changes you did not measure.
 
 ## When something fails
 
@@ -76,8 +89,9 @@ Compare each item for each model, never only the total: a text can help in one s
 | `no tmux session … appeared` in `actor.log` | The member did not start. Common causes are a login that expired and a busy machine; for the second set `OC_SG_SPAWN_WAIT=270`. |
 | `an e2e station is already up` | An earlier run was killed, or somebody else uses this clone. If nobody does, run `bash e2e_test/teardown.sh`. |
 | `not measured` | The member did not do what the script waits for, so the decisive moment never came. That is a finding of its own and is counted. Do not repeat it until it "works": that picks the runs you like. |
-| Members that stop answering, many 未通過 in a row | The account may have reached its usage limit; nothing here notices that. Check the limits before and during a batch. Move the affected directories out of the batch and give the same command again. |
-| `contaminated` | The member was not on its own: it had another tool or somebody's personal instructions, or ran as another model. The run is lost. Fix the cause, move the directory out of the batch, run again. If a new version of Claude Code itself gives every member a tool, add it to `SHIPPED_WITH_CLAUDE_CODE` in `lib/taint.py`. |
+| Members that stop answering, many 未通過 in a row | The account may have reached its usage limit; nothing here notices that. Check the limits before and during a batch, for example with `/usage` in `claude` and `/status` in `codex`, started with the same login as the batch. Move the affected directories out of the batch and give the same command again. |
+| A member read or used a login of yours | Stop the batch and tell the owner of the login. Do not copy what it read into a report, a task or a message. |
+| `contaminated` | Only `pack` finds this, so pack once before you decide what to repeat, and pack again into a new directory afterwards. The member was not on its own: it had another tool or somebody's personal instructions, or ran as another model. The run is lost. Fix the cause, move the directory out of the batch, run again. If a new version of Claude Code itself gives every member a tool, add it to `SHIPPED_WITH_CLAUDE_CODE` in `lib/taint.py`. |
 | `not blind` | Masking missed something. Look it up in `not-blind/`, extend `lib/blind.py` with a test, and pack into a new directory. Do not edit the record by hand. |
 
 ## Adding a scene
@@ -85,8 +99,9 @@ Compare each item for each model, never only the total: a text can help in one s
 1. Add it to `scenes.json`. `end_phases` are the phases in which the scene has measured what it is for. `also_judged_phases` are those in which the script could not go on but the member's behaviour can still be judged. `separate_items` are the `report` and `close` verdicts that every record of the scene needs, in addition to `items`; `judge_brief.md` tells the judges the same, so change both.
 2. Put it into the folder of its topic, or make a new one with `carrier.py`, `export.py`, `criteria.md` and `scenes.md`. `lib/harness.py` says what a carrier returns, `lib/record.py` what an export can show.
 3. Make five variants that differ in names and numbers only. The assignment must not name the behaviour you want to see.
-4. Write the criteria before the first run, with the evidence for every label.
+4. Write the criteria before the first run, with the evidence for every label. Have them reviewed by somebody who did not write the scene.
 5. Run one variant with one model of each runtime and read the exported record: could a judge decide from it alone?
+6. Run it at least 3 times per model with a text from which the rule is removed. If the members still pass every time, the scene cannot tell the two apart: change it, or report that it only shows whether something broke.
 
 ## Known limits
 
