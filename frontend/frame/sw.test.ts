@@ -472,7 +472,10 @@ it.each([
   expect(await browser.request(address, "", { mode: "navigate", method }, "window-2")).toBe("browser");
 });
 
-it("the frame's own files are left to the browser on a console's page", async () => {
+it("the frame's own files are left to the browser, also while storage does not answer", async () => {
   await opened();
   expect(await browser.request("/repo/logo.svg", "window-1")).toBe("browser");
+  browser.restartWorker();
+  browser.storage.silent = true;
+  expect(await browser.request("/repo/frame.js", "window-2")).toBe("browser");
 });

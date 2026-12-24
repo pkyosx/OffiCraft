@@ -11,7 +11,8 @@
  * - `worker` is run as the body of a function with one argument, ocFrame:
  *     base      the frame's path
  *     station   the station's origin
- *     on(type, fn)  true: fn(event, respond) gets every event of that type;
+ *     on(type, fn)  true: fn(event, respond) gets every event of that type,
+ *                   except requests for files below base, which are the frame's;
  *                   false: this frame does not hand that type on. It hands on
  *                   those in EVENTS below. respond(promise) answers a fetch,
  *                   once; fetch and message come from the console's own pages,
@@ -346,7 +347,10 @@ self.addEventListener("fetch", (event) => {
   }
   // 🔴 What a console asks of its own origin must never reach the static host:
   // it can carry the owner's credential.
-  const forStation = url.origin === self.location.origin && !url.pathname.startsWith(BASE);
+  const forStation = url.origin === self.location.origin;
+  // The frame's own files. Before anything is read from storage: its page has to
+  // open when that stays silent.
+  if (forStation && url.pathname.startsWith(BASE)) return;
   const instance = ready.get(bundleOfClient.get(clientId));
   if (instance) {
     const answer = hand(instance, "fetch", event);
