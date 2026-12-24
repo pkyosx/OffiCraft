@@ -139,32 +139,35 @@ export function readThemeSchedule(): ThemeScheduleEntry[] {
   return parseThemeSchedule(readJSON(LS_THEME_SCHEDULE));
 }
 
-const NUM = "(\\d*\\.?\\d+)";
-const RGB_CHANNELS = new RegExp(`^rgba?\\(\\s*${NUM}(%?)[\\s,]+${NUM}(%?)[\\s,]+${NUM}(%?)`);
-const HSL_CHANNELS = new RegExp(`^hsla?\\(\\s*${NUM}(deg|grad|rad|turn)?[\\s,]+${NUM}%?[\\s,]+${NUM}%?`);
-const DEGREES_PER = { deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 };
+const COLOR_NUMBER = /(\d*\.?\d+(?:e\d+)?)(%|deg|grad|rad|turn)?/g;
+const DEGREES_PER: Record<string, number> = { grad: 0.9, rad: 180 / Math.PI, turn: 360 };
 
-/** The 0-255 channels of any colour a theme may hold, its alpha left out; null
- * for `transparent` and for what is not a colour. */
-function rgbChannels(color: string): number[] | null {
+/** The 0-255 channels of any colour a theme may hold, laid over black by its
+ * alpha; null for `transparent` and for what is not a colour. */
+function channelsOverBlack(color: string): number[] | null {
   const hex = toHex6(color);
-  if (hex) return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  const rgb = RGB_CHANNELS.exec(color);
-  if (rgb) return [1, 3, 5].map((i) => Math.min(255, Number(rgb[i]) * (rgb[i + 1] ? 2.55 : 1)));
-  const hsl = HSL_CHANNELS.exec(color);
-  if (!hsl) return null;
-  const hue = Number(hsl[1]) * DEGREES_PER[(hsl[2] ?? "deg") as keyof typeof DEGREES_PER];
-  const [s, l] = [hsl[3], hsl[4]].map((v) => Math.min(1, Number(v) / 100));
+  if (hex) {
+    const alpha = color.length === 5 ? color[4].repeat(2) : color.slice(7) || "ff";
+    return [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) * parseInt(alpha, 16)) / 255);
+  }
+  const nums = [...color.matchAll(COLOR_NUMBER)].map(([, n, unit]) => ({ n: Number(n), unit }));
+  if (!/^(rgb|hsl)a?\(/.test(color) || nums.length < 3) return null;
+  const share = ({ n, unit }: (typeof nums)[number], whole: number) => Math.min(1, n / (unit === "%" ? 100 : whole));
+  const alpha = nums[3] ? share(nums[3], 1) : 1;
+  if (color.startsWith("rgb")) return nums.slice(0, 3).map((v) => 255 * alpha * share(v, 255));
+  const hue = nums[0].n * (DEGREES_PER[nums[0].unit] ?? 1);
+  const [s, l] = [share(nums[1], 100), share(nums[2], 100)];
   return [0, 8, 4].map((n) => {
     const k = (n + hue / 30) % 12;
-    return 255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)));
+    return 255 * alpha * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)));
   });
 }
 
 /** Whether a page background is dark or light; null when it is `transparent` or
- * not a colour. */
+ * not a colour. A see-through one is judged over black: the page under it stays
+ * dark unless this answers "light", which would turn it white. */
 export function colorSchemeForBackground(bg: string | undefined): "dark" | "light" | null {
-  const parts = bg ? rgbChannels(bg.trim().toLowerCase()) : null;
+  const parts = bg ? channelsOverBlack(bg.trim().toLowerCase()) : null;
   if (!parts) return null;
   const [r, g, b] = parts.map((c) => {
     const v = c / 255;

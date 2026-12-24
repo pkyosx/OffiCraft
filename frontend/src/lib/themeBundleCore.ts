@@ -256,13 +256,8 @@ export function isValidColorValue(v: string): boolean {
   return COLOR_HEX_RE.test(v) || COLOR_RGB_RE.test(v) || COLOR_HSL_RE.test(v);
 }
 
-/**
- * Convert a stored colour value to a `#rrggbb` the native `<input type=color>`
- * can seat its swatch on, or null when it has no lossless 6-digit-hex form (the
- * swatch then shows a neutral fallback while the exact value stays in the text
- * field). Accepts #rgb / #rgba / #rrggbb / #rrggbbaa — alpha is dropped for the
- * swatch only (the text field keeps the full value).
- */
+/** A `#rgb` / `#rgba` / `#rrggbb` / `#rrggbbaa` value as `#rrggbb`, its alpha
+ * dropped; null for any other form. */
 export function toHex6(value: string): string | null {
   const v = value.trim().toLowerCase();
   const m = /^#([0-9a-f]{3,8})$/.exec(v);

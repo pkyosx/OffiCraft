@@ -340,7 +340,9 @@ describe("applyThemeToRoot — POSITIVE: every branch actually reaches the DOM",
     expect(unreadable.style.getPropertyValue("color-scheme")).toBe("");
     expect(ledger).toEqual(["--color-bg"]);
   });
+});
 
+describe("colorSchemeForBackground", () => {
   it.each([
     ["#fff", "light"],
     ["#112", "dark"],
@@ -363,6 +365,18 @@ describe("applyThemeToRoot — POSITIVE: every branch actually reaches the DOM",
     ["hsl(4.189rad 100% 50%)", "dark"],
     ["hsl(0.1667turn 100% 50%)", "light"],
     ["hsl(0.6667turn 100% 50%)", "dark"],
+    // No space after a percentage, and an exponent.
+    ["hsl(39 30%89%)", "light"],
+    ["hsl(60 10% 9e1%)", "light"],
+    // A channel over its range counts as full: blue is dark however large.
+    ["rgb(0 0 999)", "dark"],
+    ["hsl(240 400% 50%)", "dark"],
+    // White the page's dark canvas shows through.
+    ["#ffffff14", "dark"],
+    ["#fff1", "dark"],
+    ["rgba(255, 255, 255, 0.08)", "dark"],
+    ["rgb(100% 100% 100% / 8%)", "dark"],
+    ["hsla(0, 0%, 100%, 0.08)", "dark"],
     ["transparent", null],
   ])("reads the page background %s, a form a theme may use, as %s", (bg, scheme) => {
     expect(isValidColorValue(bg)).toBe(true);
