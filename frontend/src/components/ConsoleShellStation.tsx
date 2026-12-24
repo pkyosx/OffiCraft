@@ -5,7 +5,6 @@ import { currentStation, leaveStation } from "../consoleShell/station";
 import {
   dismissLinkedStation,
   linkedOtherStation,
-  stationFragment,
   subscribeLinkedStation,
 } from "../consoleShell/stationLink";
 import { ConfirmModal } from "./ConfirmModal";
@@ -58,9 +57,7 @@ export function ConsoleShellChangeStation({ to, onClose }: { to?: string; onClos
     setBusy(true);
     setError(null);
     try {
-      await leaveStation();
-      if (to) window.history.replaceState(null, "", window.location.pathname + stationFragment(to));
-      window.location.reload();
+      await leaveStation(to);
     } catch (err) {
       setError(`${c.errorNotKept}${t.channel.requestTechnicalDetail}${String(err)}`);
       setBusy(false);

@@ -1,14 +1,11 @@
-import { CONSOLE_SHELL } from "../consoleShell/mode";
+import { SHELL_STATION } from "../consoleShell/mode";
 
-// Shared with public/sw.js; change both together. The shell's origin can hold
-// other sites, so its store does not use a station console's name.
-const DB_NAME = CONSOLE_SHELL ? "officraft-console-shell" : "officraft-channel";
+// Shared with public/sw.js; change both together.
+const DB_NAME = SHELL_STATION === null ? "officraft-channel" : `officraft-console ${SHELL_STATION}`;
 const DB_STORE = "kv";
 export const RECORD_KEY = "browser";
 export const WORKER_KEY = "browser-key";
 export const WORKER_PENDING_KEYS = "browser-keys-pending";
-/** Shell only: the origin of the station this browser uses. */
-export const STATION_KEY = "station";
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {

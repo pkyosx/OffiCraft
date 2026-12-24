@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#123a30" />
+    <title>OffiCraft</title>
+    <link rel="icon" type="image/svg+xml" href="logo.svg" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <style>
+      :root { color-scheme: light dark; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 16px/1.5 system-ui, sans-serif; background: Canvas; color: CanvasText; }
+      main { width: min(360px, calc(100vw - 48px)); display: grid; gap: 14px; }
+      img { width: 48px; }
+      form, #problem { display: grid; gap: 10px; }
+      input, button { font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid GrayText; }
+      button { cursor: pointer; background: #1c7a5c; color: #fff; border: 0; }
+      button:disabled { opacity: 0.6; }
+      small { overflow-wrap: anywhere; opacity: 0.75; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <main hidden>
+      <img src="logo.svg" alt="OffiCraft" />
+      <div id="problem" role="alert" hidden><strong></strong><small></small><button type="button"></button></div>
+      <form>
+        <label for="station"></label>
+        <input id="station" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="https://" required />
+        <button></button>
+      </form>
+    </main>
+    <script src="frame.js"></script>
+  </body>
+</html>

@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "npm run build:channel && npm run typecheck && vite build",
-    "build:console-shell": "npm run build:channel && npm run typecheck && OC_CONSOLE_SHELL=true VITE_USE_MOCK=false vite build",
+    "sign:console": "node scripts/sign-console-bundle.mjs",
     "build:channel": "bash scripts/build-channel-wasm.sh",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.scripts.json && tsc --noEmit -p tsconfig.guards.json",
     "gen:api": "openapi-typescript ../spec/openapi.json -o src/api/generated/schema.ts",

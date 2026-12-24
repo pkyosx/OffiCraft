@@ -19,6 +19,7 @@ import { ConsoleShellLinks } from "./components/ConsoleShellLinks";
 import { ConsoleShellLinkedStation } from "./components/ConsoleShellStation";
 import { CONSOLE_SHELL } from "./consoleShell/mode";
 import { installRequestGuard } from "./consoleShell/requestGuard";
+import { claimStationStorage } from "./consoleShell/station";
 import { watchStationLinks } from "./consoleShell/stationLink";
 import "./styles/theme.css";
 import "./styles/global.css";
@@ -41,7 +42,10 @@ import "./styles/global.css";
 // the authenticated view instead of the studio.
 const diffRoute = diffRouteFromLocation();
 
-if (CONSOLE_SHELL) installRequestGuard();
+if (CONSOLE_SHELL) {
+  installRequestGuard();
+  claimStationStorage();
+}
 
 // Rendering on a remote http page would put the login wall on screen and could
 // redeem a one-time ?login= code over plain http. prePaint has normally already

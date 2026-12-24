@@ -1,10 +1,9 @@
 // The same section in a console that itself runs from the page.
+import "../test/shellMarks";
 import { beforeEach, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
-vi.hoisted(() => vi.stubGlobal("__OC_CONSOLE_SHELL__", true));
 
-import { loadStation } from "../consoleShell/station";
 import { I18nProvider } from "../i18n";
 import { fakeIndexedDb } from "../test/fakeIndexedDb";
 import { ConsolePageSection } from "./ConsolePageSection";
@@ -13,7 +12,6 @@ const DEFAULT_URL = "https://pkyosx.github.io/OffiCraft/";
 
 beforeEach(async () => {
   vi.stubGlobal("indexedDB", fakeIndexedDb({ station: "https://office.example.com" }));
-  await loadStation();
   render(
     <I18nProvider>
       <ConsolePageSection

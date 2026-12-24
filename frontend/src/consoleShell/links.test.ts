@@ -1,10 +1,9 @@
+import "../test/shellMarks";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.hoisted(() => vi.stubGlobal("__OC_CONSOLE_SHELL__", true));
 
 import { fakeIndexedDb } from "../test/fakeIndexedDb";
 import { shellLinkAction, withoutStation } from "./links";
-import { loadStation } from "./station";
 
 const STATION = "https://office.example.com";
 
@@ -18,7 +17,6 @@ function link(href: string, attributes: Record<string, string> = {}): HTMLAnchor
 beforeEach(async () => {
   window.history.replaceState(null, "", "/repo/console/");
   vi.stubGlobal("indexedDB", fakeIndexedDb({ station: STATION }));
-  await loadStation();
 });
 
 it.each([
@@ -83,7 +81,6 @@ describe("shellLinkAction", () => {
     ["another port", "http://localhost:8080/x", "follow"],
   ])("a station at http://localhost, %s", async (_what, href, action) => {
     vi.stubGlobal("indexedDB", fakeIndexedDb({ station: "http://localhost" }));
-    await loadStation();
-    expect(shellLinkAction(link(href), true)).toBe(action);
+      expect(shellLinkAction(link(href), true)).toBe(action);
   });
 });

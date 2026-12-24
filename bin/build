@@ -26,6 +26,11 @@ fi
 # the bundle talks to the live gated API (login -> token -> real members/activate),
 # not the mock fixtures. Frontend index.ts reads USE_MOCK = VITE_USE_MOCK !== "false".
 VITE_USE_MOCK=false npm run build
+# Without a key the station still runs; only the page on a static host cannot
+# open its console.
+if [[ -n "${OC_CONSOLE_SIGNING_KEY_FILE:-}" ]]; then
+  npm run sign:console -- dist "$OC_CONSOLE_SIGNING_KEY_FILE" "${OC_CONSOLE_SEQUENCE:-$(git show -s --format=%ct HEAD)}"
+fi
 
 # M4 switch: the deploy artifact is the Go server with the SPA, the seed .md
 # files, AND the prebuilt binaries + frozen MCP catalog baked in (go:embed).

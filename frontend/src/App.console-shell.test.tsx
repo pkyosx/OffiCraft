@@ -1,8 +1,8 @@
 // The console's own header where a static host serves the page.
+import "./test/shellMarks";
 import { beforeEach, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
-vi.hoisted(() => vi.stubGlobal("__OC_CONSOLE_SHELL__", true));
 vi.mock("./hooks/useChatUnread", () => ({ useChatUnread: () => 0 }));
 vi.mock("./hooks/useReplyCardCount", () => ({ useReplyCardCount: () => 0 }));
 vi.mock("./hooks/useTaskCount", () => ({ useTaskCount: () => 0 }));

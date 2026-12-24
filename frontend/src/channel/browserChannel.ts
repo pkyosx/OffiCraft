@@ -12,7 +12,6 @@ import { hasWritesInFlight } from "../api/client";
 import { restartSseDownlink } from "../api/http";
 import { WRITE_SETTLE_RETRY_MS } from "../lib/staleBuild";
 import { CONSOLE_SHELL, SHELL_PATH } from "../consoleShell/mode";
-import { fetchStationStatus, loadStation, withStatusTimeout } from "../consoleShell/station";
 import { hasUnsentInput } from "../lib/unsavedInput";
 import { credentialRoute, setCredentialRoute, subscribeWorkerBypassed } from "./channelCredential";
 import { idb, RECORD_KEY, WORKER_KEY, WORKER_PENDING_KEYS } from "./channelDb";
@@ -83,12 +82,7 @@ export type ChannelBlockReason =
   | "key-removed"
   | "server-key-changed"
   | "unreachable"
-  | "enforce-not-joined"
-  // Shell only. The two "-outdated" kinds are shared with public/sw.js.
-  | "station-not-chosen"
-  | "station-outdated"
-  | "page-outdated"
-  | "console-not-opened";
+  | "enforce-not-joined";
 
 export type ChannelGuardResult = { kind: "ok" } | { kind: "blocked"; reason: ChannelBlockReason; detail: string };
 
@@ -193,15 +187,8 @@ export interface JoinReadiness {
 }
 
 /** GET /api/auth/status is on the enforce allow-list and carries no secret. */
-export function joinReadiness(): Promise<JoinReadiness> {
-  return CONSOLE_SHELL ? withStatusTimeout(readJoinReadiness) : readJoinReadiness();
-}
-
-async function readJoinReadiness(signal?: AbortSignal): Promise<JoinReadiness> {
-  // The station's console opened by the shell has the channel for this.
-  const r = CONSOLE_SHELL && SHELL_PATH === null
-    ? await fetchStationStatus(undefined, signal)
-    : await fetch("/api/auth/status", { cache: "no-store", signal });
+export async function joinReadiness(): Promise<JoinReadiness> {
+  const r = await fetch("/api/auth/status", { cache: "no-store" });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const j = (await r.json()) as {
     password_join_available?: boolean;
@@ -382,10 +369,6 @@ function startWorkerMessages(): void {
     } else if (d.type === "channel-broken") {
       const reason = BROKEN_REASON[d.reason ?? ""];
       if (reason) for (const cb of brokenListeners) cb(reason, d.detail ?? "");
-    } else if (d.type === "station-changed") {
-      // Another tab left this station: what is on screen here is the old one's.
-      setCredentialRoute("none");
-      window.location.reload();
     } else if (d.type === "channel-joined") {
       // The page that replaces the console sends nothing until it reloads.
       if (credentialRoute() === "none") return;
@@ -552,22 +535,6 @@ export async function signInMustNotGoDirect(): Promise<boolean> {
 
 const ENFORCE_NOT_JOINED: ChannelGuardResult = { kind: "blocked", reason: "enforce-not-joined", detail: "" };
 
-const STATION_NOT_CHOSEN: ChannelGuardResult = { kind: "blocked", reason: "station-not-chosen", detail: "" };
-
-/** Shell only: what stops the page before it has a station to talk to. That
- * page also says when this browser cannot use the channel at all. */
-async function stationBlock(): Promise<ChannelGuardResult | null> {
-  if (!workerSupported()) return STATION_NOT_CHOSEN;
-  try {
-    if (await loadStation()) return null;
-  } catch (err) {
-    return { kind: "blocked", reason: "layer-failed", detail: `reading this browser's station failed: ${String(err)}` };
-  }
-  startWorkerMessages();
-  await registerServiceWorker().catch(() => undefined);
-  return STATION_NOT_CHOSEN;
-}
-
 /** Runs before the console renders. Resolves "ok" when the console may load:
  * either this browser has not joined (coexistence: direct requests), or it has
  * and the worker controls the page with the channel loaded. */
@@ -589,10 +556,6 @@ export async function startChannelGuard(): Promise<ChannelGuardResult> {
   // An unjoined browser on a channel-only station must not reach the login
   // form: its password would go out in plaintext before the server refuses it.
   const channelOnly = pageSaysChannelOnly();
-  if (CONSOLE_SHELL) {
-    const blocked = await stationBlock();
-    if (blocked) return blocked;
-  }
   if (!workerSupported()) {
     if (channelOnly) return ENFORCE_NOT_JOINED;
     await signOutIfChannelUnusable();

@@ -110,8 +110,13 @@ func newFallbackHandler(specs []RouteSpec, dist fs.FS) http.Handler {
 }
 
 func newFallbackHandlerWithShell(specs []RouteSpec, dist fs.FS, channelOnly func() bool) http.Handler {
+	consoleBundle := newConsoleBundleHandler(dist)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
+		if strings.HasPrefix(path, consoleBundlePrefix) {
+			consoleBundle.ServeHTTP(w, r)
+			return
+		}
 
 		// Route template hit ⇒ the method is wrong: a right-method request
 		// would have matched the row's mux pattern and never reached here.

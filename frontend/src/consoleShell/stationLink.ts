@@ -2,7 +2,7 @@
 // and the station's origin, percent-encoded. A fragment, because the browser
 // never sends one to the static host.
 
-import { currentStation, parseStationAddress, type StationAddress } from "./station";
+import { currentStation } from "./station";
 
 const STATION_FRAGMENT = "#station=";
 const MAX_ENCODED_LENGTH = 1024;
@@ -13,14 +13,15 @@ export function stationFragment(origin: string): string {
 
 /** 🔴 Anyone can write such a link: what it names is only ever shown to the
  * person, who decides. Null when the fragment names no station. */
-export function stationInFragment(hash: string): StationAddress | null {
+export function stationInFragment(hash: string): { origin: string } | null {
   if (!hash.startsWith(STATION_FRAGMENT)) return null;
   const encoded = hash.slice(STATION_FRAGMENT.length);
-  if (encoded.length > MAX_ENCODED_LENGTH) return { problem: "format" };
+  if (encoded.length > MAX_ENCODED_LENGTH) return null;
   try {
-    return parseStationAddress(decodeURIComponent(encoded));
+    const url = new URL(decodeURIComponent(encoded));
+    return /^https?:$/.test(url.protocol) ? { origin: url.origin } : null;
   } catch {
-    return { problem: "format" };
+    return null;
   }
 }
 
@@ -43,10 +44,9 @@ export function subscribeLinkedStation(cb: () => void): () => void {
 function takeLink(addressToKeep: string): void {
   const station = currentStation();
   const linked = stationInFragment(window.location.hash);
-  // Without a station yet, the first page reads the fragment itself.
   if (station === null || linked === null) return;
   window.history.replaceState(window.history.state, "", addressToKeep);
-  if ("origin" in linked && linked.origin !== station) setOtherStation(linked.origin);
+  if (linked.origin !== station) setOtherStation(linked.origin);
 }
 
 /** Takes the station out of the address and keeps it for linkedOtherStation.

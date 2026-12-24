@@ -5,7 +5,6 @@ import { leaveBrokenChannel, readChannelRecord, type ChannelBlockReason } from "
 import { ChannelJoinFlow } from "./ChannelJoinFlow";
 import { ConfirmModal } from "./ConfirmModal";
 import { ConsoleShellStation } from "./ConsoleShellStation";
-import { ConsoleShellStationPage } from "./ConsoleShellStationPage";
 import "./login.css";
 
 /** Full-page refusal shown instead of the console when this browser's traffic
@@ -18,7 +17,6 @@ export function ChannelBlockedPage({ reason, detail }: { reason: ChannelBlockRea
   const [confirmLeave, setConfirmLeave] = useState(false);
   const fingerprint = useRememberedFingerprint(reason === "server-key-changed");
 
-  if (reason === "station-not-chosen") return <ConsoleShellStationPage />;
   if (reason === "enforce-not-joined") return <ChannelJoinFlow instructions={c.blockedEnforce} />;
 
   // Only the local record goes: the key stays registered on the server, where
@@ -35,9 +33,6 @@ export function ChannelBlockedPage({ reason, detail }: { reason: ChannelBlockRea
     "key-removed": CONSOLE_SHELL ? t.consoleShell.keyRemoved : c.blockedKeyRemoved,
     "server-key-changed": c.blockedServerKeyChanged,
     unreachable: c.blockedUnreachable,
-    "station-outdated": t.consoleShell.stationOutdated,
-    "page-outdated": t.consoleShell.pageOutdated,
-    "console-not-opened": t.consoleShell.consoleNotOpened,
   };
 
   return (

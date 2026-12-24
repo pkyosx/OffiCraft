@@ -1,19 +1,13 @@
 // main.tsx in the station's console opened on a static host.
+import "./test/shellMarks";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, screen } from "@testing-library/react";
 import { fakeIndexedDb } from "./test/fakeIndexedDb";
 
-vi.hoisted(() => {
-  const mark = document.createElement("meta");
-  mark.name = "oc-console-shell";
-  mark.content = "/repo/";
-  document.head.append(mark);
-});
 vi.mock("./AuthGate", () => ({ AuthGate: () => <a href="https://office.example.com/x">console</a> }));
 vi.mock("./channel/browserChannel", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./channel/browserChannel")>()),
   startChannelGuard: async () => {
-    await (await import("./consoleShell/station")).loadStation();
     return { kind: "ok" };
   },
   installAutoJoin: () => undefined,

@@ -1,9 +1,8 @@
+import "../test/shellMarks";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 
-vi.hoisted(() => vi.stubGlobal("__OC_CONSOLE_SHELL__", true));
 
-import { loadStation } from "../consoleShell/station";
 import { I18nProvider } from "../i18n";
 import { fakeIndexedDb } from "../test/fakeIndexedDb";
 import { ConsoleShellLinks } from "./ConsoleShellLinks";
@@ -11,7 +10,6 @@ import { ConsoleShellLinks } from "./ConsoleShellLinks";
 beforeEach(async () => {
   window.history.replaceState(null, "", "/repo/console/");
   vi.stubGlobal("indexedDB", fakeIndexedDb({ station: "https://office.example.com" }));
-  await loadStation();
 });
 
 afterEach(cleanup);

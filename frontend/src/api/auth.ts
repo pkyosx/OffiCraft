@@ -5,11 +5,11 @@
 // mints — a wrong password yields a 401 and we throw, never fabricating a
 // token. The /api/login endpoint is PUBLIC, so we send NO Authorization here.
 
-import { CONSOLE_SHELL } from "../consoleShell/mode";
+import { SHELL_STATION } from "../consoleShell/mode";
 import { ApiError, parseRetryAfter } from "./errors";
 
-// Other sites can share the shell's origin, and with it localStorage.
-export const TOKEN_KEY = CONSOLE_SHELL ? "officraft-console-shell.token" : "oc_token";
+// The frame's origin is shared by every station opened there, and other sites.
+export const TOKEN_KEY = SHELL_STATION === null ? "oc_token" : `officraft-console.token ${SHELL_STATION}`;
 
 /** Fired on the window the instant an owner token is minted (login /
  * login link / activate / change-password — every `setToken` call). Symmetric with

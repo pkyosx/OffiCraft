@@ -1,0 +1,331 @@
+/* The frame's worker. It knows how to get a station's console, check that it is
+ * the one that was signed, keep it and run it. It knows nothing about signing
+ * in, joining, encryption or what the console says to its own worker code.
+ *
+ * 🔴 Published once and met by every later release, so what follows is frozen:
+ * - GET <station>/console-bundle/manifest: one line with the base64 signature
+ *   (ECDSA P-256, SHA-256, r||s) of every byte after that line, then JSON
+ *   {format:1, sequence, worker, start:[paths], files:{path: sha256 hex}}.
+ * - GET <station>/console-bundle/<sha256 hex>: that file's bytes. Named by
+ *   content so no cache on the way can answer with another release's file.
+ * - `worker` is run as the body of a function with one argument, ocFrame:
+ *     base      the frame's path
+ *     station   the station's origin
+ *     on(type, fn)  type: fetch | message | push | notificationclick;
+ *                   fn(event, respond) may call respond(promise) once, for fetch
+ *     file(path)    Promise of a listed file's checked bytes; null: not listed
+ *     clients()     Promise of the windows that run this station's console
+ * - <base>?frame#station=<origin, percent-encoded> is always the frame's own
+ *   page. */
+
+importScripts("keys.js");
+
+const BASE = new URL("./", self.location.href).pathname;
+const BUNDLE_PATH = "/console-bundle/";
+const DB = "officraft-frame";
+const FILES = "officraft-frame-files";
+const MANIFEST_TIMEOUT_MS = 10_000;
+const FILE_TIMEOUT_MS = 120_000;
+// How long a page the browser no longer lists may still ask for its files: one
+// that is just opening is not listed yet.
+const CLIENT_KEPT_MS = 10 * 60_000;
+
+function failure(kind, detail) {
+  return Object.assign(new Error(detail), { kind });
+}
+
+// ---- what is remembered ---------------------------------------------------
+// station              the station the next load opens
+// current <origin>     the id of the bundle last run for it
+// sequence <origin>    the highest sequence run for it
+// bundle <id>          {station, signed}
+// client <client id>   {bundle, at}
+function store(mode, run) {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open(DB, 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("kv");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction("kv", mode);
+      const result = run(tx.objectStore("kv"));
+      tx.oncomplete = () => (db.close(), resolve(result && result.result));
+      tx.onabort = tx.onerror = () => (db.close(), reject(tx.error));
+    };
+  });
+}
+const recall = (key) => store("readonly", (s) => s.get(key));
+
+// ---- checking -------------------------------------------------------------
+async function sha256(bytes) {
+  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function verified(signed) {
+  const end = signed.indexOf(10);
+  if (end < 0) throw failure("signature", "the manifest has no signature");
+  const body = signed.subarray(end + 1);
+  let good = false;
+  try {
+    const signature = Uint8Array.from(atob(new TextDecoder().decode(signed.subarray(0, end))), (c) => c.charCodeAt(0));
+    for (const jwk of self.OC_FRAME_KEYS) {
+      const key = await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+      good ||= await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, signature, body);
+    }
+  } catch (err) {
+    throw failure("signature", `the signature cannot be read: ${err.message}`);
+  }
+  if (!good) throw failure("signature", "the signature does not match");
+  const m = JSON.parse(new TextDecoder().decode(body));
+  if (m.format !== 1) throw failure("format", `manifest format ${m.format}`);
+  return { ...m, files: new Map(Object.entries(m.files)) };
+}
+
+async function get(url, timeout) {
+  let resp;
+  try {
+    resp = await fetch(url, {
+      cache: "no-store",
+      credentials: "omit",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+      signal: AbortSignal.timeout(timeout),
+    });
+    if (resp.ok) return new Uint8Array(await resp.arrayBuffer());
+  } catch (err) {
+    throw failure("unreachable", String(err));
+  }
+  throw failure(resp.status >= 500 ? "unreachable" : "unsigned", `HTTP ${resp.status}`);
+}
+
+// 🔴 The only way bytes of a console get in: checked when they arrive and again
+// each time they are read back.
+async function fileOf(bundle, path) {
+  const want = bundle.manifest.files.get(path);
+  if (want === undefined) return null;
+  const at = `${BASE}kept/${want}`;
+  const cache = await caches.open(FILES);
+  const kept = await cache.match(at);
+  if (kept) {
+    const bytes = new Uint8Array(await kept.arrayBuffer());
+    if ((await sha256(bytes)) === want) return bytes;
+    await cache.delete(at);
+  }
+  const bytes = await get(`${bundle.station}${BUNDLE_PATH}${want}`, FILE_TIMEOUT_MS);
+  if ((await sha256(bytes)) !== want) throw failure("changed", path);
+  await cache.put(at, new Response(bytes));
+  return bytes;
+}
+
+// ---- running --------------------------------------------------------------
+const running = new Map(); // bundle id -> Promise of {id, station, manifest, handlers}
+const ready = new Map(); // the same, once it runs
+
+function run(id, bundle) {
+  if (!running.has(id)) {
+    const starting = (async () => {
+      const code = new TextDecoder().decode(await fileOf(bundle, bundle.manifest.worker));
+      const handlers = {};
+      new Function("ocFrame", code)({
+        base: BASE,
+        station: bundle.station,
+        on: (type, fn) => void (handlers[type] = fn),
+        file: (path) => fileOf(bundle, path),
+        clients: () => windowsOf(bundle.station),
+      });
+      const instance = { ...bundle, id, handlers };
+      ready.set(id, instance);
+      return instance;
+    })();
+    running.set(id, starting);
+    starting.catch(() => running.delete(id));
+  }
+  return running.get(id);
+}
+
+async function runKept(id) {
+  if (running.has(id)) return running.get(id);
+  const kept = await recall(`bundle ${id}`);
+  if (!kept) throw failure("storage", "the kept console is gone");
+  return run(id, { station: kept.station, manifest: await verified(kept.signed) });
+}
+
+const opening = new Map();
+function latest(station) {
+  if (!opening.has(station)) opening.set(station, openLatest(station).finally(() => opening.delete(station)));
+  return opening.get(station);
+}
+
+async function openLatest(station) {
+  const held = await recall(`current ${station}`);
+  const allThere = (bundle) => Promise.all(bundle.manifest.start.map((path) => fileOf(bundle, path)));
+  try {
+    const signed = await get(`${station}${BUNDLE_PATH}manifest`, MANIFEST_TIMEOUT_MS);
+    const id = `${station} ${await sha256(signed)}`;
+    const bundle = { station, manifest: await verified(signed) };
+    const highest = (await recall(`sequence ${station}`)) ?? 0;
+    if (!(bundle.manifest.sequence >= highest)) throw failure("older", `${bundle.manifest.sequence} < ${highest}`);
+    await allThere(bundle);
+    const instance = await run(id, bundle);
+    if (id !== held) {
+      await store("readwrite", (s) => {
+        s.put({ station, signed }, `bundle ${id}`);
+        s.put(bundle.manifest.sequence, `sequence ${station}`);
+        s.put(id, `current ${station}`);
+      });
+    }
+    return instance;
+  } catch (err) {
+    // Only silence may be answered with what this browser already ran; anything
+    // that was served and does not check out is shown as an error.
+    if (err.kind !== "unreachable" || !held) throw err;
+    const instance = await runKept(held);
+    await allThere(instance);
+    return instance;
+  }
+}
+
+// ---- which page runs which console ----------------------------------------
+const bundleOfClient = new Map();
+
+async function bind(clientId, id) {
+  bundleOfClient.set(clientId, id);
+  await store("readwrite", (s) => s.put({ bundle: id, at: Date.now() }, `client ${clientId}`));
+}
+
+async function idOfClient(clientId) {
+  if (!clientId) return undefined;
+  if (!bundleOfClient.has(clientId)) {
+    const kept = await recall(`client ${clientId}`);
+    if (kept) bundleOfClient.set(clientId, kept.bundle);
+  }
+  return bundleOfClient.get(clientId);
+}
+
+async function instanceOfClient(clientId) {
+  const id = await idOfClient(clientId);
+  return id === undefined ? null : ready.get(id) ?? runKept(id);
+}
+
+async function windowsOf(station) {
+  const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  const ids = await Promise.all(all.map((c) => idOfClient(c.id)));
+  return all.filter((_, i) => ids[i]?.startsWith(`${station} `));
+}
+
+async function dropUnused() {
+  const open = new Set((await self.clients.matchAll({ type: "window", includeUncontrolled: true })).map((c) => c.id));
+  const [keys, values] = await Promise.all([store("readonly", (s) => s.getAllKeys()), store("readonly", (s) => s.getAll())]);
+  const used = new Set();
+  const drop = [];
+  keys.forEach((key, i) => {
+    if (key.startsWith("current ")) used.add(values[i]);
+    if (!key.startsWith("client ")) return;
+    if (open.has(key.slice(7)) || Date.now() - values[i].at < CLIENT_KEPT_MS) used.add(values[i].bundle);
+    else drop.push(key);
+  });
+  const files = new Set();
+  for (const [i, key] of keys.entries()) {
+    if (!key.startsWith("bundle ")) continue;
+    if (!used.has(key.slice(7))) drop.push(key);
+    else for (const sha of (await verified(values[i].signed)).files.values()) files.add(sha);
+  }
+  if (drop.length) await store("readwrite", (s) => drop.forEach((key) => s.delete(key)));
+  for (const id of ready.keys()) if (!used.has(id)) ready.delete(id), running.delete(id);
+  const cache = await caches.open(FILES);
+  for (const req of await cache.keys()) if (!files.has(req.url.slice(-64))) await cache.delete(req);
+}
+
+// ---- events ---------------------------------------------------------------
+// Why the last load got the frame's own page although a station is chosen.
+let problem = null;
+const described = (err) => ({ kind: err.kind ?? "failed", detail: err.message });
+
+function hand(instance, type, event) {
+  let answer;
+  instance.handlers[type]?.(event, (promise) => {
+    answer = Promise.resolve(promise);
+  });
+  return answer;
+}
+
+async function openConsole(event) {
+  problem = null;
+  try {
+    const station = await recall("station");
+    if (station) {
+      const instance = await latest(station);
+      await bind(event.resultingClientId, instance.id);
+      const page = await hand(instance, "fetch", event);
+      if (!page) throw failure("failed", "the console gave no page");
+      event.waitUntil(dropUnused().catch((err) => console.warn("frame: tidying failed", err)));
+      return page;
+    }
+  } catch (err) {
+    problem = described(err);
+    console.warn("frame: the console was not opened", problem);
+  }
+  // 🔴 Without the query: a link meant for a station can carry a credential.
+  return fetch(BASE, { cache: "no-cache" });
+}
+
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+
+self.addEventListener("fetch", (event) => {
+  const { request, clientId } = event;
+  const url = new URL(request.url);
+  if (request.mode === "navigate") {
+    const page = url.pathname === BASE || url.pathname === `${BASE}index.html`;
+    if (page && request.method === "GET" && !url.searchParams.has("frame")) event.respondWith(openConsole(event));
+    return;
+  }
+  // 🔴 What a console asks of its own origin must never reach the static host:
+  // it can carry the owner's credential.
+  const forStation = url.origin === self.location.origin && !url.pathname.startsWith(BASE);
+  const instance = ready.get(bundleOfClient.get(clientId));
+  if (instance) {
+    const answer = hand(instance, "fetch", event);
+    if (answer) event.respondWith(answer);
+    else if (forStation) event.respondWith(Response.error());
+    return;
+  }
+  // The worker has just started: which console this page runs is in storage.
+  event.respondWith(
+    (async () => {
+      const kept = await instanceOfClient(clientId);
+      return (kept && (await hand(kept, "fetch", event))) ?? (forStation ? Response.error() : fetch(request));
+    })(),
+  );
+});
+
+self.addEventListener("message", (event) => {
+  const ask = event.data?.ocFrame;
+  if (!ask) {
+    event.waitUntil(instanceOfClient(event.source?.id).then((instance) => instance && hand(instance, "message", event)));
+    return;
+  }
+  const answer = async () => {
+    if (ask === "status") return { station: await recall("station"), problem };
+    if (ask !== "open") return { problem: { kind: "failed", detail: "unknown request" } };
+    await latest(event.data.station);
+    await store("readwrite", (s) => s.put(event.data.station, "station"));
+    return {};
+  };
+  event.waitUntil(
+    answer()
+      .catch((err) => ({ problem: described(err) }))
+      .then((a) => event.ports[0].postMessage(a)),
+  );
+});
+
+for (const type of ["push", "notificationclick"]) {
+  self.addEventListener(type, (event) => {
+    event.waitUntil(
+      (async () => {
+        const id = await recall(`current ${await recall("station")}`);
+        if (id) hand(ready.get(id) ?? (await runKept(id)), type, event);
+      })(),
+    );
+  });
+}
