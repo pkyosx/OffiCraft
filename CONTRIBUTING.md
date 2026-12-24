@@ -77,10 +77,10 @@ Say so on the thread.
 Opening a pull request from a fork schedules this repository's CI workflow
 (`.github/workflows/ci.yml`) against your branch. It runs the same gates we run
 on our own pull requests — no *gate* depends on a repository secret, so a fork
-gets the complete check, not a reduced one. (This repository does use one
-secret, but it drives a post-merge notification job that is marked
-`oc-job-role: not-a-gate` and is gated on `github.ref == 'refs/heads/main'`, so
-it never runs on a pull request at all. "No gate needs a secret" is the claim;
+gets the complete check, not a reduced one. (That workflow does use two
+secrets, for the notification that `main` is red and for signing the console of
+a release. Neither job is marked `oc-job-role: gate`, and both are gated on
+`github.ref == 'refs/heads/main'`, so they never run on a pull request at all. "No gate needs a secret" is the claim;
 "this repository holds no secrets" is not.)
 
 What the gates cover: unit tests, the regenerate-and-compare consistency gates,

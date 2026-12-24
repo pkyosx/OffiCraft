@@ -341,6 +341,27 @@ else
   bad "the URL-literal scan failed its own positive control (expected exactly the one non-comment literal, got $CTRL_N) — a clean result here would be meaningless"
 fi
 
+# ── 5. what the message says ────────────────────────────────────────────────
+# The step's own body, with a curl that prints what it is sent.
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/main-red-notify-guard.XXXXXX")"
+trap 'rm -rf "$TMP"' EXIT
+printf '#!/bin/sh\ncat >&2\n' > "$TMP/curl"
+chmod +x "$TMP/curl"
+ruby -ryaml -e '
+  m = YAML.respond_to?(:unsafe_load_file) ? :unsafe_load_file : :load_file
+  puts YAML.public_send(m, ARGV[0])["jobs"][ARGV[1]]["steps"][0]["run"]
+' "$WF" "$NOTIFY_JOB" > "$TMP/step.sh"
+says() { # says <what> <event> <first words>
+  local want got
+  want="$(printf '%s：o/r@0123456789ab\n非 success 的項目：b=failure c=skipped\n執行紀錄：run-link' "$3")"
+  got="$(PATH="$TMP:$PATH" MAIN_RED_WEBHOOK_URL=unused REPO=o/r COMMIT_SHA=0123456789abcdef RUN_URL=run-link EVENT_NAME="$2" \
+    NEEDS_JSON='{"a":{"result":"success"},"b":{"result":"failure"},"c":{"result":"skipped"}}' \
+    bash "$TMP/step.sh" 2>&1)"
+  if [[ "$got" == "$want" ]]; then ok "$1"; else bad "$1 — want: $want — got: $got"; fi
+}
+says "a red push is reported as a red main, with its jobs and the run" push "主幹紅了"
+says "a red run started by hand is not reported as a broken main" workflow_dispatch "手動發版沒有完成（不一定是主幹壞了）"
+
 echo "[main-red-notify-guard] $PASS ok, $FAIL failed"
 [[ "$FAIL" == "0" ]] || exit 1
 exit 0

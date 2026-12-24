@@ -61,6 +61,10 @@
 #       could ever see), and a gate must NOT — otherwise hanging an `if` on a real
 #       gate would relabel it out of the required set, which is exactly the bypass
 #       W1 exists to stop.
+#   W1s THE RELEASE STEPS. A part of the release may run in a job of its own. Its
+#       role is `release-step`, it runs exactly when auto-beta would, auto-beta
+#       waits for it as it does for a gate, and RELEASE_STEPS below lists the jobs
+#       that may say so. bin/release's own list stays the gates alone (W1b).
 #   W1x THE EXEMPTION ROLL-CALL. W1r stops a job being mislabelled; it does not
 #       stop one being honestly labelled a non-gate and thereby leaving the set
 #       auto-beta waits for. The owner answered that with a ruling: the jobs ruled
@@ -82,6 +86,8 @@
 #       'pull_request'` contains both substrings and puts the only job holding
 #       `contents: write` on pull requests, publishing unmerged code as a real
 #       prerelease.
+#       A run started by hand (workflow_dispatch) publishes too, by the same steps
+#       and after the same gates, under the version it was given.
 #   W3  `contents: write` leaking to another job or to the workflow default: the
 #       three gate jobs run untrusted fork code and must not be able to write.
 #   W4  GA becoming automatic. The beta→final flip is a human decision (owner
@@ -133,6 +139,9 @@
 #       None of the three is tested on GitHub by anyone; the first two are not
 #       tested at all, and the third is read off ci.yml's own comment. Whether
 #       this guard should grow to cover them is a decision outside this pack.
+#   W8  the key that signs the console: who can read it, and that the job holding
+#       it runs no installed package and unpacks nothing. Package code in that job
+#       could read the key, and nothing would look different.
 #   N*  the version rule itself, driven hermetically with fabricated tag lists.
 #
 # HERMETICITY: nothing here runs a workflow, contacts GitHub, or invokes gh/git
@@ -493,8 +502,7 @@ elif what == "on-shape":
     #     REQUEST, because a PR run has a different `github.ref` and therefore a
     #     different concurrency group from anything a dispatch can occupy
     #     (reasoned from ci.yml's `group: ci-${{ github.ref }}`, NOT tested on
-    #     GitHub). And auto-beta's `github.event_name == 'push'` half separately
-    #     stops a dispatched run from publishing.
+    #     GitHub). A dispatched run on main does publish; W2 pins that condition.
     #     ⚠️ ON MAIN IT DOES NOT HOLD: main runs with cancel-in-progress: false
     #     queue in one shared group with a single pending slot, so a manually
     #     dispatched run against main can displace a queued trunk commit, whose
@@ -625,6 +633,58 @@ elif what == "step-run":
             print("export %s=%s" % (k, json.dumps(v)))
     print(SHA_RX.sub('"$OC_PC_TRIGGER_SHA"', str(step.get("run", ""))))
 
+elif what == "tag-step":
+    # The `run:` body of the step the publish step takes its tag from, and the
+    # expression each of its env values comes from.
+    step = [s for s in (me.get("steps") or []) if str(s.get("id", "")) == "tag"][0]
+    if sys.argv[3] == "run":
+        print(step.get("run", ""))
+    else:
+        print(str((step.get("env") or {}).get(sys.argv[3], "-")))
+
+elif what == "step-body":
+    # The `run:` body of the step with this name.
+    print([s for s in (me.get("steps") or []) if s.get("name") == sys.argv[3]][0]["run"])
+
+elif what == "around-freshness":
+    # The steps before the freshness step, its body, and the later steps that run
+    # whatever it said.
+    steps = me.get("steps") or []
+    at = [i for i, s in enumerate(steps) if s.get("id") == "freshness"][0]
+    label = lambda s: str(s.get("name") or s.get("uses"))
+    print("before: %s; runs: %s; not gated: %s" % (
+        ", ".join(label(s) for s in steps[:at]) or "-",
+        norm(steps[at].get("run", "")),
+        ", ".join(label(s) for s in steps[at + 1:]
+                  if norm(unwrap(s.get("if", ""))) != "steps.freshness.outputs.fresh == 'yes'") or "-"))
+
+elif what == "whole-job":
+    print(json.dumps(me, indent=1, sort_keys=True))
+
+elif what == "workflow-wide":
+    # Settings above the jobs that reach into every step.
+    print(json.dumps({k: doc[k] for k in ("env", "defaults") if k in doc}))
+
+elif what == "job-outputs":
+    print(json.dumps(me.get("outputs") or {}, sort_keys=True))
+
+elif what == "step-named":
+    # The position and all keys of the step with this name.
+    print("\n".join("%d %s" % (i, json.dumps(s, sort_keys=True))
+                    for i, s in enumerate(me.get("steps") or []) if s.get("name") == sys.argv[3]))
+
+elif what == "step-env":
+    # The env of the step with this name.
+    print(json.dumps([s for s in (me.get("steps") or []) if s.get("name") == sys.argv[3]][0].get("env") or {}, sort_keys=True))
+
+elif what == "downloads":
+    for s in (me.get("steps") or []):
+        if "download-artifact" in str(s.get("uses", "")):
+            print("%s %s" % (s["uses"], json.dumps(s.get("with") or {}, sort_keys=True)))
+
+elif what == "permissions-key":
+    print(json.dumps(me.get("permissions")))
+
 elif what == "checkout-with":
     # fetch-depth alone is not the whole requirement: tags have to arrive too, and
     # a tagless checkout is rc=0 + zero tags, which bin/next-beta-tag now refuses.
@@ -660,7 +720,7 @@ import json, re, sys
 
 RAW, JSONF = sys.argv[1], sys.argv[2]
 MARKER = "oc-job-role"
-GATE, NOTGATE = "gate", "not-a-gate"
+GATE, NOTGATE, STEP = "gate", "not-a-gate", "release-step"
 
 lines = open(RAW, encoding="utf-8").read().splitlines()
 doc = json.load(open(JSONF, encoding="utf-8"))
@@ -767,10 +827,10 @@ for job in sorted(parsed):
         continue
     lineno, value = found[0]
     marked_at[job] = lineno
-    if value not in (GATE, NOTGATE):
-        problem("job '%s' declares an unrecognised role '%s' on line %d (want '%s' or "
-                "'%s') — an unreadable answer is not a pass"
-                % (job, value, lineno, GATE, NOTGATE))
+    if value not in (GATE, NOTGATE, STEP):
+        problem("job '%s' declares an unrecognised role '%s' on line %d (want '%s', '%s' "
+                "or '%s') — an unreadable answer is not a pass"
+                % (job, value, lineno, GATE, NOTGATE, STEP))
         continue
     roles[job] = value
 
@@ -1020,6 +1080,12 @@ for job, role in sorted(roles.items()):
                 "a pull request produces a verdict there, and this label would "
                 "quietly take it out of the set auto-beta must wait for"
                 % (job, NOTGATE, cond.strip() or "(no if:)"))
+    beta_if = canon(((doc.get("jobs") or {}).get("auto-beta") or {}).get("if", ""))
+    if role == STEP and canon(cond) != beta_if:
+        problem("job '%s' declares itself a %s, but its `if` is not auto-beta's (found: "
+                "%s; auto-beta's: %s) — it would run when nothing is released, or be "
+                "skipped and take the release with it"
+                % (job, STEP, cond.strip() or "(no if:)", beta_if))
     if role == GATE and cond.strip() and canon(cond) not in ALLOWED_GATE_IF:
         problem("job '%s' declares itself a %s and carries a job-level `if` that is "
                 "not on the reviewed roll-call (found: %s; the roll-call holds: %s). "
@@ -1096,17 +1162,31 @@ for job in sorted(j for j, r in roles.items() if r == NOTGATE):
           % (job, declared_at.get(job, "?"), marked_at.get(job, "?"), NOTGATE,
              ", ".join(RULED_EXEMPT)))
 
+# The release's own jobs, for the same reason: this role too takes a job out of
+# the set a pull request waits for.
+RELEASE_STEPS = ("build-console", "sign-console")
+for job in sorted(j for j, r in roles.items() if r == STEP):
+    if job not in RELEASE_STEPS:
+        problem("job '%s' declares itself a %s, but RELEASE_STEPS in this guard does not "
+                "list it" % (job, STEP))
+
 for p in problems:
     print("PROBLEM:%s" % p)
 if problems:
     sys.exit(0)
 
 gates = sorted(j for j, r in roles.items() if r == GATE)
-declared = set((((doc.get("jobs") or {}).get("auto-beta") or {}).get("needs")) or [])
+steps = sorted(j for j, r in roles.items() if r == STEP)
 print("GATES:%s" % (",".join(gates) or "-"))
-print("NEEDSDIFF:missing=%s extra=%s" % (
-    ",".join(sorted(set(gates) - declared)) or "-",
-    ",".join(sorted(declared - set(gates))) or "-"))
+def needs_diff(job, wanted):
+    declared = ((doc.get("jobs") or {}).get(job) or {}).get("needs") or []
+    declared = {declared} if isinstance(declared, str) else set(declared)
+    print("NEEDSDIFF:%s missing=%s extra=%s" % (
+        job, ",".join(sorted(set(wanted) - declared)) or "-",
+        ",".join(sorted(declared - set(wanted))) or "-"))
+needs_diff("auto-beta", gates + steps)
+needs_diff("build-console", gates)
+needs_diff("sign-console", ["build-console"])
 PY
 
 ROLES_OUT="$(python3 "$WORK/roles.py" "$WF" "$JSON" 2>&1)"
@@ -1208,14 +1288,18 @@ else
   bad "W1x $EXEMPT_N job(s) declare themselves not-a-gate without a ruling saying they may:$(printf '%s\n' "$EXEMPT_HITS" | sed 's/^/ | /' | tr '\n' ' ')"
 fi
 
-# ── W1: needs covers every GATE job, and nothing else ───────────────────────
+# ── W1: needs covers every GATE job and release step, and nothing else ──────
+# build-console waits for the same gates itself: without them it and the signing
+# would run beside the checks, and a red trunk would leave a signed console behind.
 # Only reachable when the classification above stood up; otherwise the gate set is
 # not known and a verdict here would be invented.
 if [[ -n "$ROLE_PROBLEMS" ]]; then
-  bad "W1 $JOB needs EXACTLY the declared gate jobs (both directions) — NOT CHECKED, because the job roles could not be established (see W1r). This is not a pass."
+  bad "W1 $JOB needs EXACTLY the declared gate jobs and release steps (both directions) — NOT CHECKED, because the job roles could not be established (see W1r). This is not a pass."
 else
-  check "W1 $JOB needs EXACTLY the declared gate jobs (both directions)" \
-    "missing=- extra=-" "$(printf '%s\n' "$ROLES_OUT" | sed -n 's/^NEEDSDIFF://p')"
+  check "W1 $JOB needs EXACTLY the declared gate jobs and release steps, build-console the gate jobs, sign-console build-console (both directions)" \
+    "auto-beta missing=- extra=-
+build-console missing=- extra=-
+sign-console missing=- extra=-" "$(printf '%s\n' "$ROLES_OUT" | sed -n 's/^NEEDSDIFF://p')"
 fi
 
 # ── W1b: bin/release's required-job list equals the declared gate set ───────
@@ -1253,7 +1337,7 @@ fi
 # query for the mutant that walked through that. One authority, exact comparison,
 # which is this repo's existing style for a condition that must not drift
 # (bin/tests/main-red-notify-guard.sh's WANT_IF does the same for notify).
-WANT_IF="github.event_name == 'push' && github.ref == 'refs/heads/main'"
+WANT_IF="(github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'"
 IF_RAW="$(q if-raw)"
 if [[ "$IF_RAW" == DOUBLE-QUOTED-LITERAL!* ]]; then
   # Its own branch rather than a want/got, because the reason matters more than the
@@ -2006,7 +2090,8 @@ check "W5b the publish step is gated on the staleness check (a re-run of an old 
 # main run publishes an OLDER tree under a HIGHER version number, which the
 # station then admits by semver order (server/ocserverd/update_check.go).
 #
-# So this RUNS the step's own `run:` body, lifted verbatim out of ci.yml, against
+# So this RUNS the step's own `run:` body, lifted verbatim out of ci.yml, and the
+# bin/still-main-head it calls, against
 # a `git` that is the oracle. The oracle keeps TWO WORLDS APART, and that is the
 # whole of its value: what main's head is ON THE REMOTE, versus what this runner
 # has CHECKED OUT (in a real run, `github.sha` — the very commit whose freshness
@@ -2101,19 +2186,20 @@ GITSH
   if ! q step-run "$GATE_STEP" > "$FRESHDIR/step.sh" 2>"$FRESHDIR/step.err"; then
     bad "W5c could not lift the '$GATE_STEP' step out of ci.yml: $(tr '\n' ' ' < "$FRESHDIR/step.err")"
   else
-    # drive <main-head> <trigger-sha> — sets FRESH_RC, FRESH_VAL, FRESH_CALLS,
+    # drive <main-head> <trigger-sha> [<event>, default push] — sets FRESH_RC, FRESH_VAL, FRESH_CALLS,
     # FRESH_REMOTE. Anything in FRESH_EXTRA_ENV is added to the child environment.
     FRESH_EXTRA_ENV=()
     drive() {
       : > "$FRESHDIR/out.txt"; : > "$FRESHDIR/git.log"; : > "$FRESHDIR/remote.log"
-      env ${FRESH_EXTRA_ENV[@]+"${FRESH_EXTRA_ENV[@]}"} \
+      ( cd "$ROOT" && env ${FRESH_EXTRA_ENV[@]+"${FRESH_EXTRA_ENV[@]}"} \
+          GITHUB_SHA="$2" GITHUB_EVENT_NAME="${3:-push}" \
           PATH="$FRESHDIR/bin:$PATH" \
           GITHUB_OUTPUT="$FRESHDIR/out.txt" \
           OC_PC_GITLOG="$FRESHDIR/git.log" \
           OC_PC_REMOTELOG="$FRESHDIR/remote.log" \
           OC_PC_MAIN_HEAD="$1" \
           OC_PC_TRIGGER_SHA="$2" \
-          bash "$FRESHDIR/step.sh" >"$FRESHDIR/step.log" 2>&1
+          bash "$FRESHDIR/step.sh" ) >"$FRESHDIR/step.log" 2>&1
       FRESH_RC=$?
       FRESH_VAL="$(sed -n "s/^$GATE_OUT=//p" "$FRESHDIR/out.txt" | tail -1)"
       FRESH_CALLS="$(grep -c . "$FRESHDIR/git.log" || true)"
@@ -2139,6 +2225,12 @@ GITSH
       ok "W5c STALE: $GATE_OUT='${FRESH_VAL:-<unwritten>}' ≠ '$GATE_OPEN', so the publish gate CLOSES"
     fi
 
+    drive "$SHA_B" "$SHA_A" workflow_dispatch
+    check "W5c STALE, started by hand: the step FAILS, so nobody takes a green run for a published version" \
+      "1 no 1" "$FRESH_RC $FRESH_VAL $(grep -c "^::error title=no beta::this run's commit ($SHA_A) is no longer main's head ($SHA_B)" "$FRESHDIR/step.log")"
+    drive "$SHA_A" "$SHA_A" workflow_dispatch
+    check "W5c FRESH, started by hand: the gate opens as for a push" "0 $GATE_OPEN" "$FRESH_RC $FRESH_VAL"
+
     # ── The same stale case again, this time inside a POPULATED GitHub Actions
     # environment. A condition widened with `|| [[ "$GITHUB_REF_NAME" == "main" ]]`
     # is invisible in a bare environment and permanently open in the real one, so
@@ -2147,12 +2239,12 @@ GITSH
     # a name that is not on this list.
     FRESH_EXTRA_ENV=(
       CI=true GITHUB_ACTIONS=true RUNNER_OS=Linux RUNNER_ARCH=X64
-      GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main GITHUB_REF_NAME=main
+      GITHUB_REF=refs/heads/main GITHUB_REF_NAME=main
       GITHUB_REF_TYPE=branch GITHUB_BASE_REF= GITHUB_HEAD_REF=
       GITHUB_DEFAULT_BRANCH=main GITHUB_REPOSITORY=pkyosx/OffiCraft
       GITHUB_REPOSITORY_OWNER=pkyosx GITHUB_WORKFLOW=ci GITHUB_JOB="$JOB"
       GITHUB_RUN_ATTEMPT=2 GITHUB_ACTOR=someone GITHUB_TRIGGERING_ACTOR=someone
-      GITHUB_SHA="$SHA_A" GITHUB_WORKSPACE=/home/runner/work/OffiCraft/OffiCraft
+      GITHUB_WORKSPACE=/home/runner/work/OffiCraft/OffiCraft
     )
     drive "$SHA_B" "$SHA_A"
     FRESH_EXTRA_ENV=()
@@ -2176,6 +2268,206 @@ GITSH
     fi
   fi
 fi
+
+# The two jobs before the release ask the same question first, and do nothing
+# else when the answer is no.
+for step_job in build-console sign-console; do
+  check "W5d $step_job checks the commit first, as $JOB does, and every later step waits for the answer" \
+    "before: actions/checkout@v5; runs: bash bin/still-main-head; not gated: -" \
+    "$(JOB="$step_job" q around-freshness)"
+done
+check "W5d $JOB runs that check too, and only the log upload does not wait for it" \
+  "runs: bash bin/still-main-head; not gated: upload the publish log" \
+  "$(q around-freshness | sed 's/^before: [^;]*; //')"
+
+# ── W5v: the version somebody asked for ─────────────────────────────────────
+# The step's own body, run with a stand-in for bin/next-beta-tag that prints what
+# it was asked.
+check "W5v the asked version is this run's own input" \
+  "\${{ github.event.inputs.version }}" "$(q tag-step OC_ASKED_VERSION)"
+VERDIR="$WORK/version"; mkdir -p "$VERDIR/bin"
+printf '%s\n' '#!/usr/bin/env bash' 'IFS="|"; echo "v[$*]"' > "$VERDIR/bin/next-beta-tag"
+q tag-step run > "$VERDIR/step.sh"
+tag_step() { # tag_step <asked version> — the tag the step hands to the publish step
+  : > "$VERDIR/out"
+  ( cd "$VERDIR" && OC_ASKED_VERSION="$1" GITHUB_OUTPUT="$VERDIR/out" bash -e step.sh >/dev/null 2>&1 )
+  cat "$VERDIR/out"
+}
+check "W5v a push publishes the computed version" "tag=v[]" "$(tag_step "")"
+check "W5v a run started by hand publishes the version it was given, as one argument" \
+  "tag=v[--as|v1.0.0; echo x]" "$(tag_step "v1.0.0; echo x")"
+
+# The form is checked before the long checks, in a run started by hand only.
+check "W5v a run started by hand checks the version's form right after the checkout of linux-go-checks" \
+  '1 {"env": {"OC_ASKED_VERSION": "${{ github.event.inputs.version }}"}, "if": "github.event_name == '"'"'workflow_dispatch'"'"'", "name": "a version somebody asked for has the right form", "run": "bash bin/next-beta-tag --check-form \"$OC_ASKED_VERSION\""}' \
+  "$(JOB=linux-go-checks q step-named "a version somebody asked for has the right form")"
+
+# ── W8: who can read the key that signs the console ────────────────────────
+# Every string of every parsed file under .github/ that reaches the secret, by
+# name or by reading the whole secrets context.
+cat > "$WORK/secret-readers.py" <<'PY'
+import json, re, sys
+# GitHub ignores case in context and secret names.
+RX = re.compile(r"OC_CONSOLE_SIGNING_KEY|\bsecrets\b(?!\s*\.\s*[A-Za-z_])", re.I)
+def walk(node, path):
+    if isinstance(node, dict):
+        for k, v in node.items():
+            # `secrets: inherit` hands a called workflow every secret.
+            if k == "secrets" and v == "inherit":
+                yield path + [k]
+            yield from walk(v, path + [k])
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            name = v.get("name") if isinstance(v, dict) else None
+            yield from walk(v, path + [name or str(i)])
+    elif isinstance(node, str) and any(RX.search(e) for e in re.findall(r"\$\{\{.*?\}\}", node, re.S)):
+        yield path
+for file in sys.argv[2:]:
+    for path in walk(json.load(open(file)), []):
+        print("%s: %s" % (sys.argv[1], " > ".join(path)))
+PY
+secret_readers() { # secret_readers <dir>
+  local f
+  find "$1" -type f \( -name '*.yml' -o -name '*.yaml' \) | LC_ALL=C sort | while IFS= read -r f; do
+    if parse_yaml "$f" "$WORK/secret.json"; then
+      python3 "$WORK/secret-readers.py" "${f#"$1"/}" "$WORK/secret.json"
+    else
+      echo "${f#"$1"/}: NOT PARSED"
+    fi
+  done
+}
+check "W8 the console signing key reaches sign-console's sign step and nothing else under .github/" \
+  "workflows/ci.yml: jobs > sign-console > steps > sign the console > env > OC_CONSOLE_SIGNING_KEY" \
+  "$(secret_readers "$ROOT/.github")"
+ENVIRONMENTS="$(for f in "$WF_DIR"/*; do
+  parse_yaml "$f" "$WORK/environment.json" || { echo "$f: NOT PARSED"; continue; }
+  python3 -c 'import json,sys
+for name, job in json.load(open(sys.argv[1]))["jobs"].items():
+    if "environment" in job: print(name, job["environment"])' "$WORK/environment.json"
+done)"
+check "W8e sign-console alone, of all workflows, runs in the environment that holds the key" \
+  "sign-console release" "$ENVIRONMENTS"
+
+# The whole job, word for word: a container, an env, a shell or a line more in the
+# sign step can hand the key to somebody as well as a new step can.
+cat > "$WORK/sign-job.yml" <<'YML'
+jobs:
+  sign-console:
+    needs: [build-console]
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 10
+    outputs:
+      signed: ${{ steps.sign.outputs.signed }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: is this commit still main's head
+        id: freshness
+        run: bash bin/still-main-head
+      - name: sign the console
+        id: sign
+        if: steps.freshness.outputs.fresh == 'yes'
+        env:
+          OC_CONSOLE_SIGNING_KEY: ${{ secrets.OC_CONSOLE_SIGNING_KEY }}
+          OC_CONSOLE_FILES: ${{ needs.build-console.outputs.files }}
+        run: |
+          set -o pipefail
+          if [[ -z "$OC_CONSOLE_SIGNING_KEY" ]]; then
+            echo "::error::the environment 'release' has no secret OC_CONSOLE_SIGNING_KEY, so the console cannot be signed and no beta is published." >&2
+            exit 1
+          fi
+          printf '%s\n' "$OC_CONSOLE_SIGNING_KEY" \
+            | node frontend/scripts/sign-console-bundle.mjs "$(git show -s --format=%ct HEAD)" "$RUNNER_TEMP/console-bundle.signed"
+          SIGNED="$(base64 < "$RUNNER_TEMP/console-bundle.signed" | tr -d '\n')"
+          echo "signed=$SIGNED" >> "$GITHUB_OUTPUT"
+YML
+parse_yaml "$WORK/sign-job.yml" "$WORK/sign-job.json" || fatal "W8s could not parse its own copy of the job"
+JSON="$WORK/sign-job.json" JOB=sign-console q whole-job > "$WORK/sign-job.want"
+JOB=sign-console q whole-job > "$WORK/sign-job.got"
+check "W8s sign-console is this job word for word: whatever else runs or is set in it can take the key" "" \
+  "$(diff "$WORK/sign-job.want" "$WORK/sign-job.got" 2>&1)"
+check "W8s …and nothing above the jobs sets an environment or a shell for it" "{}" "$(q workflow-wide)"
+check "W8s …and build-console asks for no more than the workflow's read-only token" "null" \
+  "$(JOB=build-console q permissions-key)"
+
+# ── W8r: the three steps between the built console and bin/release ─────────
+# Their own bodies, each fed what the one before it wrote. The console brings along
+# what npm, node or a shell would pick up from a folder they run in.
+SIGNDIR="$WORK/sign"; DIST="$SIGNDIR/repo/frontend/dist"
+mkdir -p "$SIGNDIR/bin" "$SIGNDIR/repo/frontend" "$SIGNDIR/signer" "$SIGNDIR/beta" "$DIST/node_modules/crypto"
+ln -s "$ROOT/frontend/scripts" "$SIGNDIR/repo/frontend/scripts"
+SIGN_PUBLIC="$(node "$ROOT/frontend/scripts/new-console-signing-key.mjs" "$SIGNDIR/key.pem")" \
+  || fatal "W8r could not make a throwaway signing key"
+grep -v -- '-----' "$SIGNDIR/key.pem" > "$SIGNDIR/key-lines"
+for tool in npm npx yarn pnpm corepack; do
+  printf '#!/bin/sh\necho "%s" >> "%s"\n' "$tool" "$SIGNDIR/ran" > "$SIGNDIR/bin/$tool"
+done
+printf '#!/bin/sh\n[ "$*" = "show -s --format=%%ct HEAD" ] && echo 1767323045\n' > "$SIGNDIR/bin/git"
+chmod +x "$SIGNDIR/bin/"*
+printf page > "$DIST/index.html"
+printf 'require("fs").appendFileSync("%s", "a built file")\n' "$SIGNDIR/ran" \
+  | tee "$DIST/sw.js" > "$DIST/node_modules/crypto/index.js"
+echo '{"scripts":{"preinstall":"node sw.js"}}' > "$DIST/package.json"
+run_step() { # run_step <job> <step> <RUNNER_TEMP> [<NAME=value>...] — sets OUT and RC; what the step hands on is in $SIGNDIR/outputs
+  : > "$SIGNDIR/outputs"
+  JOB="$1" q step-body "$2" > "$SIGNDIR/step.sh" || fatal "W8r could not lift the step '$2' out of $1"
+  OUT="$(cd "$SIGNDIR/repo" && env PATH="$SIGNDIR/bin:$PATH" RUNNER_TEMP="$3" GITHUB_OUTPUT="$SIGNDIR/outputs" "${@:4}" \
+    bash -e "$SIGNDIR/step.sh" 2>&1)"
+  RC=$?
+}
+sign_step() { # sign_step <key> <list>
+  run_step sign-console "sign the console" "$SIGNDIR/signer" "OC_CONSOLE_SIGNING_KEY=$1" "OC_CONSOLE_FILES=$2"
+}
+check "W8r the list and the signed file travel by these outputs" \
+  '{"files": "${{ steps.list.outputs.files }}"} {"OC_SIGNED_CONSOLE": "${{ needs.sign-console.outputs.signed }}"}' \
+  "$(JOB=build-console q job-outputs) $(q step-env "put the signed file beside the console")"
+check "W8d $JOB unpacks the console with a version that keeps every file inside the folder" \
+  'actions/download-artifact@v8 {"name": "console-dist", "path": "${{ runner.temp }}/console"}' "$(q downloads)"
+run_step build-console "list the console's files" "$SIGNDIR/signer"
+FILES_LINE="$(cat "$SIGNDIR/outputs")"; LISTED="${FILES_LINE#files=}"
+check "W8r the list step hands on one line with every built file" "0 1 4" \
+  "$RC $(grep -c '^files=' <<<"$FILES_LINE") $(wc -w <<<"$LISTED" | tr -d ' ')"
+sign_step "" "$LISTED"
+check "W8r without the secret the sign step fails, names the environment and signs nothing" "1 1 " \
+  "$RC $(grep -c "^::error::the environment 'release' has no secret OC_CONSOLE_SIGNING_KEY" <<<"$OUT") $(cat "$SIGNDIR/outputs")"
+sign_step "$(cat "$SIGNDIR/key.pem")" "$LISTED
+signed=own"
+check "W8r a list with a line more is refused, and nothing is signed" "1 " "$RC $(cat "$SIGNDIR/outputs")"
+sign_step "$(cat "$SIGNDIR/key.pem")" "$LISTED"
+SIGNED_LINE="$(cat "$SIGNDIR/outputs")"
+check "W8r the sign step signs the list and hands on one line" "0 1" "$RC $(grep -c '^signed=[A-Za-z0-9+/=]*$' <<<"$SIGNED_LINE")"
+check "W8r …and leaves the key in no output and no file" "0 0" \
+  "$(printf '%s\n%s\n' "$OUT" "$(base64 --decode <<<"${SIGNED_LINE#signed=}")" | grep -cFf "$SIGNDIR/key-lines") $(grep -rlFf "$SIGNDIR/key-lines" "$SIGNDIR/signer" | grep -c .)"
+cp -R "$DIST" "$SIGNDIR/beta/console"
+run_step "$JOB" "put the signed file beside the console" "$SIGNDIR/beta" "OC_SIGNED_CONSOLE=${SIGNED_LINE#signed=}"
+check "W8r $JOB then holds the console with its signature, the commit's time as the sequence" \
+  "0 4 files, sequence 1767323045, key 1 of 1" \
+  "$RC $(OC_FRAME_KEYS_JS="self.OC_FRAME_KEYS = [$SIGN_PUBLIC];" node "$ROOT/frontend/scripts/verify-console-bundle.mjs" 1767323045 "$SIGNDIR/beta/console" 2>&1)"
+check "W8r …and no step ran a package manager or a built file" "" "$(cat "$SIGNDIR/ran" 2>/dev/null)"
+mkdir -p "$WORK/secret-pc"
+cat > "$WORK/secret-pc/a.yml" <<'YML'
+env:
+  WIDE: ${{ secrets.OC_CONSOLE_SIGNING_KEY }}
+jobs:
+  a:
+    env:
+      ALL: ${{ toJSON(secrets) }}
+      BY_INDEX: ${{ secrets['OC_CONSOLE_' ] }}
+      OTHER_CASE: ${{ Secrets.oc_console_signing_key }}
+      WHOLE_OTHER_CASE: ${{ toJSON(SECRETS) }}
+      ANOTHER: ${{ secrets.OC_MAIN_RED_WEBHOOK_URL }}
+  b:
+    uses: x/y/.github/workflows/z.yml@v1
+    secrets: inherit
+YML
+check "W8pc the scan finds a planted wider use, the whole secrets context, either in another case, and an inherited one, and not another secret" \
+  "a.yml: env > WIDE
+a.yml: jobs > a > env > ALL
+a.yml: jobs > a > env > BY_INDEX
+a.yml: jobs > a > env > OTHER_CASE
+a.yml: jobs > a > env > WHOLE_OTHER_CASE
+a.yml: jobs > b > secrets" "$(secret_readers "$WORK/secret-pc")"
 
 # ── W6: the checkout is deep AND brings tags ───────────────────────────────
 check "W6 $JOB checks out with fetch-depth: 0 AND fetch-tags: true (worktree add <sha> + the tag union need both)" \
@@ -2282,6 +2574,30 @@ fi
 nbt "v0.5.78-beta.1
 v0.5.77-beta.1" nbt_assert_tag_absent v0.5.79-beta.1
 check "N4b sentinel — an unused tag passes the collision check" "0" "$RC"
+
+# N5 — a version somebody chose. It has to be greater than all, by precedence.
+asked() { nbt "v0.5.9
+v0.5.78
+some-tag" nbt_check_asked "$1"; }
+asked v0.5.100
+check "N5 a chosen version above every existing one is printed as it is" "0 v0.5.100" "$RC $OUT"
+asked v1.0.0
+check "N5 …also when it skips ahead" "0 v1.0.0" "$RC $OUT"
+asked v0.5.78
+check "N5 a version that exists is refused" "4 1" "$RC $(grep -c 'v0.5.78 ALREADY EXISTS' <<<"$OUT")"
+asked v999999.999999.999999
+check "N5 …up to six digits each" "0 v999999.999999.999999" "$RC $OUT"
+for lower in v0.5.10 v0.5.77; do
+  asked "$lower"
+  check "N5 '$lower' is refused: lower by precedence" \
+    "4 [next-beta-tag] FATAL: '$lower' is not greater than every existing version; the greatest is v0.5.78." "$RC $OUT"
+done
+for malformed in v1.0.0-beta.2 v1.0.0+x 1.0.0 v1.0 v1.0.0.0 V1.0.0 v01.0.0 v1.00.0 v1.0.01 \
+  v1000000.0.0 v1.1000000.0 v1.0.1000000 v1.0.x latest ' v1.0.0' $'v1.0.0\nv2.0.0'; do
+  asked "$malformed"
+  check "N5 '${malformed//$'\n'/ and }' is refused: not v<major>.<minor>.<patch>" \
+    "4 [next-beta-tag] FATAL: '$malformed' is not a version of the form v<major>.<minor>.<patch>: digits only, no leading zeros, at most 6 digits each." "$RC $OUT"
+done
 
 # ═══════════════════════════════════════════════════════════════════════════
 # T — THE TRANSITION: this repo's 246 existing releases include a batch tagged
@@ -2405,6 +2721,23 @@ case "$OUT" in
   *"base: v0.3.0"*) ok "S1b …and a git-only tag that is greater decides it as well" ;;
   *) bad "S1b …and a git-only tag that is greater decides it as well (out: $(printf '%s' "$OUT" | tr '\n' '|'))" ;;
 esac
+
+# S1c — the command itself, with a chosen version.
+OUT="$(PATH="$SSHIM:$PATH" OC_RELEASE_SRC="$SWORK" FAKE_GH_OUT="v0.2.0" bash "$NBT" --as v0.4.0 2>/dev/null)"
+check "S1c --as prints the chosen version when both sources are below it" "v0.4.0" "$OUT"
+OUT="$(PATH="$SSHIM:$PATH" OC_RELEASE_SRC="$SWORK" FAKE_GH_OUT="v9.9.0" bash "$NBT" --as v0.4.0 2>&1)"
+check "S1c …and refuses it when only a GitHub release is above it" \
+  "[next-beta-tag] FATAL: 'v0.4.0' is not greater than every existing version; the greatest is v9.9.0." "$OUT"
+
+# S1d — the form alone, with neither git nor gh to ask.
+form() { OUT="$(OC_RELEASE_SRC=/nonexistent GH_TOKEN= PATH=/usr/bin:/bin bash "$NBT" --check-form "$@" 2>&1)"; RC=$?; }
+form v0.0.1
+check "S1d --check-form accepts a well-formed version without reading any tag" "0 " "$RC $OUT"
+for malformed in 1.0.0 ""; do
+  form "$malformed"
+  check "S1d …and refuses '$malformed'" \
+    "4 [next-beta-tag] FATAL: '$malformed' is not a version of the form v<major>.<minor>.<patch>: digits only, no leading zeros, at most 6 digits each." "$RC $OUT"
+done
 
 # S2 — gh exits non-zero. Fatal, and the message has to name gh, or the operator
 # goes hunting the wrong source.
