@@ -270,7 +270,11 @@ async function openConsole(event) {
   return fetch(BASE, { cache: "no-cache" });
 }
 
-self.addEventListener("install", () => self.skipWaiting());
+// 🔴 A republished frame waits until its tabs are closed: taking over ends the
+// worker before it, and with it a join that is running (measured in WebKit).
+self.addEventListener("install", () => {
+  if (!self.registration.active) self.skipWaiting();
+});
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
 self.addEventListener("fetch", (event) => {
