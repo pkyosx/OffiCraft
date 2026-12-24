@@ -92,20 +92,9 @@ func (s *apiServer) HandleLoginApiLoginPost(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	s.ensureOpaqueRecord(body.Password)
-	ttl := s.ownerTokenTTLValue()
-	token, err := mintJWT(wireOwnerID, "owner", ttl, s.keys.signingSecret(), time.Now().Unix(), "")
-	if err != nil {
-		// Server fault: no floor, no alert. The TOTP step is already spent, so
-		// the owner waits for the next one.
-		internalError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, tokenDTO{
-		Token:     token,
-		TokenType: "bearer",
-		ExpiresIn: ttl,
-		OwnerID:   wireOwnerID,
-	})
+	// A failure here is a server fault: no floor, no alert. The TOTP step is
+	// already spent, so the owner waits for the next one.
+	s.writeOwnerToken(w, r, s.ownerTokenTTLValue(), time.Now().Unix())
 }
 
 // One message for every refusal cause: telling unknown, expired, used and
@@ -146,7 +135,7 @@ func (s *apiServer) HandleRedeemLoginLinkApiAuthLoginLinkPost(w http.ResponseWri
 		writeError(w, http.StatusUnauthorized, loginLinkDeniedMsg)
 		return
 	}
-	s.writeOwnerToken(w, s.ownerTokenTTLValue(), time.Now().Unix())
+	s.writeOwnerToken(w, r, s.ownerTokenTTLValue(), time.Now().Unix())
 }
 
 // Owner-gated in the route table.

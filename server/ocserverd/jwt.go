@@ -23,6 +23,8 @@ type jwtClaims struct {
 	Iat       int64  `json:"iat"`
 	Exp       *int64 `json:"exp,omitempty"`
 	MachineID string `json:"machine_id,omitempty"`
+	// Owner scope only (owner_signin.go).
+	ChannelKeyID string `json:"channel_key_id,omitempty"`
 }
 
 func b64uEncode(raw []byte) string {

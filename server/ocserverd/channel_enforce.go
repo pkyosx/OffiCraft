@@ -159,13 +159,18 @@ func (k *keyring) enableChannelEnforce(d *DAL) (turnedOn bool, err error) {
 
 // disableChannelEnforce also drops the first-run mark: an `off` on a new
 // station that never turned on must not be undone by the next browser join.
-func disableChannelEnforce(d *DAL) error {
-	return d.inTx(func(tx *writeTx) error {
+// It turns the console page off with it.
+func disableChannelEnforce(d *DAL) (page consolePageTurnedOff, err error) {
+	err = d.inTx(func(tx *writeTx) error {
 		if err := deleteSettingOn(tx, settingChannelAutoEnforce); err != nil {
+			return err
+		}
+		if page, err = turnConsolePageOffOn(tx); err != nil {
 			return err
 		}
 		return putSettingOn(tx, settingChannelEnforce, "false")
 	})
+	return page, err
 }
 
 // followStoredRing takes the ring from the database when its signing key is
@@ -210,6 +215,8 @@ type channelEnforceState struct {
 	// channel; nil when no hub is bound.
 	kickDirect func()
 	recheck    time.Duration
+	// Follows the host CLI at the same recheck.
+	consolePageKeys *consolePageKeyWatch
 
 	mu     txguard.Mutex
 	on     bool
@@ -220,7 +227,8 @@ type channelEnforceState struct {
 }
 
 func newChannelEnforceState(d *DAL, keys *keyring, kickDirect func()) *channelEnforceState {
-	return &channelEnforceState{dal: d, keys: keys, kickDirect: kickDirect, recheck: channelEnforceRecheck}
+	return &channelEnforceState{dal: d, keys: keys, kickDirect: kickDirect, recheck: channelEnforceRecheck,
+		consolePageKeys: &consolePageKeyWatch{dal: d, known: map[string]bool{}}}
 }
 
 func (e *channelEnforceState) enabled() bool {
@@ -250,6 +258,7 @@ func (e *channelEnforceState) enabled() bool {
 	if next && (!on || reloaded) {
 		e.cutDirectStreams()
 	}
+	e.consolePageKeys.sync()
 	return next
 }
 
@@ -465,6 +474,15 @@ func (s *apiServer) channelStatus() (channelStatusDTO, error) {
 	}
 	out.MigrationComplete = mig.complete()
 	out.UnmigratedMachines, out.UnmigratedMembers, out.Machines = mig.machines, mig.members, mig.machineStates
+	page, err := readConsolePage(s.dal.rdb)
+	if isUnreadableSetting(err) {
+		// Shown off, which is how every other reader treats it: the console then
+		// offers to save it again.
+		log.Printf("[channel] WARN: console page shown as off: %v", err)
+	} else if err != nil {
+		return out, err
+	}
+	out.ConsolePage = page.dto()
 	if !out.Enforce {
 		pending, err := s.dal.GetSetting(settingChannelAutoEnforce)
 		if err != nil {
@@ -551,20 +569,12 @@ func (s *apiServer) HandleChannelEnforceApiChannelEnforcePost(w http.ResponseWri
 	if s.channelEnforce != nil {
 		s.channelEnforce.turnedOn()
 	}
-	token, ttl, err := s.freshOwnerToken()
+	token, ttl, err := s.freshOwnerToken(r)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, channelEnforceResultDTO{Enforce: true, Token: token, ExpiresIn: ttl})
-}
-
-// freshOwnerToken is the credential handed back to the browser whose request
-// turned enforce mode on: every token it held stopped verifying.
-func (s *apiServer) freshOwnerToken() (string, int64, error) {
-	ttl := s.ownerTokenTTLValue()
-	token, err := mintJWT(wireOwnerID, "owner", ttl, s.keys.signingSecret(), time.Now().Unix(), "")
-	return token, ttl, err
 }
 
 // autoEnforceOnFirstBrowser turns enforce mode on for a station set up by
@@ -675,7 +685,11 @@ const channelEnforceHelp = `usage: ocserverd channel-enforce [on | off]
                  already on it changes nothing
   off            accept old direct connections again; credentials that stopped
                  working when it was turned on stay invalid, and a new station
-                 no longer turns enforce mode on by itself when a browser joins
+                 no longer turns enforce mode on by itself when a browser joins.
+                 The console page on another web address is turned off too, and
+                 the browsers that joined from it are signed out and their
+                 keys revoked; other browsers, members and machines stay
+                 signed in
                  (only here, not in the console)
 Like every ocserverd subcommand it acts on the station whose configuration it
 reads: $OC_CONFIG, or ./oc.toml when unset. On a host with several stations, set
@@ -724,11 +738,13 @@ func cmdChannelEnforce(args []string, env func(string) string, out io.Writer) in
 		warnPasswordJoinNotReady(d, auth.passwordHash, out)
 		return 0
 	case "off":
-		if err := disableChannelEnforce(d); err != nil {
+		page, err := disableChannelEnforce(d)
+		if err != nil {
 			fmt.Fprintf(out, "[ocserverd] FATAL: turn enforce mode off: %v\n", err)
 			return 1
 		}
 		fmt.Fprintln(out, "[ocserverd] channel-enforce: off — direct connections are accepted again alongside the encrypted channel")
+		printConsolePageTurnedOff(page, out)
 		return 0
 	}
 	on, err := readChannelEnforce(d)
@@ -743,6 +759,23 @@ func cmdChannelEnforce(args []string, env func(string) string, out io.Writer) in
 	fmt.Fprintf(out, "[ocserverd] channel-enforce: %s\n", state)
 	fmt.Fprintf(out, "[ocserverd] channel-enforce: %s\n", serverKeyFingerprintLine(d))
 	return 0
+}
+
+func printConsolePageTurnedOff(off consolePageTurnedOff, out io.Writer) {
+	if off.pageUnreadable {
+		fmt.Fprintln(out, "[ocserverd] WARN: the console page setting ("+settingConsolePage+") was damaged; the page is now off and its address is the default one again")
+	}
+	switch {
+	case off.page.Enabled:
+		fmt.Fprintf(out, "[ocserverd] channel-enforce: the console page %s is turned off too, and the %d browser key(s) that joined from it are revoked, which signs those browsers out; "+
+			"browsers that joined at the station's own address keep their keys and stay signed in\n", off.page.URL, off.revoked)
+	case off.revoked > 0:
+		fmt.Fprintf(out, "[ocserverd] channel-enforce: the %d browser key(s) that joined from the console page are revoked, which signs those browsers out; "+
+			"browsers that joined at the station's own address keep their keys and stay signed in\n", off.revoked)
+	}
+	if off.keysUnreadable {
+		fmt.Fprintln(out, "[ocserverd] WARN: "+consolePageKeysUnreadableMsg)
+	}
 }
 
 func warnPasswordJoinNotReady(d *DAL, phc string, out io.Writer) {

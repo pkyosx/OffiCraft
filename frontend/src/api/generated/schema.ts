@@ -134,7 +134,7 @@ export interface paths {
          * Change the owner password (verifies the current one).
          * @description - `current_password` is re-verified, so a stolen live session cannot silently rotate the credential; a mismatch is 401.
          *     - Owner tokens issued before the change stop working from then on; agent and warden tokens are unaffected.
-         *     - The response carries a fresh owner token, so the current session survives its own change.
+         *     - The response carries a fresh owner token, so the current session survives its own change. For a browser that joined from the console page it ends with that browser's key, like the one it replaces (`POST /api/channel/console-page`).
          */
         post: operations["handle_change_password_api_auth_change_password_post"];
         delete?: never;
@@ -392,6 +392,7 @@ export interface paths {
          *     - On `localhost` only the port this server listens on is accepted: every local port shares the RP ID `localhost`, so another port is another service and is a 400 naming the right port.
          *     - The options ask for a discoverable credential with user verification required, no attestation, and exclude passkeys already registered for this RP ID.
          *     - 409 when the owner already has 20 passkeys.
+         *     - 403 when the request came through the encrypted channel from a browser that joined from the console page (`POST /api/channel/console-page`), or carries the owner token of such a browser: turning that page off could not take the passkey back.
          *     - Owner only; off the MCP surface.
          */
         post: operations["handle_begin_passkey_registration_api_auth_passkeys_register_begin_post"];
@@ -416,6 +417,7 @@ export interface paths {
          *     - The ceremony is bound to the host it began on: a finish from another host is refused.
          *     - 400 for an unknown or expired ceremony, a credential that fails verification, or a blank `name`, naming the field and the limit and nothing else.
          *     - 409 when the same authenticator is already registered.
+         *     - 403 for a browser that joined from the console page, as for begin.
          *     - Returns the stored passkey. It can sign in from the next `/api/auth/passkey-login/begin` on; no restart.
          *     - Owner only; off the MCP surface.
          */
@@ -1887,6 +1889,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/channel/console-page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn the console page on another web address on or off, or change its address (owner only).
+         * @description - Owner only, and not an MCP tool, like `POST /api/channel/enforce`. No password is asked for.
+         *     - Sets the console page: the one page on another web address from which a browser may join this station and use its console. While it is on, and enforce mode is on, the station answers cross-origin (CORS) requests from that page's origin on `GET /api/auth/status`, `POST /api/channel/join/start` and `POST /api/channel/join/finish`, and on nothing else; everything else the page does goes through the encrypted channel.
+         *     - `url` must be https (http only for `localhost` and `127.0.0.1`), without user name, query or fragment; it is stored ending in `/`, with a trailing `index.html` dropped. Any other `url` is a 422, also with `enabled` false.
+         *     - Turning it on, or changing the address while it stays on, is a 409 while enforce mode is off.
+         *     - Turning it off, or changing the address, revokes the key of every browser that joined from the page, in the same transaction, and closes their open connections, event streams included. The caller's own key can be one of them: it still gets this answer, and its connection is closed about two seconds later. Keys of machines, and of browsers that joined at the station's own address, are not touched. A call that changes nothing revokes nothing.
+         *     - Every owner token issued to a browser that joined from the page, a changed password's included, is tied to that browser's key: once the key is revoked the token is a 401 on every route, whether the request comes directly or through another channel key, and an event stream opened with it ends within seconds.
+         *     - 403, and nothing is changed, when the key the call came through, or the key its owner token is tied to, was revoked while the call was waiting.
+         *     - A stored setting that cannot be read counts as off, and any valid call replaces it.
+         *     - A browser that joined from the page cannot add a passkey (403 on `/api/auth/passkeys/register/*`), and no passkey can join at the page's address, also while the page is off. Passkeys already registered there stay listed until they are deleted.
+         *     - `ocserverd channel-enforce off` on the server host turns the page off too and revokes the same keys; a running server closes their open connections within seconds. Every other sign-in goes on.
+         */
+        post: operations["handle_channel_console_page_api_channel_console_page_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/channel/join/start": {
         parameters: {
             query?: never;
@@ -1902,7 +1933,7 @@ export interface paths {
          *     - Body: `ke1`, base64 of the OPAQUE KE1 the browser made from the password (the password itself is never sent).
          *     - Answers `join_id` (valid 2 minutes, single use), `ke2` and `server_public_key` (DER SubjectPublicKeyInfo, the key to pin), all base64.
          *     - A request that parses, while the OPAQUE record exists, takes a slot in the join throttle (its own pool of 2, separate from the login pool) and waits the refusal floor: a wrong password is found out by the browser, so the attempt itself is what costs. `finish` uses the same pool.
-         *     - 409 while enforce mode is off, and while no usable OPAQUE record exists (the Owner has not signed in with the password since upgrading, the password was changed on the server host since, or the record was made under other OPAQUE settings); 503 when the channel's identity key or the OPAQUE key material did not load. These answer at once, before a throttle slot. A password join checks the password and the second factor, but it is not the same as a sign-in: the browser itself learns whether the password was right (it cannot open KE2 otherwise) without sending `finish`. So every start that answers a `join_id` is counted in server memory as an unfinished join the moment it answers, and a `finish` for that `join_id` whose KE3 proves the password takes it back (a wrong second factor after that is reported the way a sign-in with the right password and a wrong code is, not as an unfinished join); an unknown, expired or reused `join_id` takes nothing back. When the unfinished joins not yet reported reach 5 within 15 minutes or 20 within 24 hours, the assistant gets one system chat message naming which of the two was reached and the count. At most one goes out every 15 minutes, and joins counted meanwhile are added to the next one: if the joins not yet reported reach either threshold before the 15 minutes are up, they are judged again when the 15 minutes are up, whether or not another join comes, on those still unfinished then: it goes out if they reach either threshold in a window ending at any minute of those 15 minutes or at that moment, naming the count in the earliest such window. Joins completed since no longer count, and later joins do not push earlier ones out of the judgment. If they reach neither, nothing goes out then, and it goes out with the first unfinished join that brings them to either threshold. The message also gives the minute (UTC) at which the first and the last of the joins it counts were started. Guessing slower than both thresholds is never reported. The count is kept in fixed memory (one counter per minute over 24 hours) and starts over when the server restarts. Nothing is locked and the throttle is unchanged.
+         *     - 409 while enforce mode is off, and while no usable OPAQUE record exists (the Owner has not signed in with the password since upgrading, the password was reset on the server host and the server has not been restarted since, or the reset could not read the key files, or the record was made under other OPAQUE settings); 503 when the channel's identity key or the OPAQUE key material did not load; 403 when `Origin` is the address stored for the console page (`POST /api/channel/console-page`) while that page is off, unless it is this station's own address. These answer at once, before a throttle slot. A password join checks the password and the second factor, but it is not the same as a sign-in: the browser itself learns whether the password was right (it cannot open KE2 otherwise) without sending `finish`. So every start that answers a `join_id` is counted in server memory as an unfinished join the moment it answers, and a `finish` for that `join_id` whose KE3 proves the password takes it back (a wrong second factor after that is reported the way a sign-in with the right password and a wrong code is, not as an unfinished join); an unknown, expired or reused `join_id` takes nothing back. When the unfinished joins not yet reported reach 5 within 15 minutes or 20 within 24 hours, the assistant gets one system chat message naming which of the two was reached and the count. At most one goes out every 15 minutes, and joins counted meanwhile are added to the next one: if the joins not yet reported reach either threshold before the 15 minutes are up, they are judged again when the 15 minutes are up, whether or not another join comes, on those still unfinished then: it goes out if they reach either threshold in a window ending at any minute of those 15 minutes or at that moment, naming the count in the earliest such window. Joins completed since no longer count, and later joins do not push earlier ones out of the judgment. If they reach neither, nothing goes out then, and it goes out with the first unfinished join that brings them to either threshold. The message also gives the minute (UTC) at which the first and the last of the joins it counts were started. Guessing slower than both thresholds is never reported. The count is kept in fixed memory (one counter per minute over 24 hours) and starts over when the server restarts. Nothing is locked and the throttle is unchanged.
          */
         post: operations["handle_channel_join_start_api_channel_join_start_post"];
         delete?: never;
@@ -1926,6 +1957,7 @@ export interface paths {
          *     - Body: `join_id`, `ke3` (base64 OPAQUE KE3) and `sealed` (base64 AES-256-GCM under a key derived from the OPAQUE session secret and a hash of KE1, KE2 and the server public key) holding the 2FA code, a label and the browser's public key.
          *     - On success the browser key is stored with status `active` and the browser is signed in: the answer `sealed` holds the key id, the status, the server identity public key (the same as in the start answer; the browser fails the join otherwise), `token`, a fresh owner token, and `expires_in`, its lifetime in seconds. Only that browser can open it.
          *     - Any failure (wrong password, altered message, wrong or missing 2FA code, expired or reused `join_id`) is the same 401 after the refusal floor. A key that cannot be a browser key is a 422. A key that was revoked (for example by `ocserverd channel-browser-reset`) or that is registered for a machine is a 409; a browser key that is already registered and active is accepted again (200, same key id).
+         *     - A join from the console page (`POST /api/channel/console-page`) is refused with 409, and stores no key, when that page is off, or was turned off or its address changed before the join finished. A join sent through the encrypted channel by a browser that joined from that page counts as joined from it too, and is a 403 when that browser's own key was revoked meanwhile.
          *     - After a success the assistant gets one system chat message saying a browser joined by password, with the time, the key's label and id, and what to do if it was not the Owner; with no assistant on the roster nothing is sent, and a failure to send never fails the join.
          */
         post: operations["handle_channel_join_finish_api_channel_join_finish_post"];
@@ -1947,7 +1979,7 @@ export interface paths {
         /**
          * Passkey join, step 1: WebAuthn request options bound to this browser's key and the server key.
          * @description - Public, but reachable ONLY inside a join connection of the encrypted channel (TLS 1.3 inside the `/api/channel` WebSocket, the client offering nothing but ALPN `officraft-join/1`, as `POST /api/machines/channel-join`). The browser key is the one that TLS handshake proved, never a body field. A request on any other connection is a 409 (while enforce mode is on, a direct one is the gate's 403 `channel_required` first).
-         *     - Step 1 of the passkey join for a browser that has not joined. Only while enforce mode is on: with it off the console signs in and registers its key instead, and both steps answer 409 at once. 503 while the channel identity key is not loaded. 400 when the request's host cannot carry a passkey (same rules and messages as `/api/auth/passkey-login/begin`). 401 `auth not configured` while the server has no signing secret. 422 when the handshake key cannot be a browser key (Ed25519 or ECDSA). Takes no request body.
+         *     - Step 1 of the passkey join for a browser that has not joined. Only while enforce mode is on: with it off the console signs in and registers its key instead, and both steps answer 409 at once. 503 while the channel identity key is not loaded. 400 when the request's host cannot carry a passkey (same rules and messages as `/api/auth/passkey-login/begin`). 401 `auth not configured` while the server has no signing secret. 403 at the address stored for the console page (`POST /api/channel/console-page`), whether that page is on or off, unless it is an address of this station itself. 422 when the handshake key cannot be a browser key (Ed25519 or ECDSA). Takes no request body.
          *     - Answers `join_id` (single use, `expires_in` seconds, 300), `nonce`, `server_public_key` and `options`. `options.challenge` is SHA-256("officraft-passkey-join-v1" || len(nonce) || nonce || len(server key) || server key || len(browser key) || browser key), each length a 4-byte big-endian count and each key its DER SubjectPublicKeyInfo. The browser recomputes it from the key it holds and the server key the handshake presented, and refuses the join on a mismatch: an authenticator signs whatever challenge it is handed.
          *     - The answer is the same whether or not a passkey is registered (`allowCredentials` is empty). It takes no throttle slot: it does no credential work. Passkey join ceremonies in flight are capped server-wide on their own, the oldest dropped first, so they never push out a passkey sign-in ceremony.
          *     - The passkey join does not need the OPAQUE record that the password join needs.
@@ -1974,7 +2006,7 @@ export interface paths {
          *     - Body: `join_id`, `credential` (the `PublicKeyCredential` `.toJSON()` from `navigator.credentials.get()` for the start answer's `options`) and an optional `label`.
          *     - No password and no TOTP code: a registered owner passkey for this host, with user verification, is the whole gate, as for `/api/auth/passkey-login/finish`.
          *     - On success the handshake key is stored as an `active` browser key and the answer carries `key_id`, `status`, `server_public_key`, `token` (a fresh owner token, lifetime `auth.owner_token_ttl`) and `expires_in`. It travels only inside the join connection's TLS. A browser key that is already registered and active is accepted again (200, same key id). Then the assistant gets one system chat message saying a browser joined by passkey, with the time, the key's label and id, and what to do if it was not the Owner; with no assistant on the roster nothing is sent, and a failure to send never fails the join.
-         *     - Every refusal (unknown, expired, used or other-purpose `join_id`, a handshake key other than the one `start` bound, the server key changed since `start`, another host or port, not the owner's user handle, unknown passkey, bad signature, signature counter gone backwards) is the same 401 after the refusal floor, in the join throttle pool (2, shared with the password join; 429 while it is full). A key that was revoked (for example by `ocserverd channel-browser-reset`) or that is registered for a machine is a 409. A refusal never raises the password-exposed alert and is not counted as an unfinished password join.
+         *     - Every refusal (unknown, expired, used or other-purpose `join_id`, a handshake key other than the one `start` bound, the server key changed since `start`, another host or port, an address that became the console page's since `start`, not the owner's user handle, unknown passkey, bad signature, signature counter gone backwards) is the same 401 after the refusal floor, in the join throttle pool (2, shared with the password join; 429 while it is full). A key that was revoked (for example by `ocserverd channel-browser-reset`) or that is registered for a machine is a 409. A refusal never raises the password-exposed alert and is not counted as an unfinished password join.
          */
         post: operations["handle_channel_passkey_join_finish_api_channel_join_passkey_finish_post"];
         delete?: never;
@@ -1997,6 +2029,7 @@ export interface paths {
          * @description - Owner only, not an MCP tool: registers THIS browser's channel client key after an ordinary owner login (the browser analogue of the machine auto-join).
          *     - Body: `public_key`, base64 (standard alphabet) of the browser key's DER SubjectPublicKeyInfo (Ed25519 or ECDSA); optional `label` (the console sends its user agent).
          *     - The key is stored with kind `browser`, status `active`. Presenting a key that is already registered and active is idempotent (200, same key id); a revoked key or a key held by a machine is refused with 409.
+         *     - Sent through the encrypted channel by a browser that joined from the console page (`POST /api/channel/console-page`), or with the owner token of such a browser through any connection, the key it registers counts as joined from that page too; a caller whose own key, or whose token's key, was revoked meanwhile gets 403.
          *     - Answers the server's identity public key and its fingerprint so the browser can pin it.
          *     - On a station set up by this version's first-run activation (`POST /api/auth/activate`), the first registration that arrives through the encrypted channel opened with the very key it registers, and finds the migration complete (see `GET /api/channel/status`), also turns enforce mode on, once: the response then carries `enforce` true and `token`, a fresh owner token, because every credential issued before, the caller's included, has stopped verifying (as with `POST /api/channel/enforce`). A registration on a direct connection never turns it on and never carries `token`, so that token is never readable by whatever relays a direct connection: the console registers its key directly, and once its requests go through the channel presents it again there while `auto_enforce_pending` is true. From then on this browser must send its requests through the channel. Within two minutes after the server started it also waits for members that should be online and have not been seen since (as `POST /api/channel/enforce` does). A station upgraded from an earlier version, one where enforce mode was turned on before, or one where `ocserverd channel-enforce off` was run, never turns it on here. The password join (`POST /api/channel/join/finish`) never turns it on.
          */
@@ -5974,7 +6007,7 @@ export interface components {
             passkey_login_available: boolean;
             /**
              * Passkey Join Available
-             * @description Whether a browser that has not joined the encrypted channel can be offered a passkey join here (`POST /api/channel/join/passkey/start`): enforce mode is on, the channel identity key is loaded, and this host can carry a passkey (as `passkey_login_available`). It says NOTHING about whether any passkey is registered, and it does not depend on the OPAQUE record or key material behind `password_join_available` / `password_join_disabled`. Optional for compatibility, like `mfa_required`.
+             * @description Whether a browser that has not joined the encrypted channel can be offered a passkey join here (`POST /api/channel/join/passkey/start`): enforce mode is on, the channel identity key is loaded, this host can carry a passkey (as `passkey_login_available`), and the request does not come from the console page (`POST /api/channel/console-page`), from which a passkey cannot join. It says NOTHING about whether any passkey is registered, and it does not depend on the OPAQUE record or key material behind `password_join_available` / `password_join_disabled`. Optional for compatibility, like `mfa_required`.
              * @default false
              */
             passkey_join_available: boolean;
@@ -6633,11 +6666,47 @@ export interface components {
              * @description Every machine on the roster with its join state (the marks on the machines page).
              */
             machines: components["schemas"]["ChannelMachineStateDTO"][];
+            /** @description The console page setting (`POST /api/channel/console-page`). Always present from this version on; a server from before it does not send it. */
+            console_page?: components["schemas"]["ChannelConsolePageStateDTO"];
             /**
              * Auto Enforce Pending
              * @description Present, and then true, only while enforce mode is off and the station carries the first-run mark. First-run activation (`POST /api/auth/activate`) writes the mark when the enforce switch has never been set (`ocserverd channel-enforce on` or `off` on the host before it sets it); only `ocserverd channel-enforce off` removes it. Turning enforce mode on keeps the mark but this field is then absent, and enforce mode can be turned off only by that same command, so this is true only on a station set up by first-run activation that has never had enforce mode on, and stays false there once `ocserverd channel-enforce off` has been run, even if enforce mode was never on. While it is true, a browser that has joined can register its key again through the encrypted channel it opens (`POST /api/channel/browser-key`, idempotent for its active key): if by then the migration is complete, and within two minutes after the server started no member that should be online is still unseen, that registration turns enforce mode on. A registration on a direct connection never does.
              */
             auto_enforce_pending?: boolean;
+        };
+        /**
+         * ChannelConsolePageDTO
+         * @description The console page setting (`POST /api/channel/console-page`, owner only). Both fields are required.
+         */
+        ChannelConsolePageDTO: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Url
+             * @description The page's address; see the operation for what is accepted. Send `default_url` to go back to the default.
+             */
+            url: string;
+        };
+        /**
+         * ChannelConsolePageStateDTO
+         * @description The console page: the one page on another web address from which a browser may join this station.
+         */
+        ChannelConsolePageStateDTO: {
+            /**
+             * Enabled
+             * @description true: browsers may join from `url` while enforce mode is on.
+             */
+            enabled: boolean;
+            /**
+             * Url
+             * @description The address as stored, ending in `/`; `default_url` until another one is set. Kept while the page is off.
+             */
+            url: string;
+            /**
+             * Default Url
+             * @description The address this version of the server suggests: `https://pkyosx.github.io/OffiCraft/`.
+             */
+            default_url: string;
         };
         /**
          * ChannelEnforceDTO
@@ -18625,6 +18694,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChannelEnforceResultDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_channel_console_page_api_channel_console_page_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelConsolePageDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelConsolePageStateDTO"];
                 };
             };
             /** @description Validation error (unified error envelope). */
