@@ -62,7 +62,7 @@ describe("replyCardActionKeys", () => {
   it.each([
     ["an ordinary card", { status: "waiting", external: null }, ["makeExternal", "jump", "snooze", "expire"]],
     ["one asked outside", { status: "waiting", external: ASKED }, ["copyLink", "turnBack", "jump", "snooze", "expire"]],
-    ["one answered outside", { status: "waiting", external: ANSWERED }, ["jump", "snooze", "expire"]],
+    ["one answered outside", { status: "waiting", external: ANSWERED }, ["copyLink", "turnBack", "jump", "snooze", "expire"]],
     ["one settled with a working link", { status: "answered", external: ANSWERED }, ["copyLink", "jump", "revokeLink"]],
     ["one settled whose link ended", { status: "answered", external: gone }, ["jump"]],
     ["an ordinary answered card", { status: "answered", external: null }, ["jump"]],

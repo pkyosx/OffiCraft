@@ -64,6 +64,7 @@ import {
   secretLapsed,
   settledCardMayStillChange,
   withoutExternalLink,
+  withoutExternalSide,
 } from "../lib/replyCardReceipt";
 import type {
   OutsourceWorkerView,
@@ -74,6 +75,7 @@ import type {
 } from "../api/adapter";
 import type { Member } from "../types";
 import { isHttpStatus } from "../api/errors";
+import { cardChangedMeanwhile } from "../lib/turnReplyCardExternal";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useMembers } from "../hooks/useMembers";
 import { outsourceWorkersOf } from "../hooks/sharedRoster";
@@ -930,6 +932,8 @@ export function RepliesPage({
     rowsById.set(row.id, row);
   }
   if (foundCard) rowsById.set(foundCard.id, foundCard);
+  // The row as it is now: an answer from outside changes what the question says.
+  const confirmingRow = confirming && (rowsById.get(confirming.row.id) ?? confirming.row);
 
   // Which version of each open id has been READ (or is being read). One entry
   // per open card, so a row that has not moved is never re-fetched — and a row
@@ -1487,9 +1491,9 @@ export function RepliesPage({
     ownMoveIdsRef.current.delete(id);
   }
 
-  /** A 409 on an external write: the card has changed since it was read. */
+  /** An external write that failed, perhaps because the card has changed since it was read. */
   async function reportExternalFailure(e: unknown, failed: string | null) {
-    if (isHttpStatus(e, 409)) {
+    if (cardChangedMeanwhile(e)) {
       setActionError(t.replies.externalStale);
       setLookupNonce((n) => n + 1);
       await refresh().catch((err) =>
@@ -1500,7 +1504,7 @@ export function RepliesPage({
     }
   }
 
-  async function doConfirmed({ kind, row }: { kind: ReplyCardConfirmKind; row: ReplyCardRow }) {
+  async function doConfirmed(kind: ReplyCardConfirmKind, row: ReplyCardRow) {
     setConfirmBusy(true);
     try {
       if (kind === "expire") {
@@ -1508,8 +1512,8 @@ export function RepliesPage({
         setLookupNonce((n) => n + 1);
       } else if (kind === "turnBack") {
         stayWhereConverted(row.id);
-        await turnBackExternal(row.id);
-        foldOpenCard(row.id, (card) => ({ ...card, external: null }));
+        await turnBackExternal(row);
+        foldOpenCard(row.id, withoutExternalSide);
       } else {
         await revokeExternalLink(row.id);
         foldOpenCard(row.id, withoutExternalLink);
@@ -2158,13 +2162,13 @@ export function RepliesPage({
         </div>
       </section>
 
-      {confirming && (
+      {confirming && confirmingRow && (
         <ReplyCardConfirm
           kind={confirming.kind}
-          card={confirming.row}
+          card={confirmingRow}
           busy={confirmBusy}
           onCancel={() => setConfirming(null)}
-          onConfirm={() => void doConfirmed(confirming)}
+          onConfirm={() => void doConfirmed(confirming.kind, confirmingRow)}
         />
       )}
 

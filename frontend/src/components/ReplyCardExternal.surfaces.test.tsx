@@ -206,7 +206,7 @@ describe.each(surfaces)("$name", ({ open, hold, menu }) => {
   it.each([
     ["an ordinary card", () => inject(), "waiting", ["分享", "作廢"]],
     ["one waiting for someone outside", injectAsked, "external", ["複製外部連結", "取消分享", "作廢"]],
-    ["one they answered", () => injectReview(), "waiting", ["作廢"]],
+    ["one they answered", () => injectReview(), "waiting", ["複製外部連結", "取消分享", "作廢"]],
     ["one confirmed", () => injectConfirmed(), "answered", ["複製外部連結", "作廢"]],
   ] as const)("%s offers its actions in the approved order, on the head and in the long-press menu", async (_, seed, tab, own) => {
     seed();
@@ -347,6 +347,63 @@ describe.each(surfaces)("$name", ({ open, hold, menu }) => {
     expect((await stored()).external).toBeNull();
   });
 
+  it("取消分享 on a card they answered says that their reply goes too; shared again, it asks afresh", async () => {
+    injectReview();
+    await open("waiting");
+    fireEvent.click(button("取消分享"));
+    expect(screen.getByTestId("turn-back-confirm").textContent).toBe(
+      `取消分享「${TITLE}」？對方的回覆會丟掉，對外連結和附件會立刻失效，卡片變回一般請示卡。繼續分享取消分享`,
+    );
+    expect((await stored()).externalAnswer).toEqual(words());
+    fireEvent.click(screen.getByTestId("turn-back-confirm-btn"));
+    await waitFor(() => expect(button("分享")).toBeTruthy());
+    expect(bandOf(cardEl())).toBeNull();
+    expect(screen.queryByTestId("external-answer")).toBeNull();
+    expect(screen.getAllByTestId("reply-option")).toHaveLength(2);
+    expect(await stored()).toMatchObject({ status: "waiting", external: null, externalAnswer: null });
+
+    fireEvent.click(button("分享"));
+    fireEvent.click(screen.getByTestId("external-texts-apply"));
+    await waitFor(() => expect(bandOf(cardEl())).toBe("外部請示卡 待外部回覆"));
+    expect(screen.queryByTestId("external-answer")).toBeNull();
+    const token = (await stored()).external!.link!.split("#")[1];
+    expect(await mockApi.getExternalCard(token)).toMatchObject({ state: "open", externalAnswer: null });
+  });
+
+  it("取消分享 takes their answer off the card without waiting for a live update", async () => {
+    vi.spyOn(mockApi, "subscribeEvents").mockReturnValue(() => {});
+    injectReview();
+    await open("waiting");
+    fireEvent.click(button("取消分享"));
+    fireEvent.click(screen.getByTestId("turn-back-confirm-btn"));
+    await waitFor(() => expect(button("分享")).toBeTruthy());
+    expect(screen.queryByTestId("external-answer")).toBeNull();
+    expect(screen.getAllByTestId("reply-option")).toHaveLength(2);
+  });
+
+  it("the answer the owner had begun under 重新決定 stays in the box after 取消分享", async () => {
+    injectReview();
+    await open("waiting");
+    fireEvent.click(button("重新決定"));
+    const box = () => cardEl().querySelector<HTMLTextAreaElement>("textarea")!;
+    fireEvent.change(box(), { target: { value: "我自己決定" } });
+    fireEvent.click(button("取消分享"));
+    fireEvent.click(screen.getByTestId("turn-back-confirm-btn"));
+    await waitFor(() => expect(button("分享")).toBeTruthy());
+    expect(screen.queryByTestId("external-answer")).toBeNull();
+    expect(box().value).toBe("我自己決定");
+  });
+
+  it("an answer that arrives while 取消分享 asks changes what it says", async () => {
+    injectAsked();
+    await open("external");
+    fireEvent.click(button("取消分享"));
+    const says = () => screen.getByTestId("turn-back-confirm").textContent;
+    expect(says()).not.toContain("對方的回覆會丟掉");
+    await act(() => mockApi.answerExternalCard("tok", { optionIdxs: [1] }));
+    await waitFor(() => expect(says()).toContain("對方的回覆會丟掉"));
+  });
+
   it("作廢 on a waiting external card says that the link ends with it", async () => {
     injectAsked();
     await open("external");
@@ -429,8 +486,9 @@ describe.each(surfaces)("$name", ({ open, hold, menu }) => {
     fireEvent.click(screen.getByTestId("turn-back-confirm-btn"));
     expect(await screen.findByText("這張卡剛才已經有變更，請先看最新的內容")).toBeTruthy();
     expect(screen.queryByTestId("turn-back-confirm")).toBeNull();
-    await waitFor(() => expect(headLabels(cardEl())).not.toContain("取消分享"));
     await waitFor(() => expect(answerText()).toBe("外部回覆拿掉欄位"));
+    expect(bandOf(cardEl())).toBe("外部請示卡 待我審核");
+    expect((await stored()).externalAnswer, "an answer the owner had not seen").toMatchObject({ optionIdxs: [1] });
   });
 
   it("their answer takes the place of the options in a card that is open when it arrives", async () => {

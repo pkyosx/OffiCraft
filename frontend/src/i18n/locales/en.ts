@@ -794,6 +794,8 @@ export const en: Dict = {
     turnBackTitleTail: '"?',
     turnBackBody:
       "The external link and its attachments stop working at once, and the card becomes an ordinary one again.",
+    turnBackAnsweredBody:
+      "Their reply is discarded, the external link and its attachments stop working at once, and the card becomes an ordinary one again.",
     turnBackKeep: "Keep sharing",
     turnBackError: "Couldn't stop sharing. Please try again.",
     externalExpireConfirmBody:

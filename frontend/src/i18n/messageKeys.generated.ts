@@ -1416,6 +1416,7 @@ export const MESSAGE_KEYS: readonly string[] = [
   "replies.taskDueAtTail",
   "replies.taskLabel",
   "replies.turnBack",
+  "replies.turnBackAnsweredBody",
   "replies.turnBackBody",
   "replies.turnBackError",
   "replies.turnBackKeep",

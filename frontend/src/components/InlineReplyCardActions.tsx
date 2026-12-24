@@ -7,10 +7,14 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n";
 import { api } from "../api";
 import type { ReplyCard, ReplyCardExternalTexts, ReplyCardRow } from "../api/adapter";
-import { isHttpStatus } from "../api/errors";
 import { replyCardActionKeys, type ReplyCardActionKey } from "../lib/externalCard";
-import { mergeReplyCardExternal, mergeReplyCardWrite, withoutExternalLink } from "../lib/replyCardReceipt";
-import { turnReplyCardExternal } from "../lib/turnReplyCardExternal";
+import {
+  mergeReplyCardExternal,
+  mergeReplyCardWrite,
+  withoutExternalLink,
+  withoutExternalSide,
+} from "../lib/replyCardReceipt";
+import { cardChangedMeanwhile, turnReplyCardBack, turnReplyCardExternal } from "../lib/turnReplyCardExternal";
 import {
   ChatMessageCopyButton,
   ChatMessageCopyStatus,
@@ -94,7 +98,7 @@ export function useInlineReplyCardActions({
     openPressMenu();
   }, [pressMenuDue, handedOut, openPressMenu]);
 
-  /** Run a write; a 409 says the card has changed since it was read. `failed` is
+  /** Run a write; it may find that the card has changed since it was read. `failed` is
    * null for a write whose own box says that it failed. */
   async function write(run: () => Promise<void>, failed: string | null) {
     try {
@@ -102,7 +106,7 @@ export function useInlineReplyCardActions({
       onError(null);
     } catch (e) {
       console.warn("InlineReplyCardActions: write failed", e);
-      if (isHttpStatus(e, 409)) {
+      if (cardChangedMeanwhile(e)) {
         onError(t.replies.externalStale);
         await reread();
       } else if (failed !== null) {
@@ -135,16 +139,16 @@ export function useInlineReplyCardActions({
     await reread();
   };
 
-  const confirmed: Record<ReplyCardConfirmKind, () => Promise<void>> = {
+  const confirmed: Record<ReplyCardConfirmKind, (shown: CardFacts) => Promise<void>> = {
     expire: () =>
       write(async () => {
         const receipt = await api.expireReplyCard(cardId);
         onWrite((c) => mergeReplyCardWrite(c, receipt));
       }, t.replies.expireError),
-    turnBack: () =>
+    turnBack: (shown) =>
       write(async () => {
-        await api.turnBackExternalReplyCard(cardId);
-        onWrite((c) => ({ ...c, external: null }));
+        await turnReplyCardBack(shown);
+        onWrite(withoutExternalSide);
       }, t.replies.turnBackError),
     revokeLink: () =>
       write(async () => {
@@ -153,10 +157,10 @@ export function useInlineReplyCardActions({
       }, t.replies.revokeLinkError),
   };
 
-  async function onConfirmed(kind: ReplyCardConfirmKind) {
+  async function onConfirmed(kind: ReplyCardConfirmKind, shown: CardFacts) {
     setBusy(true);
     try {
-      await confirmed[kind]();
+      await confirmed[kind](shown);
     } catch {
       // `write` said what went wrong.
     } finally {
@@ -271,7 +275,7 @@ export function useInlineReplyCardActions({
             card={card}
             busy={busy}
             onCancel={() => setConfirming(null)}
-            onConfirm={() => void onConfirmed(confirming)}
+            onConfirm={() => void onConfirmed(confirming, card)}
           />
         )}
       </>

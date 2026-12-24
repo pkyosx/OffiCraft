@@ -3438,8 +3438,9 @@ export interface paths {
         /**
          * Take a reply card back from the external person (owner only).
          * @description - Owner only. The card becomes an ordinary reply card again and comes back to the owner's count; its link and the attachments behind it stop working at once. Turning it external again gives the same link, which then works again.
+         *     - Allowed until the owner settles the card, also after the external person has answered: that answer is discarded for good, a ``secret`` card's value included, no agent is notified, and turning the card external again asks anew.
          *     - A step waiting on the card turns back to ``waiting_owner``.
-         *     - 403 not the owner; 404 unknown; 409 not an external card, not waiting, or already answered by the external person.
+         *     - 403 not the owner; 404 unknown; 409 not an external card, or not waiting.
          */
         delete: operations["handle_turn_reply_card_back_api_reply_cards__card_id__external_delete"];
         options?: never;

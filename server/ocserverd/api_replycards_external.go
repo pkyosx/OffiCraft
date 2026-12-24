@@ -269,16 +269,13 @@ func turnExternalGate(card ReplyCard, getTask func(string) (*Task, error)) error
 	return cardTaskOpenGate(card, getTask)
 }
 
-func externalUnansweredGate(card ReplyCard, _ func(string) (*Task, error)) error {
+func turnBackGate(card ReplyCard, _ func(string) (*Task, error)) error {
 	switch {
 	case !card.IsExternal:
 		return notExternalRefusal(card)
 	case card.Status != replyCardStatusWaiting:
 		return refuseInTx(http.StatusConflict,
 			"reply card '"+card.ID+"' is already "+card.Status+" — nobody outside is asked any more")
-	case card.ExternalAnsweredTS > 0:
-		return refuseInTx(http.StatusConflict, "the external person already answered reply card '"+card.ID+
-			"' — confirm that answer, or answer the card yourself")
 	}
 	return nil
 }
@@ -459,10 +456,15 @@ func (s *apiServer) HandleUpdateReplyCardExternalApiReplyCardsCardIdExternalPatc
 }
 
 func (s *apiServer) HandleTurnReplyCardBackApiReplyCardsCardIdExternalDelete(w http.ResponseWriter, r *http.Request, cardId string) {
-	saved, heldTask, err := s.changeWhoAnswers(cardId, externalUnansweredGate, func(cur *ReplyCard) {
+	var wasAnswered bool
+	saved, heldTask, err := s.changeWhoAnswers(cardId, turnBackGate, func(cur *ReplyCard) {
+		wasAnswered = cur.ExternalAnsweredTS > 0
 		cur.IsExternal = false
 		cur.ExternalMessage = ""
 		cur.ExternalNote = ""
+		cur.ExternalAnswerOptionIdxs = nil
+		cur.ExternalAnswerText = ""
+		cur.ExternalAnsweredTS = 0
 		// It comes back to the owner's queue, where a snooze would hide it.
 		cur.SnoozedUntilTS = 0
 	})
@@ -470,8 +472,17 @@ func (s *apiServer) HandleTurnReplyCardBackApiReplyCardsCardIdExternalDelete(w h
 		writeTxError(w, err)
 		return
 	}
-	s.publishReplyCard(saved, requestTrigger(r))
-	s.publishHeldTask(heldTask, requestTrigger(r))
+	if wasAnswered {
+		// No member was told that the card came back to the owner, so none is
+		// told now: ocagent would print a line for the task's delta.
+		s.publishReplyCardToOwnerOnly(saved, requestTrigger(r))
+		if heldTask != nil {
+			s.publishTaskToOwnerOnly(*heldTask, requestTrigger(r))
+		}
+	} else {
+		s.publishReplyCard(saved, requestTrigger(r))
+		s.publishHeldTask(heldTask, requestTrigger(r))
+	}
 	s.writeReplyCardTransitionReceipt(w, saved)
 }
 

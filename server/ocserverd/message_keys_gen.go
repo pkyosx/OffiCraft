@@ -1417,6 +1417,7 @@ var messageKeys = map[string]bool{
 	"replies.taskDueAtTail":                            true,
 	"replies.taskLabel":                                true,
 	"replies.turnBack":                                 true,
+	"replies.turnBackAnsweredBody":                     true,
 	"replies.turnBackBody":                             true,
 	"replies.turnBackError":                            true,
 	"replies.turnBackKeep":                             true,

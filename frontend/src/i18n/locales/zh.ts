@@ -839,6 +839,7 @@ export const zh = {
     turnBackTitleLead: "取消分享「",
     turnBackTitleTail: "」？",
     turnBackBody: "對外連結和附件會立刻失效，卡片變回一般請示卡。",
+    turnBackAnsweredBody: "對方的回覆會丟掉，對外連結和附件會立刻失效，卡片變回一般請示卡。",
     turnBackKeep: "繼續分享",
     turnBackError: "取消分享失敗，請稍後重試",
     externalExpireConfirmBody: "對外連結和附件會立刻失效，無法復原。",

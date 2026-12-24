@@ -121,7 +121,7 @@ import {
   withoutExternalLink,
 } from "../lib/replyCardReceipt";
 import { awaitsConfirmation, awaitsExternal } from "../lib/externalCard";
-import { turnReplyCardExternal } from "../lib/turnReplyCardExternal";
+import { turnReplyCardBack, turnReplyCardExternal } from "../lib/turnReplyCardExternal";
 import { MAX_TIMEOUT_MS } from "./useNowSeconds";
 
 /** A handled card's pane stamp: answeredTs on an answered card, expiredTs on
@@ -145,7 +145,7 @@ interface UseReplyCards {
   makeExternal: (id: string, texts: ReplyCardExternalTexts) => Promise<ReplyCardExternalReceipt>;
   /** Change the texts of an external card, settled or not. */
   updateExternal: (id: string, texts: ReplyCardExternalTexts) => Promise<ReplyCardExternalReceipt>;
-  turnBackExternal: (id: string) => Promise<void>;
+  turnBackExternal: (card: ReplyCardRow) => Promise<void>;
   /** Stop the link of an answered external card. */
   revokeExternalLink: (id: string) => Promise<void>;
   /** Pass an external person's answer on to the member. */
@@ -673,9 +673,9 @@ function useReplyCardsState(): UseReplyCards {
   );
 
   const turnBackExternal = useCallback(
-    async (id: string) => {
-      await api.turnBackExternalReplyCard(id);
-      foldWaiting(id, (c) => ({ ...c, external: null }));
+    async (card: ReplyCardRow) => {
+      await turnReplyCardBack(card);
+      foldWaiting(card.id, (c) => ({ ...c, external: null }));
     },
     [foldWaiting]
   );

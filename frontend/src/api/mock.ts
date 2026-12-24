@@ -5303,10 +5303,11 @@ const mockApiImpl = {
   async turnBackExternalReplyCard(id: string): Promise<ReplyCardWriteReceipt> {
     const path = `DELETE /api/reply-cards/${id}/external`;
     const card = findReplyCard(id);
-    if (!mockAwaitsExternal(card)) {
-      throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' does not wait for someone outside`);
+    if (!card.external || card.status !== "waiting") {
+      throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' is not a waiting external card`);
     }
     card.external = null;
+    card.externalAnswer = null;
     mockHoldOnOwner(id);
     emitTopic("reply_card");
     return mockReplyCardWriteReceipt(card);

@@ -103,6 +103,11 @@ export function withoutExternalLink<T extends Pick<ReplyCardRow, "external">>(be
   return before.external ? { ...before, external: { ...before.external, link: null } } : before;
 }
 
+/** `before` as an ordinary card again; what someone outside answered goes too. */
+export function withoutExternalSide(before: ReplyCard): ReplyCard {
+  return { ...before, external: null, externalAnswer: null };
+}
+
 /** `before` as an external card with the texts just written; the receipt does not
  * repeat them. */
 export function mergeReplyCardExternal<T extends Pick<ReplyCard, "external">>(

@@ -2130,11 +2130,13 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 	snoozedUntil := c.SnoozedUntilTS
 	if c.Status != replyCardStatusWaiting {
 		snoozedUntil = 0
-		// The same holds for a value from outside that the owner never confirmed.
-		if c.Kind == replyCardKindSecret && c.SecretProvidedTS <= 0 {
-			if err := deleteReplyCardSecretOn(ex, c.ID); err != nil {
-				return err
-			}
+	}
+	// The same holds for a value from outside that the owner never confirmed: it
+	// goes with the review it waited in.
+	inReview := c.Status == replyCardStatusWaiting && c.ExternalAnsweredTS > 0
+	if c.Kind == replyCardKindSecret && c.SecretProvidedTS <= 0 && !inReview {
+		if err := deleteReplyCardSecretOn(ex, c.ID); err != nil {
+			return err
 		}
 	}
 	_, err = ex.Exec(`

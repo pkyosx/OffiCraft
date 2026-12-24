@@ -46,9 +46,7 @@ export function replyCardActionKeys(
   if (card.status === "waiting") {
     const own: ReplyCardActionKey[] = !card.external
       ? ["makeExternal"]
-      : awaitsExternal(card)
-        ? [...(card.external.link ? (["copyLink"] as const) : []), "turnBack"]
-        : [];
+      : [...(card.external.link ? (["copyLink"] as const) : []), "turnBack"];
     return [...own, "jump", "snooze", "expire"];
   }
   return card.external?.link ? ["copyLink", "jump", "revokeLink"] : ["jump"];
