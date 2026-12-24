@@ -900,7 +900,7 @@ export function ShareArrowIcon({ size = 16, className }: IconProps) {
   );
 }
 
-/** ShareArrowIcon struck through, cut open on both sides of the stroke. */
+/** ShareArrowIcon struck through. */
 export function ShareArrowOffIcon({ size = 16, className }: IconProps) {
   return (
     <svg {...base(size)} className={className}>

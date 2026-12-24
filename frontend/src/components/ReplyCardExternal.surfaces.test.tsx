@@ -12,12 +12,14 @@ import { ReplyCardsProvider } from "../hooks/useReplyCards";
 import { __injectMockReplyCard, __resetMock, __setMockExternalBaseUrl, mockApi } from "../api/mock";
 import type { ReplyCard } from "../api/adapter";
 import { selectRepliesTab } from "../test/tasksFilter";
-import { CircleCheckIcon, ShareArrowIcon, ShareArrowOffIcon, UserIcon } from "./icons";
+import { CircleCheckIcon, UserIcon } from "./icons";
 
 const CARD_ID = "rc-aaaaaaaaaaaa";
 const LINK = "https://station.example/ask#tok";
 const TITLE = "要不要保留欄位？";
 const now = () => Date.now() / 1000;
+const SHARE_ARROW = "M11.1 8.6V3.3L21.5 12L11.1 20.7V15.3C6.6 15.3 3.6 16.4 2.4 19.7C2.6 13.1 4.5 8.6 11.1 8.6Z";
+const SLASH = "M3 3l18 18";
 const ASKED = {
   message: "麻煩你了\n**週五前**",
   externalNote: "請 Amy 回覆，在 [討論串](https://slack.example/x)",
@@ -105,7 +107,9 @@ const cardEl = () => document.querySelector<HTMLElement>(`[data-reply-card-id="$
 const iconOf = (card: HTMLElement) => {
   const icon = within(card).getByTestId("reply-status-icon");
   expect(icon.title).toBe(icon.getAttribute("aria-label"));
-  return `${icon.title}${within(icon).queryByTestId("share-badge") ? " + arrow" : ""}`;
+  const badge = within(icon).queryByTestId("share-badge");
+  if (badge) expect(badge.getAttribute("d")).toBe(SHARE_ARROW);
+  return `${icon.title}${badge ? " + arrow" : ""}`;
 };
 /** What the card's box is coloured as. */
 const kindOf = (card: HTMLElement) => (card.classList.contains("reply-card--external") ? "external" : "ordinary");
@@ -182,6 +186,8 @@ function choose(label: string) {
   fireEvent.click(item, { detail: 1 });
 }
 const button = (name: string) => within(cardEl()).getByRole<HTMLButtonElement>("button", { name });
+const strokesOf = (name: string) =>
+  [...button(name).querySelectorAll("svg path")].map((path) => path.getAttribute("d"));
 const textBox = (name: string) => screen.getByRole<HTMLTextAreaElement>("textbox", { name });
 const answerText = () => screen.getByTestId("external-answer").textContent;
 const stored = () => mockApi.getReplyCard(CARD_ID);
@@ -246,12 +252,15 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     await waitFor(() => expect(clipboard).toEqual([external!.link]));
   });
 
-  it("分享 from its button leaves the copy and 取消分享 buttons in its place", async () => {
+  it("分享 from its button leaves the copy and 取消分享 buttons in its place, each with the share arrow, struck through on 取消分享", async () => {
     inject();
     const card = await open("waiting");
+    expect(strokesOf("分享")).toEqual([SHARE_ARROW]);
     fireEvent.click(button("分享"));
     fireEvent.click(screen.getByTestId("external-texts-apply"));
     await waitFor(() => expect(headLabels(card).slice(0, 2)).toEqual(["複製外部連結", "取消分享"]));
+    expect(strokesOf("複製外部連結")).toEqual([SHARE_ARROW]);
+    expect(strokesOf("取消分享")).toContain(SLASH);
     expect(menuLabels()).toEqual([]);
     fireEvent.click(button("複製外部連結"));
     const { external } = await stored();
@@ -721,33 +730,26 @@ it.each([
   await waitFor(() => expect(iconOf(cardEl())).toBe(`外部請示卡 · ${word} + arrow`));
 });
 
-it("a waiting card's status icon is the person, an answered one's the circled tick, with or without the share arrow; sharing and copying the link are the arrow, stopping it the arrow struck through", async () => {
+it("a waiting card's status icon is the person, an answered one's the circled tick, with or without the share arrow", async () => {
   const drawingOf = (icon: React.ReactElement) => {
     const { container, unmount } = render(icon);
     const drawing = container.querySelector("svg")!.innerHTML;
     unmount();
     return drawing;
   };
-  const [person, tick, arrow, arrowOff] = [
-    <UserIcon />,
-    <CircleCheckIcon />,
-    <ShareArrowIcon />,
-    <ShareArrowOffIcon />,
-  ].map(drawingOf);
+  const [person, tick] = [<UserIcon />, <CircleCheckIcon />].map(drawingOf);
   const statusDrawing = () => screen.getByTestId("reply-status-icon").querySelector("svg svg")!.innerHTML;
-  const buttonDrawing = (name: string) => button(name).querySelector("svg")!.innerHTML;
 
   inject();
   const ordinary = page(<TaskReplyCard replyCardId={CARD_ID} initialStatus="waiting" />);
-  await waitFor(() => expect(buttonDrawing("分享")).toBe(arrow));
+  await waitFor(() => expect(iconOf(cardEl())).toBe("待我回覆"));
   expect(statusDrawing()).toBe(person);
   ordinary.unmount();
 
   __resetMock();
   injectAsked();
   const asked = page(<TaskReplyCard replyCardId={CARD_ID} initialStatus="waiting" />);
-  await waitFor(() => expect(buttonDrawing("取消分享")).toBe(arrowOff));
-  expect(buttonDrawing("複製外部連結")).toBe(arrow);
+  await waitFor(() => expect(iconOf(cardEl())).toBe("外部請示卡 · 待外部回覆 + arrow"));
   expect(statusDrawing()).toBe(person);
   asked.unmount();
 
