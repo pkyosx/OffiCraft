@@ -1,7 +1,7 @@
 // @vitest-environment node
 // public/sw.js run as one: see test/channelWorker.ts.
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeIndexedDb } from "../test/fakeIndexedDb";
 import { bodyOf, failure, FRAME_FILES, loadWorker, ORIGIN, SHELL_BASE, SHELL_ORIGIN, type Harness } from "../test/channelWorker";
 
@@ -78,6 +78,244 @@ describe("which requests the worker carries, and how", () => {
       status: 200, statusText: "OK", headers: [], body: bodyOf("", "first ", "", "second"),
     });
     expect(await described(await sw.request("/api/events"))).toEqual({ status: 200, channel: "1", body: "first second" });
+  });
+});
+
+describe("an attachment whose connection breaks while it is being read", () => {
+  const FILE = "abcdefghijklmnopqrstuvwxyz";
+  const PATH = "/api/chat/attachment/at-1";
+  const BROKEN = new Error("connection lost");
+  type Step = string | Error | null;
+
+  beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] }));
+  afterEach(() => void vi.useRealTimers());
+
+  /** A body that hands over `steps` one by one: text, an error, or null for its end. */
+  function body(...steps: Step[]) {
+    return {
+      read: vi.fn(async () => {
+        const step = steps.shift() ?? null;
+        if (step instanceof Error) throw step;
+        return step === null ? null : new TextEncoder().encode(step);
+      }),
+      cancel: vi.fn(),
+    };
+  }
+  const whole = (...steps: Step[]) => ({
+    status: 200, statusText: "OK", headers: [["Content-Length", "26"], ["Accept-Ranges", "bytes"]], body: body(...steps),
+  });
+  const part = (range: string, ...steps: Step[]) => ({
+    status: 206, statusText: "Partial Content", headers: [["Content-Range", `bytes ${range}`]], body: body(...steps),
+  });
+
+  /** A joined worker whose station gives `answers` in turn, then cannot be reached. */
+  async function workerWith(answers: unknown[], options: Parameters<typeof loadWorker>[0] = {}) {
+    const sw = loadWorker(options);
+    await sw.message({ type: "ping", credential: "owner" });
+    await sw.request(options.shellStation ? shellUrl("/api/warm-up") : "/api/warm-up");
+    const fetch = sw.programs[0].api.fetch;
+    fetch.mockClear();
+    fetch.mockImplementation(async () => {
+      const next = answers.shift();
+      if (next === undefined) throw failure("connection refused", "unreachable");
+      if (next instanceof Error) throw next;
+      return next;
+    });
+    return { sw, fetch };
+  }
+  const shellUrl = (path: string) => SHELL_ORIGIN + path;
+  const answerTo = async (sw: Harness, url = PATH, init?: RequestInit) => (await sw.request(url, init)) as Response;
+  /** The text the page got, or what it got before the error. */
+  async function received(r: Response) {
+    const reader = r.body!.getReader();
+    let text = "";
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return { text, end: "complete" };
+        text += new TextDecoder().decode(value);
+      }
+    } catch (err) {
+      return { text, end: (err as Error).message };
+    }
+  }
+  async function afterAllPauses<T>(p: Promise<T>) {
+    await vi.advanceTimersByTimeAsync(300_000);
+    return p;
+  }
+  const rangesAsked = (fetch: Harness["programs"][0]["api"]["fetch"]) =>
+    fetch.mock.calls.map(([, , headers]) => headers.find(([k]) => k === "range")?.[1] ?? null);
+  const FAILED = "encrypted channel stream failed";
+
+  it.each([
+    ["on the station's own address", {}, ORIGIN],
+    ["in the frame on a static host", { shellStation: "https://office.example.com" }, SHELL_ORIGIN],
+  ])("%s the page gets every byte once, over as many connections as it takes", async (_where, options, origin) => {
+    const { sw, fetch } = await workerWith(
+      [whole("abcde", BROKEN), failure("connection refused", "unreachable"), part("5-25/26", "fghij", "k", BROKEN), part("11-25/26", "lmnopqrstuvwxyz")],
+      options,
+    );
+    const r = await answerTo(sw, `${origin}${PATH}?oc_auth=worker`, { headers: { "If-Range": '"v1"' } });
+    expect(await afterAllPauses(received(r))).toEqual({ text: FILE, end: "complete" });
+    const own = [["if-range", '"v1"'], ["authorization", "Bearer owner"]];
+    expect(fetch.mock.calls).toEqual([
+      ["GET", PATH, own, null],
+      ["GET", PATH, [...own, ["range", "bytes=5-25"]], null],
+      ["GET", PATH, [...own, ["range", "bytes=5-25"]], null],
+      ["GET", PATH, [...own, ["range", "bytes=11-25"]], null],
+    ]);
+  });
+
+  it("a part the page asked for is carried on to the end of that part", async () => {
+    const { sw, fetch } = await workerWith([part("2-9/26", "cde", BROKEN), part("5-9/26", "fghij")]);
+    const r = await answerTo(sw, PATH, { headers: { Range: "bytes=2-9" } });
+    expect(await afterAllPauses(received(r))).toEqual({ text: "cdefghij", end: "complete" });
+    expect(rangesAsked(fetch)).toEqual(["bytes=2-9", "bytes=5-9"]);
+  });
+
+  it("an answer that ends early is carried on like one that broke", async () => {
+    const { sw } = await workerWith([whole("abc", null), part("3-25/26", FILE.slice(3))]);
+    expect(await afterAllPauses(received(await answerTo(sw)))).toEqual({ text: FILE, end: "complete" });
+  });
+
+  it("bytes past the end are not handed over, and the body is released", async () => {
+    const answer = part("0-3/26", "abcdef");
+    const { sw } = await workerWith([answer]);
+    expect(await afterAllPauses(received(await answerTo(sw)))).toEqual({ text: "abcd", end: "complete" });
+    expect(answer.body.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("the Go program ending is a break too: a fresh program asks for the rest", async () => {
+    const never = { read: () => new Promise(() => undefined), cancel: () => { throw new Error("Go program has already exited"); } };
+    const { sw } = await workerWith([{ ...whole(), body: never }]);
+    const got = received(await answerTo(sw));
+    sw.programs[0].exit();
+    await vi.advanceTimersByTimeAsync(499);
+    await sw.request("/api/warm-up");
+    sw.programs[1].api.fetch.mockResolvedValueOnce(part("0-25/26", FILE));
+    expect(await afterAllPauses(got)).toEqual({ text: FILE, end: "complete" });
+  });
+
+  it.each([
+    ["the whole file", whole(FILE)],
+    ["another start", part("0-25/26", FILE)],
+    ["another end", part("3-20/26", "d")],
+    ["another total", part("3-25/27", "d")],
+    ["a refusal", { ...whole("no"), status: 404 }],
+    ["a compressed part", { ...part("3-25/26", "d"), headers: [["Content-Range", "bytes 3-25/26"], ["Content-Encoding", "gzip"]] }],
+  ])("the stream fails when the station answers with %s instead of the rest", async (_what, answer) => {
+    const first = whole("abc", BROKEN);
+    const { sw, fetch } = await workerWith([first, answer]);
+    expect(await afterAllPauses(received(await answerTo(sw)))).toEqual({ text: "abc", end: FAILED });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect([first.body.cancel.mock.calls.length, answer.body.cancel.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it("a station that stays away is asked six times in half a minute, then the stream fails", async () => {
+    const { sw, fetch } = await workerWith([whole("abc", BROKEN)]);
+    const t0 = Date.now();
+    const at: number[] = [];
+    const refuse = fetch.getMockImplementation()!;
+    fetch.mockImplementation((...args) => {
+      at.push(Date.now() - t0);
+      return refuse(...args);
+    });
+    const got = received(await answerTo(sw)).then((r) => ({ ...r, after: Date.now() - t0 }));
+    expect(await afterAllPauses(got)).toEqual({ text: "abc", end: FAILED, after: 31_500 });
+    expect(at).toEqual([0, 500, 1500, 3500, 7500, 15_500, 31_500]);
+  });
+
+  it("a station that never answers a try gets no new one after 45 seconds", async () => {
+    const { sw, fetch } = await workerWith([]);
+    const t0 = Date.now();
+    fetch.mockResolvedValueOnce(whole("abc", BROKEN));
+    fetch.mockImplementation(() => new Promise((_, reject) => setTimeout(() => reject(failure("timed out", "unreachable")), 15_000)));
+    const got = received(await answerTo(sw)).then((r) => ({ ...r, after: Date.now() - t0 }));
+    expect(await afterAllPauses(got)).toEqual({ text: "abc", end: FAILED, after: 48_500 });
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it("the tries are counted afresh after a new byte, and only then", async () => {
+    const down = () => failure("connection refused", "unreachable");
+    const { sw, fetch } = await workerWith([
+      whole("abc", BROKEN), down(), down(), down(), down(), down(), part("3-25/26", "d", BROKEN),
+      down(), down(), down(), down(), part("4-25/26", BROKEN), part("4-25/26", BROKEN), part("4-25/26", FILE.slice(4)),
+    ]);
+    expect(await afterAllPauses(received(await answerTo(sw)))).toEqual({ text: "abcd", end: FAILED });
+    expect(fetch).toHaveBeenCalledTimes(13);
+  });
+
+  it.each([
+    ["while the body is read", [whole("abc", failure("key refused", "key_refused"))], 1],
+    ["when asked for the rest", [whole("abc", BROKEN), failure("key refused", "key_refused")], 2],
+  ])("a refused key %s ends it at once, and the pages are told", async (_when, answers, asked) => {
+    const { sw, fetch } = await workerWith(answers);
+    expect(await afterAllPauses(received(await answerTo(sw)))).toEqual({ text: "abc", end: FAILED });
+    expect(fetch).toHaveBeenCalledTimes(asked);
+    expect(sw.pages[0].postMessage.mock.calls).toEqual([[{ type: "channel-broken", reason: "key_refused", detail: "key refused" }]]);
+  });
+
+  it("a browser that left the channel meanwhile sends nothing more", async () => {
+    const { sw, fetch } = await workerWith([whole("abc", BROKEN), part("3-25/26", FILE.slice(3))]);
+    const got = received(await answerTo(sw));
+    await vi.advanceTimersByTimeAsync(100);
+    sw.idb.data.clear();
+    await sw.message({ type: "reload-key" });
+    await vi.advanceTimersByTimeAsync(400);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(await got).toEqual({ text: "abc", end: FAILED });
+    expect([fetch.mock.calls.length, sw.network.mock.calls.length]).toEqual([1, 0]);
+  });
+
+  it("the page letting go during a pause stops it", async () => {
+    const { sw, fetch } = await workerWith([whole("abc", BROKEN), part("3-25/26", FILE.slice(3))]);
+    const reader = (await answerTo(sw)).body!.getReader();
+    await reader.read();
+    await vi.advanceTimersByTimeAsync(100);
+    await reader.cancel();
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("the page letting go while the rest is being asked for releases what then arrives", async () => {
+    const rest = part("3-25/26", FILE.slice(3));
+    const { sw, fetch } = await workerWith([whole("abc", BROKEN)]);
+    const reader = (await answerTo(sw)).body!.getReader();
+    await reader.read();
+    let arrive = (_: unknown) => undefined as void;
+    fetch.mockImplementationOnce(() => new Promise((resolve) => (arrive = resolve)));
+    await vi.advanceTimersByTimeAsync(500);
+    await reader.cancel();
+    arrive(rest);
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect([rest.body.read.mock.calls.length, rest.body.cancel.mock.calls.length]).toEqual([0, 1]);
+  });
+
+  it("the page letting go releases the body it is reading", async () => {
+    const second = part("3-25/26", "d", "e");
+    const { sw } = await workerWith([whole("abc", BROKEN), second]);
+    const reader = (await answerTo(sw)).body!.getReader();
+    await reader.read();
+    await vi.advanceTimersByTimeAsync(500);
+    await reader.read();
+    await reader.cancel();
+    expect(second.body.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["the event stream", "/api/events", whole("abc", BROKEN)],
+    ["another file", "/api/task-artifacts/at-1", whole("abc", BROKEN)],
+    ["an address below the attachment", `${PATH}/x`, whole("abc", BROKEN)],
+    ["an answer of unknown length", PATH, { ...whole("abc", BROKEN), headers: [["Accept-Ranges", "bytes"]] }],
+    ["an answer without byte ranges", PATH, { ...whole("abc", BROKEN), headers: [["Content-Length", "26"]] }],
+    ["a compressed answer", PATH, { ...whole("abc", BROKEN), headers: [...whole().headers, ["Content-Encoding", "gzip"]] }],
+    ["several parts in one answer", PATH, { ...whole("abc", BROKEN), status: 206, headers: [["Content-Type", "multipart/byteranges; boundary=x"], ["Content-Length", "26"]] }],
+    ["a refusal", PATH, { ...whole("abc", BROKEN), status: 404 }],
+  ])("%s fails at the break as it always did", async (_what, path, answer) => {
+    const { sw, fetch } = await workerWith([answer, part("3-25/26", FILE.slice(3))]);
+    expect(await received(await answerTo(sw, path))).toEqual({ text: "abc", end: FAILED });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
 

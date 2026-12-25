@@ -63,6 +63,14 @@ const FRAME_META = "oc-console-shell";
 const STATION_META = "oc-console-station";
 const TYPES = { css: "text/css", html: "text/html", js: "text/javascript", json: "application/json", png: "image/png", svg: "image/svg+xml", wasm: "application/wasm" };
 const STATUS_TIMEOUT_MS = 15_000;
+// What an attachment's id names never changes, so the rest of one can be asked for later.
+const ATTACHMENT_PATH = /^\/api\/chat\/attachment\/[^/]+$/;
+// Before each try to carry on with a broken attachment, until one brings a new
+// byte. Below 30 s each: a browser may stop a worker that is idle that long.
+const RESUME_PAUSES_MS = [500, 1000, 2000, 4000, 8000, 16_000];
+// No new try after this long without a new byte: a try the station never answers
+// takes up to 15 s by itself (DialTimeout in channelpool.go).
+const RESUME_LIMIT_MS = 45_000;
 const SW_INSTANCE = Math.random().toString(16).slice(2, 10);
 
 // Events come from the browser, or from the frame's worker, which hands them over.
@@ -530,6 +538,126 @@ function consoleRead(request) {
   }
 }
 
+function headersOf(answer) {
+  const headers = new Headers();
+  for (const [k, v] of answer.headers) {
+    try {
+      headers.append(k, v);
+    } catch {
+      // A header the Response constructor refuses (e.g. Set-Cookie) is dropped.
+    }
+  }
+  return headers;
+}
+
+// The bytes a 206 carries, null unless it is one plain range of a known total.
+function rangeOf(status, headers) {
+  const m = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(headers.get("Content-Range") || "");
+  if (status !== 206 || !m || headers.has("Content-Encoding")) return null;
+  return { next: Number(m[1]), end: Number(m[2]), total: Number(m[3]) };
+}
+
+// The bytes still to hand over of an answer whose rest can be asked for again,
+// null for every other answer.
+function resumableRange(method, pathname, status, headers) {
+  if (method !== "GET" || !ATTACHMENT_PATH.test(pathname)) return null;
+  if (status !== 200) return rangeOf(status, headers);
+  const length = headers.get("Content-Length");
+  if (!/^\d+$/.test(length || "") || headers.get("Accept-Ranges") !== "bytes" || headers.has("Content-Encoding")) return null;
+  return { next: 0, end: Number(length) - 1, total: Number(length) };
+}
+
+// Calling into a Go program that has exited throws.
+function release(body) {
+  try {
+    body.cancel();
+  } catch {
+    // The program is gone and the body with it.
+  }
+}
+
+// The page's stream over `body`. With `left` (see resumableRange) a connection
+// that breaks does not end it: the same request goes out again for the rest.
+function streamOf(rt, body, left, target, hdrs) {
+  const path = target.split("?")[0];
+  let cancelled = false;
+  let tries = 0;
+  let brokeAt = 0;
+
+  // Whether the stream goes on after `err`, with the rest of the bytes in `body`.
+  async function resume(err) {
+    if (!left || cancelled) return false;
+    release(body);
+    if (tries === 0) brokeAt = Date.now();
+    for (;;) {
+      const kind = failureKind(err);
+      if (kind !== "unreachable") {
+        tellBroken(kind, messageOf(err));
+        return false;
+      }
+      if (tries === RESUME_PAUSES_MS.length || Date.now() - brokeAt > RESUME_LIMIT_MS) return false;
+      await new Promise((r) => setTimeout(r, RESUME_PAUSES_MS[tries++]));
+      let answer;
+      try {
+        // Not the program of before: the break may be its end.
+        ({ rt } = await loadLayer());
+        if (!rt || cancelled) return false;
+        const rest = [...hdrs.filter(([k]) => k !== "range"), ["range", `bytes=${left.next}-${left.end}`]];
+        answer = await goCall(rt, (api) => api.fetch("GET", target, rest, null));
+      } catch (e) {
+        noteError(`resume ${path}: ${messageOf(e)}`);
+        err = e;
+        continue;
+      }
+      stats.via_channel++;
+      body = answer.body;
+      const got = rangeOf(answer.status, headersOf(answer));
+      const isRest = !!got && got.next === left.next && got.end === left.end && got.total === left.total;
+      if (isRest && !cancelled) return true;
+      if (!isRest) noteError(`resume ${path}: the station did not answer with the rest`);
+      release(body);
+      return false;
+    }
+  }
+
+  return new ReadableStream({
+    async pull(ctl) {
+      // An empty chunk is neither data nor the end: read again, or the
+      // stream stalls with nothing queued.
+      for (;;) {
+        try {
+          if (left && left.next > left.end) {
+            release(body);
+            ctl.close();
+            return;
+          }
+          const chunk = await goCall(rt, () => body.read());
+          if (chunk === null) {
+            if (left) throw new Error("the answer ended early");
+            ctl.close();
+            return;
+          }
+          if (chunk.byteLength) {
+            ctl.enqueue(left ? chunk.subarray(0, left.end - left.next + 1) : chunk);
+            if (left) left.next += chunk.byteLength;
+            tries = 0;
+            return;
+          }
+        } catch (err) {
+          noteError(`stream ${path}: ${messageOf(err)}`);
+          if (await resume(err)) continue;
+          ctl.error(new Error("encrypted channel stream failed"));
+          return;
+        }
+      }
+    },
+    cancel() {
+      cancelled = true;
+      release(body);
+    },
+  });
+}
+
 async function viaChannel(request, layer, clientId) {
   const url = new URL(request.url);
   const body =
@@ -544,9 +672,10 @@ async function viaChannel(request, layer, clientId) {
     const cred = request.headers.has("authorization") || !consoleRead(request) ? null : await credentialFor(clientId);
     if (cred) hdrs.push(["authorization", `Bearer ${cred}`]);
   }
+  const target = url.pathname + url.search;
   let r;
   try {
-    r = await goCall(layer.rt, (api) => api.fetch(request.method, url.pathname + url.search, hdrs, body));
+    r = await goCall(layer.rt, (api) => api.fetch(request.method, target, hdrs, body));
   } catch (err) {
     stats.refused++;
     const msg = messageOf(err);
@@ -556,44 +685,13 @@ async function viaChannel(request, layer, clientId) {
     return errorEnvelope(502, ENVELOPE_CODE[kind], `encrypted channel failed; nothing was sent unencrypted: ${msg}`);
   }
   stats.via_channel++;
-  const headers = new Headers();
-  for (const [k, v] of r.headers) {
-    try {
-      headers.append(k, v);
-    } catch {
-      // A header the Response constructor refuses (e.g. Set-Cookie) is dropped.
-    }
-  }
+  const headers = headersOf(r);
   headers.set("X-OC-Channel", "1");
   if (NULL_BODY.has(r.status) || request.method === "HEAD") {
     r.body.cancel();
     return new Response(null, { status: r.status, statusText: r.statusText, headers });
   }
-  const stream = new ReadableStream({
-    async pull(ctl) {
-      try {
-        // An empty chunk is neither data nor the end: read again, or the
-        // stream stalls with nothing queued.
-        for (;;) {
-          const chunk = await goCall(layer.rt, () => r.body.read());
-          if (chunk === null) {
-            ctl.close();
-            return;
-          }
-          if (chunk.byteLength) {
-            ctl.enqueue(chunk);
-            return;
-          }
-        }
-      } catch (err) {
-        noteError(`stream ${url.pathname}: ${messageOf(err)}`);
-        ctl.error(new Error("encrypted channel stream failed"));
-      }
-    },
-    cancel() {
-      r.body.cancel();
-    },
-  });
+  const stream = streamOf(layer.rt, r.body, resumableRange(request.method, url.pathname, r.status, headers), target, hdrs);
   return new Response(stream, { status: r.status, statusText: r.statusText, headers });
 }
 
