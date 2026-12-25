@@ -1,5 +1,6 @@
 // The ONE share control for a file or a comparison: an icon that opens a small
-// dialog saying who can open the link, showing it, and copying it.
+// dialog saying who can open the link, showing it, and copying it. The dialog
+// can show the link's QR code in place of all that.
 //
 // 🔴 WHO MAY SEE IT: only a reader whose session is CERTAIN. Both mint routes
 // are gated like every other route, so on the unauthenticated ?sig= page this
@@ -7,11 +8,20 @@
 // reader was sent. This component cannot know whether its token is alive; each
 // host places it only where the answer is structural.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "../i18n";
-import { ConfirmModal } from "./ConfirmModal";
-import { ShareArrowIcon } from "./icons";
+import { CheckIcon, ChevronLeftIcon, CloseIcon, CopyIcon, QrCodeIcon, ShareArrowIcon } from "./icons";
+import { isLoopbackHost } from "../lib/httpsRedirect";
+import { qrSvg } from "../lib/qrSvg";
+import { useEscapeLayer } from "../lib/useEscapeLayer";
+import "./confirm-modal.css";
 import "./share-link.css";
+
+/** The most bytes a 69-module symbol holds at qrSvg's level M; with its quiet
+ * zone that is 77 modules, 3 px each in the 234 px a 320 px wide screen leaves
+ * (share-link.css). That a phone needs those 3 px is an estimate. A minted
+ * link is ASCII, so its length is its byte count. */
+const QR_MAX_LINK_LENGTH = 331;
 
 export function ShareLinkButton({
   name,
@@ -27,9 +37,11 @@ export function ShareLinkButton({
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   return (
     <>
       <button
+        ref={button}
         type="button"
         className={className}
         data-testid="share-link"
@@ -40,7 +52,16 @@ export function ShareLinkButton({
       >
         <ShareArrowIcon size={14} />
       </button>
-      {open && <ShareLinkDialog name={name} mint={mint} onClose={() => setOpen(false)} />}
+      {open && (
+        <ShareLinkDialog
+          name={name}
+          mint={mint}
+          onClose={() => {
+            setOpen(false);
+            button.current?.focus();
+          }}
+        />
+      )}
     </>
   );
 }
@@ -58,8 +79,13 @@ function ShareLinkDialog({
   const [link, setLink] = useState<string | null>(null);
   const [error, setError] = useState<"mint" | "copy" | null>(null);
   const [copied, setCopied] = useState(false);
+  const [view, setView] = useState<"link" | "qr" | "link-again">("link");
   const pending = useRef<Promise<string> | null>(null);
   const alive = useRef(true);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEscapeLayer(onClose, rootRef);
+  const downOnBackdrop = useRef(false);
+  const titleId = useId();
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -112,33 +138,119 @@ function ShareLinkDialog({
     }
   }
 
+  const onlyThisComputer = isLoopbackHost(new URL(window.location.origin).host);
+  const offersQr = !onlyThisComputer && (link === null || link.length <= QR_MAX_LINK_LENGTH);
+
+  const showsQr = view === "qr" && link !== null;
+
   return (
-    <ConfirmModal
-      testId="share-link-dialog"
-      confirmTestId="share-link-copy"
-      title={msg.shareTitle(name)}
-      body={
-        <>
-          <p className="share-link__hint">{t.share.hint}</p>
-          <input
-            className="share-link__url"
-            data-testid="share-link-url"
-            type="text"
-            readOnly
-            value={link ?? ""}
-            placeholder="…"
-            aria-label={t.share.linkLabel}
-            title={link ?? undefined}
-            onFocus={(e) => e.currentTarget.select()}
+    <div
+      ref={rootRef}
+      className="confirm-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      data-testid="share-link-dialog"
+      onPointerDown={(e) => {
+        downOnBackdrop.current = e.target === e.currentTarget;
+      }}
+      onPointerUp={(e) => {
+        if (e.target !== e.currentTarget) downOnBackdrop.current = false;
+      }}
+      onClick={(e) => {
+        const fromBackdrop = downOnBackdrop.current;
+        downOnBackdrop.current = false;
+        if (fromBackdrop && e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="confirm-modal__box">
+        <div className="share-link__head">
+          {showsQr && (
+            // The icon that opened this page is gone, so focus moves here;
+            // `link-again` returns it to the icon.
+            <button
+              type="button"
+              className="share-link__icon-btn"
+              aria-label={t.share.back}
+              title={t.share.back}
+              autoFocus
+              onClick={() => setView("link-again")}
+            >
+              <ChevronLeftIcon size={16} />
+            </button>
+          )}
+          <h2 id={titleId} className="confirm-modal__title share-link__title" title={showsQr ? name : undefined}>
+            <span className={showsQr ? "share-link__title-clamp" : undefined}>{msg.shareTitle(name)}</span>
+          </h2>
+          <button
+            type="button"
+            className="share-link__icon-btn share-link__icon-btn--bare"
+            aria-label={t.share.close}
+            title={t.share.close}
+            onClick={onClose}
+          >
+            <CloseIcon size={16} />
+          </button>
+        </div>
+        {showsQr ? (
+          <div
+            className="share-link__qr"
+            data-testid="share-link-qr"
+            dangerouslySetInnerHTML={{ __html: qrSvg(link, { title: t.share.qr }) }}
           />
-        </>
-      }
-      error={error === "mint" ? t.share.mintFailed : error === "copy" ? t.share.copyFailed : null}
-      cancelLabel={t.share.close}
-      confirmLabel={copied ? t.share.copied : t.share.copy}
-      dismissOnBackdrop
-      onCancel={onClose}
-      onConfirm={() => void onCopy()}
-    />
+        ) : (
+          <>
+            <div className="confirm-modal__body">
+              <p className="share-link__hint">{onlyThisComputer ? t.share.hintThisComputer : t.share.hint}</p>
+              <div className="share-link__row">
+                <input
+                  className="share-link__url"
+                  data-testid="share-link-url"
+                  type="text"
+                  readOnly
+                  value={link ?? ""}
+                  placeholder="…"
+                  aria-label={t.share.linkLabel}
+                  title={link ?? undefined}
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+                <button
+                  type="button"
+                  className="share-link__icon-btn"
+                  data-testid="share-link-copy"
+                  aria-label={copied ? t.share.copied : t.share.copy}
+                  title={copied ? t.share.copied : t.share.copy}
+                  onClick={() => void onCopy()}
+                >
+                  {copied ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
+                </button>
+                {offersQr && (
+                  <button
+                    type="button"
+                    className="share-link__icon-btn"
+                    aria-label={t.share.qr}
+                    title={t.share.qr}
+                    autoFocus={view === "link-again"}
+                    disabled={link === null}
+                    onClick={() => setView("qr")}
+                  >
+                    <QrCodeIcon size={16} />
+                  </button>
+                )}
+                {/* Always mounted: a live region that arrives with its words is not announced. */}
+                <span className="share-link__sr-text" role="status">
+                  {copied ? t.share.copied : ""}
+                </span>
+              </div>
+            </div>
+            {error && (
+              <div className="confirm-modal__error">
+                {error === "mint" ? t.share.mintFailed : t.share.copyFailed}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
   );
 }

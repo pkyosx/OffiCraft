@@ -1,4 +1,4 @@
-// qrSvg — the QR shown during TOTP enrolment.
+// qrSvg — the QR shown during TOTP enrolment and in the share window.
 //
 // 🔴 WHAT THIS GUARDS. A wrong QR is not a visible bug: scanners accept it, the
 // authenticator stores a wrong secret, and the owner only finds out when their
@@ -39,6 +39,12 @@ describe("qrSvg", () => {
     expect(svg).not.toContain("data:");
     const urls = [...svg.matchAll(/https?:\/\/[^"']+/g)].map((m) => m[0]);
     expect(urls).toEqual(["http://www.w3.org/2000/svg"]);
+  });
+
+  it("tells a stylesheet how many modules wide it is", () => {
+    const svg = qrSvg("https://studio.example/x".padEnd(331, "x"));
+    expect(svg).toContain('viewBox="0 0 77 77"');
+    expect(svg).toContain('style="--qr-span:77"');
   });
 
   // The quiet zone is 4 modules a side, per the spec. Scanners rely on it, and

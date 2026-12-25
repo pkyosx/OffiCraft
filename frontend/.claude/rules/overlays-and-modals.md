@@ -124,7 +124,11 @@ token 標亮只在兩側有共同非空白 token 時做，每側有上限；顏�
 
 一份比較有兩種網址：沒有簽章的內部連結要登入才打得開，帶 `?sig=` 的對外連結誰都打得開。簽章只由 server 現鑄（`GET /api/diff/share-link`），而且只有 Owner 能鑄：兩支 mint route 的 floor 都是 owner、不在 MCP 上，成員與 `ocagent diff` 只做內部連結（owner 裁定 rc-30d61cdbd301）。回的是 server-relative path，由瀏覽器補 origin——跟附件分享連結同一套 `lib/shareLink.ts`。呼叫端手上原本的 `sig` 一律不回送：簽章是這個呼叫的產出，不是輸入。
 
-檔案（overlay url 模式，要有 attachmentId）與比較（overlay 的 diffParams 模式、未簽章的 /diff 獨立頁）的分享只有一個控制項：`ShareLinkButton`。標題列一顆分享箭頭圖示鈕（`ShareArrowIcon`，照 owner 選的樣式手畫，不是 lucide，別換回 share-2）（沿用宿主的圖示鈕 class，跟旁邊的圖示同大小），按了開 ConfirmModal（`dismissOnBackdrop`）：標題「分享「名稱」」、一行「拿到連結的人不用登入就能看。」、唯讀的連結欄（過長以…截斷）、「複製連結」→「已複製」、關閉。開窗就鑄連結，讓按複製時 writeText 落在點擊裡（Safari 不接受 await 之後的剪貼簿寫入）；複製早於鑄好就等那一次鑄造。鑄造失敗是「無法產生連結」、剪貼簿失敗是「複製連結失敗」，不可以退回閒置的樣子；再按複製會重鑄。視窗畫在按鈕旁、沒有 portal：留在 `.md-preview` 的 DOM 裡，Esc 由最內層的它收（overlay 不關），產物 popover 的 click-outside 也認得它。沒有到期選項，連結跟著簽章金鑰走（見 lib/shareLink.ts）。不要為某一個面另做一份「複製分享連結」。CT `share-link-dialog` 在 320／390／1440 中英以長檔名量：頁面與視窗都沒有橫向捲動、標題換行、連結欄截斷、圖示鈕與旁邊的圖示同大小。
+檔案（overlay url 模式，要有 attachmentId）與比較（overlay 的 diffParams 模式、未簽章的 /diff 獨立頁）的分享只有一個控制項：`ShareLinkButton`。標題列一顆分享箭頭圖示鈕（`ShareArrowIcon`，照 owner 選的樣式手畫，不是 lucide，別換回 share-2）（沿用宿主的圖示鈕 class，跟旁邊的圖示同大小），按了開一個小視窗：標題「分享「名稱」」、右上 ✕、一行「任何取得此連結的人皆可檢視，無須登入。」、唯讀的連結欄（過長以…截斷）、連結欄右邊兩顆同高的圖示鈕：複製（「複製連結」→ 打勾與「已複製」，字在讀名、提示與給報讀的 `role="status"`）與 QR Code；下面沒有按鈕列。視窗的底與外框是 `confirm-modal` 的 class、標題列自己畫（跟頭像設定的 `AvatarSettingsDialog` 同一種做法），不用 ConfirmModal 元件：它的按鈕在下面一排，這裡兩頁都用 ✕ 關（owner）。開窗就鑄連結，讓按複製時 writeText 落在點擊裡（Safari 不接受 await 之後的剪貼簿寫入）；複製早於鑄好就等那一次鑄造。鑄造失敗是「無法產生連結」、剪貼簿失敗是「複製連結失敗」，不可以退回閒置的樣子；再按複製會重鑄。視窗畫在按鈕旁、沒有 portal：留在 `.md-preview` 的 DOM 裡，Esc 由最內層的它收（overlay 不關），產物 popover 的 click-outside 也認得它。關閉後 focus 回到分享圖示。沒有到期選項，連結跟著簽章金鑰走（見 lib/shareLink.ts）。不要為某一個面另做一份「複製分享連結」。
+
+QR Code 圖示把同一個視窗的內容換掉（不是疊第二個視窗）：左上返回箭頭、同一個標題（最多兩行）、右上 ✕、一個大的 QR Code，內容就是連結欄裡的連結；沒有說明、連結、按鈕列或其他文字（owner：「不要一堆解釋」）。返回回到連結、focus 在 QR Code 圖示；兩頁的 ✕、Esc、點視窗外面都整個關掉。連結還沒鑄好或鑄造失敗時圖示停用；連結超過 331 字元（`QR_MAX_LINK_LENGTH`，由來寫在它上面）時沒有圖示，也不說明。站台網址是 localhost 或 127.0.0.1 時手機掃了也打不開，所以也沒有圖示，說明那一行是「此連結僅能在這台電腦上開啟。」。QR Code 最寬 320px，每格是整數 px、至少 3px（`share-link.css`）。
+
+CT `share-link-dialog` 在 320／390／1440 中英以長檔名量：頁面與視窗都沒有橫向捲動、標題換行、連結欄截斷、複製與 QR Code 圖示跟連結欄同高、分享圖示與旁邊的圖示同大小；✕ 在兩頁都在右上、不被標題壓到；在 320×568／390×844／844×390／1440×900 以長檔名、一般與最大的 QR Code 量：整個 QR Code 頁不必捲動就全看得到、每格整數 px。
 
 **這個控制項只畫在「確定有 session」的地方**，因為 mint route 要 owner 授權：studio 裡的 modal 是結構性的（`DiffModalHost` 在 AuthGate 內，獨立頁不掛這個 overlay）；獨立頁以 `params.sig === undefined` 當閘——main.tsx 把帶簽章的網址掛在 AuthGate 之前，那位讀者可能根本沒有帳號，不能給他一個按了會失敗、又能重鑄連結的按鈕。
 

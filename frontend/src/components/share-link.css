@@ -1,11 +1,33 @@
-/* ShareLinkButton's dialog body; the box, title and buttons are ConfirmModal's. */
+/* ShareLinkButton's dialog; the backdrop, box, title and error are confirm-modal.css's. */
+.share-link__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.share-link__title {
+  flex: 1;
+  min-width: 0;
+  /* Puts a one-line title level with the 32px buttons beside it. */
+  padding: 5.5px 0;
+}
+.share-link__title-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
 .share-link__hint {
   margin: 0 0 10px;
+}
+.share-link__row {
+  display: flex;
+  gap: 8px;
 }
 .share-link__url {
   display: block;
   box-sizing: border-box;
-  width: 100%;
+  flex: 1;
   min-width: 0;
   height: 32px;
   padding: 0 10px;
@@ -18,4 +40,54 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.share-link__icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--color-overlay) 12%, transparent);
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+}
+.share-link__icon-btn--bare {
+  border-color: transparent;
+}
+.share-link__icon-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+@media (hover: hover) {
+  .share-link__icon-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-overlay) 6%, transparent);
+  }
+}
+/* 147 = what a two-line title, the gap under it, the box's own 42 and the
+ * scrim's 40 take of the height. */
+.share-link__qr {
+  display: flex;
+  justify-content: center;
+  width: min(320px, 100%, 100dvh - 147px);
+  margin: 0 auto;
+}
+/* As many whole pixels per module as fit, and never under 3. */
+.share-link__qr svg {
+  flex: none;
+  width: calc(var(--qr-span) * max(3px, round(down, 100% / var(--qr-span), 1px)));
+  height: auto;
+  border-radius: 8px;
+}
+.share-link__sr-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
