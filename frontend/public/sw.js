@@ -10,7 +10,8 @@
  *
  * 🔴 A joined browser (a record in IndexedDB, written by
  * src/channel/browserChannel.ts) never falls back to a direct request: when
- * the channel fails the page gets a 502 error envelope from here. Before
+ * the channel fails the page gets a 502 error envelope from here, and a media
+ * player asking for part of an attachment a network error. Before
  * joining, requests go direct as they always did, except in the frame, which
  * refuses them.
  *
@@ -68,8 +69,8 @@ const ATTACHMENT_PATH = /^\/api\/chat\/attachment\/[^/]+$/;
 // Before each try to carry on with a broken attachment, until one brings a new
 // byte. Below 30 s each: a browser may stop a worker that is idle that long.
 const RESUME_PAUSES_MS = [500, 1000, 2000, 4000, 8000, 16_000];
-// No new try after this long without a new byte: a try the station never answers
-// takes up to 15 s by itself (DialTimeout in channelpool.go).
+// No new try is planned after this long without a new byte. The last one may still
+// add its pause and the 15 s a silent station takes (DialTimeout in channelpool.go).
 const RESUME_LIMIT_MS = 45_000;
 const SW_INSTANCE = Math.random().toString(16).slice(2, 10);
 
@@ -494,7 +495,7 @@ const ENVELOPE_CODE = {
 };
 
 // 🔴 X-OC-Channel goes on every answer this worker gives a joined browser's
-// API request, errors included (shared with src/channel/channelCredential.ts):
+// API request, error envelopes included (shared with src/channel/channelCredential.ts):
 // the page treats an answer without it as sent past the worker and reloads.
 function errorEnvelope(status, code, message) {
   return new Response(JSON.stringify({ error: { code, message } }), {
@@ -674,6 +675,14 @@ function streamOf(rt, body, left, target, hdrs) {
   });
 }
 
+// The answer to a request that could not go out. A range of an attachment is asked
+// for by a media player, and Safari's takes an error page's bytes for the media.
+function unsent(request, code, message) {
+  stats.refused++;
+  if (request.headers.has("range") && ATTACHMENT_PATH.test(new URL(request.url).pathname)) return Response.error();
+  return errorEnvelope(502, code, message);
+}
+
 async function viaChannel(request, layer, clientId) {
   const url = new URL(request.url);
   const body =
@@ -693,12 +702,11 @@ async function viaChannel(request, layer, clientId) {
   try {
     r = await goCall(layer.rt, (api) => api.fetch(request.method, target, hdrs, body));
   } catch (err) {
-    stats.refused++;
     const msg = messageOf(err);
     const kind = failureKind(err);
     noteError(`${request.method} ${url.pathname}: ${msg}`);
     if (kind !== "unreachable") tellBroken(kind, msg);
-    return errorEnvelope(502, ENVELOPE_CODE[kind], `encrypted channel failed; nothing was sent unencrypted: ${msg}`);
+    return unsent(request, ENVELOPE_CODE[kind], `encrypted channel failed; nothing was sent unencrypted: ${msg}`);
   }
   stats.via_channel++;
   const headers = headersOf(r);
@@ -759,9 +767,8 @@ async function handleApi(event) {
   try {
     layer = await loadLayer();
   } catch (err) {
-    stats.refused++;
-    return errorEnvelope(
-      502,
+    return unsent(
+      request,
       "channel_unavailable",
       `the encrypted channel client did not start; nothing was sent: ${messageOf(err)}`,
     );
@@ -769,8 +776,7 @@ async function handleApi(event) {
   if (!layer.rt) {
     if (!FRAME) return direct(request);
     if (request.method === "GET" && pathname === "/api/auth/status" && !search) return joinReadiness();
-    stats.refused++;
-    return errorEnvelope(502, "channel_unavailable", "this browser has not joined this station's encrypted channel; nothing was sent");
+    return unsent(request, "channel_unavailable", "this browser has not joined this station's encrypted channel; nothing was sent");
   }
   return viaChannel(request, layer, clientId);
 }

@@ -384,6 +384,25 @@ describe("a marked URL gets the owner credential only for a read the console sta
 });
 
 describe("a joined browser's request is refused, never sent directly, when the channel fails", () => {
+  it.each([
+    ["the station cannot be reached", async (sw: Harness) => {
+      sw.programs[0].api.fetch.mockRejectedValue(failure("connection refused", "unreachable"));
+    }],
+    ["the channel client does not start", async (sw: Harness) => {
+      sw.programs[0].api.load.mockRejectedValue(new Error("browser public key: bad"));
+      await sw.message({ type: "reload-key" });
+    }],
+  ])("a media player gets a network error, not bytes it could take for the media, when %s", async (_when, breakIt) => {
+    const sw = loadWorker();
+    await sw.request("/api/warm-up");
+    await breakIt(sw);
+    const file = "/api/chat/attachment/at-1";
+    const range = { headers: { Range: "bytes=5-" } };
+    const answers = [await sw.request(file, range), await sw.request(file), await sw.request("/api/tasks", range)] as Response[];
+    expect(answers.map((r) => [r.type, r.status])).toEqual([["error", 0], ["default", 502], ["default", 502]]);
+    expect(sw.network).not.toHaveBeenCalled();
+  });
+
   it("the record cannot be read", async () => {
     const sw = loadWorker();
     sw.idb.failOpen = true;
