@@ -743,7 +743,7 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 		fmt.Fprintf(out, "%s "+format+"\n", append([]any{time.Now().UTC().Format(time.RFC3339)}, args...)...)
 	}
 	if cfg.Token != "" && iters == 0 && wardenPathsOrNil != nil {
-		maybeStartAnchorCutover(*wardenPathsOrNil, os.Getppid(), runtime.GOOS, logf)
+		maybeStartPlistCutover(*wardenPathsOrNil, os.Getppid(), runtime.GOOS, logf)
 	}
 
 	commandDeps, login, setLoginIntervals := wireLoginCheck(cfg, env, runner, runtime.GOOS, logf,

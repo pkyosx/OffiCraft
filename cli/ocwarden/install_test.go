@@ -196,6 +196,7 @@ const minimalPlist = `<?xml version="1.0" encoding="UTF-8"?>
     <key>RunAtLoad</key><true/>
     <key>KeepAlive</key><true/>
     <key>ThrottleInterval</key><integer>10</integer>
+    <key>ProcessType</key><string>Interactive</string>
     <key>StandardOutPath</key><string>/Users/eva/.officraft/warden/log/ocwarden.out.log</string>
     <key>StandardErrorPath</key><string>/Users/eva/.officraft/warden/log/ocwarden.err.log</string>
 </dict>
@@ -223,6 +224,7 @@ const stampedPlist = `<?xml version="1.0" encoding="UTF-8"?>
     <key>RunAtLoad</key><true/>
     <key>KeepAlive</key><true/>
     <key>ThrottleInterval</key><integer>10</integer>
+    <key>ProcessType</key><string>Interactive</string>
     <key>StandardOutPath</key><string>/Users/eva/.officraft/warden/log/ocwarden.out.log</string>
     <key>StandardErrorPath</key><string>/Users/eva/.officraft/warden/log/ocwarden.err.log</string>
 </dict>
@@ -573,6 +575,7 @@ func TestRenderPlist(t *testing.T) {
     <key>RunAtLoad</key><true/>
     <key>KeepAlive</key><true/>
     <key>ThrottleInterval</key><integer>10</integer>
+    <key>ProcessType</key><string>Interactive</string>
     <key>StandardOutPath</key><string>/Users/eva/.officraft-a--b/warden/log/ocwarden.out.log</string>
     <key>StandardErrorPath</key><string>/Users/eva/.officraft-a--b/warden/log/ocwarden.err.log</string>
 </dict>

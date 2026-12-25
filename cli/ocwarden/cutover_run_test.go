@@ -85,7 +85,7 @@ func TestRunCutover(t *testing.T) {
 			fmt.Sprintf("backed up current plist -> %s (24 bytes)", prevPath),
 			fmt.Sprintf("running: %s install --force", exe),
 			"install output:\n[ocwarden install] done\n",
-			fmt.Sprintf("SUCCESS: converted to anchor shape; plist backup kept at %s", prevPath),
+			fmt.Sprintf("SUCCESS: installed the current plist; the previous one is kept at %s", prevPath),
 		}
 		if !reflect.DeepEqual(log.lines, wantLog) {
 			t.Errorf("log = %#v, want %#v", log.lines, wantLog)
@@ -193,9 +193,9 @@ func TestRunCutover(t *testing.T) {
 			fmt.Sprintf("backed up current plist -> %s (24 bytes)", prevPath),
 			fmt.Sprintf("running: %s install --force", exe),
 			"install output:\nbootstrap failed\n",
-			"install FAILED (exit status 1) — rolling back to the pre-conversion shape",
+			"install FAILED (exit status 1) — rolling back to the pre-conversion plist",
 			fmt.Sprintf("restored %s from backup", p.plistPath),
-			"rollback complete: launchd is running the pre-conversion shape again",
+			"rollback complete: launchd is running the pre-conversion plist again",
 			fmt.Sprintf("wrote %s — further conversion attempts are blocked until it is removed", sentinel),
 		}
 		if !reflect.DeepEqual(log.lines, wantLog) {
@@ -684,7 +684,7 @@ func TestCutoverCmd(t *testing.T) {
 		wantLines := []string{
 			fmt.Sprintf("[cutover] backed up current plist -> %s (24 bytes)", plist+".prev"),
 			fmt.Sprintf("[cutover] running: %s install --force", exe),
-			fmt.Sprintf("[cutover] SUCCESS: converted to anchor shape; plist backup kept at %s", plist+".prev"),
+			fmt.Sprintf("[cutover] SUCCESS: installed the current plist; the previous one is kept at %s", plist+".prev"),
 		}
 		if got := stripTimestamps(t, out.String()); !reflect.DeepEqual(got, wantLines) {
 			t.Errorf("output = %#v, want %#v", got, wantLines)

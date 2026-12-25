@@ -306,6 +306,10 @@ func wardenMinimalPATH(goos, home string) string {
 	return filepath.Join(home, ".local", "bin") + ":/usr/local/bin:/usr/bin:/bin"
 }
 
+// Without it launchd limits the job's CPU, and the tmux server and every member
+// process inherit the limit; nothing they do can lift it afterwards.
+const plistNoCPULimit = "<key>ProcessType</key><string>Interactive</string>"
+
 // ProgramArguments names the TCC identity anchor (which forks the sibling
 // ocwarden), not ocwarden: launchd's job leader is the responsible process for
 // the whole tree, and ocwarden is replaced by self-update, which would void the
@@ -329,6 +333,7 @@ const plistTemplate = `<?xml version="1.0" encoding="UTF-8"?>
     <key>RunAtLoad</key><true/>
     <key>KeepAlive</key><true/>
     <key>ThrottleInterval</key><integer>10</integer>
+    %[11]s
     <key>StandardOutPath</key><string>%[6]s/ocwarden.out.log</string>
     <key>StandardErrorPath</key><string>%[6]s/ocwarden.err.log</string>
 </dict>
@@ -353,7 +358,7 @@ func renderPlist(p wardenPaths) string {
 	if pathVal == "" {
 		pathVal = p.minimalPATH
 	}
-	return fmt.Sprintf(plistTemplate, p.root, p.anchorPath, p.ocBase, p.home, p.tokfile, p.logDir, p.labelOrDefault(), extraEnv, xmlEscape(pathVal), xmlCommentSafe(p.root))
+	return fmt.Sprintf(plistTemplate, p.root, p.anchorPath, p.ocBase, p.home, p.tokfile, p.logDir, p.labelOrDefault(), extraEnv, xmlEscape(pathVal), xmlCommentSafe(p.root), plistNoCPULimit)
 }
 
 func relayedCredCheck(env func(string) string) string {

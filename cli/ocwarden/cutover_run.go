@@ -1,4 +1,4 @@
-// `ocwarden cutover-anchor`: the grandchild spawned by maybeStartAnchorCutover. It
+// `ocwarden cutover-anchor`: the grandchild spawned by maybeStartPlistCutover. It
 // runs in its own session so `launchctl bootout` of the warden job it came from
 // does not take it along.
 //
@@ -72,7 +72,7 @@ func runCutover(ops cutoverOps, p wardenPaths, exe string, logf func(string, ...
 		logf("install output:\n%s", installOut)
 	}
 	if installErr == nil {
-		logf("SUCCESS: converted to anchor shape; plist backup kept at %s", prevPath)
+		logf("SUCCESS: installed the current plist; the previous one is kept at %s", prevPath)
 		return 0
 	}
 
@@ -86,13 +86,13 @@ func runCutover(ops cutoverOps, p wardenPaths, exe string, logf func(string, ...
 		return 0
 	}
 
-	logf("install FAILED (%v) — rolling back to the pre-conversion shape", installErr)
+	logf("install FAILED (%v) — rolling back to the pre-conversion plist", installErr)
 	if rbErr := rollback(ops, p, old, target, logf); rbErr != nil {
 		logf("🔴 ROLLBACK FAILED: %v", rbErr)
 		writeCutoverSentinel(ops, p, fmt.Sprintf("install failed: %v\nrollback FAILED: %v", installErr, rbErr), logf)
 		return 1
 	}
-	logf("rollback complete: launchd is running the pre-conversion shape again")
+	logf("rollback complete: launchd is running the pre-conversion plist again")
 	writeCutoverSentinel(ops, p, fmt.Sprintf("install failed: %v\nrolled back successfully", installErr), logf)
 	return 0
 }
@@ -193,7 +193,7 @@ func cutoverPID(ops cutoverOps, target string) string {
 	return ""
 }
 
-// maybeStartAnchorCutover refuses to start while this sentinel exists; without it
+// maybeStartPlistCutover refuses to start while this sentinel exists; without it
 // a rolled-back machine detects "legacy" on its next start and converts again,
 // forever.
 func writeCutoverSentinel(ops cutoverOps, p wardenPaths, reason string, logf func(string, ...any)) {
