@@ -36,6 +36,7 @@ export function ProfilePasskeysStory() {
       machines: { "m-long": "not_joined" },
       legacyMemberIds: ["a-long"],
       autoEnforcePending: false,
+      consolePage: null,
     });
     setSeeded(true);
   }, []);

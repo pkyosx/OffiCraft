@@ -10,9 +10,11 @@ import {
   type BrowserChannelState,
 } from "../channel/browserChannel";
 import { useChannelStatus } from "../hooks/useChannelStatus";
+import { useDeveloperMode } from "../hooks/useDeveloperMode";
 import { useMachines } from "../hooks/useMachines";
 import { useMembers } from "../hooks/useMembers";
 import type { ChannelStatusView, Member } from "../types";
+import { ConsolePageSection } from "./ConsolePageSection";
 import { InfoHint } from "./InfoHint";
 import { InstantHint } from "./InstantHint";
 import { legacyMemberHint, unjoinedMachineHint } from "./ChannelMarks";
@@ -201,6 +203,7 @@ export function ChannelPanel({ onBack }: { onBack: () => void }) {
   const c = t.channel;
   const { status, error, refresh } = useChannelStatus();
   const browser = useBrowserShown();
+  const developerMode = useDeveloperMode();
   const { members, loading: rosterLoading, error: rosterError } = useMembers({ showsUnread: false });
   const assistant = members.find((m) => m.id === ASSISTANT_ID)?.name || ASSISTANT_ID;
   // An id on the button is not a name: no button until the roster has loaded,
@@ -353,6 +356,11 @@ export function ChannelPanel({ onBack }: { onBack: () => void }) {
           <div className="profile-dd__hint" data-testid="channel-enforce-not-via">
             {c.notViaChannelCannotEnforce}
           </div>
+        )}
+
+        {/* One that is on stays, or it could not be turned off. */}
+        {status.consolePage && (developerMode || status.consolePage.enabled) && (
+          <ConsolePageSection page={status.consolePage} enforce={status.enforce} refresh={refresh} />
         )}
       </div>
     </>

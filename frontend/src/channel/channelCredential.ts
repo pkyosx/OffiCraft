@@ -4,6 +4,8 @@
 // credential into a URL: a download the browser sends past the worker (a
 // modifier click, "Save link as") then carries none.
 
+import { CONSOLE_SHELL } from "../consoleShell/mode";
+
 /** Shared with public/sw.js. */
 export const WORKER_AUTH_PARAM = "oc_auth";
 /** Shared with public/sw.js: the worker sets it on every answer it gives an
@@ -33,10 +35,12 @@ export class CredentialHeldError extends Error {
   }
 }
 
-let route: CredentialRoute = "direct";
+// 🔴 The shell has no `direct`: that would send the credential to the static host.
+let route: CredentialRoute = CONSOLE_SHELL ? "none" : "direct";
 let waiters: { resolve: () => void; reject: (e: Error) => void }[] = [];
 
-export function setCredentialRoute(next: CredentialRoute): void {
+export function setCredentialRoute(wanted: CredentialRoute): void {
+  const next = CONSOLE_SHELL && wanted === "direct" ? "none" : wanted;
   route = next;
   if (next === "pending") return;
   const settled = waiters;

@@ -11,15 +11,11 @@ import { AUTH_LOGIN_EVENT, clearToken, hasToken, ownerToken } from "../api/auth"
 import { hasWritesInFlight } from "../api/client";
 import { restartSseDownlink } from "../api/http";
 import { WRITE_SETTLE_RETRY_MS } from "../lib/staleBuild";
+import { CONSOLE_SHELL, SHELL_PATH } from "../consoleShell/mode";
 import { hasUnsentInput } from "../lib/unsavedInput";
 import { credentialRoute, setCredentialRoute, subscribeWorkerBypassed } from "./channelCredential";
+import { idb, RECORD_KEY, WORKER_KEY, WORKER_PENDING_KEYS } from "./channelDb";
 
-// Shared with public/sw.js; change both together.
-const DB_NAME = "officraft-channel";
-const DB_STORE = "kv";
-const RECORD_KEY = "browser";
-const WORKER_KEY = "browser-key";
-const WORKER_PENDING_KEYS = "browser-keys-pending";
 const JOIN_LOCK = "oc-channel-join";
 const PROBE_PATH = "/__channel/probe";
 const RELOAD_FLAG = "oc.channelReloadedForControl";
@@ -48,12 +44,20 @@ export function registerServiceWorker(): Promise<ServiceWorkerRegistration> {
   const container = navigator.serviceWorker;
   const known = registrations.get(container);
   if (known) return known;
-  const pending = container.register(SW_URL, { updateViaCache: "none" });
+  const pending = SHELL_PATH === null ? container.register(SW_URL, { updateViaCache: "none" }) : shellRegistration(container);
   registrations.set(container, pending);
   pending.catch(() => {
     if (registrations.get(container) === pending) registrations.delete(container);
   });
   return pending;
+}
+
+/** 🔴 A station's console opened by the shell never registers a worker: this
+ * build's own worker would replace the static host's. */
+async function shellRegistration(container: ServiceWorkerContainer): Promise<ServiceWorkerRegistration> {
+  const reg = await container.getRegistration();
+  if (!reg) throw new Error("the worker that opened this page is gone");
+  return reg;
 }
 
 /** 🔴 The private key is not in here: the worker makes it and keeps it under
@@ -89,30 +93,6 @@ export type BrowserChannelState =
 
 function workerSupported(): boolean {
   return typeof navigator !== "undefined" && "serviceWorker" in navigator && typeof indexedDB !== "undefined";
-}
-
-function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(DB_STORE);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-async function idb<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest): Promise<T> {
-  const db = await openDb();
-  try {
-    return await new Promise<T>((resolve, reject) => {
-      const tx = db.transaction(DB_STORE, mode);
-      const req = run(tx.objectStore(DB_STORE));
-      tx.oncomplete = () => resolve(req.result as T);
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
-    });
-  } finally {
-    db.close();
-  }
 }
 
 export async function readChannelRecord(): Promise<ChannelRecord | null> {
@@ -514,7 +494,8 @@ async function waitForChannelWorker(ms: number): Promise<boolean> {
  * serve time. Read from the page itself so the decision never rests on an
  * unencrypted API answer. */
 export function pageSaysChannelOnly(doc: Document = document): boolean {
-  return channelOnlyMark(doc) === "1";
+  // No station serves the shell's page, so nothing marks it; it has no other way in.
+  return CONSOLE_SHELL || channelOnlyMark(doc) === "1";
 }
 
 function channelOnlyMark(doc: Document): string | null {
@@ -525,6 +506,7 @@ function channelOnlyMark(doc: Document): string | null {
  * whether enforce mode changed since it loaded. null: the shell could not be
  * read or carries no mark. */
 export async function stationSaysChannelOnly(): Promise<boolean | null> {
+  if (CONSOLE_SHELL) return true;
   try {
     const r = await fetch("/", { cache: "no-store" });
     if (!r.ok) return null;

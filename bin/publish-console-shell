@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# officraft — publish the console's frame (frontend/frame), the page that opens a
+# station's signed console from GitHub Pages, as the gh-pages branch.
+#
+#   bash bin/publish-console-shell           # dry run: make the commit, show what would change; pushes nothing
+#   bash bin/publish-console-shell --push    # the same, then push the commit to gh-pages; only from the tip of origin/main
+#   bash bin/publish-console-shell --check   # compare every file with the published page
+#
+# There is no build: the page is files as this checkout's commit holds them,
+# read from git, so an edited or ignored file here cannot reach it.
+#
+# The whole branch becomes this page: anything else on it is deleted, which the
+# dry run lists. The path follows the repository's name, so a fork's page is at
+# https://<owner>.github.io/<repository>/; OC_CONSOLE_SHELL_BASE and
+# OC_CONSOLE_SHELL_URL override the path and the address --check reads.
+#
+# To check a published page, use the commit named in the message of the gh-pages
+# commit.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$ROOT/bin/lib/toolchain.sh"
+
+# What the page uses from outside frontend/frame.
+SHARED_FILES=(
+  frontend/public/logo.svg
+  frontend/public/apple-touch-icon.png
+  frontend/public/icon-192.png
+  frontend/public/icon-512.png
+)
+
+MODE="${1:-}"
+case "$MODE" in
+  "" | --push | --check) ;;
+  *) echo "usage: bin/publish-console-shell [--push | --check]" >&2; exit 2 ;;
+esac
+NODE="$(oc_node)"
+cd "$ROOT"
+
+if [[ -n "$(git status --porcelain)" ]]; then
+  echo "FAIL — the working tree has changes, which would not be in the page: it is taken from the commit." >&2
+  exit 1
+fi
+SOURCE="$(git rev-parse HEAD)"
+if [[ "$MODE" == "--push" ]]; then
+  git fetch --quiet origin refs/heads/main
+  MAIN="$(git rev-parse FETCH_HEAD)"
+  if [[ "$SOURCE" != "$MAIN" ]]; then
+    echo "FAIL — only origin/main ($MAIN) is published; this checkout is at $SOURCE." >&2
+    exit 1
+  fi
+fi
+SLUG="$(git remote get-url origin | sed -E 's#/$##; s#\.git$##; s#^.*[:/]([^/:]+/[^/]+)$#\1#')"
+OWNER="$(printf '%s' "${SLUG%%/*}" | tr '[:upper:]' '[:lower:]')"
+BASE="${OC_CONSOLE_SHELL_BASE:-/${SLUG##*/}/}"
+# 🔴 Never "/" or in "/api/": the frame opens no console from there, because it
+# could not tell its own files from what a console asks its station
+# (frontend/frame/sw.js).
+if [[ ! "$BASE" =~ ^/([A-Za-z0-9._-]+/)+$ || "$BASE" =~ /\.{1,2}/ || "$BASE" == /api/* ]]; then
+  echo "FAIL — the page's path must look like /OffiCraft/ and not begin with /api/ (OC_CONSOLE_SHELL_BASE sets it), got $BASE" >&2
+  exit 1
+fi
+URL="${OC_CONSOLE_SHELL_URL:-https://$OWNER.github.io$BASE}"
+
+# <mode> <blob> <path in the repository>, without the frame's tests.
+frame_files() {
+  git ls-tree -r --format='%(objectmode) %(objectname) %(path)' "$SOURCE" -- frontend/frame/ "${SHARED_FILES[@]}" |
+    grep -v '\.test\.ts$'
+}
+FILES="$(frame_files)"
+for file in frontend/frame/{index.html,frame.js,sw.js,keys.js,manifest.webmanifest} "${SHARED_FILES[@]}"; do
+  if [[ "$FILES"$'\n' != *" $file"$'\n'* ]]; then
+    echo "FAIL — $SOURCE has no $file" >&2
+    exit 1
+  fi
+done
+
+if [[ "$MODE" == "--check" ]]; then
+  WORK="$(mktemp -d "${TMPDIR:-/tmp}/publish-console-shell.XXXXXX")"
+  trap 'rm -rf "$WORK"' EXIT
+  checked=0
+  differing=0
+  while read -r _mode blob path; do
+    name="${path##*/}"
+    checked=$((checked + 1))
+    git cat-file blob "$blob" > "$WORK/committed"
+    # The query gets past the copy a CDN may still hold of the page before.
+    if ! curl -fsSL --compressed -o "$WORK/served" "$URL$name?check=$SOURCE" < /dev/null; then
+      echo "  missing    $name"
+      differing=$((differing + 1))
+    elif ! cmp -s "$WORK/served" "$WORK/committed"; then
+      echo "  different  $name"
+      differing=$((differing + 1))
+    fi
+  done <<<"$FILES"
+  if ((differing > 0)); then
+    echo "FAIL — $differing of $checked files at $URL are not those of $SOURCE." >&2
+    exit 1
+  fi
+  echo "[publish-console-shell] all $checked files at $URL equal those of $SOURCE"
+  exit 0
+fi
+
+# 🔴 With a key missing or wrong the page opens no station, and a browser takes
+# a corrected page only after all its tabs were closed.
+git show "$SOURCE:frontend/frame/keys.js" | "$NODE" -e '
+  const { createPublicKey } = require("node:crypto");
+  const refuse = (why) => { console.error(`FAIL — frontend/frame/keys.js ${why}`); process.exit(1); };
+  const self = {};
+  try {
+    new Function("self", require("node:fs").readFileSync(0, "utf8"))(self);
+  } catch (err) {
+    refuse(`does not run: ${err.message}`);
+  }
+  const keys = self.OC_FRAME_KEYS;
+  if (!Array.isArray(keys) || keys.length === 0) refuse("lists no public key");
+  const seen = new Set();
+  keys.forEach((jwk, i) => {
+    if (jwk?.kty !== "EC" || jwk.crv !== "P-256") refuse(`key ${i + 1} is not an ECDSA P-256 key`);
+    if ("d" in jwk) refuse(`key ${i + 1} is a PRIVATE key: it must be replaced, not only removed`);
+    // As the browser: a key whose own use forbids verifying is refused there.
+    if ((jwk.use ?? "sig") !== "sig" || !(jwk.key_ops ?? ["verify"]).includes("verify")) refuse(`key ${i + 1} is not for verifying`);
+    try {
+      seen.add(createPublicKey({ key: jwk, format: "jwk" }).export({ type: "spki", format: "der" }).toString("hex"));
+    } catch (err) {
+      refuse(`key ${i + 1} cannot be read: ${err.message}`);
+    }
+  });
+  if (seen.size < 2) refuse("must list two different keys, the main one and the spare");
+'
+
+# A commit made from the blobs alone, without checking anything out.
+echo "[publish-console-shell] publishing the frame of $SOURCE at $URL"
+PARENT=""
+if [[ -n "$(git ls-remote origin refs/heads/gh-pages)" ]]; then
+  git fetch --quiet origin refs/heads/gh-pages
+  PARENT="$(git rev-parse FETCH_HEAD)"
+fi
+# The branch's root is the repository's own path, so the page lies below it.
+BELOW="$(cut -d/ -f3- <<<"$BASE")"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/publish-console-shell.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+export GIT_INDEX_FILE="$WORK/index"
+{
+  # Without it GitHub runs Jekyll over the files.
+  printf '100644 %s\t.nojekyll\n' "$(git hash-object -w --stdin < /dev/null)"
+  while read -r mode blob path; do
+    printf '%s %s\t%s\n' "$mode" "$blob" "$BELOW${path##*/}"
+  done <<<"$FILES"
+} | git update-index --add --index-info
+TREE="$(git write-tree)"
+unset GIT_INDEX_FILE
+if [[ -n "$PARENT" && "$TREE" == "$(git rev-parse "$PARENT^{tree}")" ]]; then
+  echo "[publish-console-shell] gh-pages already holds this page; nothing to publish"
+  exit 0
+fi
+COMMIT="$(git commit-tree "$TREE" ${PARENT:+-p "$PARENT"} -m "Publish the console page of $SOURCE")"
+echo "[publish-console-shell] $COMMIT would change gh-pages by:"
+git diff-tree -r --stat "${PARENT:-$(git hash-object -t tree /dev/null)}" "$COMMIT"
+
+if [[ "$MODE" != "--push" ]]; then
+  echo "[publish-console-shell] dry run: nothing was pushed"
+  exit 0
+fi
+# No --force: a push someone else made meanwhile is refused, not overwritten.
+git push origin "$COMMIT:refs/heads/gh-pages"
+echo "[publish-console-shell] pushed; GitHub needs a few minutes, then run: bash bin/publish-console-shell --check"

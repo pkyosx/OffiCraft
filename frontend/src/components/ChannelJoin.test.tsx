@@ -841,7 +841,7 @@ describe("ChannelBlockedPage passkey join", () => {
     [
       "this address cannot carry a passkey (400)",
       { ok: false, status: 400, error: "passkeys are not available on this host" },
-      "這個網址不能使用通行密鑰，請改用新增通行密鑰時的網址開啟主控台，或改用密碼。",
+      "這個網址不能使用通行密鑰，請改用新增通行密鑰時的網址開啟控制台，或改用密碼。",
       "Passkeys can't be used at this address; open the console at the address where the passkey was added, or use the password.",
     ],
     [

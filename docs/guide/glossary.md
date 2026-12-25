@@ -105,7 +105,7 @@ This page lists what each term in the console and the user guide means, and whic
 
 ## Account, security, and settings
 
-- **Account security**: the place in the avatar menu for changing your password, two-factor authentication, and passkeys, and for enforcing encryption on the encrypted channel. See [Protect your studio](security.md).
+- **Account security**: the place in the avatar menu for changing your password, two-factor authentication, and passkeys, for enforcing encryption on the encrypted channel, and for opening the console from a GitHub page. See [Protect your studio](security.md).
 - **Two-factor authentication**: at sign-in, besides the password, you also enter a 6-digit code from an authenticator app.
 - **Passkeys**: sign in with your device's biometrics or screen lock, without typing a password.
 - **Claim code**: the one-time code needed the first time you set the admin password.
@@ -123,7 +123,7 @@ This page lists what each term in the console and the user guide means, and whic
 - **Advanced settings**: the other system parameters in Settings (thresholds, size caps, intervals, number of backups kept, developer mode, and so on). See [Settings](settings.md).
 - **System update & backup**: the Settings page for checking for updates, upgrading, automatic updates, the update check interval, and backup health.
 - **Security settings**: the Settings page for Your login lifetime, Member login lifetime and Machine login lifetime; it also shows Signing keys while Developer mode is on. See [Settings](settings.md).
-- **Developer mode**: the switch at the bottom of Settings › Advanced settings, off by default. While it is off, every document in Global context except User language and User additions is locked and nobody can change it, and the member details hide the Initial prompt and Resume summary cards. See [Settings](settings.md).
+- **Developer mode**: the switch at the bottom of Settings › Advanced settings, off by default. While it is off, every document in Global context except User language and User additions is locked and nobody can change it, and the member details hide the Initial prompt and Resume summary cards. While it is on, the switch for opening the console from a GitHub page is also shown; that switch stays visible as long as it is on itself. See [Settings](settings.md).
 - **Receive beta versions**: also includes pre-release versions when checking for updates.
 - **Backup health**: shows whether scheduled backups are working (Backups are healthy, Backups are failing, Cannot tell). See [Troubleshooting and FAQ](troubleshooting.md).
 
