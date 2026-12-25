@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { __injectMockReplyCard, __resetMock, __setMockExternalBaseUrl, mockApi } from "../api/mock";
 import { openStationOn } from "../test/stationAddress";
 import { reportThisAddress } from "./publicAddressReport";
-import { NoPublicAddressError, turnReplyCardExternal } from "./turnReplyCardExternal";
+import { getChatDraft, replyCardExternalTextDraftKey, resetChatDrafts, saveChatDraftText } from "./chatDraftStore";
+import { NoPublicAddressError, turnReplyCardBack, turnReplyCardExternal } from "./turnReplyCardExternal";
 
 const ID = "rc-aaaaaaaaaaaa";
 const inject = (status: "waiting" | "answered" = "waiting") =>
@@ -24,6 +25,7 @@ const inject = (status: "waiting" | "answered" = "waiting") =>
 
 beforeEach(() => {
   __resetMock();
+  resetChatDrafts();
   localStorage.clear();
 });
 afterEach(() => {
@@ -122,4 +124,18 @@ describe("turnReplyCardExternal", () => {
     openStationOn("http://localhost:7755");
     await expect(turnReplyCardExternal(ID, {})).rejects.toMatchObject({ status: 409 });
   });
+});
+
+it("a card taken back leaves no unsaved text behind; one that could not be keeps them", async () => {
+  __setMockExternalBaseUrl("https://station.example");
+  inject();
+  await turnReplyCardExternal(ID, {});
+  const texts = () => ["message", "externalNote"].map((field) => getChatDraft(replyCardExternalTextDraftKey(ID, field))?.text);
+  for (const field of ["message", "externalNote"]) saveChatDraftText(replyCardExternalTextDraftKey(ID, field), field);
+  const card = await mockApi.getReplyCard(ID);
+  vi.spyOn(mockApi, "turnBackExternalReplyCard").mockRejectedValueOnce(new TypeError("offline"));
+  await expect(turnReplyCardBack(card)).rejects.toThrow("offline");
+  expect(texts()).toEqual(["message", "externalNote"]);
+  await turnReplyCardBack(card);
+  expect(texts()).toEqual([undefined, undefined]);
 });

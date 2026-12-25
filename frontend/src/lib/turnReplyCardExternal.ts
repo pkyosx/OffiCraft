@@ -2,6 +2,7 @@ import { api } from "../api";
 import type { ReplyCardExternalReceipt, ReplyCardExternalTexts, ReplyCardRow } from "../api/adapter";
 import { isHttpStatus } from "../api/errors";
 import { awaitsConfirmation, awaitsExternal, externalBaseUrl } from "./externalCard";
+import { clearChatDraft, replyCardExternalTextDraftKey } from "./chatDraftStore";
 import { TERMINAL_TASK_STATUSES } from "./taskStatus";
 
 /** The station knows no address other people can open it on, and this page is
@@ -47,6 +48,8 @@ export async function turnReplyCardBack(
     throw new AnsweredMeanwhileError();
   }
   await api.turnBackExternalReplyCard(card.id);
+  // Not left to the next list: without one, sharing the card again would bring them back.
+  for (const field of ["message", "externalNote"]) clearChatDraft(replyCardExternalTextDraftKey(card.id, field));
 }
 
 /** Whether a write failed because the card is no longer as it was read. */

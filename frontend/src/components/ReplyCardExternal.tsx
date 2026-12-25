@@ -25,6 +25,7 @@ import { ReplyCardActionPopover } from "./ReplyCardActionPopover";
 import { MakeExternalActionIcon } from "./replyCardActionIcons";
 import { ChatBubbleIcon, FileTextIcon, PencilIcon } from "./icons";
 import "./replies.css";
+import "./card-head.css"; // .card-head__icon-btn
 import "./card-meta.css";
 import "./office.css"; // .chat__input
 import "./reply-card-external.css";

@@ -17,6 +17,7 @@ import {
   hasAnyChatDraft,
   replyCardExternalTextDraftKey,
   resetChatDrafts,
+  saveChatDraftText,
 } from "../lib/chatDraftStore";
 import { selectRepliesTab } from "../test/tasksFilter";
 import { CircleCheckIcon, UserIcon } from "./icons";
@@ -440,6 +441,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     const form = textBox("給對方的話").closest("form")!;
     fireEvent.submit(form);
     fireEvent.submit(form);
+    fireEvent.keyDown(textBox("給對方的話"), { key: "Escape" });
     expect(textBox("給對方的話").readOnly).toBe(true);
     await waitFor(() => expect(screen.getByTestId("external-message").textContent).toBe("給對方的話拜託"));
     expect(send).toHaveBeenCalledTimes(1);
@@ -489,6 +491,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     fireEvent.click(screen.getByRole("button", { name: "儲存" }));
     expect((await screen.findByTestId("external-texts-error")).textContent).toBe("儲存失敗，請稍後重試");
     expect(textBox("外部備註").value).toBe("已發到 Slack");
+    expect(textBox("外部備註").readOnly).toBe(false);
   });
 
   it("under review both texts can change", async () => {
@@ -935,4 +938,19 @@ it("a chat card handed out while folded, never read, has its new actions in the 
   fireEvent.click(await screen.findByTestId("external-texts-apply"));
   await waitFor(() => expect(menuLabels()).toEqual(["複製外部連結", "取消分享", "作廢"]));
   expect(screen.getByTestId("chat-reply-card-expand")).toBeTruthy();
+});
+
+it.each([
+  ["waiting for someone outside", {}],
+  ["under review", { external: { ...ASKED, answeredTs: now() - 60 }, externalAnswer: words() }],
+  ["snoozed", { snoozedUntilTs: now() + 3600 }],
+] satisfies [string, Partial<ReplyCard>][])("a text being typed outlives a read of the waiting cards while its card is %s", async (_, over) => {
+  inject({ external: ASKED, ...over });
+  const [kept, spent] = [CARD_ID, "rc-settled"].map((id) => replyCardExternalTextDraftKey(id, "message"));
+  saveChatDraftText(kept, "寫到一半");
+  saveChatDraftText(spent, "已經不能存");
+  page(null);
+  expect(getChatDraft(kept)?.text, "before the first read").toBe("寫到一半");
+  await waitFor(() => expect(getChatDraft(spent)).toBeUndefined());
+  expect(getChatDraft(kept)?.text).toBe("寫到一半");
 });
