@@ -26,6 +26,7 @@ const EXTERNAL_CARD = {
   attachments: [],
   text_max_chars: 2000,
 };
+const AUTH_STATUS = { password_set: true, display_language: "zh" };
 const DIFF_QUERY = "before=att-0123456789ab&after=att-ba9876543210";
 
 // The first import of the console's modules transforms them all (seconds, more
@@ -51,7 +52,7 @@ beforeEach(() => {
       const req = input instanceof Request ? input : new Request(new URL(String(input), "http://localhost"), init);
       sent.push({ url: req.url, auth: req.headers.get("Authorization") });
       const path = new URL(req.url).pathname;
-      const body = path === "/api/diff" ? DIFF_PAIR : path.startsWith("/api/external-cards/") ? EXTERNAL_CARD : {};
+      const body = path === "/api/diff" ? DIFF_PAIR : path.startsWith("/api/external-cards/") ? EXTERNAL_CARD : AUTH_STATUS;
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     }),
   );
@@ -165,19 +166,19 @@ describe("a signed comparison link on a station that only accepts the channel", 
 // The external answer page is opened by someone with no account, on a station
 // that may accept nothing but the channel from everyone else.
 describe("an external reply card's link", () => {
-  it("shows the question with only the link's token, in a browser that holds a sign-in and has not joined", async () => {
+  it("shows the question with only the link's token, in the station's language, in a browser that holds a sign-in and has not joined", async () => {
     guard.result = { kind: "blocked", reason: "enforce-not-joined", detail: "" };
-    localStorage.setItem("oc.language", "zh");
+    localStorage.setItem("oc.language", "en");
     window.history.replaceState({}, "", "/ask#card-token");
     await boot();
     await waitFor(() => expect(screen.getByTestId("ask-card").textContent).toContain("Keep the column?"));
     await new Promise((r) => setTimeout(r, 20));
-    // The one read, which StrictMode doubles here.
+    // The card's one read, which StrictMode doubles here, and the station's language.
     expect(new Set(sent.map((r) => `${new URL(r.url).pathname} ${r.auth}`))).toEqual(
-      new Set(["/api/external-cards/card-token null"]),
+      new Set(["/api/auth/status null", "/api/external-cards/card-token null"]),
     );
     expect(guard.starts, "no channel, no service worker").toBe(0);
     expect(document.querySelector('meta[name="referrer"]')?.getAttribute("content")).toBe("no-referrer");
-    expect(screen.getByText("Craft your own AI office"), "the browser's language").toBeTruthy();
+    expect(screen.getByText("打造你自己的 AI 辦公室")).toBeTruthy();
   });
 });

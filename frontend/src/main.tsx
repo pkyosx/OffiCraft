@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nProvider } from "./i18n";
-import { browserLanguage } from "./lib/browserLanguage";
+import { visitorPageLanguage } from "./lib/browserLanguage";
 import { AuthGate } from "./AuthGate";
 import { DiffPage } from "./components/DiffPage";
 import { ExternalAskPage } from "./components/ExternalAskPage";
@@ -61,12 +61,15 @@ if (httpsTarget !== null) {
   referrer.name = "referrer";
   referrer.content = "no-referrer";
   document.head.append(referrer);
-  createRoot(document.getElementById("root")!).render(
-    <StrictMode>
-      <I18nProvider visitorLanguage={browserLanguage()}>
-        <ExternalAskPage />
-      </I18nProvider>
-    </StrictMode>
+  // Asked before the first render, so that the words never change on screen.
+  void visitorPageLanguage().then((language) =>
+    createRoot(document.getElementById("root")!).render(
+      <StrictMode>
+        <I18nProvider visitorLanguage={language}>
+          <ExternalAskPage />
+        </I18nProvider>
+      </StrictMode>
+    ),
   );
 } else {
   const root = createRoot(document.getElementById("root")!);
