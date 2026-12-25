@@ -186,14 +186,14 @@ type StepGeometry = {
   nameLineHeight: number;
   firstLine: Box;
   firstLineHeight: number;
-  pill: Box;
+  pills: { kind: string; text: string; box: Box; over: number }[];
   shield: Box | null;
   marker: Box;
   replyCard: Box | null;
   rowOverflow: number;
 };
 
-/** Every step's box, title, time pill, shield and timeline icon as drawn. */
+/** Every step's box, title, time pills, shield and timeline icon as drawn. */
 async function stepGeometry(cmp: any): Promise<{ card: Box; steps: StepGeometry[] }> {
   return cmp.locator(".task-timeline").evaluate((tl: HTMLElement) => {
     const box = (el: Element | null) => (el ? (el.getBoundingClientRect().toJSON() as Box) : null);
@@ -216,7 +216,12 @@ async function stepGeometry(cmp: any): Promise<{ card: Box; steps: StepGeometry[
           nameLineHeight: parseFloat(getComputedStyle(name).lineHeight),
           firstLine: box(firstLine)!,
           firstLineHeight: lineHeight,
-          pill: box(step.querySelector(".task-step__time"))!,
+          pills: [...step.querySelectorAll<HTMLElement>(".task-step__time")].map((p) => ({
+            kind: p.dataset.testid!,
+            text: p.textContent!,
+            box: box(p)!,
+            over: p.scrollWidth - p.clientWidth,
+          })),
           shield: box(step.querySelector('[data-testid="step-gate"]')),
           marker: box(row.querySelector('[data-testid="step-marker"]'))!,
           replyCard: box(step.querySelector('[data-testid="task-reply-card"]')),
@@ -267,103 +272,166 @@ async function stageGeometry(cmp: any): Promise<{ headerMarkers: number; label: 
 const overlaps = (a: Box, b: Box) =>
   a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
 
-for (const width of [320, 375, 390, 1440]) {
-  for (const language of ["zh", "en"] as const) {
-    test(`each step keeps its time pill on the title's first line, its shield on the corner and its own icon on the timeline beside its title line (a parallel stage's steps bracketed together, its header with no icon), and the task's time pill sits on the 步驟 N/M line @${width}px ${language}`, async ({
-      mount,
-      page,
-    }) => {
-      await page.setViewportSize({ width, height: 1400 });
-      await loadProductionFonts(page, FONTS);
-      const cmp = await mount(<TaskCardSectionsStory description="short" steps="all" language={language} />);
-      await cmp.locator(".task-card__head").first().click();
-      await expect(cmp.getByTestId("task-step")).toHaveCount(9);
-      await expect(cmp.getByTestId("task-reply-card")).toBeVisible();
-      // FONTS waits for two faces only; the rest (the English titles' Latin
-      // subset among them) start loading at first layout. Measure once they
-      // land, or the steps and the bracket below can be read either side of
-      // the swap.
-      await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      const g = await stepGeometry(cmp);
-      const at = `[${width}px ${language}]`;
+/** The pills each step of the story draws, left to right. */
+const STEP_PILLS: Record<string, [kind: string, text: string][]> = {
+  "s-done": [["step-worked", "7m"]],
+  "s-progress": [["step-waited", "12m"], ["step-worked", "2h"]],
+  "s-par-1": [["step-waited", "14m"], ["step-worked", "40m"]],
+  "s-par-2": [],
+  "s-gate-pending": [],
+  "s-gate-waiting": [["step-waited", "23h"], ["step-worked", "5h"]],
+  "s-gate-done": [["step-waited", "999d"]],
+  "s-external": [["step-worked", "3d"]],
+  "s-superseded": [["step-waited", "25m"], ["step-worked", "40m"]],
+};
 
-      const fromRight = g.steps.map((s) => s.step.right - s.pill.right);
-      const topLevelPillRight = g.steps.filter((s) => !s.inParallel).map((s) => s.pill.right);
-      expect.soft(Math.max(...fromRight) - Math.min(...fromRight), `${at} pill inset from the step's right edge differs`).toBeLessThanOrEqual(0.5);
-      expect.soft(Math.max(...topLevelPillRight) - Math.min(...topLevelPillRight), `${at} top-level pills' right edges differ`).toBeLessThanOrEqual(0.5);
+/** The steps whose two pills are drawn one under the other, because side by
+ * side they would squeeze the title. */
+const STACKED: Record<number, string[]> = {
+  320: ["s-progress", "s-par-1", "s-gate-waiting", "s-superseded"],
+  375: ["s-par-1"],
+  390: [],
+  1440: [],
+};
 
-      for (const s of g.steps) {
-        const id = `${at} ${s.id}`;
-        const pillMid = (s.pill.top + s.pill.bottom) / 2;
-        expect.soft(pillMid, `${id} pill below the title's first line`).toBeLessThan(s.name.top + s.nameLineHeight);
-        expect.soft(pillMid, `${id} pill above the title`).toBeGreaterThan(s.name.top);
-        expect.soft(s.pill.left, `${id} pill outside the step (left)`).toBeGreaterThanOrEqual(s.step.left);
-        expect.soft(s.pill.right, `${id} pill outside the step (right)`).toBeLessThanOrEqual(s.step.right);
-        expect.soft(s.name.right, `${id} title runs under the pill`).toBeLessThanOrEqual(s.pill.left + 0.5);
-        expect.soft(s.name.left, `${id} title outside the step`).toBeGreaterThanOrEqual(s.step.left);
-        expect.soft(s.pill.left - s.name.right, `${id} title column stops short of the pill`).toBeLessThanOrEqual(8.5);
-        expect.soft(s.rowOverflow, `${id} step header overflows`).toBeLessThanOrEqual(0);
+for (const [width, language, wider] of [320, 375, 390, 1440].flatMap((w) =>
+  (["zh", "en"] as const).flatMap((l) => [false, true].map((s) => [w, l, s] as const))
+)) {
+  test(`each step keeps its time pills on the title's first line, its shield on the corner and its own icon on the timeline beside its title line (a parallel stage's steps bracketed together, its header with no icon), and the task's time pill sits on the 步驟 N/M line @${width}px ${language}${wider ? " +0.5px letter-spacing" : ""}`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 1400 });
+    await loadProductionFonts(page, FONTS);
+    const cmp = await mount(<TaskCardSectionsStory description="short" steps="all" language={language} />);
+    if (wider) await page.addStyleTag({ content: "* { letter-spacing: 0.5px !important; }" });
+    await cmp.locator(".task-card__head").first().click();
+    await expect(cmp.getByTestId("task-step")).toHaveCount(9);
+    await expect(cmp.getByTestId("task-reply-card")).toBeVisible();
+    // FONTS waits for two faces only; the rest (the English titles' Latin
+    // subset among them) start loading at first layout. Measure once they
+    // land, or the steps and the bracket below can be read either side of
+    // the swap.
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const g = await stepGeometry(cmp);
+    const at = `[${width}px ${language}${wider ? " +0.5px" : ""}]`;
 
-        const markerMid = (s.marker.top + s.marker.bottom) / 2;
-        const lineMid = s.firstLine.top + s.firstLineHeight / 2;
-        expect.soft(Math.abs(markerMid - lineMid), `${id} timeline icon off the first text line`).toBeLessThanOrEqual(1.5);
-        expect.soft(s.marker.right, `${id} timeline icon runs into the box`).toBeLessThanOrEqual((s.group ?? s.step).left);
+    expect(
+      Object.fromEntries(g.steps.map((s) => [s.id, s.pills.map((p) => [p.kind, p.text])])),
+      `${at} pills on each step`
+    ).toEqual(STEP_PILLS);
+    const timed = g.steps.filter((s) => s.pills.length > 0).map((s) => ({ ...s, last: s.pills[s.pills.length - 1].box }));
+    const fromRight = timed.map((s) => s.step.right - s.last.right);
+    const topLevelPillRight = timed.filter((s) => !s.inParallel).map((s) => s.last.right);
+    expect.soft(Math.max(...fromRight) - Math.min(...fromRight), `${at} pill inset from the step's right edge differs`).toBeLessThanOrEqual(0.5);
+    expect.soft(Math.max(...topLevelPillRight) - Math.min(...topLevelPillRight), `${at} top-level pills' right edges differ`).toBeLessThanOrEqual(0.5);
 
-        if (s.replyCard) {
-          expect.soft(s.replyCard.right, `${id} reply card past the step`).toBeLessThanOrEqual(s.step.right);
+    for (const s of g.steps) {
+      const id = `${at} ${s.id}`;
+      const stacked = STACKED[width].includes(s.id);
+      for (const [i, { kind, box: pill, over }] of s.pills.entries()) {
+        if (i === 0 || !stacked) {
+          const pillMid = (pill.top + pill.bottom) / 2;
+          expect.soft(pillMid, `${id} ${kind} pill below the title's first line`).toBeLessThan(s.name.top + s.nameLineHeight);
+          expect.soft(pillMid, `${id} ${kind} pill above the title`).toBeGreaterThan(s.name.top);
+        }
+        expect.soft(pill.width, `${id} ${kind} pill width`).toBe(64);
+        expect.soft(over, `${id} ${kind} pill content overflows`).toBeLessThanOrEqual(0);
+        expect.soft(pill.right, `${id} ${kind} pill outside the step (right)`).toBeLessThanOrEqual(s.step.right);
+      }
+      if (s.pills.length === 2) {
+        const [waited, worked] = s.pills.map((p) => p.box);
+        if (stacked) {
+          expect.soft(worked.top - waited.bottom, `${id} gap between the stacked pills`).toBeCloseTo(6, 1);
+          expect.soft(worked.right, `${id} stacked pills' right edges differ`).toBeCloseTo(waited.right, 1);
+        } else {
+          expect.soft(worked.left - waited.right, `${id} gap between the pills`).toBeCloseTo(6, 1);
         }
       }
+      expect.soft(s.name.width, `${id} title squeezed`).toBeGreaterThanOrEqual(52);
+      const titleEnd = s.pills.length > 0 ? s.pills[0].box.left : s.step.right - 14;
+      expect.soft(s.name.right, `${id} title runs under the pills`).toBeLessThanOrEqual(titleEnd + 0.5);
+      expect.soft(s.name.left, `${id} title outside the step`).toBeGreaterThanOrEqual(s.step.left);
+      expect.soft(titleEnd - s.name.right, `${id} title column stops short of the pills`).toBeLessThanOrEqual(8.5);
+      expect.soft(s.rowOverflow, `${id} step header overflows`).toBeLessThanOrEqual(0);
 
-      const markerLefts = g.steps.map((s) => s.marker.left);
-      expect.soft(Math.max(...markerLefts) - Math.min(...markerLefts), `${at} timeline icons not on one line`).toBeLessThanOrEqual(0.5);
-      const grouped = g.steps.filter((s) => s.inParallel);
-      expect(grouped.map((s) => s.id), `${at} steps in the parallel stage`).toEqual(["s-par-1", "s-par-2"]);
-      const stage = await stageGeometry(cmp);
-      expect.soft(stage.headerMarkers, `${at} icons on the stage header row`).toBe(0);
-      const firstIcon = grouped[0].marker;
-      const lastIcon = grouped[grouped.length - 1].marker;
-      expect.soft(stage.bracket.top, `${at} bracket starts below the first grouped icon's top`).toBeLessThanOrEqual(firstIcon.top);
-      expect.soft(stage.bracket.bottom, `${at} bracket ends above the last grouped icon's bottom`).toBeGreaterThanOrEqual(lastIcon.bottom);
-      expect.soft(stage.bracketGap, `${at} bracket broken between grouped icons`).toBeLessThanOrEqual(0.5);
-      expect.soft(stage.bracket.top, `${at} bracket climbs onto the stage header`).toBeGreaterThan(stage.label.bottom);
-      expect.soft(stage.bracket.left, `${at} bracket over the icons`).toBeGreaterThanOrEqual(firstIcon.right);
-      expect.soft(stage.bracket.right, `${at} bracket inside the stage frame`).toBeLessThanOrEqual(grouped[0].group!.left);
+      const markerMid = (s.marker.top + s.marker.bottom) / 2;
+      const lineMid = s.firstLine.top + s.firstLineHeight / 2;
+      expect.soft(Math.abs(markerMid - lineMid), `${id} timeline icon off the first text line`).toBeLessThanOrEqual(1.5);
+      expect.soft(s.marker.right, `${id} timeline icon runs into the box`).toBeLessThanOrEqual((s.group ?? s.step).left);
 
-      const gated = g.steps.filter((s) => s.shield);
-      expect(gated.map((s) => s.id), `${at} steps with a shield`).toEqual(["s-par-2", "s-gate-pending", "s-gate-waiting", "s-gate-done"]);
-      for (const s of gated) {
-        const shield = s.shield!;
-        const id = `${at} ${s.id}`;
-        expect.soft(overlaps(shield, s.pill), `${id} shield over the pill`).toBe(false);
-        expect.soft(shield.right, `${id} shield past the card`).toBeLessThanOrEqual(g.card.right);
-        expect.soft(shield.left < s.step.right && shield.right > s.step.right, `${id} shield not on the box's right edge`).toBe(true);
-        expect.soft(shield.top < s.step.top && shield.bottom > s.step.top, `${id} shield not on the box's top edge`).toBe(true);
-        if (s.above) {
-          expect.soft(overlaps(shield, s.above), `${id} shield over the step above`).toBe(false);
-        }
-        if (s.group) {
-          expect.soft(shield.right, `${id} shield past the parallel stage (right)`).toBeLessThanOrEqual(s.group.right);
-          expect.soft(shield.top, `${id} shield past the parallel stage (top)`).toBeGreaterThanOrEqual(s.group.top);
-        }
+      if (s.replyCard) {
+        expect.soft(s.replyCard.right, `${id} reply card past the step`).toBeLessThanOrEqual(s.step.right);
       }
+    }
 
-      const progress = await cmp.locator(".task-card__progress").evaluate((el: HTMLElement) => {
-        const box = (sel: string) => el.querySelector(sel)!.getBoundingClientRect().toJSON() as Box;
-        return {
-          text: box('[data-testid="task-progress"]'),
-          pill: box('[data-testid="task-elapsed"]'),
-          card: el.closest(".task-card")!.getBoundingClientRect().toJSON() as Box,
-          top: el.getBoundingClientRect().top,
-          aboveBottom: el.previousElementSibling!.getBoundingClientRect().bottom,
-        };
-      });
-      expect.soft(progress.top - progress.aboveBottom, `${at} progress bar not set apart from the fields above`).toBeGreaterThanOrEqual(19.5);
-      const textMid = (progress.text.top + progress.text.bottom) / 2;
-      const pillMid = (progress.pill.top + progress.pill.bottom) / 2;
-      expect.soft(Math.abs(textMid - pillMid), `${at} task time pill off the 步驟 N/M line`).toBeLessThanOrEqual(1.5);
-      expect.soft(progress.pill.left, `${at} task time pill before the 步驟 N/M text`).toBeGreaterThanOrEqual(progress.text.right);
-      expect.soft(progress.pill.right, `${at} task time pill past the card`).toBeLessThanOrEqual(progress.card.right);
-      expect.soft(await pageOverflow(page), `${at} page horizontal scroll`).toBeLessThanOrEqual(0);
+    const markerLefts = g.steps.map((s) => s.marker.left);
+    expect.soft(Math.max(...markerLefts) - Math.min(...markerLefts), `${at} timeline icons not on one line`).toBeLessThanOrEqual(0.5);
+    const grouped = g.steps.filter((s) => s.inParallel);
+    expect(grouped.map((s) => s.id), `${at} steps in the parallel stage`).toEqual(["s-par-1", "s-par-2"]);
+    const stage = await stageGeometry(cmp);
+    expect.soft(stage.headerMarkers, `${at} icons on the stage header row`).toBe(0);
+    const firstIcon = grouped[0].marker;
+    const lastIcon = grouped[grouped.length - 1].marker;
+    expect.soft(stage.bracket.top, `${at} bracket starts below the first grouped icon's top`).toBeLessThanOrEqual(firstIcon.top);
+    expect.soft(stage.bracket.bottom, `${at} bracket ends above the last grouped icon's bottom`).toBeGreaterThanOrEqual(lastIcon.bottom);
+    expect.soft(stage.bracketGap, `${at} bracket broken between grouped icons`).toBeLessThanOrEqual(0.5);
+    expect.soft(stage.bracket.top, `${at} bracket climbs onto the stage header`).toBeGreaterThan(stage.label.bottom);
+    expect.soft(stage.bracket.left, `${at} bracket over the icons`).toBeGreaterThanOrEqual(firstIcon.right);
+    expect.soft(stage.bracket.right, `${at} bracket inside the stage frame`).toBeLessThanOrEqual(grouped[0].group!.left);
+
+    const gated = g.steps.filter((s) => s.shield);
+    expect(gated.map((s) => s.id), `${at} steps with a shield`).toEqual(["s-par-2", "s-gate-pending", "s-gate-waiting", "s-gate-done"]);
+    for (const s of gated) {
+      const shield = s.shield!;
+      const id = `${at} ${s.id}`;
+      expect.soft(s.pills.some((p) => overlaps(shield, p.box)), `${id} shield over a pill`).toBe(false);
+      expect.soft(shield.right, `${id} shield past the card`).toBeLessThanOrEqual(g.card.right);
+      expect.soft(shield.left < s.step.right && shield.right > s.step.right, `${id} shield not on the box's right edge`).toBe(true);
+      expect.soft(shield.top < s.step.top && shield.bottom > s.step.top, `${id} shield not on the box's top edge`).toBe(true);
+      if (s.above) {
+        expect.soft(overlaps(shield, s.above), `${id} shield over the step above`).toBe(false);
+      }
+      if (s.group) {
+        expect.soft(shield.right, `${id} shield past the parallel stage (right)`).toBeLessThanOrEqual(s.group.right);
+        expect.soft(shield.top, `${id} shield past the parallel stage (top)`).toBeGreaterThanOrEqual(s.group.top);
+      }
+    }
+
+    const progress = await cmp.locator(".task-card__progress").evaluate((el: HTMLElement) => {
+      const box = (sel: string) => el.querySelector(sel)!.getBoundingClientRect().toJSON() as Box;
+      return {
+        text: box('[data-testid="task-progress"]'),
+        pill: box('[data-testid="task-elapsed"]'),
+        card: el.closest(".task-card")!.getBoundingClientRect().toJSON() as Box,
+        top: el.getBoundingClientRect().top,
+        aboveBottom: el.previousElementSibling!.getBoundingClientRect().bottom,
+      };
     });
-  }
+    expect.soft(progress.top - progress.aboveBottom, `${at} progress bar not set apart from the fields above`).toBeGreaterThanOrEqual(19.5);
+    const textMid = (progress.text.top + progress.text.bottom) / 2;
+    const pillMid = (progress.pill.top + progress.pill.bottom) / 2;
+    expect.soft(Math.abs(textMid - pillMid), `${at} task time pill off the 步驟 N/M line`).toBeLessThanOrEqual(1.5);
+    expect.soft(progress.pill.left, `${at} task time pill before the 步驟 N/M text`).toBeGreaterThanOrEqual(progress.text.right);
+    expect.soft(progress.pill.right, `${at} task time pill past the card`).toBeLessThanOrEqual(progress.card.right);
+    expect.soft(await pageOverflow(page), `${at} page horizontal scroll`).toBeLessThanOrEqual(0);
+  });
 }
+
+test("the pills' cup and star stand still, the cup in the amber of a waiting state and the star in the muted text colour", async ({ mount, page }) => {
+  await page.setViewportSize({ width: 390, height: 1400 });
+  const cmp = await mount(<TaskCardSectionsStory description="short" steps="all" />);
+  await cmp.locator(".task-card__head").first().click();
+  const row = cmp.locator('[data-step-id="s-progress"]');
+  const drawn = await row.locator(".task-step__time").evaluateAll((pills: HTMLElement[]) =>
+    pills.map((p) => ({
+      kind: p.dataset.testid,
+      color: getComputedStyle(p).color,
+      animations: [...new Set([p, ...p.querySelectorAll("*")].map((el) => getComputedStyle(el).animationName))],
+    }))
+  );
+  expect(drawn).toEqual([
+    { kind: "step-waited", color: "rgb(224, 179, 65)", animations: ["none"] },
+    { kind: "step-worked", color: await cmp.getByTestId("task-elapsed").evaluate((el: HTMLElement) => getComputedStyle(el).color), animations: ["none"] },
+  ]);
+});

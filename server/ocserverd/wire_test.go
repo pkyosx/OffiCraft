@@ -237,6 +237,8 @@ func TestNewTaskArtifactVersionDTO(t *testing.T) {
 }
 
 func TestNewTaskStepDTO(t *testing.T) {
+	waited, worked := 30.5, 100.25
+	times := stepTimes{WaitedBeforeStartSecs: &waited, WorkedSecs: &worked}
 	step := TaskStep{
 		ID: "s-1", TaskID: "t-1", OrderIdx: 2, Name: "build", DoD: "it compiles",
 		Status: StepStatusInProgress, ParallelGroup: "g1", IsGate: true,
@@ -245,12 +247,13 @@ func TestNewTaskStepDTO(t *testing.T) {
 	}
 
 	t.Run("every row field rides across and the note is reported as a rune count, never carried", func(t *testing.T) {
-		got := newTaskStepDTO(step, map[string]string{"rc-1": "waiting"}, 10000)
+		got := newTaskStepDTO(step, map[string]string{"rc-1": "waiting"}, 10000, times)
 		want := taskStepDTO{
 			ID: "s-1", TaskID: "t-1", OrderIdx: 2, Name: "build", DoD: "it compiles",
 			Status: "in_progress", ParallelGroup: "g1", IsGate: true,
 			ReplyCardID: "rc-1", ReplyCardStatus: "waiting", WaitingReason: "vendor",
 			NoteSizeChars: 7, NoteCapChars: 10000, StartedTS: 100.5, FinishedTS: 0,
+			stepTimes: times,
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("newTaskStepDTO:\n got %+v\nwant %+v", got, want)
@@ -260,13 +263,13 @@ func TestNewTaskStepDTO(t *testing.T) {
 	t.Run("a step with no card, or a card id absent from the map, serialises an empty card status", func(t *testing.T) {
 		noCard := step
 		noCard.ReplyCardID = ""
-		if got := newTaskStepDTO(noCard, map[string]string{"rc-1": "waiting"}, 10); got.ReplyCardStatus != "" {
+		if got := newTaskStepDTO(noCard, map[string]string{"rc-1": "waiting"}, 10, stepTimes{}); got.ReplyCardStatus != "" {
 			t.Fatalf("newTaskStepDTO(no card).ReplyCardStatus = %q, want the empty string", got.ReplyCardStatus)
 		}
-		if got := newTaskStepDTO(step, nil, 10); got.ReplyCardStatus != "" {
+		if got := newTaskStepDTO(step, nil, 10, stepTimes{}); got.ReplyCardStatus != "" {
 			t.Fatalf("newTaskStepDTO(nil card map).ReplyCardStatus = %q, want the empty string", got.ReplyCardStatus)
 		}
-		if got := newTaskStepDTO(step, map[string]string{"rc-1": "answered"}, 10); got.ReplyCardStatus != "answered" {
+		if got := newTaskStepDTO(step, map[string]string{"rc-1": "answered"}, 10, stepTimes{}); got.ReplyCardStatus != "answered" {
 			t.Fatalf("newTaskStepDTO(answered card).ReplyCardStatus = %q, want %q",
 				got.ReplyCardStatus, "answered")
 		}
@@ -274,7 +277,7 @@ func TestNewTaskStepDTO(t *testing.T) {
 
 	t.Run("an empty note measures zero and the reported cap is whatever the caller handed in", func(t *testing.T) {
 		bare := TaskStep{ID: "s-2", TaskID: "t-1"}
-		got := newTaskStepDTO(bare, nil, 4000)
+		got := newTaskStepDTO(bare, nil, 4000, stepTimes{})
 		want := taskStepDTO{ID: "s-2", TaskID: "t-1", NoteSizeChars: 0, NoteCapChars: 4000}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("newTaskStepDTO(bare step):\n got %+v\nwant %+v", got, want)
@@ -283,6 +286,8 @@ func TestNewTaskStepDTO(t *testing.T) {
 }
 
 func TestNewTaskStepDetailDTO(t *testing.T) {
+	waited, worked := 30.5, 100.25
+	times := stepTimes{WaitedBeforeStartSecs: &waited, WorkedSecs: &worked}
 	step := TaskStep{
 		ID: "s-1", TaskID: "t-1", OrderIdx: 2, Name: "build", DoD: "it compiles",
 		Status: StepStatusInProgress, ParallelGroup: "g1", IsGate: true,
@@ -291,13 +296,14 @@ func TestNewTaskStepDetailDTO(t *testing.T) {
 	}
 
 	t.Run("the single-step wire declares itself full and carries the note text beside its size", func(t *testing.T) {
-		got := newTaskStepDetailDTO(step, map[string]string{"rc-1": "answered"}, 10000)
+		got := newTaskStepDetailDTO(step, map[string]string{"rc-1": "answered"}, 10000, times)
 		want := taskStepDetailDTO{
 			DetailLevel: "full", ID: "s-1", TaskID: "t-1", OrderIdx: 2, Name: "build",
 			DoD: "it compiles", Status: "in_progress", ParallelGroup: "g1", IsGate: true,
 			ReplyCardID: "rc-1", ReplyCardStatus: "answered", WaitingReason: "vendor",
 			Note: "台北 note", NoteSizeChars: 7, NoteCapChars: 10000,
 			StartedTS: 100.5, FinishedTS: 200.5,
+			stepTimes: times,
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("newTaskStepDetailDTO:\n got %+v\nwant %+v", got, want)
@@ -306,8 +312,8 @@ func TestNewTaskStepDetailDTO(t *testing.T) {
 
 	t.Run("the two step faces agree on every field they share", func(t *testing.T) {
 		cards := map[string]string{"rc-1": "waiting"}
-		summary := newTaskStepDTO(step, cards, 555)
-		detail := newTaskStepDetailDTO(step, cards, 555)
+		summary := newTaskStepDTO(step, cards, 555, stepTimes{})
+		detail := newTaskStepDetailDTO(step, cards, 555, stepTimes{})
 		if summary.ReplyCardStatus != detail.ReplyCardStatus ||
 			summary.NoteSizeChars != detail.NoteSizeChars ||
 			summary.NoteCapChars != detail.NoteCapChars ||
@@ -318,7 +324,7 @@ func TestNewTaskStepDetailDTO(t *testing.T) {
 
 	t.Run("an empty note is served as the empty string with a zero size", func(t *testing.T) {
 		bare := TaskStep{ID: "s-2", TaskID: "t-1"}
-		got := newTaskStepDetailDTO(bare, nil, 4000)
+		got := newTaskStepDetailDTO(bare, nil, 4000, stepTimes{})
 		want := taskStepDetailDTO{DetailLevel: "full", ID: "s-2", TaskID: "t-1", NoteCapChars: 4000}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("newTaskStepDetailDTO(bare step):\n got %+v\nwant %+v", got, want)
@@ -345,7 +351,7 @@ func TestNewTaskDTO(t *testing.T) {
 	}
 
 	t.Run("an open task projects whole: task_no is the id, progress derives from the steps, closed_ts is null", func(t *testing.T) {
-		got := newTaskDTO(task, steps, []string{"t-dep"}, map[string]string{"rc-1": "waiting"}, 10000)
+		got := newTaskDTO(task, steps, []string{"t-dep"}, map[string]string{"rc-1": "waiting"}, 10000, 1000)
 		want := taskDTO{
 			ID: "t-abc", TaskNo: "t-abc", TypeKey: "bugfix", Title: "Fix the thing",
 			DedupeKey: "k1", Inputs: map[string]any{"PR Link": "https://example.test/1"},
@@ -373,7 +379,7 @@ func TestNewTaskDTO(t *testing.T) {
 	t.Run("a closed task serialises closed_ts as the stamp itself", func(t *testing.T) {
 		closed := task
 		closed.ClosedTS = 555.25
-		got := newTaskDTO(closed, nil, nil, nil, 10)
+		got := newTaskDTO(closed, nil, nil, nil, 10, 1000)
 		if got.ClosedTS == nil || *got.ClosedTS != 555.25 {
 			t.Fatalf("newTaskDTO(closed).ClosedTS = %v, want a pointer to 555.25", got.ClosedTS)
 		}
@@ -381,7 +387,7 @@ func TestNewTaskDTO(t *testing.T) {
 
 	t.Run("nil deps, nil inputs and no steps serialise as empty containers, never as JSON null", func(t *testing.T) {
 		bare := Task{ID: "t-1"}
-		got := newTaskDTO(bare, nil, nil, nil, 10)
+		got := newTaskDTO(bare, nil, nil, nil, 10, 1000)
 		if got.Deps == nil || len(got.Deps) != 0 {
 			t.Fatalf("newTaskDTO(nil deps).Deps = %#v, want an empty non-nil slice", got.Deps)
 		}

@@ -204,11 +204,10 @@ describe("TaskCard 卡綁 step", () => {
     ]);
     expect(markerOf(steps[0]).getAttribute("title")).toBe("完成 · 需要你核可");
 
-    const pill = within(steps[0]).getByTestId("step-duration");
+    const pill = within(steps[0]).getByTestId("step-worked");
     expect(pill.textContent).toBe("4h");
-    expect(pill.getAttribute("title")).toBe("已歷時 4h 59m");
-    expect(within(steps[0]).getByRole("img", { name: "已歷時 4h 59m" })).toBe(pill);
-    expect(within(steps[2]).queryByTestId("step-duration")).toBeNull();
+    expect(within(steps[0]).getByRole("img", { name: "工作了 4 小時 59 分鐘" })).toBe(pill);
+    expect(within(steps[2]).queryByTestId("step-worked")).toBeNull();
     expect(steps.map((s) => s.querySelector(".task-step__row")!.textContent)).toEqual([
       "gate-done4h",
       "asked-done1m",

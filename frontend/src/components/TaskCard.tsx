@@ -28,7 +28,7 @@
 //               the head's meta column stayed put). Expanded-only.
 //   notices   — task-state notices (可結案 / 重複於 / 強制結案), at the top of
 //               the workflow section, above its foldable body. Expanded-only.
-//   workflow  — the step timeline: status icon + tinted box (name + DoD + 耗時 pill); parallel
+//   workflow  — the step timeline: status icon + tinted box (name + DoD + time pills); parallel
 //               stages grouped 「同時進行 · N 項並行」.
 //               Card-bearing steps embed their reply card INSIDE the step row
 //               (owner 2026-07-14: 卡內嵌在所屬 step 內, 不再懸在 task 頂部;
@@ -150,6 +150,7 @@ import {
   UserClockIcon,
   CircleXIcon,
   CloseIcon,
+  CoffeeIcon,
   CopyIcon,
   FlagIcon,
   HourglassIcon,
@@ -159,6 +160,7 @@ import {
   GearIcon,
   PaperclipIcon,
   SendIcon,
+  SparkleIcon,
   SwapIcon,
   TasksIcon,
 } from "./icons";
@@ -169,6 +171,9 @@ import "./card-meta.css";
 import "./replies.css";
 import "./card-composer.css";
 import { TERMINAL_TASK_STATUSES as TERMINAL } from "../lib/taskStatus";
+
+/** A shorter wait is not drawn: most steps start seconds after the last one. */
+const STEP_WAIT_SHOWN_FROM_SECS = 60;
 
 
 // showPicker() is missing in older browsers and throws without a user
@@ -585,7 +590,13 @@ export function TaskCard({
   // card's steps too. `detail` stays null while collapsed / before the first
   // load; `hydrating` gates the workflow loading placeholder (only shown when
   // there is nothing to render yet — a re-hydrate keeps the old timeline up).
-  const [detail, setDetail] = useState<TaskView | null>(null);
+  // `readTs` is when `detail` landed: the times the server computed for a
+  // running step are true as of then.
+  const [{ detail, readTs }, setDetailRead] = useState<{
+    detail: TaskView | null;
+    readTs: number;
+  }>({ detail: null, readTs: 0 });
+  const setDetail = (full: TaskView) => setDetailRead({ detail: full, readTs: Date.now() / 1000 });
   const [hydrating, setHydrating] = useState(false);
   const [hydrateError, setHydrateError] = useState(false);
   // Bumped by the retry affordance to re-run the effect after a failed load.
@@ -1247,23 +1258,51 @@ export function TaskCard({
     return step.isGate ? `${name} · ${t.tasks.needsApproval}` : name;
   }
 
-  // Step 耗時 — only from REAL stamps: done = finished-started; running/waiting
-  // = now-started; pending (no start) gets no time (never fabricated).
-  function stepDuration(step: TaskStepView): number | null {
-    if (step.startedTs <= 0) return null;
-    if (step.finishedTs > 0) return step.finishedTs - step.startedTs;
-    if (
-      step.status === "in_progress" ||
-      step.status === "waiting_owner" ||
-      step.status === "waiting_external"
-    ) {
-      return nowTs - step.startedTs;
-    }
-    return null;
+  /** The server's figure, plus the time since it was read while the step is
+   * still running; the rule itself lives on the server only. */
+  function stepWorkedSecs(step: TaskStepView): number | null {
+    const worked = step.workedSecs ?? null;
+    const running = step.finishedTs === 0 && view.closedTs === null;
+    if (worked === null || !running || !hasDetail) return worked;
+    return worked + Math.max(0, elapsedEnd - readTs);
+  }
+
+  function renderStepTimes(step: TaskStepView) {
+    const waited = step.waitedBeforeStartSecs ?? 0;
+    const worked = stepWorkedSecs(step);
+    const showWaited = waited >= STEP_WAIT_SHOWN_FROM_SECS;
+    if (!showWaited && worked === null) return null;
+    return (
+      <span className="task-step__times">
+        {showWaited && (
+          <InstantHint
+            hint={msg.taskStepWaited(waited)}
+            className="reply-card__waited-pill task-step__time task-step__time--waited"
+            role="img"
+            aria-label={msg.taskStepWaited(waited)}
+            data-testid="step-waited"
+          >
+            <CoffeeIcon size={12} />
+            <span>{formatDurationShort(waited)}</span>
+          </InstantHint>
+        )}
+        {worked !== null && (
+          <InstantHint
+            hint={msg.taskStepWorked(worked)}
+            className="reply-card__waited-pill task-step__time"
+            role="img"
+            aria-label={msg.taskStepWorked(worked)}
+            data-testid="step-worked"
+          >
+            <SparkleIcon size={12} />
+            <span>{formatDurationShort(worked)}</span>
+          </InstantHint>
+        )}
+      </span>
+    );
   }
 
   function renderStep(step: TaskStepView) {
-    const dur = stepDuration(step);
     return (
       <div
         key={step.id}
@@ -1284,25 +1323,7 @@ export function TaskCard({
         )}
         <div className="task-step__row">
           <span className="task-step__name">{step.name}</span>
-          {/* Same pill as the 請示 page's waited stamp (replies.css); an empty
-              one keeps a step with no time in the same column. */}
-          {dur === null ? (
-            <span
-              className="reply-card__waited-pill task-step__time task-step__time--empty"
-              aria-hidden="true"
-            />
-          ) : (
-            <span
-              className="reply-card__waited-pill task-step__time"
-              role="img"
-              title={msg.taskElapsed(formatDuration(dur))}
-              aria-label={msg.taskElapsed(formatDuration(dur))}
-              data-testid="step-duration"
-            >
-              <HourglassIcon size={12} />
-              <span>{formatDurationShort(dur)}</span>
-            </span>
-          )}
+          {renderStepTimes(step)}
         </div>
         {step.dod && (
           <div className="task-step__dod">

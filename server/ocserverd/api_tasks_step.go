@@ -1,6 +1,9 @@
 package main
 
-import "net/http"
+import (
+	"net/http"
+	"slices"
+)
 
 // GET /api/tasks/{task_id}/steps/{step_id} — MCP get_task_step. Serves exactly one
 // step and no task fields: step notes came off the task projection by owner ruling
@@ -14,16 +17,19 @@ func (s *apiServer) HandleGetTaskStepApiTasksTaskIdStepsStepIdGet(w http.Respons
 		writeResolveError(w, err, "task", taskId)
 		return
 	}
-	step, err := s.dal.GetTaskStep(stepId)
+	steps, err := s.dal.ListTaskSteps(t.ID)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	if step == nil || step.TaskID != t.ID {
+	at := slices.IndexFunc(steps, func(st TaskStep) bool { return st.ID == stepId })
+	if at < 0 {
 		writeError(w, http.StatusNotFound, "step '"+stepId+"' not found")
 		return
 	}
-	// Same read-time card join as newTaskStepDTO, so the two faces of one step agree.
-	cardStatus := s.replyCardStatusesForSteps([]TaskStep{*step})
-	writeJSON(w, http.StatusOK, newTaskStepDetailDTO(*step, cardStatus, s.stepNoteCap()))
+	step := steps[at]
+	// Same read-time card join and step times as newTaskDTO, so the two faces of one step agree.
+	cardStatus := s.replyCardStatusesForSteps([]TaskStep{step})
+	times := taskStepTimes(*t, steps, nowSecs())
+	writeJSON(w, http.StatusOK, newTaskStepDetailDTO(step, cardStatus, s.stepNoteCap(), times[step.ID]))
 }

@@ -5723,7 +5723,13 @@ type TaskStepDTO struct {
 	StartedTs       *float64 `json:"started_ts,omitempty"`
 	Status          string   `json:"status"`
 	TaskId          string   `json:"task_id"`
-	WaitingReason   *string  `json:"waiting_reason,omitempty"`
+
+	// WaitedBeforeStartSecs Seconds the task sat idle before this step started, computed on each read: 0 when a step that started earlier was still running, otherwise the time since the last step ended, or since the task was created. Work on an unfinished step that a new plan removed or a reassignment reset is not kept, so it counts as idle time; a superseded step keeps its times. null = the step has not started.
+	WaitedBeforeStartSecs *float64 `json:"waited_before_start_secs,omitempty"`
+	WaitingReason         *string  `json:"waiting_reason,omitempty"`
+
+	// WorkedSecs Seconds from this step's start to its end, computed on each read; a step still running is counted up to now, or to the task's close. null = the step was never marked started.
+	WorkedSecs *float64 `json:"worked_secs,omitempty"`
 }
 
 // TaskStepDetailDTO ONE step of one task, IN FULL (T-66) — the counterpart to TaskStepDTO, which is the summary row “get_task“ serves. Everything TaskStepDTO carries is here, plus the one thing it deliberately does not: “note“, the step's whole working-note text. “detail_level“ is “full“ so a reader can tell the two responses apart without inspecting which fields happen to be present. It describes the STEP and nothing else — no task fields, no sibling steps — because the whole point of the split is that a caller who wants one note does not pay for the task.
@@ -5753,7 +5759,13 @@ type TaskStepDetailDTO struct {
 	StartedTs       *float64 `json:"started_ts,omitempty"`
 	Status          string   `json:"status"`
 	TaskId          string   `json:"task_id"`
-	WaitingReason   *string  `json:"waiting_reason,omitempty"`
+
+	// WaitedBeforeStartSecs Seconds the task sat idle before this step started, computed on each read: 0 when a step that started earlier was still running, otherwise the time since the last step ended, or since the task was created. Work on an unfinished step that a new plan removed or a reassignment reset is not kept, so it counts as idle time; a superseded step keeps its times. null = the step has not started.
+	WaitedBeforeStartSecs *float64 `json:"waited_before_start_secs,omitempty"`
+	WaitingReason         *string  `json:"waiting_reason,omitempty"`
+
+	// WorkedSecs Seconds from this step's start to its end, computed on each read; a step still running is counted up to now, or to the task's close. null = the step was never marked started.
+	WorkedSecs *float64 `json:"worked_secs,omitempty"`
 }
 
 // TaskStepInsertDTO One step to insert into an existing plan (MCP `insert_step`). The step's own fields are the same four a submit_plan node carries — `name` and `dod` are required and must be non-blank — plus `before_step_id`, which says WHERE it lands. Parallel (fork-join) shape is validated over the resulting timeline (400 otherwise), the same rules submit_plan applies: steps sharing a non-empty `parallel_group` must sit consecutively and number at least two.

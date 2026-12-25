@@ -555,8 +555,7 @@ export interface ReplyCardCounts {
  * closed set `pending` | `in_progress` | `waiting_owner` | `waiting_external` |
  * `done` | `superseded`. `isGate` marks an approval step (declared in the plan,
  * or set for good by the server once a reply card is bound); `replyCardId` is
- * the latest bound card. `startedTs`/`finishedTs` are 0 until real (never fabricated —
- * the UI derives 耗時 only from non-zero stamps). */
+ * the latest bound card. `startedTs`/`finishedTs` are 0 until real. */
 export interface TaskStepView {
   id: string;
   name: string;
@@ -597,6 +596,12 @@ export interface TaskStepView {
   orderIdx: number;
   startedTs: number;
   finishedTs: number;
+  /** The server's answer at the time of the read; null = the step has not
+   * started. OPTIONAL so hand-built fixtures stay valid; the mapper always sets it. */
+  waitedBeforeStartSecs?: number | null;
+  /** The server's answer at the time of the read; null = the step was never
+   * marked started. OPTIONAL like `waitedBeforeStartSecs`. */
+  workedSecs?: number | null;
 }
 
 /** ONE step in FULL (T-66) — what `getTaskStep` answers, and the only place the
