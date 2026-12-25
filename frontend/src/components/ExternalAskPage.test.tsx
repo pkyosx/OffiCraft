@@ -37,7 +37,6 @@ function mkCard(over: Partial<ReplyCard> = {}, token = TOKEN): ReplyCard {
     chatMessageId: "msg-1",
     answer: null,
     external: {
-      message: "我是 Eva\n**週五前**回覆就可以",
       externalNote: "請 Amy 回覆",
       answeredTs: null,
       link: `https://station.example/ask#${token}`,
@@ -99,15 +98,12 @@ afterEach(() => {
 });
 
 describe("an open question", () => {
-  it("shows the message, the question and the options, and nothing that says who is asking", async () => {
+  it("greets, and shows the question and the options, and nothing that says who is asking", async () => {
     __injectMockReplyCard(mkCard());
     renderPage();
     const card = await shown("open");
-    expect(greeting(), "the message stands in its place").toBeNull();
+    expect(greeting()).toBe("有個問題想請你回覆");
     expect(statusText()).toBe("待回覆");
-    const message = screen.getByTestId("ask-message");
-    expect(message.textContent).toBe("我是 Eva\n**週五前**回覆就可以");
-    expect(message.childElementCount, "plain text").toBe(0);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("要不要保留「客戶代碼」？");
     expect(card.querySelector(".reply-card__body strong")?.textContent).toBe("少");
     expect([option(0), option(1)].map((o) => o.textContent)).toEqual(["1保留欄位AI 建議", "2拿掉欄位"]);
@@ -119,18 +115,6 @@ describe("an open question", () => {
     const all = document.title + document.body.innerHTML;
     for (const hidden of ["Mira", "mira", "Amy", "rc-"]) expect(all).not.toContain(hidden);
     expect(document.title).toBe("回覆問題");
-  });
-
-  it("without a message the octopus greets, and thanks for the answer", async () => {
-    __injectMockReplyCard(mkCard({ external: { ...mkCard().external!, message: "" } }));
-    renderPage();
-    await shown("open");
-    expect(screen.queryByTestId("ask-message")).toBeNull();
-    expect(greeting()).toBe("有個問題想請你回覆");
-    fireEvent.click(option(1));
-    await shown("review");
-    expect(greeting()).toBe("謝謝你的回覆！");
-    expect(statusText()).toBe("審核中");
   });
 
   it("ends the card with a line and a link to OffiCraft under it", async () => {
@@ -167,6 +151,7 @@ describe("an open question", () => {
     renderPage(TOKEN, "en");
     await shown("open");
     expect(statusText()).toBe("Awaiting your reply");
+    expect(greeting()).toBe("Could you answer a question?");
     expect(screen.getByTestId("ask-footer").textContent).toBe(
       "Craft your own AI office",
     );
@@ -203,7 +188,7 @@ describe("an open question", () => {
     expect(await storedAnswer()).toEqual(picked());
     expect(statusText()).toBe("審核中");
     expect(answerText()).toBe("你的回覆拿掉欄位");
-    expect(screen.getByTestId("ask-message").textContent, "still there after the answer").toBe("我是 Eva\n**週五前**回覆就可以");
+    expect(greeting()).toBe("謝謝你的回覆！");
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
@@ -305,7 +290,7 @@ describe("a card that was settled", () => {
       __injectMockReplyCard(settled({ externalAnswer: picked(), answer }));
       const { unmount } = renderPage();
       await shown("handled");
-      expect(screen.getByTestId("ask-message").textContent).toBe("我是 Eva\n**週五前**回覆就可以");
+      expect(greeting()).toBe("謝謝你的回覆！");
       expect(answerText()).toBe("你的回覆拿掉欄位");
       expect(statusText()).toBe("已處理");
       expect(screen.queryByRole("textbox")).toBeNull();
@@ -321,7 +306,7 @@ describe("a card that was settled", () => {
     renderPage();
     await shown("taken");
     expect(statusText()).toBe("負責人已回覆");
-    expect(screen.getByTestId("ask-message").textContent).toBe("我是 Eva\n**週五前**回覆就可以");
+    expect(greeting(), "nobody is thanked for an answer").toBe("這個問題已經有答案了，謝謝你！");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("要不要保留「客戶代碼」？");
     const options = screen.getAllByTestId<HTMLButtonElement>("reply-option");
     expect(options).toHaveLength(card.options.length);
@@ -331,18 +316,6 @@ describe("a card that was settled", () => {
     }
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(document.querySelector(".ask")!.textContent).not.toContain("先留");
-  });
-
-  it("answered by the owner first, without a message: the octopus thanks nobody for an answer", async () => {
-    __injectMockReplyCard(
-      settled({
-        external: { ...mkCard().external!, message: "" },
-        answer: { optionIdxs: [0], text: "", attachments: [] },
-      }),
-    );
-    renderPage();
-    await shown("taken");
-    expect(greeting()).toBe("這個問題已經有答案了，謝謝你！");
   });
 });
 
@@ -464,7 +437,7 @@ describe("an answer that does not go through", () => {
   const unsent = () => screen.findByTestId("ask-unsent").then((el) => el.textContent);
 
   it("someone answered first: the card as it is now, with the reader's words kept", async () => {
-    await fillIn({ external: { ...mkCard().external!, message: "" } });
+    await fillIn();
     await mockApi.answerExternalCard(TOKEN, { optionIdxs: [0] });
     fireEvent.click(send());
     expect(await unsent()).toBe("你的回覆沒有送出，因為已經有人先回覆了。你填的內容：我的回答");

@@ -3432,7 +3432,7 @@ export interface paths {
          * Hand a waiting reply card to someone outside OffiCraft (owner only).
          * @description - Owner only. The card becomes an external reply card and gets its link; ``DELETE`` on the same path turns it back.
          *     - The card stays ``waiting`` but leaves the owner's count. A step bound to it turns from ``waiting_owner`` to ``waiting_external``, with a reason the server writes.
-         *     - 400 a text over its limit; 403 not the owner; 404 unknown; 409 already external, not waiting, its task is closed, or the station has no public https address yet (``PUT /api/external-base-url``).
+         *     - 400 an external note over its limit; 403 not the owner; 404 unknown; 409 already external, not waiting, its task is closed, or the station has no public https address yet (``PUT /api/external-base-url``).
          */
         post: operations["handle_make_reply_card_external_api_reply_cards__card_id__external_post"];
         /**
@@ -3446,10 +3446,10 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change the texts of an external reply card (owner, author, or the acting executor of its task).
+         * Change the external note of an external reply card (owner, author, or the acting executor of its task).
          * @description - The link keeps working.
-         *     - ``message`` can change until the card is answered or expired, also while an external answer waits for the owner; ``external_note`` can change as long as the card is external, settled or not.
-         *     - 400 no field sent, or a text over its limit; 403 another caller; 404 unknown; 409 not an external card, or a ``message`` for a card already answered or expired (nothing is written then).
+         *     - The note can change as long as the card is external, settled or not.
+         *     - 400 no field sent, or a note over its limit; 403 another caller; 404 unknown; 409 not an external card.
          */
         patch: operations["handle_update_reply_card_external_api_reply_cards__card_id__external_patch"];
         trace?: never;
@@ -9906,12 +9906,6 @@ export interface components {
              */
             external: boolean;
             /**
-             * External Message
-             * @description OPTIONAL, only with ``external=true``. What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters.
-             * @default
-             */
-            external_message: string;
-            /**
              * External Note
              * @description OPTIONAL, only with ``external=true``. For the owner and members only, never shown to the person asked, e.g. where the link was sent. Markdown, at most 1000 characters. Change it later with ``update_external_card``.
              * @default
@@ -15151,11 +15145,6 @@ export interface components {
              */
             link: string | null;
             /**
-             * Message
-             * @description What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters. Empty when there is none. It can change until the card is settled.
-             */
-            message: string;
-            /**
              * External Note
              * @description For the owner and members only, never shown to the person asked, e.g. where the link was sent. Markdown, at most 1000 characters. Empty when there is none.
              */
@@ -15279,11 +15268,6 @@ export interface components {
              * @default null
              */
             external_answer: components["schemas"]["ExternalCardAnswerDTO"] | null;
-            /**
-             * Message
-             * @description What the owner or the member wrote for the reader. Plain text; empty when there is none.
-             */
-            message?: string;
             /** @description The theme to show the page in; ``null`` when ``closed`` or when the station uses the plain look (``external_card_look``). */
             look?: components["schemas"]["ExternalCardLookDTO"] | null;
         };
@@ -15350,15 +15334,9 @@ export interface components {
         };
         /**
          * ReplyCardExternalWriteDTO
-         * @description The two texts of an external reply card. A field left out stays as it is; an empty one is cleared.
+         * @description The external note of an external reply card; an empty one clears it.
          */
         ReplyCardExternalWriteDTO: {
-            /**
-             * Message
-             * @description What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters.
-             * @default null
-             */
-            message: string | null;
             /**
              * External Note
              * @description For the owner and members only, never shown to the person asked, e.g. where the link was sent. Markdown, at most 1000 characters.

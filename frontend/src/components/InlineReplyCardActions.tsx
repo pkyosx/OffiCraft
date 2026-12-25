@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from "react";
 import { useI18n } from "../i18n";
 import { api } from "../api";
-import type { ReplyCard, ReplyCardExternalTexts, ReplyCardRow } from "../api/adapter";
+import type { ReplyCard, ReplyCardRow } from "../api/adapter";
 import { awaitsExternal, replyCardActionKeys, type ReplyCardActionKey } from "../lib/externalCard";
 import {
   mergeReplyCardExternal,
@@ -28,7 +28,7 @@ import {
 } from "./ChatMessageCopyButton";
 import type { PressMenuItem } from "./ChatMessagePressMenu";
 import { ReplyCardConfirm, type ReplyCardConfirmKind } from "./ReplyCardConfirm";
-import { externalTextsKey, ReplyCardExternalLinkWindow, type ExternalLinkWindow } from "./ReplyCardExternal";
+import { externalNoteKey, ReplyCardExternalLinkWindow, type ExternalLinkWindow } from "./ReplyCardExternal";
 import { CopyIcon } from "./icons";
 import {
   ExpireActionIcon,
@@ -73,9 +73,9 @@ export interface InlineReplyCardActions {
   pressItems: PressMenuItem[];
   /** Drawn wherever the card is, outside it. */
   dialogs: ReactNode;
-  /** Changes when the texts' boxes in the card must pick up what was typed elsewhere. */
-  textsKey: string;
-  updateTexts: (texts: ReplyCardExternalTexts) => Promise<void>;
+  /** Changes when the note's box in the card must pick up what was typed elsewhere. */
+  noteKey: string;
+  updateNote: (externalNote: string) => Promise<void>;
   confirmExternal: () => Promise<void>;
 }
 
@@ -113,10 +113,10 @@ export function useInlineReplyCardActions({
     }
   }
 
-  const updateTexts = (texts: ReplyCardExternalTexts) =>
+  const updateNote = (externalNote: string) =>
     write(async () => {
-      const receipt = await api.updateReplyCardExternal(cardId, texts);
-      onWrite((c) => mergeReplyCardExternal(c, receipt, texts));
+      const receipt = await api.updateReplyCardExternal(cardId, { externalNote });
+      onWrite((c) => mergeReplyCardExternal(c, receipt, { externalNote }));
     }, null);
 
   const confirmExternal = async () => {
@@ -261,14 +261,14 @@ export function useInlineReplyCardActions({
         {linkWindow && (
           <ReplyCardExternalLinkWindow
             shown={linkWindow}
-            onSave={updateTexts}
+            onSave={updateNote}
             onClose={() => setLinkWindow(null)}
           />
         )}
       </>
     ),
-    textsKey: externalTextsKey(linkWindow),
-    updateTexts,
+    noteKey: externalNoteKey(linkWindow),
+    updateNote,
     confirmExternal,
   };
 }

@@ -91,7 +91,7 @@ describe("settledCardMayStillChange", () => {
 });
 
 describe("an external card's own transitions", () => {
-  const external = { message: "Hi", externalNote: "Amy", answeredTs: 40, link: "https://s.example/ask#t" };
+  const external = { externalNote: "Amy", answeredTs: 40, link: "https://s.example/ask#t" };
   const words = { optionIdxs: [0], text: "", secretProvided: false };
   const confirmed = receipt({ answer: null });
 
@@ -133,14 +133,13 @@ describe("an external card's own transitions", () => {
     ).toBe(true);
   });
 
-  it("a write changes only the text it sent, and handing out an ordinary card starts from none", () => {
+  it("a write changes the note it sent, and handing out an ordinary card starts from none", () => {
     const written = { id: "rc-1", link: "https://s.example/ask#t" };
     expect(mergeReplyCardExternal({ ...card(null), external }, written, { externalNote: "Bo" }).external).toEqual({
       ...external,
       externalNote: "Bo",
     });
-    expect(mergeReplyCardExternal(card(null), written, { message: "Hi" }).external).toEqual({
-      message: "Hi",
+    expect(mergeReplyCardExternal(card(null), written, {}).external).toEqual({
       externalNote: "",
       answeredTs: null,
       link: "https://s.example/ask#t",

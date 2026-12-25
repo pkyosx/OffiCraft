@@ -166,7 +166,7 @@ import type {
   ReplyCardCounts,
   ReplyCardSnoozeReceipt,
   ReplyCardExternalReceipt,
-  ReplyCardExternalTexts,
+  ReplyCardExternalWrite,
   ReplyCardExternalView,
   TaskRefView,
   ServerSettingsView,
@@ -632,7 +632,7 @@ function toReplyCardExternal(
   w: WireReplyCard["external"],
 ): ReplyCardExternalView | null {
   return w
-    ? { message: w.message, externalNote: w.external_note, answeredTs: w.answered_ts, link: w.link }
+    ? { externalNote: w.external_note, answeredTs: w.answered_ts, link: w.link }
     : null;
 }
 
@@ -640,9 +640,9 @@ export function toReplyCardExternalReceipt(w: WireReplyCardExternalReceipt): Rep
   return { id: w.id, link: w.link };
 }
 
-/** null is the wire's own way to leave a text as it is. */
-export function toWireExternalTexts(texts: ReplyCardExternalTexts): WireReplyCardExternalWrite {
-  return { message: texts.message ?? null, external_note: texts.externalNote ?? null };
+/** null is the wire's own way to leave a field as it is. */
+export function toWireExternalWrite(write: ReplyCardExternalWrite): WireReplyCardExternalWrite {
+  return { external_note: write.externalNote ?? null };
 }
 
 /** Map one wire LIGHT list row → the view-model `ReplyCardRow`. It maps only

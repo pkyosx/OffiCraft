@@ -4,7 +4,7 @@
 // every control stays inside it, and a touch-only screen draws none of a card's
 // action buttons outside the 請示 page either. An external card's first line is laid
 // out as an ordinary one's, its tint is another step than an ordinary one's whatever
-// its state and wherever it is shown, and its two texts are tiles
+// its state and wherever it is shown, and its note is a tile
 // of one width, clamped at three lines and edited in place.
 import { expect, test } from "@playwright/experimental-ct-react";
 import type { Locator, Page } from "@playwright/test";
@@ -46,7 +46,7 @@ for (const width of [320, 390, 1280]) {
     expect(Math.abs(above - (3000 - box.y - box.height))).toBeLessThan(10);
   });
 
-  test(`width ${width}: the card before, while and after someone outside is asked, folded and open, stays inside the screen, and so does the box that asks for its two texts`, async ({
+  test(`width ${width}: the card before, while and after someone outside is asked, folded and open, stays inside the screen, and so does the box that asks for its note`, async ({
     mount,
     page,
   }) => {
@@ -73,12 +73,12 @@ for (const width of [320, 390, 1280]) {
     );
     expect(firstLines).toHaveLength(4);
     expect(new Set(firstLines.map(String)).size, `one first line for all: ${JSON.stringify(firstLines)}`).toBe(1);
-    await cmp.locator('[data-reply-card-id="rc-asked"]').getByTestId("external-message-edit").click();
+    await cmp.locator('[data-reply-card-id="rc-asked"]').getByTestId("external-note-edit").click();
     expect(await measure(page)).toEqual({ overflow: 0, outside: [] });
     await cmp.getByTestId("make-external-card").click();
     await cmp.getByTestId("make-external-confirm-btn").click();
     const dialog = cmp.getByTestId("share-link-dialog");
-    await expect(dialog.getByRole("textbox", { name: "給對方的話" })).toBeVisible();
+    await expect(dialog.getByRole("textbox", { name: "外部備註" })).toBeVisible();
     expect(await measure(page)).toEqual({ overflow: 0, outside: [] });
     const box = dialog.locator(".confirm-modal__box");
     const inside = () =>
@@ -92,7 +92,7 @@ for (const width of [320, 390, 1280]) {
       });
     expect(await inside()).toEqual({ sideways: 0, beyond: 0 });
     await dialog.getByRole("button", { name: "QR Code" }).click();
-    await expect(dialog.getByRole("textbox", { name: "給對方的話" })).toBeHidden();
+    await expect(dialog.getByRole("textbox", { name: "外部備註" })).toBeHidden();
     expect(await inside()).toEqual({ sideways: 0, beyond: 0 });
   });
 }
@@ -266,7 +266,7 @@ test("selecting text in the box past its edge, or a click beside it, leaves the 
 });
 
 for (const width of [320, 1280]) {
-  test(`width ${width}: the two texts are tiles of one width, one above the other, each pencil at the right end of its last line`, async ({ mount, page }) => {
+  test(`width ${width}: the note is a tile as wide as the rows, its pencil at the right end of its last line`, async ({ mount, page }) => {
     await page.setViewportSize({ width, height: 900 });
     const cmp = await mount(<ExternalTaskCardsStory />);
     for (const id of ["rc-asked", "rc-review"])
@@ -283,8 +283,6 @@ for (const width of [320, 1280]) {
         const last = el.querySelector(".clamped-text__toggle")?.getBoundingClientRect() ?? [...text.getClientRects()].at(-1)!;
         return {
           what: `${el.closest<HTMLElement>("[data-reply-card-id]")!.dataset.replyCardId} ${(el as HTMLElement).dataset.testid}`,
-          top: box.top,
-          bottom: box.bottom,
           sides: [box.left - row.left, row.right - box.right].map(Math.round),
           fromRight: Math.round(box.right - pencil.right),
           offLastLine: Math.abs((pencil.top + pencil.bottom) / 2 - (last.top + last.bottom) / 2),
@@ -292,9 +290,7 @@ for (const width of [320, 1280]) {
       }),
     );
     expect(tiles.map((t) => t.what)).toEqual([
-      "rc-asked external-message",
       "rc-asked external-note",
-      "rc-review external-message",
       "rc-review external-note",
     ]);
     for (const t of tiles) {
@@ -302,29 +298,26 @@ for (const width of [320, 1280]) {
       expect(t.fromRight, t.what).toBe(13);
       expect(t.offLastLine, t.what).toBeLessThanOrEqual(2);
     }
-    for (const [above, below] of [tiles.slice(0, 2), tiles.slice(2)]) expect(Math.round(below.top - above.bottom)).toBe(8);
   });
 }
 
-test("each of the two texts longer than three lines is cut there until 展開全文; the card stays as it was", async ({ mount, page }) => {
+test("a note longer than three lines is cut there until 展開全文; the card stays as it was", async ({ mount, page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   const cmp = await mount(<ExternalTaskCardsStory />);
   const card = cmp.locator('[data-reply-card-id="rc-asked"]');
   await card.locator("header").click({ position: { x: 3, y: 3 } });
-  for (const text of ["external-message-text", "external-note-text"]) {
-    const body = card.getByTestId(`${text}-body`);
-    const toggle = card.getByTestId(`${text}-toggle`);
-    const lines = () =>
-      body.evaluate((el) => Math.round((el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)) * 10) / 10);
-    await expect(toggle).toHaveText("展開全文");
-    expect(await lines(), text).toBe(3);
-    await toggle.click();
-    await expect(toggle).toHaveText("收起");
-    expect(await lines(), text).toBeGreaterThan(3);
-    await expect(card).toHaveAttribute("aria-expanded", "true");
-    await toggle.click();
-    expect(await lines(), text).toBe(3);
-  }
+  const body = card.getByTestId("external-note-text-body");
+  const toggle = card.getByTestId("external-note-text-toggle");
+  const lines = () =>
+    body.evaluate((el) => Math.round((el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)) * 10) / 10);
+  await expect(toggle).toHaveText("展開全文");
+  expect(await lines()).toBe(3);
+  await toggle.click();
+  await expect(toggle).toHaveText("收起");
+  expect(await lines()).toBeGreaterThan(3);
+  await expect(card).toHaveAttribute("aria-expanded", "true");
+  await toggle.click();
+  expect(await lines()).toBe(3);
 });
 
 test.describe("touch", () => {

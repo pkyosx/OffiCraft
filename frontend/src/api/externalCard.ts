@@ -21,7 +21,6 @@ export function toExternalCard(token: string, w: WireExternalCard): ExternalCard
   return {
     state: w.state,
     kind: w.kind,
-    message: w.message ?? "",
     summary: w.summary ?? "",
     body: w.body ?? "",
     options: w.options.map(toReplyCardOption),

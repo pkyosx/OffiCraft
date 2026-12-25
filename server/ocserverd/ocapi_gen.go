@@ -2400,10 +2400,7 @@ type ExternalCardDTO struct {
 	Kind           ExternalCardDTOKind    `json:"kind"`
 
 	// Look The theme to show the page in; ``null`` when ``closed`` or when the station uses the plain look (``external_card_look``).
-	Look *ExternalCardLookDTO `json:"look,omitempty"`
-
-	// Message What the owner or the member wrote for the reader. Plain text; empty when there is none.
-	Message    *string                   `json:"message,omitempty"`
+	Look       *ExternalCardLookDTO      `json:"look,omitempty"`
 	Options    []ReplyCardOptionDTO      `json:"options"`
 	SelectMode ExternalCardDTOSelectMode `json:"select_mode"`
 	State      ExternalCardDTOState      `json:"state"`
@@ -3824,9 +3821,6 @@ type ReplyCardCreateDTO struct {
 	// External OPTIONAL. ``true`` when someone other than the owner must answer. The receipt then carries ``external_link`` for you to send; the person answers in a browser without an account. The owner reads the answer first, and you get it once the owner confirms it.
 	External *bool `json:"external,omitempty"`
 
-	// ExternalMessage OPTIONAL, only with ``external=true``. What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters.
-	ExternalMessage *string `json:"external_message,omitempty"`
-
 	// ExternalNote OPTIONAL, only with ``external=true``. For the owner and members only, never shown to the person asked, e.g. where the link was sent. Markdown, at most 1000 characters. Change it later with ``update_external_card``.
 	ExternalNote *string                `json:"external_note,omitempty"`
 	Kind         ReplyCardCreateDTOKind `json:"kind"`
@@ -3947,9 +3941,6 @@ type ReplyCardExternalDTO struct {
 
 	// Link The link to send, ``https://<station>/ask#<token>``. Present only while it opens the card, answered or not, and only for the owner, the card's author and the acting executor of its task; ``null`` for everyone else and once the card expired without an answer or the link was revoked. It changes when the station starts signing with a new key; a link sent before then works until the key that signed it is removed.
 	Link *string `json:"link"`
-
-	// Message What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters. Empty when there is none. It can change until the card is settled.
-	Message string `json:"message"`
 }
 
 // ReplyCardExternalReceiptDTO Receipt of a write to the external side of a reply card.
@@ -3960,13 +3951,10 @@ type ReplyCardExternalReceiptDTO struct {
 	Link *string `json:"link"`
 }
 
-// ReplyCardExternalWriteDTO The two texts of an external reply card. A field left out stays as it is; an empty one is cleared.
+// ReplyCardExternalWriteDTO The external note of an external reply card; an empty one clears it.
 type ReplyCardExternalWriteDTO struct {
 	// ExternalNote For the owner and members only, never shown to the person asked, e.g. where the link was sent. Markdown, at most 1000 characters.
 	ExternalNote *string `json:"external_note,omitempty"`
-
-	// Message What the person asked reads above the question, e.g. who sent it. Plain text, at most 500 characters.
-	Message *string `json:"message,omitempty"`
 }
 
 // ReplyCardLinkDTO The task/step a reply card is about. BOTH ids are required: a card bound to a task but to no step places no waiting_owner hold, so the task keeps running past the question and the owner's eventual answer is refused (409) — the orphan shape T-4166 exists to make impossible.
@@ -7902,7 +7890,7 @@ type ServerInterface interface {
 	// Take a reply card back from the external person (owner only).
 	// (DELETE /api/reply-cards/{card_id}/external)
 	HandleTurnReplyCardBackApiReplyCardsCardIdExternalDelete(w http.ResponseWriter, r *http.Request, cardId string)
-	// Change the texts of an external reply card (owner, author, or the acting executor of its task).
+	// Change the external note of an external reply card (owner, author, or the acting executor of its task).
 	// (PATCH /api/reply-cards/{card_id}/external)
 	HandleUpdateReplyCardExternalApiReplyCardsCardIdExternalPatch(w http.ResponseWriter, r *http.Request, cardId string)
 	// Hand a waiting reply card to someone outside OffiCraft (owner only).

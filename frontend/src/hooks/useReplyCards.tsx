@@ -110,7 +110,7 @@ import type {
   ReplyCardWriteReceipt,
   ReplyCardAnswerInput,
   ReplyCardExternalReceipt,
-  ReplyCardExternalTexts,
+  ReplyCardExternalWrite,
 } from "../api/adapter";
 import { api } from "../api";
 import { useFailedReadWatch, useFailedReads } from "./useFailedReadWatch";
@@ -122,7 +122,7 @@ import {
 } from "../lib/replyCardReceipt";
 import { awaitsConfirmation, awaitsExternal } from "../lib/externalCard";
 import { turnReplyCardBack, turnReplyCardExternal } from "../lib/turnReplyCardExternal";
-import { dropSpentExternalTextDrafts } from "../lib/chatDraftStore";
+import { dropSpentExternalNoteDrafts } from "../lib/chatDraftStore";
 import { MAX_TIMEOUT_MS } from "./useNowSeconds";
 
 /** A handled card's pane stamp: answeredTs on an answered card, expiredTs on
@@ -144,8 +144,8 @@ interface UseReplyCards {
   /** Hand a waiting card to someone outside. Like the other external writes it
    * resolves once the write landed and is shown. */
   makeExternal: (id: string) => Promise<ReplyCardExternalReceipt>;
-  /** Change the texts of an external card, settled or not. */
-  updateExternal: (id: string, texts: ReplyCardExternalTexts) => Promise<ReplyCardExternalReceipt>;
+  /** Change the note of an external card, settled or not. */
+  updateExternal: (id: string, write: ReplyCardExternalWrite) => Promise<ReplyCardExternalReceipt>;
   turnBackExternal: (card: ReplyCardRow) => Promise<void>;
   /** Stop the link of an answered external card. */
   revokeExternalLink: (id: string) => Promise<void>;
@@ -270,7 +270,7 @@ function useReplyCardsState(): UseReplyCards {
   const watchWaiting = useFailedReadWatch(() => void refetchWaiting().catch(() => {}));
   // Here and not on the card: it may be folded, or on no open page, when it is settled.
   useEffect(() => {
-    if (waitingLandedRef.current > 0) dropSpentExternalTextDrafts(waiting);
+    if (waitingLandedRef.current > 0) dropSpentExternalNoteDrafts(waiting);
   }, [waiting]);
   const refetchWaiting = useCallback(async () => {
     const gen = ++waitingGenRef.current;
@@ -668,10 +668,10 @@ function useReplyCardsState(): UseReplyCards {
   );
 
   const updateExternal = useCallback(
-    async (id: string, texts: ReplyCardExternalTexts) => {
-      const receipt = await api.updateReplyCardExternal(id, texts);
+    async (id: string, write: ReplyCardExternalWrite) => {
+      const receipt = await api.updateReplyCardExternal(id, write);
       const waits = waitingRef.current.some((c) => c.id === id);
-      (waits ? foldWaiting : foldHandled)(id, (c) => mergeReplyCardExternal(c, receipt, texts));
+      (waits ? foldWaiting : foldHandled)(id, (c) => mergeReplyCardExternal(c, receipt, write));
       return receipt;
     },
     [foldWaiting, foldHandled]

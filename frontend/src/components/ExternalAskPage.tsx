@@ -231,24 +231,18 @@ function AskBackdrop({ theme }: { theme: AskPageTheme | null }) {
   );
 }
 
-/** The octopus saying the owner's message, before and after the answer: where the
+/** The octopus greeting the reader, and thanking them after the answer: where the
  * card stands has its own place, on the card (AskStatus). */
 function AskHost({ card, unsent }: { card: ExternalCardView; unsent?: Unsent }) {
   const { t } = useI18n();
   // Nobody is thanked for an answer that was refused.
-  if (!card.message && unsent) return null;
+  if (unsent) return null;
   return (
     <div className="ask__host">
       <img src="/logo.svg" alt="" width={70} height={70} />
-      {card.message ? (
-        <p className="ask__bubble" data-testid="ask-message">
-          {card.message}
-        </p>
-      ) : (
-        <p className="ask__bubble ask__bubble--greeting" data-testid="ask-greeting">
-          {card.state === "open" ? t.ask.greeting : card.state === "taken" ? t.ask.takenGreeting : t.ask.thanks}
-        </p>
-      )}
+      <p className="ask__bubble" data-testid="ask-greeting">
+        {card.state === "open" ? t.ask.greeting : card.state === "taken" ? t.ask.takenGreeting : t.ask.thanks}
+      </p>
     </div>
   );
 }

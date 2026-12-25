@@ -67,16 +67,11 @@
   padding: 12px 16px;
   border-radius: 18px 18px 18px 6px;
   box-shadow: 0 6px 18px color-mix(in srgb, var(--ask-shadow) 13%, transparent);
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 1.55;
-  color: var(--color-text-strong);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.ask__bubble--greeting {
   font-size: 18px;
   font-weight: 700;
+  line-height: 1.55;
+  color: var(--color-text-strong);
+  overflow-wrap: anywhere;
 }
 .ask__bubble::before {
   content: "";

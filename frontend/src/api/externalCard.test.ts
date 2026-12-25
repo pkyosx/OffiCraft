@@ -9,7 +9,6 @@ import { toTaskStep } from "./mappers";
 const WIRE_CARD = {
   state: "handled",
   kind: "decision",
-  message: "From Eva",
   summary: "Keep it?",
   body: "Why",
   options: [{ text: "Keep", ai_pick: true }, { text: "Drop" }],
@@ -61,7 +60,6 @@ describe("the external person's calls", () => {
     expect(await httpApi.getExternalCard("tok/1")).toEqual({
       state: "handled",
       kind: "decision",
-      message: "From Eva",
       summary: "Keep it?",
       body: "Why",
       options: [
@@ -122,14 +120,14 @@ describe("the external person's calls", () => {
 });
 
 describe("the owner's calls", () => {
-  it("hands a card to someone outside, and changes only the text it is given", async () => {
+  it("hands a card to someone outside, and changes the note it is given", async () => {
     const wire = { id: "rc-1", link: "https://station.example/ask#t" };
     answer = { status: 200, body: wire };
-    expect(await httpApi.makeReplyCardExternal("rc-1", { message: "Hi", externalNote: "Amy" })).toEqual(wire);
+    expect(await httpApi.makeReplyCardExternal("rc-1", { externalNote: "Amy" })).toEqual(wire);
     expect(await httpApi.updateReplyCardExternal("rc-1", { externalNote: "" })).toEqual(wire);
     expect(sent.map(({ method, url, auth, body }) => [method, url, auth, body])).toEqual([
-      ["POST", "/api/reply-cards/rc-1/external", "Bearer owner-token", { message: "Hi", external_note: "Amy" }],
-      ["PATCH", "/api/reply-cards/rc-1/external", "Bearer owner-token", { message: null, external_note: "" }],
+      ["POST", "/api/reply-cards/rc-1/external", "Bearer owner-token", { external_note: "Amy" }],
+      ["PATCH", "/api/reply-cards/rc-1/external", "Bearer owner-token", { external_note: "" }],
     ]);
   });
 

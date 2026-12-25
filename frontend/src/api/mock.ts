@@ -88,7 +88,7 @@ import type {
   ReplyCardWriteReceipt,
   ReplyCardSnoozeReceipt,
   ReplyCardExternalReceipt,
-  ReplyCardExternalTexts,
+  ReplyCardExternalWrite,
   ExternalCardLook,
   ExternalCardLookView,
   ReplyCardExternalAnswerView,
@@ -1818,7 +1818,6 @@ function mockSnoozeOf(card: ReplyCard): number | null {
 /** Mirrors the server's caps on an external card. */
 const MOCK_EXTERNAL_TEXT_MAX_CHARS = 2000;
 const MOCK_EXTERNAL_READS_PER_MINUTE = 60;
-const MOCK_EXTERNAL_MESSAGE_MAX_CHARS = 500;
 const MOCK_EXTERNAL_NOTE_MAX_CHARS = 1000;
 let mockExternalReads = new Map<string, number[]>();
 /** Mock mode runs on localhost, whose address the console never reports. */
@@ -1830,20 +1829,13 @@ export function __setMockExternalBaseUrl(url: string | null): void {
   mockExternalBaseUrl = url;
 }
 
-/** The texts as the server stores them. */
-function mockExternalTexts(path: string, texts: ReplyCardExternalTexts): ReplyCardExternalTexts {
-  const message = texts.message?.trim();
-  const externalNote = texts.externalNote?.trim();
-  if (
-    [...(message ?? "")].length > MOCK_EXTERNAL_MESSAGE_MAX_CHARS ||
-    [...(externalNote ?? "")].length > MOCK_EXTERNAL_NOTE_MAX_CHARS
-  ) {
-    throw mockApiError(`http 400 for ${path}`, 400, "a text is over its limit");
+/** The note as the server stores it; undefined is one left out. */
+function mockExternalNote(path: string, write: ReplyCardExternalWrite): string | undefined {
+  const externalNote = write.externalNote?.trim();
+  if ([...(externalNote ?? "")].length > MOCK_EXTERNAL_NOTE_MAX_CHARS) {
+    throw mockApiError(`http 400 for ${path}`, 400, "the external note is over its limit");
   }
-  return {
-    ...(message === undefined ? {} : { message }),
-    ...(externalNote === undefined ? {} : { externalNote }),
-  };
+  return externalNote;
 }
 
 function mockAwaitsExternal(card: ReplyCard): boolean {
@@ -5268,15 +5260,15 @@ const mockApiImpl = {
     });
   },
 
-  async makeReplyCardExternal(id: string, texts: ReplyCardExternalTexts): Promise<ReplyCardExternalReceipt> {
+  async makeReplyCardExternal(id: string, write: ReplyCardExternalWrite): Promise<ReplyCardExternalReceipt> {
     const path = `POST /api/reply-cards/${id}/external`;
     const card = findReplyCard(id);
-    const { message = "", externalNote = "" } = mockExternalTexts(path, texts);
+    const externalNote = mockExternalNote(path, write) ?? "";
     if (card.external || card.status !== "waiting" || !mockExternalBaseUrl) {
       throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' cannot be handed to someone outside`);
     }
     const link = `${mockExternalBaseUrl}/ask#${mockExternalToken(id)}`;
-    card.external = { message, externalNote, answeredTs: null, link };
+    card.external = { externalNote, answeredTs: null, link };
     mockRevokedLinks.delete(id);
     card.snoozedUntilTs = null;
     mockHoldOnExternal(id);
@@ -5284,17 +5276,17 @@ const mockApiImpl = {
     return { id, link };
   },
 
-  async updateReplyCardExternal(id: string, texts: ReplyCardExternalTexts): Promise<ReplyCardExternalReceipt> {
+  async updateReplyCardExternal(id: string, write: ReplyCardExternalWrite): Promise<ReplyCardExternalReceipt> {
     const path = `PATCH /api/reply-cards/${id}/external`;
     const card = findReplyCard(id);
-    const changed = mockExternalTexts(path, texts);
-    if (Object.keys(changed).length === 0) {
-      throw mockApiError(`http 400 for ${path}`, 400, "send message or external_note");
+    const externalNote = mockExternalNote(path, write);
+    if (externalNote === undefined) {
+      throw mockApiError(`http 400 for ${path}`, 400, "send external_note");
     }
-    if (!card.external || (changed.message !== undefined && card.status !== "waiting")) {
-      throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' does not take this text now`);
+    if (!card.external) {
+      throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' is not an external reply card`);
     }
-    card.external = { ...card.external, ...changed };
+    card.external = { ...card.external, externalNote };
     emitTopic("reply_card");
     return { id, link: mockExternalOf(card)!.link };
   },
@@ -5358,7 +5350,6 @@ const mockApiImpl = {
     if (state === "closed") return structuredClone(content);
     return structuredClone({
       ...content,
-      message: card.external!.message,
       summary: card.summary,
       body: card.body,
       options: card.options,

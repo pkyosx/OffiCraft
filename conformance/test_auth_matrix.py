@@ -1321,7 +1321,7 @@ MATRIX: dict[str, Route] = {
             + (_matrix_ordinary_card(ctx) if i == "owner" else "rc-conf-missing")
             + "/external"
         ),
-        body={"message": "Hello", "external_note": "Mailed to Amy"},
+        body={"external_note": "Mailed to Amy"},
     ),
     "PATCH /api/reply-cards/{card_id}/external": Route(
         # Past the floor only the owner, the author (agent A here) and the acting

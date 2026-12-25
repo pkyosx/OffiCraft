@@ -372,7 +372,7 @@ describe("an external card when its task closes", () => {
       mkCard({
         id,
         task: { id: "T-7", typeKey: "", title: "t" },
-        external: { message: "", externalNote: "", answeredTs: null, link: `https://s.example/ask#${id}.sig` },
+        external: { externalNote: "", answeredTs: null, link: `https://s.example/ask#${id}.sig` },
         ...over,
       })
     );

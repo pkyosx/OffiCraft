@@ -7,98 +7,69 @@ import { useI18n } from "../i18n";
 import type {
   ReplyCard,
   ReplyCardExternalAnswerView,
-  ReplyCardExternalTexts,
-  ReplyCardRow,
 } from "../api/adapter";
 import { isHttpStatus } from "../api/errors";
 import { isImeComposingKey } from "../lib/composerKeys";
 import {
   clearChatDraft,
-  EXTERNAL_TEXT_FIELDS,
   getChatDraft,
-  replyCardExternalTextDraftKey,
+  replyCardExternalNoteDraftKey,
   saveChatDraftText,
 } from "../lib/chatDraftStore";
 import { ClampedText } from "./ClampedText";
 import { Markdown } from "./Markdown";
 import { focusReplyCard } from "./ReplyCardActionPopover";
 import { ShareLinkDialog } from "./ShareLinkButton";
-import { ChatBubbleIcon, FileTextIcon, PencilIcon } from "./icons";
+import { FileTextIcon, PencilIcon } from "./icons";
 import "./replies.css";
 import "./card-head.css"; // .card-head__icon-btn
 import "./card-meta.css";
 import "./office.css"; // .chat__input
 import "./reply-card-external.css";
 
-type TextKey = keyof ReplyCardExternalTexts;
-const TEXT_ICONS = { message: ChatBubbleIcon, externalNote: FileTextIcon } satisfies Record<TextKey, unknown>;
-/** The server's limits. */
-const TEXT_MAX_CHARS: Record<TextKey, number> = { message: 500, externalNote: 1000 };
-
-function useTextWords(): Record<TextKey, { label: string; hint: string; edit: string; add: string }> {
-  const { t } = useI18n();
-  return {
-    message: {
-      label: t.replies.externalMessageLabel,
-      hint: t.replies.externalMessageHint,
-      edit: t.replies.externalMessageEdit,
-      add: t.replies.externalMessageAdd,
-    },
-    externalNote: {
-      label: t.replies.externalNoteLabel,
-      hint: t.replies.externalNoteHint,
-      edit: t.replies.externalNoteEdit,
-      add: t.replies.externalNoteAdd,
-    },
-  };
-}
+/** The server's limit. */
+const NOTE_MAX_CHARS = 1000;
 
 /** `onSubmit` rejecting keeps the box open with the reason, unless the card itself
  * has changed (409): the host says that. `onCancel` is for a form drawn in the
  * card itself, which has no popover to close: it adds 取消, Esc and the field's icon. */
-function ExternalTextsForm({
+function ExternalNoteForm({
   cardId,
-  fields,
-  initial = {},
-  autoFocus = true,
+  initial = "",
+  autoFocus = false,
   applyLabel,
   applyDisabled = false,
-  failedMessage,
   onType,
   onSubmit,
   onDone,
   onCancel,
 }: {
   cardId: string;
-  fields: readonly TextKey[];
-  initial?: ReplyCardExternalTexts;
+  initial?: string;
   autoFocus?: boolean;
   applyLabel: string;
   applyDisabled?: boolean;
-  failedMessage: string;
-  onType: (text: string, field: TextKey) => void;
-  onSubmit: (texts: ReplyCardExternalTexts) => Promise<void>;
+  onType: (note: string) => void;
+  onSubmit: (note: string) => Promise<void>;
   onDone: (saved: boolean) => void;
   onCancel?: () => void;
 }) {
   const { t } = useI18n();
-  const words = useTextWords();
-  const [texts, setTexts] = useState<ReplyCardExternalTexts>(() =>
-    Object.fromEntries(fields.map((key) => [key, initial[key] ?? ""])),
-  );
+  const [note, setNote] = useState(initial);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const id = `externalNote-${cardId}`;
 
   async function submit() {
     if (busy) return;
     setBusy(true);
-    setError(null);
+    setFailed(false);
     try {
-      await onSubmit(Object.fromEntries(fields.map((key) => [key, texts[key]?.trim() ?? ""])));
+      await onSubmit(note.trim());
       onDone(true);
     } catch (e) {
       if (isHttpStatus(e, 409)) onDone(false);
-      else setError(failedMessage);
+      else setFailed(true);
     } finally {
       setBusy(false);
     }
@@ -117,38 +88,32 @@ function ExternalTextsForm({
         onCancel();
       }}
     >
-      {fields.map((key, i) => {
-        const id = `${key}-${cardId}`;
-        const Icon = TEXT_ICONS[key];
-        return (
-          <div className="reply-external__field" key={key}>
-            <div className="reply-external__field-head">
-              {onCancel && <Icon size={14} />}
-              <label htmlFor={id}>{words[key].label}</label>
-              <span className="reply-external__field-hint" id={`${id}-hint`}>
-                {words[key].hint}
-              </span>
-            </div>
-            <textarea
-              id={id}
-              className="chat__input"
-              rows={3}
-              value={texts[key]}
-              maxLength={TEXT_MAX_CHARS[key]}
-              aria-describedby={`${id}-hint`}
-              readOnly={busy}
-              autoFocus={autoFocus && i === 0}
-              onChange={(e) => {
-                setTexts((prev) => ({ ...prev, [key]: e.target.value }));
-                onType(e.target.value, key);
-              }}
-            />
-          </div>
-        );
-      })}
-      {error && (
-        <div className="reply-snooze__error" role="alert" data-testid="external-texts-error">
-          {error}
+      <div className="reply-external__field">
+        <div className="reply-external__field-head">
+          {onCancel && <FileTextIcon size={14} />}
+          <label htmlFor={id}>{t.replies.externalNoteLabel}</label>
+          <span className="reply-external__field-hint" id={`${id}-hint`}>
+            {t.replies.externalNoteHint}
+          </span>
+        </div>
+        <textarea
+          id={id}
+          className="chat__input"
+          rows={3}
+          value={note}
+          maxLength={NOTE_MAX_CHARS}
+          aria-describedby={`${id}-hint`}
+          readOnly={busy}
+          autoFocus={autoFocus}
+          onChange={(e) => {
+            setNote(e.target.value);
+            onType(e.target.value);
+          }}
+        />
+      </div>
+      {failed && (
+        <div className="reply-snooze__error" role="alert" data-testid="external-note-error">
+          {t.replies.externalNoteError}
         </div>
       )}
       <div className="reply-external__form-buttons">
@@ -161,7 +126,7 @@ function ExternalTextsForm({
           type="submit"
           className="reply-card__redecide reply-card__redecide--primary"
           disabled={busy || applyDisabled}
-          data-testid="external-texts-apply"
+          data-testid="external-note-apply"
         >
           {applyLabel}
         </button>
@@ -177,15 +142,15 @@ export interface ExternalLinkWindow {
   link: string;
   /** Whether the person who opens the link can still answer. */
   answerable: boolean;
-  /** The card has just been made external: the window asks for its two texts too. */
+  /** The card has just been made external: the window asks for its note too. */
   fresh: boolean;
   /** Opened from the long-press menu: the card's own button is not on screen. */
   fromMenu: boolean;
 }
 
-/** The tiles read what was typed only when they mount: a key for them that changes
- * when the window that has the same texts closes. */
-export const externalTextsKey = (shown: ExternalLinkWindow | null): string =>
+/** The tile reads what was typed only when it mounts: a key for it that changes
+ * when the window that has the same note closes. */
+export const externalNoteKey = (shown: ExternalLinkWindow | null): string =>
   shown?.fresh ? `asked-${shown.cardId}` : "in-card";
 
 export function ReplyCardExternalLinkWindow({
@@ -194,13 +159,13 @@ export function ReplyCardExternalLinkWindow({
   onClose,
 }: {
   shown: ExternalLinkWindow;
-  onSave: (texts: ReplyCardExternalTexts) => Promise<void>;
+  onSave: (note: string) => Promise<void>;
   onClose: () => void;
 }) {
   const { t } = useI18n();
   const { cardId, link, answerable, fresh, fromMenu } = shown;
   const [saved, setSaved] = useState(false);
-  const draftKey = (field: TextKey) => replyCardExternalTextDraftKey(cardId, field);
+  const draftKey = replyCardExternalNoteDraftKey(cardId);
   function close() {
     onClose();
     focusReplyCard(cardId, fromMenu ? null : "external-link-card");
@@ -213,22 +178,19 @@ export function ReplyCardExternalLinkWindow({
       onClose={close}
     >
       {fresh && (
-        <div className="reply-external__link-texts">
-          <ExternalTextsForm
+        <div className="reply-external__link-note">
+          <ExternalNoteForm
             cardId={cardId}
-            fields={EXTERNAL_TEXT_FIELDS}
-            autoFocus={false}
-            applyLabel={saved ? t.replies.externalTextSaved : t.replies.externalTextSave}
+            applyLabel={saved ? t.replies.externalNoteSaved : t.replies.externalNoteSave}
             applyDisabled={saved}
-            failedMessage={t.replies.externalTextError}
-            // Closed before saving, what was typed waits in the card's own tiles.
-            onType={(text, field) => {
+            // Closed before saving, what was typed waits in the card's own tile.
+            onType={(text) => {
               setSaved(false);
-              saveChatDraftText(draftKey(field), text);
+              saveChatDraftText(draftKey, text);
             }}
             onSubmit={onSave}
             onDone={(done) => {
-              for (const field of EXTERNAL_TEXT_FIELDS) clearChatDraft(draftKey(field));
+              clearChatDraft(draftKey);
               if (done) setSaved(true);
               else close();
             }}
@@ -239,23 +201,19 @@ export function ReplyCardExternalLinkWindow({
   );
 }
 
-/** One of the two texts in a tile; the pencil turns the tile into the box that changes it. */
-function ExternalTextTile({
+/** 外部備註 of an OPEN external card, a tile at the top of its `.card-meta`, drawn
+ * empty too; the pencil turns the tile into the box that changes it. */
+export function ReplyCardExternalNoteTile({
   cardId,
-  field,
-  value,
-  editable,
-  onSubmit,
+  note,
+  onChange,
 }: {
   cardId: string;
-  field: TextKey;
-  value: string;
-  editable: boolean;
-  onSubmit: (texts: ReplyCardExternalTexts) => Promise<void>;
+  note: string;
+  onChange: (note: string) => Promise<void>;
 }) {
   const { t } = useI18n();
-  const words = useTextWords()[field];
-  const draftKey = replyCardExternalTextDraftKey(cardId, field);
+  const draftKey = replyCardExternalNoteDraftKey(cardId);
   // Folding the card unmounts the tile: what was typed is still there on opening it.
   const [editing, setEditing] = useState(() => getChatDraft(draftKey) !== undefined);
   const pencilRef = useRef<HTMLButtonElement>(null);
@@ -275,87 +233,52 @@ function ExternalTextTile({
     setEditing(false);
   }
 
-  const testId = field === "message" ? "external-message" : "external-note";
-  const Icon = TEXT_ICONS[field];
-  if (editing && editable)
+  if (editing)
     return (
       // .reply-composer: no press in here folds the card or opens its menu.
-      <div className="reply-external__tile reply-composer" data-testid={testId}>
-        <ExternalTextsForm
+      <div className="reply-external__tile reply-composer" data-testid="external-note">
+        <ExternalNoteForm
           cardId={cardId}
-          fields={[field]}
-          initial={{ [field]: getChatDraft(draftKey)?.text ?? value }}
+          initial={getChatDraft(draftKey)?.text ?? note}
           autoFocus={pressed.current}
-          applyLabel={t.replies.externalTextSave}
-          failedMessage={t.replies.externalTextError}
+          applyLabel={t.replies.externalNoteSave}
           onType={(text) => saveChatDraftText(draftKey, text)}
-          onSubmit={onSubmit}
+          onSubmit={onChange}
           onDone={close}
           onCancel={close}
         />
       </div>
     );
+  const editLabel = note ? t.replies.externalNoteEdit : t.replies.externalNoteAdd;
   return (
-    <div className="reply-external__tile" data-testid={testId}>
+    <div className="reply-external__tile" data-testid="external-note">
       <div className="reply-external__tile-head">
-        <Icon size={14} />
-        <span>{words.label}</span>
+        <FileTextIcon size={14} />
+        <span>{t.replies.externalNoteLabel}</span>
       </div>
       <div className="reply-external__tile-body">
-        {!value ? (
-          <span className="reply-external__empty">{t.replies.externalTextEmpty}</span>
-        ) : field === "message" ? (
-          <ClampedText text={value} testId="external-message-text" />
-        ) : (
+        {note ? (
           <ClampedText testId="external-note-text">
-            <Markdown source={value} breaks className="reply-external__note doc-md" />
+            <Markdown source={note} breaks className="reply-external__note doc-md" />
           </ClampedText>
+        ) : (
+          <span className="reply-external__empty">{t.replies.externalNoteEmpty}</span>
         )}
-        {editable && (
-          <button
-            ref={pencilRef}
-            type="button"
-            className="card-head__icon-btn reply-external__edit"
-            aria-label={value ? words.edit : words.add}
-            title={value ? words.edit : words.add}
-            data-testid={`${testId}-edit`}
-            onClick={() => {
-              pressed.current = true;
-              setEditing(true);
-            }}
-          >
-            <PencilIcon size={14} />
-          </button>
-        )}
+        <button
+          ref={pencilRef}
+          type="button"
+          className="card-head__icon-btn reply-external__edit"
+          aria-label={editLabel}
+          title={editLabel}
+          data-testid="external-note-edit"
+          onClick={() => {
+            pressed.current = true;
+            setEditing(true);
+          }}
+        >
+          <PencilIcon size={14} />
+        </button>
       </div>
-    </div>
-  );
-}
-
-/** 給對方的話 and 外部備註 of an OPEN external card, a tile each at the top of its
- * `.card-meta`. An empty one is drawn too, for as long as it can be filled in. */
-export function ReplyCardExternalTextTiles({
-  card,
-  onChange,
-}: {
-  card: Pick<ReplyCardRow, "id" | "status" | "external">;
-  onChange: (texts: ReplyCardExternalTexts) => Promise<void>;
-}) {
-  const { external } = card;
-  if (!external) return null;
-  const editable: Record<TextKey, boolean> = { message: card.status === "waiting", externalNote: true };
-  return (
-    <div className="reply-external__tiles">
-      {EXTERNAL_TEXT_FIELDS.filter((field) => external[field] || editable[field]).map((field) => (
-        <ExternalTextTile
-          key={field}
-          cardId={card.id}
-          field={field}
-          value={external[field]}
-          editable={editable[field]}
-          onSubmit={onChange}
-        />
-      ))}
     </div>
   );
 }

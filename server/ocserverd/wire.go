@@ -1110,7 +1110,6 @@ type replyCardDTO struct {
 }
 
 type replyCardExternalDTO struct {
-	Message      string   `json:"message"`
 	ExternalNote string   `json:"external_note"`
 	AnsweredTS   *float64 `json:"answered_ts"`
 	Link         *string  `json:"link"`
@@ -1139,7 +1138,6 @@ type replyCardExternalAnswerBriefDTO struct {
 type externalCardDTO struct {
 	State        string                      `json:"state"`
 	Kind         string                      `json:"kind"`
-	Message      string                      `json:"message"`
 	Summary      string                      `json:"summary"`
 	Body         string                      `json:"body"`
 	Options      []ReplyCardOption           `json:"options"`

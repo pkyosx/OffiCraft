@@ -389,8 +389,6 @@ export interface ReplyCardAnswer {
 /** What makes a card an EXTERNAL one (wire `ReplyCardExternalDTO`): someone
  * without an account answers it through a link. */
 export interface ReplyCardExternalView {
-  /** Plain text the person asked reads above the question; "" when there is none. */
-  message: string;
   /** Markdown for the owner and members only; "" when there is none. */
   externalNote: string;
   /** When the person asked answered. On a waiting card that answer is the owner's
@@ -412,13 +410,11 @@ export interface ReplyCardAnswerPartsView {
  * the owner's decision. 🔴 `text` is untrusted: draw it as plain text only. */
 export type ReplyCardExternalAnswerView = ReplyCardAnswerPartsView;
 
-/** The two texts of an external card as a write sends them (wire
- * `ReplyCardExternalWriteDTO`): one left out stays as it is, "" clears it. */
-export type ReplyCardExternalTexts = Partial<
-  Pick<ReplyCardExternalView, "message" | "externalNote">
->;
+/** What a write to the external side of a card sends (wire
+ * `ReplyCardExternalWriteDTO`): a note left out stays as it is, "" clears it. */
+export type ReplyCardExternalWrite = Partial<Pick<ReplyCardExternalView, "externalNote">>;
 
-/** What handing a card to someone outside, or changing its texts, answers. */
+/** What handing a card to someone outside, or changing its note, answers. */
 export interface ReplyCardExternalReceipt {
   id: string;
   link: string | null;
@@ -461,8 +457,6 @@ export interface ExternalCardLookView {
 export interface ExternalCardView {
   state: "open" | "review" | "handled" | "taken" | "closed";
   kind: ReplyCard["kind"];
-  /** What the owner or the member wrote for the reader; "" when there is none. */
-  message: string;
   summary: string;
   body: string;
   options: ReplyCardOption[];
@@ -2769,15 +2763,14 @@ export interface Api {
   ): Promise<ReplyCardSnoozeReceipt>;
   /**
    * Hand a waiting card to someone outside (`POST /api/reply-cards/{id}/external`,
-   * owner only). 400 a text over its limit, 409 an already external card, one no
+   * owner only). 400 a note over its limit, 409 an already external card, one no
    * longer waiting, or a station that has no public https address yet
    * (`putExternalBaseUrl`).
    */
-  makeReplyCardExternal(id: string, texts: ReplyCardExternalTexts): Promise<ReplyCardExternalReceipt>;
-  /** Change the texts of an external card (`PATCH /api/reply-cards/{id}/external`).
-   * The link keeps working. 409 not external, or a `message` once the person asked
-   * has answered. */
-  updateReplyCardExternal(id: string, texts: ReplyCardExternalTexts): Promise<ReplyCardExternalReceipt>;
+  makeReplyCardExternal(id: string, write: ReplyCardExternalWrite): Promise<ReplyCardExternalReceipt>;
+  /** Change the note of an external card (`PATCH /api/reply-cards/{id}/external`),
+   * settled or not. The link keeps working. 409 not external. */
+  updateReplyCardExternal(id: string, write: ReplyCardExternalWrite): Promise<ReplyCardExternalReceipt>;
   /** Turn a waiting external card back into an ordinary one
    * (`DELETE /api/reply-cards/{id}/external`, owner only); its link stops working.
    * 409 not external, or no longer waiting. An answer already given is discarded. */

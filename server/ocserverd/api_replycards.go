@@ -217,11 +217,9 @@ func (s *apiServer) openReplyCard(
 		return nil, "select_mode must be 'single' or 'multi'", nil
 	}
 	external := body.External != nil && *body.External
-	texts, problem := externalTextsOf(body.ExternalMessage, body.ExternalNote)
+	externalNote, problem := externalNoteOf(body.ExternalNote)
 	switch {
-	case !external && strOrEmpty(texts.message) != "":
-		return nil, "external_message is only for a card with external=true", nil
-	case !external && strOrEmpty(texts.externalNote) != "":
+	case !external && strOrEmpty(externalNote) != "":
 		return nil, "external_note is only for a card with external=true", nil
 	case problem != "":
 		return nil, problem, nil
@@ -290,7 +288,7 @@ func (s *apiServer) openReplyCard(
 			return nil, "", err
 		}
 		card.IsExternal = true
-		texts.writeTo(&card)
+		card.ExternalNote = strOrEmpty(externalNote)
 	}
 	language := s.displayLanguageSnapshot()
 	var heldTask *Task

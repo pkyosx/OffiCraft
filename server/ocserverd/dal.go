@@ -1863,9 +1863,8 @@ type ReplyCard struct {
 	SecretDestroyedTS     float64
 	SecretDestroyedReason string
 	// Someone outside OffiCraft answers the card through a link. That person
-	// reads ExternalMessage and never ExternalNote.
+	// never reads ExternalNote.
 	IsExternal               bool
-	ExternalMessage          string
 	ExternalNote             string
 	ExternalLinkRevoked      bool
 	ExternalAnswerOptionIdxs []int
@@ -1882,7 +1881,7 @@ const replyCardColumns = `id, from_member, kind, summary, body, options,
 	task_id, task_step_id, answer_reply_excerpt, snoozed_until_ts,
 	secret_provided_ts, secret_retrieved_ts, secret_destroy_after_ts,
 	secret_destroyed_ts, secret_destroyed_reason,
-	is_external, external_message, external_note, external_link_revoked,
+	is_external, external_note, external_link_revoked,
 	external_answer_option_idxs, external_answer_text, external_answered_ts,
 	external_confirmed_ts`
 
@@ -1898,7 +1897,7 @@ func scanReplyCard(row interface{ Scan(...any) error }) (ReplyCard, error) {
 		&c.TaskID, &c.TaskStepID, &c.AnswerReplyExcerpt, &c.SnoozedUntilTS,
 		&c.SecretProvidedTS, &c.SecretRetrievedTS, &c.SecretDestroyAfterTS,
 		&c.SecretDestroyedTS, &c.SecretDestroyedReason,
-		&c.IsExternal, &c.ExternalMessage, &c.ExternalNote, &c.ExternalLinkRevoked,
+		&c.IsExternal, &c.ExternalNote, &c.ExternalLinkRevoked,
 		&externalOptionIdxs, &c.ExternalAnswerText, &c.ExternalAnsweredTS,
 		&c.ExternalConfirmedTS,
 	)
@@ -2142,7 +2141,7 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 	_, err = ex.Exec(`
 		INSERT INTO reply_card (`+replyCardColumns+`)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-			?, ?, ?, ?, ?, ?, ?, ?)
+			?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET
 			from_member = excluded.from_member, kind = excluded.kind,
 			summary = excluded.summary, body = excluded.body,
@@ -2164,7 +2163,6 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 			secret_destroyed_ts = excluded.secret_destroyed_ts,
 			secret_destroyed_reason = excluded.secret_destroyed_reason,
 			is_external = excluded.is_external,
-			external_message = excluded.external_message,
 			external_note = excluded.external_note,
 			external_link_revoked = excluded.external_link_revoked,
 			external_answer_option_idxs = excluded.external_answer_option_idxs,
@@ -2178,7 +2176,7 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 		string(attachmentsBlob), c.TaskID, c.TaskStepID, c.AnswerReplyExcerpt,
 		snoozedUntil, c.SecretProvidedTS, c.SecretRetrievedTS, c.SecretDestroyAfterTS,
 		c.SecretDestroyedTS, c.SecretDestroyedReason,
-		c.IsExternal, c.ExternalMessage, c.ExternalNote, c.ExternalLinkRevoked,
+		c.IsExternal, c.ExternalNote, c.ExternalLinkRevoked,
 		string(externalOptionIdxsBlob), c.ExternalAnswerText, c.ExternalAnsweredTS,
 		c.ExternalConfirmedTS,
 	)

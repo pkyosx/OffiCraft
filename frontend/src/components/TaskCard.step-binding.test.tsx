@@ -460,7 +460,7 @@ describe("TaskCard 卡綁 step", () => {
   });
 
   it("draws a settled external card nobody has opened as external, without fetching it", async () => {
-    const external = { message: "", externalNote: "", answeredTs: 1, link: null };
+    const external = { externalNote: "", answeredTs: 1, link: null };
     __injectMockReplyCard(mkCard({ id: "rc-ext", status: "answered", answeredTs: 2, external }));
     __injectMockReplyCard(mkCard({ id: "rc-own", status: "answered", answeredTs: 2 }));
     __injectMockTask(

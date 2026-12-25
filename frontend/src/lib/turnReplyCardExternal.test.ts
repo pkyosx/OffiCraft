@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { __injectMockReplyCard, __resetMock, __setMockExternalBaseUrl, mockApi } from "../api/mock";
 import { openStationOn } from "../test/stationAddress";
 import { reportThisAddress } from "./publicAddressReport";
-import { getChatDraft, replyCardExternalTextDraftKey, resetChatDrafts, saveChatDraftText } from "./chatDraftStore";
+import { getChatDraft, replyCardExternalNoteDraftKey, resetChatDrafts, saveChatDraftText } from "./chatDraftStore";
 import { NoPublicAddressError, turnReplyCardBack, turnReplyCardExternal } from "./turnReplyCardExternal";
 
 const ID = "rc-aaaaaaaaaaaa";
@@ -72,13 +72,12 @@ describe("reportThisAddress", () => {
 });
 
 describe("turnReplyCardExternal", () => {
-  it("answers with the link, and the card is external with no text yet", async () => {
+  it("answers with the link, and the card is external with no note yet", async () => {
     inject();
     const receipt = await turnReplyCardExternal(ID);
     expect(receipt.id).toBe(ID);
     expect(receipt.link).toMatch(/^https:\/\/officraft\.example\.com\/ask#rc-aaaaaaaaaaaa\.\w+$/);
     expect((await mockApi.getReplyCard(ID)).external).toMatchObject({
-      message: "",
       externalNote: "",
       link: receipt.link,
     });
@@ -93,14 +92,14 @@ describe("turnReplyCardExternal", () => {
 
   it("a card taken back after it was answered no longer has the answer", async () => {
     inject();
-    const { link } = await mockApi.makeReplyCardExternal(ID, { message: "麻煩你了" });
+    const { link } = await mockApi.makeReplyCardExternal(ID, { externalNote: "請 Amy 回覆" });
     const token = link!.split("#")[1];
     await mockApi.answerExternalCard(token, { text: "好" });
     await mockApi.turnBackExternalReplyCard(ID);
     await expect(mockApi.getExternalCard(token)).rejects.toMatchObject({ status: 404 });
     await turnReplyCardExternal(ID);
-    expect(await mockApi.getExternalCard(token)).toMatchObject({ state: "open", message: "", externalAnswer: null });
-    expect((await mockApi.getReplyCard(ID)).external).toMatchObject({ message: "", answeredTs: null });
+    expect(await mockApi.getExternalCard(token)).toMatchObject({ state: "open", externalAnswer: null });
+    expect((await mockApi.getReplyCard(ID)).external).toMatchObject({ externalNote: "", answeredTs: null });
   });
 
   it("a settled card cannot be taken back", async () => {
@@ -127,16 +126,16 @@ describe("turnReplyCardExternal", () => {
   });
 });
 
-it("a card taken back leaves no unsaved text behind; one that could not be keeps them", async () => {
+it("a card taken back leaves no unsaved note behind; one that could not be keeps it", async () => {
   __setMockExternalBaseUrl("https://station.example");
   inject();
   await turnReplyCardExternal(ID);
-  const texts = () => (["message", "externalNote"] as const).map((field) => getChatDraft(replyCardExternalTextDraftKey(ID, field))?.text);
-  for (const field of ["message", "externalNote"] as const) saveChatDraftText(replyCardExternalTextDraftKey(ID, field), field);
+  const unsaved = () => getChatDraft(replyCardExternalNoteDraftKey(ID))?.text;
+  saveChatDraftText(replyCardExternalNoteDraftKey(ID), "寫到一半");
   const card = await mockApi.getReplyCard(ID);
   vi.spyOn(mockApi, "turnBackExternalReplyCard").mockRejectedValueOnce(new TypeError("offline"));
   await expect(turnReplyCardBack(card)).rejects.toThrow("offline");
-  expect(texts()).toEqual(["message", "externalNote"]);
+  expect(unsaved()).toBe("寫到一半");
   await turnReplyCardBack(card);
-  expect(texts()).toEqual([undefined, undefined]);
+  expect(unsaved()).toBeUndefined();
 });

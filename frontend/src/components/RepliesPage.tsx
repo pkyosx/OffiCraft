@@ -70,7 +70,6 @@ import type {
   OutsourceWorkerView,
   ReplyCard,
   ReplyCardAnswerInput,
-  ReplyCardExternalTexts,
   ReplyCardRow,
 } from "../api/adapter";
 import type { Member } from "../types";
@@ -91,9 +90,9 @@ import {
   type ReplyCardActionKey,
 } from "../lib/externalCard";
 import {
-  externalTextsKey,
+  externalNoteKey,
   ReplyCardExternalLinkWindow,
-  ReplyCardExternalTextTiles,
+  ReplyCardExternalNoteTile,
   type ExternalLinkWindow,
 } from "./ReplyCardExternal";
 import { ReplyCardConfirm, type ReplyCardConfirmKind } from "./ReplyCardConfirm";
@@ -927,7 +926,7 @@ export function RepliesPage({
   // fetched card must follow or an opened card would keep rendering 待我回覆 chips
   // for a card the server has settled.
   const rowVersion = (row: ReplyCardRow) =>
-    `${row.status}:${row.answeredTs ?? 0}:${row.expiredTs ?? 0}:${row.secret?.state ?? ""}:${row.secret?.expiresTs ?? 0}:${row.external?.answeredTs ?? 0}:${row.external?.link ?? ""}:${row.external?.message ?? ""}:${row.external?.externalNote ?? ""}`;
+    `${row.status}:${row.answeredTs ?? 0}:${row.expiredTs ?? 0}:${row.secret?.state ?? ""}:${row.secret?.expiresTs ?? 0}:${row.external?.answeredTs ?? 0}:${row.external?.link ?? ""}:${row.external?.externalNote ?? ""}`;
 
   const rowsById = new Map<string, ReplyCardRow>();
   for (const row of [
@@ -1559,12 +1558,12 @@ export function RepliesPage({
     }
   }
 
-  // The box that asked for the texts shows any other failure.
-  async function doUpdateExternal(id: string, texts: ReplyCardExternalTexts) {
+  // The box that asked for the note shows any other failure.
+  async function doUpdateExternalNote(id: string, externalNote: string) {
     try {
-      const receipt = await updateExternal(id, texts);
-      foldOpenCard(id, (card) => mergeReplyCardExternal(card, receipt, texts));
-      foldSettledRow(id, (row) => mergeReplyCardExternal(row, receipt, texts));
+      const receipt = await updateExternal(id, { externalNote });
+      foldOpenCard(id, (card) => mergeReplyCardExternal(card, receipt, { externalNote }));
+      foldSettledRow(id, (row) => mergeReplyCardExternal(row, receipt, { externalNote }));
       setActionError(null);
     } catch (e) {
       await reportExternalFailure(e, null);
@@ -1737,18 +1736,19 @@ export function RepliesPage({
     );
   }
 
-  /** An open external card's texts, 相關任務, and on a settled card when
+  /** An open external card's note, 相關任務, and on a settled card when
    * it was answered or voided. */
   function renderMeta(row: ReplyCardRow, open: boolean, handled?: ReactNode) {
-    const texts = open && row.external != null;
-    if (!row.task && !texts && !handled) return null;
+    const external = open ? row.external : null;
+    if (!row.task && !external && !handled) return null;
     return (
       <div className="card-meta">
-        {texts && (
-          <ReplyCardExternalTextTiles
-            key={externalTextsKey(linkWindow?.cardId === row.id ? linkWindow : null)}
-            card={row}
-            onChange={(next) => doUpdateExternal(row.id, next)}
+        {external && (
+          <ReplyCardExternalNoteTile
+            key={externalNoteKey(linkWindow?.cardId === row.id ? linkWindow : null)}
+            cardId={row.id}
+            note={external.externalNote}
+            onChange={(next) => doUpdateExternalNote(row.id, next)}
           />
         )}
         {renderTaskRow(row)}
@@ -2160,7 +2160,7 @@ export function RepliesPage({
       {linkWindow && (
         <ReplyCardExternalLinkWindow
           shown={linkWindow}
-          onSave={(texts) => doUpdateExternal(linkWindow.cardId, texts)}
+          onSave={(note) => doUpdateExternalNote(linkWindow.cardId, note)}
           onClose={() => setLinkWindow(null)}
         />
       )}

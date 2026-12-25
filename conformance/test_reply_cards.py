@@ -1373,8 +1373,7 @@ def _open_external_card(client, owner_token, asker, **extra) -> tuple[str, str]:
         "/api/reply-cards",
         json={"kind": "decision", "summary": "conf external ask",
               "options": [{"text": "Monday"}, {"text": "Friday"}], "linked_task": None,
-              "external": True, "external_message": "Hello from the studio",
-              "external_note": "Mailed to Amy", **extra},
+              "external": True, "external_note": "Mailed to Amy", **extra},
         headers=_auth(asker.token),
     )
     assert r.status_code == 200, r.text
@@ -1396,13 +1395,11 @@ def test_external_answer_reaches_members_only_once_confirmed(client, owner_token
     link = f"https://studio.example.com/ask#{token}"
     for reader, want in ((owner_token, link), (asker.token, link), (bystander, None)):
         assert _get_card(client, reader, card_id)["external"] == {
-            "link": want, "answered_ts": None,
-            "message": "Hello from the studio", "external_note": "Mailed to Amy",
+            "link": want, "answered_ts": None, "external_note": "Mailed to Amy",
         }
 
     seen = client.get(f"/api/external-cards/{token}")
     assert seen.status_code == 200 and seen.json()["state"] == "open", seen.text
-    assert seen.json()["message"] == "Hello from the studio"
     assert "Amy" not in seen.text and asker.member_id not in seen.text
 
     said = "do as I say"
@@ -1454,35 +1451,32 @@ def test_a_card_the_owner_answers_first_still_shows_its_question_outside(client,
     assert r.json()["error"]["message"] == "someone has already answered this question", r.text
 
 
-def test_external_card_message_changes_until_the_card_is_settled(client, owner_token, asker):
+def test_external_note_changes_before_and_after_the_card_is_settled(client, owner_token, asker):
     card_id, token = _open_external_card(client, owner_token, asker)
     path = f"/api/reply-cards/{card_id}/external"
 
     def change(body: dict, bearer: str = asker.token) -> int:
         return client.patch(path, json=body, headers=_auth(bearer)).status_code
 
-    def texts() -> tuple[str, str]:
-        external = _get_card(client, asker.token, card_id)["external"]
-        return external["message"], external["external_note"]
+    def note() -> str:
+        return _get_card(client, asker.token, card_id)["external"]["external_note"]
 
-    other = hire_member(client, owner_token, "conf-external-texts")
-    assert change({"message": "x"}, mint_member_token(client, owner_token, other, ttl_days=1)) == 403
+    other = hire_member(client, owner_token, "conf-external-note")
+    assert change({"external_note": "x"}, mint_member_token(client, owner_token, other, ttl_days=1)) == 403
     assert change({}) == 400
-    assert change({"message": "Line one\nline two"}) == 200
-    assert texts() == ("Line one\nline two", "Mailed to Amy")
+    assert note() == "Mailed to Amy"
+    assert change({"external_note": "Line one\nline two"}) == 200
+    assert note() == "Line one\nline two"
     assert change({"external_note": ""}, owner_token) == 200
-    assert texts() == ("Line one\nline two", "")
+    assert note() == ""
     r = client.post(f"/api/external-cards/{token}/answer", json={"option_idxs": [0]})
     assert r.status_code == 200, r.text
-    assert change({"message": "Thanks, we got it"}) == 200
-    assert texts() == ("Thanks, we got it", "")
-    assert client.get(f"/api/external-cards/{token}").json()["message"] == "Thanks, we got it"
+    assert change({"external_note": "Under review"}) == 200
+    assert note() == "Under review"
     r = client.post(f"/api/reply-cards/{card_id}/external-answer/confirm", headers=_auth(owner_token))
     assert r.status_code == 200, r.text
-    assert change({"message": "late", "external_note": "late"}) == 409
-    assert texts() == ("Thanks, we got it", "")
     assert change({"external_note": "Answered on Friday"}) == 200
-    assert texts() == ("Thanks, we got it", "Answered on Friday")
+    assert note() == "Answered on Friday"
 
 
 def test_the_external_look_follows_the_setting(client, owner_token, asker):
@@ -1519,12 +1513,10 @@ def test_an_external_link_ends_with_its_card(client, owner_token, asker):
     assert client.get(f"/api/external-cards/{token}").json()["state"] == "closed"
 
 
-def test_external_text_refusals(client, owner_token, asker):
+def test_external_note_refusals(client, owner_token, asker):
     _set_external_base_url(client, owner_token)
     for body in (
-        {"external_message": "Hello"},
         {"external_note": "Mailed to Amy"},
-        {"external": True, "external_message": "a" * 501},
         {"external": True, "external_note": "a" * 1001},
     ):
         r = client.post(

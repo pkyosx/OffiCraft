@@ -70,14 +70,8 @@ export function replyCardReanswerDraftKey(cardId: string): string {
   return `reply-card:${cardId}:reanswer`;
 }
 
-/** The texts the owner can add to an external card. */
-export const EXTERNAL_TEXT_FIELDS = ["message", "externalNote"] as const;
-
-export function replyCardExternalTextDraftKey(
-  cardId: string,
-  field: (typeof EXTERNAL_TEXT_FIELDS)[number],
-): string {
-  return `reply-card:${cardId}:${field}`;
+export function replyCardExternalNoteDraftKey(cardId: string): string {
+  return `reply-card:${cardId}:externalNote`;
 }
 
 export function taskMessageDraftKey(taskId: string): string {
@@ -228,21 +222,14 @@ export function clearChatDraft(draftKey: string): void {
   if (drafts.delete(draftKey)) notify(draftKey);
 }
 
-/** Drop the unsaved texts of external cards that nothing can save any more, as
- * the waiting cards stand: a message once its card is settled, both texts once
- * the card is an ordinary one again. Kept, one would come back over the texts of
- * the next time it is external, or be drawn nowhere and hold off the reload to a new build. */
-export function dropSpentExternalTextDrafts(
+/** Drop the unsaved notes of cards that are ordinary ones again, as the waiting
+ * cards stand. Kept, one would come back over the note of the next time the card is
+ * external, or be drawn nowhere and hold off the reload to a new build. A card that
+ * is not among the waiting ones is settled, and its note can still change. */
+export function dropSpentExternalNoteDrafts(
   waiting: readonly { id: string; external?: object | null }[],
 ): void {
-  const shared = new Map(waiting.map((card) => [card.id, card.external != null]));
-  const textKey = new RegExp(`^reply-card:(.+):(${EXTERNAL_TEXT_FIELDS.join("|")})$`);
-  for (const key of [...drafts.keys()]) {
-    const [, id, field] = textKey.exec(key) ?? [];
-    if (!id) continue;
-    // A settled card is not among the waiting ones, and its note can still change.
-    if (field === "message" ? !shared.get(id) : shared.get(id) === false) clearChatDraft(key);
-  }
+  for (const card of waiting) if (!card.external) clearChatDraft(replyCardExternalNoteDraftKey(card.id));
 }
 
 /** Put back a draft a failed send had cleared. Whatever was composed into the

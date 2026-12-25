@@ -42,7 +42,6 @@ function seed() {
     chatMessageId: `msg-${id}`,
     answer: null,
     external: {
-      message: LONG,
       externalNote: LONG,
       answeredTs: null,
       link: `https://station.example/ask#${id === "rc-asked" ? TOKEN : id}`,
@@ -50,7 +49,7 @@ function seed() {
     ...over,
   });
   const theirs = {
-    external: { message: LONG, externalNote: LONG, answeredTs: now - 90, link: "https://station.example/ask#x" },
+    external: { externalNote: LONG, answeredTs: now - 90, link: "https://station.example/ask#x" },
     externalAnswer: { optionIdxs: [0], text: LONG, secretProvided: false },
   };
   __injectMockReplyCard(card("rc-plain", { external: null }));

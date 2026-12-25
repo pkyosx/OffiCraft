@@ -16,7 +16,6 @@ import { selectRepliesTab, toggleFilter } from "../test/tasksFilter";
 const DAY = 86400;
 const now = () => Date.now() / 1000;
 const ext = (answeredTs: number | null = null) => ({
-  message: "",
   externalNote: "請 Amy 回覆",
   answeredTs,
   link: "https://station.example/ask#tok",
@@ -224,7 +223,7 @@ describe("待外部回覆", () => {
     fireEvent.click(document.getElementById("reply-card-rc-theirs")!);
     fireEvent.click(screen.getByTestId("external-note-edit"));
     fireEvent.change(screen.getByRole("textbox", { name: "外部備註" }), { target: { value: "結案" } });
-    fireEvent.click(screen.getByTestId("external-texts-apply"));
+    fireEvent.click(screen.getByTestId("external-note-apply"));
     await waitFor(() => expect(screen.getByTestId("external-note").textContent).toBe("外部備註結案"));
     expect(ids()).toEqual(["rc-theirs"]);
   });

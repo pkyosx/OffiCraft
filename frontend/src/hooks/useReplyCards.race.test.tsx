@@ -330,7 +330,7 @@ describe("useReplyCards snooze", () => {
 
   it("a snoozed external card is back in the waiting list once it is an ordinary one again, before any new read", async () => {
     const until = Date.now() / 1000 + 3600;
-    const asked = { ...card("A"), external: { message: "", externalNote: "", answeredTs: 1, link: null } };
+    const asked = { ...card("A"), external: { externalNote: "", answeredTs: 1, link: null } };
     h.listReplyCards.mockResolvedValue([asked]);
     h.snoozeReplyCard.mockResolvedValue({ id: "A", snoozedUntilTs: until });
     renderProvider();

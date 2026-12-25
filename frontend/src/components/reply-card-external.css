@@ -1,13 +1,9 @@
-/* External reply cards (ReplyCardExternal.tsx): the two texts such a card carries,
- * and the boxes that ask for them. */
-.reply-external__tiles {
-  grid-column: 1 / -1;
-  display: grid;
-  gap: 8px;
-  margin-bottom: 4px;
-}
+/* External reply cards (ReplyCardExternal.tsx): the note such a card carries, and
+ * the boxes that ask for it. */
 .reply-external__tile {
+  grid-column: 1 / -1;
   min-width: 0;
+  margin-bottom: 4px;
   padding: 10px 13px 9px;
   border-radius: 12px;
   background: color-mix(in srgb, var(--color-overlay) 5%, transparent);
@@ -35,7 +31,7 @@
   min-width: 0;
   --clamped-text-line-height: 20px;
 }
-/* Quieter than a filled-in text; the muted colour alone falls under AA on the tile. */
+/* Quieter than a filled-in note; the muted colour alone falls under AA on the tile. */
 .reply-external__empty,
 .reply-external__tile .reply-external__field-hint {
   color: color-mix(in srgb, var(--color-text) 65%, var(--color-text-muted));
@@ -61,7 +57,7 @@
   margin: -2px -5px -2px 0;
 }
 /* Under the link, in the window that shows it. */
-.reply-external__link-texts {
+.reply-external__link-note {
   padding-top: 14px;
   border-top: 1px solid color-mix(in srgb, var(--color-overlay) 10%, transparent);
 }

@@ -21,7 +21,7 @@ import type {
   ReplyCard,
   ReplyCardExternalAnswerView,
   ReplyCardExternalReceipt,
-  ReplyCardExternalTexts,
+  ReplyCardExternalWrite,
   ReplyCardRow,
   ReplyCardSecretView,
   ReplyCardWriteReceipt,
@@ -108,18 +108,17 @@ export function withoutExternalSide(before: ReplyCard): ReplyCard {
   return { ...before, external: null, externalAnswer: null };
 }
 
-/** `before` as an external card with the texts just written; the receipt does not
- * repeat them. */
+/** `before` as an external card with the note just written; the receipt does not
+ * repeat it. */
 export function mergeReplyCardExternal<T extends Pick<ReplyCard, "external">>(
   before: T,
   receipt: ReplyCardExternalReceipt,
-  texts: ReplyCardExternalTexts
+  write: ReplyCardExternalWrite
 ): T {
   return {
     ...before,
     external: {
-      message: texts.message ?? before.external?.message ?? "",
-      externalNote: texts.externalNote ?? before.external?.externalNote ?? "",
+      externalNote: write.externalNote ?? before.external?.externalNote ?? "",
       link: receipt.link,
       answeredTs: before.external?.answeredTs ?? null,
     },

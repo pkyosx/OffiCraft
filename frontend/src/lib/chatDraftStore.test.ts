@@ -24,11 +24,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   clearChatDraft,
-  dropSpentExternalTextDrafts,
+  dropSpentExternalNoteDrafts,
   getChatDraft,
   openDraftAttachErrorScope,
   replyCardAnswerDraftKey,
-  replyCardExternalTextDraftKey,
+  replyCardExternalNoteDraftKey,
   restoreChatDraft,
   getChatDraftAttachments,
   getChatAttachError,
@@ -221,21 +221,17 @@ describe("chatDraftStore", () => {
     expect(seenB).toBe(0);
   });
 
-  it("keeps an unsaved text of an external card only while it can still be saved", () => {
+  it("keeps an unsaved note of an external card only while it can still be saved", () => {
     const cards = ["shared", "turned-back", "settled"];
-    const key = replyCardExternalTextDraftKey;
-    for (const id of cards) for (const field of ["message", "externalNote"] as const) saveChatDraftText(key(id, field), `${id} ${field}`);
+    for (const id of cards) saveChatDraftText(replyCardExternalNoteDraftKey(id), `${id} note`);
     saveChatDraftText(replyCardAnswerDraftKey("settled"), "an answer");
     saveChatDraftText("m-1", "a chat");
-    dropSpentExternalTextDrafts([{ id: "shared", external: {} }, { id: "turned-back", external: null }]);
-    const left = Object.fromEntries(
-      cards.map((id) => [id, (["message", "externalNote"] as const).map((field) => getChatDraft(key(id, field))?.text)]),
-    );
-    expect(left).toEqual({
-      shared: ["shared message", "shared externalNote"],
-      "turned-back": [undefined, undefined],
-      settled: [undefined, "settled externalNote"],
-    });
+    dropSpentExternalNoteDrafts([{ id: "shared", external: {} }, { id: "turned-back", external: null }]);
+    expect(cards.map((id) => getChatDraft(replyCardExternalNoteDraftKey(id))?.text)).toEqual([
+      "shared note",
+      undefined,
+      "settled note",
+    ]);
     expect(getChatDraft(replyCardAnswerDraftKey("settled"))?.text).toBe("an answer");
     expect(getChatDraft("m-1")?.text).toBe("a chat");
   });
