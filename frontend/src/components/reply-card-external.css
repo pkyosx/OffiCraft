@@ -91,6 +91,20 @@
   height: auto;
   background: var(--color-bg);
 }
+/* In a tile the box is of the card's own hue, as its frame and tint are
+ * (replies.css), focused or not; light-dark() sets how deep. */
+.reply-external__tile .reply-external__field > .chat__input {
+  border-color: var(--reply-card-frame);
+  background: var(--reply-card-fill);
+}
+@supports (color: light-dark(red, blue)) {
+  .reply-external__tile .reply-external__field > .chat__input {
+    background: light-dark(
+      color-mix(in srgb, white 55%, var(--reply-card-fill)),
+      color-mix(in srgb, black 22%, var(--reply-card-fill))
+    );
+  }
+}
 .reply-external__field-head {
   display: flex;
   flex-wrap: wrap;

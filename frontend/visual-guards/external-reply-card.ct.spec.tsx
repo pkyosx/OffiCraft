@@ -188,6 +188,25 @@ test("the status icon is in the colour of the card's state, its globe included",
   });
 });
 
+test("the box that edits a text is in the theme's colour for an external card, focused or not", async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const cmp = await mount(<ExternalTaskCardsStory />);
+  await cmp.locator('[data-reply-card-id="rc-asked"] header').click({ position: { x: 3, y: 3 } });
+  await cmp.getByTestId("external-note-edit").click();
+  await paintKinds(page);
+  const box = cmp.getByRole("textbox", { name: "外部備註" });
+  const look = () =>
+    box.evaluate((el) => {
+      const { borderTopColor, backgroundColor } = getComputedStyle(el);
+      return [borderTopColor, backgroundColor].map((c) => c.replace(/[\d.]+/g, (n) => String(Number(Number(n).toFixed(2)))));
+    });
+  const want = ["color(srgb 0.5 0.66 0.99 / 0.42)", "color(srgb 0.41 0.45 0.58)"];
+  await expect(box).toBeFocused();
+  expect(await look()).toEqual(want);
+  await box.blur();
+  expect(await look()).toEqual(want);
+});
+
 for (const width of [320, 1280]) {
   test(`width ${width}: the two texts are tiles of one width, one above the other, each pencil at the right end of its last line`, async ({ mount, page }) => {
     await page.setViewportSize({ width, height: 900 });
