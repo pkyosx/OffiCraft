@@ -86,7 +86,7 @@ For the steps to back up and restore the database, see "Backup and restore" in [
 
 ## Signing keys
 
-Signing keys are what OffiCraft uses to prove that sign-ins and share links are valid. Your sign-in, the sign-ins of members and machines, the links copied from the share icon on files and comparisons, and the links of external reply cards are all checked against a signing key. To end the link of one external reply card, you do not need any of this: void it on the card (see "External reply cards" in [Interface](interface.md)).
+Signing keys are what OffiCraft uses to prove that sign-ins and share links are valid. Your sign-in, the sign-ins of members and machines, the links copied from the share icon on files and comparisons, and the links of external reply cards are all checked against a signing key. To end the link of one external reply card, you do not need any of this: disable it on the card once the other person has answered, or before that void the card (see "External reply cards" in [Interface](interface.md)).
 
 If you suspect a sign-in or a share link has leaked:
 

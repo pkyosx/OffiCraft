@@ -34,23 +34,21 @@ export type ReplyCardActionKey =
   | "makeExternal"
   | "showLink"
   | "turnBack"
+  | "revokeLink"
   | "jump"
   | "snooze"
-  | "expire"
-  | "revokeLink";
+  | "expire";
 
 /** What a card offers, in the order the owner approved for the head's buttons
  * and the long-press menu alike. Each surface draws the ones it has. */
 export function replyCardActionKeys(
   card: Pick<ReplyCardRow, "status" | "external">,
 ): ReplyCardActionKey[] {
-  if (card.status === "waiting") {
-    const own: ReplyCardActionKey[] = !card.external
-      ? ["makeExternal"]
-      : [...(card.external.link ? (["showLink"] as const) : []), "turnBack"];
-    return [...own, "jump", "snooze", "expire"];
-  }
-  return card.external?.link ? ["showLink", "jump", "revokeLink"] : ["jump"];
+  const link: ReplyCardActionKey[] = card.external?.link ? ["showLink"] : [];
+  if (awaitsExternal(card)) link.push("turnBack");
+  else if (link.length > 0) link.push("revokeLink");
+  if (card.status !== "waiting") return [...link, "jump"];
+  return [...(card.external ? link : (["makeExternal"] as const)), "jump", "snooze", "expire"];
 }
 
 /** Whose answer a card is about: an external card stays the external person's

@@ -14,11 +14,7 @@ import {
   withoutExternalLink,
   withoutExternalSide,
 } from "../lib/replyCardReceipt";
-import {
-  cardChangedMeanwhile,
-  turnReplyCardBack,
-  turnReplyCardExternal,
-} from "../lib/turnReplyCardExternal";
+import { cardChangedMeanwhile, turnReplyCardExternal } from "../lib/turnReplyCardExternal";
 import {
   ChatMessageCopyButton,
   ChatMessageCopyStatus,
@@ -38,6 +34,7 @@ import {
   ExpireActionIcon,
   JumpToMessageIcon,
   MakeExternalActionIcon,
+  RevokeLinkActionIcon,
   ShowExternalLinkActionIcon,
   TurnBackActionIcon,
 } from "./replyCardActionIcons";
@@ -48,8 +45,8 @@ const ACTION_TEST_IDS: Partial<Record<ReplyCardActionKey, string>> = {
   makeExternal: "make-external-card",
   showLink: "external-link-card",
   turnBack: "turnBack-card",
-  jump: "jump-card",
   revokeLink: "revokeLink-card",
+  jump: "jump-card",
 };
 
 type CardFacts = Pick<ReplyCardRow, "id" | "status" | "summary" | "external">;
@@ -140,15 +137,15 @@ export function useInlineReplyCardActions({
     await reread();
   };
 
-  const confirmed: Record<ReplyCardConfirmKind, (shown: CardFacts) => Promise<void>> = {
+  const confirmed: Record<ReplyCardConfirmKind, () => Promise<void>> = {
     expire: () =>
       write(async () => {
         const receipt = await api.expireReplyCard(cardId);
         onWrite((c) => mergeReplyCardWrite(c, receipt));
       }, t.replies.expireError),
-    turnBack: (shown) =>
+    turnBack: () =>
       write(async () => {
-        await turnReplyCardBack(shown);
+        await api.turnBackExternalReplyCard(cardId);
         onWrite(withoutExternalSide);
       }, t.replies.turnBackError),
     revokeLink: () =>
@@ -158,10 +155,10 @@ export function useInlineReplyCardActions({
       }, t.replies.revokeLinkError),
   };
 
-  async function onConfirmed(kind: ReplyCardConfirmKind, shown: CardFacts) {
+  async function onConfirmed(kind: ReplyCardConfirmKind) {
     setBusy(true);
     try {
-      await confirmed[kind](shown);
+      await confirmed[kind]();
     } catch {
       // `write` said what went wrong.
     } finally {
@@ -188,13 +185,13 @@ export function useInlineReplyCardActions({
       Icon: TurnBackActionIcon,
       run: () => setConfirming("turnBack"),
     },
-    ...(onJump ? { jump: { label: t.replies.jumpToChat, Icon: JumpToMessageIcon, run: onJump } } : {}),
-    expire: { label: t.replies.expire, Icon: ExpireActionIcon, run: () => setConfirming("expire") },
     revokeLink: {
-      label: t.replies.expire,
-      Icon: ExpireActionIcon,
+      label: t.replies.revokeLink,
+      Icon: RevokeLinkActionIcon,
       run: () => setConfirming("revokeLink"),
     },
+    ...(onJump ? { jump: { label: t.replies.jumpToChat, Icon: JumpToMessageIcon, run: onJump } } : {}),
+    expire: { label: t.replies.expire, Icon: ExpireActionIcon, run: () => setConfirming("expire") },
   };
   const offered = (card ? replyCardActionKeys(card) : []).flatMap((key) => {
     const action = words[key];
@@ -258,7 +255,7 @@ export function useInlineReplyCardActions({
             card={card}
             busy={busy}
             onCancel={() => setConfirming(null)}
-            onConfirm={() => void onConfirmed(confirming, card)}
+            onConfirm={() => void onConfirmed(confirming)}
           />
         )}
         {makeWindow && (

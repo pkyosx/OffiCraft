@@ -969,22 +969,9 @@ export function ReplyCardWaitingBody({
   onConfirmExternal?: () => Promise<void>;
 }) {
   // Held here because the box below is another one once someone outside answers.
-  // `over`: the time of the external answer these picks started from. 🔴 They go
-  // with that answer: on a multi card they hold what the other person picked, and
-  // once the owner turns the card back nothing on it says so.
-  const [picked, setPicked] = useState<{ idxs: number[]; over: number | null } | null>(null);
+  const [touched, onTouched] = useState<number[] | null>(null);
+  const picks: OwnerPicks = { touched, onTouched };
   const answer = box.card.externalAnswer;
-  const over = answer ? (box.card.external?.answeredTs ?? null) : null;
-  const standing = (p: typeof picked) => (p && (p.over === null || p.over === over) ? p : null);
-  const picks: OwnerPicks = {
-    touched: standing(picked)?.idxs ?? null,
-    onTouched: (next) =>
-      setPicked((prev) => {
-        const held = standing(prev);
-        const idxs = typeof next === "function" ? next(held?.idxs ?? null) : next;
-        return idxs && { idxs, over: held ? held.over : over };
-      }),
-  };
   if (!answer) return <ReplyCardAnswerBox {...box} {...picks} />;
   return <ReplyCardExternalReview {...box} {...picks} answer={answer} onConfirm={onConfirmExternal} />;
 }

@@ -791,16 +791,15 @@ export const en: Dict = {
     turnBackTitleLead: 'Turn "',
     turnBackTitleTail: '" back into an ordinary reply card?',
     turnBackBody: "The external link and its attachments stop working at once.",
-    turnBackAnsweredBody:
-      "Their reply is discarded, and the external link and its attachments stop working at once.",
     turnBackError: "Couldn't turn this back into an ordinary reply card. Please try again.",
     externalExpireConfirmBody:
       "The external link and its attachments stop working at once. This can't be undone.",
-    revokeLinkTitleLead: 'Void the external link of "',
+    revokeLink: "Disable the link",
+    revokeLinkTitleLead: 'Disable the link of "',
     revokeLinkTitleTail: '"?',
     revokeLinkBody:
-      "The other person can no longer open this card or its attachments. The reply already sent stays as it is.",
-    revokeLinkError: "Voiding the link failed. Please try again.",
+      "The other person can no longer open this card or its attachments; what they sent is kept. This cannot be undone.",
+    revokeLinkError: "The link still works. Please try disabling it again.",
     externalCardName: "External reply card",
     externalToConfirm: "Awaiting my review",
     externalAnswerTag: "External reply",

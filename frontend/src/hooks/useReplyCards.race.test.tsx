@@ -330,21 +330,21 @@ describe("useReplyCards snooze", () => {
 
   it("a snoozed external card is back in the waiting list once it is an ordinary one again, before any new read", async () => {
     const until = Date.now() / 1000 + 3600;
-    const asked = { ...card("A"), external: { waitingFor: "", answeredTs: 1, link: null } };
-    h.listReplyCards.mockResolvedValue([asked]);
+    const asked = { ...card("A"), external: { waitingFor: "Amy", answeredTs: null, link: null } };
+    h.listReplyCards.mockResolvedValue([asked, card("B")]);
     h.snoozeReplyCard.mockResolvedValue({ id: "A", snoozedUntilTs: until });
     renderProvider();
-    await waitFor(() => expect(ids()).toEqual({ waiting: "A", snoozed: "", badge: "1" }));
+    await waitFor(() => expect(ids()).toEqual({ waiting: "B", snoozed: "", badge: "1" }));
     await act(() => snoozeFromProbe!("A", until));
-    expect(ids()).toEqual({ waiting: "", snoozed: "A", badge: "0" });
+    expect(ids()).toEqual({ waiting: "B", snoozed: "A", badge: "1" });
 
     const read = deferred<ReplyCard[]>();
     h.listReplyCards.mockImplementation(() => read.promise);
     h.turnBackExternalReplyCard.mockResolvedValue({ id: "A" });
-    await act(() => writesFromProbe!.turnBackExternal(asked));
-    expect(ids()).toEqual({ waiting: "A", snoozed: "", badge: "1" });
-    await act(async () => read.resolve([card("A")]));
-    expect(ids()).toEqual({ waiting: "A", snoozed: "", badge: "1" });
+    await act(() => writesFromProbe!.turnBackExternal("A"));
+    expect(ids()).toEqual({ waiting: "A,B", snoozed: "", badge: "2" });
+    await act(async () => read.resolve([card("A"), card("B")]));
+    expect(ids()).toEqual({ waiting: "A,B", snoozed: "", badge: "2" });
   });
 
   it("an unsnooze with a pre-write read in flight → the card stays back in the waiting list", async () => {

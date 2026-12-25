@@ -7899,7 +7899,7 @@ type ServerInterface interface {
 	// Confirm an external person's answer (owner only).
 	// (POST /api/reply-cards/{card_id}/external-answer/confirm)
 	HandleConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPost(w http.ResponseWriter, r *http.Request, cardId string)
-	// Revoke the link of an answered external reply card (owner only).
+	// Revoke the link of an external reply card that has been answered (owner only).
 	// (DELETE /api/reply-cards/{card_id}/external-link)
 	HandleRevokeExternalLinkApiReplyCardsCardIdExternalLinkDelete(w http.ResponseWriter, r *http.Request, cardId string)
 	// Provide the value of a waiting secret card (owner only).

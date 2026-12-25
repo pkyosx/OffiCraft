@@ -61,12 +61,14 @@ describe("replyCardActionKeys", () => {
   it.each([
     ["an ordinary card", { status: "waiting", external: null }, ["makeExternal", "jump", "snooze", "expire"]],
     ["one asked outside", { status: "waiting", external: ASKED }, ["showLink", "turnBack", "jump", "snooze", "expire"]],
-    ["one answered outside", { status: "waiting", external: ANSWERED }, ["showLink", "turnBack", "jump", "snooze", "expire"]],
-    ["one settled with a working link", { status: "answered", external: ANSWERED }, ["showLink", "jump", "revokeLink"]],
+    ["one answered outside", { status: "waiting", external: ANSWERED }, ["showLink", "revokeLink", "jump", "snooze", "expire"]],
+    ["one answered outside whose link ended", { status: "waiting", external: gone }, ["jump", "snooze", "expire"]],
+    ["one settled with a working link", { status: "answered", external: ANSWERED }, ["showLink", "revokeLink", "jump"]],
+    ["one the owner answered before the person outside", { status: "answered", external: ASKED }, ["showLink", "revokeLink", "jump"]],
     ["one settled whose link ended", { status: "answered", external: gone }, ["jump"]],
     ["an ordinary answered card", { status: "answered", external: null }, ["jump"]],
     ["a voided one", { status: "expired", external: gone }, ["jump"]],
-    ["a secret nobody retrieved in time", { status: "expired", external: ANSWERED }, ["showLink", "jump", "revokeLink"]],
+    ["a secret nobody retrieved in time", { status: "expired", external: ANSWERED }, ["showLink", "revokeLink", "jump"]],
   ] as const)("%s", (_name, card, keys) => {
     expect(replyCardActionKeys(card)).toEqual(keys);
   });

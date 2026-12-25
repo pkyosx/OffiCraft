@@ -88,22 +88,12 @@ describe("turnReplyCardExternal", () => {
     expect((await turnReplyCardExternal(ID, { waitingFor: "Bo" })).link).toBe(first.link);
   });
 
-  it("a card taken back after it was answered no longer has the answer", async () => {
-    inject();
-    const { link } = await mockApi.makeReplyCardExternal(ID, { waitingFor: "請 Amy 回覆" });
-    const token = link!.split("#")[1];
-    await mockApi.answerExternalCard(token, { text: "好" });
-    await mockApi.turnBackExternalReplyCard(ID);
-    await expect(mockApi.getExternalCard(token)).rejects.toMatchObject({ status: 404 });
-    await turnReplyCardExternal(ID, { waitingFor: "Bo" });
-    expect(await mockApi.getExternalCard(token)).toMatchObject({ state: "open", externalAnswer: null });
-    expect((await mockApi.getReplyCard(ID)).external).toMatchObject({ waitingFor: "Bo", answeredTs: null });
-  });
-
-  it("a settled card cannot be taken back", async () => {
+  it("an answered card cannot be taken back, before and after it is settled", async () => {
     inject();
     const { link } = await turnReplyCardExternal(ID, { waitingFor: "Bo" });
     await mockApi.answerExternalCard(link!.split("#")[1], { text: "好" });
+    await expect(mockApi.turnBackExternalReplyCard(ID)).rejects.toMatchObject({ status: 409 });
+    expect((await mockApi.getReplyCard(ID)).externalAnswer?.text).toBe("好");
     await mockApi.confirmExternalAnswer(ID);
     await expect(mockApi.turnBackExternalReplyCard(ID)).rejects.toMatchObject({ status: 409 });
   });

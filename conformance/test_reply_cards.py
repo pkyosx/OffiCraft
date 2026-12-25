@@ -1516,6 +1516,24 @@ def test_an_external_link_ends_with_its_card(client, owner_token, asker):
     assert client.get(f"/api/external-cards/{token}").json()["state"] == "closed"
 
 
+def test_after_the_answer_only_the_link_can_be_stopped(client, owner_token, asker):
+    card_id, token = _open_external_card(client, owner_token, asker)
+    link_path = f"/api/reply-cards/{card_id}/external-link"
+    assert client.delete(link_path, headers=_auth(owner_token)).status_code == 409
+    r = client.post(f"/api/external-cards/{token}/answer", json={"text": "Friday"})
+    assert r.status_code == 200, r.text
+    r = client.delete(f"/api/reply-cards/{card_id}/external", headers=_auth(owner_token))
+    assert r.status_code == 409, r.text
+    r = client.delete(link_path, headers=_auth(owner_token))
+    assert r.status_code == 200 and r.json()["status"] == "waiting", r.text
+    assert client.get(f"/api/external-cards/{token}").status_code == 404
+    card = _get_card(client, owner_token, card_id)
+    assert card["external"]["link"] is None and card["external_answer"]["text"] == "Friday", card
+    r = client.post(f"/api/reply-cards/{card_id}/external-answer/confirm", headers=_auth(owner_token))
+    assert r.status_code == 200, r.text
+    assert _get_card(client, asker.token, card_id)["external_answer"]["text"] == "Friday"
+
+
 def test_refusals_of_whom_an_external_card_waits_for(client, owner_token, asker):
     _set_external_base_url(client, owner_token)
     for body in (

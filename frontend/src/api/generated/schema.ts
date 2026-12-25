@@ -3438,9 +3438,9 @@ export interface paths {
         /**
          * Take a reply card back from the external person (owner only).
          * @description - Owner only. The card becomes an ordinary reply card again and comes back to the owner's count; its link and the attachments behind it stop working at once. Turning it external again gives the same link, which then works again.
-         *     - Allowed until the owner settles the card, also after the external person has answered: that answer is discarded for good, a ``secret`` card's value included, no agent is notified, and turning the card external again asks anew.
+         *     - Allowed until the external person answers. From then on confirm the answer, answer the card yourself, or revoke its link.
          *     - A step waiting on the card turns back to ``waiting_owner``.
-         *     - 403 not the owner; 404 unknown; 409 not an external card, or not waiting.
+         *     - 403 not the owner; 404 unknown; 409 not an external card, already answered by the external person, or not waiting.
          */
         delete: operations["handle_turn_reply_card_back_api_reply_cards__card_id__external_delete"];
         options?: never;
@@ -3465,9 +3465,10 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Revoke the link of an answered external reply card (owner only).
-         * @description - Owner only. The link of an answered external reply card, and the attachments behind it, stop working at once; the answer stays as it is.
-         *     - 403 not the owner; 404 unknown; 409 not an external card, still waiting (expire it or turn it back instead), or its link is already gone.
+         * Revoke the link of an external reply card that has been answered (owner only).
+         * @description - Owner only. The link and the attachments behind it stop working at once and for good; what was answered stays, and nothing else about the card changes. A card that waits for the owner's confirmation can still be confirmed or answered.
+         *     - Allowed from the moment the external person has answered, and on a card the owner answered first.
+         *     - 403 not the owner; 404 unknown; 409 not an external card, not answered yet (expire it or turn it back instead), or its link is already gone.
          */
         delete: operations["handle_revoke_external_link_api_reply_cards__card_id__external_link_delete"];
         options?: never;

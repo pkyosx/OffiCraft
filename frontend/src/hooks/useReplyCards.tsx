@@ -119,9 +119,10 @@ import {
   mergeReplyCardExternal,
   mergeReplyCardRowWrite,
   withoutExternalLink,
+  withoutExternalSide,
 } from "../lib/replyCardReceipt";
 import { awaitsConfirmation, awaitsExternal } from "../lib/externalCard";
-import { turnReplyCardBack, turnReplyCardExternal } from "../lib/turnReplyCardExternal";
+import { turnReplyCardExternal } from "../lib/turnReplyCardExternal";
 import { MAX_TIMEOUT_MS } from "./useNowSeconds";
 
 /** A handled card's pane stamp: answeredTs on an answered card, expiredTs on
@@ -145,8 +146,8 @@ interface UseReplyCards {
   makeExternal: (id: string, write: ReplyCardExternalWrite) => Promise<ReplyCardExternalReceipt>;
   /** Change whom an external card waits for, settled or not. */
   updateExternal: (id: string, write: ReplyCardExternalWrite) => Promise<ReplyCardExternalReceipt>;
-  turnBackExternal: (card: ReplyCardRow) => Promise<void>;
-  /** Stop the link of an answered external card. */
+  turnBackExternal: (id: string) => Promise<void>;
+  /** Stop the link of a card that has been answered, settled or not. */
   revokeExternalLink: (id: string) => Promise<void>;
   /** Pass an external person's answer on to the member. */
   confirmExternal: (id: string) => Promise<void>;
@@ -662,21 +663,27 @@ function useReplyCardsState(): UseReplyCards {
     [refetchHandled]
   );
 
-  const updateExternal = useCallback(
-    async (id: string, write: ReplyCardExternalWrite) => {
-      const receipt = await api.updateReplyCardExternal(id, write);
-      const waits = waitingRef.current.some((c) => c.id === id);
-      (waits ? foldWaiting : foldHandled)(id, (c) => mergeReplyCardExternal(c, receipt, write));
-      return receipt;
-    },
+  /** Fold a write that a waiting and a settled card both take. */
+  const foldEither = useCallback(
+    (id: string, fold: (row: ReplyCardRow) => ReplyCardRow) =>
+      (waitingRef.current.some((c) => c.id === id) ? foldWaiting : foldHandled)(id, fold),
     [foldWaiting, foldHandled]
   );
 
+  const updateExternal = useCallback(
+    async (id: string, write: ReplyCardExternalWrite) => {
+      const receipt = await api.updateReplyCardExternal(id, write);
+      foldEither(id, (c) => mergeReplyCardExternal(c, receipt, write));
+      return receipt;
+    },
+    [foldEither]
+  );
+
   const turnBackExternal = useCallback(
-    async (card: ReplyCardRow) => {
-      await turnReplyCardBack(card);
-      heldSnoozeRef.current.delete(card.id);
-      foldWaiting(card.id, (c) => ({ ...c, external: null, snoozedUntilTs: null }));
+    async (id: string) => {
+      await api.turnBackExternalReplyCard(id);
+      heldSnoozeRef.current.delete(id);
+      foldWaiting(id, (c) => ({ ...withoutExternalSide(c), snoozedUntilTs: null }));
     },
     [foldWaiting]
   );
@@ -684,9 +691,9 @@ function useReplyCardsState(): UseReplyCards {
   const revokeExternalLink = useCallback(
     async (id: string) => {
       await api.revokeExternalLink(id);
-      foldHandled(id, withoutExternalLink);
+      foldEither(id, withoutExternalLink);
     },
-    [foldHandled]
+    [foldEither]
   );
 
   const { visibleWaiting, snoozed, awaitingExternal } = useMemo(() => {

@@ -7,5 +7,6 @@ export {
   ExpireIcon as ExpireActionIcon,
   ShareArrowIcon as MakeExternalActionIcon,
   ShareArrowOffIcon as TurnBackActionIcon,
+  ShareArrowOffIcon as RevokeLinkActionIcon,
   ShareArrowIcon as ShowExternalLinkActionIcon,
 } from "./icons";

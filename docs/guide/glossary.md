@@ -50,7 +50,7 @@ This page lists what each term in the console and the user guide means, and whic
 - **Single choice / multiple choice**: a card whose options are numbered is single choice, and tapping an option sends it; a card whose options have tick boxes is multiple choice, and you send it after ticking.
 - **AI pick**: the label on the option the member recommends.
 - **Change my decision**: changes the answer of a reply card you have already answered.
-- **Void**: ends a reply card without answering it. The member is notified and may open a new card. On an answered external reply card it ends only the link.
+- **Void**: ends a reply card without answering it. The member is notified and may open a new card.
 - **Quoted passage**: a piece of the card's text you quote when answering a reply card.
 - **Reply / Reply to this part**: in chat, quotes a whole message, or only a passage you selected, in your reply.
 - **Mention (@)**: type `@` in the input box of chat, a task card, or a reply card to pick a member or outsource member. The person mentioned gets no extra notification.

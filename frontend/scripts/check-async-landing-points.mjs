@@ -274,9 +274,9 @@ const REGISTRY = [
   {
     file: "lib/turnReplyCardExternal.ts",
     kind: "await",
-    count: 6,
+    count: 4,
     verdict:
-      "returns the receipt to its caller, which folds it by card id; taking a card back returns nothing or throws. Writes nothing itself",
+      "returns the receipt to its caller, which folds it by card id. Writes nothing itself",
   },
   {
     file: "components/ReplyCardBody.tsx",

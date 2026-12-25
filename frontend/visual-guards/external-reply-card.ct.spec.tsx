@@ -82,6 +82,16 @@ for (const width of [320, 390, 1280]) {
         });
         return { sideways: el.scrollWidth - el.clientWidth, beyond: beyond.length };
       });
+    for (const [id, action, window] of [
+      ["rc-review", "revokeLink-card", "revoke-link-confirm"],
+      ["rc-asked", "turnBack-card", "turn-back-confirm"],
+    ]) {
+      await cmp.locator(`[data-reply-card-id="${id}"]`).getByTestId(action).click();
+      const question = page.getByTestId(window);
+      expect(await measure(page)).toEqual({ overflow: 0, outside: [] });
+      expect(await inside(question.locator(".confirm-modal__box"))).toEqual({ sideways: 0, beyond: 0 });
+      await question.getByRole("button", { name: "取消" }).click();
+    }
     await cmp.locator('[data-reply-card-id="rc-asked"]').getByTestId("external-settings-edit").click();
     const settings = page.getByTestId("external-settings");
     await expect(settings.getByRole("textbox", { name: "等待外部對象" })).toBeVisible();

@@ -154,7 +154,7 @@ const surfaces: Surface[] = [
     },
     hold: () => holdCard(cardEl().querySelector(".reply-card__summary")!),
     menu: (own) => {
-      const at = own.indexOf("作廢");
+      const at = own.includes("作廢") ? own.indexOf("作廢") : own.length;
       return [...own.slice(0, at), "跳到原訊息", ...own.slice(at), "複製整張卡片內容"];
     },
   },
@@ -170,7 +170,7 @@ const surfaces: Surface[] = [
     },
     hold: () => holdCard(cardEl().querySelector(".reply-card__summary")!),
     menu: (own) => {
-      const at = own.indexOf("作廢");
+      const at = own.includes("作廢") ? own.indexOf("作廢") : own.length;
       const waiting = document.querySelector('[data-testid="snooze-card"]') !== null;
       return [
         ...own.slice(0, at),
@@ -214,12 +214,6 @@ const closeWindow = () => fireEvent.click(screen.getByRole("button", { name: "�
 /** Where focus goes when the head's buttons are not on screen. */
 const focusTarget = () =>
   document.querySelector(`[data-reply-card-id="${CARD_ID}"][tabindex], [data-reply-card-id="${CARD_ID}"] > button`) ?? document.body;
-async function makeExternal() {
-  fireEvent.click(button("轉成外部請示卡"));
-  type("Amy");
-  fireEvent.click(screen.getByTestId("make-external-confirm-btn"));
-  await linkWindow();
-}
 
 let clipboard: string[];
 beforeEach(() => {
@@ -243,8 +237,8 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
   it.each([
     ["an ordinary card", () => inject(), "waiting", ["轉成外部請示卡", "作廢"]],
     ["one waiting for someone outside", injectAsked, "external", ["外部請示卡的連結", "轉回一般請示卡", "作廢"]],
-    ["one they answered", () => injectReview(), "waiting", ["外部請示卡的連結", "轉回一般請示卡", "作廢"]],
-    ["one confirmed", () => injectConfirmed(), "answered", ["外部請示卡的連結", "作廢"]],
+    ["one they answered", () => injectReview(), "waiting", ["外部請示卡的連結", "讓連結失效", "作廢"]],
+    ["one confirmed", () => injectConfirmed(), "answered", ["外部請示卡的連結", "讓連結失效"]],
   ] as const)("%s offers its actions in the approved order, on the head and in the long-press menu", async (_, seed, tab, own) => {
     seed();
     const card = await open(tab);
@@ -601,64 +595,6 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     expect((await stored()).external).toBeNull();
   });
 
-  it("轉回一般請示卡 on a card they answered says that their reply goes too; made external again, it asks afresh", async () => {
-    injectReview();
-    await open("waiting");
-    fireEvent.click(button("轉回一般請示卡"));
-    expect(screen.getByTestId("turn-back-confirm").textContent).toBe(
-      `把「${TITLE}」轉回一般請示卡？對方的回覆會丟掉，對外連結和附件會立刻失效。取消轉回一般請示卡`,
-    );
-    expect((await stored()).externalAnswer).toEqual(words());
-    fireEvent.click(screen.getByTestId("turn-back-confirm-btn"));
-    await waitFor(() => expect(button("轉成外部請示卡")).toBeTruthy());
-    expect(iconOf(cardEl())).toBe("待我回覆");
-    expect(kindOf(cardEl())).toBe("ordinary");
-    expect(screen.queryByTestId("external-answer")).toBeNull();
-    expect(screen.getAllByTestId("reply-option")).toHaveLength(2);
-    expect(await stored()).toMatchObject({ status: "waiting", external: null, externalAnswer: null });
-
-    await makeExternal();
-    closeWindow();
-    await waitFor(() => expect(iconOf(cardEl())).toBe("外部請示卡 · 待外部回覆 + globe"));
-    expect(screen.queryByTestId("external-answer")).toBeNull();
-    const token = (await stored()).external!.link!.split("#")[1];
-    expect(await mockApi.getExternalCard(token)).toMatchObject({ state: "open", externalAnswer: null });
-  });
-
-  it("轉回一般請示卡 takes their answer off the card without waiting for a live update", async () => {
-    vi.spyOn(mockApi, "subscribeEvents").mockReturnValue(() => {});
-    injectReview();
-    await open("waiting");
-    fireEvent.click(button("轉回一般請示卡"));
-    fireEvent.click(screen.getByTestId("turn-back-confirm-btn"));
-    await waitFor(() => expect(button("轉成外部請示卡")).toBeTruthy());
-    expect(screen.queryByTestId("external-answer")).toBeNull();
-    expect(screen.getAllByTestId("reply-option")).toHaveLength(2);
-  });
-
-  it("the answer the owner had begun under 重新決定 stays in the box after 轉回一般請示卡", async () => {
-    injectReview();
-    await open("waiting");
-    fireEvent.click(button("重新決定"));
-    const box = () => cardEl().querySelector<HTMLTextAreaElement>("textarea")!;
-    fireEvent.change(box(), { target: { value: "我自己決定" } });
-    fireEvent.click(button("轉回一般請示卡"));
-    fireEvent.click(screen.getByTestId("turn-back-confirm-btn"));
-    await waitFor(() => expect(button("轉成外部請示卡")).toBeTruthy());
-    expect(screen.queryByTestId("external-answer")).toBeNull();
-    expect(box().value).toBe("我自己決定");
-  });
-
-  it("an answer that arrives while 轉回一般請示卡 asks changes what it says", async () => {
-    injectAsked();
-    await open("external");
-    fireEvent.click(button("轉回一般請示卡"));
-    const says = () => screen.getByTestId("turn-back-confirm").textContent;
-    expect(says()).not.toContain("對方的回覆會丟掉");
-    await act(() => mockApi.answerExternalCard("tok", { optionIdxs: [1] }));
-    await waitFor(() => expect(says()).toContain("對方的回覆會丟掉"));
-  });
-
   it("作廢 on a waiting external card says that the link ends with it", async () => {
     injectAsked();
     await open("external");
@@ -715,19 +651,42 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     expect(button("重新決定")).toBeTruthy();
   });
 
-  it("作廢 on an answered card ends only its link", async () => {
-    injectConfirmed();
-    await open("answered");
-    expect(screen.queryByTestId("final-answer")).toBeNull();
-    fireEvent.click(button("作廢"));
+  it.each([
+    ["they answered", () => injectReview(), "waiting", ["作廢"]],
+    ["confirmed", () => injectConfirmed(), "answered", []],
+  ] as const)("讓連結失效 on a card %s asks first, then stops only the link", async (_, seed, tab, left) => {
+    // Without live updates the press itself has to change the card.
+    vi.spyOn(mockApi, "subscribeEvents").mockReturnValue(() => {});
+    seed();
+    await open(tab);
+    expect(strokesOf("讓連結失效")).toEqual(STRUCK_SHARE_ARROW);
+    fireEvent.click(button("讓連結失效"));
     expect(screen.getByTestId("revoke-link-confirm").textContent).toBe(
-      `把「${TITLE}」的對外連結作廢？對方會打不開這張卡和附件，已經送出的回覆不變。取消作廢`,
+      `讓「${TITLE}」的連結失效？對方會打不開這張卡和附件，已經送出的內容會保留。失效後無法復原。取消讓連結失效`,
     );
+    expect((await stored()).external!.link).toBe(LINK);
     fireEvent.click(screen.getByTestId("revoke-link-confirm-btn"));
-    await waitFor(() => expect(headLabels(cardEl())).not.toContain("外部請示卡的連結"));
-    expect(headLabels(cardEl())).not.toContain("作廢");
-    expect(await stored()).toMatchObject({ status: "answered", external: { link: null } });
+    const want = menu([...left]);
+    await waitFor(() => expect(headLabels(cardEl())).toEqual(want.filter((label) => label !== "選取文字")));
+    await hold();
+    expect(menuLabels()).toEqual(want);
     expect(answerText()).toBe("外部回覆拿掉欄位");
+    expect(await stored()).toMatchObject({
+      status: tab,
+      external: { waitingFor: ASKED.waitingFor, link: null },
+      externalAnswer: words(),
+    });
+  });
+
+  it("a card whose link was disabled during the review is still approved or decided anew", async () => {
+    injectReview();
+    await open("waiting");
+    fireEvent.click(button("讓連結失效"));
+    fireEvent.click(screen.getByTestId("revoke-link-confirm-btn"));
+    await waitFor(() => expect(headLabels(cardEl())).not.toContain("讓連結失效"));
+    expect(button("重新決定")).toBeTruthy();
+    fireEvent.click(button("核准送出"));
+    await waitFor(async () => expect((await stored()).status).toBe("answered"));
   });
 
   it("a press on a card that changed meanwhile says so and shows it as it is now", async () => {
@@ -765,45 +724,6 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     await waitFor(() => expect(answerText()).toBe("外部回覆拿掉欄位"));
     expect(box().value).toBe("我自己決定");
     expect(screen.queryByTestId("external-confirm")).toBeNull();
-  });
-
-  const OPTIONS = ["甲", "乙", "丙"].map((text, i) => ({ text, aiPick: i === 0 }));
-  const ticks = () => screen.getAllByTestId("reply-option").map((o) => o.getAttribute("aria-checked"));
-  const turnBack = async () => {
-    fireEvent.click(button("轉回一般請示卡"));
-    fireEvent.click(screen.getByTestId("turn-back-confirm-btn"));
-    await waitFor(() => expect(button("轉成外部請示卡")).toBeTruthy());
-  };
-
-  it("options ticked over their answer go with it after 轉回一般請示卡, and do not come back over a new answer", async () => {
-    injectReview({ selectMode: "multi", options: OPTIONS });
-    await open("waiting");
-    fireEvent.click(button("重新決定"));
-    fireEvent.click(screen.getAllByTestId("reply-option")[2]);
-    expect(ticks()).toEqual(["false", "true", "true"]);
-    await turnBack();
-    expect(ticks()).toEqual(["true", "false", "false"]);
-
-    await makeExternal();
-    closeWindow();
-    await waitFor(() => expect(button("轉回一般請示卡")).toBeTruthy());
-    const token = (await stored()).external!.link!.split("#")[1];
-    await act(() => mockApi.answerExternalCard(token, { optionIdxs: [0] }));
-    await waitFor(() => expect(answerText()).toBe("外部回覆甲"));
-    expect(button("核准送出")).toBeTruthy();
-    fireEvent.click(button("重新決定"));
-    expect(ticks()).toEqual(["true", "false", "false"]);
-  });
-
-  it("options the owner had ticked before their answer came stay his after 轉回一般請示卡", async () => {
-    inject({ external: ASKED, selectMode: "multi", options: OPTIONS });
-    await open("external");
-    fireEvent.click(screen.getAllByTestId("reply-option")[2]);
-    await act(() => mockApi.answerExternalCard("tok", { optionIdxs: [1] }));
-    await waitFor(() => expect(answerText()).toBe("外部回覆乙"));
-    fireEvent.click(screen.getAllByTestId("reply-option")[0]);
-    await turnBack();
-    expect(ticks()).toEqual(["false", "false", "true"]);
   });
 
   it("the options the owner had ticked when their answer arrives stay ticked; 取消 goes back to theirs", async () => {

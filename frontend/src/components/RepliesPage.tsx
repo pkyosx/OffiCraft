@@ -139,6 +139,7 @@ import {
   ExpireActionIcon,
   JumpToMessageIcon,
   MakeExternalActionIcon,
+  RevokeLinkActionIcon,
   SnoozeActionIcon,
   TurnBackActionIcon,
   UnsnoozeActionIcon,
@@ -1152,6 +1153,11 @@ export function RepliesPage({
         icon: <TurnBackActionIcon size={13} />,
         onSelect: () => setConfirming({ kind: "turnBack", row }),
       },
+      revokeLink: {
+        label: t.replies.revokeLink,
+        icon: <RevokeLinkActionIcon size={13} />,
+        onSelect: () => setConfirming({ kind: "revokeLink", row }),
+      },
       jump: {
         label: t.replies.jumpToChat,
         icon: <JumpToMessageIcon size={13} />,
@@ -1166,11 +1172,6 @@ export function RepliesPage({
         label: t.replies.expire,
         icon: <ExpireActionIcon size={13} />,
         onSelect: () => setConfirming({ kind: "expire", row }),
-      },
-      revokeLink: {
-        label: t.replies.expire,
-        icon: <ExpireActionIcon size={13} />,
-        onSelect: () => setConfirming({ kind: "revokeLink", row }),
       },
     };
     return [
@@ -1516,7 +1517,7 @@ export function RepliesPage({
         setLookupNonce((n) => n + 1);
       } else if (kind === "turnBack") {
         stayWhereConverted(row.id);
-        await turnBackExternal(row);
+        await turnBackExternal(row.id);
         foldOpenCard(row.id, withoutExternalSide);
       } else {
         await revokeExternalLink(row.id);
@@ -1657,6 +1658,10 @@ export function RepliesPage({
         return button("turnBack-card", t.replies.turnBack, <TurnBackActionIcon size={14} />, () =>
           setConfirming({ kind: "turnBack", row })
         );
+      case "revokeLink":
+        return button("revokeLink-card", t.replies.revokeLink, <RevokeLinkActionIcon size={14} />, () =>
+          setConfirming({ kind: "revokeLink", row })
+        );
       case "jump":
         return button("jump-card", t.replies.jumpToChat, <JumpToMessageIcon size={14} />, () =>
           void jumpToChat(row)
@@ -1675,9 +1680,8 @@ export function RepliesPage({
           />
         );
       case "expire":
-      case "revokeLink":
-        return button(`${key}-card`, t.replies.expire, <ExpireActionIcon size={14} />, () =>
-          setConfirming({ kind: key, row })
+        return button("expire-card", t.replies.expire, <ExpireActionIcon size={14} />, () =>
+          setConfirming({ kind: "expire", row })
         );
     }
   }

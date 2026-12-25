@@ -5292,11 +5292,10 @@ const mockApiImpl = {
   async turnBackExternalReplyCard(id: string): Promise<ReplyCardWriteReceipt> {
     const path = `DELETE /api/reply-cards/${id}/external`;
     const card = findReplyCard(id);
-    if (!card.external || card.status !== "waiting") {
-      throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' is not a waiting external card`);
+    if (!mockAwaitsExternal(card)) {
+      throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' is not waiting for someone outside`);
     }
     card.external = null;
-    card.externalAnswer = null;
     card.snoozedUntilTs = null;
     mockHoldOnOwner(id);
     emitTopic("reply_card");
@@ -5306,7 +5305,7 @@ const mockApiImpl = {
   async revokeExternalLink(id: string): Promise<ReplyCardWriteReceipt> {
     const path = `DELETE /api/reply-cards/${id}/external-link`;
     const card = findReplyCard(id);
-    if (card.status === "waiting" || !mockLinkWorks(card)) {
+    if (mockAwaitsExternal(card) || !mockLinkWorks(card)) {
       throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' has no working link to stop`);
     }
     mockRevokedLinks.add(id);

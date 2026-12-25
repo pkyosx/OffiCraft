@@ -2774,11 +2774,11 @@ export interface Api {
   updateReplyCardExternal(id: string, write: ReplyCardExternalWrite): Promise<ReplyCardExternalReceipt>;
   /** Turn a waiting external card back into an ordinary one
    * (`DELETE /api/reply-cards/{id}/external`, owner only); its link stops working.
-   * 409 not external, or no longer waiting. An answer already given is discarded. */
+   * 409 not external, already answered outside, or no longer waiting. */
   turnBackExternalReplyCard(id: string): Promise<ReplyCardWriteReceipt>;
-  /** Stop the link of an answered external card
+  /** Stop the link of an external card that has been answered, settled or not
    * (`DELETE /api/reply-cards/{id}/external-link`, owner only); the answer stays.
-   * 409 still waiting, or the link is already gone. */
+   * 409 not answered yet, or the link is already gone. */
   revokeExternalLink(id: string): Promise<ReplyCardWriteReceipt>;
   /** Confirm the external person's answer, which hands it to the member
    * (`POST /api/reply-cards/{id}/external-answer/confirm`). 409 not answered by

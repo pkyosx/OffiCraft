@@ -677,80 +677,17 @@ func TestHandleTurnReplyCardBackApiReplyCardsCardIdExternalDelete(t *testing.T) 
 		}
 	})
 
-	t.Run("an answer in review is discarded, only the owner is told, and sharing again asks afresh", func(t *testing.T) {
-		f := newAPITestExternalFixture(t)
-		att := apiTestUploadNamed(t, f, "a.txt", "x")
-		id := apiTestOpenReplyCard(t, f.h, f.kip, `{"attachments":[{"id":"`+att+`"}],`+strings.TrimPrefix(apiTestAskBody, "{")+f.bound())
-		token := f.link(t, id)
-		f.answer(t, token, `{"option_idxs":[1],"text":"`+apiTestOutsideWords+`"}`)
-		cockpit, kip := apiTestListen(t, f.api, ""), apiTestListen(t, f.api, "kip")
-
-		apiWantBody(t, f.mustWrite(t, "DELETE", id, "/external", ""), map[string]any{"id": id, "status": "waiting", "answered_ts": nil,
-			"expired_ts": nil, "answer": nil, "task_id": "T-1", "step_id": f.steps[0]})
-		cockpit.wantFrames(apiTestAboutCardFrame(id, "kip", "waiting", "owner", "kip"), map[string]any{
-			"seq": apiAnyNumber, "topic": "task", "op": "patch",
-			"data": map[string]any{"entity": "task", "key": "owner::T-1", "epoch": apiAnyNumber, "deleted": false,
-				"payload": map[string]any{"id": "T-1", "status": "waiting_owner", "priority": "mid"}},
-			"ts": apiAnyNumber, "trigger": "owner",
-		})
-		kip.wantFrames()
-		if stored, err := f.d.GetReplyCard(id); err != nil || stored.ExternalAnswerText != "" || len(stored.ExternalAnswerOptionIdxs) != 0 {
-			t.Errorf("stored card = %+v, %v, want nothing of the answer", stored, err)
-		}
-		for name, reader := range map[string]string{"owner": f.owner, "author": f.kip} {
-			for _, card := range []map[string]any{f.card(t, id, reader), apiTestReplyCardPane(t, f.h, reader, "")[0].(map[string]any)} {
-				_, external := card["external"]
-				_, answer := card["external_answer"]
-				if external || answer || card["status"] != "waiting" {
-					t.Errorf("%s still reads the outside side: %v", name, card)
-				}
-			}
-		}
-		for _, path := range []string{token, token + "/attachments/" + att} {
-			if status, data := f.outside(t, "GET", path, ""); status != http.StatusNotFound {
-				t.Errorf("GET %s: want 404, got %d %v", path, status, data)
-			}
-		}
-		if status, data := f.write(t, "POST", id, "/external-answer/confirm", ""); status != http.StatusConflict ||
-			apiErrorMessage(t, data) != "reply card '"+id+"' is not an external reply card" {
-			t.Errorf("confirming the discarded answer: want 409, got %d %v", status, data)
-		}
-		f.wantStep(t, "waiting_owner", "")
-		f.wantCount(t, 1, nil)
-
-		link := f.mustWrite(t, "POST", id, "/external", `{"waiting_for":"Amy"}`)["link"]
-		if again := apiTestLinkToken(t, link); again != token {
-			t.Errorf("link token = %q, want the earlier one, %q", again, token)
-		}
-		_, seen := f.outside(t, "GET", token, "")
-		if seen["state"] != "open" || seen["external_answer"] != nil {
-			t.Errorf("the link opens %v, want an open card without an answer", seen)
-		}
-		for name, reader := range map[string]string{"owner": f.owner, "author": f.kip} {
-			card := f.card(t, id, reader)
-			apiWantValue(t, name+" external", card["external"], map[string]any{"external_waiting_for": "Amy", "answered_ts": nil, "link": link})
-			if _, present := card["external_answer"]; present {
-				t.Errorf("%s reads the discarded answer again: %v", name, card)
-			}
-		}
-		f.wantStep(t, "waiting_external", "Awaiting external reply on reply card "+id)
-		f.mustWrite(t, "PATCH", id, "/external", `{"waiting_for":"Asked once more"}`)
-		f.settle(t, id, `{"option_idxs":[0]}`)
-		apiWantValue(t, "external_answer", f.card(t, id, f.kip)["external_answer"], map[string]any{
-			"notice": apiTestOutsideNotice, "option_idxs": []any{float64(0)}, "text": "", "secret_provided": false})
-	})
-
-	t.Run("of confirming and taking back at once exactly one lands", func(t *testing.T) {
+	t.Run("of answering and taking back at once exactly one lands, and an answer that landed is kept", func(t *testing.T) {
 		f := newAPITestExternalFixture(t)
 		for range 8 {
 			id := f.open(t, f.kip)
-			f.answer(t, f.link(t, id), `{"option_idxs":[0]}`)
-			var confirmed, takenBack int
+			token := f.link(t, id)
+			var answered, takenBack int
 			var wg sync.WaitGroup
 			wg.Add(2)
 			go func() {
 				defer wg.Done()
-				confirmed = apiRequest(t, f.h, "POST", "/api/reply-cards/"+id+"/external-answer/confirm", f.owner, "").Code
+				answered = apiRequest(t, f.h, "POST", "/api/external-cards/"+token+"/answer", "", `{"text":"from January"}`).Code
 			}()
 			go func() {
 				defer wg.Done()
@@ -758,22 +695,26 @@ func TestHandleTurnReplyCardBackApiReplyCardsCardIdExternalDelete(t *testing.T) 
 			}()
 			wg.Wait()
 			card := f.card(t, id, f.owner)
-			_, answer := card["external_answer"]
-			won := confirmed == 200 && takenBack == 409 && card["status"] == "answered" && answer
-			lost := confirmed == 409 && takenBack == 200 && card["status"] == "waiting" && !answer
-			if !won && !lost {
-				t.Fatalf("confirm %d, take back %d, card %v", confirmed, takenBack, card)
+			answer, _ := card["external_answer"].(map[string]any)
+			kept := answered == 200 && takenBack == 409 && answer["text"] == "from January"
+			// The answer finds no link once the card is back.
+			back := (answered == 409 || answered == 404) && takenBack == 200 && card["external"] == nil && answer == nil
+			if !kept && !back {
+				t.Fatalf("answer %d, take back %d, card %v", answered, takenBack, card)
 			}
 		}
 	})
 
 	t.Run("a card that cannot turn back is refused", func(t *testing.T) {
 		f := newAPITestExternalFixture(t)
-		ordinary, done := f.openOrdinaryBound(t), f.open(t, f.kip)
+		ordinary, answered, done := f.openOrdinaryBound(t), f.open(t, f.kip), f.open(t, f.kip)
+		f.answer(t, f.link(t, answered), `{"option_idxs":[0]}`)
 		f.settle(t, done, `{"option_idxs":[0]}`)
 		for id, message := range map[string]string{
 			ordinary: "reply card '" + ordinary + "' is not an external reply card",
-			done:     "reply card '" + done + "' is already answered — nobody outside is asked any more",
+			answered: "the external person has already answered reply card '" + answered +
+				"' — confirm that answer, answer it yourself, or revoke its link",
+			done: "reply card '" + done + "' is already answered — nobody outside is asked any more",
 		} {
 			if status, data := f.write(t, "DELETE", id, "/external", ""); status != http.StatusConflict || apiErrorMessage(t, data) != message {
 				t.Errorf("want 409 %q, got %d %v", message, status, data)
@@ -783,34 +724,76 @@ func TestHandleTurnReplyCardBackApiReplyCardsCardIdExternalDelete(t *testing.T) 
 }
 
 func TestHandleRevokeExternalLinkApiReplyCardsCardIdExternalLinkDelete(t *testing.T) {
-	f := newAPITestExternalFixture(t)
-	att := apiTestUploadNamed(t, f, "a.txt", "x")
-	id := apiTestOpenReplyCard(t, f.h, f.kip, apiTestAskBody+`null,"attachments":[{"id":"`+att+`"}]}`)
-	token := f.link(t, id)
-	refused := func(message string) {
+	open := func(t *testing.T, f apiTestExternalFixture) (id, att, token string) {
+		t.Helper()
+		att = apiTestUploadNamed(t, f, "a.txt", "x")
+		id = apiTestOpenReplyCard(t, f.h, f.kip, `{"attachments":[{"id":"`+att+`"}],`+strings.TrimPrefix(apiTestAskBody, "{")+f.bound())
+		return id, att, f.link(t, id)
+	}
+	refused := func(t *testing.T, f apiTestExternalFixture, id, message string) {
 		t.Helper()
 		if status, data := f.write(t, "DELETE", id, "/external-link", ""); status != http.StatusConflict || apiErrorMessage(t, data) != message {
 			t.Errorf("want 409 %q, got %d %v", message, status, data)
 		}
 	}
-	refused("reply card '" + id + "' is still waiting — expire it, or turn it back into an ordinary card")
-	f.settle(t, id, `{"option_idxs":[1]}`)
-	if rec := apiRequest(t, f.h, "GET", "/api/external-cards/"+token+"/attachments/"+att, "", ""); rec.Code != http.StatusOK {
-		t.Fatalf("the attachment before the link is revoked: want 200, got %d", rec.Code)
+	revoke := func(t *testing.T, f apiTestExternalFixture, id, att, token, cardStatus string, answeredTS any) {
+		t.Helper()
+		if rec := apiRequest(t, f.h, "GET", "/api/external-cards/"+token+"/attachments/"+att, "", ""); rec.Code != http.StatusOK {
+			t.Fatalf("the attachment before the link is revoked: want 200, got %d", rec.Code)
+		}
+		apiWantBody(t, f.mustWrite(t, "DELETE", id, "/external-link", ""), map[string]any{"id": id, "status": cardStatus,
+			"answered_ts": answeredTS, "expired_ts": nil, "answer": nil, "task_id": "T-1", "step_id": f.steps[0]})
+		for _, path := range []string{token, token + "/attachments/" + att} {
+			if status, _ := f.outside(t, "GET", path, ""); status != http.StatusNotFound {
+				t.Errorf("GET %s: want 404, got %d", path, status)
+			}
+		}
+		refused(t, f, id, "the link of reply card '"+id+"' has already stopped working")
 	}
-
-	apiWantBody(t, f.mustWrite(t, "DELETE", id, "/external-link", ""), map[string]any{"id": id, "status": "answered", "answered_ts": apiAnyNumber,
-		"expired_ts": nil, "answer": nil, "task_id": "", "step_id": ""})
-	for _, path := range []string{token, token + "/attachments/" + att} {
-		if status, _ := f.outside(t, "GET", path, ""); status != http.StatusNotFound {
-			t.Errorf("GET %s: want 404, got %d", path, status)
+	wantAnswer := func(t *testing.T, f apiTestExternalFixture, id, reader string) {
+		t.Helper()
+		card := f.card(t, id, reader)
+		apiWantValue(t, "external_answer", card["external_answer"], map[string]any{
+			"notice": apiTestOutsideNotice, "option_idxs": []any{1}, "text": "", "secret_provided": false})
+		if link := card["external"].(map[string]any)["link"]; link != nil {
+			t.Errorf("link = %v, want none", link)
 		}
 	}
-	got := f.card(t, id, f.kip)
-	if got["external"].(map[string]any)["link"] != nil || got["external_answer"] == nil || got["status"] != "answered" {
-		t.Errorf("card = %v, want its answer without a link", got)
-	}
-	refused("the link of reply card '" + id + "' has already stopped working")
+
+	t.Run("while the owner reviews the answer, only the link stops", func(t *testing.T) {
+		f := newAPITestExternalFixture(t)
+		id, att, token := open(t, f)
+		refused(t, f, id, "the external person has not answered reply card '"+id+"' yet — expire it, or turn it back into an ordinary card")
+		f.answer(t, token, `{"option_idxs":[1]}`)
+		cockpit, kip := apiTestListen(t, f.api, ""), apiTestListen(t, f.api, "kip")
+		revoke(t, f, id, att, token, "waiting", nil)
+		cockpit.wantFrames(apiTestAboutCardFrame(id, "kip", "waiting", "owner", "kip"))
+		kip.wantFrames()
+		wantAnswer(t, f, id, f.owner)
+		f.wantStep(t, "waiting_owner", "")
+		f.wantCount(t, 1, nil)
+		f.confirm(t, id)
+		wantAnswer(t, f, id, f.kip)
+	})
+
+	t.Run("the owner can still decide anew", func(t *testing.T) {
+		f := newAPITestExternalFixture(t)
+		id, att, token := open(t, f)
+		f.answer(t, token, `{"option_idxs":[1]}`)
+		revoke(t, f, id, att, token, "waiting", nil)
+		f.mustWrite(t, "POST", id, "/answer", `{"option_idxs":[0]}`)
+		if card := f.card(t, id, f.kip); card["status"] != "answered" || card["external_answer"] != nil {
+			t.Errorf("card = %v", card)
+		}
+	})
+
+	t.Run("on a settled card the answer stays", func(t *testing.T) {
+		f := newAPITestExternalFixture(t)
+		id, att, token := open(t, f)
+		f.settle(t, id, `{"option_idxs":[1]}`)
+		revoke(t, f, id, att, token, "answered", apiAnyNumber)
+		wantAnswer(t, f, id, f.kip)
+	})
 }
 
 func TestExternalLinkIsShownToThreeReadersOnly(t *testing.T) {
@@ -1644,36 +1627,18 @@ func TestUnconfirmedExternalAnswerReachesNoMember(t *testing.T) {
 		}
 	})
 
-	t.Run("once the owner took the cards back, nothing says that there was an answer", func(t *testing.T) {
+	t.Run("once the owner disabled the links", func(t *testing.T) {
 		for _, id := range ids {
-			f.mustWrite(t, "DELETE", id, "/external", "")
+			f.mustWrite(t, "DELETE", id, "/external-link", "")
 		}
 		for _, l := range listeners {
 			l.wantFrames()
 		}
 		for name, reader := range readers {
 			for _, id := range ids {
-				if card := f.card(t, id, reader); card["external"] != nil || card["status"] != "waiting" || card["answered_ts"] != nil {
-					t.Errorf("%s reads %v", name, card)
-				}
-				wantNoWords(t, name+" over MCP", apiTestExternalMCP(t, f, reader, "get_reply_card", `{"card_id":"`+id+`"}`))
-			}
-			wantNoWords(t, name+"'s list", apiTestExternalMCP(t, f, reader, "list_reply_cards", `{}`))
-			for _, path := range []string{"/api/chat?with=kip&limit=50", "/api/tasks/T-1", "/api/tasks/T-1/steps/" + f.steps[0]} {
-				wantNoWords(t, name+" "+path, apiRequest(t, f.h, "GET", path, reader, "").Body.String())
+				wantUntold(t, name, f.card(t, id, reader))
 			}
 		}
-		if after := snapshotOf(t); after.Overview.CardsWaiting != 3 || len(after.Tasks) != 1 || len(after.Tasks[0].AnsweredCardSteps) != 0 {
-			t.Errorf("snapshot overview %+v, tasks %+v", after.Overview, after.Tasks)
-		}
-		status, data := apiJSON(t, f.h, "GET", "/api/resume-summary", f.kip, "")
-		delete(data, "note")
-		raw, _ := json.Marshal(data)
-		if status != 200 {
-			t.Fatalf("resume summary: %d %s", status, raw)
-		}
-		wantNoWords(t, "the resume summary", string(raw))
-		f.wantStep(t, "waiting_owner", "")
 	})
 }
 
@@ -1942,9 +1907,6 @@ func TestHandleProvideExternalSecretApiExternalCardsTokenSecretPost(t *testing.T
 			"the owner writes an answer": func(t *testing.T, f apiTestExternalFixture, id string) {
 				f.mustWrite(t, "POST", id, "/answer", `{"text":"not needed"}`)
 			},
-			"the owner takes the card back": func(t *testing.T, f apiTestExternalFixture, id string) {
-				f.mustWrite(t, "DELETE", id, "/external", "")
-			},
 			"the owner expires the card": func(t *testing.T, f apiTestExternalFixture, id string) {
 				f.mustWrite(t, "POST", id, "/expire", "")
 			},
@@ -1988,46 +1950,6 @@ func TestHandleProvideExternalSecretApiExternalCardsTokenSecretPost(t *testing.T
 				f.wantCiphertext(t, id, false)
 			})
 		}
-	})
-
-	t.Run("a value the owner discarded by taking the card back never reaches the author", func(t *testing.T) {
-		f := newAPITestExternalFixture(t)
-		id, token := inReview(t, f, `null}`)
-		f.mustWrite(t, "DELETE", id, "/external", "")
-		wantNotProvided := func() {
-			t.Helper()
-			status, data := f.reveal(t, f.kip, id)
-			if status != http.StatusConflict || apiErrorMessage(t, data) != "the owner has not provided a value on "+id+" yet" {
-				t.Errorf("reveal: want 409, got %d %v", status, data)
-			}
-			apiWantValue(t, "secret", f.card(t, id, f.kip)["secret"], map[string]any{
-				"state": "waiting", "provided_ts": nil, "retrieved_ts": nil, "expires_ts": nil})
-		}
-		wantNotProvided()
-		f.mustWrite(t, "POST", id, "/external", `{"waiting_for":"Amy"}`)
-		_, seen := f.outside(t, "GET", token, "")
-		if seen["state"] != "open" || seen["external_answer"] != nil {
-			t.Errorf("the link opens %v, want an open card without an answer", seen)
-		}
-		wantNotProvided()
-		f.provide(t, token, "dummy-second-key")
-		f.confirm(t, id)
-		status, data := f.reveal(t, f.kip, id)
-		raw, _ := json.Marshal(data)
-		if status != http.StatusOK || !strings.Contains(string(raw), `"dummy-second-key"`) {
-			t.Fatalf("reveal: %d %s", status, raw)
-		}
-	})
-
-	t.Run("words the owner discarded do not come back beside a value provided later", func(t *testing.T) {
-		f := newAPITestExternalFixture(t)
-		id, token := open(t, f, `null}`)
-		f.answer(t, token, `{"text":"Ask Bo for it"}`)
-		f.mustWrite(t, "DELETE", id, "/external", "")
-		f.mustWrite(t, "POST", id, "/external", `{"waiting_for":"Amy"}`)
-		f.provide(t, token, value)
-		apiWantValue(t, "external_answer", f.card(t, id, f.owner)["external_answer"], map[string]any{
-			"notice": apiTestOutsideNotice, "option_idxs": nil, "text": "", "secret_provided": true})
 	})
 
 	t.Run("the owner's value replaces the outside person's", func(t *testing.T) {
