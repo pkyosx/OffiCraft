@@ -1,5 +1,4 @@
 import type { ReplyCard, ReplyCardExternalAnswerView, ReplyCardRow } from "../api/adapter";
-import { stationPublicOrigin } from "../consoleShell/station";
 import { isLoopbackHost } from "./httpsRedirect";
 
 /** Waiting for someone outside OffiCraft instead of the owner. */
@@ -60,12 +59,12 @@ export function answererOf(
   return card.status === "answered" && card.ownerAnswered ? "me" : "external";
 }
 
-/** The origin other people can open this station on, taken from the console the
+/** The origin other people can open this station on, taken from the page the
  * owner has open; null when nobody else could open it. */
 export function externalBaseUrl(
-  station: Pick<URL, "protocol" | "host" | "origin"> = new URL(stationPublicOrigin()),
+  loc: Pick<Location, "protocol" | "host" | "origin"> = window.location,
 ): string | null {
-  return station.protocol === "https:" && !isLoopbackHost(station.host) ? station.origin : null;
+  return loc.protocol === "https:" && !isLoopbackHost(loc.host) ? loc.origin : null;
 }
 
 /** The external answer page's address: a real path, because the browser that
