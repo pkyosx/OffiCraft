@@ -13,7 +13,7 @@
 // `SAMPLES` has a floor, not just `> 0`. A probe that regressed to one late read
 // still reports SAMPLES=1, which is `> 0`.
 
-import type { Page, Response } from "@playwright/test";
+import { expect, type Page, type Response } from "@playwright/test";
 // The storage keys come FROM the modules that own them, never from a literal
 // spelled here. A probe with its own copy of "oc.theme" keeps passing after a
 // key rename — it would just be seeding a key nothing reads, and asserting that
@@ -29,9 +29,13 @@ import {
 import { SEASONAL_SCHEDULE, activeSeasonalWindow } from "../src/lib/seasonalSchedule";
 
 /** Any frame count below this means the sampler did not actually run per frame
- * (measured: a healthy 3 s window yields 200-260 samples; a single late read
- * yields 1). */
+ * (a single late read yields 1). */
 export const MIN_SAMPLES = 80;
+
+/** Frames a guard needs on each side of a theme swap to judge it. */
+export const SWAP_FRAMES = 5;
+
+const FRAME_WAIT_MS = 20_000;
 
 export const NET_PROFILES = {
   loopback: null,
@@ -74,6 +78,8 @@ declare global {
  * document_start. */
 export async function installFrameSampler(page: Page): Promise<void> {
   await page.addInitScript(() => {
+    // ⚠️ No upper limit on the number of frames: once a limit is reached, every
+    // later flash passes unseen.
     const frames: FrameSample[] = [];
     window.__ocFrames = frames;
     const tick = () => {
@@ -96,7 +102,7 @@ export async function installFrameSampler(page: Page): Promise<void> {
         htmlStyle,
         mounted,
       });
-      if (frames.length < 400) requestAnimationFrame(tick);
+      requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   });
@@ -229,10 +235,68 @@ export async function applyNetProfile(page: Page, profile: NetProfile): Promise<
 }
 
 export async function collect(page: Page): Promise<Omit<ProbeResult, "pageErrors">> {
-  return page.evaluate(() => ({
-    samples: window.__ocFrames ?? [],
-    prototypePolluted: ({} as Record<string, unknown>).polluted !== undefined,
-  }));
+  // A style attribute can carry a whole embedded picture, so each distinct one
+  // crosses to the test process once instead of once per frame.
+  const { frames, styles, prototypePolluted } = await page.evaluate(() => {
+    const indexOf = new Map<string, number>();
+    const frames = (window.__ocFrames ?? []).map(({ htmlStyle, ...rest }) => {
+      if (!indexOf.has(htmlStyle)) indexOf.set(htmlStyle, indexOf.size);
+      return { ...rest, style: indexOf.get(htmlStyle) as number };
+    });
+    return {
+      frames,
+      styles: [...indexOf.keys()],
+      prototypePolluted: ({} as Record<string, unknown>).polluted !== undefined,
+    };
+  });
+  return {
+    samples: frames.map(({ style, ...rest }) => ({ ...rest, htmlStyle: styles[style] })),
+    prototypePolluted,
+  };
+}
+
+/** The page's clock, on the scale of `FrameSample.t`. */
+export async function pageNow(page: Page): Promise<number> {
+  return page.evaluate(() => performance.now());
+}
+
+/** Wait until `count` frames have been sampled at or after `since`.
+ *
+ * ⚠️ Wait for frames, never for a fixed time: how many frames fit in 300 ms
+ * depends on the machine, and a slow one paints too few to judge. */
+export async function waitForFrames(
+  page: Page,
+  since: number,
+  count: number,
+  when: string
+): Promise<void> {
+  await expect
+    .poll(
+      () => page.evaluate((t) => (window.__ocFrames ?? []).filter((f) => f.t >= t).length, since),
+      { message: `too few frames sampled ${when}`, timeout: FRAME_WAIT_MS }
+    )
+    .toBeGreaterThanOrEqual(count);
+}
+
+/** Watch a page load until the app has taken over the server's copy, then long
+ * enough to see the frames that follow it. The time floor is for a late flash
+ * on a fast machine, where the frames alone are over in a moment. */
+export async function watchUntilAdopted(
+  page: Page,
+  adopted: () => Promise<boolean> | boolean,
+  message: string
+): Promise<void> {
+  await page.waitForTimeout(3000);
+  await expect.poll(adopted, { message, timeout: FRAME_WAIT_MS }).toBe(true);
+  await waitForFrames(page, await pageNow(page), SWAP_FRAMES, "after the server's copy was adopted");
+  await waitForFrames(page, 0, MIN_SAMPLES, "in the whole load");
+}
+
+/** The theme names in a stored paint value: one record or a list of them. */
+export async function storedThemeNames(page: Page, key: string): Promise<string[]> {
+  const raw = await page.evaluate((k) => localStorage.getItem(k), key);
+  const records = [JSON.parse(raw ?? "[]")].flat() as { bundle: { name: string } }[];
+  return records.map((r) => r.bundle.name);
 }
 
 /** Attach a page-error collector. Returns the (growing) array. */

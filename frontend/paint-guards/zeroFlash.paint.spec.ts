@@ -30,7 +30,7 @@
 // `custom_themes`. Nothing was dropped; only where each fact is read moved.
 
 import { expect, test } from "@playwright/test";
-import { LS_SCHEDULE_PAINT, LS_SEASONAL_PAINT, paintRecordFor } from "../src/lib/themePaint";
+import { LS_SCHEDULE_PAINT, LS_SEASONAL_PAINT, LS_THEME_PAINT, paintRecordFor } from "../src/lib/themePaint";
 import { activeScheduleEntry } from "../src/lib/themeSchedule";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -43,6 +43,7 @@ import {
 } from "../src/lib/paintFixtures";
 import {
   MIN_SAMPLES,
+  SWAP_FRAMES,
   applyNetProfile,
   badFrames,
   captureSettingsResponses,
@@ -55,13 +56,17 @@ import {
   frameCarryingBeforeMount,
   installFrameSampler,
   OUTSIDE_SEASONAL_WINDOWS,
+  pageNow,
   pinClock,
   pinClockOutsideSeasonalWindows,
   readStoredPaint,
   SEASONAL_THEME_FILE_URL,
   seedSession,
+  storedThemeNames,
   stubURL,
   summarize,
+  waitForFrames,
+  watchUntilAdopted,
   type NetProfile,
 } from "./frameProbe";
 import { SEASONAL_SCHEDULE } from "../src/lib/seasonalSchedule";
@@ -83,7 +88,7 @@ const SEASON_FILE = SEASON.theme ?? "";
 const SEASONAL_BUNDLE = JSON.parse(
   readFileSync(fileURLToPath(new URL(`../../themes/${SEASON_FILE}`, import.meta.url)), "utf8")
 ) as ThemeBundle;
-const SEASONAL_RECORD = JSON.stringify(paintRecordFor(SEASONAL_BUNDLE));
+const SEASONAL_RECORD = JSON.stringify(paintRecordFor({ ...SEASONAL_BUNDLE, name: STALE_NAME }));
 
 /** The shipped seasonal theme's --color-bg (#15101f) as getComputedStyle reports it. */
 const SEASONAL_BG_RGB = "rgb(21, 16, 31)";
@@ -110,7 +115,11 @@ for (const profile of ["fourg", "loopback"] as NetProfile[]) {
     await installFrameSampler(page);
     await applyNetProfile(page, profile);
     await page.reload({ waitUntil: "load" });
-    await page.waitForTimeout(3000);
+    await watchUntilAdopted(
+      page,
+      async () => (await storedThemeNames(page, LS_THEME_PAINT)).includes(VALID_RICH_BUNDLE.name),
+      "the paint record never carried the server's copy, so reconcile never adopted it"
+    );
 
     const { samples, prototypePolluted } = await collect(page);
     const storedPaint = await readStoredPaint(page);
@@ -218,7 +227,11 @@ test("server no longer knows the theme → the stale picture is dropped (documen
 
   await installFrameSampler(page);
   await page.reload({ waitUntil: "load" });
-  await page.waitForTimeout(3000);
+  await watchUntilAdopted(
+    page,
+    async () => (await readStoredPaint(page)) === null,
+    "a theme the server no longer has must not stay cached"
+  );
 
   const { samples } = await collect(page);
   const storedPaint = await readStoredPaint(page);
@@ -269,6 +282,7 @@ for (const profile of ["fourg", "loopback"] as NetProfile[]) {
   }) => {
     const pageErrors = collectPageErrors(page);
     const settingsBodies = captureSettingsResponses(page);
+    const themeListBodies = captureThemeListResponses(page);
     const expectedBg = builtinLightBgRGB();
 
     await page.goto(BUILTIN_SERVER);
@@ -277,7 +291,11 @@ for (const profile of ["fourg", "loopback"] as NetProfile[]) {
     await installFrameSampler(page);
     await applyNetProfile(page, profile);
     await page.reload({ waitUntil: "load" });
-    await page.waitForTimeout(3000);
+    await watchUntilAdopted(
+      page,
+      () => settingsBodies.length > 0 && themeListBodies.length > 0,
+      "GET /api/settings and GET /api/themes never both answered 200"
+    );
 
     const { samples } = await collect(page);
 
@@ -326,7 +344,13 @@ for (const profile of ["fourg", "loopback"] as NetProfile[]) {
     await installFrameSampler(page);
     await applyNetProfile(page, profile);
     await page.reload({ waitUntil: "load" });
-    await page.waitForTimeout(3000);
+    await watchUntilAdopted(
+      page,
+      async () =>
+        settingsBodies.length > 0 &&
+        (await storedThemeNames(page, LS_SEASONAL_PAINT)).includes(SEASONAL_BUNDLE.name),
+      "the seasonal record never carried the shipped file's copy, so the app never adopted it"
+    );
 
     const { samples } = await collect(page);
     const storedPaint = await readStoredPaint(page);
@@ -414,7 +438,11 @@ for (const profile of ["fourg", "loopback"] as NetProfile[]) {
     await installFrameSampler(page);
     await applyNetProfile(page, profile);
     await page.reload({ waitUntil: "load" });
-    await page.waitForTimeout(3000);
+    await watchUntilAdopted(
+      page,
+      async () => (await storedThemeNames(page, LS_SCHEDULE_PAINT)).includes(VALID_RICH_BUNDLE.name),
+      "the schedule's record never carried the server's copy, so the app never adopted it"
+    );
 
     const { samples } = await collect(page);
 
@@ -465,8 +493,13 @@ test("inside a seasonal window: a seasonal theme file that fails to load comes o
   const seasonalFiles = captureSeasonalThemeFileRequests(page);
   const aborted: string[] = [];
   let networkDown = true;
-  await page.route(SEASONAL_THEME_FILE_URL, (route) => {
-    if (!networkDown) return route.continue();
+  let answerRetry = () => {};
+  const retryAnswered = new Promise<void>((resolve) => (answerRetry = resolve));
+  await page.route(SEASONAL_THEME_FILE_URL, async (route) => {
+    if (!networkDown) {
+      await retryAnswered;
+      return route.continue();
+    }
     aborted.push(route.request().url());
     return route.abort("internetdisconnected");
   });
@@ -499,12 +532,19 @@ test("inside a seasonal window: a seasonal theme file that fails to load comes o
     window.dispatchEvent(new Event("online"));
     return performance.now();
   });
+  // The retry is held until frames were sampled while it is in flight: answered
+  // at once, it lands before the next frame and a flash in between goes unseen.
+  await expect
+    .poll(() => seasonalFiles.length, { message: "the retry never requested the theme file again" })
+    .toBe(aborted.length + 1);
+  await waitForFrames(page, await pageNow(page), SWAP_FRAMES, "while the retry was in flight");
+  answerRetry();
   await page.waitForFunction(
     (bg) => getComputedStyle(document.body).backgroundColor === bg,
     SEASONAL_BG_RGB,
-    { timeout: 5000 }
+    { timeout: 15_000 }
   );
-  await page.waitForTimeout(300);
+  await waitForFrames(page, await pageNow(page), SWAP_FRAMES, "after the seasonal theme came on screen");
 
   const { samples } = await collect(page);
   expect(settingsBodies.length, "GET /api/settings never answered 200").toBeGreaterThan(0);
@@ -520,12 +560,11 @@ test("inside a seasonal window: a seasonal theme file that fails to load comes o
   expect(seasonalFiles.length, "the retry never requested the theme file again").toBe(aborted.length + 1);
 
   const afterResume = samples.filter((f) => f.t >= resumedAt);
-  expect(
-    afterResume.length,
-    `only ${afterResume.length} frames sampled after the online event — the sampler ran out`
-  ).toBeGreaterThanOrEqual(5);
   const firstSeasonal = afterResume.findIndex((f) => f.bg === SEASONAL_BG_RGB);
-  expect(firstSeasonal, `the seasonal colour never appeared\n${summarize(samples)}`).toBeGreaterThanOrEqual(0);
+  expect(
+    firstSeasonal,
+    `the seasonal colour never appeared, or came before the retry was answered\n${summarize(samples)}`
+  ).toBeGreaterThanOrEqual(SWAP_FRAMES);
   const outOfOrder = afterResume.filter((f, i) => f.bg !== (i < firstSeasonal ? CACHED_BG_RGB : SEASONAL_BG_RGB));
   expect(
     outOfOrder.length,
