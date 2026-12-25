@@ -203,7 +203,7 @@ test("the box that edits a text and its 儲存 are in the theme's colour for an 
       return [borderTopColor, backgroundColor, color].map((c) => c.replace(/[\d.]+/g, (n) => String(Number(Number(n).toFixed(2)))));
     });
   const boxLook = ["color(srgb 0.5 0.66 0.99 / 0.42)", "color(srgb 0.41 0.45 0.58)"];
-  const saveLook = ["oklch(0.74 0.12 264.05 / 0.6)", "oklch(0.74 0.12 264.05 / 0.26)", "oklch(0.88 0.07 264.05)"];
+  const saveLook = ["color(srgb 1 1 1 / 0.08)", "oklch(0.74 0.12 264.05 / 0.26)", "oklch(0.88 0.07 264.05)"];
   await expect(box).toBeFocused();
   expect((await look(box)).slice(0, 2)).toEqual(boxLook);
   expect(await look(save)).toEqual(saveLook);
@@ -211,6 +211,24 @@ test("the box that edits a text and its 儲存 are in the theme's colour for an 
   await box.blur();
   expect((await look(box)).slice(0, 2)).toEqual(boxLook);
   expect(await look(save)).toEqual(saveLook);
+});
+
+test("核准送出, 重新決定 and 儲存 have one frame", async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const cmp = await mount(<ExternalTaskCardsStory />);
+  const card = cmp.locator('[data-reply-card-id="rc-review"]');
+  await card.locator("header").click({ position: { x: 3, y: 3 } });
+  await card.getByTestId("external-note-edit").click();
+  await page.mouse.move(0, 0);
+  const frames = await Promise.all(
+    ["核准送出", "重新決定", "儲存"].map((name) =>
+      card.getByRole("button", { name }).evaluate((el) => {
+        const { borderTopWidth, borderTopColor } = getComputedStyle(el);
+        return `${borderTopWidth} ${borderTopColor}`;
+      }),
+    ),
+  );
+  expect(frames).toEqual(Array(3).fill("1px color(srgb 1 1 1 / 0.08)"));
 });
 
 test("selecting text in the box past its edge, or a click beside it, leaves the card open", async ({ mount, page }) => {

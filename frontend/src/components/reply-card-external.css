@@ -99,7 +99,7 @@
   background: var(--reply-card-fill);
 }
 .reply-external__tile .reply-card__redecide--primary {
-  border-color: var(--reply-card-frame);
+  border-color: color-mix(in srgb, var(--color-overlay) 8%, transparent);
   background: color-mix(in srgb, var(--reply-card-color) 12%, transparent);
   color: var(--color-text);
 }
@@ -111,10 +111,6 @@
     );
   }
   .reply-external__tile .reply-card__redecide--primary {
-    border-color: light-dark(
-      oklch(from var(--reply-card-color) 0.6 min(0.13, c * 2) h / 0.55),
-      oklch(from var(--reply-card-color) 0.74 min(0.12, c * 2) h / 0.6)
-    );
     background: light-dark(
       oklch(from var(--reply-card-color) 0.6 min(0.13, c * 2) h / 0.2),
       oklch(from var(--reply-card-color) 0.74 min(0.12, c * 2) h / 0.26)
