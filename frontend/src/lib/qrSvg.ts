@@ -72,11 +72,12 @@ export function qrSvg(text: string, opts: QrSvgOptions = {}): string {
   }
 
   // viewBox is in MODULE units, so the symbol scales to any pixel size without
-  // re-encoding and without fractional module boundaries.
+  // re-encoding. `--qr-span` is the same number for a stylesheet that sizes the
+  // symbol by whole pixels per module.
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${span} ${span}"`,
     ` width="${size}" height="${size}" role="img" aria-label="${escapeAttr(title)}"`,
-    ` shape-rendering="crispEdges">`,
+    ` shape-rendering="crispEdges" style="--qr-span:${span}">`,
     // The quiet zone must be LIGHT, not transparent: on a dark theme a
     // transparent margin lets the page's background bleed in and the scanner
     // loses the symbol's edge.

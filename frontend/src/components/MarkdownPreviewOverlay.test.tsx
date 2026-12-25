@@ -2072,6 +2072,7 @@ describe("MarkdownPreviewOverlay 分享", () => {
   const realFetch = globalThis.fetch;
   afterEach(() => {
     globalThis.fetch = realFetch;
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -2138,7 +2139,7 @@ describe("MarkdownPreviewOverlay 分享", () => {
     const dialog = screen.getByTestId("share-link-dialog");
     expect(document.body.querySelector(".md-preview")!.contains(dialog)).toBe(true);
     expect(dialog.querySelector(".confirm-modal__title")?.textContent).toBe("分享「design.md」");
-    expect(dialog.querySelector(".share-link__hint")?.textContent).toBe("拿到連結的人不用登入就能看。");
+    expect(dialog.querySelector(".share-link__hint")?.textContent).toBe("此連結僅能在這台電腦上開啟。");
     const link = `${window.location.origin}/api/chat/attachment/att-7?sig=test-sig`;
     await waitFor(() =>
       expect((screen.getByTestId("share-link-url") as HTMLInputElement).value).toBe(link),
@@ -2147,12 +2148,44 @@ describe("MarkdownPreviewOverlay 分享", () => {
 
     fireEvent.click(screen.getByTestId("share-link-copy"));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(link));
-    await waitFor(() => expect(screen.getByTestId("share-link-copy").textContent).toBe("已複製"));
+    await waitFor(() => expect(screen.getByTestId("share-link-copy").title).toBe("已複製"));
 
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryByTestId("share-link-dialog")).toBeNull());
     expect(onClose).not.toHaveBeenCalled();
     expect(document.body.querySelector(".md-preview")).not.toBeNull();
+  });
+
+  it("another file in the same overlay starts without the QR code of the last one", async () => {
+    vi.stubGlobal("location", { ...window.location, origin: "https://studio.example" });
+    globalThis.fetch = vi.fn(async () => ({
+      ok: true,
+      text: async () => "# doc",
+    })) as unknown as typeof fetch;
+    vi.spyOn(api, "getChatAttachmentShareLink").mockImplementation(
+      async (id) => `/api/chat/attachment/${id}?sig=test-sig`,
+    );
+    const overlay = (id: string) => (
+      <I18nProvider>
+        <MarkdownPreviewOverlay title={id} url={`/api/chat/attachment/${id}`} attachmentId={id} onClose={() => {}} />
+      </I18nProvider>
+    );
+    const { rerender } = render(overlay("att-7"));
+    fireEvent.click(screen.getByRole("button", { name: "分享" }));
+    const qrIcon = () => screen.getByRole("button", { name: "QR Code" }) as HTMLButtonElement;
+    await waitFor(() => expect(qrIcon().disabled).toBe(false));
+    fireEvent.click(qrIcon());
+    expect(screen.getByTestId("share-link-qr")).toBeTruthy();
+
+    rerender(overlay("att-8"));
+    expect(screen.queryByTestId("share-link-dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "分享" }));
+    await waitFor(() =>
+      expect((screen.getByTestId("share-link-url") as HTMLInputElement).value).toBe(
+        "https://studio.example/api/chat/attachment/att-8?sig=test-sig",
+      ),
+    );
+    expect(screen.queryByTestId("share-link-qr")).toBeNull();
   });
 
   it("shows 無法產生連結 in the dialog when the mint fails, and copies nothing", async () => {
@@ -2179,7 +2212,7 @@ describe("MarkdownPreviewOverlay 分享", () => {
       expect(dialog.querySelector(".confirm-modal__error")?.textContent).toBe("無法產生連結"),
     );
     expect(writeText).not.toHaveBeenCalled();
-    expect(screen.getByTestId("share-link-copy").textContent).toBe("複製連結");
+    expect(screen.getByTestId("share-link-copy").title).toBe("複製連結");
   });
 
   // T-59 — the COMPARE mode. A comparison stopped being an attachment the day
