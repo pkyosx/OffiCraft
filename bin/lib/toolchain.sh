@@ -59,6 +59,21 @@ oc_npm() {
   printf '%s\n' "$npm"
 }
 
+oc_node() {
+  local node cand
+  node="$(command -v node 2>/dev/null || true)"
+  if [[ -z "$node" ]]; then
+    for cand in "$HOME/.asdf/shims/node" /opt/homebrew/bin/node /usr/local/bin/node; do
+      [[ -x "$cand" ]] && { node="$cand"; break; }
+    done
+  fi
+  if [[ -z "$node" || ! -x "$node" ]]; then
+    echo "FAIL — node not found. It is a HARD dependency (like npm), never a skip." >&2
+    return 1
+  fi
+  printf '%s\n' "$node"
+}
+
 oc_gitleaks() {
   local gl
   gl="$(command -v gitleaks 2>/dev/null || echo /opt/homebrew/bin/gitleaks)"
