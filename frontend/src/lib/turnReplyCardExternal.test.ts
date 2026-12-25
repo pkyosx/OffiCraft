@@ -130,8 +130,8 @@ it("a card taken back leaves no unsaved text behind; one that could not be keeps
   __setMockExternalBaseUrl("https://station.example");
   inject();
   await turnReplyCardExternal(ID, {});
-  const texts = () => ["message", "externalNote"].map((field) => getChatDraft(replyCardExternalTextDraftKey(ID, field))?.text);
-  for (const field of ["message", "externalNote"]) saveChatDraftText(replyCardExternalTextDraftKey(ID, field), field);
+  const texts = () => (["message", "externalNote"] as const).map((field) => getChatDraft(replyCardExternalTextDraftKey(ID, field))?.text);
+  for (const field of ["message", "externalNote"] as const) saveChatDraftText(replyCardExternalTextDraftKey(ID, field), field);
   const card = await mockApi.getReplyCard(ID);
   vi.spyOn(mockApi, "turnBackExternalReplyCard").mockRejectedValueOnce(new TypeError("offline"));
   await expect(turnReplyCardBack(card)).rejects.toThrow("offline");

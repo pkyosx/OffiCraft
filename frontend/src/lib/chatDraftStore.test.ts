@@ -224,12 +224,12 @@ describe("chatDraftStore", () => {
   it("keeps an unsaved text of an external card only while it can still be saved", () => {
     const cards = ["shared", "turned-back", "settled"];
     const key = replyCardExternalTextDraftKey;
-    for (const id of cards) for (const field of ["message", "externalNote"]) saveChatDraftText(key(id, field), `${id} ${field}`);
+    for (const id of cards) for (const field of ["message", "externalNote"] as const) saveChatDraftText(key(id, field), `${id} ${field}`);
     saveChatDraftText(replyCardAnswerDraftKey("settled"), "an answer");
     saveChatDraftText("m-1", "a chat");
     dropSpentExternalTextDrafts([{ id: "shared", external: {} }, { id: "turned-back", external: null }]);
     const left = Object.fromEntries(
-      cards.map((id) => [id, ["message", "externalNote"].map((field) => getChatDraft(key(id, field))?.text)]),
+      cards.map((id) => [id, (["message", "externalNote"] as const).map((field) => getChatDraft(key(id, field))?.text)]),
     );
     expect(left).toEqual({
       shared: ["shared message", "shared externalNote"],

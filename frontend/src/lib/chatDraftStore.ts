@@ -70,7 +70,13 @@ export function replyCardReanswerDraftKey(cardId: string): string {
   return `reply-card:${cardId}:reanswer`;
 }
 
-export function replyCardExternalTextDraftKey(cardId: string, field: string): string {
+/** The texts the owner can add to an external card. */
+export const EXTERNAL_TEXT_FIELDS = ["message", "externalNote"] as const;
+
+export function replyCardExternalTextDraftKey(
+  cardId: string,
+  field: (typeof EXTERNAL_TEXT_FIELDS)[number],
+): string {
   return `reply-card:${cardId}:${field}`;
 }
 
@@ -230,8 +236,9 @@ export function dropSpentExternalTextDrafts(
   waiting: readonly { id: string; external?: object | null }[],
 ): void {
   const shared = new Map(waiting.map((card) => [card.id, card.external != null]));
+  const textKey = new RegExp(`^reply-card:(.+):(${EXTERNAL_TEXT_FIELDS.join("|")})$`);
   for (const key of [...drafts.keys()]) {
-    const [, id, field] = /^reply-card:(.+):(message|externalNote)$/.exec(key) ?? [];
+    const [, id, field] = textKey.exec(key) ?? [];
     if (!id) continue;
     // A settled card is not among the waiting ones, and its note can still change.
     if (field === "message" ? !shared.get(id) : shared.get(id) === false) clearChatDraft(key);

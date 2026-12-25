@@ -15,6 +15,7 @@ import { isImeComposingKey } from "../lib/composerKeys";
 import { NoPublicAddressError } from "../lib/turnReplyCardExternal";
 import {
   clearChatDraft,
+  EXTERNAL_TEXT_FIELDS,
   getChatDraft,
   replyCardExternalTextDraftKey,
   saveChatDraftText,
@@ -31,7 +32,6 @@ import "./office.css"; // .chat__input
 import "./reply-card-external.css";
 
 type TextKey = keyof ReplyCardExternalTexts;
-const TEXT_KEYS: readonly TextKey[] = ["message", "externalNote"];
 const TEXT_ICONS = { message: ChatBubbleIcon, externalNote: FileTextIcon } satisfies Record<TextKey, unknown>;
 /** The server's limits. */
 const TEXT_MAX_CHARS: Record<TextKey, number> = { message: 500, externalNote: 1000 };
@@ -200,7 +200,7 @@ export function MakeExternalMenu({
       {(close, requested) => (
         <ExternalTextsForm
           cardId={cardId}
-          fields={TEXT_KEYS}
+          fields={EXTERNAL_TEXT_FIELDS}
           applyLabel={t.replies.makeExternal}
           failedMessage={t.replies.makeExternalError}
           onSubmit={onSubmit}
@@ -321,7 +321,7 @@ export function ReplyCardExternalTextTiles({
   const editable: Record<TextKey, boolean> = { message: card.status === "waiting", externalNote: true };
   return (
     <div className="reply-external__tiles">
-      {TEXT_KEYS.filter((field) => external[field] || editable[field]).map((field) => (
+      {EXTERNAL_TEXT_FIELDS.filter((field) => external[field] || editable[field]).map((field) => (
         <ExternalTextTile
           key={field}
           cardId={card.id}
