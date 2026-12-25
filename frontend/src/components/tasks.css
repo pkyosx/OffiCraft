@@ -1749,15 +1749,16 @@ button.task-card__waiting--dep:focus-visible {
   box-shadow: 0 0 0 2px var(--color-card);
   color: var(--color-dot-waking);
 }
-/* The title takes every column the 64px time pill leaves and wraps there; the
-   pill stays on the title's first line. */
+/* The title takes the width the time pills leave (all of it when there are
+   none) and wraps there; the pills stay on the title's first line. */
 .task-step__row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 8px;
-  align-items: start;
+  container-type: inline-size;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
 }
 .task-step__name {
+  flex: 1 1 0;
   min-width: 0;
   overflow-wrap: anywhere;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -1766,8 +1767,24 @@ button.task-card__waiting--dep:focus-visible {
   line-height: 1.5;
   color: var(--color-text-strong);
 }
-.reply-card__waited-pill.task-step__time--empty {
-  background: transparent;
+.task-step__times {
+  flex: none;
+  display: inline-flex;
+  gap: 6px;
+}
+/* A narrow phone or a parallel stage on a phone: two pills side by side would
+   leave the title a few characters per line or no room at all, so the work
+   goes under the wait. */
+@container (max-width: 200px) {
+  .task-step__times {
+    flex-direction: column;
+  }
+}
+.task-step__time {
+  cursor: default;
+}
+.reply-card__waited-pill.task-step__time--waited {
+  color: var(--color-dot-waking);
 }
 .task-step__dod {
   color: var(--color-text-muted);

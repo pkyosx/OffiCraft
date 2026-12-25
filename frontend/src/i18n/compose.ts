@@ -46,6 +46,8 @@ export interface Messages {
   // ── tasks ──
   taskProgress: (done: number, total: number) => string;
   taskElapsed: (elapsed: string) => string;
+  taskStepWaited: (seconds: number) => string;
+  taskStepWorked: (seconds: number) => string;
   taskPlanningBy: (name: string) => string;
   taskBlockedBy: (taskNo: string) => string;
   taskBlockedByMissing: (depId: string) => string;
@@ -341,6 +343,20 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     hour: [tasks.dueLeadHourOne, tasks.dueLeadHourMany],
     minute: [tasks.dueLeadMinuteOne, tasks.dueLeadMinuteMany],
   };
+  /** Every non-zero part of a duration, so nothing the one-unit pill drops is
+   * lost: 「3 小時 5 分鐘」 / "3 hours 5 minutes". */
+  const fullDuration = (seconds: number, words: Record<LeadUnit, [string, string]>): string => {
+    const { days, hours, minutes } = durationParts(seconds);
+    return [
+      days > 0 ? counted(days, ...words.day) : "",
+      hours > 0 ? counted(hours, ...words.hour) : "",
+      minutes > 0 ? counted(minutes, ...words.minute) : "",
+    ]
+      .filter((part) => part !== "")
+      .join(" ");
+  };
+  const stepTimePhrase = (lead: string, seconds: number, tail: string): string =>
+    [lead, fullDuration(seconds, leadUnitWords), tail].filter((part) => part !== "").join(" ");
   const countPhrase = (lead: string, n: number, tail: string): string =>
     [lead, String(n), tail].filter((part) => part !== "").join(" ");
   const nextRunAt = (ts: number, now: number): string =>
@@ -436,6 +452,8 @@ export function makeMessages(t: Dict, language: Lang): Messages {
       `${login.throttledLead} ${secs}${language === "zh" ? " " : ""}${login.throttledTail}`,
     passkeyIpHint: (url) => `${login.passkeyIpHintLead} ${url} ${login.passkeyIpHintTail}`,
     taskElapsed: (elapsed) => `${tasks.elapsedLabel} ${elapsed}`,
+    taskStepWaited: (seconds) => stepTimePhrase(tasks.stepWaitedLead, seconds, tasks.stepWaitedTail),
+    taskStepWorked: (seconds) => stepTimePhrase(tasks.stepWorkedLead, seconds, tasks.stepWorkedTail),
     taskPlanningBy: (name) =>
       `${tasks.planningByLead} ${name} ${tasks.planningByTail}`,
     taskBlockedBy: (taskNo) => `${tasks.blockedByLabel} ${taskNo}`,
@@ -451,17 +469,15 @@ export function makeMessages(t: Dict, language: Lang): Messages {
 
     replyListedCount: (n) => countedNum(n, replies.listedCountOne, replies.listedCountMany),
     replyWaited: (elapsed) => `${replies.waitedLabel} ${elapsed}`,
-    // 「已等你 23 小時 59 分」/「Waiting 23 hours 59 minutes」: every non-zero
-    // part, so the desktop pill's single unit loses nothing for whoever asks.
-    replyWaitedFull: (seconds) => {
-      const { days, hours, minutes } = durationParts(seconds);
-      const parts = [
-        days > 0 ? counted(days, replies.waitedDayOne, replies.waitedDayMany) : "",
-        hours > 0 ? counted(hours, replies.waitedHourOne, replies.waitedHourMany) : "",
-        minutes > 0 ? counted(minutes, replies.waitedMinuteOne, replies.waitedMinuteMany) : "",
-      ].filter((part) => part !== "");
-      return messages.replyWaited(parts.join(" "));
-    },
+    // 「已等你 23 小時 59 分」/「Waiting 23 hours 59 minutes」.
+    replyWaitedFull: (seconds) =>
+      messages.replyWaited(
+        fullDuration(seconds, {
+          day: [replies.waitedDayOne, replies.waitedDayMany],
+          hour: [replies.waitedHourOne, replies.waitedHourMany],
+          minute: [replies.waitedMinuteOne, replies.waitedMinuteMany],
+        }),
+      ),
     replyOpenedAt: (time) => `${replies.openedAtLabel} ${time}`,
     replyCopyId: (cardId) => `${replies.copyIdLabel} ${cardId}`,
     replyExpireConfirmTitle: (summary) =>

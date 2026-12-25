@@ -105,6 +105,7 @@ import type {
   TaskPageCountView,
   TaskPageQuery,
   TaskStepDetailView,
+  TaskStepView,
   TaskArtifactView,
   TaskManualSummaryView,
   TaskManualView,
@@ -2203,6 +2204,26 @@ function findTaskManual(typeKey: string): StoredTaskManual {
     );
   }
   return m;
+}
+
+/** What the server computes on every step read (server/ocserverd/task_step_times.go). */
+function mockStepTimes(
+  task: MockTaskRow,
+  step: TaskStepView
+): { waitedBeforeStartSecs: number | null; workedSecs: number | null } {
+  const now = Date.now() / 1000;
+  const startOf = (s: TaskStepView) => s.startedTs || (s.status === "done" ? s.finishedTs : 0);
+  const endOf = (s: TaskStepView) => s.finishedTs || (task.closedTs ?? now);
+  const start = startOf(step);
+  if (start === 0) return { waitedBeforeStartSecs: null, workedSecs: null };
+  const earlierEnds = task.steps
+    .filter((s) => startOf(s) > 0 && startOf(s) < start)
+    .map(endOf);
+  const idleSince = earlierEnds.length > 0 ? Math.max(...earlierEnds) : task.createdTs;
+  return {
+    waitedBeforeStartSecs: Math.max(0, start - idleSince),
+    workedSecs: step.startedTs > 0 ? Math.max(0, endOf(step) - start) : null,
+  };
 }
 
 function findTask(id: string): MockTaskRow {
@@ -5380,6 +5401,7 @@ const mockApiImpl = {
       depTasks: undefined,
       steps: task.steps.map((st) => ({
         ...st,
+        ...mockStepTimes(task, st),
         replyCardStatus: mockReplyCardStatusOf(st.replyCardId || null),
       })),
       // A COUNT and nothing else (T-92) — server parity.
@@ -5413,6 +5435,7 @@ const mockApiImpl = {
     }
     return {
       ...structuredClone(step),
+      ...mockStepTimes(task, step),
       replyCardStatus: mockReplyCardStatusOf(step.replyCardId || null),
       detailLevel: "full",
       note: "",
@@ -5909,6 +5932,8 @@ const mockApiImpl = {
     for (const st of t.steps) {
       if (TERMINAL_STEP_STATUSES.has(st.status)) continue;
       st.status = "pending";
+      st.startedTs = 0;
+      st.finishedTs = 0;
     }
     // The previous outsource worker is not dismissed here: on the server it
     // stays live through the `reassigning` hold and is fired when the successor

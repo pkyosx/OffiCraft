@@ -124,7 +124,7 @@ func (s *apiServer) taskDTOOf(t Task) (taskDTO, error) {
 	if err != nil {
 		return taskDTO{}, err
 	}
-	dto := newTaskDTO(t, steps, deps, s.replyCardStatusesForSteps(steps), s.stepNoteCap())
+	dto := newTaskDTO(t, steps, deps, s.replyCardStatusesForSteps(steps), s.stepNoteCap(), nowSecs())
 	artifactCount, err := s.dal.CountTaskArtifacts(t.ID)
 	if err != nil {
 		return taskDTO{}, err

@@ -399,6 +399,11 @@ export const zh = {
     // mockup「步驟 N/M」(owner 2026-07-13)
     progressLabel: "步驟",
     elapsedLabel: "已歷時",
+    // 步驟時間膠囊的說明：「開始前等了 12 分鐘」「工作了 3 小時 5 分鐘」
+    stepWaitedLead: "開始前等了",
+    stepWaitedTail: "",
+    stepWorkedLead: "工作了",
+    stepWorkedTail: "",
     // 卡片預設摺疊;點整張卡切換展開(手機版重構 2026-07-17,chevron 已移
     // 除)——此兩句是卡片(role=button)的 aria-label
     expandCard: "展開工作流程",

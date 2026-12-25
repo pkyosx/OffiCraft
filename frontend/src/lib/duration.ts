@@ -3,11 +3,11 @@
  * Floors to a minimum of 1m — nothing is ever "waiting 0". Unit letters are
  * locale-neutral; the locale prefix (已等你 / 已歷時 / Waiting / …) is the
  * caller's i18n string. Shared by the 等我回覆 waited counter (RepliesPage)
- * and the task card's 已歷時 / per-step 耗時 counters (M3) so the two
+ * and the task card's 已歷時 counter (M3) so the two
  * surfaces can never drift on formatting.
  */
 /** The same floor in ONE unit only — "59m", then "23h", then "3d" — for a
- * stamp drawn at one fixed width (the 請示 page's desktop pill). */
+ * stamp drawn at one fixed width (the 請示 page's and the task card's pills). */
 export function formatDurationShort(seconds: number): string {
   const mins = Math.max(1, Math.floor(seconds / 60));
   if (mins < 60) return `${mins}m`;
