@@ -26,7 +26,7 @@ describe("externalBaseUrl", () => {
     ["https://localhost:7755/", null],
     ["https://127.0.0.1:7755/", null],
   ])("%s → %s", (href, want) => {
-    expect(externalBaseUrl(new URL(href) as unknown as Location)).toBe(want);
+    expect(externalBaseUrl(new URL(href))).toBe(want);
   });
 });
 
@@ -61,13 +61,13 @@ describe("replyCardActionKeys", () => {
   const gone = { ...ANSWERED, link: null };
   it.each([
     ["an ordinary card", { status: "waiting", external: null }, ["makeExternal", "jump", "snooze", "expire"]],
-    ["one asked outside", { status: "waiting", external: ASKED }, ["copyLink", "turnBack", "jump", "snooze", "expire"]],
-    ["one answered outside", { status: "waiting", external: ANSWERED }, ["copyLink", "turnBack", "jump", "snooze", "expire"]],
-    ["one settled with a working link", { status: "answered", external: ANSWERED }, ["copyLink", "jump", "revokeLink"]],
+    ["one asked outside", { status: "waiting", external: ASKED }, ["showLink", "turnBack", "jump", "snooze", "expire"]],
+    ["one answered outside", { status: "waiting", external: ANSWERED }, ["showLink", "turnBack", "jump", "snooze", "expire"]],
+    ["one settled with a working link", { status: "answered", external: ANSWERED }, ["showLink", "jump", "revokeLink"]],
     ["one settled whose link ended", { status: "answered", external: gone }, ["jump"]],
     ["an ordinary answered card", { status: "answered", external: null }, ["jump"]],
     ["a voided one", { status: "expired", external: gone }, ["jump"]],
-    ["a secret nobody retrieved in time", { status: "expired", external: ANSWERED }, ["copyLink", "jump", "revokeLink"]],
+    ["a secret nobody retrieved in time", { status: "expired", external: ANSWERED }, ["showLink", "jump", "revokeLink"]],
   ] as const)("%s", (_name, card, keys) => {
     expect(replyCardActionKeys(card)).toEqual(keys);
   });

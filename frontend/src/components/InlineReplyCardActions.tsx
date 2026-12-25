@@ -3,18 +3,23 @@
 // touch-only screen, and the questions both of them ask. The 請示 page draws many
 // cards from one place and wires the same parts itself (RepliesPage).
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useI18n } from "../i18n";
 import { api } from "../api";
 import type { ReplyCard, ReplyCardExternalTexts, ReplyCardRow } from "../api/adapter";
-import { replyCardActionKeys, type ReplyCardActionKey } from "../lib/externalCard";
+import { awaitsExternal, replyCardActionKeys, type ReplyCardActionKey } from "../lib/externalCard";
 import {
   mergeReplyCardExternal,
   mergeReplyCardWrite,
   withoutExternalLink,
   withoutExternalSide,
 } from "../lib/replyCardReceipt";
-import { cardChangedMeanwhile, turnReplyCardBack, turnReplyCardExternal } from "../lib/turnReplyCardExternal";
+import {
+  cardChangedMeanwhile,
+  NoPublicAddressError,
+  turnReplyCardBack,
+  turnReplyCardExternal,
+} from "../lib/turnReplyCardExternal";
 import {
   ChatMessageCopyButton,
   ChatMessageCopyStatus,
@@ -23,17 +28,25 @@ import {
 } from "./ChatMessageCopyButton";
 import type { PressMenuItem } from "./ChatMessagePressMenu";
 import { ReplyCardConfirm, type ReplyCardConfirmKind } from "./ReplyCardConfirm";
-import { MakeExternalMenu } from "./ReplyCardExternal";
+import { externalTextsKey, ReplyCardExternalLinkWindow, type ExternalLinkWindow } from "./ReplyCardExternal";
 import { CopyIcon } from "./icons";
 import {
-  CopyExternalLinkActionIcon,
   ExpireActionIcon,
   JumpToMessageIcon,
   MakeExternalActionIcon,
+  ShowExternalLinkActionIcon,
   TurnBackActionIcon,
 } from "./replyCardActionIcons";
 import "./card-head.css";
 import "./replies.css";
+
+const ACTION_TEST_IDS: Partial<Record<ReplyCardActionKey, string>> = {
+  makeExternal: "make-external-card",
+  showLink: "external-link-card",
+  turnBack: "turnBack-card",
+  jump: "jump-card",
+  revokeLink: "revokeLink-card",
+};
 
 type CardFacts = Pick<ReplyCardRow, "id" | "status" | "summary" | "external">;
 
@@ -51,8 +64,6 @@ export interface InlineReplyCardHost {
   /** Read the card again; it reports its own failure. */
   reread: () => Promise<void>;
   onError: (message: string | null) => void;
-  /** Bring the long-press menu back with what the card offers now. */
-  openPressMenu: () => void;
 }
 
 export interface InlineReplyCardActions {
@@ -60,8 +71,10 @@ export interface InlineReplyCardActions {
   buttons: ReactNode;
   /** The same list for the long-press menu. */
   pressItems: PressMenuItem[];
-  /** Drawn wherever the card is; `folded`: the head and its buttons are not. */
-  dialogs: (folded: boolean) => ReactNode;
+  /** Drawn wherever the card is, outside it. */
+  dialogs: ReactNode;
+  /** Changes when the texts' boxes in the card must pick up what was typed elsewhere. */
+  textsKey: string;
   updateTexts: (texts: ReplyCardExternalTexts) => Promise<void>;
   confirmExternal: () => Promise<void>;
 }
@@ -75,28 +88,12 @@ export function useInlineReplyCardActions({
   onWrite,
   reread,
   onError,
-  openPressMenu,
 }: InlineReplyCardHost): InlineReplyCardActions {
   const { t } = useI18n();
-  const linkCopy = useMessageCopy();
   const cardCopy = useMessageCopy();
-  const [confirming, setConfirming] = useState<ReplyCardConfirmKind | null>(null);
+  const [confirming, setConfirming] = useState<{ kind: ReplyCardConfirmKind; fromMenu: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
-  // A pulse, as ReplyCardActionPopover asks for.
-  const [makeRequested, setMakeRequested] = useState(false);
-  useEffect(() => {
-    if (makeRequested) setMakeRequested(false);
-  }, [makeRequested]);
-
-  // Opened once the card offers its new actions, not when the write returns: a
-  // menu drawn from the old ones would offer 分享 again.
-  const [pressMenuDue, setPressMenuDue] = useState(false);
-  const handedOut = Boolean(card?.external);
-  useEffect(() => {
-    if (!pressMenuDue || !handedOut) return;
-    setPressMenuDue(false);
-    openPressMenu();
-  }, [pressMenuDue, handedOut, openPressMenu]);
+  const [linkWindow, setLinkWindow] = useState<ExternalLinkWindow | null>(null);
 
   /** Run a write; it may find that the card has changed since it was read. `failed` is
    * null for a write whose own box says that it failed. */
@@ -110,19 +107,11 @@ export function useInlineReplyCardActions({
         onError(t.replies.externalStale);
         await reread();
       } else if (failed !== null) {
-        onError(failed);
+        onError(e instanceof NoPublicAddressError ? t.replies.makeExternalNeedsAddress : failed);
       }
       throw e;
     }
   }
-
-  const makeExternal = (texts: ReplyCardExternalTexts) =>
-    write(async () => {
-      const receipt = await turnReplyCardExternal(cardId, texts);
-      onWrite((c) => mergeReplyCardExternal(c, receipt, texts));
-      // A folded card may not have been read yet, so there was nothing to fold into.
-      await reread();
-    }, null);
 
   const updateTexts = (texts: ReplyCardExternalTexts) =>
     write(async () => {
@@ -139,7 +128,16 @@ export function useInlineReplyCardActions({
     await reread();
   };
 
-  const confirmed: Record<ReplyCardConfirmKind, (shown: CardFacts) => Promise<void>> = {
+  const confirmed: Record<ReplyCardConfirmKind, (shown: CardFacts, fromMenu: boolean) => Promise<void>> = {
+    makeExternal: (_, fromMenu) =>
+      write(async () => {
+        const receipt = await turnReplyCardExternal(cardId);
+        onWrite((c) => mergeReplyCardExternal(c, receipt, {}));
+        // A folded card may not have been read yet, so there was nothing to fold into.
+        await reread();
+        if (receipt.link)
+          setLinkWindow({ cardId, link: receipt.link, answerable: true, fresh: true, fromMenu });
+      }, t.replies.makeExternalError),
     expire: () =>
       write(async () => {
         const receipt = await api.expireReplyCard(cardId);
@@ -157,10 +155,10 @@ export function useInlineReplyCardActions({
       }, t.replies.revokeLinkError),
   };
 
-  async function onConfirmed(kind: ReplyCardConfirmKind, shown: CardFacts) {
+  async function onConfirmed(kind: ReplyCardConfirmKind, shown: CardFacts, fromMenu: boolean) {
     setBusy(true);
     try {
-      await confirmed[kind](shown);
+      await confirmed[kind](shown, fromMenu);
     } catch {
       // `write` said what went wrong.
     } finally {
@@ -170,28 +168,29 @@ export function useInlineReplyCardActions({
   }
 
   const link = card?.external?.link ?? "";
-  const words: Partial<Record<ReplyCardActionKey, { label: string; Icon: typeof ExpireActionIcon; run: () => void }>> = {
+  const words: Partial<Record<ReplyCardActionKey, { label: string; Icon: typeof ExpireActionIcon; run: (fromMenu: boolean) => void }>> = {
     makeExternal: {
       label: t.replies.makeExternal,
       Icon: MakeExternalActionIcon,
-      run: () => setMakeRequested(true),
+      run: (fromMenu) => setConfirming({ kind: "makeExternal", fromMenu }),
     },
-    copyLink: {
-      label: t.replies.copyExternalLink,
-      Icon: CopyExternalLinkActionIcon,
-      run: () => void linkCopy.copy(cardId, link),
+    showLink: {
+      label: t.replies.externalLink,
+      Icon: ShowExternalLinkActionIcon,
+      run: (fromMenu) =>
+        setLinkWindow({ cardId, link, answerable: card !== undefined && awaitsExternal(card), fresh: false, fromMenu }),
     },
     turnBack: {
       label: t.replies.turnBack,
       Icon: TurnBackActionIcon,
-      run: () => setConfirming("turnBack"),
+      run: (fromMenu) => setConfirming({ kind: "turnBack", fromMenu }),
     },
     ...(onJump ? { jump: { label: t.replies.jumpToChat, Icon: JumpToMessageIcon, run: onJump } } : {}),
-    expire: { label: t.replies.expire, Icon: ExpireActionIcon, run: () => setConfirming("expire") },
+    expire: { label: t.replies.expire, Icon: ExpireActionIcon, run: (fromMenu) => setConfirming({ kind: "expire", fromMenu }) },
     revokeLink: {
       label: t.replies.expire,
       Icon: ExpireActionIcon,
-      run: () => setConfirming("revokeLink"),
+      run: (fromMenu) => setConfirming({ kind: "revokeLink", fromMenu }),
     },
   };
   const offered = (card ? replyCardActionKeys(card) : []).flatMap((key) => {
@@ -199,61 +198,43 @@ export function useInlineReplyCardActions({
     return action ? [{ key, ...action }] : [];
   });
 
-  const makeMenu = (withoutTrigger: boolean) => (
-    <MakeExternalMenu
-      key="makeExternal"
-      cardId={cardId}
-      onSubmit={makeExternal}
-      onHandedOutFromPressMenu={() => setPressMenuDue(true)}
-      withoutTrigger={withoutTrigger}
-      openRequested={makeRequested}
-    />
-  );
-  const copyButton = (copy: typeof linkCopy, label: string, onCopy: () => void, icon?: ReactNode) => (
-    <span className="reply-card__copy" key={label}>
-      <ChatMessageCopyButton
-        onCard
-        state={copy.stateOf(cardId)}
-        onCopy={onCopy}
-        idleLabel={label}
-        idleIcon={icon}
-      />
-      <ChatMessageCopyStatus state={copy.stateOf(cardId)} />
-    </span>
-  );
   const copyCard = () =>
     void cardCopy.copy(cardId, () => replyCardQuestionText(cardId, card?.summary ?? ""));
   const copyOffered = withCopy && card !== undefined;
 
   return {
     buttons: [
-      ...offered.map(({ key, label, Icon, run }) =>
-        key === "makeExternal" ? (
-          makeMenu(false)
-        ) : key === "copyLink" ? (
-          copyButton(linkCopy, label, run, <Icon size={14} />)
-        ) : (
-          <button
-            key={key}
-            type="button"
-            className="card-head__icon-btn"
-            data-testid={key === "expire" ? expireTestId : `${key}-card`}
-            aria-label={label}
-            title={label}
-            onClick={run}
-          >
-            <Icon size={14} />
-          </button>
-        ),
+      ...offered.map(({ key, label, Icon, run }) => (
+        <button
+          key={key}
+          type="button"
+          className="card-head__icon-btn"
+          data-testid={key === "expire" ? expireTestId : ACTION_TEST_IDS[key]}
+          aria-label={label}
+          title={label}
+          onClick={() => run(false)}
+        >
+          <Icon size={14} />
+        </button>
+      )),
+      copyOffered && (
+        <span className="reply-card__copy" key="copy">
+          <ChatMessageCopyButton
+            onCard
+            state={cardCopy.stateOf(cardId)}
+            onCopy={copyCard}
+            idleLabel={t.replies.copyWholeCard}
+          />
+          <ChatMessageCopyStatus state={cardCopy.stateOf(cardId)} />
+        </span>
       ),
-      copyOffered && copyButton(cardCopy, t.replies.copyWholeCard, copyCard),
     ],
     pressItems: [
       ...offered.map(({ key, label, Icon, run }) => ({
         key,
         label,
         icon: <Icon size={13} />,
-        onSelect: run,
+        onSelect: () => run(true),
       })),
       ...(copyOffered
         ? [
@@ -266,20 +247,27 @@ export function useInlineReplyCardActions({
           ]
         : []),
     ],
-    dialogs: (folded) => (
+    dialogs: (
       <>
-        {folded && offered.some(({ key }) => key === "makeExternal") && makeMenu(true)}
         {confirming && card && (
           <ReplyCardConfirm
-            kind={confirming}
+            kind={confirming.kind}
             card={card}
             busy={busy}
             onCancel={() => setConfirming(null)}
-            onConfirm={() => void onConfirmed(confirming, card)}
+            onConfirm={() => void onConfirmed(confirming.kind, card, confirming.fromMenu)}
+          />
+        )}
+        {linkWindow && (
+          <ReplyCardExternalLinkWindow
+            shown={linkWindow}
+            onSave={updateTexts}
+            onClose={() => setLinkWindow(null)}
           />
         )}
       </>
     ),
+    textsKey: externalTextsKey(linkWindow),
     updateTexts,
     confirmExternal,
   };

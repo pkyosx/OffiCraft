@@ -76,7 +76,6 @@ export function ChatReplyCard({
   selecting = false,
   keepOpenAfterSelecting = false,
   pressItemsRef,
-  openPressMenu = () => {},
 }: {
   replyCardId: string;
   /** The carrying message's body (the server posts the card's summary as the
@@ -106,8 +105,6 @@ export function ChatReplyCard({
   /** Where the card leaves, by its id, what it offers in the long-press menu of
    * the message it rides in: a touch-only screen draws no buttons on the card. */
   pressItemsRef?: MutableRefObject<Map<string, PressMenuItem[]>>;
-  /** Opens that menu again, once what was chosen in it is done. */
-  openPressMenu?: () => void;
 }) {
   const { t } = useI18n();
   const [, setRoute] = useHashRoute();
@@ -378,7 +375,6 @@ export function ChatReplyCard({
     },
     reread: refetchAfterWrite,
     onError: setActionError,
-    openPressMenu,
   });
   useEffect(() => {
     const items = pressItemsRef?.current;
@@ -428,7 +424,7 @@ export function ChatReplyCard({
           </span>
         </button>
         {actionError && <div className="reply-card__error">{actionError}</div>}
-        {actions.dialogs(true)}
+        {actions.dialogs}
       </div>
     );
   }
@@ -504,7 +500,7 @@ export function ChatReplyCard({
           {summaryNode}
           {card && (card.task || card.external || handledTs !== null) && (
             <div className="card-meta">
-              <ReplyCardExternalTextTiles card={card} onChange={actions.updateTexts} />
+              <ReplyCardExternalTextTiles key={actions.textsKey} card={card} onChange={actions.updateTexts} />
               {card.task && (
                 <ChatReplyCardTaskRow
                   task={card.task}
@@ -553,7 +549,7 @@ export function ChatReplyCard({
             </div>
           )}
         </div>
-        {actions.dialogs(false)}
+        {actions.dialogs}
       </>
     </ReplyCardLinkComments>
   );

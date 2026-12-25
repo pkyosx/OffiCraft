@@ -95,7 +95,6 @@ function ChatRoom({ status }: { status: ReplyCard["status"] }) {
         fallbackSummary={TITLE}
         initialStatus={status}
         pressItemsRef={items}
-        openPressMenu={openMenu}
       />
       <button type="button" data-testid="hold-chat-card" onClick={openMenu} />
       {holds > 0 && <ChatMessagePressMenu items={items.current.get(CARD_ID) ?? []} onClose={() => setHolds(0)} />}
@@ -208,6 +207,21 @@ const unfold = () => fireEvent.click(screen.queryByTestId("chat-reply-card-expan
 const textBox = (name: string) => screen.getByRole<HTMLTextAreaElement>("textbox", { name });
 const answerText = () => screen.getByTestId("external-answer").textContent;
 const stored = () => mockApi.getReplyCard(CARD_ID);
+const linkWindow = () => screen.findByTestId("share-link-dialog");
+const shownLink = () => screen.getByTestId<HTMLInputElement>("share-link-url").value;
+/** What the window says, up to the two texts it may ask for. */
+const linkWindowText = () => screen.getByTestId("share-link-dialog").textContent!.split("給對方的話")[0];
+const inWindow = (name: string) =>
+  within(screen.getByTestId("share-link-dialog")).getByRole<HTMLTextAreaElement>("textbox", { name });
+const closeWindow = () => fireEvent.click(screen.getByRole("button", { name: "關閉" }));
+/** Where focus goes when the head's buttons are not on screen. */
+const focusTarget = () =>
+  document.querySelector(`[data-reply-card-id="${CARD_ID}"][tabindex], [data-reply-card-id="${CARD_ID}"] > button`) ?? document.body;
+async function makeExternal() {
+  fireEvent.click(button("轉成外部請示卡"));
+  fireEvent.click(screen.getByTestId("make-external-confirm-btn"));
+  await linkWindow();
+}
 
 let clipboard: string[];
 beforeEach(() => {
@@ -229,10 +243,10 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
   // The head's buttons and the menu a touch-only screen has in their place are
   // the same list, so neither can lose an action the other has.
   it.each([
-    ["an ordinary card", () => inject(), "waiting", ["分享", "作廢"]],
-    ["one waiting for someone outside", injectAsked, "external", ["複製外部連結", "取消分享", "作廢"]],
-    ["one they answered", () => injectReview(), "waiting", ["複製外部連結", "取消分享", "作廢"]],
-    ["one confirmed", () => injectConfirmed(), "answered", ["複製外部連結", "作廢"]],
+    ["an ordinary card", () => inject(), "waiting", ["轉成外部請示卡", "作廢"]],
+    ["one waiting for someone outside", injectAsked, "external", ["外部請示卡的連結", "轉回一般請示卡", "作廢"]],
+    ["one they answered", () => injectReview(), "waiting", ["外部請示卡的連結", "轉回一般請示卡", "作廢"]],
+    ["one confirmed", () => injectConfirmed(), "answered", ["外部請示卡的連結", "作廢"]],
   ] as const)("%s offers its actions in the approved order, on the head and in the long-press menu", async (_, seed, tab, own) => {
     seed();
     const card = await open(tab);
@@ -243,59 +257,147 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     expect(menuLabels()).toEqual(want);
   });
 
-  it("分享 from the menu asks for the two texts in a sheet, then the menu is back with the link to copy and 取消分享", async () => {
-    inject();
-    await open("waiting");
-    await hold();
-    choose("分享");
-    const sheet = await screen.findByTestId(`make-external-menu-${CARD_ID}`);
-    expect(sheet.getAttribute("aria-modal")).toBe("true");
-    expect(within(sheet).getByText("分享給外部的人")).toBeTruthy();
-    expect(within(sheet).getByText("選填，對方看得到")).toBeTruthy();
-    expect(within(sheet).getByText("選填，只有你和成員看得到")).toBeTruthy();
-    fireEvent.change(within(sheet).getByRole("textbox", { name: "給對方的話" }), {
-      target: { value: " 我是 Eva\n謝謝 " },
-    });
-    fireEvent.change(within(sheet).getByRole("textbox", { name: "外部備註" }), {
-      target: { value: " 請 Amy 回覆 " },
-    });
-    fireEvent.click(within(sheet).getByRole("button", { name: "分享" }), { detail: 0 });
-    await waitFor(() => expect(menuLabels()).toEqual(menu(["複製外部連結", "取消分享", "作廢"])));
-    expect(screen.queryByTestId(`make-external-menu-${CARD_ID}`)).toBeNull();
-    expect(screen.getByTestId("external-message").textContent).toBe("給對方的話我是 Eva\n謝謝");
-    expect(screen.getByTestId("external-note").textContent).toBe("外部備註請 Amy 回覆");
-    expect(iconOf(cardEl())).toBe("外部請示卡 · 待外部回覆 + globe");
-    const { external } = await stored();
-    choose("複製外部連結");
-    await waitFor(() => expect(clipboard).toEqual([external!.link]));
-  });
-
-  it("分享 from its button leaves the copy and 取消分享 buttons in its place, each with the share arrow, struck through on 取消分享", async () => {
+  it.each(["the menu", "the button"])("轉成外部請示卡 from %s asks first, then shows the link to copy and the two texts to fill in", async (from) => {
     inject();
     const card = await open("waiting");
-    expect(strokesOf("分享")).toEqual([SHARE_ARROW]);
-    fireEvent.click(button("分享"));
-    fireEvent.click(screen.getByTestId("external-texts-apply"));
-    await waitFor(() => expect(headLabels(card).slice(0, 2)).toEqual(["複製外部連結", "取消分享"]));
-    expect(strokesOf("複製外部連結")).toEqual([SHARE_ARROW]);
-    expect(strokesOf("取消分享")).toEqual(STRUCK_SHARE_ARROW);
-    expect(menuLabels()).toEqual([]);
-    fireEvent.click(button("複製外部連結"));
+    if (from === "the menu") {
+      await hold();
+      choose("轉成外部請示卡");
+    } else fireEvent.click(button("轉成外部請示卡"));
+    expect(screen.getByTestId("make-external-confirm").textContent).toBe(
+      "把這張卡轉成外部請示卡？會產生一條連結，任何取得連結的人都可以回覆，無須登入。取消產生連結",
+    );
+    expect((await stored()).external ?? null).toBeNull();
+    fireEvent.click(screen.getByTestId("make-external-confirm-btn"));
+    await linkWindow();
+    expect(screen.queryByTestId("make-external-confirm")).toBeNull();
     const { external } = await stored();
+    expect(shownLink()).toBe(external!.link);
+    expect(linkWindowText()).toContain("外部請示卡的連結任何取得此連結的人皆可回覆，無須登入。");
+    fireEvent.click(screen.getByTestId("share-link-copy"));
     await waitFor(() => expect(clipboard).toEqual([external!.link]));
+
+    fireEvent.change(inWindow("給對方的話"), { target: { value: " 我是 Eva\n謝謝 " } });
+    fireEvent.change(inWindow("外部備註"), { target: { value: " 請 Amy 回覆 " } });
+    const save = () => within(screen.getByTestId("share-link-dialog")).getByTestId<HTMLButtonElement>("external-texts-apply");
+    expect([save().textContent, save().disabled]).toEqual(["儲存", false]);
+    fireEvent.click(save());
+    await waitFor(() => expect([save().textContent, save().disabled]).toEqual(["已儲存", true]));
+    expect((await stored()).external).toMatchObject({ message: "我是 Eva\n謝謝", externalNote: "請 Amy 回覆" });
+    fireEvent.change(inWindow("外部備註"), { target: { value: "請 Bob 回覆" } });
+    expect([save().textContent, save().disabled]).toEqual(["儲存", false]);
+    fireEvent.click(save());
+    await waitFor(() => expect(save().disabled).toBe(true));
+
+    closeWindow();
+    expect(screen.queryByTestId("share-link-dialog")).toBeNull();
+    expect(menuLabels()).toEqual([]);
+    expect(document.activeElement).toBe(from === "the menu" ? focusTarget() : button("外部請示卡的連結"));
+    expect(hasAnyChatDraft()).toBe(false);
+    expect(screen.getByTestId("external-message").textContent).toBe("給對方的話我是 Eva\n謝謝");
+    expect(screen.getByTestId("external-note").textContent).toBe("外部備註請 Bob 回覆");
+    expect(iconOf(cardEl())).toBe("外部請示卡 · 待外部回覆 + globe");
+    expect(headLabels(card).slice(0, 2)).toEqual(["外部請示卡的連結", "轉回一般請示卡"]);
+    expect(strokesOf("外部請示卡的連結")).toEqual([SHARE_ARROW]);
+    expect(strokesOf("轉回一般請示卡")).toEqual(STRUCK_SHARE_ARROW);
   });
 
-  it("says to use the public address when the station has none, and keeps what was typed", async () => {
+  it("取消 on that question leaves the card as it was", async () => {
+    inject();
+    await open("waiting");
+    expect(strokesOf("轉成外部請示卡")).toEqual([SHARE_ARROW]);
+    fireEvent.click(button("轉成外部請示卡"));
+    fireEvent.click(within(screen.getByTestId("make-external-confirm")).getByRole("button", { name: "取消" }));
+    expect(screen.queryByTestId("make-external-confirm")).toBeNull();
+    expect(screen.queryByTestId("share-link-dialog")).toBeNull();
+    expect((await stored()).external ?? null).toBeNull();
+  });
+
+  it("what was typed in the window but not saved survives the QR code, and waits in the card once it is closed", async () => {
+    inject();
+    await open("waiting");
+    await makeExternal();
+    fireEvent.change(inWindow("給對方的話"), { target: { value: "寫到一半" } });
+    fireEvent.click(screen.getByRole("button", { name: "QR Code" }));
+    expect(screen.getByTestId("share-link-qr")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "給對方的話" }), "only the code is shown").toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "返回" }));
+    expect(inWindow("給對方的話").value).toBe("寫到一半");
+    closeWindow();
+    expect(textBox("給對方的話").value).toBe("寫到一半");
+    expect((await stored()).external?.message).toBe("");
+    fireEvent.click(screen.getByTestId("external-texts-apply"));
+    await waitFor(() => expect(screen.getByTestId("external-message").textContent).toBe("給對方的話寫到一半"));
+  });
+
+  it("a text that could not be saved stays in the window, with the reason", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    inject();
+    await open("waiting");
+    await makeExternal();
+    fireEvent.change(inWindow("給對方的話"), { target: { value: "麻煩你了" } });
+    vi.spyOn(mockApi, "updateReplyCardExternal").mockRejectedValueOnce(new ApiError("http 500", 500, "internal_error", ""));
+    fireEvent.click(within(screen.getByTestId("share-link-dialog")).getByTestId("external-texts-apply"));
+    expect((await screen.findByTestId("external-texts-error")).textContent).toBe("儲存失敗，請稍後重試");
+    expect(inWindow("給對方的話").value).toBe("麻煩你了");
+  });
+
+  it("a text refused because the card has changed closes the window, and the card says so", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    inject();
+    await open("waiting");
+    await makeExternal();
+    fireEvent.change(inWindow("給對方的話"), { target: { value: "晚了" } });
+    vi.spyOn(mockApi, "updateReplyCardExternal").mockRejectedValueOnce(new ApiError("http 409", 409, "conflict", ""));
+    fireEvent.click(within(screen.getByTestId("share-link-dialog")).getByTestId("external-texts-apply"));
+    expect(await screen.findByText("這張卡剛才已經有變更，請先看最新的內容")).toBeTruthy();
+    expect(screen.queryByTestId("share-link-dialog")).toBeNull();
+    expect(hasAnyChatDraft()).toBe(false);
+  });
+
+  it.each([
+    ["waiting for someone outside", injectAsked, "external", "任何取得此連結的人皆可回覆，無須登入。"],
+    ["they answered", () => injectReview(), "waiting", "任何取得此連結的人皆可檢視這張卡，無須登入。"],
+    ["confirmed", () => injectConfirmed(), "answered", "任何取得此連結的人皆可檢視這張卡，無須登入。"],
+  ] as const)("the link of a card %s is shown again at any time, without the two texts", async (_, seed, tab, hint) => {
+    seed();
+    await open(tab);
+    fireEvent.click(button("外部請示卡的連結"));
+    expect(shownLink()).toBe(LINK);
+    expect(linkWindowText()).toBe(`外部請示卡的連結${hint}`);
+    expect(within(screen.getByTestId("share-link-dialog")).queryByTestId("external-texts-apply")).toBeNull();
+    fireEvent.click(screen.getByTestId("share-link-copy"));
+    await waitFor(() => expect(clipboard).toEqual([LINK]));
+    closeWindow();
+    expect(document.activeElement).toBe(button("外部請示卡的連結"));
+    await hold();
+    choose("外部請示卡的連結");
+    expect(shownLink()).toBe(LINK);
+  });
+
+  it("says to use the public address when the station has none", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     __setMockExternalBaseUrl(null);
     inject();
     await open("waiting");
     fireEvent.click(screen.getByTestId("make-external-card"));
-    fireEvent.change(textBox("給對方的話"), { target: { value: "麻煩你了" } });
-    fireEvent.click(screen.getByTestId("external-texts-apply"));
-    expect((await screen.findByTestId("external-texts-error")).textContent).toBe(
-      "站台還沒有別人打得開的網址。請改用對外的 https 網址打開主控台，再分享。",
-    );
-    expect(textBox("給對方的話").value).toBe("麻煩你了");
+    fireEvent.click(screen.getByTestId("make-external-confirm-btn"));
+    expect(
+      await screen.findByText("站台還沒有別人打得開的網址。請改用對外的 https 網址打開主控台，再轉成外部請示卡。"),
+    ).toBeTruthy();
+    expect(screen.queryByTestId("share-link-dialog")).toBeNull();
+    expect((await stored()).external ?? null).toBeNull();
+  });
+
+  it("says that it failed when the card could not be made external", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    inject();
+    await open("waiting");
+    vi.spyOn(mockApi, "makeReplyCardExternal").mockRejectedValueOnce(new ApiError("http 500", 500, "internal_error", ""));
+    fireEvent.click(screen.getByTestId("make-external-card"));
+    fireEvent.click(screen.getByTestId("make-external-confirm-btn"));
+    expect(await screen.findByText("轉成外部請示卡失敗，請稍後重試")).toBeTruthy();
+    expect(screen.queryByTestId("share-link-dialog")).toBeNull();
   });
 
   it.each([
@@ -458,12 +560,12 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     expect(hasAnyChatDraft()).toBe(false);
   });
 
-  it("what was being typed goes with 取消分享: shared again, the card has its new texts", async () => {
+  it("what was being typed goes with 轉回一般請示卡: made external again, the card has its new texts", async () => {
     injectAsked();
     await open("external");
     fireEvent.click(button("修改給對方的話"));
     fireEvent.change(textBox("給對方的話"), { target: { value: "舊草稿" } });
-    fireEvent.click(button("取消分享"));
+    fireEvent.click(button("轉回一般請示卡"));
     fireEvent.click(screen.getByTestId("turn-back-confirm-btn"));
     await waitFor(() => expect(hasAnyChatDraft()).toBe(false));
     await act(async () => void (await mockApi.makeReplyCardExternal(CARD_ID, { message: "新的話" })));
@@ -552,72 +654,72 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     expect((await stored()).externalAnswer ?? null).toBeNull();
   });
 
-  it("取消分享 asks first, then the card is an ordinary one again", async () => {
+  it("轉回一般請示卡 asks first, then the card is an ordinary one again", async () => {
     injectAsked();
     await open("external");
-    fireEvent.click(button("取消分享"));
+    fireEvent.click(button("轉回一般請示卡"));
     const modal = screen.getByTestId("turn-back-confirm");
-    expect(modal.textContent).toBe(`取消分享「${TITLE}」？對外連結和附件會立刻失效，卡片變回一般請示卡。繼續分享取消分享`);
+    expect(modal.textContent).toBe(`把「${TITLE}」轉回一般請示卡？對外連結和附件會立刻失效。取消轉回一般請示卡`);
     expect((await stored()).external).not.toBeNull();
     fireEvent.click(screen.getByTestId("turn-back-confirm-btn"));
-    await waitFor(() => expect(button("分享")).toBeTruthy());
+    await waitFor(() => expect(button("轉成外部請示卡")).toBeTruthy());
     expect(screen.queryByTestId("external-message")).toBeNull();
     expect(screen.queryByTestId("external-note")).toBeNull();
     expect((await stored()).external).toBeNull();
   });
 
-  it("取消分享 on a card they answered says that their reply goes too; shared again, it asks afresh", async () => {
+  it("轉回一般請示卡 on a card they answered says that their reply goes too; made external again, it asks afresh", async () => {
     injectReview();
     await open("waiting");
-    fireEvent.click(button("取消分享"));
+    fireEvent.click(button("轉回一般請示卡"));
     expect(screen.getByTestId("turn-back-confirm").textContent).toBe(
-      `取消分享「${TITLE}」？對方的回覆會丟掉，對外連結和附件會立刻失效，卡片變回一般請示卡。繼續分享取消分享`,
+      `把「${TITLE}」轉回一般請示卡？對方的回覆會丟掉，對外連結和附件會立刻失效。取消轉回一般請示卡`,
     );
     expect((await stored()).externalAnswer).toEqual(words());
     fireEvent.click(screen.getByTestId("turn-back-confirm-btn"));
-    await waitFor(() => expect(button("分享")).toBeTruthy());
+    await waitFor(() => expect(button("轉成外部請示卡")).toBeTruthy());
     expect(iconOf(cardEl())).toBe("待我回覆");
     expect(kindOf(cardEl())).toBe("ordinary");
     expect(screen.queryByTestId("external-answer")).toBeNull();
     expect(screen.getAllByTestId("reply-option")).toHaveLength(2);
     expect(await stored()).toMatchObject({ status: "waiting", external: null, externalAnswer: null });
 
-    fireEvent.click(button("分享"));
-    fireEvent.click(screen.getByTestId("external-texts-apply"));
+    await makeExternal();
+    closeWindow();
     await waitFor(() => expect(iconOf(cardEl())).toBe("外部請示卡 · 待外部回覆 + globe"));
     expect(screen.queryByTestId("external-answer")).toBeNull();
     const token = (await stored()).external!.link!.split("#")[1];
     expect(await mockApi.getExternalCard(token)).toMatchObject({ state: "open", externalAnswer: null });
   });
 
-  it("取消分享 takes their answer off the card without waiting for a live update", async () => {
+  it("轉回一般請示卡 takes their answer off the card without waiting for a live update", async () => {
     vi.spyOn(mockApi, "subscribeEvents").mockReturnValue(() => {});
     injectReview();
     await open("waiting");
-    fireEvent.click(button("取消分享"));
+    fireEvent.click(button("轉回一般請示卡"));
     fireEvent.click(screen.getByTestId("turn-back-confirm-btn"));
-    await waitFor(() => expect(button("分享")).toBeTruthy());
+    await waitFor(() => expect(button("轉成外部請示卡")).toBeTruthy());
     expect(screen.queryByTestId("external-answer")).toBeNull();
     expect(screen.getAllByTestId("reply-option")).toHaveLength(2);
   });
 
-  it("the answer the owner had begun under 重新決定 stays in the box after 取消分享", async () => {
+  it("the answer the owner had begun under 重新決定 stays in the box after 轉回一般請示卡", async () => {
     injectReview();
     await open("waiting");
     fireEvent.click(button("重新決定"));
     const box = () => cardEl().querySelector<HTMLTextAreaElement>("textarea")!;
     fireEvent.change(box(), { target: { value: "我自己決定" } });
-    fireEvent.click(button("取消分享"));
+    fireEvent.click(button("轉回一般請示卡"));
     fireEvent.click(screen.getByTestId("turn-back-confirm-btn"));
-    await waitFor(() => expect(button("分享")).toBeTruthy());
+    await waitFor(() => expect(button("轉成外部請示卡")).toBeTruthy());
     expect(screen.queryByTestId("external-answer")).toBeNull();
     expect(box().value).toBe("我自己決定");
   });
 
-  it("an answer that arrives while 取消分享 asks changes what it says", async () => {
+  it("an answer that arrives while 轉回一般請示卡 asks changes what it says", async () => {
     injectAsked();
     await open("external");
-    fireEvent.click(button("取消分享"));
+    fireEvent.click(button("轉回一般請示卡"));
     const says = () => screen.getByTestId("turn-back-confirm").textContent;
     expect(says()).not.toContain("對方的回覆會丟掉");
     await act(() => mockApi.answerExternalCard("tok", { optionIdxs: [1] }));
@@ -689,7 +791,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
       `把「${TITLE}」的對外連結作廢？對方會打不開這張卡和附件，已經送出的回覆不變。取消作廢`,
     );
     fireEvent.click(screen.getByTestId("revoke-link-confirm-btn"));
-    await waitFor(() => expect(headLabels(cardEl())).not.toContain("複製外部連結"));
+    await waitFor(() => expect(headLabels(cardEl())).not.toContain("外部請示卡的連結"));
     expect(headLabels(cardEl())).not.toContain("作廢");
     expect(await stored()).toMatchObject({ status: "answered", external: { link: null } });
     expect(answerText()).toBe("外部回覆拿掉欄位");
@@ -702,7 +804,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     await open("external");
     await act(() => mockApi.answerExternalCard("tok", { optionIdxs: [1] }));
     expect(screen.queryByTestId("external-answer")).toBeNull();
-    fireEvent.click(button("取消分享"));
+    fireEvent.click(button("轉回一般請示卡"));
     fireEvent.click(screen.getByTestId("turn-back-confirm-btn"));
     expect(await screen.findByText("這張卡剛才已經有變更，請先看最新的內容")).toBeTruthy();
     expect(screen.queryByTestId("turn-back-confirm")).toBeNull();
@@ -734,24 +836,24 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
 
   const OPTIONS = ["甲", "乙", "丙"].map((text, i) => ({ text, aiPick: i === 0 }));
   const ticks = () => screen.getAllByTestId("reply-option").map((o) => o.getAttribute("aria-checked"));
-  const stopSharing = async () => {
-    fireEvent.click(button("取消分享"));
+  const turnBack = async () => {
+    fireEvent.click(button("轉回一般請示卡"));
     fireEvent.click(screen.getByTestId("turn-back-confirm-btn"));
-    await waitFor(() => expect(button("分享")).toBeTruthy());
+    await waitFor(() => expect(button("轉成外部請示卡")).toBeTruthy());
   };
 
-  it("options ticked over their answer go with it after 取消分享, and do not come back over a new answer", async () => {
+  it("options ticked over their answer go with it after 轉回一般請示卡, and do not come back over a new answer", async () => {
     injectReview({ selectMode: "multi", options: OPTIONS });
     await open("waiting");
     fireEvent.click(button("重新決定"));
     fireEvent.click(screen.getAllByTestId("reply-option")[2]);
     expect(ticks()).toEqual(["false", "true", "true"]);
-    await stopSharing();
+    await turnBack();
     expect(ticks()).toEqual(["true", "false", "false"]);
 
-    fireEvent.click(button("分享"));
-    fireEvent.click(screen.getByTestId("external-texts-apply"));
-    await waitFor(() => expect(button("取消分享")).toBeTruthy());
+    await makeExternal();
+    closeWindow();
+    await waitFor(() => expect(button("轉回一般請示卡")).toBeTruthy());
     const token = (await stored()).external!.link!.split("#")[1];
     await act(() => mockApi.answerExternalCard(token, { optionIdxs: [0] }));
     await waitFor(() => expect(answerText()).toBe("外部回覆甲"));
@@ -760,14 +862,14 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     expect(ticks()).toEqual(["true", "false", "false"]);
   });
 
-  it("options the owner had ticked before their answer came stay his after 取消分享", async () => {
+  it("options the owner had ticked before their answer came stay his after 轉回一般請示卡", async () => {
     inject({ external: ASKED, selectMode: "multi", options: OPTIONS });
     await open("external");
     fireEvent.click(screen.getAllByTestId("reply-option")[2]);
     await act(() => mockApi.answerExternalCard("tok", { optionIdxs: [1] }));
     await waitFor(() => expect(answerText()).toBe("外部回覆乙"));
     fireEvent.click(screen.getAllByTestId("reply-option")[0]);
-    await stopSharing();
+    await turnBack();
     expect(ticks()).toEqual(["false", "false", "true"]);
   });
 
@@ -926,17 +1028,21 @@ it("each globe cuts its own icon, so that one that is not drawn takes nothing fr
   expect(new Set(used).size).toBe(2);
 });
 
-it("a chat card handed out while folded, never read, has its new actions in the menu that comes back", async () => {
+it("a chat card made external while folded, never read, shows its link and offers its new actions", async () => {
   inject();
   page(<ChatRoom status="waiting" />);
   const holdCardFolded = () => fireEvent.click(screen.getByTestId("hold-chat-card"));
   await waitFor(() => {
     holdCardFolded();
-    expect(menuLabels()).toEqual(["分享", "作廢"]);
+    expect(menuLabels()).toEqual(["轉成外部請示卡", "作廢"]);
   });
-  choose("分享");
-  fireEvent.click(await screen.findByTestId("external-texts-apply"));
-  await waitFor(() => expect(menuLabels()).toEqual(["複製外部連結", "取消分享", "作廢"]));
+  choose("轉成外部請示卡");
+  fireEvent.click(await screen.findByTestId("make-external-confirm-btn"));
+  await linkWindow();
+  expect(shownLink()).toBe((await stored()).external!.link);
+  closeWindow();
+  holdCardFolded();
+  expect(menuLabels()).toEqual(["外部請示卡的連結", "轉回一般請示卡", "作廢"]);
   expect(screen.getByTestId("chat-reply-card-expand")).toBeTruthy();
 });
 

@@ -1,6 +1,7 @@
 // The ONE share control for a file or a comparison: an icon that opens a small
 // dialog saying who can open the link, showing it, and copying it. The dialog
-// can show the link's QR code in place of all that.
+// can show the link's QR code in place of all that. An external reply card shows
+// its link in the same dialog (ReplyCardExternal.tsx).
 //
 // 🔴 WHO MAY SEE IT: only a reader whose session is CERTAIN. Both mint routes
 // are gated like every other route, so on the unauthenticated ?sig= page this
@@ -8,7 +9,7 @@
 // reader was sent. This component cannot know whether its token is alive; each
 // host places it only where the answer is structural.
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n";
 import { CheckIcon, ChevronLeftIcon, CloseIcon, CopyIcon, QrCodeIcon, ShareArrowIcon } from "./icons";
 import { isLoopbackHost } from "../lib/httpsRedirect";
@@ -35,7 +36,7 @@ export function ShareLinkButton({
   /** The host's own icon-button skin, so it matches its neighbours. */
   className: string;
 }) {
-  const { t } = useI18n();
+  const { t, msg } = useI18n();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   return (
@@ -55,7 +56,9 @@ export function ShareLinkButton({
       {open && (
         <ShareLinkDialog
           name={name}
-          mint={mint}
+          title={msg.shareTitle(name)}
+          hint={t.share.hint}
+          link={mint}
           onClose={() => {
             setOpen(false);
             button.current?.focus();
@@ -66,17 +69,27 @@ export function ShareLinkButton({
   );
 }
 
-function ShareLinkDialog({
+export function ShareLinkDialog({
   name,
-  mint,
+  title,
+  hint,
+  link: source,
   onClose,
+  children,
 }: {
-  name: string;
-  mint: () => Promise<string>;
+  /** The QR page's tooltip, where a long title is cut. */
+  name?: string;
+  title: string;
+  /** Who can do what with the link. */
+  hint: string;
+  /** The link, or what mints it. */
+  link: string | (() => Promise<string>);
   onClose: () => void;
+  /** Drawn under the link; stays mounted, unseen, behind the QR code. */
+  children?: ReactNode;
 }) {
-  const { t, msg } = useI18n();
-  const [link, setLink] = useState<string | null>(null);
+  const { t } = useI18n();
+  const [link, setLink] = useState<string | null>(typeof source === "string" ? source : null);
   const [error, setError] = useState<"mint" | "copy" | null>(null);
   const [copied, setCopied] = useState(false);
   const [view, setView] = useState<"link" | "qr" | "link-again">("link");
@@ -95,7 +108,7 @@ function ShareLinkDialog({
 
   function mintOnce(): Promise<string> {
     if (pending.current === null) {
-      const p = mint();
+      const p = typeof source === "string" ? Promise.resolve(source) : source();
       pending.current = p;
       p.then(
         (next) => {
@@ -138,7 +151,7 @@ function ShareLinkDialog({
     }
   }
 
-  const onlyThisComputer = isLoopbackHost(new URL(window.location.origin).host);
+  const onlyThisComputer = isLoopbackHost(new URL(link ?? window.location.origin).host);
   const offersQr = !onlyThisComputer && (link === null || link.length <= QR_MAX_LINK_LENGTH);
 
   const showsQr = view === "qr" && link !== null;
@@ -180,7 +193,7 @@ function ShareLinkDialog({
             </button>
           )}
           <h2 id={titleId} className="confirm-modal__title share-link__title" title={showsQr ? name : undefined}>
-            <span className={showsQr ? "share-link__title-clamp" : undefined}>{msg.shareTitle(name)}</span>
+            <span className={showsQr ? "share-link__title-clamp" : undefined}>{title}</span>
           </h2>
           <button
             type="button"
@@ -201,7 +214,7 @@ function ShareLinkDialog({
         ) : (
           <>
             <div className="confirm-modal__body">
-              <p className="share-link__hint">{onlyThisComputer ? t.share.hintThisComputer : t.share.hint}</p>
+              <p className="share-link__hint">{onlyThisComputer ? t.share.hintThisComputer : hint}</p>
               <div className="share-link__row">
                 <input
                   className="share-link__url"
@@ -250,6 +263,7 @@ function ShareLinkDialog({
             )}
           </>
         )}
+        {children && <div hidden={showsQr}>{children}</div>}
       </div>
     </div>
   );

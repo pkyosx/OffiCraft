@@ -230,8 +230,8 @@ export function clearChatDraft(draftKey: string): void {
 
 /** Drop the unsaved texts of external cards that nothing can save any more, as
  * the waiting cards stand: a message once its card is settled, both texts once
- * the card is no longer shared. Kept, one would come back over the texts of the
- * next sharing, or be drawn nowhere and hold off the reload to a new build. */
+ * the card is an ordinary one again. Kept, one would come back over the texts of
+ * the next time it is external, or be drawn nowhere and hold off the reload to a new build. */
 export function dropSpentExternalTextDrafts(
   waiting: readonly { id: string; external?: object | null }[],
 ): void {

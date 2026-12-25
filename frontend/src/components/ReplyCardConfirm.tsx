@@ -1,11 +1,12 @@
-// The question before a reply card's action that cannot be taken back.
+// The question before a reply card's action that cannot be taken back, or that
+// opens the card to people who do not sign in.
 
 import { useI18n } from "../i18n";
 import type { ReplyCardRow } from "../api/adapter";
 import { awaitsConfirmation } from "../lib/externalCard";
 import { ConfirmModal } from "./ConfirmModal";
 
-export type ReplyCardConfirmKind = "expire" | "turnBack" | "revokeLink";
+export type ReplyCardConfirmKind = "makeExternal" | "expire" | "turnBack" | "revokeLink";
 
 export function ReplyCardConfirm({
   kind,
@@ -22,6 +23,12 @@ export function ReplyCardConfirm({
 }) {
   const { t, msg } = useI18n();
   const words = {
+    makeExternal: {
+      testId: "make-external-confirm",
+      title: t.replies.makeExternalTitle,
+      body: t.replies.makeExternalBody,
+      confirmLabel: t.replies.makeExternalApply,
+    },
     expire: {
       testId: "expire-confirm",
       title: msg.replyExpireConfirmTitle(card.summary),
@@ -33,8 +40,6 @@ export function ReplyCardConfirm({
       title: msg.replyTurnBackTitle(card.summary),
       body: awaitsConfirmation(card) ? t.replies.turnBackAnsweredBody : t.replies.turnBackBody,
       confirmLabel: t.replies.turnBack,
-      // 「取消」 beside 「取消分享」 would not say which of the two stops sharing.
-      cancelLabel: t.replies.turnBackKeep,
     },
     revokeLink: {
       testId: "revoke-link-confirm",
@@ -49,7 +54,7 @@ export function ReplyCardConfirm({
       {...words}
       confirmTestId={`${words.testId}-btn`}
       busy={busy}
-      danger
+      danger={kind !== "makeExternal"}
       onCancel={onCancel}
       onConfirm={onConfirm}
     />

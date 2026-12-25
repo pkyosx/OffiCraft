@@ -44,7 +44,7 @@ A card states the background, what you need to do, the impact, and a recommendat
 
 **If the question no longer needs an answer**: press "Void" on the card. Voiding a card **cannot be undone**; if the question still applies, the member opens a new card.
 
-**If someone else has to decide**: that person can answer the card through a link, without an account. A member can open such an external reply card directly, or you turn a card that waits for you into one with "Share". You confirm the answer before the member gets it. See "External reply cards" in [Interface](interface.md).
+**If someone else has to decide**: that person can answer the card through a link, without an account. A member can open such an external reply card directly, or you turn a card that waits for you into one and send the link. You confirm the answer before the member gets it. See "External reply cards" in [Interface](interface.md).
 
 ## Writing comments on documents members hand in
 

@@ -291,7 +291,6 @@ export function TaskReplyCard({
     reread: () =>
       refetch().catch((e) => console.warn("TaskReplyCard: refetch after a write failed", e)),
     onError: setActionError,
-    openPressMenu: () => setPressMenuOpen(true),
   });
   const longPress = useLongPress(
     (target) => (actions.pressItems.length > 0 && pressedReplyCard(target) ? true : null),
@@ -299,9 +298,9 @@ export function TaskReplyCard({
   );
   // Portaled or not, their clicks bubble through the React tree to this card's
   // and the task card's own toggles.
-  const overlays = (folded: boolean) => (
+  const overlays = (
     <div style={{ display: "contents" }} onClick={(e) => e.stopPropagation()}>
-      {actions.dialogs(folded)}
+      {actions.dialogs}
       {pressMenuOpen && (
         <ChatMessagePressMenu items={actions.pressItems} onClose={() => setPressMenuOpen(false)} />
       )}
@@ -379,7 +378,7 @@ export function TaskReplyCard({
             )}
           </button>
         </div>
-        {overlays(true)}
+        {overlays}
       </>
     );
   }
@@ -485,7 +484,7 @@ export function TaskReplyCard({
         )}
         {card && ((open && card.external) || handledTs !== null) && (
           <div className="card-meta">
-            {open && <ReplyCardExternalTextTiles card={card} onChange={actions.updateTexts} />}
+            {open && <ReplyCardExternalTextTiles key={actions.textsKey} card={card} onChange={actions.updateTexts} />}
             {handledTs !== null && (
               <ReplyCardHandledRow time={formatAbsolute(handledTs, Date.now() / 1000)} />
             )}
@@ -523,7 +522,7 @@ export function TaskReplyCard({
             />
           ))}
       </div>
-      {overlays(false)}
+      {overlays}
     </ReplyCardLinkComments>
   );
 }

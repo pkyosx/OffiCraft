@@ -747,7 +747,7 @@ for (const [width, height] of [
 
       await touch(page, await centreOf(card.locator(".reply-card__summary")), { holdMs: 700 });
       await expect(menu).toBeVisible();
-      await expect(menu.getByRole("menuitem")).toHaveText(["分享", "跳到原訊息", "延後", "作廢", "複製整張卡片內容", "選取文字"]);
+      await expect(menu.getByRole("menuitem")).toHaveText(["轉成外部請示卡", "跳到原訊息", "延後", "作廢", "複製整張卡片內容", "選取文字"]);
       await expect(menu.getByTestId("chat-msg-menu-reply")).toHaveCount(0);
       // The head button's own glyph, not a look-alike.
       for (const [key, name] of [["jump", "跳到原訊息"], ["snooze", "延後"], ["expire", "作廢"]] as const) {
@@ -1008,7 +1008,7 @@ for (const [width, height] of [
       await mountDesk(mount, page, width, height);
       const card = cardOf(page, "rc-desk-secret");
       await touch(page, await centreOf(card.locator(".reply-card__summary")), { holdMs: 700 });
-      await expect(page.getByTestId("chat-msg-menu").getByRole("menuitem")).toHaveText(["分享", "跳到原訊息", "延後", "作廢", "複製整張卡片內容", "選取文字"]);
+      await expect(page.getByTestId("chat-msg-menu").getByRole("menuitem")).toHaveText(["轉成外部請示卡", "跳到原訊息", "延後", "作廢", "複製整張卡片內容", "選取文字"]);
       await touch(page, { x: 4, y: 4 }, { holdMs: 50 });
       await expect(page.getByTestId("chat-msg-menu")).toHaveCount(0);
       await touch(page, await centreOf(card.locator(".reply-card__summary")), { holdMs: 80 });
@@ -1059,7 +1059,7 @@ for (const [width, height] of [
       const snoozed = page.locator('[data-testid="snoozed-card"][data-reply-card-id="rc-desk-q"]');
       await expect(snoozed).toHaveCount(1);
       await press("rc-desk-q");
-      await expect(menu.getByRole("menuitem")).toHaveText(["分享", "跳到原訊息", "取消延後", "作廢", "複製整張卡片內容", "選取文字"]);
+      await expect(menu.getByRole("menuitem")).toHaveText(["轉成外部請示卡", "跳到原訊息", "取消延後", "作廢", "複製整張卡片內容", "選取文字"]);
       await page.getByTestId("chat-msg-menu-unsnooze").tap();
       await expect(snoozed).toHaveCount(0);
       await selectTab(page, "waiting", "tap");

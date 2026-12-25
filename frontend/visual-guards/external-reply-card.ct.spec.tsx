@@ -76,8 +76,24 @@ for (const width of [320, 390, 1280]) {
     await cmp.locator('[data-reply-card-id="rc-asked"]').getByTestId("external-message-edit").click();
     expect(await measure(page)).toEqual({ overflow: 0, outside: [] });
     await cmp.getByTestId("make-external-card").click();
-    await expect(page.getByRole("dialog").getByRole("textbox", { name: "給對方的話" })).toBeFocused();
+    await cmp.getByTestId("make-external-confirm-btn").click();
+    const dialog = cmp.getByTestId("share-link-dialog");
+    await expect(dialog.getByRole("textbox", { name: "給對方的話" })).toBeVisible();
     expect(await measure(page)).toEqual({ overflow: 0, outside: [] });
+    const box = dialog.locator(".confirm-modal__box");
+    const inside = () =>
+      box.evaluate((el) => {
+        const at = el.getBoundingClientRect();
+        const beyond = [...el.querySelectorAll("input, textarea, button, svg")].filter((part) => {
+          const r = part.getBoundingClientRect();
+          return r.width > 0 && (r.left < at.left || r.right > at.right);
+        });
+        return { sideways: el.scrollWidth - el.clientWidth, beyond: beyond.length };
+      });
+    expect(await inside()).toEqual({ sideways: 0, beyond: 0 });
+    await dialog.getByRole("button", { name: "QR Code" }).click();
+    await expect(dialog.getByRole("textbox", { name: "給對方的話" })).toBeHidden();
+    expect(await inside()).toEqual({ sideways: 0, beyond: 0 });
   });
 }
 
@@ -329,8 +345,8 @@ test.describe("touch", () => {
       el.dispatchEvent(new PointerEvent("pointerup", at));
     });
     await expect(page.getByRole("menuitem")).toHaveText([
-      "複製外部連結",
-      "取消分享",
+      "外部請示卡的連結",
+      "轉回一般請示卡",
       "跳到原訊息",
       "作廢",
       "複製整張卡片內容",

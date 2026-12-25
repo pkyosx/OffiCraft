@@ -12,7 +12,6 @@ import type {
 } from "../api/adapter";
 import { isHttpStatus } from "../api/errors";
 import { isImeComposingKey } from "../lib/composerKeys";
-import { NoPublicAddressError } from "../lib/turnReplyCardExternal";
 import {
   clearChatDraft,
   EXTERNAL_TEXT_FIELDS,
@@ -22,8 +21,8 @@ import {
 } from "../lib/chatDraftStore";
 import { ClampedText } from "./ClampedText";
 import { Markdown } from "./Markdown";
-import { ReplyCardActionPopover } from "./ReplyCardActionPopover";
-import { MakeExternalActionIcon } from "./replyCardActionIcons";
+import { focusReplyCard } from "./ReplyCardActionPopover";
+import { ShareLinkDialog } from "./ShareLinkButton";
 import { ChatBubbleIcon, FileTextIcon, PencilIcon } from "./icons";
 import "./replies.css";
 import "./card-head.css"; // .card-head__icon-btn
@@ -63,6 +62,7 @@ function ExternalTextsForm({
   initial = {},
   autoFocus = true,
   applyLabel,
+  applyDisabled = false,
   failedMessage,
   onType,
   onSubmit,
@@ -74,8 +74,9 @@ function ExternalTextsForm({
   initial?: ReplyCardExternalTexts;
   autoFocus?: boolean;
   applyLabel: string;
+  applyDisabled?: boolean;
   failedMessage: string;
-  onType?: (text: string) => void;
+  onType: (text: string, field: TextKey) => void;
   onSubmit: (texts: ReplyCardExternalTexts) => Promise<void>;
   onDone: (saved: boolean) => void;
   onCancel?: () => void;
@@ -97,7 +98,6 @@ function ExternalTextsForm({
       onDone(true);
     } catch (e) {
       if (isHttpStatus(e, 409)) onDone(false);
-      else if (e instanceof NoPublicAddressError) setError(t.replies.makeExternalNeedsAddress);
       else setError(failedMessage);
     } finally {
       setBusy(false);
@@ -140,7 +140,7 @@ function ExternalTextsForm({
               autoFocus={autoFocus && i === 0}
               onChange={(e) => {
                 setTexts((prev) => ({ ...prev, [key]: e.target.value }));
-                onType?.(e.target.value);
+                onType(e.target.value, key);
               }}
             />
           </div>
@@ -160,7 +160,7 @@ function ExternalTextsForm({
         <button
           type="submit"
           className="reply-card__redecide reply-card__redecide--primary"
-          disabled={busy}
+          disabled={busy || applyDisabled}
           data-testid="external-texts-apply"
         >
           {applyLabel}
@@ -170,47 +170,72 @@ function ExternalTextsForm({
   );
 }
 
-/** 分享: hands a card to someone outside, with the two texts it may carry. */
-export function MakeExternalMenu({
-  cardId,
-  onSubmit,
-  onHandedOutFromPressMenu,
-  withoutTrigger,
-  openRequested,
-}: {
+/** The window with an external card's link: how the owner gets it, after making
+ * the card external and any time later. */
+export interface ExternalLinkWindow {
   cardId: string;
-  onSubmit: (texts: ReplyCardExternalTexts) => Promise<void>;
-  /** The long-press menu led here: it comes back with the card's new actions. */
-  onHandedOutFromPressMenu: () => void;
-  /** Both as in ReplyCardActionPopover. */
-  withoutTrigger?: boolean;
-  openRequested?: boolean;
+  link: string;
+  /** Whether the person who opens the link can still answer. */
+  answerable: boolean;
+  /** The card has just been made external: the window asks for its two texts too. */
+  fresh: boolean;
+  /** Opened from the long-press menu: the card's own button is not on screen. */
+  fromMenu: boolean;
+}
+
+/** The tiles read what was typed only when they mount: a key for them that changes
+ * when the window that has the same texts closes. */
+export const externalTextsKey = (shown: ExternalLinkWindow | null): string =>
+  shown?.fresh ? `asked-${shown.cardId}` : "in-card";
+
+export function ReplyCardExternalLinkWindow({
+  shown,
+  onSave,
+  onClose,
+}: {
+  shown: ExternalLinkWindow;
+  onSave: (texts: ReplyCardExternalTexts) => Promise<void>;
+  onClose: () => void;
 }) {
   const { t } = useI18n();
+  const { cardId, link, answerable, fresh, fromMenu } = shown;
+  const [saved, setSaved] = useState(false);
+  const draftKey = (field: TextKey) => replyCardExternalTextDraftKey(cardId, field);
+  function close() {
+    onClose();
+    focusReplyCard(cardId, fromMenu ? null : "external-link-card");
+  }
   return (
-    <ReplyCardActionPopover
-      name="make-external"
-      cardId={cardId}
-      label={t.replies.makeExternal}
-      title={t.replies.makeExternalTitle}
-      icon={<MakeExternalActionIcon size={14} />}
-      withoutTrigger={withoutTrigger}
-      openRequested={openRequested}
+    <ShareLinkDialog
+      title={t.replies.externalLink}
+      hint={answerable ? t.replies.externalLinkHint : t.replies.externalLinkHintSettled}
+      link={link}
+      onClose={close}
     >
-      {(close, requested) => (
-        <ExternalTextsForm
-          cardId={cardId}
-          fields={EXTERNAL_TEXT_FIELDS}
-          applyLabel={t.replies.makeExternal}
-          failedMessage={t.replies.makeExternalError}
-          onSubmit={onSubmit}
-          onDone={(handedOut) => {
-            close();
-            if (handedOut && requested) onHandedOutFromPressMenu();
-          }}
-        />
+      {fresh && (
+        <div className="reply-external__link-texts">
+          <ExternalTextsForm
+            cardId={cardId}
+            fields={EXTERNAL_TEXT_FIELDS}
+            autoFocus={false}
+            applyLabel={saved ? t.replies.externalTextSaved : t.replies.externalTextSave}
+            applyDisabled={saved}
+            failedMessage={t.replies.externalTextError}
+            // Closed before saving, what was typed waits in the card's own tiles.
+            onType={(text, field) => {
+              setSaved(false);
+              saveChatDraftText(draftKey(field), text);
+            }}
+            onSubmit={onSave}
+            onDone={(done) => {
+              for (const field of EXTERNAL_TEXT_FIELDS) clearChatDraft(draftKey(field));
+              if (done) setSaved(true);
+              else close();
+            }}
+          />
+        </div>
       )}
-    </ReplyCardActionPopover>
+    </ShareLinkDialog>
   );
 }
 

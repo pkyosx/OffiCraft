@@ -2426,7 +2426,6 @@ export function ChatArea({
           selecting={m.id === selectingId}
           keepOpenAfterSelecting={m.id === repliedFromSelectingId}
           pressItemsRef={cardPressItemsRef}
-          openPressMenu={() => setPressMenu(m.id)}
         />
       </MentionRosterContext.Provider>
     ) : (

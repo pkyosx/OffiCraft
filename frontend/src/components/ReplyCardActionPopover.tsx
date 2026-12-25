@@ -14,13 +14,23 @@ import "./card-head.css";
 
 const EDGE = 8;
 
+/** Focus goes back to a card, or to the button of its head with this test id. On a
+ * touch-only screen that must be the card: focusing one of the head's hidden
+ * buttons from a key would reveal them all. */
+export function focusReplyCard(cardId: string, buttonTestId: string | null): void {
+  const card = `[data-reply-card-id="${cardId}"]`;
+  const button = buttonTestId && document.querySelector<HTMLElement>(`${card} [data-testid="${buttonTestId}"]`);
+  (button || document.querySelector<HTMLElement>(`${card}[tabindex], ${card} > button`))?.focus({
+    preventScroll: true,
+  });
+}
+
 export function ReplyCardActionPopover({
   name,
   cardId,
   label,
   title = label,
   icon,
-  withoutTrigger = false,
   openRequested = false,
   onClose,
   children,
@@ -31,8 +41,6 @@ export function ReplyCardActionPopover({
   label: string;
   title?: string;
   icon: ReactNode;
-  /** Only `openRequested` opens it: the face draws no button of its own. */
-  withoutTrigger?: boolean;
   /** Opens the menu as a sheet without its trigger (the long-press menu). A
    * one-render pulse: it opens on the render it turns true. */
   openRequested?: boolean;
@@ -53,15 +61,8 @@ export function ReplyCardActionPopover({
     setOpen(false);
     setPos(null);
     onClose?.();
-    // A requested open has no visible trigger to return to — focusing it from a
-    // key would reveal the touch head's hidden buttons — so focus goes back to
-    // the card instead of falling to the page.
-    if (requested)
-      document
-        .querySelector<HTMLElement>(
-          `[data-reply-card-id="${cardId}"][tabindex], [data-reply-card-id="${cardId}"] > button`,
-        )
-        ?.focus({ preventScroll: true });
+    // A requested open has no visible trigger to return to.
+    if (requested) focusReplyCard(cardId, null);
     else if (refocus) triggerRef.current?.focus();
     setRequested(false);
   }
@@ -105,21 +106,19 @@ export function ReplyCardActionPopover({
 
   return (
     <>
-      {!withoutTrigger && (
-        <button
-          ref={triggerRef}
-          type="button"
-          className="card-head__icon-btn"
-          data-testid={`${name}-card`}
-          aria-label={label}
-          title={label}
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          onClick={() => (open ? close(false) : setOpen(true))}
-        >
-          {icon}
-        </button>
-      )}
+      <button
+        ref={triggerRef}
+        type="button"
+        className="card-head__icon-btn"
+        data-testid={`${name}-card`}
+        aria-label={label}
+        title={label}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => (open ? close(false) : setOpen(true))}
+      >
+        {icon}
+      </button>
       {open &&
         createPortal(
           sheet ? (

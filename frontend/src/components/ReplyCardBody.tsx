@@ -971,7 +971,7 @@ export function ReplyCardWaitingBody({
   // Held here because the box below is another one once someone outside answers.
   // `over`: the time of the external answer these picks started from. 🔴 They go
   // with that answer: on a multi card they hold what the other person picked, and
-  // once the owner stops sharing nothing on the card says so.
+  // once the owner turns the card back nothing on it says so.
   const [picked, setPicked] = useState<{ idxs: number[]; over: number | null } | null>(null);
   const answer = box.card.externalAnswer;
   const over = answer ? (box.card.external?.answeredTs ?? null) : null;

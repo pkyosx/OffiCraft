@@ -157,7 +157,9 @@ describe("待外部回覆", () => {
     const press = (testId: string) => fireEvent.click(mid().querySelector(`[data-testid="${testId}"]`)!);
     async function handOut() {
       press("make-external-card");
-      fireEvent.click(screen.getByTestId("external-texts-apply"));
+      fireEvent.click(screen.getByTestId("make-external-confirm-btn"));
+      await screen.findByTestId("share-link-dialog");
+      fireEvent.click(screen.getByRole("button", { name: "關閉" }));
       await waitFor(() => expect(mid().dataset.testid).toBe("external-card"));
     }
     beforeEach(async () => {

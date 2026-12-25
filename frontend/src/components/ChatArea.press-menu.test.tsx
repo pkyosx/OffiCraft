@@ -208,8 +208,8 @@ describe("ChatArea long-press sheet", () => {
       fireEvent.click(container.querySelector("[data-testid='chat-reply-card-expand']")!);
     });
     hold(container.querySelector("[data-msg-id='card'] .reply-card__summary")!, 500);
-    expect(menuLabels()).toEqual(["複製外部連結", "取消分享", "作廢", "回覆這則", "複製訊息", "選取文字"]);
-    choose("取消分享");
+    expect(menuLabels()).toEqual(["外部請示卡的連結", "轉回一般請示卡", "作廢", "回覆這則", "複製訊息", "選取文字"]);
+    choose("轉回一般請示卡");
     expect(container.querySelector("[data-testid='turn-back-confirm']")).not.toBeNull();
   });
 

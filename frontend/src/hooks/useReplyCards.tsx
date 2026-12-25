@@ -143,7 +143,7 @@ interface UseReplyCards {
   awaitingExternal: ReplyCardRow[];
   /** Hand a waiting card to someone outside. Like the other external writes it
    * resolves once the write landed and is shown. */
-  makeExternal: (id: string, texts: ReplyCardExternalTexts) => Promise<ReplyCardExternalReceipt>;
+  makeExternal: (id: string) => Promise<ReplyCardExternalReceipt>;
   /** Change the texts of an external card, settled or not. */
   updateExternal: (id: string, texts: ReplyCardExternalTexts) => Promise<ReplyCardExternalReceipt>;
   turnBackExternal: (card: ReplyCardRow) => Promise<void>;
@@ -641,10 +641,10 @@ function useReplyCardsState(): UseReplyCards {
   );
 
   const makeExternal = useCallback(
-    async (id: string, texts: ReplyCardExternalTexts) => {
-      const receipt = await turnReplyCardExternal(id, texts);
+    async (id: string) => {
+      const receipt = await turnReplyCardExternal(id);
       heldSnoozeRef.current.delete(id);
-      foldWaiting(id, (c) => ({ ...mergeReplyCardExternal(c, receipt, texts), snoozedUntilTs: null }));
+      foldWaiting(id, (c) => ({ ...mergeReplyCardExternal(c, receipt, {}), snoozedUntilTs: null }));
       return receipt;
     },
     [foldWaiting]

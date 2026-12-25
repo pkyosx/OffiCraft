@@ -75,7 +75,7 @@ import type {
 } from "../api/adapter";
 import type { Member } from "../types";
 import { isHttpStatus } from "../api/errors";
-import { cardChangedMeanwhile } from "../lib/turnReplyCardExternal";
+import { cardChangedMeanwhile, NoPublicAddressError } from "../lib/turnReplyCardExternal";
 import { useMembers } from "../hooks/useMembers";
 import { outsourceWorkersOf } from "../hooks/sharedRoster";
 import { MentionRosterContext, useMentionRoster } from "../hooks/useMentionComposer";
@@ -90,7 +90,12 @@ import {
   type Answerer,
   type ReplyCardActionKey,
 } from "../lib/externalCard";
-import { MakeExternalMenu, ReplyCardExternalTextTiles } from "./ReplyCardExternal";
+import {
+  externalTextsKey,
+  ReplyCardExternalLinkWindow,
+  ReplyCardExternalTextTiles,
+  type ExternalLinkWindow,
+} from "./ReplyCardExternal";
 import { ReplyCardConfirm, type ReplyCardConfirmKind } from "./ReplyCardConfirm";
 import { useDueSoonLeadMinutes } from "../hooks/useDueSoonLeadMinutes";
 import { useNowSeconds } from "../hooks/useNowSeconds";
@@ -129,7 +134,7 @@ import {
   TextCursorIcon,
 } from "./icons";
 import {
-  CopyExternalLinkActionIcon,
+  ShowExternalLinkActionIcon,
   ExpireActionIcon,
   JumpToMessageIcon,
   MakeExternalActionIcon,
@@ -561,7 +566,12 @@ export function RepliesPage({
   // Double-confirm of what cannot be taken back: a single mis-click must never
   // close a card or end its link — the button only OPENS this modal; the modal's
   // confirm fires the action.
-  const [confirming, setConfirming] = useState<{ kind: ReplyCardConfirmKind; row: ReplyCardRow } | null>(null);
+  const [confirming, setConfirming] = useState<{
+    kind: ReplyCardConfirmKind;
+    row: ReplyCardRow;
+    fromMenu?: boolean;
+  } | null>(null);
+  const [linkWindow, setLinkWindow] = useState<ExternalLinkWindow | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
 
   const [unsnoozeErrors, setUnsnoozeErrors] = useState<Set<string>>(() => new Set());
@@ -1021,20 +1031,14 @@ export function RepliesPage({
   // ── 複製・長按選單・選取模式 (the chat room's, on this page's cards) ──────
   const messageCopy = useMessageCopy();
   const [pressMenu, setPressMenu] = useState<string | null>(null);
-  const linkCopy = useMessageCopy();
-  const [menuRequest, setMenuRequest] = useState<{
-    id: string;
-    menu: "snooze" | "makeExternal";
-  } | null>(null);
+  const [snoozeRequest, setSnoozeRequest] = useState<string | null>(null);
   // A pulse: the card's menu opens in its own effect, which runs before this
   // one. Left set, a request whose card was not on the page (moved by an
   // update between the long press and the tap) would open the menu by itself
   // whenever that card next shows.
   useEffect(() => {
-    if (menuRequest !== null) setMenuRequest(null);
-  }, [menuRequest]);
-  const menuRequested = (id: string, menu: "snooze" | "makeExternal") =>
-    menuRequest?.id === id && menuRequest.menu === menu;
+    if (snoozeRequest !== null) setSnoozeRequest(null);
+  }, [snoozeRequest]);
   const [selectingId, setSelectingId] = useState<string | null>(null);
   const openBeforeSelectingRef = useRef(false);
   const focusCardOnExitRef = useRef(false);
@@ -1048,8 +1052,9 @@ export function RepliesPage({
     void messageCopy.copy(row.id, () => replyCardQuestionText(row.id, row.summary));
   }
 
-  function copyLink(row: ReplyCardRow) {
-    if (row.external?.link) void linkCopy.copy(row.id, row.external.link);
+  function showLink(row: ReplyCardRow, fromMenu: boolean) {
+    if (!row.external?.link) return;
+    setLinkWindow({ cardId: row.id, link: row.external.link, answerable: awaitsExternal(row), fresh: false, fromMenu });
   }
 
   const cardElementOf = (id: string) => document.getElementById(`reply-card-${id}`);
@@ -1134,12 +1139,12 @@ export function RepliesPage({
       makeExternal: {
         label: t.replies.makeExternal,
         icon: <MakeExternalActionIcon size={13} />,
-        onSelect: () => setMenuRequest({ id, menu: "makeExternal" }),
+        onSelect: () => setConfirming({ kind: "makeExternal", row, fromMenu: true }),
       },
-      copyLink: {
-        label: t.replies.copyExternalLink,
-        icon: <CopyExternalLinkActionIcon size={13} />,
-        onSelect: () => copyLink(row),
+      showLink: {
+        label: t.replies.externalLink,
+        icon: <ShowExternalLinkActionIcon size={13} />,
+        onSelect: () => showLink(row, true),
       },
       turnBack: {
         label: t.replies.turnBack,
@@ -1154,7 +1159,7 @@ export function RepliesPage({
       snooze: {
         label: t.replies.snooze,
         icon: <SnoozeActionIcon size={13} />,
-        onSelect: () => setMenuRequest({ id, menu: "snooze" }),
+        onSelect: () => setSnoozeRequest(id),
       },
       expire: {
         label: t.replies.expire,
@@ -1498,11 +1503,11 @@ export function RepliesPage({
         console.warn("RepliesPage: refresh after a refused external write failed", err)
       );
     } else if (failed !== null) {
-      setActionError(failed);
+      setActionError(e instanceof NoPublicAddressError ? t.replies.makeExternalNeedsAddress : failed);
     }
   }
 
-  async function doConfirmed(kind: ReplyCardConfirmKind, row: ReplyCardRow) {
+  async function doConfirmed(kind: ReplyCardConfirmKind, row: ReplyCardRow, fromMenu: boolean) {
     setConfirmBusy(true);
     try {
       if (kind === "expire") {
@@ -1512,6 +1517,12 @@ export function RepliesPage({
         stayWhereConverted(row.id);
         await turnBackExternal(row);
         foldOpenCard(row.id, withoutExternalSide);
+      } else if (kind === "makeExternal") {
+        stayWhereConverted(row.id);
+        const receipt = await makeExternal(row.id);
+        foldOpenCard(row.id, (card) => mergeReplyCardExternal(card, receipt, {}));
+        if (receipt.link)
+          setLinkWindow({ cardId: row.id, link: receipt.link, answerable: true, fresh: true, fromMenu });
       } else {
         await revokeExternalLink(row.id);
         foldOpenCard(row.id, withoutExternalLink);
@@ -1524,7 +1535,11 @@ export function RepliesPage({
       else
         await reportExternalFailure(
           e,
-          kind === "turnBack" ? t.replies.turnBackError : t.replies.revokeLinkError
+          {
+            makeExternal: t.replies.makeExternalError,
+            turnBack: t.replies.turnBackError,
+            revokeLink: t.replies.revokeLinkError,
+          }[kind]
         );
     } finally {
       setConfirming(null);
@@ -1544,19 +1559,7 @@ export function RepliesPage({
     }
   }
 
-  // The box that asked for the texts shows any other failure of these two.
-  async function doMakeExternal(id: string, texts: ReplyCardExternalTexts) {
-    stayWhereConverted(id);
-    try {
-      const receipt = await makeExternal(id, texts);
-      foldOpenCard(id, (card) => mergeReplyCardExternal(card, receipt, texts));
-      setActionError(null);
-    } catch (e) {
-      await reportExternalFailure(e, null);
-      throw e;
-    }
-  }
-
+  // The box that asked for the texts shows any other failure.
   async function doUpdateExternal(id: string, texts: ReplyCardExternalTexts) {
     try {
       const receipt = await updateExternal(id, texts);
@@ -1638,27 +1641,12 @@ export function RepliesPage({
     );
     switch (key) {
       case "makeExternal":
-        return (
-          <MakeExternalMenu
-            key={key}
-            cardId={row.id}
-            onSubmit={(texts) => doMakeExternal(row.id, texts)}
-            onHandedOutFromPressMenu={() => setPressMenu(row.id)}
-            openRequested={menuRequested(row.id, "makeExternal")}
-          />
+        return button("make-external-card", t.replies.makeExternal, <MakeExternalActionIcon size={14} />, () =>
+          setConfirming({ kind: "makeExternal", row })
         );
-      case "copyLink":
-        return (
-          <span className="reply-card__copy" key={key}>
-            <ChatMessageCopyButton
-              onCard
-              state={linkCopy.stateOf(row.id)}
-              onCopy={() => copyLink(row)}
-              idleLabel={t.replies.copyExternalLink}
-              idleIcon={<CopyExternalLinkActionIcon size={14} />}
-            />
-            <ChatMessageCopyStatus state={linkCopy.stateOf(row.id)} />
-          </span>
+      case "showLink":
+        return button("external-link-card", t.replies.externalLink, <ShowExternalLinkActionIcon size={14} />, () =>
+          showLink(row, false)
         );
       case "turnBack":
         return button("turnBack-card", t.replies.turnBack, <TurnBackActionIcon size={14} />, () =>
@@ -1678,7 +1666,7 @@ export function RepliesPage({
             key={key}
             cardId={row.id}
             onSnooze={(ts) => doSnooze(row.id, ts)}
-            openRequested={menuRequested(row.id, "snooze")}
+            openRequested={snoozeRequest === row.id}
           />
         );
       case "expire":
@@ -1756,7 +1744,13 @@ export function RepliesPage({
     if (!row.task && !texts && !handled) return null;
     return (
       <div className="card-meta">
-        {texts && <ReplyCardExternalTextTiles card={row} onChange={(next) => doUpdateExternal(row.id, next)} />}
+        {texts && (
+          <ReplyCardExternalTextTiles
+            key={externalTextsKey(linkWindow?.cardId === row.id ? linkWindow : null)}
+            card={row}
+            onChange={(next) => doUpdateExternal(row.id, next)}
+          />
+        )}
         {renderTaskRow(row)}
         {handled}
       </div>
@@ -2160,7 +2154,14 @@ export function RepliesPage({
           card={confirmingRow}
           busy={confirmBusy}
           onCancel={() => setConfirming(null)}
-          onConfirm={() => void doConfirmed(confirming.kind, confirmingRow)}
+          onConfirm={() => void doConfirmed(confirming.kind, confirmingRow, confirming.fromMenu ?? false)}
+        />
+      )}
+      {linkWindow && (
+        <ReplyCardExternalLinkWindow
+          shown={linkWindow}
+          onSave={(texts) => doUpdateExternal(linkWindow.cardId, texts)}
+          onClose={() => setLinkWindow(null)}
         />
       )}
 

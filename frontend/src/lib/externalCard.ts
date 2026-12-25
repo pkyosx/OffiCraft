@@ -1,4 +1,5 @@
 import type { ReplyCard, ReplyCardExternalAnswerView, ReplyCardRow } from "../api/adapter";
+import { stationPublicOrigin } from "../consoleShell/station";
 import { isLoopbackHost } from "./httpsRedirect";
 
 /** Waiting for someone outside OffiCraft instead of the owner. */
@@ -31,7 +32,7 @@ export const ANSWERERS: readonly Answerer[] = ["me", "external"];
 
 export type ReplyCardActionKey =
   | "makeExternal"
-  | "copyLink"
+  | "showLink"
   | "turnBack"
   | "jump"
   | "snooze"
@@ -46,10 +47,10 @@ export function replyCardActionKeys(
   if (card.status === "waiting") {
     const own: ReplyCardActionKey[] = !card.external
       ? ["makeExternal"]
-      : [...(card.external.link ? (["copyLink"] as const) : []), "turnBack"];
+      : [...(card.external.link ? (["showLink"] as const) : []), "turnBack"];
     return [...own, "jump", "snooze", "expire"];
   }
-  return card.external?.link ? ["copyLink", "jump", "revokeLink"] : ["jump"];
+  return card.external?.link ? ["showLink", "jump", "revokeLink"] : ["jump"];
 }
 
 /** Whose answer a card is about: an external card stays the external person's
@@ -61,12 +62,12 @@ export function answererOf(
   return card.status === "answered" && card.ownerAnswered ? "me" : "external";
 }
 
-/** The origin other people can open this station on, taken from the page the
+/** The origin other people can open this station on, taken from the console the
  * owner has open; null when nobody else could open it. */
 export function externalBaseUrl(
-  loc: Pick<Location, "protocol" | "host" | "origin"> = window.location,
+  station: Pick<URL, "protocol" | "host" | "origin"> = new URL(stationPublicOrigin()),
 ): string | null {
-  return loc.protocol === "https:" && !isLoopbackHost(loc.host) ? loc.origin : null;
+  return station.protocol === "https:" && !isLoopbackHost(station.host) ? station.origin : null;
 }
 
 /** The external answer page's address: a real path, because the browser that
