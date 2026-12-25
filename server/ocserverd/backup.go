@@ -5,7 +5,7 @@ package main
 //
 //	①  `ocserverd backup` (cmdBackup, migrate.go) — by hand.
 //	②  the serve cadence (startBackupCadence) — always mounted.
-//	③  before goose migrations (backupBeforeMigrations).
+//	③  before goose migrations, when there are any to run (backupBeforeMigrations).
 //	④  (not in this file) the cockpit's manual-backup button, which calls the
 //	    same runDatabaseBackup.
 //
@@ -602,6 +602,11 @@ func backupTick(db backupDB, dbPath string, now time.Time, health *backupHealthM
 // the snapshot's contents (no goose_db_version), not just that a file appeared;
 // a third caller needs its own check.
 //
+// With no migration to run it takes no snapshot, because the station does not
+// answer until the snapshot is done. The owner accepted the cost: after such an
+// update the newest retreat is the last scheduled or manual backup. When it
+// cannot tell, it takes the snapshot.
+//
 // It is also the boot-time cleanup of an interrupted backup's leftovers for
 // both callers, run before the size check because an empty database takes no
 // backup that would clear them, and synchronously before the snapshot so the
@@ -610,6 +615,13 @@ func backupBeforeMigrations(db *sql.DB, dbPath string, now time.Time, serverGitS
 	clearInterruptedBackups(backupDirFor(dbPath))
 	info, err := os.Stat(dbPath)
 	if err != nil || info.Size() == 0 {
+		return
+	}
+	pending, err := hasPendingMigrations(db)
+	if err != nil {
+		log.Printf("[backup] could not tell whether migrations are pending (%v); taking the pre-migration backup", err)
+	} else if !pending {
+		log.Printf("[backup] no migrations to run; no pre-migration backup taken")
 		return
 	}
 	res, err := runDatabaseBackup(db, dbPath, backupReasonPreMigration, now, liveBackupRetain(db), serverGitSHA)

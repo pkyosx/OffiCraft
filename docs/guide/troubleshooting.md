@@ -400,7 +400,7 @@ The studio backs up its database automatically, once a day unless you change "Ba
 | Backups are failing | There has never been a backup, the latest backup is too old (the schedule may have stopped), or the most recent backup failed. It says how long backups have been failing. |
 | Cannot tell | Not evaluated yet, or the console cannot reach the server. This does not mean everything is fine; treat it as needing a check. |
 
-Only a scheduled backup returns the status to healthy. Running `ocserverd backup` by hand or the automatic backup before an upgrade does not count, and restarting the server does not clear the failing status either. **Backup health does not notify you**; failing backups are shown only under Settings › System update & backup.
+Only a scheduled backup returns the status to healthy. Running `ocserverd backup` by hand or the automatic backup before an upgrade that changes the database format does not count, and restarting the server does not clear the failing status either. **Backup health does not notify you**; failing backups are shown only under Settings › System update & backup.
 
 ### Backing up the database yourself
 
@@ -411,7 +411,7 @@ Ways to make a complete backup:
 - **Without stopping**: `~/.officraft/bin/ocserverd backup` produces a restorable `.db` file in `~/.officraft/server/data/backups/`. A separate `.git-sha` sidecar may record the build version for display; restore the `.db` file only. Before running, it prints the config file and database path it uses; `database` is the database actually being backed up.
 - **Copy after stopping**: after the server stops, copy all three files together, or copy the whole `data` folder.
 
-Automatic backups go into the same `backups/` folder, named `officraft-<UTC time>-<kind>.db`, where the kind is `scheduled`, `premigration` (before an upgrade), or `manual`. Scheduled and manual backups share one pool; pre-upgrade backups use the other. Each pool keeps up to "Backups kept" copies (Settings › Advanced settings; default 2, range 1–20), and any beyond that are permanently deleted when the next backup finishes. A backup that was cut off partway (for example by a restart while it ran) leaves files with the same name followed by `.partial` or `.partial-journal` (or `.git-sha.partial` for its version metadata); they cannot be restored and are deleted at the next server start or backup. Files you put in `backups/` yourself are left alone.
+Automatic backups go into the same `backups/` folder, named `officraft-<UTC time>-<kind>.db`, where the kind is `scheduled`, `premigration` (before an upgrade that changes the database format), or `manual`. An upgrade that does not change the format makes no backup, so the server is back sooner; the newest restore point is then the latest scheduled or manual backup. Scheduled and manual backups share one pool; pre-upgrade backups use the other. Each pool keeps up to "Backups kept" copies (Settings › Advanced settings; default 2, range 1–20), and any beyond that are permanently deleted when the next backup finishes. A backup that was cut off partway (for example by a restart while it ran) leaves files with the same name followed by `.partial` or `.partial-journal` (or `.git-sha.partial` for its version metadata); they cannot be restored and are deleted at the next server start or backup. Files you put in `backups/` yourself are left alone.
 
 ### Take vault.key with you when you change computers
 

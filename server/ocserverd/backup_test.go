@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"embed"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -15,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/pressly/goose/v3"
 )
 
 func backupTestOpenDB(t *testing.T) (*sql.DB, string) {
@@ -47,6 +50,68 @@ func backupTestSeedRows(t *testing.T, db *sql.DB, rows int) {
 	}
 	if _, err := db.Exec(`INSERT INTO backup_test_rows (id, title) VALUES ('sentinel', '備份哨兵')`); err != nil {
 		t.Fatalf("insert sentinel: %v", err)
+	}
+}
+
+func backupTestMigratedDB(t *testing.T) (*sql.DB, string) {
+	t.Helper()
+	db, path := backupTestOpenDB(t)
+	if err := runMigrations(db); err != nil {
+		t.Fatalf("run migrations: %v", err)
+	}
+	return db, path
+}
+
+// backupTestBootDoor drives one command that migrates at boot over a database
+// that has never been migrated, then over the same database again.
+func backupTestBootDoor(t *testing.T, dbPath string, boot func()) {
+	t.Helper()
+	db, err := openSQLite(dbPath)
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	backupTestSeedRows(t, db, 2)
+	if err := db.Close(); err != nil {
+		t.Fatalf("close database: %v", err)
+	}
+
+	boot()
+	first, err := backupFilesIn(backupDirFor(dbPath))
+	if err != nil {
+		t.Fatalf("list backups: %v", err)
+	}
+	if len(first) != 1 || backupReasonIn(first[0].Name()) != "premigration" {
+		t.Fatalf("backups after the boot that migrates = %v, want one premigration backup", first)
+	}
+	snapshotPath := filepath.Join(backupDirFor(dbPath), first[0].Name())
+	if title, rows := backupTestReadSnapshot(t, snapshotPath); title != "備份哨兵" || rows != 3 {
+		t.Errorf("snapshot = %q with %d rows, want %q with 3", title, rows, "備份哨兵")
+	}
+	snapshot, err := openSQLite(snapshotPath)
+	if err != nil {
+		t.Fatalf("open snapshot: %v", err)
+	}
+	defer snapshot.Close()
+	var versionTables int
+	if err := snapshot.QueryRow(`SELECT count(*) FROM sqlite_master WHERE name = 'goose_db_version'`).Scan(&versionTables); err != nil {
+		t.Fatalf("read snapshot schema: %v", err)
+	}
+	if versionTables != 0 {
+		t.Error("the snapshot was taken after the migrations started")
+	}
+
+	// Backup names carry whole seconds: a second backup in the same second would
+	// replace the first and look like none was taken.
+	for start := time.Now().Unix(); time.Now().Unix() == start; {
+		time.Sleep(20 * time.Millisecond)
+	}
+	boot()
+	second, err := backupFilesIn(backupDirFor(dbPath))
+	if err != nil {
+		t.Fatalf("list backups: %v", err)
+	}
+	if len(second) != 1 || second[0].Name() != first[0].Name() {
+		t.Errorf("backups after a boot with nothing to migrate = %v, want only %s", second, first[0].Name())
 	}
 }
 
@@ -1426,6 +1491,65 @@ func TestBackupBeforeMigrations(t *testing.T) {
 			t.Errorf("snapshot rows = %d, want 3", rows)
 		}
 	})
+
+	for name, change := range map[string]string{
+		"takes no snapshot when every migration has run":                `SELECT 1`,
+		"takes no snapshot when the database is newer than the program": `INSERT INTO goose_db_version (version_id, is_applied) VALUES (99999, 1)`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			db, dbPath := backupTestMigratedDB(t)
+			if _, err := db.Exec(change); err != nil {
+				t.Fatalf("prepare database: %v", err)
+			}
+			dir := backupDirFor(dbPath)
+			backupTestPlantLeftovers(t, dir)
+			// A station boots in a new process, where nothing has pointed goose at
+			// the embedded migrations yet; the fixture's own migration run has.
+			goose.SetBaseFS(embed.FS{})
+
+			backupBeforeMigrations(db, dbPath, time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC), "server-start-sha")
+
+			want := []string{
+				"my-copy.db.partial",
+				"notes.txt",
+				"officraft-20260903-040000-custom.db.partial",
+				"officraft-20260904-050000-premigration.db",
+				"officraft-20260904-050000-premigration.db.git-sha",
+				"officraft-20260905-060000-scheduled.db",
+				"officraft-20260905-060000-scheduled.db.git-sha",
+				"officraft-by-hand.db.partial",
+				"officraft.db.bak-pre-upgrade",
+			}
+			if got := backupTestListDir(t, dir); !reflect.DeepEqual(got, want) {
+				t.Errorf("backup directory after boot =\n%q\nwant\n%q", got, want)
+			}
+		})
+	}
+
+	for name, change := range map[string]string{
+		"takes a snapshot when the newest migration has not run":                           `DELETE FROM goose_db_version WHERE version_id = (SELECT max(version_id) FROM goose_db_version)`,
+		"takes a snapshot when only a Go migration has not run":                            `DELETE FROM goose_db_version WHERE version_id = 107`,
+		"takes a snapshot when the database is many versions old":                          `DELETE FROM goose_db_version WHERE version_id > 1`,
+		"takes a snapshot when one has not run and the database has one the program lacks": `UPDATE goose_db_version SET version_id = 99999 WHERE version_id = (SELECT max(version_id) FROM goose_db_version)`,
+		"takes a snapshot when it cannot read what has run":                                `ALTER TABLE goose_db_version RENAME COLUMN version_id TO unreadable`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			db, dbPath := backupTestMigratedDB(t)
+			if _, err := db.Exec(change); err != nil {
+				t.Fatalf("prepare database: %v", err)
+			}
+
+			backupBeforeMigrations(db, dbPath, time.Date(2026, 9, 8, 15, 16, 17, 0, time.UTC), "server-start-sha")
+
+			want := []string{
+				"officraft-20260908-151617-premigration.db",
+				"officraft-20260908-151617-premigration.db.git-sha",
+			}
+			if got := backupTestListDir(t, backupDirFor(dbPath)); !reflect.DeepEqual(got, want) {
+				t.Errorf("backup directory after boot = %q, want %q", got, want)
+			}
+		})
+	}
 
 	t.Run("continues without publishing when the snapshot fails", func(t *testing.T) {
 		db, dbPath := backupTestSeedDB(t, 0)

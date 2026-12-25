@@ -5,6 +5,7 @@ import (
 	"embed"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -105,6 +106,41 @@ func runMigrations(db *sql.DB) error {
 		return err
 	}
 	return goose.Up(db, "migrations")
+}
+
+// hasPendingMigrations answers whether runMigrations would run a migration, or
+// refuse to because one is missing below the database's version. It takes the
+// same two lists goose.Up compares, Go migrations included. It never writes:
+// goose's own version readers create the version table when it is absent, and
+// the pre-migration snapshot must not contain it.
+func hasPendingMigrations(db *sql.DB) (bool, error) {
+	goose.SetBaseFS(embeddedMigrations)
+	known, err := goose.CollectMigrations("migrations", 0, math.MaxInt64)
+	if err != nil {
+		return false, err
+	}
+	rows, err := db.Query(`SELECT version_id FROM goose_db_version`)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	applied := map[int64]bool{}
+	for rows.Next() {
+		var version int64
+		if err := rows.Scan(&version); err != nil {
+			return false, err
+		}
+		applied[version] = true
+	}
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	for _, m := range known {
+		if !applied[m.Version] {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func cmdBackup(env func(string) string, out io.Writer) int {
