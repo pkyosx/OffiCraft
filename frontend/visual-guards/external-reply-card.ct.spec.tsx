@@ -188,23 +188,29 @@ test("the status icon is in the colour of the card's state, its globe included",
   });
 });
 
-test("the box that edits a text is in the theme's colour for an external card, focused or not", async ({ mount, page }) => {
+test("the box that edits a text and its 儲存 are in the theme's colour for an external card, focused, pointed at or not", async ({ mount, page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const cmp = await mount(<ExternalTaskCardsStory />);
+  await page.addStyleTag({ content: "* { transition: none !important; }" });
   await cmp.locator('[data-reply-card-id="rc-asked"] header').click({ position: { x: 3, y: 3 } });
   await cmp.getByTestId("external-note-edit").click();
   await paintKinds(page);
   const box = cmp.getByRole("textbox", { name: "外部備註" });
-  const look = () =>
-    box.evaluate((el) => {
-      const { borderTopColor, backgroundColor } = getComputedStyle(el);
-      return [borderTopColor, backgroundColor].map((c) => c.replace(/[\d.]+/g, (n) => String(Number(Number(n).toFixed(2)))));
+  const save = cmp.getByRole("button", { name: "儲存" });
+  const look = (el: Locator) =>
+    el.evaluate((node) => {
+      const { borderTopColor, backgroundColor, color } = getComputedStyle(node);
+      return [borderTopColor, backgroundColor, color].map((c) => c.replace(/[\d.]+/g, (n) => String(Number(Number(n).toFixed(2)))));
     });
-  const want = ["color(srgb 0.5 0.66 0.99 / 0.42)", "color(srgb 0.41 0.45 0.58)"];
+  const boxLook = ["color(srgb 0.5 0.66 0.99 / 0.42)", "color(srgb 0.41 0.45 0.58)"];
+  const saveLook = ["oklch(0.74 0.12 264.05 / 0.6)", "oklch(0.74 0.12 264.05 / 0.26)", "oklch(0.88 0.07 264.05)"];
   await expect(box).toBeFocused();
-  expect(await look()).toEqual(want);
+  expect((await look(box)).slice(0, 2)).toEqual(boxLook);
+  expect(await look(save)).toEqual(saveLook);
+  await save.hover();
   await box.blur();
-  expect(await look()).toEqual(want);
+  expect((await look(box)).slice(0, 2)).toEqual(boxLook);
+  expect(await look(save)).toEqual(saveLook);
 });
 
 test("selecting text in the box past its edge, or a click beside it, leaves the card open", async ({ mount, page }) => {

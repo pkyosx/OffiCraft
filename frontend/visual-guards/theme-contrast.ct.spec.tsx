@@ -72,6 +72,24 @@ function parseColor(s: string): Rgba {
       a: alpha === undefined ? 1 : parseFloat(alpha),
     };
   }
+  const lch = s.match(/oklch\(([^)]+)\)/i);
+  if (lch) {
+    const [L, C, H, alpha = 1] = lch[1].split(/[\s/]+/).map(parseFloat);
+    const [A, B] = [C * Math.cos((H * Math.PI) / 180), C * Math.sin((H * Math.PI) / 180)];
+    const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
+    const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
+    const n = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
+    const channel = (v: number) => {
+      const c = Math.min(1, Math.max(0, v));
+      return 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+    };
+    return {
+      r: channel(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * n),
+      g: channel(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * n),
+      b: channel(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * n),
+      a: alpha,
+    };
+  }
   throw new Error(`unparseable colour: ${s}`);
 }
 

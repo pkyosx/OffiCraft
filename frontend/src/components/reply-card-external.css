@@ -91,17 +91,37 @@
   height: auto;
   background: var(--color-bg);
 }
-/* In a tile the box is of the card's own hue, as its frame and tint are
- * (replies.css), focused or not; light-dark() sets how deep. */
+/* In a tile the box and 儲存 are of the card's own hue, as its frame and tint are
+ * (replies.css), focused, pointed at or not; light-dark() sets how deep. The first
+ * rules are for a browser that cannot do this. */
 .reply-external__tile .reply-external__field > .chat__input {
   border-color: var(--reply-card-frame);
   background: var(--reply-card-fill);
 }
-@supports (color: light-dark(red, blue)) {
+.reply-external__tile .reply-card__redecide--primary {
+  border-color: var(--reply-card-frame);
+  background: color-mix(in srgb, var(--reply-card-color) 12%, transparent);
+  color: var(--color-text);
+}
+@supports (color: light-dark(oklch(from red l c h), red)) {
   .reply-external__tile .reply-external__field > .chat__input {
     background: light-dark(
       color-mix(in srgb, white 55%, var(--reply-card-fill)),
       color-mix(in srgb, black 22%, var(--reply-card-fill))
+    );
+  }
+  .reply-external__tile .reply-card__redecide--primary {
+    border-color: light-dark(
+      oklch(from var(--reply-card-color) 0.6 min(0.13, c * 2) h / 0.55),
+      oklch(from var(--reply-card-color) 0.74 min(0.12, c * 2) h / 0.6)
+    );
+    background: light-dark(
+      oklch(from var(--reply-card-color) 0.6 min(0.13, c * 2) h / 0.2),
+      oklch(from var(--reply-card-color) 0.74 min(0.12, c * 2) h / 0.26)
+    );
+    color: light-dark(
+      oklch(from var(--reply-card-color) 0.4 min(0.13, c * 2) h),
+      oklch(from var(--reply-card-color) 0.88 min(0.07, c * 2) h)
     );
   }
 }
