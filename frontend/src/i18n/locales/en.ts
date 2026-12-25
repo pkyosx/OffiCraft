@@ -786,6 +786,7 @@ export const en: Dict = {
     externalNoteHint: "Optional. Only you and the members see it.",
     externalNoteEdit: "Edit the external note",
     externalNoteAdd: "Add an external note",
+    externalTextEmpty: "Not filled in",
     externalTextSave: "Save",
     externalTextError: "Saving failed. Please try again.",
     copyExternalLink: "Copy external link",

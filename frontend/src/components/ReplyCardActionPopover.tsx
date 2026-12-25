@@ -20,7 +20,6 @@ export function ReplyCardActionPopover({
   label,
   title = label,
   icon,
-  triggerClassName = "card-head__icon-btn",
   withoutTrigger = false,
   openRequested = false,
   onClose,
@@ -32,7 +31,6 @@ export function ReplyCardActionPopover({
   label: string;
   title?: string;
   icon: ReactNode;
-  triggerClassName?: string;
   /** Only `openRequested` opens it: the face draws no button of its own. */
   withoutTrigger?: boolean;
   /** Opens the menu as a sheet without its trigger (the long-press menu). A
@@ -111,7 +109,7 @@ export function ReplyCardActionPopover({
         <button
           ref={triggerRef}
           type="button"
-          className={triggerClassName}
+          className="card-head__icon-btn"
           data-testid={`${name}-card`}
           aria-label={label}
           title={label}

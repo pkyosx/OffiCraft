@@ -1,24 +1,46 @@
 /* External reply cards (ReplyCardExternal.tsx): the two texts such a card carries,
  * and the boxes that ask for them. */
-/* A text may run over several lines: its label stays on the first. */
-.reply-external__label {
-  align-self: start;
-  line-height: 20px;
+.reply-external__tiles {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  margin-bottom: 4px;
 }
-.reply-external__value {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
+.reply-external__tile {
   min-width: 0;
+  padding: 10px 13px 9px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-overlay) 5%, transparent);
   color: var(--color-text);
   font-size: 13px;
+  line-height: 20px;
   /* Free text that may hold a token with no break opportunity. */
   overflow-wrap: anywhere;
 }
-.reply-external__value > .clamped-text {
+.reply-external__tile-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.reply-external__tile-body {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.reply-external__tile-body > :first-child {
+  flex: 1;
+  min-width: 0;
   --clamped-text-line-height: 20px;
 }
-.reply-external__value .clamped-text__body {
+/* Quieter than a filled-in text; the muted colour alone falls under AA on the tile. */
+.reply-external__empty,
+.reply-external__tile .reply-external__field-hint {
+  color: color-mix(in srgb, var(--color-text) 65%, var(--color-text-muted));
+}
+.reply-external__tile .clamped-text__body {
   line-height: var(--clamped-text-line-height);
 }
 .reply-external__note.doc-md {
@@ -33,29 +55,10 @@
 .reply-external__note.doc-md > :last-child {
   margin-bottom: 0;
 }
-/* The row keeps the height of a line of text. */
+/* On the last line, which keeps the height of a line of text. */
 .reply-external__edit {
-  margin: -2px -5px -2px auto;
-}
-.reply-external__adds {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.reply-external__add {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 12px;
-  border: 1px dashed color-mix(in srgb, var(--color-overlay) 28%, transparent);
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--color-text-muted);
-  font-size: 12px;
-}
-.reply-external__add:hover {
-  color: var(--color-accent);
+  flex: none;
+  margin: -2px -5px -2px 0;
 }
 .reply-action-pop--anchored:has(> .reply-external__form) {
   width: 380px;
@@ -65,8 +68,18 @@
   flex-direction: column;
   gap: 12px;
 }
-.reply-external__form > .reply-card__redecide {
-  align-self: flex-end;
+.reply-external__form-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.reply-external__tile > .reply-external__form {
+  gap: 8px;
+}
+.reply-external__tile .reply-external__field-head {
+  align-items: center;
+  gap: 0 6px;
+  font-size: 12px;
 }
 .reply-external__field {
   display: flex;

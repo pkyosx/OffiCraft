@@ -73,9 +73,10 @@ for (const width of [320, 390, 1280]) {
     );
     expect(firstLines).toHaveLength(4);
     expect(new Set(firstLines.map(String)).size, `one first line for all: ${JSON.stringify(firstLines)}`).toBe(1);
+    await cmp.locator('[data-reply-card-id="rc-asked"]').getByTestId("external-message-edit").click();
     expect(await measure(page)).toEqual({ overflow: 0, outside: [] });
     await cmp.getByTestId("make-external-card").click();
-    await expect(page.getByRole("textbox", { name: "給對方的話" })).toBeFocused();
+    await expect(page.getByRole("dialog").getByRole("textbox", { name: "給對方的話" })).toBeFocused();
     expect(await measure(page)).toEqual({ overflow: 0, outside: [] });
   });
 }
@@ -188,32 +189,43 @@ test("the status icon is in the colour of the card's state, its globe included",
 });
 
 for (const width of [320, 1280]) {
-  test(`width ${width}: the two texts line up with the card's other rows, each name and pencil on the first line of its text`, async ({ mount, page }) => {
+  test(`width ${width}: the two texts are tiles of one width, one above the other, each pencil at the right end of its last line`, async ({ mount, page }) => {
     await page.setViewportSize({ width, height: 900 });
     const cmp = await mount(<ExternalTaskCardsStory />);
-    const card = cmp.locator('[data-reply-card-id="rc-answered"]');
-    await card.getByTestId("task-reply-card-expand").click();
-    await expect(card.getByTestId("external-note-card")).toBeVisible();
-    const rows = await card.locator(".card-meta").evaluate((meta) =>
-      [...meta.querySelectorAll<HTMLElement>(".card-meta__label")].map((label) => {
-        const firstLine = (el: Element) => {
-          const range = document.createRange();
-          range.selectNodeContents(document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode()!);
-          return range.getClientRects()[0];
-        };
-        const [name, value] = [firstLine(label), firstLine(label.nextElementSibling!)];
-        const pencil = label.nextElementSibling!.querySelector(".reply-external__edit")?.getBoundingClientRect() ?? value;
+    for (const id of ["rc-asked", "rc-review"])
+      await cmp.locator(`[data-reply-card-id="${id}"] header`).click({ position: { x: 3, y: 3 } });
+    await expect(cmp.getByTestId("external-note-edit")).toHaveCount(2);
+    const tiles = await cmp.locator(".reply-external__tile").evaluateAll((els) =>
+      els.map((el) => {
+        const box = el.getBoundingClientRect();
+        const row = el.closest(".card-meta")!.getBoundingClientRect();
+        const pencil = el.querySelector(".reply-external__edit svg")!.getBoundingClientRect();
+        // The last line: 「展開全文」 on a text that is cut, else the last one of the text.
+        const text = document.createRange();
+        text.selectNodeContents(el.querySelector(".reply-external__tile-body")!.firstElementChild!);
+        const last = el.querySelector(".clamped-text__toggle")?.getBoundingClientRect() ?? [...text.getClientRects()].at(-1)!;
         return {
-          name: label.textContent,
-          left: Math.round(name.left),
-          valueLeft: Math.round(value.left),
-          apart: Math.max(...[name, pencil].map((r) => Math.abs((r.top + r.bottom) / 2 - (value.top + value.bottom) / 2))),
+          what: `${el.closest<HTMLElement>("[data-reply-card-id]")!.dataset.replyCardId} ${(el as HTMLElement).dataset.testid}`,
+          top: box.top,
+          bottom: box.bottom,
+          sides: [box.left - row.left, row.right - box.right].map(Math.round),
+          fromRight: Math.round(box.right - pencil.right),
+          offLastLine: Math.abs((pencil.top + pencil.bottom) / 2 - (last.top + last.bottom) / 2),
         };
       }),
     );
-    expect(rows.map((r) => r.name)).toEqual(["給對方的話", "外部備註", "處理時間"]);
-    expect(new Set(rows.map((r) => `${r.left} ${r.valueLeft}`)).size, JSON.stringify(rows)).toBe(1);
-    for (const r of rows) expect(r.apart, r.name!).toBeLessThanOrEqual(2);
+    expect(tiles.map((t) => t.what)).toEqual([
+      "rc-asked external-message",
+      "rc-asked external-note",
+      "rc-review external-message",
+      "rc-review external-note",
+    ]);
+    for (const t of tiles) {
+      expect(t.sides, t.what).toEqual([0, 0]);
+      expect(t.fromRight, t.what).toBe(13);
+      expect(t.offLastLine, t.what).toBeLessThanOrEqual(2);
+    }
+    for (const [above, below] of [tiles.slice(0, 2), tiles.slice(2)]) expect(Math.round(below.top - above.bottom)).toBe(8);
   });
 }
 
@@ -221,6 +233,7 @@ test("each of the two texts longer than three lines is cut there until 展開全
   await page.setViewportSize({ width: 390, height: 900 });
   const cmp = await mount(<ExternalTaskCardsStory />);
   const card = cmp.locator('[data-reply-card-id="rc-asked"]');
+  await card.locator("header").click({ position: { x: 3, y: 3 } });
   for (const text of ["external-message-text", "external-note-text"]) {
     const body = card.getByTestId(`${text}-body`);
     const toggle = card.getByTestId(`${text}-toggle`);
@@ -231,7 +244,7 @@ test("each of the two texts longer than three lines is cut there until 展開全
     await toggle.click();
     await expect(toggle).toHaveText("收起");
     expect(await lines(), text).toBeGreaterThan(3);
-    await expect(card).toHaveAttribute("aria-expanded", "false");
+    await expect(card).toHaveAttribute("aria-expanded", "true");
     await toggle.click();
     expect(await lines(), text).toBe(3);
   }

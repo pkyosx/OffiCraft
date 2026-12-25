@@ -63,7 +63,7 @@ function seed() {
     }),
   );
   __injectMockReplyCard(card("rc-asked", {}));
-  __injectMockReplyCard(card("rc-review", theirs));
+  __injectMockReplyCard(card("rc-review", { ...theirs, external: { ...theirs.external, externalNote: "" } }));
   __injectMockReplyCard(card("rc-answered", { ...theirs, status: "answered", answeredTs: now - 60 }));
   __injectMockReplyCard(card("rc-expired", { status: "expired", expiredTs: now - 60 }));
   __injectMockReplyCard(card("rc-plain-expired", { external: null, status: "expired", expiredTs: now - 60 }));

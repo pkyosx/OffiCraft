@@ -90,7 +90,7 @@ import {
   type Answerer,
   type ReplyCardActionKey,
 } from "../lib/externalCard";
-import { MakeExternalMenu, ReplyCardExternalTextRows } from "./ReplyCardExternal";
+import { MakeExternalMenu, ReplyCardExternalTextTiles } from "./ReplyCardExternal";
 import { ReplyCardConfirm, type ReplyCardConfirmKind } from "./ReplyCardConfirm";
 import { useDueSoonLeadMinutes } from "../hooks/useDueSoonLeadMinutes";
 import { useNowSeconds } from "../hooks/useNowSeconds";
@@ -1749,13 +1749,14 @@ export function RepliesPage({
     );
   }
 
-  /** An external card's texts, 相關任務, and on a settled card when
+  /** An open external card's texts, 相關任務, and on a settled card when
    * it was answered or voided. */
-  function renderMeta(row: ReplyCardRow, handled?: ReactNode) {
-    if (!row.task && !row.external && !handled) return null;
+  function renderMeta(row: ReplyCardRow, open: boolean, handled?: ReactNode) {
+    const texts = open && row.external != null;
+    if (!row.task && !texts && !handled) return null;
     return (
       <div className="card-meta">
-        <ReplyCardExternalTextRows card={row} onChange={(texts) => doUpdateExternal(row.id, texts)} />
+        {texts && <ReplyCardExternalTextTiles card={row} onChange={(next) => doUpdateExternal(row.id, next)} />}
         {renderTaskRow(row)}
         {handled}
       </div>
@@ -1832,7 +1833,7 @@ export function RepliesPage({
           * through Markdown; the light row carries it, so this costs no read. */}
         <ReplyCardLinkComments from={row.from} recipientFor={docCommentRecipientFor}>
           <Markdown source={row.summary} className="reply-card__summary doc-md" />
-          {renderMeta(row, opts.handled)}
+          {renderMeta(row, open, opts.handled)}
           {open && <hr className="reply-card__divider" />}
           {open &&
             (card ? (

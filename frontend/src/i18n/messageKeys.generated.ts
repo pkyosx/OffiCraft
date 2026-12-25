@@ -1327,6 +1327,7 @@ export const MESSAGE_KEYS: readonly string[] = [
   "replies.externalNoteHint",
   "replies.externalNoteLabel",
   "replies.externalStale",
+  "replies.externalTextEmpty",
   "replies.externalTextError",
   "replies.externalTextSave",
   "replies.externalToConfirm",

@@ -50,7 +50,7 @@ import {
   ReplyCardWaitingBody,
   replyCardAskerTask,
 } from "./ReplyCardBody";
-import { ReplyCardExternalTextRows } from "./ReplyCardExternal";
+import { ReplyCardExternalTextTiles } from "./ReplyCardExternal";
 import { useInlineReplyCardActions } from "./InlineReplyCardActions";
 import { ChatMessagePressMenu, pressedReplyCard } from "./ChatMessagePressMenu";
 import { PersonBlock } from "./PersonBlock";
@@ -483,9 +483,9 @@ export function TaskReplyCard({
         {card?.summary && (
           <Markdown source={card.summary} className="reply-card__summary doc-md" />
         )}
-        {card && (card.external || handledTs !== null) && (
+        {card && ((open && card.external) || handledTs !== null) && (
           <div className="card-meta">
-            <ReplyCardExternalTextRows card={card} onChange={actions.updateTexts} />
+            {open && <ReplyCardExternalTextTiles card={card} onChange={actions.updateTexts} />}
             {handledTs !== null && (
               <ReplyCardHandledRow time={formatAbsolute(handledTs, Date.now() / 1000)} />
             )}

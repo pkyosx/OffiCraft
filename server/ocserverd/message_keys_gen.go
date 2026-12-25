@@ -1328,6 +1328,7 @@ var messageKeys = map[string]bool{
 	"replies.externalNoteHint":                         true,
 	"replies.externalNoteLabel":                        true,
 	"replies.externalStale":                            true,
+	"replies.externalTextEmpty":                        true,
 	"replies.externalTextError":                        true,
 	"replies.externalTextSave":                         true,
 	"replies.externalToConfirm":                        true,

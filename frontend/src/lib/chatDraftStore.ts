@@ -70,6 +70,10 @@ export function replyCardReanswerDraftKey(cardId: string): string {
   return `reply-card:${cardId}:reanswer`;
 }
 
+export function replyCardExternalTextDraftKey(cardId: string, field: string): string {
+  return `reply-card:${cardId}:${field}`;
+}
+
 export function taskMessageDraftKey(taskId: string): string {
   return `task-message:${taskId}`;
 }

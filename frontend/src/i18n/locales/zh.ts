@@ -832,6 +832,7 @@ export const zh = {
     externalNoteHint: "選填，只有你和成員看得到",
     externalNoteEdit: "修改外部備註",
     externalNoteAdd: "加上外部備註",
+    externalTextEmpty: "還沒填",
     externalTextSave: "儲存",
     externalTextError: "儲存失敗，請稍後重試",
     copyExternalLink: "複製外部連結",

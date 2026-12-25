@@ -142,7 +142,9 @@ describe("待外部回覆", () => {
     await waitFor(() => expect(ids()).toEqual([]));
     await selectRepliesTab("snoozed");
     expect(ids()).toEqual(["rc-ext"]);
+    fireEvent.click(document.getElementById("reply-card-rc-ext")!);
     expect(screen.getByTestId("external-note").textContent).toBe("外部備註請 Amy 回覆");
+    fireEvent.click(document.getElementById("reply-card-rc-ext")!);
     await act(() => mockApi.answerExternalCard("tok", { optionIdxs: [0] }));
     await waitFor(() => expect(ids()).toEqual([]));
     await selectRepliesTab("waiting");
@@ -217,7 +219,8 @@ describe("待外部回覆", () => {
     renderPage();
     await selectRepliesTab("answered");
     await waitFor(() => expect(ids()).toEqual(["rc-theirs"]));
-    fireEvent.click(screen.getByTestId("external-note-card"));
+    fireEvent.click(document.getElementById("reply-card-rc-theirs")!);
+    fireEvent.click(screen.getByTestId("external-note-edit"));
     fireEvent.change(screen.getByRole("textbox", { name: "外部備註" }), { target: { value: "結案" } });
     fireEvent.click(screen.getByTestId("external-texts-apply"));
     await waitFor(() => expect(screen.getByTestId("external-note").textContent).toBe("外部備註結案"));

@@ -190,6 +190,9 @@ function choose(label: string) {
 const button = (name: string) => within(cardEl()).getByRole<HTMLButtonElement>("button", { name });
 const strokesOf = (name: string) =>
   [...button(name).querySelectorAll("svg path")].map((path) => path.getAttribute("d"));
+/** A click on an empty part of the open card. */
+const fold = () => fireEvent.click(cardEl());
+const unfold = () => fireEvent.click(screen.queryByTestId("chat-reply-card-expand") ?? screen.queryByTestId("task-reply-card-expand") ?? cardEl());
 const textBox = (name: string) => screen.getByRole<HTMLTextAreaElement>("textbox", { name });
 const answerText = () => screen.getByTestId("external-answer").textContent;
 const stored = () => mockApi.getReplyCard(CARD_ID);
@@ -327,29 +330,76 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     expect(note.querySelector("a")!.getAttribute("href")).toBe("https://slack.example/x");
   });
 
-  it("draws the two texts above the card's other rows", async () => {
+  it("draws the two texts above the card's other rows, on an open card only", async () => {
     injectConfirmed({
       task: { id: "T-9", typeKey: "", title: "籌備", priority: "mid", dueTs: null, dueSoonLeadMinutes: null },
     });
     const card = await open("answered");
     const others = name === "task" ? ["處理時間"] : ["相關任務", "處理時間"]; // a task's own card names no task
-    expect([...card.querySelectorAll(".card-meta__label")].map((el) => el.textContent)).toEqual(["給對方的話", "外部備註", ...others]);
+    const [tiles, ...rows] = card.querySelector(".card-meta")!.children;
+    expect([...tiles.children].map((el) => (el as HTMLElement).dataset.testid)).toEqual(["external-message", "external-note"]);
+    expect(rows.map((row) => row.querySelector(".card-meta__label")!.textContent)).toEqual(others);
+    fold();
+    expect(screen.queryByText("背景")).toBeNull();
+    expect(screen.queryByTestId("external-message")).toBeNull();
+    expect(screen.queryByTestId("external-note")).toBeNull();
   });
 
-  it("while it waits each text can change on its own; an empty one is a button that adds it", async () => {
+  it("while it waits each text can change on its own, in its own tile; an empty one says so and can be filled in", async () => {
     injectAsked();
     await open("external");
     fireEvent.click(button("修改給對方的話"));
-    expect(textBox("給對方的話").value).toBe(ASKED.message);
+    const tile = screen.getByTestId("external-message");
+    expect(within(tile).getByRole<HTMLTextAreaElement>("textbox", { name: "給對方的話" }).value).toBe(ASKED.message);
+    expect(document.activeElement).toBe(textBox("給對方的話"));
     fireEvent.change(textBox("給對方的話"), { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: "儲存" }));
-    await waitFor(() => expect(screen.queryByTestId("external-message")).toBeNull());
+    fireEvent.click(within(tile).getByRole("button", { name: "儲存" }));
+    await waitFor(() => expect(screen.getByTestId("external-message").textContent).toBe("給對方的話還沒填"));
     expect((await stored()).external).toMatchObject({ message: "", externalNote: ASKED.externalNote });
-    expect(button("加上給對方的話").textContent).toBe("加上給對方的話");
+    expect(document.activeElement).toBe(button("加上給對方的話"));
     fireEvent.click(button("加上給對方的話"));
     fireEvent.change(textBox("給對方的話"), { target: { value: "拜託" } });
     fireEvent.click(screen.getByRole("button", { name: "儲存" }));
     await waitFor(() => expect(screen.getByTestId("external-message").textContent).toBe("給對方的話拜託"));
+  });
+
+  it.each([
+    ["取消", () => fireEvent.click(screen.getByRole("button", { name: "取消" }))],
+    ["Esc", () => fireEvent.keyDown(textBox("外部備註"), { key: "Escape" })],
+  ])("%s leaves a text as it was", async (_, cancel) => {
+    injectAsked();
+    await open("external");
+    fireEvent.click(button("修改外部備註"));
+    fireEvent.change(textBox("外部備註"), { target: { value: "寫錯了" } });
+    cancel();
+    expect(screen.getByTestId("external-note").textContent).toBe("外部備註請 Amy 回覆，在 討論串");
+    fireEvent.click(button("修改外部備註"));
+    expect(textBox("外部備註").value).toBe(ASKED.externalNote);
+    expect((await stored()).external!.externalNote).toBe(ASKED.externalNote);
+  });
+
+  it("a text being typed is still there after the card is folded and opened again", async () => {
+    injectAsked();
+    await open("external");
+    fireEvent.click(button("修改給對方的話"));
+    fireEvent.change(textBox("給對方的話"), { target: { value: "寫到一半" } });
+    fold();
+    expect(screen.queryByRole("textbox", { name: "給對方的話" })).toBeNull();
+    unfold();
+    await waitFor(() => expect(textBox("給對方的話").value).toBe("寫到一半"));
+    fireEvent.click(screen.getByRole("button", { name: "儲存" }));
+    await waitFor(() => expect(screen.getByTestId("external-message").textContent).toBe("給對方的話寫到一半"));
+  });
+
+  it("a text that could not be saved stays in its box, with the reason", async () => {
+    injectAsked();
+    await open("external");
+    vi.spyOn(mockApi, "updateReplyCardExternal").mockRejectedValue(new TypeError("offline"));
+    fireEvent.click(button("修改外部備註"));
+    fireEvent.change(textBox("外部備註"), { target: { value: "已發到 Slack" } });
+    fireEvent.click(screen.getByRole("button", { name: "儲存" }));
+    expect((await screen.findByTestId("external-texts-error")).textContent).toBe("儲存失敗，請稍後重試");
+    expect(textBox("外部備註").value).toBe("已發到 Slack");
   });
 
   it("under review both texts can change", async () => {
@@ -392,6 +442,14 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     await expect(mockApi.updateReplyCardExternal((await stored()).id, { message: "晚了" })).rejects.toMatchObject({
       status: 409,
     });
+  });
+
+  it("once the card is settled a message nobody wrote is not drawn, and an empty note can still be filled in", async () => {
+    injectConfirmed({ external: { ...ASKED, message: "", externalNote: "", answeredTs: now() - 60 } });
+    await open("answered");
+    expect(screen.queryByTestId("external-message")).toBeNull();
+    expect(screen.getByTestId("external-note").textContent).toBe("外部備註還沒填");
+    expect(button("加上外部備註")).toBeTruthy();
   });
 
   it("while it waits the owner can answer himself", async () => {
