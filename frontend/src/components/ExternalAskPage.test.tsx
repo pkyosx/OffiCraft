@@ -38,6 +38,7 @@ function mkCard(over: Partial<ReplyCard> = {}, token = TOKEN): ReplyCard {
     answer: null,
     external: {
       waitingFor: "請 Amy 回覆",
+      allowAttachments: false,
       answeredTs: null,
       link: `https://station.example/ask#${token}`,
     },
@@ -72,7 +73,22 @@ const greeting = () => screen.queryByTestId("ask-greeting")?.textContent ?? null
 const root = document.documentElement;
 const cardColour = () => root.style.getPropertyValue("--color-card");
 const PASTEL_CARD = "#ffffff";
-const picked = (over: object = {}) => ({ optionIdxs: [1], text: "", secretProvided: false, ...over });
+/** What the reader's own copy of the card keeps of their files. */
+const sentFiles = () => screen.queryAllByTestId("ask-sent-file").map((el) => el.textContent);
+const withFiles = (over: Partial<ReplyCard> = {}) => {
+  const card = mkCard(over);
+  return { ...card, external: { ...card.external!, allowAttachments: true } };
+};
+const paperclip = () => screen.queryByRole<HTMLButtonElement>("button", { name: "附加檔案" });
+const mkFile = (name: string, bytes = 1) => {
+  const file = new File(["x"], name);
+  Object.defineProperty(file, "size", { value: bytes });
+  return file;
+};
+const pick = (...files: File[]) => fireEvent.change(screen.getByTestId("ask-file-input"), { target: { files } });
+const stagedFiles = () =>
+  [...document.querySelectorAll(".chat__preview-thumb, .chat__preview-file-name")].map((el) => el.textContent!.replace("×", "") || "image");
+const picked = (over: object = {}) => ({ optionIdxs: [1], text: "", attachments: [], secretProvided: false, ...over });
 const SECRET = {
   kind: "secret",
   options: [],
@@ -277,6 +293,168 @@ describe("an open question", () => {
       ["/api/external-cards/x/attachments/att-1", "_blank", "noopener noreferrer"],
       ["/api/external-cards/x/attachments/att-2", "_blank", "noopener noreferrer"],
     ]);
+  });
+});
+
+describe("attachments", () => {
+  const MB = 1024 * 1024;
+
+  it("are offered only where the card allows them", async () => {
+    __injectMockReplyCard(mkCard());
+    const { unmount } = renderPage();
+    await shown("open");
+    expect(paperclip()).toBeNull();
+    expect(screen.queryByTestId("ask-file-input")).toBeNull();
+    unmount();
+    __resetMock();
+    __injectMockReplyCard(withFiles());
+    renderPage();
+    await shown("open");
+    expect(paperclip()).not.toBeNull();
+  });
+
+  it("several files and a pasted picture are staged, can be taken off, and go with the text", async () => {
+    __injectMockReplyCard(withFiles());
+    renderPage();
+    await shown("open");
+    pick(mkFile("場地報價.pdf"), mkFile("notes.txt"));
+    fireEvent.paste(box(), {
+      clipboardData: { items: [{ type: "image/png", getAsFile: () => new File(["x"], "shot.png", { type: "image/png" }) }] },
+    });
+    expect(stagedFiles()).toEqual(["場地報價.pdf", "notes.txt", "image"]);
+    fireEvent.click(screen.getAllByRole("button", { name: "移除附件" })[1]);
+    expect(stagedFiles()).toEqual(["場地報價.pdf", "image"]);
+    type("附在這裡");
+    fireEvent.click(send());
+    expect(screen.getByTestId("ask-sending").textContent).toBe("傳送中，請先不要關閉這一頁…");
+    expect(send().disabled).toBe(true);
+    expect(paperclip()!.disabled).toBe(true);
+    await shown("review");
+    expect(await storedAnswer()).toMatchObject({ optionIdxs: null, text: "附在這裡" });
+    expect((await storedAnswer())!.attachments.map((a) => a.filename)).toEqual(["場地報價.pdf", "shot.png"]);
+    expect(sentFiles()).toEqual(["場地報價.pdf", "shot.png"]);
+    expect(screen.getByTestId("ask-your-answer").querySelector("a, button"), "names, not downloads").toBeNull();
+  });
+
+  it("a file alone is an answer, and one goes along with an option of a single card", async () => {
+    __injectMockReplyCard(withFiles());
+    renderPage();
+    await shown("open");
+    expect(send().disabled).toBe(true);
+    pick(mkFile("a.pdf"));
+    expect(send().disabled).toBe(false);
+    fireEvent.click(option(1));
+    await shown("review");
+    expect(await storedAnswer()).toMatchObject({ optionIdxs: [1], attachments: [{ filename: "a.pdf" }] });
+  });
+
+  it("a secret card takes files with words", async () => {
+    __injectMockReplyCard(withFiles(SECRET));
+    renderPage();
+    await shown("open");
+    pick(mkFile("where.txt"));
+    fireEvent.click(send());
+    await shown("review");
+    expect(await storedAnswer()).toMatchObject({ secretProvided: false, attachments: [{ filename: "where.txt" }] });
+    expect(answerText()).toBe("你的回覆where.txt");
+  });
+
+  it.each([
+    ["zh", "一則訊息最多附 5 個檔案", "檔案太大（上限 20 MB）"],
+    ["en", "At most 5 attachments per message", "File is too large (20 MB max)"],
+  ] as const)("too many and too large files are refused in %s, and the ones that fit stay", async (language, tooMany, tooLarge) => {
+    __injectMockReplyCard(withFiles());
+    renderPage(TOKEN, language);
+    await shown("open");
+    const says = () => document.querySelector(".chat__preview-error")?.textContent;
+    pick(...["1", "2", "3", "4", "5", "6"].map((n) => mkFile(`${n}.txt`)));
+    expect(stagedFiles()).toEqual(["1.txt", "2.txt", "3.txt", "4.txt", "5.txt"]);
+    expect(says()).toBe(tooMany);
+    fireEvent.click(document.querySelector(".chat__preview-remove")!);
+    for (const name of ["big.pdf", "big.png"]) {
+      pick(mkFile(name, 20 * MB + 1));
+      expect(says(), name).toBe(tooLarge);
+    }
+    pick(mkFile("fits.pdf", 20 * MB));
+    expect(stagedFiles()).toEqual(["2.txt", "3.txt", "4.txt", "5.txt", "fits.pdf"]);
+    expect(says()).toBeUndefined();
+  });
+
+  /** The owner turns attachments off while the reader fills the page in. */
+  async function turnedOffMeanwhile() {
+    __injectMockReplyCard(withFiles({ selectMode: "multi" }));
+    renderPage();
+    await shown("open");
+    fireEvent.click(option(1));
+    type("附在這裡");
+    pick(mkFile("a.pdf"));
+    await mockApi.updateReplyCardExternal("rc-tttttt", { allowAttachments: false });
+  }
+  async function wantOnlyFilesGone() {
+    await waitFor(() =>
+      expect(screen.getByTestId("ask-send-error").textContent).toBe(
+        "這個問題已經不接受附件，附件沒有送出。你填的其他內容還在，請再送一次。",
+      ),
+    );
+    expect(paperclip()).toBeNull();
+    expect(stagedFiles()).toEqual([]);
+    expect(box().value).toBe("附在這裡");
+    fireEvent.click(send());
+    await shown("review");
+    expect(await storedAnswer()).toEqual(picked({ optionIdxs: [0, 1], text: "附在這裡" }));
+  }
+
+  it("turned off meanwhile: says so, keeps the text and the options, and sends without the files", async () => {
+    await turnedOffMeanwhile();
+    fireEvent.click(send());
+    await wantOnlyFilesGone();
+  });
+
+  it("the same when the browser lost the refusal while it was still sending the files", async () => {
+    await turnedOffMeanwhile();
+    vi.spyOn(mockApi, "answerExternalCard").mockRejectedValueOnce(new TypeError("connection reset"));
+    fireEvent.click(send());
+    await wantOnlyFilesGone();
+  });
+
+  it("offline: the files stay to be sent again", async () => {
+    __injectMockReplyCard(withFiles());
+    renderPage();
+    await shown("open");
+    pick(mkFile("a.pdf"));
+    vi.spyOn(mockApi, "answerExternalCard").mockRejectedValueOnce(new TypeError("offline"));
+    vi.spyOn(mockApi, "getExternalCard").mockRejectedValueOnce(new TypeError("offline"));
+    fireEvent.click(send());
+    expect((await screen.findByTestId("ask-send-error")).textContent).toBe("送出失敗，你填的內容還在，請再送一次。");
+    expect(stagedFiles()).toEqual(["a.pdf"]);
+    await waitFor(() => expect(send().disabled).toBe(false));
+    fireEvent.click(send());
+    await shown("review");
+  });
+
+  it.each([400, 413])("files that cannot be taken (%d) are said to be the reason, and stay to be changed", async (status) => {
+    __injectMockReplyCard(withFiles());
+    renderPage();
+    await shown("open");
+    pick(mkFile("a.pdf"));
+    vi.spyOn(mockApi, "answerExternalCard").mockRejectedValueOnce(new ApiError("x", status, "", ""));
+    fireEvent.click(send());
+    expect((await screen.findByTestId("ask-send-error")).textContent).toBe(
+      "附件送不出去：可能有空的檔案、檔名太長，或檔案加起來太大。請拿掉或換過再送一次。",
+    );
+    expect(stagedFiles()).toEqual(["a.pdf"]);
+  });
+
+  it("someone answered first: the names of the files are among what was not sent", async () => {
+    __injectMockReplyCard(withFiles());
+    renderPage();
+    await shown("open");
+    pick(mkFile("a.pdf"));
+    await mockApi.answerReplyCard("rc-tttttt", { text: "先這樣" });
+    fireEvent.click(send());
+    expect((await screen.findByTestId("ask-unsent")).textContent).toBe(
+      "你的回覆沒有送出，因為已經有人先回覆了。你填的內容：a.pdf",
+    );
   });
 });
 

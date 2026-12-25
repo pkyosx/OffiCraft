@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from "react";
 import { useI18n } from "../i18n";
 import { api } from "../api";
-import type { ReplyCard, ReplyCardExternalWrite, ReplyCardRow } from "../api/adapter";
+import type { ReplyCard, ReplyCardExternalPatch, ReplyCardExternalWrite, ReplyCardRow } from "../api/adapter";
 import { awaitsExternal, replyCardActionKeys, type ReplyCardActionKey } from "../lib/externalCard";
 import {
   mergeReplyCardExternal,
@@ -74,7 +74,7 @@ export interface InlineReplyCardActions {
   pressItems: PressMenuItem[];
   /** Drawn wherever the card is, outside it. */
   dialogs: ReactNode;
-  updateExternal: (write: ReplyCardExternalWrite) => Promise<void>;
+  updateExternal: (change: ReplyCardExternalPatch) => Promise<void>;
   confirmExternal: () => Promise<void>;
 }
 
@@ -96,7 +96,7 @@ export function useInlineReplyCardActions({
   const [linkWindow, setLinkWindow] = useState<ExternalLinkWindow | null>(null);
 
   /** Run a write; it may find that the card has changed since it was read. `failed` is
-   * null for a write whose own window says that it failed. */
+   * null for a write whose own control says that it failed. */
   async function write(run: () => Promise<void>, failed: string | null) {
     try {
       await run();
@@ -113,7 +113,7 @@ export function useInlineReplyCardActions({
     }
   }
 
-  const updateExternal = (change: ReplyCardExternalWrite) =>
+  const updateExternal = (change: ReplyCardExternalPatch) =>
     write(async () => {
       const receipt = await api.updateReplyCardExternal(cardId, change);
       onWrite((c) => mergeReplyCardExternal(c, receipt, change));

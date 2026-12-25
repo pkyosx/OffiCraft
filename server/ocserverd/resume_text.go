@@ -275,6 +275,9 @@ func resumeTextChatCard(m chatMessageDTO) string {
 	if c.ExternalAnswer != nil && c.ExternalAnswer.TextChars > 0 {
 		line += fmt.Sprintf(", wrote %d characters (read with get_reply_card)", c.ExternalAnswer.TextChars)
 	}
+	if c.ExternalAnswer != nil && c.ExternalAnswer.Attachments > 0 {
+		line += fmt.Sprintf(", sent %d attachment(s) (listed by get_reply_card)", c.ExternalAnswer.Attachments)
+	}
 	return line + "]"
 }
 

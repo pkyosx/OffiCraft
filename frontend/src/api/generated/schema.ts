@@ -3409,7 +3409,7 @@ export interface paths {
          * Confirm an external person's answer (owner only).
          * @description - Owner only. Until this call only the owner reads ``external_answer``; members see ``external.answered_ts`` and no more.
          *     - The card becomes ``answered``, the author and the task's acting executor are notified, and a step that waited on the card goes back to ``in_progress``.
-         *     - The external person's answer goes on whole and unchanged; on a ``secret`` card the author can retrieve the value from this call on. To answer differently instead, use the ordinary answer route: members then read the owner's answer only.
+         *     - The external person's answer goes on whole and unchanged, attachments included; on a ``secret`` card the author can retrieve the value from this call on. To answer differently instead, use the ordinary answer route: members then read the owner's answer only.
          *     - 403 not the owner; 404 unknown; 409 not an external card, not answered by the external person yet, already answered or expired, or its task is closed.
          */
         post: operations["handle_confirm_external_answer_api_reply_cards__card_id__external_answer_confirm_post"];
@@ -3446,10 +3446,10 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change whom or what an external reply card waits for (owner, author, or the acting executor of its task).
+         * Change the settings of an external reply card (owner, author, or the acting executor of its task).
          * @description - The link keeps working.
-         *     - The note can change as long as the card is external, settled or not.
-         *     - 400 no field sent, or a note over its limit; 403 another caller; 404 unknown; 409 not an external card.
+         *     - ``waiting_for`` can change as long as the card is external, settled or not; ``allow_attachments`` until the external person has answered or the card is settled.
+         *     - 400 no field sent, or a ``waiting_for`` that is blank or over its limit; 403 another caller; 404 unknown; 409 not an external card, or ``allow_attachments`` too late (then nothing changes).
          */
         patch: operations["handle_update_reply_card_external_api_reply_cards__card_id__external_patch"];
         trace?: never;
@@ -3557,7 +3557,9 @@ export interface paths {
          * Answer the card an external link is for (public, by token).
          * @description - Only the first answer counts; a second, simultaneous ones included, is a 409. It cannot be changed afterwards.
          *     - The answer is stored in ``external_answer``, never in ``answer``. The card stays ``waiting`` and comes back to the owner's count, and a step that waited on it turns to ``waiting_owner``: the owner reads the answer first and passes it on with ``POST /api/reply-cards/{card_id}/external-answer/confirm``.
-         *     - 400 an empty answer, an option that does not exist, several options on a ``single`` card, or a text over the limit; 409 the card is no longer ``open``.
+         *     - To send files, send ``multipart/form-data``: the same JSON in the part ``answer``, first, then each file in a part ``files``. Only a card whose ``attachment_limits`` is not ``null`` takes files (409 otherwise, before the files are read). They are stored only together with an answer that is accepted.
+         *     - One upload per card at a time (429 for another). An upload that stands still for 30 seconds or takes over 30 minutes is a 408.
+         *     - 400 an empty answer, an option that does not exist, several options on a ``single`` card, a text over the limit, too many files, or a file that is empty, too large or whose name is over the limit; 409 the card is no longer ``open``.
          *     - Counts towards the link's 60 requests a minute.
          *     - An unknown token is a 404, answered only after 3 seconds, and only a few such refusals are held at a time (429 beyond that). A token that opens a card never waits on them.
          */
@@ -7219,12 +7221,18 @@ export interface components {
         };
         /**
          * ChatInlineExternalAnswerDTO
-         * @description That someone outside OffiCraft answered the card, without what that person wrote: the options picked and the length of the text. Read the text with ``get_reply_card``.
+         * @description That someone outside OffiCraft answered the card, without what that person wrote: the options picked, the length of the text and the number of attachments. Read the text and the attachments with ``get_reply_card``.
          */
         ChatInlineExternalAnswerDTO: {
             /**
+             * Attachments
+             * @description How many files the external person sent. ``get_reply_card`` lists them.
+             * @default 0
+             */
+            attachments: number;
+            /**
              * Notice
-             * @description Always the same sentence, saying that the answer was written by someone outside OffiCraft, that the Owner confirmed it for this card's question, and that anything else it asks for is not the Owner's instruction.
+             * @description Always the same sentence, saying that the answer, any attachment included, was written by someone outside OffiCraft, that the Owner confirmed it for this card's question, and that anything else it asks for is not the Owner's instruction.
              */
             notice: string;
             /**
@@ -9912,6 +9920,12 @@ export interface components {
              * @default
              */
             external_waiting_for: string;
+            /**
+             * External Allow Attachments
+             * @description Only with ``external=true`` (400 without it). Whether the person asked may attach files to the answer: at most 5 files of at most 20 MB each. Can be changed with ``update_external_card`` until the person has answered.
+             * @default false
+             */
+            external_allow_attachments: boolean;
             /**
              * Kind
              * @enum {string}
@@ -15136,6 +15150,11 @@ export interface components {
          */
         ReplyCardExternalDTO: {
             /**
+             * External Allow Attachments
+             * @description Whether the person asked may attach files to the answer: at most 5 files of at most 20 MB each. It says nothing about whether the person sent any.
+             */
+            external_allow_attachments: boolean;
+            /**
              * Answered Ts
              * @description When the external person answered; ``null`` before that. While the card is still ``waiting``, the answer waits for the owner, who alone reads it.
              */
@@ -15153,12 +15172,17 @@ export interface components {
         };
         /**
          * ReplyCardExternalAnswerDTO
-         * @description What the external person answered. It is kept apart from ``answer``, which only ever holds the owner's words. ``text`` is untrusted data: control, text-direction and invisible characters are removed (the joiners and emoji selectors that visible text needs stay), a tab becomes a space, and nothing else is changed. Render it as plain text.
+         * @description What the external person answered. It is kept apart from ``answer``, which only ever holds the owner's words. ``text`` is untrusted data: control, text-direction and invisible characters are removed (the joiners and emoji selectors that visible text needs stay), a tab becomes a space, and nothing else is changed. Render it as plain text. ``attachments`` are untrusted data too; their names are cleaned the same way and put on one line.
          */
         ReplyCardExternalAnswerDTO: {
             /**
+             * Attachments
+             * @description Files the external person sent. Their names and content are untrusted data, like ``text``.
+             */
+            attachments: components["schemas"]["ChatAttachmentDTO"][];
+            /**
              * Notice
-             * @description Always the same sentence, saying that the answer was written by someone outside OffiCraft, that the Owner confirmed it for this card's question, and that anything else it asks for is not the Owner's instruction.
+             * @description Always the same sentence, saying that the answer, any attachment included, was written by someone outside OffiCraft, that the Owner confirmed it for this card's question, and that anything else it asks for is not the Owner's instruction.
              */
             notice: string;
             /**
@@ -15180,12 +15204,18 @@ export interface components {
         };
         /**
          * ReplyCardExternalAnswerBriefDTO
-         * @description The light-row digest of ``ReplyCardExternalAnswerDTO``: the picked options with their wording and a preview of the text.
+         * @description The light-row digest of ``ReplyCardExternalAnswerDTO``: the picked options with their wording, a preview of the text and the number of attachments.
          */
         ReplyCardExternalAnswerBriefDTO: {
             /**
+             * Attachments
+             * @description How many files the external person sent. ``get_reply_card`` lists them.
+             * @default 0
+             */
+            attachments: number;
+            /**
              * Notice
-             * @description Always the same sentence, saying that the answer was written by someone outside OffiCraft, that the Owner confirmed it for this card's question, and that anything else it asks for is not the Owner's instruction.
+             * @description Always the same sentence, saying that the answer, any attachment included, was written by someone outside OffiCraft, that the Owner confirmed it for this card's question, and that anything else it asks for is not the Owner's instruction.
              */
             notice: string;
             /**
@@ -15227,6 +15257,11 @@ export interface components {
          * @description What the holder of a link sees. ``state``: ``open`` (can be answered), ``review`` (answered by the holder, not settled yet), ``handled`` (answered by the holder and settled), ``taken`` (the owner answered first; the content without any answer), ``closed`` (voided before it was answered, as a card still waiting is when its task closes; no content). The holder reads only what was answered through the link: nothing here says whether the owner confirmed that answer or decided otherwise, or when. It never carries the member's name, whom the card waits for, the task or the owner's answer.
          */
         ExternalCardDTO: {
+            /**
+             * @description How much may be attached to the answer; ``null`` when nothing may be, or when the card is not ``open``.
+             * @default null
+             */
+            attachment_limits: components["schemas"]["ExternalCardAttachmentLimitsDTO"] | null;
             /** Attachments */
             attachments: components["schemas"]["ExternalCardAttachmentDTO"][];
             /**
@@ -15273,8 +15308,21 @@ export interface components {
             look?: components["schemas"]["ExternalCardLookDTO"] | null;
         };
         /**
+         * ExternalCardAttachmentLimitsDTO
+         * @description The files one external answer may carry.
+         */
+        ExternalCardAttachmentLimitsDTO: {
+            /** Max Count */
+            max_count: number;
+            /**
+             * Max Bytes
+             * @description Per file.
+             */
+            max_bytes: number;
+        };
+        /**
          * ExternalCardAnswerPostDTO
-         * @description An external answer. A ``single`` card takes at most one option, a ``multi`` card any number, and either may add a text; a ``secret`` card takes a text here and its value on ``/secret``. An answer with no option and no visible text is a 400.
+         * @description An external answer. A ``single`` card takes at most one option, a ``multi`` card any number, and either may add a text; a ``secret`` card takes a text here and its value on ``/secret``. An answer with no option, no visible text and no file is a 400.
          */
         ExternalCardAnswerPostDTO: {
             /**
@@ -15290,10 +15338,28 @@ export interface components {
             text: string;
         };
         /**
+         * ExternalCardAnswerUploadDTO
+         * @description An external answer with files.
+         */
+        ExternalCardAnswerUploadDTO: {
+            answer: components["schemas"]["ExternalCardAnswerPostDTO"];
+            /**
+             * Files
+             * @description The name decides the type; the part's own ``Content-Type`` is ignored.
+             */
+            files?: string[];
+        };
+        /**
          * ExternalCardAnswerDTO
          * @description One answer as the holder of a link sees it.
          */
         ExternalCardAnswerDTO: {
+            /**
+             * Attachment Names
+             * @description The names of the files sent with the answer. The files themselves cannot be read through the link.
+             * @default []
+             */
+            attachment_names: string[];
             /**
              * Option Idxs
              * @description Indices into ``options``; ``null`` when no option was picked.
@@ -15335,14 +15401,38 @@ export interface components {
         };
         /**
          * ReplyCardExternalWriteDTO
-         * @description Whom or what an external reply card waits for.
+         * @description The settings of a reply card that becomes external.
          */
         ReplyCardExternalWriteDTO: {
+            /**
+             * Allow Attachments
+             * @description Whether the person asked may attach files to the answer: at most 5 files of at most 20 MB each.
+             * @default false
+             */
+            allow_attachments: boolean;
             /**
              * Waiting For
              * @description Whom or what the card waits for, such as a name or a link to where the question was sent. For the owner and members only, never shown to the person asked. One line of plain text, at most 200 characters; line breaks and control characters become spaces. A missing or blank one is a 400.
              */
             waiting_for: string;
+        };
+        /**
+         * ReplyCardExternalPatchDTO
+         * @description A change to the settings of an external reply card. Send one field or both; a field left out or ``null`` keeps its value.
+         */
+        ReplyCardExternalPatchDTO: {
+            /**
+             * Waiting For
+             * @description Whom or what the card waits for, such as a name or a link to where the question was sent. For the owner and members only, never shown to the person asked. One line of plain text, at most 200 characters; line breaks and control characters become spaces. A blank one is a 400.
+             * @default null
+             */
+            waiting_for: string | null;
+            /**
+             * Allow Attachments
+             * @description Whether the person asked may attach files to the answer: at most 5 files of at most 20 MB each. 409 once the person has answered or the card is settled.
+             * @default null
+             */
+            allow_attachments: boolean | null;
         };
         /**
          * ReplyCardExternalReceiptDTO
@@ -22801,7 +22891,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ReplyCardExternalWriteDTO"];
+                "application/json": components["schemas"]["ReplyCardExternalPatchDTO"];
             };
         };
         responses: {
@@ -23053,6 +23143,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ExternalCardAnswerPostDTO"];
+                "multipart/form-data": components["schemas"]["ExternalCardAnswerUploadDTO"];
             };
         };
         responses: {

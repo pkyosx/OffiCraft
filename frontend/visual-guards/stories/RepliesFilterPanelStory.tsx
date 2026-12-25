@@ -76,6 +76,7 @@ function seedCards([waiting, external, snoozed, answered]: CardCounts) {
       card(i++, {
         external: {
           waitingFor: "Amy（PM）",
+          allowAttachments: false,
           answeredTs: null,
           link: `https://station.example/ask#${n}`,
         },

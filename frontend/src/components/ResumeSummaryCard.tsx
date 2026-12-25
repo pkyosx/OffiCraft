@@ -401,6 +401,14 @@ export function ChatRow({
                   {card.externalAnswer.textChars}
                 </div>
               )}
+              {card.externalAnswer.attachments > 0 && (
+                <div>
+                  <span className="mp-resume__generatedlabel">
+                    {r.cardExternalAttachmentsLabel}
+                  </span>{" "}
+                  {card.externalAnswer.attachments}
+                </div>
+              )}
             </div>
           )}
           {card.answerReplyExcerpt && (

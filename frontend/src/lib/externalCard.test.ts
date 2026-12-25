@@ -11,6 +11,7 @@ import {
 
 const ASKED: ReplyCardExternalView = {
   waitingFor: "",
+  allowAttachments: false,
   answeredTs: null,
   link: "https://s.example/ask#t",
 };

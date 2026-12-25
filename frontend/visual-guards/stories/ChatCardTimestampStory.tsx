@@ -58,6 +58,7 @@ function cardInState(state: ReplyCardState): ReplyCard {
         ...base,
         external: {
           waitingFor: "Amy（PM）",
+          allowAttachments: false,
           answeredTs: null,
           link: "https://station.example/ask#0",
         },

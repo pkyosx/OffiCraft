@@ -31,10 +31,11 @@ const STRUCK_SHARE_ARROW = [
 ];
 const ASKED = {
   waitingFor: "**Amy\\_L** 在 https://slack.example/x?a=1，或 [Bo](/b) /diff?a=1",
+  allowAttachments: false,
   answeredTs: null,
   link: LINK,
 };
-const words = (over: object = {}) => ({ optionIdxs: [1], text: "", secretProvided: false, ...over });
+const words = (over: object = {}) => ({ optionIdxs: [1], text: "", attachments: [], secretProvided: false, ...over });
 
 function inject(over: Partial<ReplyCard> = {}) {
   __injectMockReplyCard({
@@ -57,6 +58,13 @@ function inject(over: Partial<ReplyCard> = {}) {
     ...over,
   });
 }
+const ALLOWED = { ...ASKED, allowAttachments: true, answeredTs: now() - 60 };
+const FILES = words({
+  attachments: [
+    { id: "att-img", url: "/api/chat/attachment/att-img", filename: "平面圖.png", mime: "image/png", isImage: true },
+    { id: "att-pdf", url: "/api/chat/attachment/att-pdf", filename: "場地報價.pdf", mime: "application/pdf", isImage: false },
+  ],
+});
 const injectAsked = () => inject({ external: ASKED });
 const injectReview = (over: Partial<ReplyCard> = {}) =>
   inject({ external: { ...ASKED, answeredTs: now() - 60 }, externalAnswer: words(), ...over });
@@ -202,6 +210,7 @@ const waitingForBox = () => screen.getByRole<HTMLInputElement>("textbox", { name
 const type = (value: string) => fireEvent.change(waitingForBox(), { target: { value } });
 /** The row on the card. */
 const waitingFor = () => screen.getByTestId("external-waiting-for").textContent;
+const allowSwitch = () => within(cardEl()).getByRole<HTMLButtonElement>("switch", { name: "允許外部附件" });
 const openSettings = () => fireEvent.click(button("外部請示卡設定"));
 const pressInSettings = (name: string) =>
   fireEvent.click(within(screen.getByTestId("external-settings")).getByRole("button", { name }));
@@ -257,7 +266,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
       choose("轉成外部請示卡");
     } else fireEvent.click(button("轉成外部請示卡"));
     expect(screen.getByTestId("make-external-confirm").textContent).toBe(
-      "轉成外部請示卡取得連結者皆可回覆，無須登入。等待外部對象取消確認",
+      "轉成外部請示卡取得連結者皆可回覆，無須登入。等待外部對象允許外部附件取消確認",
     );
     expect(waitingForBox().placeholder).toBe("名字或連結");
     expect(document.activeElement).toBe(waitingForBox());
@@ -267,7 +276,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     type(" Amy（產品經理） ");
     fireEvent.click(screen.getByTestId("make-external-confirm-btn"));
     await linkWindow();
-    expect(make.mock.calls).toEqual([[CARD_ID, { waitingFor: "Amy（產品經理）" }]]);
+    expect(make.mock.calls).toEqual([[CARD_ID, { waitingFor: "Amy（產品經理）", allowAttachments: false }]]);
     expect(update).not.toHaveBeenCalled();
     expect(screen.queryByTestId("make-external-confirm")).toBeNull();
     const { external } = await stored();
@@ -286,6 +295,99 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     expect(headLabels(card).slice(0, 2)).toEqual(["外部請示卡的連結", "轉回一般請示卡"]);
     expect(strokesOf("外部請示卡的連結")).toEqual([SHARE_ARROW]);
     expect(strokesOf("轉回一般請示卡")).toEqual(STRUCK_SHARE_ARROW);
+  });
+
+  it("允許外部附件 ticked in that window goes along, and the card's switch then stands on", async () => {
+    inject();
+    await open("waiting");
+    fireEvent.click(button("轉成外部請示卡"));
+    const box = screen.getByRole<HTMLInputElement>("checkbox", { name: "允許外部附件" });
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    type("Amy");
+    fireEvent.click(screen.getByTestId("make-external-confirm-btn"));
+    await linkWindow();
+    closeWindow();
+    expect((await stored()).external).toMatchObject({ waitingFor: "Amy", allowAttachments: true });
+    expect(allowSwitch().getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("允許外部附件 is a switch right under 等待外部對象 that saves at once and leaves the rest alone", async () => {
+    injectAsked();
+    await open("external");
+    const rows = [...cardEl().querySelectorAll(".card-meta > *")].map((el) => el.getAttribute("data-testid"));
+    expect(rows.slice(0, 2)).toEqual(["external-waiting-for", "external-allow-attachments"]);
+    const update = vi.spyOn(mockApi, "updateReplyCardExternal");
+    for (const on of [true, false]) {
+      fireEvent.click(allowSwitch());
+      expect(allowSwitch().getAttribute("aria-checked"), "at once").toBe(String(on));
+      await waitFor(async () => expect((await stored()).external!.allowAttachments).toBe(on));
+      await waitFor(() => expect(allowSwitch().getAttribute("aria-busy")).toBe("false"));
+      expect(allowSwitch().getAttribute("aria-checked")).toBe(String(on));
+    }
+    expect(update.mock.calls).toEqual([
+      [CARD_ID, { allowAttachments: true }],
+      [CARD_ID, { allowAttachments: false }],
+    ]);
+    expect((await stored()).external!.waitingFor).toBe(ASKED.waitingFor);
+    expect(cardEl().getAttribute("aria-expanded"), "the press is not one on the card").not.toBe("false");
+  });
+
+  it("a switch that could not be saved goes back and says so; pressed twice it is sent once", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    injectAsked();
+    await open("external");
+    let refuse = (_: Error) => {};
+    const update = vi
+      .spyOn(mockApi, "updateReplyCardExternal")
+      .mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
+    fireEvent.click(allowSwitch());
+    fireEvent.click(allowSwitch());
+    expect(update).toHaveBeenCalledTimes(1);
+    await act(async () => refuse(new TypeError("offline")));
+    expect(allowSwitch().getAttribute("aria-checked")).toBe("false");
+    const row = () => screen.getByTestId("external-allow-attachments").textContent;
+    expect(row()).toBe("允許外部附件儲存失敗，請稍後重試");
+    fireEvent.click(allowSwitch());
+    await waitFor(async () => expect((await stored()).external!.allowAttachments).toBe(true));
+    expect(row()).toBe("允許外部附件");
+  });
+
+  it("a switch pressed just after they answered says that the card has changed, and can no longer be pressed", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(mockApi, "subscribeEvents").mockReturnValue(() => {});
+    injectAsked();
+    await open("external");
+    await act(() => mockApi.answerExternalCard("tok", { optionIdxs: [1] }));
+    fireEvent.click(allowSwitch());
+    expect(await screen.findByText("這張卡剛才已經有變更，請先看最新的內容")).toBeTruthy();
+    await waitFor(() => expect(allowSwitch().disabled).toBe(true));
+    expect(allowSwitch().getAttribute("aria-checked")).toBe("false");
+  });
+
+  it.each([
+    ["they answered", () => injectReview({ external: ALLOWED }), "waiting"],
+    ["confirmed", () => injectConfirmed({ external: ALLOWED }), "answered"],
+  ] as const)("the switch of a card %s still shows how it stood, but cannot be pressed", async (_, seed, tab) => {
+    seed();
+    await open(tab);
+    expect(allowSwitch().disabled).toBe(true);
+    expect(allowSwitch().getAttribute("aria-checked")).toBe("true");
+  });
+
+  it.each([
+    ["waits for the owner", () => injectReview({ externalAnswer: FILES }), "waiting"],
+    ["is confirmed", () => injectConfirmed({ externalAnswer: FILES }), "answered"],
+    ["was replaced by the owner's", () => injectConfirmed({ externalAnswer: FILES, answer: { optionIdxs: [0], text: "", attachments: [] } }), "answered"],
+  ] as const)("their files stand under their answer while it %s, and open in the preview", async (_, seed, tab) => {
+    seed();
+    await open(tab);
+    const strip = screen.getByTestId("external-answer").nextElementSibling!;
+    expect(strip.querySelector("img")!.getAttribute("src")).toContain("/api/chat/attachment/att-img");
+    expect(strip.querySelector("button")!.textContent).toBe("場地報價.pdf");
+    expect(document.querySelector(".md-preview")).toBeNull();
+    fireEvent.click(strip.querySelector("img")!);
+    expect(document.querySelector(".md-preview")).not.toBeNull();
   });
 
   it("確認 and 儲存 wait for something to be filled in, and so does Enter", async () => {
@@ -438,7 +540,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     const card = await open("answered");
     const others = name === "task" ? ["處理時間"] : ["相關任務", "處理時間"]; // a task's own card names no task
     const labels = [...card.querySelectorAll(".card-meta > .card-meta__row > .card-meta__label")].map((el) => el.textContent);
-    expect(labels).toEqual(["等待外部對象", ...others]);
+    expect(labels).toEqual(["等待外部對象", "允許外部附件", ...others]);
     fold();
     expect(screen.queryByText("背景")).toBeNull();
     expect(screen.queryByTestId("external-waiting-for")).toBeNull();

@@ -949,7 +949,7 @@ describe("ResumeSummaryCard renders the SAME snapshot the agent receives", () =>
     );
   });
 
-  it("shows an outside answer as the member gets it: the notice, the picks and the text's length", async () => {
+  it("shows an outside answer as the member gets it: the notice, the picks, the text's length and the number of files", async () => {
     const snapshot = structuredClone(WIRE);
     const card = snapshot.chat![0].card!;
     card.answer_option_idxs = null;
@@ -959,12 +959,13 @@ describe("ResumeSummaryCard renders the SAME snapshot the agent receives", () =>
       notice: "Written by someone outside.",
       option_idxs: [1],
       text_chars: 28,
+      attachments: 2,
       secret_provided: false,
     };
     OVERRIDE.value = toMemberResumeSummary(snapshot);
     const u = await open();
     expect(txt(u.getByTestId("mp-resume-card-external-answer"))).toBe(
-      `Written by someone outside.${R.cardExternalTextCharsLabel} 28`,
+      `Written by someone outside.${R.cardExternalTextCharsLabel} 28${R.cardExternalAttachmentsLabel} 2`,
     );
     expect(
       u.getAllByTestId("mp-resume-card-option").map((o) => o.getAttribute("data-picked")),

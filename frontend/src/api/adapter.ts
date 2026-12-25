@@ -229,6 +229,8 @@ export interface ChatInlineReplyCardView {
     notice: string;
     optionIdxs: number[] | null;
     textChars: number;
+    /** How many files came with it. */
+    attachments: number;
     secretProvided: boolean;
   };
 }
@@ -392,6 +394,8 @@ export interface ReplyCardExternalView {
   /** Whom or what the card waits for: one line of plain text for the owner and
    * members only. */
   waitingFor: string;
+  /** Whether the person asked may attach files. */
+  allowAttachments: boolean;
   /** When the person asked answered. On a waiting card that answer is the owner's
    * to confirm, and no member reads it yet. */
   answeredTs: number | null;
@@ -408,14 +412,19 @@ export interface ReplyCardAnswerPartsView {
 }
 
 /** What the external person answered (wire `ReplyCardExternalAnswerDTO`), never
- * the owner's decision. 🔴 `text` is untrusted: draw it as plain text only. */
-export type ReplyCardExternalAnswerView = ReplyCardAnswerPartsView;
+ * the owner's decision. 🔴 `text` and the file names are untrusted: draw them as
+ * plain text only. */
+export interface ReplyCardExternalAnswerView extends ReplyCardAnswerPartsView {
+  attachments: ChatAttachmentView[];
+}
 
-/** What a write to the external side of a card sends (wire
- * `ReplyCardExternalWriteDTO`). */
-export type ReplyCardExternalWrite = Pick<ReplyCardExternalView, "waitingFor">;
+/** The settings of a card that becomes external (wire `ReplyCardExternalWriteDTO`). */
+export type ReplyCardExternalWrite = Pick<ReplyCardExternalView, "waitingFor" | "allowAttachments">;
 
-/** What handing a card to someone outside, or changing whom it waits for, answers. */
+/** A change to them (wire `ReplyCardExternalPatchDTO`); what is left out stays. */
+export type ReplyCardExternalPatch = Partial<ReplyCardExternalWrite>;
+
+/** What handing a card to someone outside, or changing its settings, answers. */
 export interface ReplyCardExternalReceipt {
   id: string;
   link: string | null;
@@ -465,15 +474,29 @@ export interface ExternalCardView {
   attachments: ExternalCardAttachmentView[];
   /** Longest text an answer may carry, in Unicode characters after trimming. */
   textMaxChars: number;
+  /** How much may be attached to the answer; null when nothing may be. */
+  attachmentLimits: AttachmentLimits | null;
   /** What was answered through the link; null when nothing was. */
-  externalAnswer: ReplyCardAnswerPartsView | null;
+  externalAnswer: ExternalCardAnswerView | null;
   /** Null when the page keeps the plain look. */
   look: ExternalCardLookView | null;
+}
+
+export interface AttachmentLimits {
+  maxCount: number;
+  /** Per file. */
+  maxBytes: number;
+}
+
+/** The answer as the person who gave it reads it: of their files, the names. */
+export interface ExternalCardAnswerView extends ReplyCardAnswerPartsView {
+  attachmentNames: string[];
 }
 
 export interface ExternalCardAnswerInput {
   optionIdxs?: number[];
   text?: string;
+  files?: { file: Blob; filename: string }[];
 }
 
 /** Where a `secret` card's value stands (wire `ReplyCardSecretDTO`). Never the value. */
@@ -2769,9 +2792,10 @@ export interface Api {
    * (`putExternalBaseUrl`).
    */
   makeReplyCardExternal(id: string, write: ReplyCardExternalWrite): Promise<ReplyCardExternalReceipt>;
-  /** Change the note of an external card (`PATCH /api/reply-cards/{id}/external`),
-   * settled or not. The link keeps working. 409 not external. */
-  updateReplyCardExternal(id: string, write: ReplyCardExternalWrite): Promise<ReplyCardExternalReceipt>;
+  /** Change the settings of an external card (`PATCH /api/reply-cards/{id}/external`).
+   * The link keeps working. 409 not external, or `allowAttachments` once the person
+   * asked has answered or the card is settled. */
+  updateReplyCardExternal(id: string, change: ReplyCardExternalPatch): Promise<ReplyCardExternalReceipt>;
   /** Turn a waiting external card back into an ordinary one
    * (`DELETE /api/reply-cards/{id}/external`, owner only); its link stops working.
    * 409 not external, already answered outside, or no longer waiting. */

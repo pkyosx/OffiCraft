@@ -186,6 +186,7 @@ export type WireReplyCardExternalReceipt =
 
 /** Mirrors `ReplyCardExternalWriteDTO`: the note of an external card. */
 export type WireReplyCardExternalWrite = components["schemas"]["ReplyCardExternalWriteDTO"];
+export type WireReplyCardExternalPatch = components["schemas"]["ReplyCardExternalPatchDTO"];
 
 /** Mirrors `ExternalCardDTO`: a card as the holder of its link reads it. */
 export type WireExternalCard = components["schemas"]["ExternalCardDTO"];

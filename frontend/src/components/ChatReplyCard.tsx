@@ -40,7 +40,7 @@ import {
   settledCardMayStillChange,
 } from "../lib/replyCardReceipt";
 import { awaitsExternal } from "../lib/externalCard";
-import { ReplyCardWaitingForRow } from "./ReplyCardExternal";
+import { ReplyCardExternalSettingsRows } from "./ReplyCardExternal";
 import { useInlineReplyCardActions } from "./InlineReplyCardActions";
 import type { PressMenuItem } from "./ChatMessagePressMenu";
 import { Markdown } from "./Markdown";
@@ -501,7 +501,7 @@ export function ChatReplyCard({
           {card && (card.task || card.external || handledTs !== null) && (
             <div className="card-meta">
               {card.external && (
-                <ReplyCardWaitingForRow waitingFor={card.external.waitingFor} onChange={actions.updateExternal} />
+                <ReplyCardExternalSettingsRows card={card} onChange={actions.updateExternal} />
               )}
               {card.task && (
                 <ChatReplyCardTaskRow

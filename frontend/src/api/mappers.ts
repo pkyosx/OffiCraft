@@ -126,6 +126,7 @@ import type {
   WireReplyCardCount,
   WireReplyCardSnoozeReceipt,
   WireReplyCardExternalReceipt,
+  WireReplyCardExternalPatch,
   WireReplyCardExternalWrite,
   WireTaskRef,
   WireWebhookEndpoint,
@@ -166,6 +167,7 @@ import type {
   ReplyCardCounts,
   ReplyCardSnoozeReceipt,
   ReplyCardExternalReceipt,
+  ReplyCardExternalPatch,
   ReplyCardExternalWrite,
   ReplyCardExternalView,
   TaskRefView,
@@ -552,6 +554,7 @@ export function toChatInlineReplyCard(
             notice: w.external_answer.notice,
             optionIdxs: w.external_answer.option_idxs,
             textChars: w.external_answer.text_chars,
+            attachments: w.external_answer.attachments,
             secretProvided: w.external_answer.secret_provided,
           },
         }
@@ -632,7 +635,12 @@ function toReplyCardExternal(
   w: WireReplyCard["external"],
 ): ReplyCardExternalView | null {
   return w
-    ? { waitingFor: w.external_waiting_for, answeredTs: w.answered_ts, link: w.link }
+    ? {
+        waitingFor: w.external_waiting_for,
+        allowAttachments: w.external_allow_attachments,
+        answeredTs: w.answered_ts,
+        link: w.link,
+      }
     : null;
 }
 
@@ -641,7 +649,11 @@ export function toReplyCardExternalReceipt(w: WireReplyCardExternalReceipt): Rep
 }
 
 export function toWireExternalWrite(write: ReplyCardExternalWrite): WireReplyCardExternalWrite {
-  return { waiting_for: write.waitingFor };
+  return { waiting_for: write.waitingFor, allow_attachments: write.allowAttachments };
+}
+
+export function toWireExternalPatch(change: ReplyCardExternalPatch): WireReplyCardExternalPatch {
+  return { waiting_for: change.waitingFor ?? null, allow_attachments: change.allowAttachments ?? null };
 }
 
 /** Map one wire LIGHT list row → the view-model `ReplyCardRow`. It maps only
@@ -700,6 +712,13 @@ export function toReplyCard(w: WireReplyCard): ReplyCard {
       ? {
           optionIdxs: w.external_answer.option_idxs,
           text: w.external_answer.text ?? "",
+          attachments: w.external_answer.attachments.map((a) => ({
+            id: a.id,
+            url: a.url,
+            filename: a.filename ?? "",
+            mime: a.mime ?? "",
+            isImage: a.is_image ?? false,
+          })),
           secretProvided: w.external_answer.secret_provided,
         }
       : null,

@@ -140,13 +140,14 @@ describe("the secret block", () => {
 });
 
 describe("an external card", () => {
-  const external = { external_waiting_for: "Amy (PM)", answered_ts: 200, link: "https://s.example/ask#t" };
-  const want = { waitingFor: "Amy (PM)", answeredTs: 200, link: "https://s.example/ask#t" };
-  const answer = { notice: "Not the Owner.", option_idxs: [1], text: "but later", secret_provided: false };
+  const external = { external_waiting_for: "Amy (PM)", external_allow_attachments: true, answered_ts: 200, link: "https://s.example/ask#t" };
+  const want = { waitingFor: "Amy (PM)", allowAttachments: true, answeredTs: 200, link: "https://s.example/ask#t" };
+  const file = { id: "att-1", url: "/api/chat/attachment/att-1", filename: "plan.pdf", mime: "application/pdf", is_image: false };
+  const answer = { notice: "Not the Owner.", option_idxs: [1], text: "but later", attachments: [file], secret_provided: false };
 
   it("a row carries its note, the answer's time and the link, and whether the owner answered himself", () => {
     const theirs = toReplyCardRow(
-      wireRow({ status: "answered", external, external_answer: { ...answer, options: ["Drop"] } }),
+      wireRow({ status: "answered", external, external_answer: { ...answer, attachments: 1, options: ["Drop"] } }),
     );
     expect(theirs.external).toEqual(want);
     expect(theirs.ownerAnswered).toBe(false);
@@ -170,7 +171,12 @@ describe("an external card", () => {
       external_answer: answer,
     } as unknown as WireReplyCard);
     expect(card.external).toEqual(want);
-    expect(card.externalAnswer).toEqual({ optionIdxs: [1], text: "but later", secretProvided: false });
+    expect(card.externalAnswer).toEqual({
+      optionIdxs: [1],
+      text: "but later",
+      attachments: [{ id: "att-1", url: "/api/chat/attachment/att-1", filename: "plan.pdf", mime: "application/pdf", isImage: false }],
+      secretProvided: false,
+    });
     expect(card.answer).toBeNull();
   });
 });

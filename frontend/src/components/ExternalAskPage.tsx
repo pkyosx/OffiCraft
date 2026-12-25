@@ -14,6 +14,12 @@ import type {
   ExternalCardView,
 } from "../api/adapter";
 import { ApiError, isHttpStatus } from "../api/errors";
+import {
+  ATTACH_ACCEPT,
+  STAGING_TARGET_PER_MOUNT,
+  useAttachmentStaging,
+  type AttachmentStaging,
+} from "../hooks/useAttachmentStaging";
 import { useIsMobile } from "../hooks/useIsMobile";
 import {
   askPageThemeAt,
@@ -27,6 +33,7 @@ import { externalAskToken } from "../lib/externalCard";
 import { paintPastelLook } from "../lib/pastelLook";
 import { canvasLayout } from "../lib/themePaint";
 import { BrandLogo } from "./BrandLogo";
+import { ComposerAttachmentPreview } from "./ComposerAttachmentPreview";
 import { Markdown } from "./Markdown";
 import {
   ReplyCardSecretBox,
@@ -166,6 +173,20 @@ function Ask({ token }: { token: string }) {
     [token],
   );
 
+  /** A try with files whose fate is not known. The station may have refused it
+   * before the files arrived, and the browser then loses the reason. */
+  const onLost = useCallback(
+    async (refusal: Refusal) => {
+      try {
+        setView(await readView(token, refusal, true));
+      } catch (e) {
+        // The form stays as it is, to send again.
+        console.warn("ExternalAskPage: re-read after a lost try failed", e);
+      }
+    },
+    [token],
+  );
+
   const theme = view.kind === "card" ? view.theme : null;
   return (
     <>
@@ -183,6 +204,7 @@ function Ask({ token }: { token: string }) {
               setView({ ...view, unsent: undefined, card: { ...view.card, state: "review", externalAnswer: answer } })
             }
             onRefused={onRefused}
+            onLost={onLost}
           />
         ) : (
           <AskNotice kind={view.kind} unsent={view.unsent} onRetry={() => setAttempt((n) => n + 1)} />
@@ -295,12 +317,14 @@ function AskCard({
   unsent,
   onSent,
   onRefused,
+  onLost,
 }: {
   token: string;
   card: ExternalCardView;
   unsent?: Unsent;
   onSent: (answer: SentAnswer) => void;
   onRefused: (refusal: Refusal) => Promise<void>;
+  onLost: (refusal: Refusal) => Promise<void>;
 }) {
   return (
     <article className="reply-card" data-testid="ask-card" data-state={card.state}>
@@ -313,7 +337,7 @@ function AskCard({
       )}
       <AskAttachments attachments={card.attachments} />
       {card.state === "open" ? (
-        <AskForm token={token} card={card} onSent={onSent} onRefused={onRefused} />
+        <AskForm token={token} card={card} onSent={onSent} onRefused={onRefused} onLost={onLost} />
       ) : card.state === "taken" ? (
         <ReplyOptionChips card={card} pickable={false} />
       ) : (
@@ -342,6 +366,12 @@ function AskAnswered({ card }: { card: ExternalCardView }) {
         <div className="ask__answer-line" key={i}>
           <CheckIcon size={18} aria-hidden="true" />
           <span>{line}</span>
+        </div>
+      ))}
+      {(answer?.attachmentNames ?? []).map((name, i) => (
+        <div className="ask__answer-line" key={`file-${i}`} data-testid="ask-sent-file">
+          <PaperclipIcon size={18} aria-hidden="true" />
+          <span>{name}</span>
         </div>
       ))}
     </section>
@@ -415,7 +445,12 @@ interface Refusal {
 const sameAnswer = (a: SentAnswer, b: SentAnswer) =>
   a.text === b.text &&
   a.secretProvided === b.secretProvided &&
-  (a.optionIdxs ?? []).join() === (b.optionIdxs ?? []).join();
+  (a.optionIdxs ?? []).join() === (b.optionIdxs ?? []).join() &&
+  // Not by name: the station cleans those.
+  a.attachmentNames.length === b.attachmentNames.length;
+
+/** Why the last try failed, as far as it changes what to do next. */
+type SendFailure = "again" | "attachmentsOff" | "attachmentsRefused";
 
 /** The answer box of an open card: a single card's option answers on the click,
  * as on the owner's pages; a multi card collects and sends with the button. */
@@ -424,43 +459,57 @@ function AskForm({
   card,
   onSent,
   onRefused,
+  onLost,
 }: {
   token: string;
   card: ExternalCardView;
   onSent: (answer: SentAnswer) => void;
   onRefused: (refusal: Refusal) => Promise<void>;
+  onLost: (refusal: Refusal) => Promise<void>;
 }) {
   const { t, msg } = useI18n();
   const multi = card.selectMode === "multi";
   const [selected, setSelected] = useState<number[]>(() => initialSelection(card));
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<SendFailure | null>(null);
+  const staging = useAttachmentStaging(STAGING_TARGET_PER_MOUNT, card.attachmentLimits);
+  const staged = staging.pendingAttachments;
   const mayHaveLanded = useRef(false);
   const typed = text.trim();
   const tooLong = [...typed].length > card.textMaxChars;
 
+  // The owner turned attachments off: a card read again after a failed try says so.
+  const { clearAttachments } = staging;
+  const attachmentsOff = card.attachmentLimits === null && staged.length > 0;
+  useEffect(() => {
+    if (!attachmentsOff) return;
+    clearAttachments();
+    setFailure("attachmentsOff");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new function every render
+  }, [attachmentsOff]);
+
   /** Rejects when the answer did not go through, with the box left as it was. */
   async function send(post: () => Promise<void>, answer: SentAnswer, words: string[]) {
+    const withFiles = answer.attachmentNames.length > 0;
     setBusy(true);
-    setFailed(false);
+    setFailure(null);
     try {
       await post();
       onSent(answer);
     } catch (e) {
       console.warn("ExternalAskPage: answer failed", e);
-      if (isHttpStatus(e, 409) || isHttpStatus(e, 404)) {
-        await onRefused({
-          words,
-          mayHaveLanded: mayHaveLanded.current,
-          sent: (stored) => sameAnswer(stored, answer),
-        });
-        // Seen only if the card turned out to be open still.
-        setFailed(true);
-      } else {
-        if (!(e instanceof ApiError) || e.status >= 500) mayHaveLanded.current = true;
-        setFailed(true);
-      }
+      const refused = isHttpStatus(e, 409) || isHttpStatus(e, 404);
+      if (!refused && (!(e instanceof ApiError) || e.status >= 500)) mayHaveLanded.current = true;
+      // A relay in front of the station refuses a large request with 413.
+      setFailure(withFiles && (isHttpStatus(e, 400) || isHttpStatus(e, 413)) ? "attachmentsRefused" : "again");
+      const refusal: Refusal = {
+        words,
+        mayHaveLanded: mayHaveLanded.current,
+        sent: (stored) => sameAnswer(stored, answer),
+      };
+      if (refused) await onRefused(refusal);
+      else if (withFiles && !(e instanceof ApiError)) await onLost(refusal);
       throw e;
     } finally {
       setBusy(false);
@@ -472,15 +521,18 @@ function AskForm({
     const input: ExternalCardAnswerInput = {
       ...(optionIdxs.length > 0 ? { optionIdxs } : {}),
       ...(words ? { text: words } : {}),
+      ...(staged.length > 0 ? { files: staged.map(({ file, filename }) => ({ file, filename })) } : {}),
     };
+    const attachmentNames = staged.map((a) => a.filename);
     void send(
       () => api.answerExternalCard(token, input),
-      { optionIdxs: optionIdxs.length > 0 ? optionIdxs : null, text: words, secretProvided: false },
-      [...optionIdxs.map((i) => card.options[i].text), ...(typed ? [typed] : [])],
+      { optionIdxs: optionIdxs.length > 0 ? optionIdxs : null, text: words, attachmentNames, secretProvided: false },
+      [...optionIdxs.map((i) => card.options[i].text), ...(typed ? [typed] : []), ...attachmentNames],
     ).catch(() => {});
   }
 
-  const canSend = !busy && !tooLong && (typed !== "" || (multi && selected.length > 0));
+  const canSend =
+    !busy && !tooLong && (typed !== "" || staged.length > 0 || (multi && selected.length > 0));
   return (
     <>
       {card.kind === "secret" ? (
@@ -489,7 +541,7 @@ function AskForm({
           onProvide={(value) =>
             send(
               () => api.provideExternalCardSecret(token, value),
-              { optionIdxs: null, text: "", secretProvided: true },
+              { optionIdxs: null, text: "", attachmentNames: [], secretProvided: true },
               // Never the value itself.
               [],
             )
@@ -512,6 +564,8 @@ function AskForm({
         text={text}
         onText={setText}
         invalid={tooLong}
+        busy={busy}
+        staging={card.attachmentLimits ? staging : null}
         canSend={canSend}
         onSend={() => canSend && sendAnswer(multi ? selected : [], typed)}
       />
@@ -520,27 +574,43 @@ function AskForm({
           {msg.askTooLong(card.textMaxChars)}
         </div>
       )}
-      {failed && (
+      {busy && staged.length > 0 && (
+        <p className="ask__note" role="status" data-testid="ask-sending">
+          {t.ask.sending}
+        </p>
+      )}
+      {failure && !busy && (
         <div className="reply-card__error" role="alert" data-testid="ask-send-error">
-          {t.ask.sendError}
+          {
+            {
+              again: t.ask.sendError,
+              attachmentsOff: t.ask.attachmentsOffError,
+              attachmentsRefused: t.ask.attachmentsRefusedError,
+            }[failure]
+          }
         </div>
       )}
     </>
   );
 }
 
-/** ReplyComposer's box without what needs a session: files, mentions, suggested
- * replies and the draft store. */
+/** ReplyComposer's box without what needs a session: mentions, suggested replies
+ * and the draft store. */
 function AskComposer({
   text,
   onText,
   invalid,
+  busy,
+  staging,
   canSend,
   onSend,
 }: {
   text: string;
   onText: (text: string) => void;
   invalid: boolean;
+  busy: boolean;
+  /** Null while the card takes no attachments. */
+  staging: AttachmentStaging | null;
   canSend: boolean;
   onSend: () => void;
 }) {
@@ -548,12 +618,44 @@ function AskComposer({
   const isMobile = useIsMobile();
   const composing = useRef(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
     if (inputRef.current) autosizeTextarea(inputRef.current);
   }, [text]);
   return (
     <div className="reply-composer">
+      {staging && (staging.pendingAttachments.length > 0 || staging.attachError) && (
+        <ComposerAttachmentPreview
+          pendingAttachments={staging.pendingAttachments}
+          attachError={staging.attachError}
+          onRemove={(key) => busy || staging.removeAttachment(key)}
+        />
+      )}
       <div className="chat__composer-row">
+        {staging && (
+          <>
+            <input
+              ref={fileInputRef}
+              className="chat__file-input"
+              type="file"
+              accept={ATTACH_ACCEPT}
+              multiple
+              hidden
+              onChange={staging.onPickFile}
+              data-testid="ask-file-input"
+            />
+            <button
+              type="button"
+              className="chat__attach"
+              aria-label={t.chat.attachLabel}
+              title={t.chat.attachLabel}
+              disabled={busy}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <PaperclipIcon size={18} />
+            </button>
+          </>
+        )}
         <textarea
           ref={inputRef}
           className="chat__input"
@@ -562,7 +664,9 @@ function AskComposer({
           aria-label={t.ask.inputPlaceholder}
           aria-invalid={invalid}
           placeholder={t.ask.inputPlaceholder}
+          readOnly={busy}
           onChange={(e) => onText(e.target.value)}
+          onPaste={busy ? undefined : staging?.onPaste}
           onCompositionStart={() => {
             composing.current = true;
           }}

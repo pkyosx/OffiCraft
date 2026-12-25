@@ -911,6 +911,13 @@ func trimmedOrEmpty(p *string) string {
 	return strings.TrimSpace(strOrEmpty(p))
 }
 
+func boolOr(p *bool, fallback bool) bool {
+	if p == nil {
+		return fallback
+	}
+	return *p
+}
+
 func intOr(p *int, fallback int) int {
 	if p == nil {
 		return fallback

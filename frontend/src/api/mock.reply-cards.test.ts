@@ -366,13 +366,13 @@ describe("mock reply-card api", () => {
 });
 
 describe("an external card when its task closes", () => {
-  const picked = { optionIdxs: [0], text: "", secretProvided: false };
+  const picked = { optionIdxs: [0], text: "", attachments: [], secretProvided: false };
   const handedOut = (id: string, over: Partial<ReplyCard> = {}) =>
     __injectMockReplyCard(
       mkCard({
         id,
         task: { id: "T-7", typeKey: "", title: "t" },
-        external: { waitingFor: "", answeredTs: null, link: `https://s.example/ask#${id}.sig` },
+        external: { waitingFor: "", allowAttachments: false, answeredTs: null, link: `https://s.example/ask#${id}.sig` },
         ...over,
       })
     );

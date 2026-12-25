@@ -43,7 +43,7 @@ describe("reportThisAddress", () => {
       ["https://studio.example"],
     ]);
     inject();
-    expect((await turnReplyCardExternal(ID, { waitingFor: "Bo" })).link).toMatch(/^https:\/\/studio\.example\/ask#/);
+    expect((await turnReplyCardExternal(ID, { waitingFor: "Bo", allowAttachments: false })).link).toMatch(/^https:\/\/studio\.example\/ask#/);
   });
 
   it("reports again when the same address is loaded again", async () => {
@@ -72,7 +72,7 @@ describe("reportThisAddress", () => {
 describe("turnReplyCardExternal", () => {
   it("answers with the link, and the card is external and says whom it waits for", async () => {
     inject();
-    const receipt = await turnReplyCardExternal(ID, { waitingFor: "Amy" });
+    const receipt = await turnReplyCardExternal(ID, { waitingFor: "Amy", allowAttachments: false });
     expect(receipt.id).toBe(ID);
     expect(receipt.link).toMatch(/^https:\/\/officraft\.example\.com\/ask#rc-aaaaaaaaaaaa\.\w+$/);
     expect((await mockApi.getReplyCard(ID)).external).toMatchObject({
@@ -83,14 +83,14 @@ describe("turnReplyCardExternal", () => {
 
   it("a card taken back and handed out again has the same link", async () => {
     inject();
-    const first = await turnReplyCardExternal(ID, { waitingFor: "Bo" });
+    const first = await turnReplyCardExternal(ID, { waitingFor: "Bo", allowAttachments: false });
     await mockApi.turnBackExternalReplyCard(ID);
-    expect((await turnReplyCardExternal(ID, { waitingFor: "Bo" })).link).toBe(first.link);
+    expect((await turnReplyCardExternal(ID, { waitingFor: "Bo", allowAttachments: false })).link).toBe(first.link);
   });
 
   it("an answered card cannot be taken back, before and after it is settled", async () => {
     inject();
-    const { link } = await turnReplyCardExternal(ID, { waitingFor: "Bo" });
+    const { link } = await turnReplyCardExternal(ID, { waitingFor: "Bo", allowAttachments: false });
     await mockApi.answerExternalCard(link!.split("#")[1], { text: "好" });
     await expect(mockApi.turnBackExternalReplyCard(ID)).rejects.toMatchObject({ status: 409 });
     expect((await mockApi.getReplyCard(ID)).externalAnswer?.text).toBe("好");
@@ -102,15 +102,15 @@ describe("turnReplyCardExternal", () => {
     inject();
     __setMockExternalBaseUrl(null);
     openStationOn("http://localhost:7755");
-    await expect(turnReplyCardExternal(ID, { waitingFor: "Bo" })).rejects.toBeInstanceOf(NoPublicAddressError);
+    await expect(turnReplyCardExternal(ID, { waitingFor: "Bo", allowAttachments: false })).rejects.toBeInstanceOf(NoPublicAddressError);
     openStationOn("https://station.example");
-    expect((await turnReplyCardExternal(ID, { waitingFor: "Amy" })).link).toMatch(/^https:\/\/station\.example\/ask#/);
+    expect((await turnReplyCardExternal(ID, { waitingFor: "Amy", allowAttachments: false })).link).toMatch(/^https:\/\/station\.example\/ask#/);
     expect((await mockApi.getReplyCard(ID)).external?.waitingFor).toBe("Amy");
   });
 
   it("a card somebody else handled is an ordinary 409, not a missing address", async () => {
     inject("answered");
     openStationOn("http://localhost:7755");
-    await expect(turnReplyCardExternal(ID, { waitingFor: "Bo" })).rejects.toMatchObject({ status: 409 });
+    await expect(turnReplyCardExternal(ID, { waitingFor: "Bo", allowAttachments: false })).rejects.toMatchObject({ status: 409 });
   });
 });

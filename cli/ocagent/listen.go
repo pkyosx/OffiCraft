@@ -969,14 +969,16 @@ func printReplyCardAnswered(out io.Writer, id string, card map[string]any, about
 		replyCardReadCall(id))
 }
 
-// 🔴 Never print what the external person wrote: this line lands in a member's
-// terminal, where outside text could pose as a system line or an instruction.
+// 🔴 Never print what the external person wrote, a file's name included: this line
+// lands in a member's terminal, where outside text could pose as a system line or an
+// instruction.
 // The options are the card author's own wording.
 func printReplyCardAnsweredExternally(out io.Writer, id string, card, external map[string]any, about string) {
 	parts := pickedOptions(external, card)
 	if text := strOrEmpty(external["text"]); text != "" {
 		parts = append(parts, fmt.Sprintf("wrote a reply (%d chars)", utf8.RuneCountInString(text)))
 	}
+	parts = append(parts, attachmentsNote(external)...)
 	if provided, _ := external["secret_provided"].(bool); provided {
 		parts = append(parts, "provided the secret, "+secretRetrievalHint(about))
 	}
@@ -1051,16 +1053,7 @@ func renderReplyCardAnswer(card map[string]any) string {
 		if text := strings.TrimSpace(strOrEmpty(answer["text"])); text != "" {
 			parts = append(parts, fmt.Sprintf("%q", renderMessageBody(text, replyCardFullReadTool)))
 		}
-		nAtts := 0
-		switch atts := answer["attachments"].(type) {
-		case []any:
-			nAtts = len(atts)
-		case float64:
-			nAtts = int(atts)
-		}
-		if nAtts > 0 {
-			parts = append(parts, fmt.Sprintf("+%d attachment(s)", nAtts))
-		}
+		parts = append(parts, attachmentsNote(answer)...)
 		// Only beside a decision read above: an excerpt is never an answer on its
 		// own, so it must not hide a decision this build failed to read.
 		if excerpt := strings.TrimSpace(strOrEmpty(answer["reply_excerpt"])); excerpt != "" && len(parts) > 0 {
@@ -1075,6 +1068,22 @@ func renderReplyCardAnswer(card map[string]any) string {
 		return unreadableAnswerNotice
 	}
 	return strings.Join(parts, " — ")
+}
+
+// attachmentsNote says how many files an answer has, whether it lists them (a card)
+// or counts them (a list row); it is empty when there are none.
+func attachmentsNote(answer map[string]any) []string {
+	n := 0
+	switch atts := answer["attachments"].(type) {
+	case []any:
+		n = len(atts)
+	case float64:
+		n = int(atts)
+	}
+	if n <= 0 {
+		return nil
+	}
+	return []string{fmt.Sprintf("+%d attachment(s)", n)}
 }
 
 func pickedOptions(answer, card map[string]any) []string {

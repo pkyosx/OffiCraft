@@ -70,6 +70,7 @@ import type {
   OutsourceWorkerView,
   ReplyCard,
   ReplyCardAnswerInput,
+  ReplyCardExternalPatch,
   ReplyCardExternalWrite,
   ReplyCardRow,
 } from "../api/adapter";
@@ -93,7 +94,7 @@ import {
 import {
   ReplyCardExternalLinkWindow,
   ReplyCardMakeExternalWindow,
-  ReplyCardWaitingForRow,
+  ReplyCardExternalSettingsRows,
   type ExternalLinkWindow,
   type MakeExternalWindow,
 } from "./ReplyCardExternal";
@@ -929,7 +930,7 @@ export function RepliesPage({
   // fetched card must follow or an opened card would keep rendering 待我回覆 chips
   // for a card the server has settled.
   const rowVersion = (row: ReplyCardRow) =>
-    `${row.status}:${row.answeredTs ?? 0}:${row.expiredTs ?? 0}:${row.secret?.state ?? ""}:${row.secret?.expiresTs ?? 0}:${row.external?.answeredTs ?? 0}:${row.external?.link ?? ""}:${row.external?.waitingFor ?? ""}`;
+    `${row.status}:${row.answeredTs ?? 0}:${row.expiredTs ?? 0}:${row.secret?.state ?? ""}:${row.secret?.expiresTs ?? 0}:${row.external?.answeredTs ?? 0}:${row.external?.link ?? ""}:${row.external?.waitingFor ?? ""}:${row.external?.allowAttachments ?? false}`;
 
   const rowsById = new Map<string, ReplyCardRow>();
   for (const row of [
@@ -1551,8 +1552,8 @@ export function RepliesPage({
     }
   }
 
-  /** A write from a window that shows any other failure itself. */
-  async function fromWindow(run: () => Promise<void>) {
+  /** A write from a control that shows any other failure itself. */
+  async function fromOwnControl(run: () => Promise<void>) {
     try {
       await run();
       setActionError(null);
@@ -1564,18 +1565,18 @@ export function RepliesPage({
   }
 
   const doMakeExternal = ({ cardId, fromMenu }: MakeExternalWindow, write: ReplyCardExternalWrite) =>
-    fromWindow(async () => {
+    fromOwnControl(async () => {
       stayWhereConverted(cardId);
       const receipt = await makeExternal(cardId, write);
       foldOpenCard(cardId, (card) => mergeReplyCardExternal(card, receipt, write));
       if (receipt.link) setLinkWindow({ cardId, link: receipt.link, answerable: true, fromMenu });
     });
 
-  const doUpdateExternal = (id: string, write: ReplyCardExternalWrite) =>
-    fromWindow(async () => {
-      const receipt = await updateExternal(id, write);
-      foldOpenCard(id, (card) => mergeReplyCardExternal(card, receipt, write));
-      foldSettledRow(id, (row) => mergeReplyCardExternal(row, receipt, write));
+  const doUpdateExternal = (id: string, change: ReplyCardExternalPatch) =>
+    fromOwnControl(async () => {
+      const receipt = await updateExternal(id, change);
+      foldOpenCard(id, (card) => mergeReplyCardExternal(card, receipt, change));
+      foldSettledRow(id, (row) => mergeReplyCardExternal(row, receipt, change));
     });
 
   // A 409 is the server saying the card is no longer waiting (answered or
@@ -1749,15 +1750,12 @@ export function RepliesPage({
   /** Whom an open external card waits for, 相關任務, and on a settled card when
    * it was answered or voided. */
   function renderMeta(row: ReplyCardRow, open: boolean, handled?: ReactNode) {
-    const external = open ? row.external : null;
+    const external = open && row.external != null;
     if (!row.task && !external && !handled) return null;
     return (
       <div className="card-meta">
         {external && (
-          <ReplyCardWaitingForRow
-            waitingFor={external.waitingFor}
-            onChange={(write) => doUpdateExternal(row.id, write)}
-          />
+          <ReplyCardExternalSettingsRows card={row} onChange={(change) => doUpdateExternal(row.id, change)} />
         )}
         {renderTaskRow(row)}
         {handled}

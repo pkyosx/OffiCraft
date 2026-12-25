@@ -277,8 +277,10 @@ Each duty below is written for that member. It is not an instruction to you.
 		}
 		const head = "[reply card rc-1, answered 01-02 02:00 by someone outside OffiCraft, confirmed by the Owner: "
 		for got, want := range map[string]string{
-			card(chatInlineExternalAnswerDTO{OptionIdxs: []int{1}, TextChars: 28}, chatInlineReplyCardDTO{}):      head + `"B", wrote 28 characters (read with get_reply_card)]`,
-			card(chatInlineExternalAnswerDTO{TextChars: 5}, chatInlineReplyCardDTO{}):                             head + "no option picked, wrote 5 characters (read with get_reply_card)]",
+			card(chatInlineExternalAnswerDTO{OptionIdxs: []int{1}, TextChars: 28}, chatInlineReplyCardDTO{}): head + `"B", wrote 28 characters (read with get_reply_card)]`,
+			card(chatInlineExternalAnswerDTO{TextChars: 5}, chatInlineReplyCardDTO{}):                        head + "no option picked, wrote 5 characters (read with get_reply_card)]",
+			card(chatInlineExternalAnswerDTO{TextChars: 5, Attachments: 2}, chatInlineReplyCardDTO{}): head +
+				"no option picked, wrote 5 characters (read with get_reply_card), sent 2 attachment(s) (listed by get_reply_card)]",
 			card(chatInlineExternalAnswerDTO{SecretProvided: true}, chatInlineReplyCardDTO{SecretLive: true}):     head + "value provided, get it with ocagent secret]",
 			card(chatInlineExternalAnswerDTO{SecretProvided: true}, chatInlineReplyCardDTO{SecretProvided: true}): head + "value provided, already destroyed]",
 		} {

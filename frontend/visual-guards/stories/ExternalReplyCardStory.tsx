@@ -16,6 +16,9 @@ import "../../src/components/tasks.css";
 
 const LONG = "x".repeat(160);
 const TOKEN = "story-token";
+const PICTURE =
+  "data:image/svg+xml," +
+  encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="#8ab"/></svg>');
 
 let seeded = false;
 function seed() {
@@ -43,14 +46,23 @@ function seed() {
     answer: null,
     external: {
       waitingFor: `${LONG.slice(0, 20)} https://x.example/${LONG}`,
+      allowAttachments: id === "rc-asked",
       answeredTs: null,
       link: `https://station.example/ask#${id === "rc-asked" ? TOKEN : id}`,
     },
     ...over,
   });
   const theirs = {
-    external: { waitingFor: LONG, answeredTs: now - 90, link: "https://station.example/ask#x" },
-    externalAnswer: { optionIdxs: [0], text: LONG, secretProvided: false },
+    external: { waitingFor: LONG, allowAttachments: false, answeredTs: now - 90, link: "https://station.example/ask#x" },
+    externalAnswer: {
+      optionIdxs: [0],
+      text: LONG,
+      attachments: [
+        { id: "att-picture", url: PICTURE, filename: "plan.svg", mime: "image/svg+xml", isImage: true },
+        { id: "att-file", url: "/api/chat/attachment/att-file", filename: `${LONG}.pdf`, mime: "application/pdf", isImage: false },
+      ],
+      secretProvided: false,
+    },
   };
   __injectMockReplyCard(card("rc-plain", { external: null }));
   __injectMockReplyCard(

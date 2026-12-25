@@ -1396,6 +1396,7 @@ def test_external_answer_reaches_members_only_once_confirmed(client, owner_token
     for reader, want in ((owner_token, link), (asker.token, link), (bystander, None)):
         assert _get_card(client, reader, card_id)["external"] == {
             "link": want, "answered_ts": None, "external_waiting_for": "Mailed to Amy",
+            "external_allow_attachments": False,
         }
 
     seen = client.get(f"/api/external-cards/{token}")
@@ -1464,6 +1465,7 @@ def test_whom_an_external_card_waits_for_changes_before_and_after_the_card_is_se
     other = hire_member(client, owner_token, "conf-external-waiting")
     assert change({"waiting_for": "x"}, mint_member_token(client, owner_token, other, ttl_days=1)) == 403
     assert change({}) == 400
+    assert change({"waiting_for": " ", "allow_attachments": True}) == 400
     assert waiting_for() == "Mailed to Amy"
     assert change({"waiting_for": "Line one\nline two"}) == 200
     assert waiting_for() == "Line one line two"
@@ -1479,6 +1481,48 @@ def test_whom_an_external_card_waits_for_changes_before_and_after_the_card_is_se
     assert r.status_code == 200, r.text
     assert change({"waiting_for": "Answered on Friday"}) == 200
     assert waiting_for() == "Answered on Friday"
+
+
+def test_files_from_outside_reach_members_only_once_confirmed(client, owner_token, asker):
+    card_id, token = _open_external_card(client, owner_token, asker)
+
+    def limits():
+        return client.get(f"/api/external-cards/{token}").json()["attachment_limits"]
+
+    def allow(value: bool) -> int:
+        return client.patch(
+            f"/api/reply-cards/{card_id}/external", json={"allow_attachments": value}, headers=_auth(asker.token)
+        ).status_code
+
+    def send(*files):
+        return client.post(
+            f"/api/external-cards/{token}/answer",
+            files=[("answer", (None, "{}")), *(("files", (name, content)) for name, content in files)],
+        )
+
+    assert limits() is None
+    assert send(("plan.pdf", b"x")).status_code == 409
+    assert allow(True) == 200
+    assert limits() == {"max_count": 5, "max_bytes": 20 * 1024 * 1024}
+    assert send(*[(f"{n}.txt", b"x") for n in range(6)]).status_code == 400
+    assert send().status_code == 400
+    r = send(("floor-plan.pdf", b"x"), ("notes.txt", b"hello"))
+    assert r.status_code == 200 and r.json() == {"state": "review"}, r.text
+    assert allow(False) == 409
+    seen = client.get(f"/api/external-cards/{token}").json()
+    assert seen["external_answer"]["attachment_names"] == ["floor-plan.pdf", "notes.txt"], seen
+
+    read = _get_card(client, owner_token, card_id)["external_answer"]["attachments"]
+    assert [a["filename"] for a in read] == ["floor-plan.pdf", "notes.txt"], read
+    for path in (f"/api/reply-cards/{card_id}", "/api/reply-cards"):
+        body = client.get(path, headers=_auth(asker.token)).text
+        assert "floor-plan" not in body and read[0]["id"] not in body, body
+
+    r = client.post(f"/api/reply-cards/{card_id}/external-answer/confirm", headers=_auth(owner_token))
+    assert r.status_code == 200, r.text
+    assert _get_card(client, asker.token, card_id)["external_answer"]["attachments"] == read
+    r = client.get(f"/api/chat/attachment/{read[1]['id']}", headers=_auth(asker.token))
+    assert r.status_code == 200 and r.content == b"hello", r.text
 
 
 def test_the_external_look_follows_the_setting(client, owner_token, asker):
@@ -1538,6 +1582,7 @@ def test_refusals_of_whom_an_external_card_waits_for(client, owner_token, asker)
     _set_external_base_url(client, owner_token)
     for body in (
         {"external_waiting_for": "Mailed to Amy"},
+        {"external_allow_attachments": True},
         {"external": True, "external_waiting_for": "a" * 201},
         {"external": True},
         {"external": True, "external_waiting_for": " \n "},

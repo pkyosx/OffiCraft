@@ -4,7 +4,7 @@
 // this page's credential route is "none".
 
 import type { components } from "./generated/schema";
-import type { ExternalCardAnswerInput, ExternalCardView, ReplyCardAnswerPartsView } from "./adapter";
+import type { ExternalCardAnswerInput, ExternalCardAnswerView, ExternalCardView } from "./adapter";
 import type { WireExternalCard, WireExternalCardAnswerPost } from "./wire";
 import { apiErrorFromResponse } from "./client";
 import { toReplyCardOption } from "./mappers";
@@ -14,8 +14,15 @@ type WireAnswer = components["schemas"]["ExternalCardAnswerDTO"];
 
 const cardPath = (token: string) => `/api/external-cards/${encodeURIComponent(token)}`;
 
-const toAnswer = (w: WireAnswer | null | undefined): ReplyCardAnswerPartsView | null =>
-  w ? { optionIdxs: w.option_idxs, text: w.text ?? "", secretProvided: w.secret_provided ?? false } : null;
+const toAnswer = (w: WireAnswer | null | undefined): ExternalCardAnswerView | null =>
+  w
+    ? {
+        optionIdxs: w.option_idxs,
+        text: w.text ?? "",
+        attachmentNames: w.attachment_names ?? [],
+        secretProvided: w.secret_provided ?? false,
+      }
+    : null;
 
 export function toExternalCard(token: string, w: WireExternalCard): ExternalCardView {
   return {
@@ -33,6 +40,9 @@ export function toExternalCard(token: string, w: WireExternalCard): ExternalCard
       url: `${cardPath(token)}/attachments/${encodeURIComponent(a.id)}`,
     })),
     textMaxChars: w.text_max_chars ?? 0,
+    attachmentLimits: w.attachment_limits
+      ? { maxCount: w.attachment_limits.max_count, maxBytes: w.attachment_limits.max_bytes }
+      : null,
     externalAnswer: toAnswer(w.external_answer),
     look: w.look
       ? {
@@ -75,11 +85,13 @@ export async function fetchExternalCardBackground(token: string, index: number):
   return res.blob();
 }
 
-async function post(token: string, leaf: "answer" | "secret", body: unknown): Promise<void> {
+async function post(token: string, leaf: "answer" | "secret", body: object | FormData): Promise<void> {
+  const isForm = body instanceof FormData;
   await request(`${cardPath(token)}/${leaf}`, `/api/external-cards/{token}/${leaf}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify(body),
+    // The browser names a form's type itself, with the boundary in it.
+    headers: { ...(isForm ? {} : { "Content-Type": "application/json" }), Accept: "application/json" },
+    body: isForm ? body : JSON.stringify(body),
   });
 }
 
@@ -91,7 +103,12 @@ export async function postExternalCardAnswer(
     option_idxs: answer.optionIdxs?.length ? answer.optionIdxs : null,
     text: answer.text ?? "",
   };
-  await post(token, "answer", body);
+  if (!answer.files?.length) return post(token, "answer", body);
+  const form = new FormData();
+  // The server takes the answer first, then the files.
+  form.append("answer", JSON.stringify(body));
+  for (const { file, filename } of answer.files) form.append("files", file, filename);
+  await post(token, "answer", form);
 }
 
 export async function postExternalCardSecret(token: string, value: string): Promise<void> {

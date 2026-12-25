@@ -3,8 +3,9 @@
 // 等我回覆 reply cards, B3's inline chat card) stages uploads identically:
 // same size/count caps, same paste/pick funnels, same preview shape.
 
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { useI18n } from "../i18n";
+import type { AttachmentLimits } from "../api/adapter";
 import { attachmentMimeForName, pastedImageName } from "../lib/attachmentMime";
 import { CHAT_ATTACHMENTS_MAX_COUNT } from "../lib/sharedValues.generated";
 import {
@@ -170,10 +171,16 @@ function useDraftStoreSlot(peerId: string | null): StagingSlot {
 function useEphemeralSlot(): StagingSlot {
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // A state updater may run only at the next render; `update` runs `fn` at once,
+  // because stageFile then asks whether the file still fitted.
+  const rows = useRef(attachments);
   return {
     attachments,
     error,
-    update: (fn) => setAttachments((prev) => fn(prev)),
+    update: (fn) => {
+      rows.current = fn(rows.current);
+      setAttachments(rows.current);
+    },
     setError,
   };
 }
@@ -187,12 +194,15 @@ function useEphemeralSlot(): StagingSlot {
  *     that, by passing `STAGING_TARGET_PER_MOUNT`, and accepts that its staged
  *     files die with it;
  *   · a draft-keeping composer names its DRAFT KEY (a chat peer id, or a key
- *     minted by `chatDraftStore`), and its files are that draft's. */
+ *     minted by `chatDraftStore`), and its files are that draft's.
+ *
+ * `limits` replaces the caps of a message where the receiver has its own. */
 export function useAttachmentStaging(
   target: typeof STAGING_TARGET_PER_MOUNT,
+  limits?: AttachmentLimits | null,
 ): AttachmentStaging;
 export function useAttachmentStaging(target: string): AttachmentStaging;
-export function useAttachmentStaging(target: string): AttachmentStaging {
+export function useAttachmentStaging(target: string, limits?: AttachmentLimits | null): AttachmentStaging {
   const { t } = useI18n();
   // Both slots are built every render and one is used. `target` does not change
   // over a mount's life at either kind of call site (the per-mount callers pass
@@ -202,6 +212,7 @@ export function useAttachmentStaging(target: string): AttachmentStaging {
   const ephemeral = useEphemeralSlot();
   const stored = useDraftStoreSlot(perMount ? null : target);
   const slot = perMount ? ephemeral : stored;
+  const maxCount = limits?.maxCount ?? CHAT_MAX_ATTACHMENTS;
 
   // Size-check (image ≤ 20 MB, other ≤ 100 MB, mirroring the backend) and
   // APPEND the file to the staged attachments in pick order; an image's
@@ -215,10 +226,10 @@ export function useAttachmentStaging(target: string): AttachmentStaging {
     const pickedInto = slot;
     const filename = file.name || pastedImageName(file.type);
     const isImage = attachmentMimeForName(filename).startsWith("image/");
-    const limit = isImage ? CHAT_IMAGE_MAX_BYTES : CHAT_FILE_MAX_BYTES;
+    const limit = limits?.maxBytes ?? (isImage ? CHAT_IMAGE_MAX_BYTES : CHAT_FILE_MAX_BYTES);
     if (file.size > limit) {
       pickedInto.setError(
-        isImage
+        isImage && !limits
           ? t.chat.imageTooLarge
           : t.chat.attachTooLarge(Math.round(limit / (1024 * 1024))),
       );
@@ -234,14 +245,14 @@ export function useAttachmentStaging(target: string): AttachmentStaging {
     };
     let refused = false;
     pickedInto.update((prev) => {
-      if (prev.length >= CHAT_MAX_ATTACHMENTS) {
+      if (prev.length >= maxCount) {
         refused = true;
         return prev;
       }
       return [...prev, attachment];
     });
     if (refused) {
-      pickedInto.setError(t.chat.attachTooMany(CHAT_MAX_ATTACHMENTS));
+      pickedInto.setError(t.chat.attachTooMany(maxCount));
       return;
     }
     if (!isImage) return;

@@ -91,8 +91,8 @@ describe("settledCardMayStillChange", () => {
 });
 
 describe("an external card's own transitions", () => {
-  const external = { waitingFor: "Amy", answeredTs: 40, link: "https://s.example/ask#t" };
-  const words = { optionIdxs: [0], text: "", secretProvided: false };
+  const external = { waitingFor: "Amy", allowAttachments: false, answeredTs: 40, link: "https://s.example/ask#t" };
+  const words = { optionIdxs: [0], text: "", attachments: [], secretProvided: false };
   const confirmed = receipt({ answer: null });
 
   it("answering or confirming keeps the link; voiding ends it", () => {
@@ -133,14 +133,19 @@ describe("an external card's own transitions", () => {
     ).toBe(true);
   });
 
-  it("a write changes whom the card waits for, and makes an ordinary card external", () => {
+  it("a write changes what it names, and makes an ordinary card external", () => {
     const written = { id: "rc-1", link: "https://s.example/ask#t" };
+    expect(mergeReplyCardExternal({ ...card(null), external }, written, { allowAttachments: true }).external).toEqual({
+      ...external,
+      allowAttachments: true,
+    });
     expect(mergeReplyCardExternal({ ...card(null), external }, written, { waitingFor: "Bo" }).external).toEqual({
       ...external,
       waitingFor: "Bo",
     });
     expect(mergeReplyCardExternal(card(null), written, { waitingFor: "Amy" }).external).toEqual({
       waitingFor: "Amy",
+      allowAttachments: false,
       answeredTs: null,
       link: "https://s.example/ask#t",
     });

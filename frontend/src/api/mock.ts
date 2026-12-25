@@ -88,6 +88,7 @@ import type {
   ReplyCardWriteReceipt,
   ReplyCardSnoozeReceipt,
   ReplyCardExternalReceipt,
+  ReplyCardExternalPatch,
   ReplyCardExternalWrite,
   ExternalCardLook,
   ExternalCardLookView,
@@ -1817,6 +1818,8 @@ function mockSnoozeOf(card: ReplyCard): number | null {
 
 /** Mirrors the server's caps on an external card. */
 const MOCK_EXTERNAL_TEXT_MAX_CHARS = 2000;
+const MOCK_EXTERNAL_MAX_FILES = 5;
+const MOCK_EXTERNAL_FILE_MAX_BYTES = 20 * 1024 * 1024;
 const MOCK_EXTERNAL_READS_PER_MINUTE = 60;
 const MOCK_WAITING_FOR_MAX_CHARS = 200;
 let mockExternalReads = new Map<string, number[]>();
@@ -1830,8 +1833,8 @@ export function __setMockExternalBaseUrl(url: string | null): void {
 }
 
 /** The text as the server stores it. */
-function mockWaitingFor(path: string, write: ReplyCardExternalWrite): string {
-  const waitingFor = write.waitingFor.replace(/[\s\p{Cc}]+/gu, " ").trim();
+function mockWaitingFor(path: string, sent: string): string {
+  const waitingFor = sent.replace(/[\s\p{Cc}]+/gu, " ").trim();
   if (!waitingFor) throw mockApiError(`http 400 for ${path}`, 400, "waiting_for is required");
   if ([...waitingFor].length > MOCK_WAITING_FOR_MAX_CHARS) {
     throw mockApiError(`http 400 for ${path}`, 400, "waiting_for is over its limit");
@@ -5264,12 +5267,12 @@ const mockApiImpl = {
   async makeReplyCardExternal(id: string, write: ReplyCardExternalWrite): Promise<ReplyCardExternalReceipt> {
     const path = `POST /api/reply-cards/${id}/external`;
     const card = findReplyCard(id);
-    const waitingFor = mockWaitingFor(path, write);
+    const waitingFor = mockWaitingFor(path, write.waitingFor);
     if (card.external || card.status !== "waiting" || !mockExternalBaseUrl) {
       throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' cannot be handed to someone outside`);
     }
     const link = `${mockExternalBaseUrl}/ask#${mockExternalToken(id)}`;
-    card.external = { waitingFor, answeredTs: null, link };
+    card.external = { waitingFor, allowAttachments: write.allowAttachments, answeredTs: null, link };
     mockRevokedLinks.delete(id);
     card.snoozedUntilTs = null;
     mockHoldOnExternal(id);
@@ -5277,14 +5280,24 @@ const mockApiImpl = {
     return { id, link };
   },
 
-  async updateReplyCardExternal(id: string, write: ReplyCardExternalWrite): Promise<ReplyCardExternalReceipt> {
+  async updateReplyCardExternal(id: string, change: ReplyCardExternalPatch): Promise<ReplyCardExternalReceipt> {
     const path = `PATCH /api/reply-cards/${id}/external`;
     const card = findReplyCard(id);
-    const waitingFor = mockWaitingFor(path, write);
+    if (change.waitingFor === undefined && change.allowAttachments === undefined) {
+      throw mockApiError(`http 400 for ${path}`, 400, "send waiting_for, allow_attachments or both");
+    }
+    const waitingFor = change.waitingFor === undefined ? undefined : mockWaitingFor(path, change.waitingFor);
     if (!card.external) {
       throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' is not an external reply card`);
     }
-    card.external = { ...card.external, waitingFor };
+    if (change.allowAttachments !== undefined && !mockAwaitsExternal(card)) {
+      throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' takes no more answers`);
+    }
+    card.external = {
+      ...card.external,
+      waitingFor: waitingFor ?? card.external.waitingFor,
+      allowAttachments: change.allowAttachments ?? card.external.allowAttachments,
+    };
     emitTopic("reply_card");
     return { id, link: mockExternalOf(card)!.link };
   },
@@ -5341,6 +5354,7 @@ const mockApiImpl = {
       selectMode: "single" as const,
       attachments: [],
       textMaxChars: 0,
+      attachmentLimits: null,
       externalAnswer: null,
       look: state === "closed" ? null : mockExternalLook(),
     };
@@ -5359,7 +5373,18 @@ const mockApiImpl = {
         url,
       })),
       textMaxChars: MOCK_EXTERNAL_TEXT_MAX_CHARS,
-      externalAnswer: card.externalAnswer ?? null,
+      attachmentLimits:
+        state === "open" && card.external?.allowAttachments
+          ? { maxCount: MOCK_EXTERNAL_MAX_FILES, maxBytes: MOCK_EXTERNAL_FILE_MAX_BYTES }
+          : null,
+      externalAnswer: card.externalAnswer
+        ? {
+            optionIdxs: card.externalAnswer.optionIdxs,
+            text: card.externalAnswer.text,
+            secretProvided: card.externalAnswer.secretProvided,
+            attachmentNames: card.externalAnswer.attachments.map((a) => a.filename),
+          }
+        : null,
     });
   },
 
@@ -5382,15 +5407,23 @@ const mockApiImpl = {
     }
     const idxs = storedOptionIdxs(answer.optionIdxs ?? []);
     const text = (answer.text ?? "").trim();
+    const files = answer.files ?? [];
+    if (files.length > 0 && !card.external!.allowAttachments) {
+      throw mockApiError(`http 409 for ${path}`, 409, "this question does not take attachments");
+    }
     if (
-      (idxs.length === 0 && !text) ||
+      (idxs.length === 0 && !text && files.length === 0) ||
+      files.length > MOCK_EXTERNAL_MAX_FILES ||
+      files.some(({ file }) => file.size === 0 || file.size > MOCK_EXTERNAL_FILE_MAX_BYTES) ||
       idxs.some((i) => !card.options[i]) ||
       (card.selectMode !== "multi" && idxs.length > 1) ||
       [...text].length > MOCK_EXTERNAL_TEXT_MAX_CHARS
     ) {
       throw mockApiError(`http 400 for ${path}`, 400, "not an answer this card takes");
     }
-    mockStoreExternalAnswer(card, { optionIdxs: idxs.length > 0 ? idxs : null, text, secretProvided: false });
+    const ids = await Promise.all(files.map(({ file, filename }) => mockApi.uploadAttachment(file, filename)));
+    const attachments = mockReferencedAttachments(ids.map((id) => ({ id })), path);
+    mockStoreExternalAnswer(card, { optionIdxs: idxs.length > 0 ? idxs : null, text, attachments, secretProvided: false });
   },
 
   async provideExternalCardSecret(token: string, value: string): Promise<void> {
@@ -5401,7 +5434,7 @@ const mockApiImpl = {
       throw mockApiError(`http 409 for ${path}`, 409, "this card takes no value now");
     }
     if (value === "") throw mockApiError(`http 400 for ${path}`, 400, "value must not be empty");
-    mockStoreExternalAnswer(card, { optionIdxs: null, text: "", secretProvided: true });
+    mockStoreExternalAnswer(card, { optionIdxs: null, text: "", attachments: [], secretProvided: true });
   },
 
   async confirmExternalAnswer(id: string): Promise<ReplyCardWriteReceipt> {

@@ -1711,6 +1711,11 @@
             "description": "Required with ``external=true``: whom or what the card waits for, such as a name or a link to where the question was sent. For the owner and members, never shown to the outside person. One line, at most 200 characters. Once you have sent the link, put where here with update_external_card.",
             "type": "string"
           },
+          "external_allow_attachments": {
+            "default": false,
+            "description": "Only with ``external=true``. ``true`` lets the outside person attach files (at most 5, 20 MB each) to the answer; after the owner confirms, they are in ``external_answer`` and count as outside data like its text.",
+            "type": "boolean"
+          },
           "kind": {
             "enum": [
               "decision",
@@ -5115,13 +5120,12 @@
     },
     {
   "name": "update_external_card",
-  "description": "Change whom or what an external reply card waits for, such as a name or a link to where the question was sent. The card is one you opened or whose task you execute, settled or not. Only the owner and members read it: after sending the link, put where you sent it here.\n\nAnswers a receipt (id, link).",
+  "description": "Change the settings of an external reply card you opened or whose task you execute; send `waiting_for`, `allow_attachments` or both. After sending the link, put where you sent it in `waiting_for`.\n\nAnswers a receipt (id, link).",
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,
     "required": [
-      "card_id",
-      "waiting_for"
+      "card_id"
     ],
     "properties": {
       "card_id": {
@@ -5129,7 +5133,11 @@
       },
       "waiting_for": {
         "type": "string",
-        "description": "One line of plain text, at most 200 characters. Web addresses can be clicked."
+        "description": "Whom or what the card waits for, such as a name or a link to where the question was sent. For the owner and members only. One line of plain text, at most 200 characters; web addresses can be clicked. It can change once the card is settled too."
+      },
+      "allow_attachments": {
+        "type": "boolean",
+        "description": "Whether the outside person may attach files (at most 5, 20 MB each) to the answer. Only until that person has answered."
       }
     }
   }

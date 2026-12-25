@@ -1,5 +1,5 @@
-/* External reply cards (ReplyCardExternal.tsx): the row that says whom such a card
- * waits for, and the window that asks. */
+/* External reply cards (ReplyCardExternal.tsx): the rows that say whom such a card
+ * waits for and whether attachments are allowed, and the window that asks both. */
 .reply-external__waiting-for {
   min-width: 0;
   /* Free text that may hold a token with no break opportunity. */
@@ -13,6 +13,50 @@
 .reply-external__edit {
   margin: -5px 0 -5px 7px;
   vertical-align: middle;
+}
+.reply-external__allow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
+}
+/* The settings' switch at the size of a meta row's text. */
+.reply-external__switch.mp-toggle {
+  width: 30px;
+  height: 17px;
+  padding: 0;
+}
+/* Room for a finger without a taller row. */
+.reply-external__switch::after {
+  content: "";
+  position: absolute;
+  inset: -4px -6px;
+}
+.reply-external__switch .mp-toggle__knob {
+  width: 13px;
+  height: 13px;
+}
+.reply-external__switch.mp-toggle--on .mp-toggle__knob {
+  transform: translateX(13px);
+}
+.reply-external__allow-error {
+  color: var(--color-danger);
+}
+.reply-external__check {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 9px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.reply-external__check input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--color-accent);
 }
 .reply-external__form {
   display: flex;

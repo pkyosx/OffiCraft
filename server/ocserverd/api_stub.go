@@ -88,6 +88,7 @@ type apiServer struct {
 	// externalCardThrottle holds only requests with an unknown external link.
 	externalCardThrottle credentialThrottle
 	externalCardReads    externalReadLimiter
+	externalUploads      externalUploadSlots
 
 	credentialFailureFloor time.Duration
 

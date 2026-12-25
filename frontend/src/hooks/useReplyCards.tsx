@@ -109,6 +109,7 @@ import type {
   ReplyCardRow,
   ReplyCardWriteReceipt,
   ReplyCardAnswerInput,
+  ReplyCardExternalPatch,
   ReplyCardExternalReceipt,
   ReplyCardExternalWrite,
 } from "../api/adapter";
@@ -144,8 +145,8 @@ interface UseReplyCards {
   /** Hand a waiting card to someone outside. Like the other external writes it
    * resolves once the write landed and is shown. */
   makeExternal: (id: string, write: ReplyCardExternalWrite) => Promise<ReplyCardExternalReceipt>;
-  /** Change whom an external card waits for, settled or not. */
-  updateExternal: (id: string, write: ReplyCardExternalWrite) => Promise<ReplyCardExternalReceipt>;
+  /** Change the settings of an external card. */
+  updateExternal: (id: string, change: ReplyCardExternalPatch) => Promise<ReplyCardExternalReceipt>;
   turnBackExternal: (id: string) => Promise<void>;
   /** Stop the link of a card that has been answered, settled or not. */
   revokeExternalLink: (id: string) => Promise<void>;
@@ -671,9 +672,9 @@ function useReplyCardsState(): UseReplyCards {
   );
 
   const updateExternal = useCallback(
-    async (id: string, write: ReplyCardExternalWrite) => {
-      const receipt = await api.updateReplyCardExternal(id, write);
-      foldEither(id, (c) => mergeReplyCardExternal(c, receipt, write));
+    async (id: string, change: ReplyCardExternalPatch) => {
+      const receipt = await api.updateReplyCardExternal(id, change);
+      foldEither(id, (c) => mergeReplyCardExternal(c, receipt, change));
       return receipt;
     },
     [foldEither]

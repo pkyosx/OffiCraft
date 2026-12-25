@@ -4,8 +4,8 @@
 // every control stays inside it, and a touch-only screen draws none of a card's
 // action buttons outside the 請示 page either. An external card's first line is laid
 // out as an ordinary one's, its tint is another step than an ordinary one's whatever
-// its state and wherever it is shown, and whom it waits for is an ordinary meta row
-// whose pencil follows the last word.
+// its state and wherever it is shown, and its settings are ordinary meta rows: whom it
+// waits for with a pencil after the last word, and the switch that allows attachments.
 import { expect, test } from "@playwright/experimental-ct-react";
 import type { Locator, Page } from "@playwright/test";
 import { ExternalAskStory, ExternalChatCardsStory, ExternalDeskStory, ExternalTaskCardsStory } from "./stories/ExternalReplyCardStory";
@@ -29,7 +29,20 @@ for (const width of [320, 390, 1280]) {
     await page.addStyleTag({ content: "html, body, #root { height: 100%; margin: 0; }" });
     const cmp = await mount(<ExternalAskStory />);
     await cmp.getByRole("textbox").fill("y".repeat(300));
+    await cmp.getByTestId("ask-file-input").setInputFiles([
+      { name: `${"z".repeat(100)}.pdf`, mimeType: "application/pdf", buffer: Buffer.from("x") },
+      { name: "plan.svg", mimeType: "image/svg+xml", buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600"/>') },
+    ]);
+    await expect(cmp.locator(".chat__preview-image")).toHaveJSProperty("complete", true);
+    await expect(cmp.getByRole("button", { name: "移除附件" })).toHaveCount(2);
     expect(await measure(page)).toEqual({ overflow: 0, outside: [] });
+    const line = await cmp.locator(".chat__composer-row").evaluate((row) => {
+      const at = row.getBoundingClientRect();
+      const clip = row.querySelector(".chat__attach")!.getBoundingClientRect();
+      const text = row.querySelector("textarea")!.getBoundingClientRect();
+      return { inside: clip.left > at.left && clip.bottom <= at.bottom, before: clip.right <= text.left };
+    });
+    expect(line, "the paperclip stands in the box, before the text").toEqual({ inside: true, before: true });
     const host = cmp.locator(".ask__host");
     const card = cmp.getByTestId("ask-card");
     await cmp.evaluate((el) => (el.closest(".ask") ?? el).scrollTo(0, 0));
@@ -38,7 +51,7 @@ for (const width of [320, 390, 1280]) {
     await send.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await expect(send).toBeInViewport({ ratio: 1 });
     await send.click();
-    await expect(cmp.getByTestId("ask-status")).toBeVisible();
+    await expect(cmp.getByTestId("ask-sent-file")).toHaveCount(2);
     expect(await measure(page)).toEqual({ overflow: 0, outside: [] });
     await page.setViewportSize({ width, height: 3000 });
     const above = (await host.boundingBox())!.y;
@@ -62,6 +75,8 @@ for (const width of [320, 390, 1280]) {
     for (const id of ["rc-plain", "rc-asked", "rc-review"])
       await cmp.locator(`[data-reply-card-id="${id}"] header`).click({ position: { x: 3, y: 3 } });
     await expect(cmp.getByTestId("external-answer")).toHaveCount(2);
+    await expect(cmp.getByRole("button", { name: `${"x".repeat(160)}.pdf` })).toHaveCount(2);
+    expect(await measure(page)).toEqual({ overflow: 0, outside: [] });
     const firstLines = await cmp.locator(".reply-card__head").evaluateAll((heads) =>
       heads.map((head) => {
         const at = head.getBoundingClientRect();
@@ -101,6 +116,10 @@ for (const width of [320, 390, 1280]) {
     await cmp.getByTestId("make-external-card").click();
     const asking = page.getByTestId("make-external-confirm");
     await asking.getByRole("textbox", { name: "等待外部對象" }).fill("Amy");
+    const order = await asking.locator(".confirm-modal__box").evaluate((box) =>
+      [...box.querySelectorAll("input[type=text], input[type=checkbox], .confirm-modal__btn")].map((el) => Math.round(el.getBoundingClientRect().top)),
+    );
+    expect(order[0] < order[1] && order[1] < order[2], `the box to tick is between the text and the buttons: ${order}`).toBe(true);
     expect(await measure(page)).toEqual({ overflow: 0, outside: [] });
     expect(await inside(asking.locator(".confirm-modal__box"))).toEqual({ sideways: 0, beyond: 0 });
     // A real Enter: jsdom submits no form from one.
@@ -296,6 +315,38 @@ for (const width of [320, 1280]) {
     expect(rows[1].gap, "beside a short text").toBe(12);
   });
 }
+
+test("允許外部附件 is the row under 等待外部對象: a small switch in the values' column, pale once it cannot be pressed", async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const cmp = await mount(<ExternalTaskCardsStory />);
+  await cmp.locator('[data-reply-card-id="rc-answered"]').getByTestId("task-reply-card-expand").click();
+  for (const id of ["rc-asked", "rc-review"])
+    await cmp.locator(`[data-reply-card-id="${id}"] header`).click({ position: { x: 3, y: 3 } });
+  await expect(cmp.getByRole("switch", { name: "允許外部附件" })).toHaveCount(3);
+  const rows = await cmp.getByTestId("external-allow-attachments").evaluateAll((els) =>
+    els.map((el) => {
+      const above = el.previousElementSibling!;
+      const toggle = el.querySelector('[role="switch"]')!;
+      const [label, box, knob, value] = [el.children[0], toggle, toggle.children[0], above.children[1]].map((part) =>
+        part.getBoundingClientRect(),
+      );
+      return {
+        above: above.getAttribute("data-testid"),
+        size: [box.width, box.height],
+        inColumn: Math.round(box.left - value.left),
+        offLabel: Math.round(Math.abs((box.top + box.bottom - label.top - label.bottom) / 2)),
+        knobAt: Math.round(knob.left - box.left),
+        opacity: getComputedStyle(toggle).opacity,
+      };
+    }),
+  );
+  const row = { above: "external-waiting-for", size: [30, 17], inColumn: 0, offLabel: 0 };
+  expect(rows).toEqual([
+    { ...row, knobAt: 15, opacity: "1" },
+    { ...row, knobAt: 2, opacity: "0.55" },
+    { ...row, knobAt: 2, opacity: "0.55" },
+  ]);
+});
 
 test.describe("touch", () => {
   test.use({ hasTouch: true, isMobile: true });

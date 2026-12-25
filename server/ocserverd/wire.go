@@ -575,12 +575,14 @@ type chatInlineReplyCardDTO struct {
 	SecretLive     bool `json:"-"`
 }
 
-// 🔴 TextChars, never the text: a waking member reads the snapshot before
-// anything else, and outside text there could pose as an instruction.
+// 🔴 TextChars and a count, never the text or a file's name: a waking member reads
+// the snapshot before anything else, and outside words there could pose as an
+// instruction.
 type chatInlineExternalAnswerDTO struct {
-	Notice     string `json:"notice"`
-	OptionIdxs []int  `json:"option_idxs"`
-	TextChars  int    `json:"text_chars"`
+	Notice      string `json:"notice"`
+	OptionIdxs  []int  `json:"option_idxs"`
+	TextChars   int    `json:"text_chars"`
+	Attachments int    `json:"attachments"`
 
 	SecretProvided bool `json:"secret_provided"`
 }
@@ -1110,24 +1112,27 @@ type replyCardDTO struct {
 }
 
 type replyCardExternalDTO struct {
-	ExternalWaitingFor string   `json:"external_waiting_for"`
-	AnsweredTS         *float64 `json:"answered_ts"`
-	Link               *string  `json:"link"`
+	ExternalWaitingFor       string   `json:"external_waiting_for"`
+	ExternalAllowAttachments bool     `json:"external_allow_attachments"`
+	AnsweredTS               *float64 `json:"answered_ts"`
+	Link                     *string  `json:"link"`
 }
 
 type replyCardExternalAnswerDTO struct {
-	Notice     string `json:"notice"`
-	OptionIdxs []int  `json:"option_idxs"`
-	Text       string `json:"text"`
+	Notice      string              `json:"notice"`
+	OptionIdxs  []int               `json:"option_idxs"`
+	Text        string              `json:"text"`
+	Attachments []chatAttachmentDTO `json:"attachments"`
 
 	SecretProvided bool `json:"secret_provided"`
 }
 
 type replyCardExternalAnswerBriefDTO struct {
-	Notice     string   `json:"notice"`
-	OptionIdxs []int    `json:"option_idxs"`
-	Options    []string `json:"options"`
-	Text       string   `json:"text"`
+	Notice      string   `json:"notice"`
+	OptionIdxs  []int    `json:"option_idxs"`
+	Options     []string `json:"options"`
+	Text        string   `json:"text"`
+	Attachments int      `json:"attachments"`
 
 	SecretProvided bool `json:"secret_provided"`
 }
@@ -1145,14 +1150,17 @@ type externalCardDTO struct {
 	Attachments  []ExternalCardAttachmentDTO `json:"attachments"`
 	TextMaxChars int                         `json:"text_max_chars"`
 
+	AttachmentLimits *ExternalCardAttachmentLimitsDTO `json:"attachment_limits"`
+
 	ExternalAnswer *externalCardAnswerDTO `json:"external_answer"`
 	Look           *ExternalCardLookDTO   `json:"look"`
 }
 
 type externalCardAnswerDTO struct {
-	OptionIdxs     []int  `json:"option_idxs"`
-	Text           string `json:"text"`
-	SecretProvided bool   `json:"secret_provided"`
+	OptionIdxs      []int    `json:"option_idxs"`
+	Text            string   `json:"text"`
+	AttachmentNames []string `json:"attachment_names"`
+	SecretProvided  bool     `json:"secret_provided"`
 }
 
 type replyCardSecretDTO struct {

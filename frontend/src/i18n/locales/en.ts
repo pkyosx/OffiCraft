@@ -781,6 +781,7 @@ export const en: Dict = {
       "This station has no address other people can open yet. Open the console on its public https address, then try again.",
     externalWaitingForLabel: "Waiting for (external)",
     externalWaitingForPlaceholder: "Name or link",
+    externalAllowAttachments: "Allow external attachments",
     externalSettings: "External reply card settings",
     externalSettingsSave: "Save",
     externalSettingsError: "Saving failed. Please try again.",
@@ -824,6 +825,11 @@ export const en: Dict = {
     tooLongLead: "At most",
     tooLongTail: "characters",
     sendError: "Sending failed. What you entered is still here; please send it again.",
+    sending: "Sending… Please keep this page open.",
+    attachmentsOffError:
+      "This question no longer accepts attachments, so yours were not sent. Everything else you entered is still here; please send it again.",
+    attachmentsRefusedError:
+      "Your attachments couldn't be sent: a file may be empty, its name too long, or all of them together too large. Remove or replace some, then send again.",
     loading: "Loading…",
     closedTitle: "This link no longer works",
     closedNote: "If a reply is still needed, contact the person who sent you the link.",
@@ -2107,6 +2113,7 @@ export const en: Dict = {
       cardAnswerTextLabel: "Free text",
       cardAnswerExcerptLabel: "Quoted passage",
       cardExternalTextCharsLabel: "Characters written (the member's snapshot leaves out the text)",
+      cardExternalAttachmentsLabel: "Files attached",
       cardAnsweredAtLabel: "Answered at",
       cardUnanswered: "Not answered yet",
       cardAttachmentsLabel: "Attachments",

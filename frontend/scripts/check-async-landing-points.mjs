@@ -246,16 +246,16 @@ const REGISTRY = [
   {
     file: "components/ReplyCardExternal.tsx",
     kind: "await",
-    count: 1,
+    count: 2,
     verdict:
-      "submitting the external card's form: writes only the open window's own busy and error state, or closes it",
+      "submitting the external card's form: writes only the open window's own busy and error state, or closes it; pressing the switch that allows attachments: writes only that switch's own saving and error state",
   },
   {
     file: "components/InlineReplyCardActions.tsx",
     kind: "await",
     count: 12,
     verdict:
-      "voiding a card and handing it to someone outside, changing whom it waits for, taking it back, confirming and revoking: each folds its receipt by card id into the one keyed card it was pressed on, and a refused one only reads that card again",
+      "voiding a card and handing it to someone outside, changing its settings, taking it back, confirming and revoking: each folds its receipt by card id into the one keyed card it was pressed on, and a refused one only reads that card again",
   },
   {
     file: "components/ReplyCardActionPopover.tsx",

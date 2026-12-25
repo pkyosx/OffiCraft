@@ -17,7 +17,7 @@
 # WHY EACH LINE CARRIES A CONTENT HASH. Editing an already-shipped migration is
 # invisible to goose (one row per version, never revisited): new installs get the
 # edit, upgraded stations never do, and nothing errors. Only the hash sees it.
-roll sha256:1e6a16b23c49d65538451ec77034eb2e0af7036fec8afe8eafcccb7236e5ff24
+roll sha256:86bbcf0352c6d98f92892ba0fe2ed7f5a06dd9d46ea36d45e2b81e6d09f5077e
 00001 migrations/00001_schema.sql sha256:373a2a54ba46ba7fc3e10f592e663c639d7ca217ed9a50d4c93730c73e9f8298
 00002 migrations/00002_settings.sql sha256:800b45a9db1ba6fe7b79709f394a6990e270b4bdfda8d54f20e29f85f7ab089c
 00003 migrations/00003_reply_card.sql sha256:a5c9097852dbb2d953009b679e63c684331532648d92c229404f2b6748f78660
@@ -129,4 +129,4 @@ roll sha256:1e6a16b23c49d65538451ec77034eb2e0af7036fec8afe8eafcccb7236e5ff24
 00137 migrations/00137_reply_card_secret_destroyed.sql sha256:fceea87cfa2b1c751da87d344c852a196fd89eeb8e3316717bf98fb22c273668
 00138 migrations/00138_member_session_cost_banked.sql sha256:c9943ec302687aee2486e50e02e94ece9ee922d0962c9db0eaaf96f35a043754
 00139 migrations/00139_channel_client_keys.sql sha256:d7d74f53bacfce71dae6be5a7e7083ab90e8567f16a941a4e7b5d285a94195d0
-00140 migrations/00140_reply_card_external.sql sha256:e7f9d3d1226dfcde4dc62b986c8b453d560ad2956ddd45b7bf87316178c74a8c
+00140 migrations/00140_reply_card_external.sql sha256:865e90675832702a45e29dbb92ac265728b3c0e7fa5054065915d0a4733e2f22

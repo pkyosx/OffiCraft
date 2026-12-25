@@ -100,6 +100,7 @@ import type {
   ReplyCardCounts,
   ReplyCardSnoozeReceipt,
   ReplyCardExternalReceipt,
+  ReplyCardExternalPatch,
   ReplyCardExternalWrite,
   ExternalCardLook,
   ServerSettingsView,
@@ -165,6 +166,7 @@ import {
   toReplyCardCounts,
   toReplyCardSnoozeReceipt,
   toReplyCardExternalReceipt,
+  toWireExternalPatch,
   toWireExternalWrite,
   toMonitoring,
   toVersion,
@@ -2094,12 +2096,12 @@ export const httpApi: Api = {
     );
   },
 
-  async updateReplyCardExternal(id: string, write: ReplyCardExternalWrite): Promise<ReplyCardExternalReceipt> {
+  async updateReplyCardExternal(id: string, change: ReplyCardExternalPatch): Promise<ReplyCardExternalReceipt> {
     return toReplyCardExternalReceipt(
       unwrap(
         await client.PATCH("/api/reply-cards/{card_id}/external", {
           params: { path: { card_id: id } },
-          body: toWireExternalWrite(write),
+          body: toWireExternalPatch(change),
         }),
       ),
     );

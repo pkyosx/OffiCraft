@@ -15,7 +15,8 @@ const WIRE_CARD = {
   select_mode: "single",
   attachments: [{ id: "att-1", filename: "a.html", mime: "text/html", is_image: false }],
   text_max_chars: 2000,
-  external_answer: { option_idxs: [1], text: "", secret_provided: false },
+  attachment_limits: { max_count: 5, max_bytes: 1000 },
+  external_answer: { option_idxs: [1], text: "", attachment_names: ["plan.pdf"], secret_provided: false },
   look: {
     theme: "custom-0",
     schedule: [{ start: "18:30", theme: "officraft-illustrated-night" }],
@@ -77,7 +78,8 @@ describe("the external person's calls", () => {
         },
       ],
       textMaxChars: 2000,
-      externalAnswer: { optionIdxs: [1], text: "", secretProvided: false },
+      attachmentLimits: { maxCount: 5, maxBytes: 1000 },
+      externalAnswer: { optionIdxs: [1], text: "", attachmentNames: ["plan.pdf"], secretProvided: false },
       look: {
         theme: "custom-0",
         schedule: [{ start: "18:30", theme: "officraft-illustrated-night" }],
@@ -97,6 +99,35 @@ describe("the external person's calls", () => {
       { method: "POST", url: "/api/external-cards/tok/answer", auth: null, body: { option_idxs: [1], text: "" } },
       { method: "POST", url: "/api/external-cards/tok/answer", auth: null, body: { option_idxs: null, text: "later" } },
       { method: "POST", url: "/api/external-cards/tok/secret", auth: null, body: { value: "key-1" } },
+    ]);
+  });
+
+  it("sends files in one form after the answer, with no sign-in", async () => {
+    const fetched: [string, RequestInit][] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      fetched.push([url, init]);
+      return new Response(`{"state":"review"}`, { status: 200 });
+    });
+    await httpApi.answerExternalCard("tok", {
+      text: "both",
+      files: [
+        { file: new Blob(["a"]), filename: "a.txt" },
+        { file: new Blob(["bb"]), filename: "圖.png" },
+      ],
+    });
+    const [[url, init]] = fetched;
+    expect([url, init.method, init.headers]).toEqual([
+      "/api/external-cards/tok/answer",
+      "POST",
+      { Accept: "application/json" },
+    ]);
+    const parts = [...(init.body as FormData).entries()].map(([name, part]) =>
+      part instanceof File ? [name, part.name, part.size] : [name, part],
+    );
+    expect(parts).toEqual([
+      ["answer", `{"option_idxs":null,"text":"both"}`],
+      ["files", "a.txt", 1],
+      ["files", "圖.png", 2],
     ]);
   });
 
@@ -120,14 +151,16 @@ describe("the external person's calls", () => {
 });
 
 describe("the owner's calls", () => {
-  it("hands a card to someone outside, and changes whom it waits for", async () => {
+  it("hands a card to someone outside, and changes one of its settings", async () => {
     const wire = { id: "rc-1", link: "https://station.example/ask#t" };
     answer = { status: 200, body: wire };
-    expect(await httpApi.makeReplyCardExternal("rc-1", { waitingFor: "Amy" })).toEqual(wire);
+    expect(await httpApi.makeReplyCardExternal("rc-1", { waitingFor: "Amy", allowAttachments: true })).toEqual(wire);
     expect(await httpApi.updateReplyCardExternal("rc-1", { waitingFor: "Bo" })).toEqual(wire);
+    expect(await httpApi.updateReplyCardExternal("rc-1", { allowAttachments: false })).toEqual(wire);
     expect(sent.map(({ method, url, auth, body }) => [method, url, auth, body])).toEqual([
-      ["POST", "/api/reply-cards/rc-1/external", "Bearer owner-token", { waiting_for: "Amy" }],
-      ["PATCH", "/api/reply-cards/rc-1/external", "Bearer owner-token", { waiting_for: "Bo" }],
+      ["POST", "/api/reply-cards/rc-1/external", "Bearer owner-token", { waiting_for: "Amy", allow_attachments: true }],
+      ["PATCH", "/api/reply-cards/rc-1/external", "Bearer owner-token", { waiting_for: "Bo", allow_attachments: null }],
+      ["PATCH", "/api/reply-cards/rc-1/external", "Bearer owner-token", { waiting_for: null, allow_attachments: false }],
     ]);
   });
 

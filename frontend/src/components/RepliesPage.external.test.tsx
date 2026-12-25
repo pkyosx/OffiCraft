@@ -17,10 +17,11 @@ const DAY = 86400;
 const now = () => Date.now() / 1000;
 const ext = (answeredTs: number | null = null) => ({
   waitingFor: "請 Amy 回覆",
+  allowAttachments: false,
   answeredTs,
   link: "https://station.example/ask#tok",
 });
-const picked = { optionIdxs: [0], text: "", secretProvided: false };
+const picked = { optionIdxs: [0], text: "", attachments: [], secretProvided: false };
 
 function inject(id: string, over: Partial<ReplyCard> = {}) {
   __injectMockReplyCard({

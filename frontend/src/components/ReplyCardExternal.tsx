@@ -8,11 +8,15 @@ import { useI18n } from "../i18n";
 import type {
   ReplyCard,
   ReplyCardExternalAnswerView,
+  ReplyCardExternalPatch,
   ReplyCardExternalWrite,
+  ReplyCardRow,
 } from "../api/adapter";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { isImeComposingKey } from "../lib/composerKeys";
+import { awaitsExternal } from "../lib/externalCard";
 import { cardChangedMeanwhile, NoPublicAddressError } from "../lib/turnReplyCardExternal";
+import { AttachmentStrip } from "./AttachmentStrip";
 import { ConfirmModal } from "./ConfirmModal";
 import { TextWithLinks } from "./Markdown";
 import { focusReplyCard } from "./ReplyCardActionPopover";
@@ -21,6 +25,7 @@ import { PencilIcon } from "./icons";
 import "./replies.css";
 import "./card-head.css"; // .card-head__icon-btn
 import "./card-meta.css";
+import "./member-detail.css"; // .mp-toggle
 import "./reply-card-external.css";
 
 /** The server's limit. */
@@ -33,6 +38,7 @@ function ExternalCardForm({
   title,
   hint,
   waitingFor: initial = "",
+  asksAttachments = false,
   confirmLabel,
   errorText,
   onSubmit,
@@ -42,6 +48,8 @@ function ExternalCardForm({
   title: string;
   hint?: string;
   waitingFor?: string;
+  /** Ask whether attachments are allowed, too. */
+  asksAttachments?: boolean;
   confirmLabel: string;
   errorText: (e: unknown) => string;
   onSubmit: (write: ReplyCardExternalWrite) => Promise<void>;
@@ -51,6 +59,7 @@ function ExternalCardForm({
   // On a phone the keyboard would cover the window before it is read.
   const autoFocus = !useIsMobile();
   const [waitingFor, setWaitingFor] = useState(initial);
+  const [allowAttachments, setAllowAttachments] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputId = useId();
@@ -62,7 +71,7 @@ function ExternalCardForm({
     setBusy(true);
     setError(null);
     try {
-      await onSubmit({ waitingFor: waitingFor.trim() });
+      await onSubmit({ waitingFor: waitingFor.trim(), allowAttachments });
       onClose(true);
     } catch (e) {
       if (cardChangedMeanwhile(e)) return onClose(false);
@@ -108,6 +117,17 @@ function ExternalCardForm({
                 onChange={(e) => setWaitingFor(e.target.value)}
               />
             </div>
+            {asksAttachments && (
+              <label className="reply-external__check">
+                <input
+                  type="checkbox"
+                  checked={allowAttachments}
+                  disabled={busy}
+                  onChange={(e) => setAllowAttachments(e.target.checked)}
+                />
+                <span>{t.replies.externalAllowAttachments}</span>
+              </label>
+            )}
           </form>
         </>
       }
@@ -146,6 +166,7 @@ export function ReplyCardMakeExternalWindow({
       testId="make-external-confirm"
       title={t.replies.makeExternal}
       hint={t.replies.makeExternalBody}
+      asksAttachments
       confirmLabel={t.replies.makeExternalApply}
       errorText={(e) =>
         e instanceof NoPublicAddressError ? t.replies.makeExternalNeedsAddress : t.replies.makeExternalError
@@ -192,14 +213,34 @@ export function ReplyCardExternalLinkWindow({
   );
 }
 
-/** 等待外部對象 of an OPEN external card, the first row of its `.card-meta`; the
- * pencil opens the window that changes it. */
-export function ReplyCardWaitingForRow({
+/** The settings of an OPEN external card, the first rows of its `.card-meta`. */
+export function ReplyCardExternalSettingsRows({
+  card,
+  onChange,
+}: {
+  card: Pick<ReplyCardRow, "status" | "external">;
+  onChange: (change: ReplyCardExternalPatch) => Promise<void>;
+}) {
+  if (!card.external) return null;
+  return (
+    <>
+      <WaitingForRow waitingFor={card.external.waitingFor} onChange={onChange} />
+      <AllowAttachmentsRow
+        allowed={card.external.allowAttachments}
+        changeable={awaitsExternal(card)}
+        onChange={onChange}
+      />
+    </>
+  );
+}
+
+/** 等待外部對象; the pencil opens the window that changes it. */
+function WaitingForRow({
   waitingFor,
   onChange,
 }: {
   waitingFor: string;
-  onChange: (write: ReplyCardExternalWrite) => Promise<void>;
+  onChange: (change: ReplyCardExternalPatch) => Promise<void>;
 }) {
   const { t } = useI18n();
   const [editing, setEditing] = useState(false);
@@ -229,7 +270,7 @@ export function ReplyCardWaitingForRow({
           waitingFor={waitingFor}
           confirmLabel={t.replies.externalSettingsSave}
           errorText={() => t.replies.externalSettingsError}
-          onSubmit={onChange}
+          onSubmit={(write) => onChange({ waitingFor: write.waitingFor })}
           onClose={() => {
             setEditing(false);
             pencilRef.current?.focus();
@@ -240,9 +281,69 @@ export function ReplyCardWaitingForRow({
   );
 }
 
+/** 允許外部附件, saved on the press. `changeable`: nobody outside has answered yet.
+ * Not disabled while it saves: that would take the keyboard's focus off it. */
+function AllowAttachmentsRow({
+  allowed,
+  changeable,
+  onChange,
+}: {
+  allowed: boolean;
+  changeable: boolean;
+  onChange: (change: ReplyCardExternalPatch) => Promise<void>;
+}) {
+  const { t } = useI18n();
+  const labelId = useId();
+  const [saving, setSaving] = useState<boolean | null>(null);
+  const [failed, setFailed] = useState(false);
+  const on = saving ?? allowed;
+
+  async function toggle() {
+    if (saving !== null) return;
+    setSaving(!allowed);
+    setFailed(false);
+    try {
+      await onChange({ allowAttachments: !allowed });
+    } catch (e) {
+      // The host says that the card has changed.
+      if (!cardChangedMeanwhile(e)) setFailed(true);
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  return (
+    <div className="card-meta__row" data-testid="external-allow-attachments">
+      <span className="card-meta__label" id={labelId}>
+        {t.replies.externalAllowAttachments}
+      </span>
+      <div className="reply-external__allow">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-labelledby={labelId}
+          aria-busy={saving !== null}
+          disabled={!changeable}
+          className={`mp-toggle reply-external__switch${on ? " mp-toggle--on" : ""}`}
+          onClick={() => void toggle()}
+        >
+          <span className="mp-toggle__knob" />
+        </button>
+        {failed && (
+          <span className="reply-external__allow-error" role="alert">
+            {t.replies.externalSettingsError}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** 🔴 The owner ruled that it says 外部回覆 only, never who answered: nobody
  * checks who opened the link. 🔴 The person's text is untrusted: it is drawn here
- * as plain text, never through Markdown or mentions. */
+ * as plain text, never through Markdown or mentions. Their files offer no comments,
+ * which would send a passage of them to the member as the owner's words. */
 export function ExternalAnswerRow({
   card,
   answer,
@@ -253,21 +354,28 @@ export function ExternalAnswerRow({
   const { t } = useI18n();
   const picked = answer.optionIdxs ?? [];
   return (
-    <div className="reply-card__answer" data-testid="external-answer">
-      <span className="reply-tag reply-tag--pick">{t.replies.externalAnswerTag}</span>
-      {answer.secretProvided && (
-        <span className="reply-tag reply-tag--answered">{t.replies.secretProvidedTag}</span>
-      )}
-      {(picked.length > 0 || answer.text) && (
-        <span className="reply-card__answer-text">
-          {picked.map((i) => (
-            <span className="reply-card__answer-option" key={i}>
-              {card.options[i]?.text ?? ""}
-            </span>
-          ))}
-          {answer.text && <span className="reply-card__answer-free">{answer.text}</span>}
-        </span>
-      )}
-    </div>
+    <>
+      <div className="reply-card__answer" data-testid="external-answer">
+        <span className="reply-tag reply-tag--pick">{t.replies.externalAnswerTag}</span>
+        {answer.secretProvided && (
+          <span className="reply-tag reply-tag--answered">{t.replies.secretProvidedTag}</span>
+        )}
+        {(picked.length > 0 || answer.text) && (
+          <span className="reply-card__answer-text">
+            {picked.map((i) => (
+              <span className="reply-card__answer-option" key={i}>
+                {card.options[i]?.text ?? ""}
+              </span>
+            ))}
+            {answer.text && <span className="reply-card__answer-free">{answer.text}</span>}
+          </span>
+        )}
+      </div>
+      <AttachmentStrip
+        attachments={answer.attachments}
+        className="reply-card__answer-atts"
+        imageClassName="reply-card__answer-image chat__msg-image--clickable"
+      />
+    </>
   );
 }

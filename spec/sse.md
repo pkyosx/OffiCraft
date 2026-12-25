@@ -132,7 +132,7 @@ data: {"seq":42,"topic":"member","op":"patch","data":{"entity":"member","key":"o
   - `reply_card`: `{id, from, status, task_executor}` (create / answer / answer revision /
     expire / the owner's snooze / a change to a card's external side / the external
     person's answer / the owner's confirmation of it all ride `patch`; refetch the card for the full
-    context — the payload never carries the answer, nor an external card's link or texts). The external
+    context — the payload never carries the answer, nor an external card's link, texts or files). The external
     person's answer leaves `status` at `waiting`; its `trigger` is `server`, because nobody was
     signed in. `task_executor` is the acting executor of the card's task while
     that task is open, `""` otherwise
@@ -261,7 +261,7 @@ is the M1 freeze):
 | `chat_group` | group set replaced (`PUT /api/chat/groups`); a new outsource worker auto-joined to a group by its task type | patch |
 | `chat_suggested_reply` | one member's list replaced (`PUT /api/chat/suggested-replies/{member_id}`) | patch |
 | `settings` | a `PATCH /api/settings` that stored at least one field; a `PUT /api/owner/avatar`, or a `DELETE /api/owner/avatar` that removed one; a theme delete that also cleared `display_theme` or rewrote `display_theme_schedule` (`DELETE /api/themes/{theme_id}`). Creating, editing or deleting a theme without touching those two settings does NOT emit it — a theme list is re-read when the theme settings are opened | patch |
-| `reply_card` | reply-card create / answer / answer revision / expire / the owner's snooze or unsnooze / the owner turning a card external or back, or revoking its link / a change of an external card's texts (`status` stays as it is) / an external person's answer (`status` stays `waiting`) / the owner's confirmation of that answer | patch |
+| `reply_card` | reply-card create / answer / answer revision / expire / the owner's snooze or unsnooze / the owner turning a card external or back, or revoking its link / a change of an external card's settings (`status` stays as it is) / an external person's answer (`status` stays `waiting`) / the owner's confirmation of that answer | patch |
 | `task` | any durable task write (create / status / priority / plan / step / deps / executor assignment / terminate); a change to the workspace due-soon lead | patch |
 | `task_manual` | manual create / edit / delete | patch |
 | `task_manual_suggested_reply` | one task type's list replaced (`PUT /api/task-manual-suggested-replies/{type_key}`); a manual delete that removed that type's list | patch |
@@ -330,7 +330,7 @@ server's own deps-fulfill, not by eavesdropping on another member's stream):
 | `chat_group` | — (owner cockpit only) |
 | `chat_suggested_reply` | — (owner cockpit only) |
 | `settings` | — (owner cockpit only) |
-| `reply_card` | the initiator (`from`) and, while the card's task is open, that task's acting executor (`task_executor`) — the one audience read from another row: the card stores only the task id, and a stored executor would go stale on reassignment. Owner cockpit only: the owner's snooze or unsnooze, a change of an external card's `external_waiting_for`, and the revoking of its link, which change nothing an agent acts on; and an external person's answer, which no agent may read or be told of until the owner confirms it. A snooze running out writes nothing and emits nothing; the cockpit refetches at `waiting_next_change_ts` |
+| `reply_card` | the initiator (`from`) and, while the card's task is open, that task's acting executor (`task_executor`) — the one audience read from another row: the card stores only the task id, and a stored executor would go stale on reassignment. Owner cockpit only: the owner's snooze or unsnooze, a change of an external card's settings, and the revoking of its link, which change nothing an agent acts on; and an external person's answer, which no agent may read or be told of until the owner confirms it. A snooze running out writes nothing and emits nothing; the cockpit refetches at `waiting_next_change_ts` |
 | `task` | the executor ONLY (NOT the creator, NOT dependents); an external person's answer, which turns the task to `waiting_owner`, is owner cockpit only, because no agent is told of that answer before the owner confirms it; a reassign additionally fans one delta to the OLD executor — the row's executor just changed, so the person unassigned would otherwise be silently dropped from the audience |
 | `task_manual` | — (owner cockpit only) |
 | `task_manual_suggested_reply` | — (owner cockpit only) |

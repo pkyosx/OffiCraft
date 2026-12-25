@@ -20,8 +20,8 @@
 import type {
   ReplyCard,
   ReplyCardExternalAnswerView,
+  ReplyCardExternalPatch,
   ReplyCardExternalReceipt,
-  ReplyCardExternalWrite,
   ReplyCardRow,
   ReplyCardSecretView,
   ReplyCardWriteReceipt,
@@ -113,12 +113,13 @@ export function withoutExternalSide<T extends Pick<ReplyCardRow, "external">>(be
 export function mergeReplyCardExternal<T extends Pick<ReplyCard, "external">>(
   before: T,
   receipt: ReplyCardExternalReceipt,
-  write: ReplyCardExternalWrite
+  write: ReplyCardExternalPatch
 ): T {
   return {
     ...before,
     external: {
-      waitingFor: write.waitingFor,
+      waitingFor: write.waitingFor ?? before.external?.waitingFor ?? "",
+      allowAttachments: write.allowAttachments ?? before.external?.allowAttachments ?? false,
       link: receipt.link,
       answeredTs: before.external?.answeredTs ?? null,
     },

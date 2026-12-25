@@ -1501,7 +1501,7 @@ func resumeChatMessageChars(d chatMessageDTO) int {
 			n += len(strconv.Itoa(idx))
 		}
 		if e := d.Card.ExternalAnswer; e != nil {
-			n += utf8.RuneCountInString(e.Notice) + len(strconv.Itoa(e.TextChars))
+			n += utf8.RuneCountInString(e.Notice) + len(strconv.Itoa(e.TextChars)) + len(strconv.Itoa(e.Attachments))
 			for _, idx := range e.OptionIdxs {
 				n += len(strconv.Itoa(idx))
 			}

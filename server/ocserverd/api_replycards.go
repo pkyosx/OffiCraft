@@ -222,6 +222,8 @@ func (s *apiServer) openReplyCard(
 		externalWaitingFor, problem = externalWaitingForOf("external_waiting_for", externalWaitingFor)
 	} else if externalWaitingFor != "" {
 		problem = "external_waiting_for is only for a card with external=true"
+	} else if boolOr(body.ExternalAllowAttachments, false) {
+		problem = "external_allow_attachments is only for a card with external=true"
 	}
 	if problem != "" {
 		return nil, problem, nil
@@ -291,6 +293,7 @@ func (s *apiServer) openReplyCard(
 		}
 		card.IsExternal = true
 		card.ExternalWaitingFor = externalWaitingFor
+		card.ExternalAllowAttachments = boolOr(body.ExternalAllowAttachments, false)
 	}
 	language := s.displayLanguageSnapshot()
 	var heldTask *Task
