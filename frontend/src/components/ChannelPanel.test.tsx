@@ -38,6 +38,7 @@ const STATUS: ChannelStatusView = {
   machines: { "m-joined": "joined", "m-new": "not_joined", "m-dup": "conflict", "m-gone": "revoked" },
   legacyMemberIds: ["a-legacy"],
   autoEnforcePending: false,
+  consolePage: null,
 };
 
 const AUTH: AuthStatusView = {

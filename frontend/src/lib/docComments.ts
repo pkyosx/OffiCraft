@@ -78,13 +78,13 @@ export function docCommentRecipient(
   return { id, name, roster };
 }
 
-const STORAGE_PREFIX = "oc_doc_comments:";
+export const DOC_COMMENT_DRAFT_PREFIX = "oc_doc_comments:";
 
 // Private mode and blocked site data make storage throw; a draft that cannot be
 // kept still works for as long as the overlay stays open.
 export function loadDocCommentDraft(attachmentId: string): DocComment[] {
   try {
-    const raw = window.localStorage.getItem(STORAGE_PREFIX + attachmentId);
+    const raw = window.localStorage.getItem(DOC_COMMENT_DRAFT_PREFIX + attachmentId);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -118,9 +118,9 @@ function isDocComment(value: unknown): value is DocComment {
 export function saveDocCommentDraft(attachmentId: string, comments: DocComment[]): void {
   try {
     if (comments.length === 0) {
-      window.localStorage.removeItem(STORAGE_PREFIX + attachmentId);
+      window.localStorage.removeItem(DOC_COMMENT_DRAFT_PREFIX + attachmentId);
     } else {
-      window.localStorage.setItem(STORAGE_PREFIX + attachmentId, JSON.stringify(comments));
+      window.localStorage.setItem(DOC_COMMENT_DRAFT_PREFIX + attachmentId, JSON.stringify(comments));
     }
   } catch {
     /* storage unavailable */

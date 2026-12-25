@@ -9,6 +9,18 @@ import { fakeIndexedDb, holdsCryptoKey, type FakeIndexedDb } from "./fakeIndexed
 
 const SW_SOURCE = readFileSync(join(__dirname, "../../public/sw.js"), "utf8");
 export const ORIGIN = "https://station.test";
+/** The shell as published: a static host's origin, under a path. */
+export const SHELL_ORIGIN = "https://name.github.io";
+export const SHELL_BASE = "/repo/console/";
+/** The files of the signed console the frame hands the worker. */
+export const FRAME_FILES: Record<string, string> = {
+  "/index.html": "<head><title>console</title></head>",
+  "/assets/index-DspwtON3.js": "the script",
+  "/assets/index-DspwtON3.css": "the style",
+  "/channel/build.js": "",
+  "/channel/wasm_exec.js": "",
+  "/channel/occhannel.wasm": "wasm",
+};
 export const JOINED = {
   browser: {
     privateKey: { extractable: false },
@@ -52,6 +64,7 @@ export function failure(message: string, kind?: string) {
 export interface SentAs {
   mode?: "navigate";
   referrer?: string;
+  destination?: string;
 }
 
 export interface Harness {
@@ -59,28 +72,35 @@ export interface Harness {
   programs: Program[];
   network: ReturnType<typeof vi.fn>;
   instantiate: ReturnType<typeof vi.fn>;
-  pages: { id: string; postMessage: ReturnType<typeof vi.fn> }[];
+  pages: { id: string; url: string; postMessage: ReturnType<typeof vi.fn> }[];
   /** What the worker answered, or "browser" when it left the request to the browser. */
   request: (url: string, init?: RequestInit, sentAs?: SentAs) => Promise<Response | "browser">;
   message: (data: Record<string, unknown>, sourceId?: string) => Promise<Record<string, unknown>>;
   /** What a page sees as navigator.serviceWorker.controller (and `.active`). */
   controller: { postMessage: (data: Record<string, unknown>, ports?: MessagePort[]) => void };
+  /** What the worker script imported, as it asked for it. */
+  imported: string[];
   /** Every message a page posted to the worker, delivered or not. */
   posted: Record<string, unknown>[];
 }
 
 export type GoCall = (...args: unknown[]) => Promise<unknown>;
 
+/** `shellStation` loads the worker as the frame on a static host runs it for
+ * that station. */
 export function loadWorker({
   joined = true,
+  shellStation,
   stored,
   join = async () => ({}),
   passkeyJoinStart = async () => ({}),
   passkeyJoinFinish = async () => ({}),
-}: { joined?: boolean; stored?: FakeIndexedDb; join?: GoCall; passkeyJoinStart?: GoCall; passkeyJoinFinish?: GoCall } = {}): Harness {
-  const idb = stored ?? fakeIndexedDb(joined ? JOINED : {});
+}: { joined?: boolean; shellStation?: string; stored?: FakeIndexedDb; join?: GoCall; passkeyJoinStart?: GoCall; passkeyJoinFinish?: GoCall } = {}): Harness {
+  const shell = shellStation !== undefined;
+  const pageUrl = shell ? `${SHELL_ORIGIN}${SHELL_BASE}` : `${ORIGIN}/`;
+  const idb = stored ?? fakeIndexedDb({ ...(joined ? JOINED : {}) });
   const programs: Program[] = [];
-  const handlers: Record<string, (event: unknown) => void> = {};
+  const handlers: Record<string, (event: unknown, respond?: (p: Promise<Response>) => void) => void> = {};
   const posted: Record<string, unknown>[] = [];
   // As Safari in a tab: a message carrying a CryptoKey never arrives, and its
   // sender gets neither an answer nor an error.
@@ -89,10 +109,11 @@ export function loadWorker({
     if (idb.keysStayWithWriter && holdsCryptoKey(data)) return;
     handlers.message({ data, ports, source: { id: sourceId }, waitUntil: () => undefined });
   };
-  const network = vi.fn(async (_request: Request) => new Response("sent directly"));
+  const network = vi.fn(async (_request: Request | string, _init?: RequestInit) => new Response("sent directly"));
   const instantiate = vi.fn(async () => ({ instance: {} }));
-  const pages = ["page-1", "page-2"].map((id) => ({
+  const [another, ...pages] = ["page-of-another-station", "page-1", "page-2"].map((id) => ({
     id,
+    url: pageUrl,
     postMessage: vi.fn((msg: { type?: string }, ports?: MessagePort[]) => {
       if (msg.type === "credential-request") {
         ports?.[0]?.postMessage({ credential: `credential-from-${id}` });
@@ -102,11 +123,12 @@ export function loadWorker({
   }));
   const clients = {
     claim: async () => undefined,
-    matchAll: async () => pages,
+    // The frame's worker runs the consoles of all its stations.
+    matchAll: async () => (shell ? [another, ...pages] : pages),
     get: async (id: string) => pages.find((p) => p.id === id) ?? null,
   };
   const self: Record<string, unknown> = {
-    location: new URL(`${ORIGIN}/sw.js?rev=${__OC_SW_REV__}`),
+    location: new URL(`${pageUrl}sw.js?rev=${__OC_SW_REV__}`),
     addEventListener: (type: string, fn: (event: unknown) => void) => {
       handlers[type] = fn;
     },
@@ -114,7 +136,9 @@ export function loadWorker({
     clients,
     registration: {},
   };
-  const importScripts = () => {
+  const imported: string[] = [];
+  const importScripts = (...urls: string[]) => {
+    imported.push(...urls);
     self.OC_CHANNEL_BUILD = { hash: "b1", wasm: "/channel/occhannel.wasm?v=b1" };
   };
   const caches = {
@@ -157,7 +181,22 @@ export function loadWorker({
       return exited;
     }
   }
-  new Function("self", "importScripts", "caches", "indexedDB", "fetch", "clients", "Go", "WebAssembly", SW_SOURCE)(
+  const ocFrame = shell
+    ? {
+        base: SHELL_BASE,
+        station: shellStation,
+        on: (type: string, fn: (event: unknown) => void) => {
+          handlers[type] = fn;
+          return true;
+        },
+        file: async (path: string) => (path in FRAME_FILES ? new TextEncoder().encode(FRAME_FILES[path]) : null),
+        clients: async () => pages,
+      }
+    : undefined;
+  // The channel's two scripts, evaluated in the frame, are empty files above.
+  if (shell) Object.assign(self, { Go, OC_CHANNEL_BUILD: { hash: "b1", wasm: "" } });
+  new Function("ocFrame", "self", "importScripts", "caches", "indexedDB", "fetch", "clients", "Go", "WebAssembly", SW_SOURCE)(
+    ocFrame,
     self,
     importScripts,
     caches,
@@ -176,15 +215,12 @@ export function loadWorker({
     pages,
     request: async (url, init, sentAs = {}) => {
       let answer: Promise<Response> | null = null;
-      const request = new Request(new URL(url, ORIGIN), init);
+      const request = new Request(new URL(url, pageUrl), init);
       for (const [k, v] of Object.entries(sentAs)) Object.defineProperty(request, k, { value: v });
-      handlers.fetch({
-        request,
-        clientId: "page-1",
-        respondWith: (p: Promise<Response>) => {
-          answer = p;
-        },
-      });
+      const respondWith = (p: Promise<Response>) => {
+        answer = p;
+      };
+      handlers.fetch({ request, clientId: "page-1", waitUntil: () => undefined, respondWith }, respondWith);
       return answer ?? "browser";
     },
     message: (data, sourceId = "page-1") =>
@@ -197,6 +233,7 @@ export function loadWorker({
         deliver(data, [ch.port2], sourceId);
       }),
     controller: { postMessage: (data, ports = []) => deliver(data, ports, "page-1") },
+    imported,
     posted,
   };
 }

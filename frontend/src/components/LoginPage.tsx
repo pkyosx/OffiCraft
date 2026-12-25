@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useI18n } from "../i18n";
 import { login, passkeyLogin } from "../api/auth";
 import { isHttpStatus, retryAfterSeconds } from "../api/errors";
+import { CONSOLE_SHELL } from "../consoleShell/mode";
 import { signInMustNotGoDirect, type ChannelIncapability } from "../channel/browserChannel";
 import {
   classifyBrowserError,
@@ -11,6 +12,8 @@ import {
 } from "../lib/webauthn";
 import { LoginBrand } from "./BrandLogo";
 import { ChannelUnsupportedNotice } from "./ChannelUnsupportedNotice";
+import { SignInError } from "./ConsoleShellNotice";
+import { ConsoleShellStation } from "./ConsoleShellStation";
 import "./login.css";
 
 /** Why a `?login=` link did not log in: refused (throttledFor null) or braked. */
@@ -39,7 +42,7 @@ export function LoginPage({
   mfaRequired = false,
   refreshMfaRequired,
   loginLinkFailure = null,
-  passkeyLoginAvailable = false,
+  passkeyLoginAvailable: passkeyOfferedByStation = false,
   channelBlock = null,
 }: {
   onSuccess: () => void;
@@ -70,10 +73,12 @@ export function LoginPage({
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const [passkeyOutcome, setPasskeyOutcome] = useState<"" | "cancelled" | "noToJSON" | "failed">("");
   const browserSupportsPasskeys = passkeysSupported();
+  // A passkey belongs to the station's own address, never to the shell's.
+  const passkeyLoginAvailable = passkeyOfferedByStation && !CONSOLE_SHELL;
   const showPasskey = passkeyLoginAvailable && browserSupportsPasskeys;
   const showUnsupportedHint = passkeyLoginAvailable && !browserSupportsPasskeys;
   const showLocalhostHint =
-    !passkeyLoginAvailable && window.location.hostname === "127.0.0.1";
+    !CONSOLE_SHELL && !passkeyLoginAvailable && window.location.hostname === "127.0.0.1";
 
   function clearErrors() {
     if (error) setError(false);
@@ -175,27 +180,27 @@ export function LoginPage({
       notices={
         <>
           {loginLinkFailure !== null && loginLinkFailure.throttledFor === null && (
-            <div className="login__error">{t.login.loginLinkInvalid}</div>
+            <SignInError>{t.login.loginLinkInvalid}</SignInError>
           )}
           {throttledFor !== null && (
-            <div className="login__error">{msg.loginThrottled(throttledFor)}</div>
+            <SignInError>{msg.loginThrottled(throttledFor)}</SignInError>
           )}
           {codeNowRequired && (
-            <div className="login__error">{t.login.codeNowRequired}</div>
+            <SignInError>{t.login.codeNowRequired}</SignInError>
           )}
           {error && (
-            <div className="login__error">
+            <SignInError>
               {mfaRequired ? t.login.errorWithCode : t.login.error}
-            </div>
+            </SignInError>
           )}
           {passkeyOutcome === "cancelled" && (
             <div className="login__hint">{t.login.passkeyCancelled}</div>
           )}
           {passkeyOutcome === "failed" && (
-            <div className="login__error">{t.login.passkeyFailed}</div>
+            <SignInError>{t.login.passkeyFailed}</SignInError>
           )}
           {passkeyOutcome === "noToJSON" && (
-            <div className="login__error">{t.login.passkeyNoToJSON}</div>
+            <SignInError>{t.login.passkeyNoToJSON}</SignInError>
           )}
         </>
       }
@@ -218,6 +223,7 @@ export function SignInCard({ testId, children }: { testId?: string; children: Re
     <div className="login" data-testid={testId}>
       <div className="login__card">
         <LoginBrand />
+        <ConsoleShellStation />
         {children}
       </div>
     </div>
@@ -287,6 +293,7 @@ export function SignInForm({
     <div className="login" data-testid={testId}>
       <form className="login__card" aria-label={t.login.submit} onSubmit={onSubmit}>
         <LoginBrand />
+        <ConsoleShellStation />
 
         <input
           className="login__input"

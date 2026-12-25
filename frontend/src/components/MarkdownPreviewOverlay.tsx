@@ -65,6 +65,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom";
 import { useI18n } from "../i18n";
 import { authedAttachmentUrl } from "../api/http";
+import { CONSOLE_SHELL } from "../consoleShell/mode";
 import { attachmentShareLinkUrl, diffShareLinkUrl } from "../lib/shareLink";
 import { asTextField } from "../lib/unsavedInput";
 import { useShareHref } from "../hooks/useShareHref";
@@ -857,7 +858,7 @@ export function MarkdownPreviewOverlay({
            * sitting in another tab's address bar.
            * Present only when the browser would show the file rather than
            * download it (see `inlineInBrowser`). */}
-          {typeof shareHref === "string" && (
+          {!CONSOLE_SHELL && typeof shareHref === "string" && (
             <a
               /* ⚠️ NOT `md-preview__download`. Four existing tests reach for
                * the download link as `querySelector("a.md-preview__download")`
