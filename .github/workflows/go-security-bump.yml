@@ -51,12 +51,15 @@ jobs:
             echo "A $BUMP_BRANCH PR is already open; not opening another." >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      # 🔴 No cache: ci.yml jobs that run npm packages save to the same one, and what
+      # they put there would be compiled and run here, beside a token that can change
+      # the workflow that signs the console.
       - uses: actions/setup-go@v6
         if: steps.open.outputs.count == '0'
         with:
           go-version-file: server/ocserverd/go.mod
           check-latest: false
-          cache-dependency-path: server/ocserverd/go.sum
+          cache: false
 
       - name: Scan
         id: scan
@@ -74,7 +77,7 @@ jobs:
         with:
           go-version: ${{ fromJSON(steps.scan.outputs.plan).to }}
           check-latest: false
-          cache-dependency-path: server/ocserverd/go.sum
+          cache: false
 
       - name: Open the bump PR
         if: steps.scan.outputs.plan != ''

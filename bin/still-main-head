@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Is this workflow run's commit still main's head? Writes fresh=yes or fresh=no
+# to $GITHUB_OUTPUT.
+#
+# Nothing stops anyone re-running an OLD main run, and the version rule is
+# "greatest existing + patch", so an older tree would be handed a HIGHER tag than
+# the current one. The station's update check admits by SEMVER ORDER, not by
+# publication date, so that older tree would WIN: behaviour rolls backwards while
+# the version number moves forwards.
+#
+# A stale push run is not broken, and its gate jobs are still a real verdict on
+# that commit, so it only skips. Somebody waits for a run started by hand: green
+# would tell them that their version is out.
+set -euo pipefail
+git fetch --quiet origin main
+HEAD_SHA="$(git rev-parse FETCH_HEAD)"
+if [[ "$HEAD_SHA" == "$GITHUB_SHA" ]]; then
+  echo "fresh=yes" >> "$GITHUB_OUTPUT"
+  echo "this run's commit IS main's head ($HEAD_SHA) — proceeding"
+  exit 0
+fi
+echo "fresh=no" >> "$GITHUB_OUTPUT"
+WHY="this run's commit ($GITHUB_SHA) is no longer main's head ($HEAD_SHA), so publishing it would give OLDER code a HIGHER version than what is already out. This job published nothing."
+if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+  echo "::error title=no beta::$WHY Start a new run on main."
+  exit 1
+fi
+echo "::notice title=beta skipped::$WHY"

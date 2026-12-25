@@ -50,7 +50,8 @@
 # `go` IS required (a real Mach-O arm64 binary with real linker flags is the only
 # thing that can exercise the version-stamp check, which reads `go version -m`).
 # It is resolved by absolute path the same way bin/ci.sh does it, because the
-# launchd autodeploy job runs with a minimal PATH.
+# launchd autodeploy job runs with a minimal PATH. `node` is required too: the
+# fixture's console is signed and checked by the real scripts, with throwaway keys.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -90,6 +91,8 @@ if [[ -z "$GO" ]]; then
   done
 fi
 [[ -n "$GO" && -x "$GO" ]] || { echo "FATAL: go not found — release-guard needs it to build a real Mach-O fixture" >&2; exit 2; }
+
+command -v node >/dev/null || { echo "FATAL: node not found — release-guard needs it to sign and check the fixture's console" >&2; exit 2; }
 
 WORK="$(mktemp -d -t oc-release-guard.XXXXXX)"
 SHIMDIR="$WORK/shim"; mkdir -p "$SHIMDIR"
@@ -720,7 +723,13 @@ check "C8 NOTHING in the argument gates ever invoked gh" "" "$(cat "$GHWIRE")"
 # OC_RELEASE_SRC. So this drives the genuine control flow with a build that
 # finishes in a second.
 echo "── E: end-to-end publish against a fixture repo"
-SRC="$WORK/src"; mkdir -p "$SRC/bin" "$SRC/gosrc"
+SRC="$WORK/src"; mkdir -p "$SRC/bin" "$SRC/gosrc" "$SRC/frontend/frame"
+SCRIPTS="$HERE/../../frontend/scripts"
+MAIN_PUB="$(node "$SCRIPTS/new-console-signing-key.mjs" "$WORK/main.pem")" \
+  && SPARE_PUB="$(node "$SCRIPTS/new-console-signing-key.mjs" "$WORK/spare.pem")" \
+  && node "$SCRIPTS/new-console-signing-key.mjs" "$WORK/other.pem" >/dev/null \
+  || { echo "FATAL: could not make the throwaway signing keys" >&2; exit 2; }
+printf 'self.OC_FRAME_KEYS = [\n  %s,\n  %s,\n];\n' "$MAIN_PUB" "$SPARE_PUB" > "$SRC/frontend/frame/keys.js"
 cp "$GOSRC/main.go" "$SRC/gosrc/main.go"
 cp "$GOSRC/go.mod"  "$SRC/gosrc/go.mod"
 printf 'MIT\n' > "$SRC/LICENSE"
@@ -762,6 +771,13 @@ done
 # with -X main.buildSHA and verify_artifacts reads that stamp off the packaged
 # copy. A fixture that shipped an unstamped ocagent would make every E case here
 # fail for a reason none of them are about.
+# The check finds the signed console by its bytes, wherever they are in the
+# binary, so appending does what go:embed does in the real build.
+if [[ -n "${OC_CONSOLE_DIST:-}" ]]; then
+  for server in ocserverd linux-amd64/ocserverd linux-arm64/ocserverd; do
+    [[ "$server" == "${FIXTURE_UNSIGNED:-}" ]] || cat "$OC_CONSOLE_DIST/console-bundle.signed" >> "$R/.deploy/$server"
+  done
+fi
 for platform in darwin/arm64 linux/amd64 linux/arm64; do
   d="$R/server/ocserverd/bindist/${platform/\//-}"
   mkdir -p "$d"
@@ -797,6 +813,14 @@ chmod +x "$SRC/bin/build" "$SRC/bin/install.sh" "$SRC/bin/ci.sh"
 E_SHA="$(git -C "$SRC" rev-parse HEAD)"
 E_SHORT="$(git -C "$SRC" rev-parse --short HEAD)"
 E_TAG="v9.9.9-e2e"
+E_SEQUENCE="$(git -C "$SRC" show -s --format=%ct HEAD)"
+signed_console() { # signed_console <name> <key> [<sequence>] — a new built console, signed
+  mkdir -p "$WORK/$1/assets"
+  echo page > "$WORK/$1/index.html"; echo worker > "$WORK/$1/sw.js"; echo app > "$WORK/$1/assets/app.js"
+  OC_CONSOLE_FILES="$(node "$SCRIPTS/list-console-files.mjs" "$WORK/$1")" \
+    node "$SCRIPTS/sign-console-bundle.mjs" "${3:-$E_SEQUENCE}" "$WORK/$1/console-bundle.signed" < "$WORK/$2.pem" >/dev/null
+}
+signed_console console main || { echo "FATAL: could not sign the fixture's console" >&2; exit 2; }
 E_TARBALL="officraft-$E_TAG-darwin-arm64.tar.gz"
 EOUT="$WORK/e2e-out"
 BUILD_WIRE="$WORK/.build-wire"
@@ -875,7 +899,10 @@ PY
   export GH_JOBS_JSON
 }
 
-e2e() { # e2e [extra publish args...] — env overrides come from the caller
+# e2e [extra publish args...] — env overrides come from the caller;
+# E2E_CONSOLE= publishes without --console.
+e2e() {
+  local console="${E2E_CONSOLE-$WORK/console}"
   : > "$GHWIRE"; : > "$BUILD_WIRE"; : > "$ORDER_WIRE"; : > "$API_WIRE"
   # E2E_KEEP_OUT keeps the previous run's output dir, which is how the CI-evidence
   # case can observe TWO runs accumulating rather than one run overwriting.
@@ -890,7 +917,7 @@ e2e() { # e2e [extra publish args...] — env overrides come from the caller
     FIXTURE_CACHE="$WORK/fixture-cache" \
     GITHUB_RUN_ID="${OC_GUARD_RUN_ID:-}" \
     GITHUB_TOKEN="${OC_GUARD_GH_TOKEN:-}" GH_TOKEN="${OC_GUARD_GH_TOKEN_ALT:-}" \
-    bash "$RELEASE" publish --beta "$E_TAG" --target "$E_SHA" "$@" 2>&1)"
+    bash "$RELEASE" publish --beta "$E_TAG" --target "$E_SHA" ${console:+--console "$console"} "$@" 2>&1)"
   RC=$?
 }
 e2e_stored() { # e2e_stored [stored_json overrides...] — what the shim will report
@@ -951,6 +978,65 @@ case "$(grep 'release create' "$GHWIRE")" in
   *"--prerelease"*"--target $E_SHA"*) ok "E1 upload was --prerelease and --target the named sha" ;;
   *) bad "E1 upload was --prerelease and --target the named sha ($(grep 'release create' "$GHWIRE"))" ;;
 esac
+
+# ── K: THE SIGNED CONSOLE ───────────────────────────────────────────────────
+echo "── K: the console's signature"
+signed_lines() { printf '%s\n' "$OUT" | grep 'signed console OK'; }
+
+check "K1 the given console and every platform's packaged server were checked against the commit's own public keys" \
+  "[release]   --console: signed console OK (3 files, sequence $E_SEQUENCE, key 1 of 2)
+[release]   officraft-$E_TAG-darwin-arm64: signed console OK (3 files, sequence $E_SEQUENCE, key 1 of 2)
+[release]   officraft-$E_TAG-linux-amd64: signed console OK (3 files, sequence $E_SEQUENCE, key 1 of 2)
+[release]   officraft-$E_TAG-linux-arm64: signed console OK (3 files, sequence $E_SEQUENCE, key 1 of 2)" "$(signed_lines)"
+
+signed_console by-spare spare
+E2E_CONSOLE="$WORK/by-spare" e2e --no-settle
+check "K2 a release signed with the spare key is published as well" "0 1" "$RC $(grep -c 'release create' "$GHWIRE")"
+
+E2E_CONSOLE="" e2e --no-settle
+check "K3 without a signed console publish refuses, before asking GitHub, building or uploading anything" "2 " \
+  "$RC $(cat "$GHWIRE" "$API_WIRE" "$BUILD_WIRE")"
+case "$OUT" in
+  *"without --console <dir>"*"gh workflow run ci.yml --repo guard/fixture --ref main -f version=$E_TAG"*"--dry-run"*)
+    ok "K3 …and says what to do instead" ;;
+  *) bad "K3 …and says what to do instead (out: $OUT)" ;;
+esac
+E2E_CONSOLE="" e2e --dry-run
+check "K4 a dry run needs no signed console" "0" "$RC"
+check "K4 …and says that its console is not signed" "1 0" \
+  "$(grep -c 'NO --console: the console in these artifacts is NOT signed' <<<"$OUT") $(signed_lines | grep -c .)"
+
+signed_console by-other other
+signed_console other-commit main 5
+signed_console changed main;  echo evil > "$WORK/changed/assets/app.js"
+signed_console missing main;  mv "$WORK/missing/assets/app.js" "$WORK/missing-app.js"
+signed_console extra main;    echo evil > "$WORK/extra/assets/extra.js"
+signed_console linked main;   ln -s "$WORK/main.pem" "$WORK/linked/assets/key"
+signed_console unsigned main; mv "$WORK/unsigned/console-bundle.signed" "$WORK/unsigned-list"
+while IFS='|' read -r console what said; do
+  E2E_CONSOLE="$WORK/$console" e2e --no-settle
+  named_failure "K5 $what" signed-console "$RC" "$OUT"
+  check "K5 …says why, before anything is built or uploaded" "1 " \
+    "$(grep -cF -- "$said" <<<"$OUT") $(cat "$GHWIRE" "$BUILD_WIRE")"
+done <<EOF
+by-other|a key whose public half the commit does not list|--console: none of the 2 public keys in frontend/frame/keys.js made this signature
+other-commit|a sequence that is not the commit's time|--console: the signed sequence is 5, not $E_SEQUENCE
+changed|a file that was changed after signing|--console: these files are not the signed ones: /assets/app.js (changed)
+missing|a signed file that is missing|--console: these files are not the signed ones: /assets/app.js (missing)
+extra|a file nobody signed|--console: these files are not the signed ones: /assets/extra.js (not signed)
+linked|a link|assets/key is not a regular file
+unsigned|a console without a signature|--console: the folder has no console-bundle.signed
+EOF
+E2E_CONSOLE="$WORK/nowhere" e2e --no-settle
+check "K5 a folder that does not exist is refused by its name" "2 1" "$RC $(grep -cF -- "--console '$WORK/nowhere' is not a folder." <<<"$OUT")"
+
+FIXTURE_UNSIGNED=linux-arm64/ocserverd e2e --no-settle
+named_failure "K6 one platform's server without a signed console" signed-console "$RC" "$OUT"
+case "$OUT" in
+  *"officraft-$E_TAG-linux-arm64: the server holds 0 signed consoles instead of one"*) ok "K6 …and names that platform" ;;
+  *) bad "K6 …and names that platform (out: $(tail -c 400 <<<"$OUT"))" ;;
+esac
+check "K6 …and nothing was uploaded" "" "$(cat "$GHWIRE")"
 
 # ── G: THE CI GATE (T-b65e; rebuilt on GitHub's verdict by T-7e6c) ──────────
 # Merging was loosened on purpose, so this gate is the ONLY behavioural check a
