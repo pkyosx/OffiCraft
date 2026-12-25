@@ -158,7 +158,7 @@ test("a chat and the 請示 page draw the same frame and tint, a voided card's t
   });
 });
 
-test("the status icon is in the colour of the card's state, its share arrow included", async ({ mount, page }) => {
+test("the status icon is in the colour of the card's state, its globe included", async ({ mount, page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const cmp = await mount(<ExternalTaskCardsStory />);
   await page.evaluate(() => {
@@ -173,8 +173,8 @@ test("the status icon is in the colour of the card's state, its share arrow incl
     Object.fromEntries(
       cards.map((card) => {
         const icon = card.querySelector('[data-testid="reply-status-icon"]')!;
-        const arrow = icon.querySelector('[data-testid="share-badge"]');
-        return [(card as HTMLElement).dataset.replyCardId, [icon.querySelector("svg svg")!, arrow].map((el) => el && getComputedStyle(el).stroke)];
+        const globe = icon.querySelector('[data-testid="external-badge"]');
+        return [(card as HTMLElement).dataset.replyCardId, [icon.querySelector("svg svg")!, globe].map((el) => el && getComputedStyle(el).stroke)];
       }),
     ),
   );

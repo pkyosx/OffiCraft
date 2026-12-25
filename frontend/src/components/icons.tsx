@@ -268,12 +268,18 @@ export function UploadIcon({ size = 16, className }: IconProps) {
   );
 }
 
+const GLOBE = (
+  <>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M3 12h18" />
+    <path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18Z" />
+  </>
+);
+
 export function GlobeIcon({ size = 16, className }: IconProps) {
   return (
     <svg {...base(size)} className={className}>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M3 12h18" />
-      <path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18Z" />
+      {GLOBE}
     </svg>
   );
 }
@@ -890,12 +896,10 @@ export function CircleCheckBigIcon({ size = 16, className }: IconProps) {
 }
 
 // Hand-drawn to the owner's reference (rc-f2a7a1dd0c8a), not a lucide glyph.
-const SHARE_ARROW = "M11.1 8.6V3.3L21.5 12L11.1 20.7V15.3C6.6 15.3 3.6 16.4 2.4 19.7C2.6 13.1 4.5 8.6 11.1 8.6Z";
-
 export function ShareArrowIcon({ size = 16, className }: IconProps) {
   return (
     <svg {...base(size)} className={className}>
-      <path d={SHARE_ARROW} />
+      <path d="M11.1 8.6V3.3L21.5 12L11.1 20.7V15.3C6.6 15.3 3.6 16.4 2.4 19.7C2.6 13.1 4.5 8.6 11.1 8.6Z" />
     </svg>
   );
 }
@@ -911,34 +915,38 @@ export function ShareArrowOffIcon({ size = 16, className }: IconProps) {
   );
 }
 
-const BADGE_PLACE = "translate(21.5 19.5) scale(.72) translate(-12 -12)";
-
-/** `Glyph` drawn `size` px, with a small ShareArrowIcon at its lower right when
- * `shared`. The box has room for the arrow either way, so that what follows the
- * icon lines up with and without one. */
-export function GlyphWithShareArrow({
+/** `Glyph` drawn `size` px, with a small globe at its lower right when `external`.
+ * The box has room for the globe either way, so that what follows the icon lines
+ * up with and without one. */
+export function GlyphWithGlobe({
   Glyph,
   size,
-  shared,
+  external,
 }: {
   Glyph: ComponentType<IconProps>;
   size: number;
-  shared: boolean;
+  external: boolean;
 }) {
   const gapId = useId();
   const box = (size * 30) / 24;
   return (
     <svg {...base(box)} viewBox="0 -3 30 30" overflow="visible">
-      {shared ? (
+      {external ? (
         <>
           <mask id={gapId} maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
             <rect width="24" height="24" fill="white" stroke="none" />
-            <path d={SHARE_ARROW} transform={BADGE_PLACE} fill="black" stroke="black" strokeWidth={8} />
+            <circle cx="21.5" cy="19.5" r="9.6" fill="black" stroke="none" />
           </mask>
           <g mask={`url(#${gapId})`}>
             <Glyph size={24} />
           </g>
-          <path d={SHARE_ARROW} transform={BADGE_PLACE} strokeWidth={2.55} data-testid="share-badge" />
+          <g
+            transform="translate(21.5 19.5) scale(.72) translate(-12 -12)"
+            strokeWidth={2.55}
+            data-testid="external-badge"
+          >
+            {GLOBE}
+          </g>
         </>
       ) : (
         <Glyph size={24} />
