@@ -265,7 +265,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
       choose("轉成外部請示卡");
     } else fireEvent.click(button("轉成外部請示卡"));
     expect(screen.getByTestId("make-external-confirm").textContent).toBe(
-      "把這張卡轉成外部請示卡？會產生一條連結，任何取得連結的人都可以回覆，無須登入。取消產生連結",
+      "轉成外部請示卡取得連結者皆可回覆，無須登入。取消產生連結",
     );
     expect((await stored()).external ?? null).toBeNull();
     fireEvent.click(screen.getByTestId("make-external-confirm-btn"));

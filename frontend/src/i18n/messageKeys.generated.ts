@@ -1361,7 +1361,6 @@ export const MESSAGE_KEYS: readonly string[] = [
   "replies.makeExternalBody",
   "replies.makeExternalError",
   "replies.makeExternalNeedsAddress",
-  "replies.makeExternalTitle",
   "replies.messageOpener",
   "replies.openTask",
   "replies.openedAtLabel",

@@ -1362,7 +1362,6 @@ var messageKeys = map[string]bool{
 	"replies.makeExternalBody":                         true,
 	"replies.makeExternalError":                        true,
 	"replies.makeExternalNeedsAddress":                 true,
-	"replies.makeExternalTitle":                        true,
 	"replies.messageOpener":                            true,
 	"replies.openTask":                                 true,
 	"replies.openedAtLabel":                            true,

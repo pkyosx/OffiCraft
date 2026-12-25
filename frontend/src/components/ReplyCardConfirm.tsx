@@ -25,7 +25,7 @@ export function ReplyCardConfirm({
   const words = {
     makeExternal: {
       testId: "make-external-confirm",
-      title: t.replies.makeExternalTitle,
+      title: t.replies.makeExternal,
       body: t.replies.makeExternalBody,
       confirmLabel: t.replies.makeExternalApply,
     },

@@ -820,8 +820,7 @@ export const zh = {
     unsnoozeStale: "這張卡已經回覆或作廢，不用再取消延後",
     // 外部請示卡：由 OffiCraft 以外的人用連結回答。
     makeExternal: "轉成外部請示卡",
-    makeExternalTitle: "把這張卡轉成外部請示卡？",
-    makeExternalBody: "會產生一條連結，任何取得連結的人都可以回覆，無須登入。",
+    makeExternalBody: "取得連結者皆可回覆，無須登入。",
     makeExternalApply: "產生連結",
     makeExternalError: "轉成外部請示卡失敗，請稍後重試",
     makeExternalNeedsAddress:

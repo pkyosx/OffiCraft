@@ -774,8 +774,7 @@ export const en: Dict = {
     unsnoozeStale: "This card was already answered or voided, so there is nothing to bring back.",
     // External reply cards: someone outside OffiCraft answers through a link.
     makeExternal: "Turn into an external reply card",
-    makeExternalTitle: "Turn this into an external reply card?",
-    makeExternalBody: "This creates a link. Anyone who has it can answer without signing in.",
+    makeExternalBody: "Anyone with the link can answer, without signing in.",
     makeExternalApply: "Create link",
     makeExternalError: "Couldn't turn this into an external reply card. Please try again.",
     makeExternalNeedsAddress:
