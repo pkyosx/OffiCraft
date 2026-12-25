@@ -1707,8 +1707,8 @@
             "description": "``true``: someone outside answers through the receipt's ``external_link``; you get it once the owner confirms.",
             "type": "boolean"
           },
-          "external_note": {
-            "description": "Only with ``external=true``: for the owner and members, never shown to the outside person. Markdown, at most 1000 characters. Once you have sent the link, put where here with update_external_card.",
+          "external_waiting_for": {
+            "description": "Required with ``external=true``: whom or what the card waits for, such as a name or a link to where the question was sent. For the owner and members, never shown to the outside person. One line, at most 200 characters. Once you have sent the link, put where here with update_external_card.",
             "type": "string"
           },
           "kind": {
@@ -5115,20 +5115,21 @@
     },
     {
   "name": "update_external_card",
-  "description": "Change the external note of an external reply card you opened or whose task you execute, also after the card is settled. The note is for the owner and members: after sending the link, put where you sent it here. Send \"\" to clear it.\n\nAnswers a receipt (id, link).",
+  "description": "Change whom or what an external reply card waits for, such as a name or a link to where the question was sent. The card is one you opened or whose task you execute, settled or not. Only the owner and members read it: after sending the link, put where you sent it here.\n\nAnswers a receipt (id, link).",
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,
     "required": [
-      "card_id"
+      "card_id",
+      "waiting_for"
     ],
     "properties": {
       "card_id": {
         "type": "string"
       },
-      "external_note": {
+      "waiting_for": {
         "type": "string",
-        "description": "Markdown, at most 1000 characters. Links can be clicked."
+        "description": "One line of plain text, at most 200 characters. Web addresses can be clicked."
       }
     }
   }

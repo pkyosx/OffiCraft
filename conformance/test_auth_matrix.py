@@ -447,7 +447,8 @@ def _matrix_external_card(
     r = ctx.client.post(
         "/api/reply-cards",
         json={"kind": "decision", "summary": "conf matrix external card",
-              "options": [{"text": "yes"}], "linked_task": None, "external": True},
+              "options": [{"text": "yes"}], "linked_task": None,
+              "external": True, "external_waiting_for": "Amy"},
         headers={"Authorization": f"Bearer {author or ctx.owner_token}"},
     )
     assert r.status_code == 200, f"external card failed: {r.status_code} {r.text}"
@@ -1321,7 +1322,7 @@ MATRIX: dict[str, Route] = {
             + (_matrix_ordinary_card(ctx) if i == "owner" else "rc-conf-missing")
             + "/external"
         ),
-        body={"external_note": "Mailed to Amy"},
+        body={"waiting_for": "Mailed to Amy"},
     ),
     "PATCH /api/reply-cards/{card_id}/external": Route(
         # Past the floor only the owner, the author (agent A here) and the acting
@@ -1332,7 +1333,7 @@ MATRIX: dict[str, Route] = {
         path=lambda ctx, _i: (
             f"/api/reply-cards/{_matrix_external_card(ctx, author=ctx.agent_a.token)}/external"
         ),
-        body={"external_note": "Mailed to Bo"},
+        body={"waiting_for": "Mailed to Bo"},
     ),
     "DELETE /api/reply-cards/{card_id}/external": Route(
         requires="owner",

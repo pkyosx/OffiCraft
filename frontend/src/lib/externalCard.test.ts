@@ -10,7 +10,7 @@ import {
 } from "./externalCard";
 
 const ASKED: ReplyCardExternalView = {
-  externalNote: "",
+  waitingFor: "",
   answeredTs: null,
   link: "https://s.example/ask#t",
 };

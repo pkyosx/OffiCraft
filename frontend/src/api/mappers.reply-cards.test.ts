@@ -140,8 +140,8 @@ describe("the secret block", () => {
 });
 
 describe("an external card", () => {
-  const external = { external_note: "Amy (PM)", answered_ts: 200, link: "https://s.example/ask#t" };
-  const want = { externalNote: "Amy (PM)", answeredTs: 200, link: "https://s.example/ask#t" };
+  const external = { external_waiting_for: "Amy (PM)", answered_ts: 200, link: "https://s.example/ask#t" };
+  const want = { waitingFor: "Amy (PM)", answeredTs: 200, link: "https://s.example/ask#t" };
   const answer = { notice: "Not the Owner.", option_idxs: [1], text: "but later", secret_provided: false };
 
   it("a row carries its note, the answer's time and the link, and whether the owner answered himself", () => {

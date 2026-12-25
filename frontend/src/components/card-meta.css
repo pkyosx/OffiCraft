@@ -13,9 +13,7 @@
  *
  * Smaller muted text and a gap above set the rows apart from the card's title
  * (owner's ruling: not a divider line or a tinted panel). A
- * due date's overdue / due-soon colour is a two-class rule and still wins.
- * The note of an external 請示卡 is no row: a tile across the grid, above the
- * rows (the owner picked it: reply-card-external.css). */
+ * due date's overdue / due-soon colour is a two-class rule and still wins. */
 .card-meta {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

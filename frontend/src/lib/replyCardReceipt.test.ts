@@ -91,7 +91,7 @@ describe("settledCardMayStillChange", () => {
 });
 
 describe("an external card's own transitions", () => {
-  const external = { externalNote: "Amy", answeredTs: 40, link: "https://s.example/ask#t" };
+  const external = { waitingFor: "Amy", answeredTs: 40, link: "https://s.example/ask#t" };
   const words = { optionIdxs: [0], text: "", secretProvided: false };
   const confirmed = receipt({ answer: null });
 
@@ -126,21 +126,21 @@ describe("an external card's own transitions", () => {
     expect(merged.secret).toMatchObject({ state: "replied" });
   });
 
-  it("a settled one can still change: its link may end, and its external note is never fixed", () => {
+  it("a settled one can still change: its link may end, and whom it waits for is never fixed", () => {
     expect(settledCardMayStillChange({ ...card(null), status: "answered", external })).toBe(true);
     expect(
       settledCardMayStillChange({ ...card(null), status: "answered", external: { ...external, link: null } }),
     ).toBe(true);
   });
 
-  it("a write changes the note it sent, and handing out an ordinary card starts from none", () => {
+  it("a write changes whom the card waits for, and makes an ordinary card external", () => {
     const written = { id: "rc-1", link: "https://s.example/ask#t" };
-    expect(mergeReplyCardExternal({ ...card(null), external }, written, { externalNote: "Bo" }).external).toEqual({
+    expect(mergeReplyCardExternal({ ...card(null), external }, written, { waitingFor: "Bo" }).external).toEqual({
       ...external,
-      externalNote: "Bo",
+      waitingFor: "Bo",
     });
-    expect(mergeReplyCardExternal(card(null), written, {}).external).toEqual({
-      externalNote: "",
+    expect(mergeReplyCardExternal(card(null), written, { waitingFor: "Amy" }).external).toEqual({
+      waitingFor: "Amy",
       answeredTs: null,
       link: "https://s.example/ask#t",
     });

@@ -24,11 +24,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   clearChatDraft,
-  dropSpentExternalNoteDrafts,
   getChatDraft,
   openDraftAttachErrorScope,
   replyCardAnswerDraftKey,
-  replyCardExternalNoteDraftKey,
   restoreChatDraft,
   getChatDraftAttachments,
   getChatAttachError,
@@ -219,21 +217,6 @@ describe("chatDraftStore", () => {
 
     expect(seenA).toBe(2);
     expect(seenB).toBe(0);
-  });
-
-  it("keeps an unsaved note of an external card only while it can still be saved", () => {
-    const cards = ["shared", "turned-back", "settled"];
-    for (const id of cards) saveChatDraftText(replyCardExternalNoteDraftKey(id), `${id} note`);
-    saveChatDraftText(replyCardAnswerDraftKey("settled"), "an answer");
-    saveChatDraftText("m-1", "a chat");
-    dropSpentExternalNoteDrafts([{ id: "shared", external: {} }, { id: "turned-back", external: null }]);
-    expect(cards.map((id) => getChatDraft(replyCardExternalNoteDraftKey(id))?.text)).toEqual([
-      "shared note",
-      undefined,
-      "settled note",
-    ]);
-    expect(getChatDraft(replyCardAnswerDraftKey("settled"))?.text).toBe("an answer");
-    expect(getChatDraft("m-1")?.text).toBe("a chat");
   });
 
   it("hands back one frozen empty list, so a subscriber does not re-render forever", () => {

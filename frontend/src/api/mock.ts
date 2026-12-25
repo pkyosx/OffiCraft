@@ -1818,7 +1818,7 @@ function mockSnoozeOf(card: ReplyCard): number | null {
 /** Mirrors the server's caps on an external card. */
 const MOCK_EXTERNAL_TEXT_MAX_CHARS = 2000;
 const MOCK_EXTERNAL_READS_PER_MINUTE = 60;
-const MOCK_EXTERNAL_NOTE_MAX_CHARS = 1000;
+const MOCK_WAITING_FOR_MAX_CHARS = 200;
 let mockExternalReads = new Map<string, number[]>();
 /** Mock mode runs on localhost, whose address the console never reports. */
 const MOCK_EXTERNAL_BASE_URL = "https://officraft.example.com";
@@ -1829,13 +1829,14 @@ export function __setMockExternalBaseUrl(url: string | null): void {
   mockExternalBaseUrl = url;
 }
 
-/** The note as the server stores it; undefined is one left out. */
-function mockExternalNote(path: string, write: ReplyCardExternalWrite): string | undefined {
-  const externalNote = write.externalNote?.trim();
-  if ([...(externalNote ?? "")].length > MOCK_EXTERNAL_NOTE_MAX_CHARS) {
-    throw mockApiError(`http 400 for ${path}`, 400, "the external note is over its limit");
+/** The text as the server stores it. */
+function mockWaitingFor(path: string, write: ReplyCardExternalWrite): string {
+  const waitingFor = write.waitingFor.replace(/[\s\p{Cc}]+/gu, " ").trim();
+  if (!waitingFor) throw mockApiError(`http 400 for ${path}`, 400, "waiting_for is required");
+  if ([...waitingFor].length > MOCK_WAITING_FOR_MAX_CHARS) {
+    throw mockApiError(`http 400 for ${path}`, 400, "waiting_for is over its limit");
   }
-  return externalNote;
+  return waitingFor;
 }
 
 function mockAwaitsExternal(card: ReplyCard): boolean {
@@ -5263,12 +5264,12 @@ const mockApiImpl = {
   async makeReplyCardExternal(id: string, write: ReplyCardExternalWrite): Promise<ReplyCardExternalReceipt> {
     const path = `POST /api/reply-cards/${id}/external`;
     const card = findReplyCard(id);
-    const externalNote = mockExternalNote(path, write) ?? "";
+    const waitingFor = mockWaitingFor(path, write);
     if (card.external || card.status !== "waiting" || !mockExternalBaseUrl) {
       throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' cannot be handed to someone outside`);
     }
     const link = `${mockExternalBaseUrl}/ask#${mockExternalToken(id)}`;
-    card.external = { externalNote, answeredTs: null, link };
+    card.external = { waitingFor, answeredTs: null, link };
     mockRevokedLinks.delete(id);
     card.snoozedUntilTs = null;
     mockHoldOnExternal(id);
@@ -5279,14 +5280,11 @@ const mockApiImpl = {
   async updateReplyCardExternal(id: string, write: ReplyCardExternalWrite): Promise<ReplyCardExternalReceipt> {
     const path = `PATCH /api/reply-cards/${id}/external`;
     const card = findReplyCard(id);
-    const externalNote = mockExternalNote(path, write);
-    if (externalNote === undefined) {
-      throw mockApiError(`http 400 for ${path}`, 400, "send external_note");
-    }
+    const waitingFor = mockWaitingFor(path, write);
     if (!card.external) {
       throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' is not an external reply card`);
     }
-    card.external = { ...card.external, externalNote };
+    card.external = { ...card.external, waitingFor };
     emitTopic("reply_card");
     return { id, link: mockExternalOf(card)!.link };
   },

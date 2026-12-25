@@ -248,14 +248,14 @@ const REGISTRY = [
     kind: "await",
     count: 1,
     verdict:
-      "submitting the card's texts: writes only the open box's own busy and error state",
+      "submitting the external card's form: writes only the open window's own busy and error state, or closes it",
   },
   {
     file: "components/InlineReplyCardActions.tsx",
     kind: "await",
     count: 12,
     verdict:
-      "voiding a card and handing it to someone outside, changing its texts, taking it back, confirming and revoking: each folds its receipt by card id into the one keyed card it was pressed on, and a refused one only reads that card again",
+      "voiding a card and handing it to someone outside, changing whom it waits for, taking it back, confirming and revoking: each folds its receipt by card id into the one keyed card it was pressed on, and a refused one only reads that card again",
   },
   {
     file: "components/ReplyCardActionPopover.tsx",
@@ -486,13 +486,6 @@ const REGISTRY = [
     count: 2,
     verdict:
       "the selection-mode bar's ResizeObserver on itself and the selected row, and its MutationObserver on the thread that acts only when the selected row's place in the list moved. Neither writes React state: the room the bar covers (a CSS variable on the thread's parent pane) and, only while that row is under the bar and its top is still below the thread's top (never upwards), the thread's scrollTop (the thread handed in as `root`), both re-measured from the DOM as it is now. The bar is mounted only while that one message is in selection mode, so leaving the mode or the room disconnects both and removes the variable in the same cleanup",
-  },
-  {
-    file: "components/ClampedText.tsx",
-    kind: "Observer",
-    count: 1,
-    verdict:
-      "re-measures this block's own text and writes only its own two flags (cut off, open), read from the element as it is now; disconnected in the same effect's cleanup, so a block that is gone gets no write",
   },
   {
     file: "components/IdChips.tsx",

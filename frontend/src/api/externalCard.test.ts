@@ -120,14 +120,14 @@ describe("the external person's calls", () => {
 });
 
 describe("the owner's calls", () => {
-  it("hands a card to someone outside, and changes the note it is given", async () => {
+  it("hands a card to someone outside, and changes whom it waits for", async () => {
     const wire = { id: "rc-1", link: "https://station.example/ask#t" };
     answer = { status: 200, body: wire };
-    expect(await httpApi.makeReplyCardExternal("rc-1", { externalNote: "Amy" })).toEqual(wire);
-    expect(await httpApi.updateReplyCardExternal("rc-1", { externalNote: "" })).toEqual(wire);
+    expect(await httpApi.makeReplyCardExternal("rc-1", { waitingFor: "Amy" })).toEqual(wire);
+    expect(await httpApi.updateReplyCardExternal("rc-1", { waitingFor: "Bo" })).toEqual(wire);
     expect(sent.map(({ method, url, auth, body }) => [method, url, auth, body])).toEqual([
-      ["POST", "/api/reply-cards/rc-1/external", "Bearer owner-token", { external_note: "Amy" }],
-      ["PATCH", "/api/reply-cards/rc-1/external", "Bearer owner-token", { external_note: "" }],
+      ["POST", "/api/reply-cards/rc-1/external", "Bearer owner-token", { waiting_for: "Amy" }],
+      ["PATCH", "/api/reply-cards/rc-1/external", "Bearer owner-token", { waiting_for: "Bo" }],
     ]);
   });
 

@@ -1,8 +1,7 @@
 import { api } from "../api";
-import type { ReplyCardExternalReceipt, ReplyCardRow } from "../api/adapter";
+import type { ReplyCardExternalReceipt, ReplyCardExternalWrite, ReplyCardRow } from "../api/adapter";
 import { isHttpStatus } from "../api/errors";
 import { awaitsConfirmation, awaitsExternal, externalBaseUrl } from "./externalCard";
-import { clearChatDraft, replyCardExternalNoteDraftKey } from "./chatDraftStore";
 import { TERMINAL_TASK_STATUSES } from "./taskStatus";
 
 /** The station knows no address other people can open it on, and this page is
@@ -20,15 +19,18 @@ async function refusedForAddress(id: string): Promise<boolean> {
 
 /** Hand a waiting card to someone outside. A station that has lost its
  * address gets this page's again. */
-export async function turnReplyCardExternal(id: string): Promise<ReplyCardExternalReceipt> {
+export async function turnReplyCardExternal(
+  id: string,
+  write: ReplyCardExternalWrite,
+): Promise<ReplyCardExternalReceipt> {
   try {
-    return await api.makeReplyCardExternal(id, {});
+    return await api.makeReplyCardExternal(id, write);
   } catch (e) {
     if (!isHttpStatus(e, 409) || !(await refusedForAddress(id).catch(() => false))) throw e;
     const baseUrl = externalBaseUrl();
     if (baseUrl === null) throw new NoPublicAddressError();
     await api.putExternalBaseUrl(baseUrl);
-    return api.makeReplyCardExternal(id, {});
+    return api.makeReplyCardExternal(id, write);
   }
 }
 
@@ -45,8 +47,6 @@ export async function turnReplyCardBack(
     throw new AnsweredMeanwhileError();
   }
   await api.turnBackExternalReplyCard(card.id);
-  // Not left to the next list: without one, making the card external again would bring it back.
-  clearChatDraft(replyCardExternalNoteDraftKey(card.id));
 }
 
 /** Whether a write failed because the card is no longer as it was read. */

@@ -1110,9 +1110,9 @@ type replyCardDTO struct {
 }
 
 type replyCardExternalDTO struct {
-	ExternalNote string   `json:"external_note"`
-	AnsweredTS   *float64 `json:"answered_ts"`
-	Link         *string  `json:"link"`
+	ExternalWaitingFor string   `json:"external_waiting_for"`
+	AnsweredTS         *float64 `json:"answered_ts"`
+	Link               *string  `json:"link"`
 }
 
 type replyCardExternalAnswerDTO struct {
@@ -1133,7 +1133,7 @@ type replyCardExternalAnswerBriefDTO struct {
 }
 
 // externalCardDTO is what an anonymous link holder reads. 🔴 Every field added
-// here is public: no external note, task, member or owner name, and nothing that
+// here is public: no external_waiting_for, task, member or owner name, and nothing that
 // tells whether the owner confirmed the answer or decided otherwise.
 type externalCardDTO struct {
 	State        string                      `json:"state"`

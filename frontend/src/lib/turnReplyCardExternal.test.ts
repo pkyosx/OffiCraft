@@ -2,8 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { __injectMockReplyCard, __resetMock, __setMockExternalBaseUrl, mockApi } from "../api/mock";
 import { openStationOn } from "../test/stationAddress";
 import { reportThisAddress } from "./publicAddressReport";
-import { getChatDraft, replyCardExternalNoteDraftKey, resetChatDrafts, saveChatDraftText } from "./chatDraftStore";
-import { NoPublicAddressError, turnReplyCardBack, turnReplyCardExternal } from "./turnReplyCardExternal";
+import { NoPublicAddressError, turnReplyCardExternal } from "./turnReplyCardExternal";
 
 const ID = "rc-aaaaaaaaaaaa";
 const inject = (status: "waiting" | "answered" = "waiting") =>
@@ -25,7 +24,6 @@ const inject = (status: "waiting" | "answered" = "waiting") =>
 
 beforeEach(() => {
   __resetMock();
-  resetChatDrafts();
   localStorage.clear();
 });
 afterEach(() => {
@@ -45,7 +43,7 @@ describe("reportThisAddress", () => {
       ["https://studio.example"],
     ]);
     inject();
-    expect((await turnReplyCardExternal(ID)).link).toMatch(/^https:\/\/studio\.example\/ask#/);
+    expect((await turnReplyCardExternal(ID, { waitingFor: "Bo" })).link).toMatch(/^https:\/\/studio\.example\/ask#/);
   });
 
   it("reports again when the same address is loaded again", async () => {
@@ -72,39 +70,39 @@ describe("reportThisAddress", () => {
 });
 
 describe("turnReplyCardExternal", () => {
-  it("answers with the link, and the card is external with no note yet", async () => {
+  it("answers with the link, and the card is external and says whom it waits for", async () => {
     inject();
-    const receipt = await turnReplyCardExternal(ID);
+    const receipt = await turnReplyCardExternal(ID, { waitingFor: "Amy" });
     expect(receipt.id).toBe(ID);
     expect(receipt.link).toMatch(/^https:\/\/officraft\.example\.com\/ask#rc-aaaaaaaaaaaa\.\w+$/);
     expect((await mockApi.getReplyCard(ID)).external).toMatchObject({
-      externalNote: "",
+      waitingFor: "Amy",
       link: receipt.link,
     });
   });
 
   it("a card taken back and handed out again has the same link", async () => {
     inject();
-    const first = await turnReplyCardExternal(ID);
+    const first = await turnReplyCardExternal(ID, { waitingFor: "Bo" });
     await mockApi.turnBackExternalReplyCard(ID);
-    expect((await turnReplyCardExternal(ID)).link).toBe(first.link);
+    expect((await turnReplyCardExternal(ID, { waitingFor: "Bo" })).link).toBe(first.link);
   });
 
   it("a card taken back after it was answered no longer has the answer", async () => {
     inject();
-    const { link } = await mockApi.makeReplyCardExternal(ID, { externalNote: "請 Amy 回覆" });
+    const { link } = await mockApi.makeReplyCardExternal(ID, { waitingFor: "請 Amy 回覆" });
     const token = link!.split("#")[1];
     await mockApi.answerExternalCard(token, { text: "好" });
     await mockApi.turnBackExternalReplyCard(ID);
     await expect(mockApi.getExternalCard(token)).rejects.toMatchObject({ status: 404 });
-    await turnReplyCardExternal(ID);
+    await turnReplyCardExternal(ID, { waitingFor: "Bo" });
     expect(await mockApi.getExternalCard(token)).toMatchObject({ state: "open", externalAnswer: null });
-    expect((await mockApi.getReplyCard(ID)).external).toMatchObject({ externalNote: "", answeredTs: null });
+    expect((await mockApi.getReplyCard(ID)).external).toMatchObject({ waitingFor: "Bo", answeredTs: null });
   });
 
   it("a settled card cannot be taken back", async () => {
     inject();
-    const { link } = await turnReplyCardExternal(ID);
+    const { link } = await turnReplyCardExternal(ID, { waitingFor: "Bo" });
     await mockApi.answerExternalCard(link!.split("#")[1], { text: "好" });
     await mockApi.confirmExternalAnswer(ID);
     await expect(mockApi.turnBackExternalReplyCard(ID)).rejects.toMatchObject({ status: 409 });
@@ -114,28 +112,15 @@ describe("turnReplyCardExternal", () => {
     inject();
     __setMockExternalBaseUrl(null);
     openStationOn("http://localhost:7755");
-    await expect(turnReplyCardExternal(ID)).rejects.toBeInstanceOf(NoPublicAddressError);
+    await expect(turnReplyCardExternal(ID, { waitingFor: "Bo" })).rejects.toBeInstanceOf(NoPublicAddressError);
     openStationOn("https://station.example");
-    expect((await turnReplyCardExternal(ID)).link).toMatch(/^https:\/\/station\.example\/ask#/);
+    expect((await turnReplyCardExternal(ID, { waitingFor: "Amy" })).link).toMatch(/^https:\/\/station\.example\/ask#/);
+    expect((await mockApi.getReplyCard(ID)).external?.waitingFor).toBe("Amy");
   });
 
   it("a card somebody else handled is an ordinary 409, not a missing address", async () => {
     inject("answered");
     openStationOn("http://localhost:7755");
-    await expect(turnReplyCardExternal(ID)).rejects.toMatchObject({ status: 409 });
+    await expect(turnReplyCardExternal(ID, { waitingFor: "Bo" })).rejects.toMatchObject({ status: 409 });
   });
-});
-
-it("a card taken back leaves no unsaved note behind; one that could not be keeps it", async () => {
-  __setMockExternalBaseUrl("https://station.example");
-  inject();
-  await turnReplyCardExternal(ID);
-  const unsaved = () => getChatDraft(replyCardExternalNoteDraftKey(ID))?.text;
-  saveChatDraftText(replyCardExternalNoteDraftKey(ID), "寫到一半");
-  const card = await mockApi.getReplyCard(ID);
-  vi.spyOn(mockApi, "turnBackExternalReplyCard").mockRejectedValueOnce(new TypeError("offline"));
-  await expect(turnReplyCardBack(card)).rejects.toThrow("offline");
-  expect(unsaved()).toBe("寫到一半");
-  await turnReplyCardBack(card);
-  expect(unsaved()).toBeUndefined();
 });

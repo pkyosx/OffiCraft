@@ -1,135 +1,48 @@
-/* External reply cards (ReplyCardExternal.tsx): the note such a card carries, and
- * the boxes that ask for it. */
-.reply-external__tile {
-  grid-column: 1 / -1;
+/* External reply cards (ReplyCardExternal.tsx): the row that says whom such a card
+ * waits for, and the window that asks. */
+.reply-external__waiting-for {
   min-width: 0;
-  margin-bottom: 4px;
-  padding: 10px 13px 9px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--color-overlay) 5%, transparent);
-  color: var(--color-text);
-  font-size: 13px;
-  line-height: 20px;
   /* Free text that may hold a token with no break opportunity. */
   overflow-wrap: anywhere;
 }
-.reply-external__tile-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 4px;
-  font-size: 12px;
-  font-weight: 600;
+.reply-external__waiting-for a {
+  color: var(--color-accent);
+  text-decoration: underline;
 }
-.reply-external__tile-body {
-  display: flex;
-  align-items: flex-end;
-  gap: 10px;
-}
-.reply-external__tile-body > :first-child {
-  flex: 1;
-  min-width: 0;
-  --clamped-text-line-height: 20px;
-}
-/* Quieter than a filled-in note; the muted colour alone falls under AA on the tile. */
-.reply-external__empty,
-.reply-external__tile .reply-external__field-hint {
-  color: color-mix(in srgb, var(--color-text) 65%, var(--color-text-muted));
-}
-.reply-external__tile .clamped-text__body {
-  line-height: var(--clamped-text-line-height);
-}
-.reply-external__note.doc-md {
-  padding: 0;
-  font-size: inherit;
-  line-height: inherit;
-}
-.reply-external__note.doc-md > :first-child,
-.reply-external__note.doc-md > :first-child > li:first-child {
-  margin-top: 0;
-}
-.reply-external__note.doc-md > :last-child {
-  margin-bottom: 0;
-}
-/* On the last line, which keeps the height of a line of text. */
+/* Right after the last word, without making its line taller. */
 .reply-external__edit {
-  flex: none;
-  margin: -2px -5px -2px 0;
-}
-/* Under the link, in the window that shows it. */
-.reply-external__link-note {
-  padding-top: 14px;
-  border-top: 1px solid color-mix(in srgb, var(--color-overlay) 10%, transparent);
+  margin: -5px 0 -5px 7px;
+  vertical-align: middle;
 }
 .reply-external__form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
+  margin-top: 4px;
 }
-.reply-external__form-buttons {
-  display: flex;
-  justify-content: flex-end;
-  gap: 4px;
+/* Under a sentence that says what the window is for. */
+* + .reply-external__form {
+  margin-top: 16px;
 }
-.reply-external__tile > .reply-external__form {
-  gap: 8px;
-}
-.reply-external__tile .reply-external__field-head {
-  align-items: center;
-  gap: 0 6px;
-  font-size: 12px;
-}
-.reply-external__field {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.reply-external__field > .chat__input {
-  flex: none;
-  height: auto;
-  background: var(--color-bg);
-}
-/* In a tile the box and 儲存 are of the card's own hue, as its frame and tint are
- * (replies.css), focused, pointed at or not; light-dark() sets how deep. The first
- * rules are for a browser that cannot do this. */
-.reply-external__tile .reply-external__field > .chat__input {
-  border-color: var(--reply-card-frame);
-  background: var(--reply-card-fill);
-}
-.reply-external__tile .reply-card__redecide--primary {
-  border-color: color-mix(in srgb, var(--color-overlay) 8%, transparent);
-  background: color-mix(in srgb, var(--reply-card-color) 12%, transparent);
-  color: var(--color-text);
-}
-@supports (color: light-dark(oklch(from red l c h), red)) {
-  .reply-external__tile .reply-external__field > .chat__input {
-    background: light-dark(
-      color-mix(in srgb, white 55%, var(--reply-card-fill)),
-      color-mix(in srgb, black 22%, var(--reply-card-fill))
-    );
-  }
-  .reply-external__tile .reply-card__redecide--primary {
-    background: light-dark(
-      oklch(from var(--reply-card-color) 0.6 min(0.13, c * 2) h / 0.2),
-      oklch(from var(--reply-card-color) 0.74 min(0.12, c * 2) h / 0.26)
-    );
-    color: light-dark(
-      oklch(from var(--reply-card-color) 0.4 min(0.13, c * 2) h),
-      oklch(from var(--reply-card-color) 0.88 min(0.07, c * 2) h)
-    );
-  }
-}
-.reply-external__field-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 8px;
-  font-size: 12.5px;
+.reply-external__label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
   font-weight: 600;
 }
-.reply-external__field-hint {
-  font-size: 12px;
-  font-weight: 400;
+.reply-external__input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--color-overlay) 14%, transparent);
+  border-radius: 9px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 14px;
+}
+.reply-external__input::placeholder {
   color: var(--color-text-muted);
 }
 .reply-external__decide {

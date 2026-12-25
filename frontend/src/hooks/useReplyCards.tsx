@@ -122,7 +122,6 @@ import {
 } from "../lib/replyCardReceipt";
 import { awaitsConfirmation, awaitsExternal } from "../lib/externalCard";
 import { turnReplyCardBack, turnReplyCardExternal } from "../lib/turnReplyCardExternal";
-import { dropSpentExternalNoteDrafts } from "../lib/chatDraftStore";
 import { MAX_TIMEOUT_MS } from "./useNowSeconds";
 
 /** A handled card's pane stamp: answeredTs on an answered card, expiredTs on
@@ -143,8 +142,8 @@ interface UseReplyCards {
   awaitingExternal: ReplyCardRow[];
   /** Hand a waiting card to someone outside. Like the other external writes it
    * resolves once the write landed and is shown. */
-  makeExternal: (id: string) => Promise<ReplyCardExternalReceipt>;
-  /** Change the note of an external card, settled or not. */
+  makeExternal: (id: string, write: ReplyCardExternalWrite) => Promise<ReplyCardExternalReceipt>;
+  /** Change whom an external card waits for, settled or not. */
   updateExternal: (id: string, write: ReplyCardExternalWrite) => Promise<ReplyCardExternalReceipt>;
   turnBackExternal: (card: ReplyCardRow) => Promise<void>;
   /** Stop the link of an answered external card. */
@@ -268,10 +267,6 @@ function useReplyCardsState(): UseReplyCards {
   // The always-live cheap fetch: the waiting list + the counts. Runs on mount
   // and on every reply_card delta.
   const watchWaiting = useFailedReadWatch(() => void refetchWaiting().catch(() => {}));
-  // Here and not on the card: it may be folded, or on no open page, when it is settled.
-  useEffect(() => {
-    if (waitingLandedRef.current > 0) dropSpentExternalNoteDrafts(waiting);
-  }, [waiting]);
   const refetchWaiting = useCallback(async () => {
     const gen = ++waitingGenRef.current;
     try {
@@ -641,10 +636,10 @@ function useReplyCardsState(): UseReplyCards {
   );
 
   const makeExternal = useCallback(
-    async (id: string) => {
-      const receipt = await turnReplyCardExternal(id);
+    async (id: string, write: ReplyCardExternalWrite) => {
+      const receipt = await turnReplyCardExternal(id, write);
       heldSnoozeRef.current.delete(id);
-      foldWaiting(id, (c) => ({ ...mergeReplyCardExternal(c, receipt, {}), snoozedUntilTs: null }));
+      foldWaiting(id, (c) => ({ ...mergeReplyCardExternal(c, receipt, write), snoozedUntilTs: null }));
       return receipt;
     },
     [foldWaiting]

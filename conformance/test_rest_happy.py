@@ -966,7 +966,7 @@ def _happy_external_card(
               "options": [] if secret else [{"text": "yes"}, {"text": "no"}],
               "linked_task": None,
               "attachments": [{"id": attachment_id}] if attachment_id else [],
-              "external": True, "external_note": "Mailed to Amy"},
+              "external": True, "external_waiting_for": "Mailed to Amy"},
         headers=_auth(ctx.agent.token),
     )
     assert r.status_code == 200, f"happy external card failed: {r.status_code} {r.text}"
@@ -2990,7 +2990,7 @@ HAPPY: dict[str, Happy] = {
     ),
     "POST /api/reply-cards/{card_id}/external": Happy(
         path=lambda ctx: f"/api/reply-cards/{_happy_ordinary_card(ctx)}/external",
-        body={"external_note": "Mailed to Amy"},
+        body={"waiting_for": "Mailed to Amy"},
         check=lambda _c, r: _expect(
             r,
             lambda d: set(d) == {"id", "link"}
@@ -2999,7 +2999,7 @@ HAPPY: dict[str, Happy] = {
     ),
     "PATCH /api/reply-cards/{card_id}/external": Happy(
         path=lambda ctx: f"/api/reply-cards/{_happy_external_card(ctx)[0]}/external",
-        body={"external_note": "Mailed to Bo"},
+        body={"waiting_for": "Mailed to Bo"},
         check=lambda _c, r: _expect(
             r,
             lambda d: set(d) == {"id", "link"}

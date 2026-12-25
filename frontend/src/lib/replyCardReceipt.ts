@@ -55,7 +55,7 @@ function secretAfterWrite(
 }
 
 /** Whether a settled card can still change on screen: a secret's retrieval and
- * destruction, the end of an external link and an external card's external note
+ * destruction, the end of an external link and whom an external card waits for
  * move no status, so the status guards would miss them. */
 export function settledCardMayStillChange(card: ReplyCard | null | undefined): boolean {
   if (card?.external) return true;
@@ -108,7 +108,7 @@ export function withoutExternalSide(before: ReplyCard): ReplyCard {
   return { ...before, external: null, externalAnswer: null };
 }
 
-/** `before` as an external card with the note just written; the receipt does not
+/** `before` as an external card with what was just written; the receipt does not
  * repeat it. */
 export function mergeReplyCardExternal<T extends Pick<ReplyCard, "external">>(
   before: T,
@@ -118,7 +118,7 @@ export function mergeReplyCardExternal<T extends Pick<ReplyCard, "external">>(
   return {
     ...before,
     external: {
-      externalNote: write.externalNote ?? before.external?.externalNote ?? "",
+      waitingFor: write.waitingFor,
       link: receipt.link,
       answeredTs: before.external?.answeredTs ?? null,
     },

@@ -389,8 +389,9 @@ export interface ReplyCardAnswer {
 /** What makes a card an EXTERNAL one (wire `ReplyCardExternalDTO`): someone
  * without an account answers it through a link. */
 export interface ReplyCardExternalView {
-  /** Markdown for the owner and members only; "" when there is none. */
-  externalNote: string;
+  /** Whom or what the card waits for: one line of plain text for the owner and
+   * members only. */
+  waitingFor: string;
   /** When the person asked answered. On a waiting card that answer is the owner's
    * to confirm, and no member reads it yet. */
   answeredTs: number | null;
@@ -411,10 +412,10 @@ export interface ReplyCardAnswerPartsView {
 export type ReplyCardExternalAnswerView = ReplyCardAnswerPartsView;
 
 /** What a write to the external side of a card sends (wire
- * `ReplyCardExternalWriteDTO`): a note left out stays as it is, "" clears it. */
-export type ReplyCardExternalWrite = Partial<Pick<ReplyCardExternalView, "externalNote">>;
+ * `ReplyCardExternalWriteDTO`). */
+export type ReplyCardExternalWrite = Pick<ReplyCardExternalView, "waitingFor">;
 
-/** What handing a card to someone outside, or changing its note, answers. */
+/** What handing a card to someone outside, or changing whom it waits for, answers. */
 export interface ReplyCardExternalReceipt {
   id: string;
   link: string | null;

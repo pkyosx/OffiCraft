@@ -37,7 +37,7 @@ function mkCard(over: Partial<ReplyCard> = {}, token = TOKEN): ReplyCard {
     chatMessageId: "msg-1",
     answer: null,
     external: {
-      externalNote: "請 Amy 回覆",
+      waitingFor: "請 Amy 回覆",
       answeredTs: null,
       link: `https://station.example/ask#${token}`,
     },

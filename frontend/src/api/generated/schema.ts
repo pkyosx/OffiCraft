@@ -3432,7 +3432,7 @@ export interface paths {
          * Hand a waiting reply card to someone outside OffiCraft (owner only).
          * @description - Owner only. The card becomes an external reply card and gets its link; ``DELETE`` on the same path turns it back.
          *     - The card stays ``waiting`` but leaves the owner's count. A step bound to it turns from ``waiting_owner`` to ``waiting_external``, with a reason the server writes.
-         *     - 400 an external note over its limit; 403 not the owner; 404 unknown; 409 already external, not waiting, its task is closed, or the station has no public https address yet (``PUT /api/external-base-url``).
+         *     - 400 ``waiting_for`` missing, blank or over its limit; 403 not the owner; 404 unknown; 409 already external, not waiting, its task is closed, or the station has no public https address yet (``PUT /api/external-base-url``).
          */
         post: operations["handle_make_reply_card_external_api_reply_cards__card_id__external_post"];
         /**
@@ -3446,7 +3446,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change the external note of an external reply card (owner, author, or the acting executor of its task).
+         * Change whom or what an external reply card waits for (owner, author, or the acting executor of its task).
          * @description - The link keeps working.
          *     - The note can change as long as the card is external, settled or not.
          *     - 400 no field sent, or a note over its limit; 403 another caller; 404 unknown; 409 not an external card.
@@ -9906,11 +9906,11 @@ export interface components {
              */
             external: boolean;
             /**
-             * External Note
-             * @description OPTIONAL, only with ``external=true``. For the owner and members only, never shown to the person asked, e.g. where the link was sent. Markdown, at most 1000 characters. Change it later with ``update_external_card``.
+             * External Waiting For
+             * @description Required with ``external=true`` (400 when missing or blank), refused without it. Whom or what the card waits for, such as a name or a link to where the question was sent. For the owner and members only, never shown to the person asked. One line of plain text, at most 200 characters; line breaks and control characters become spaces. Change it later with ``update_external_card``.
              * @default
              */
-            external_note: string;
+            external_waiting_for: string;
             /**
              * Kind
              * @enum {string}
@@ -15145,10 +15145,10 @@ export interface components {
              */
             link: string | null;
             /**
-             * External Note
-             * @description For the owner and members only, never shown to the person asked, e.g. where the link was sent. Markdown, at most 1000 characters. Empty when there is none.
+             * External Waiting For
+             * @description Whom or what the card waits for, such as a name or a link to where the question was sent. For the owner and members only, never shown to the person asked. One line of plain text.
              */
-            external_note: string;
+            external_waiting_for: string;
         };
         /**
          * ReplyCardExternalAnswerDTO
@@ -15223,7 +15223,7 @@ export interface components {
         };
         /**
          * ExternalCardDTO
-         * @description What the holder of a link sees. ``state``: ``open`` (can be answered), ``review`` (answered by the holder, not settled yet), ``handled`` (answered by the holder and settled), ``taken`` (the owner answered first; the content without any answer), ``closed`` (voided before it was answered, as a card still waiting is when its task closes; no content). The holder reads only what was answered through the link: nothing here says whether the owner confirmed that answer or decided otherwise, or when. It never carries the member's name, the external note, the task or the owner's answer.
+         * @description What the holder of a link sees. ``state``: ``open`` (can be answered), ``review`` (answered by the holder, not settled yet), ``handled`` (answered by the holder and settled), ``taken`` (the owner answered first; the content without any answer), ``closed`` (voided before it was answered, as a card still waiting is when its task closes; no content). The holder reads only what was answered through the link: nothing here says whether the owner confirmed that answer or decided otherwise, or when. It never carries the member's name, whom the card waits for, the task or the owner's answer.
          */
         ExternalCardDTO: {
             /** Attachments */
@@ -15334,15 +15334,14 @@ export interface components {
         };
         /**
          * ReplyCardExternalWriteDTO
-         * @description The external note of an external reply card; an empty one clears it.
+         * @description Whom or what an external reply card waits for.
          */
         ReplyCardExternalWriteDTO: {
             /**
-             * External Note
-             * @description For the owner and members only, never shown to the person asked, e.g. where the link was sent. Markdown, at most 1000 characters.
-             * @default null
+             * Waiting For
+             * @description Whom or what the card waits for, such as a name or a link to where the question was sent. For the owner and members only, never shown to the person asked. One line of plain text, at most 200 characters; line breaks and control characters become spaces. A missing or blank one is a 400.
              */
-            external_note: string | null;
+            waiting_for: string;
         };
         /**
          * ReplyCardExternalReceiptDTO

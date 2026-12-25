@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from "react";
 import { useI18n } from "../i18n";
 import { api } from "../api";
-import type { ReplyCard, ReplyCardRow } from "../api/adapter";
+import type { ReplyCard, ReplyCardExternalWrite, ReplyCardRow } from "../api/adapter";
 import { awaitsExternal, replyCardActionKeys, type ReplyCardActionKey } from "../lib/externalCard";
 import {
   mergeReplyCardExternal,
@@ -16,7 +16,6 @@ import {
 } from "../lib/replyCardReceipt";
 import {
   cardChangedMeanwhile,
-  NoPublicAddressError,
   turnReplyCardBack,
   turnReplyCardExternal,
 } from "../lib/turnReplyCardExternal";
@@ -28,7 +27,12 @@ import {
 } from "./ChatMessageCopyButton";
 import type { PressMenuItem } from "./ChatMessagePressMenu";
 import { ReplyCardConfirm, type ReplyCardConfirmKind } from "./ReplyCardConfirm";
-import { externalNoteKey, ReplyCardExternalLinkWindow, type ExternalLinkWindow } from "./ReplyCardExternal";
+import {
+  ReplyCardExternalLinkWindow,
+  ReplyCardMakeExternalWindow,
+  type ExternalLinkWindow,
+  type MakeExternalWindow,
+} from "./ReplyCardExternal";
 import { CopyIcon } from "./icons";
 import {
   ExpireActionIcon,
@@ -73,9 +77,7 @@ export interface InlineReplyCardActions {
   pressItems: PressMenuItem[];
   /** Drawn wherever the card is, outside it. */
   dialogs: ReactNode;
-  /** Changes when the note's box in the card must pick up what was typed elsewhere. */
-  noteKey: string;
-  updateNote: (externalNote: string) => Promise<void>;
+  updateExternal: (write: ReplyCardExternalWrite) => Promise<void>;
   confirmExternal: () => Promise<void>;
 }
 
@@ -91,12 +93,13 @@ export function useInlineReplyCardActions({
 }: InlineReplyCardHost): InlineReplyCardActions {
   const { t } = useI18n();
   const cardCopy = useMessageCopy();
-  const [confirming, setConfirming] = useState<{ kind: ReplyCardConfirmKind; fromMenu: boolean } | null>(null);
+  const [confirming, setConfirming] = useState<ReplyCardConfirmKind | null>(null);
   const [busy, setBusy] = useState(false);
+  const [makeWindow, setMakeWindow] = useState<MakeExternalWindow | null>(null);
   const [linkWindow, setLinkWindow] = useState<ExternalLinkWindow | null>(null);
 
   /** Run a write; it may find that the card has changed since it was read. `failed` is
-   * null for a write whose own box says that it failed. */
+   * null for a write whose own window says that it failed. */
   async function write(run: () => Promise<void>, failed: string | null) {
     try {
       await run();
@@ -107,16 +110,25 @@ export function useInlineReplyCardActions({
         onError(t.replies.externalStale);
         await reread();
       } else if (failed !== null) {
-        onError(e instanceof NoPublicAddressError ? t.replies.makeExternalNeedsAddress : failed);
+        onError(failed);
       }
       throw e;
     }
   }
 
-  const updateNote = (externalNote: string) =>
+  const updateExternal = (change: ReplyCardExternalWrite) =>
     write(async () => {
-      const receipt = await api.updateReplyCardExternal(cardId, { externalNote });
-      onWrite((c) => mergeReplyCardExternal(c, receipt, { externalNote }));
+      const receipt = await api.updateReplyCardExternal(cardId, change);
+      onWrite((c) => mergeReplyCardExternal(c, receipt, change));
+    }, null);
+
+  const makeExternal = (change: ReplyCardExternalWrite, fromMenu: boolean) =>
+    write(async () => {
+      const receipt = await turnReplyCardExternal(cardId, change);
+      onWrite((c) => mergeReplyCardExternal(c, receipt, change));
+      // A folded card may not have been read yet, so there was nothing to fold into.
+      await reread();
+      if (receipt.link) setLinkWindow({ cardId, link: receipt.link, answerable: true, fromMenu });
     }, null);
 
   const confirmExternal = async () => {
@@ -128,16 +140,7 @@ export function useInlineReplyCardActions({
     await reread();
   };
 
-  const confirmed: Record<ReplyCardConfirmKind, (shown: CardFacts, fromMenu: boolean) => Promise<void>> = {
-    makeExternal: (_, fromMenu) =>
-      write(async () => {
-        const receipt = await turnReplyCardExternal(cardId);
-        onWrite((c) => mergeReplyCardExternal(c, receipt, {}));
-        // A folded card may not have been read yet, so there was nothing to fold into.
-        await reread();
-        if (receipt.link)
-          setLinkWindow({ cardId, link: receipt.link, answerable: true, fresh: true, fromMenu });
-      }, t.replies.makeExternalError),
+  const confirmed: Record<ReplyCardConfirmKind, (shown: CardFacts) => Promise<void>> = {
     expire: () =>
       write(async () => {
         const receipt = await api.expireReplyCard(cardId);
@@ -155,10 +158,10 @@ export function useInlineReplyCardActions({
       }, t.replies.revokeLinkError),
   };
 
-  async function onConfirmed(kind: ReplyCardConfirmKind, shown: CardFacts, fromMenu: boolean) {
+  async function onConfirmed(kind: ReplyCardConfirmKind, shown: CardFacts) {
     setBusy(true);
     try {
-      await confirmed[kind](shown, fromMenu);
+      await confirmed[kind](shown);
     } catch {
       // `write` said what went wrong.
     } finally {
@@ -172,25 +175,25 @@ export function useInlineReplyCardActions({
     makeExternal: {
       label: t.replies.makeExternal,
       Icon: MakeExternalActionIcon,
-      run: (fromMenu) => setConfirming({ kind: "makeExternal", fromMenu }),
+      run: (fromMenu) => setMakeWindow({ cardId, fromMenu }),
     },
     showLink: {
       label: t.replies.externalLink,
       Icon: ShowExternalLinkActionIcon,
       run: (fromMenu) =>
-        setLinkWindow({ cardId, link, answerable: card !== undefined && awaitsExternal(card), fresh: false, fromMenu }),
+        setLinkWindow({ cardId, link, answerable: card !== undefined && awaitsExternal(card), fromMenu }),
     },
     turnBack: {
       label: t.replies.turnBack,
       Icon: TurnBackActionIcon,
-      run: (fromMenu) => setConfirming({ kind: "turnBack", fromMenu }),
+      run: () => setConfirming("turnBack"),
     },
     ...(onJump ? { jump: { label: t.replies.jumpToChat, Icon: JumpToMessageIcon, run: onJump } } : {}),
-    expire: { label: t.replies.expire, Icon: ExpireActionIcon, run: (fromMenu) => setConfirming({ kind: "expire", fromMenu }) },
+    expire: { label: t.replies.expire, Icon: ExpireActionIcon, run: () => setConfirming("expire") },
     revokeLink: {
       label: t.replies.expire,
       Icon: ExpireActionIcon,
-      run: (fromMenu) => setConfirming({ kind: "revokeLink", fromMenu }),
+      run: () => setConfirming("revokeLink"),
     },
   };
   const offered = (card ? replyCardActionKeys(card) : []).flatMap((key) => {
@@ -251,24 +254,24 @@ export function useInlineReplyCardActions({
       <>
         {confirming && card && (
           <ReplyCardConfirm
-            kind={confirming.kind}
+            kind={confirming}
             card={card}
             busy={busy}
             onCancel={() => setConfirming(null)}
-            onConfirm={() => void onConfirmed(confirming.kind, card, confirming.fromMenu)}
+            onConfirm={() => void onConfirmed(confirming, card)}
           />
         )}
-        {linkWindow && (
-          <ReplyCardExternalLinkWindow
-            shown={linkWindow}
-            onSave={updateNote}
-            onClose={() => setLinkWindow(null)}
+        {makeWindow && (
+          <ReplyCardMakeExternalWindow
+            shown={makeWindow}
+            onSubmit={(change) => makeExternal(change, makeWindow.fromMenu)}
+            onClose={() => setMakeWindow(null)}
           />
         )}
+        {linkWindow && <ReplyCardExternalLinkWindow shown={linkWindow} onClose={() => setLinkWindow(null)} />}
       </>
     ),
-    noteKey: externalNoteKey(linkWindow),
-    updateNote,
+    updateExternal,
     confirmExternal,
   };
 }

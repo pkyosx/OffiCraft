@@ -1373,7 +1373,7 @@ def _open_external_card(client, owner_token, asker, **extra) -> tuple[str, str]:
         "/api/reply-cards",
         json={"kind": "decision", "summary": "conf external ask",
               "options": [{"text": "Monday"}, {"text": "Friday"}], "linked_task": None,
-              "external": True, "external_note": "Mailed to Amy", **extra},
+              "external": True, "external_waiting_for": "Mailed to Amy", **extra},
         headers=_auth(asker.token),
     )
     assert r.status_code == 200, r.text
@@ -1395,7 +1395,7 @@ def test_external_answer_reaches_members_only_once_confirmed(client, owner_token
     link = f"https://studio.example.com/ask#{token}"
     for reader, want in ((owner_token, link), (asker.token, link), (bystander, None)):
         assert _get_card(client, reader, card_id)["external"] == {
-            "link": want, "answered_ts": None, "external_note": "Mailed to Amy",
+            "link": want, "answered_ts": None, "external_waiting_for": "Mailed to Amy",
         }
 
     seen = client.get(f"/api/external-cards/{token}")
@@ -1451,32 +1451,34 @@ def test_a_card_the_owner_answers_first_still_shows_its_question_outside(client,
     assert r.json()["error"]["message"] == "someone has already answered this question", r.text
 
 
-def test_external_note_changes_before_and_after_the_card_is_settled(client, owner_token, asker):
+def test_whom_an_external_card_waits_for_changes_before_and_after_the_card_is_settled(client, owner_token, asker):
     card_id, token = _open_external_card(client, owner_token, asker)
     path = f"/api/reply-cards/{card_id}/external"
 
     def change(body: dict, bearer: str = asker.token) -> int:
         return client.patch(path, json=body, headers=_auth(bearer)).status_code
 
-    def note() -> str:
-        return _get_card(client, asker.token, card_id)["external"]["external_note"]
+    def waiting_for() -> str:
+        return _get_card(client, asker.token, card_id)["external"]["external_waiting_for"]
 
-    other = hire_member(client, owner_token, "conf-external-note")
-    assert change({"external_note": "x"}, mint_member_token(client, owner_token, other, ttl_days=1)) == 403
+    other = hire_member(client, owner_token, "conf-external-waiting")
+    assert change({"waiting_for": "x"}, mint_member_token(client, owner_token, other, ttl_days=1)) == 403
     assert change({}) == 400
-    assert note() == "Mailed to Amy"
-    assert change({"external_note": "Line one\nline two"}) == 200
-    assert note() == "Line one\nline two"
-    assert change({"external_note": ""}, owner_token) == 200
-    assert note() == ""
+    assert waiting_for() == "Mailed to Amy"
+    assert change({"waiting_for": "Line one\nline two"}) == 200
+    assert waiting_for() == "Line one line two"
+    assert change({"waiting_for": "Bo"}, owner_token) == 200
+    assert waiting_for() == "Bo"
+    assert change({"waiting_for": " \n "}, owner_token) == 400
+    assert waiting_for() == "Bo"
     r = client.post(f"/api/external-cards/{token}/answer", json={"option_idxs": [0]})
     assert r.status_code == 200, r.text
-    assert change({"external_note": "Under review"}) == 200
-    assert note() == "Under review"
+    assert change({"waiting_for": "Under review"}) == 200
+    assert waiting_for() == "Under review"
     r = client.post(f"/api/reply-cards/{card_id}/external-answer/confirm", headers=_auth(owner_token))
     assert r.status_code == 200, r.text
-    assert change({"external_note": "Answered on Friday"}) == 200
-    assert note() == "Answered on Friday"
+    assert change({"waiting_for": "Answered on Friday"}) == 200
+    assert waiting_for() == "Answered on Friday"
 
 
 def test_the_external_look_follows_the_setting(client, owner_token, asker):
@@ -1504,7 +1506,8 @@ def test_an_external_link_ends_with_its_card(client, owner_token, asker):
     path = f"/api/reply-cards/{card_id}/external"
     assert client.delete(path, headers=_auth(owner_token)).status_code == 200
     assert client.get(f"/api/external-cards/{token}").status_code == 404
-    r = client.post(path, json={}, headers=_auth(owner_token))
+    assert client.post(path, json={}, headers=_auth(owner_token)).status_code == 400
+    r = client.post(path, json={"waiting_for": "Amy"}, headers=_auth(owner_token))
     assert r.status_code == 200, r.text
     assert _link_token(r.json()["link"]) == token
     assert client.get(f"/api/external-cards/{token}").json()["state"] == "open"
@@ -1513,11 +1516,13 @@ def test_an_external_link_ends_with_its_card(client, owner_token, asker):
     assert client.get(f"/api/external-cards/{token}").json()["state"] == "closed"
 
 
-def test_external_note_refusals(client, owner_token, asker):
+def test_refusals_of_whom_an_external_card_waits_for(client, owner_token, asker):
     _set_external_base_url(client, owner_token)
     for body in (
-        {"external_note": "Mailed to Amy"},
-        {"external": True, "external_note": "a" * 1001},
+        {"external_waiting_for": "Mailed to Amy"},
+        {"external": True, "external_waiting_for": "a" * 201},
+        {"external": True},
+        {"external": True, "external_waiting_for": " \n "},
     ):
         r = client.post(
             "/api/reply-cards",

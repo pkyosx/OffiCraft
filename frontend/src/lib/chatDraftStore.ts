@@ -70,10 +70,6 @@ export function replyCardReanswerDraftKey(cardId: string): string {
   return `reply-card:${cardId}:reanswer`;
 }
 
-export function replyCardExternalNoteDraftKey(cardId: string): string {
-  return `reply-card:${cardId}:externalNote`;
-}
-
 export function taskMessageDraftKey(taskId: string): string {
   return `task-message:${taskId}`;
 }
@@ -220,16 +216,6 @@ export function hasAnyChatDraft(): boolean {
  * its own lifetime. */
 export function clearChatDraft(draftKey: string): void {
   if (drafts.delete(draftKey)) notify(draftKey);
-}
-
-/** Drop the unsaved notes of cards that are ordinary ones again, as the waiting
- * cards stand. Kept, one would come back over the note of the next time the card is
- * external, or be drawn nowhere and hold off the reload to a new build. A card that
- * is not among the waiting ones is settled, and its note can still change. */
-export function dropSpentExternalNoteDrafts(
-  waiting: readonly { id: string; external?: object | null }[],
-): void {
-  for (const card of waiting) if (!card.external) clearChatDraft(replyCardExternalNoteDraftKey(card.id));
 }
 
 /** Put back a draft a failed send had cleared. Whatever was composed into the

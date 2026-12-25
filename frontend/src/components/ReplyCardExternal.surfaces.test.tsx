@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRef, useState } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
-import { ChatMessagePressMenu, pressedReplyCard, type PressMenuItem } from "./ChatMessagePressMenu";
+import { ChatMessagePressMenu, type PressMenuItem } from "./ChatMessagePressMenu";
 import { ChatReplyCard } from "./ChatReplyCard";
 import { TaskReplyCard } from "./TaskReplyCard";
 import { RepliesPage } from "./RepliesPage";
@@ -12,13 +12,8 @@ import { ReplyCardsProvider } from "../hooks/useReplyCards";
 import { __injectMockReplyCard, __resetMock, __setMockExternalBaseUrl, mockApi } from "../api/mock";
 import type { ReplyCard } from "../api/adapter";
 import { ApiError } from "../api/errors";
-import {
-  getChatDraft,
-  hasAnyChatDraft,
-  replyCardExternalNoteDraftKey,
-  resetChatDrafts,
-  saveChatDraftText,
-} from "../lib/chatDraftStore";
+import { resetChatDrafts } from "../lib/chatDraftStore";
+import { hasUnsentInput, trackPageTextFields } from "../lib/unsavedInput";
 import { selectRepliesTab } from "../test/tasksFilter";
 import { CircleCheckIcon, UserIcon } from "./icons";
 
@@ -35,7 +30,7 @@ const STRUCK_SHARE_ARROW = [
   "M3 3l18 18",
 ];
 const ASKED = {
-  externalNote: "請 Amy 回覆，在 [討論串](https://slack.example/x)",
+  waitingFor: "**Amy\\_L** 在 https://slack.example/x?a=1，或 [Bo](/b) /diff?a=1",
   answeredTs: null,
   link: LINK,
 };
@@ -202,22 +197,26 @@ const strokesOf = (name: string) =>
   [...button(name).querySelectorAll("svg path")].map((path) => path.getAttribute("d"));
 /** A click on an empty part of the open card. */
 const fold = () => fireEvent.click(cardEl());
-const unfold = () => fireEvent.click(screen.queryByTestId("chat-reply-card-expand") ?? screen.queryByTestId("task-reply-card-expand") ?? cardEl());
-const textBox = (name: string) => screen.getByRole<HTMLTextAreaElement>("textbox", { name });
+/** The box of the window that asks, before the card is external and later from its pencil. */
+const waitingForBox = () => screen.getByRole<HTMLInputElement>("textbox", { name: "等待外部對象" });
+const type = (value: string) => fireEvent.change(waitingForBox(), { target: { value } });
+/** The row on the card. */
+const waitingFor = () => screen.getByTestId("external-waiting-for").textContent;
+const openSettings = () => fireEvent.click(button("外部請示卡設定"));
+const pressInSettings = (name: string) =>
+  fireEvent.click(within(screen.getByTestId("external-settings")).getByRole("button", { name }));
 const answerText = () => screen.getByTestId("external-answer").textContent;
 const stored = () => mockApi.getReplyCard(CARD_ID);
 const linkWindow = () => screen.findByTestId("share-link-dialog");
 const shownLink = () => screen.getByTestId<HTMLInputElement>("share-link-url").value;
-/** What the window says, up to the note it may ask for. */
-const linkWindowText = () => screen.getByTestId("share-link-dialog").textContent!.split("外部備註")[0];
-const inWindow = (name: string) =>
-  within(screen.getByTestId("share-link-dialog")).getByRole<HTMLTextAreaElement>("textbox", { name });
+const linkWindowText = () => screen.getByTestId("share-link-dialog").textContent;
 const closeWindow = () => fireEvent.click(screen.getByRole("button", { name: "關閉" }));
 /** Where focus goes when the head's buttons are not on screen. */
 const focusTarget = () =>
   document.querySelector(`[data-reply-card-id="${CARD_ID}"][tabindex], [data-reply-card-id="${CARD_ID}"] > button`) ?? document.body;
 async function makeExternal() {
   fireEvent.click(button("轉成外部請示卡"));
+  type("Amy");
   fireEvent.click(screen.getByTestId("make-external-confirm-btn"));
   await linkWindow();
 }
@@ -256,7 +255,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     expect(menuLabels()).toEqual(want);
   });
 
-  it.each(["the menu", "the button"])("轉成外部請示卡 from %s asks first, then shows the link to copy and the note to fill in", async (from) => {
+  it.each(["the menu", "the button"])("轉成外部請示卡 from %s asks whom the card waits for, sends it along, then shows only the link", async (from) => {
     inject();
     const card = await open("waiting");
     if (from === "the menu") {
@@ -264,105 +263,96 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
       choose("轉成外部請示卡");
     } else fireEvent.click(button("轉成外部請示卡"));
     expect(screen.getByTestId("make-external-confirm").textContent).toBe(
-      "轉成外部請示卡取得連結者皆可回覆，無須登入。取消確認",
+      "轉成外部請示卡取得連結者皆可回覆，無須登入。等待外部對象取消確認",
     );
+    expect(waitingForBox().placeholder).toBe("名字或連結");
+    expect(document.activeElement).toBe(waitingForBox());
     expect((await stored()).external ?? null).toBeNull();
+    const make = vi.spyOn(mockApi, "makeReplyCardExternal");
+    const update = vi.spyOn(mockApi, "updateReplyCardExternal");
+    type(" Amy（產品經理） ");
     fireEvent.click(screen.getByTestId("make-external-confirm-btn"));
     await linkWindow();
+    expect(make.mock.calls).toEqual([[CARD_ID, { waitingFor: "Amy（產品經理）" }]]);
+    expect(update).not.toHaveBeenCalled();
     expect(screen.queryByTestId("make-external-confirm")).toBeNull();
     const { external } = await stored();
+    expect(external!.waitingFor).toBe("Amy（產品經理）");
     expect(shownLink()).toBe(external!.link);
-    expect(linkWindowText()).toContain("外部請示卡的連結任何取得此連結的人皆可回覆，無須登入。");
+    expect(linkWindowText()).toBe("外部請示卡的連結任何取得此連結的人皆可回覆，無須登入。");
     fireEvent.click(screen.getByTestId("share-link-copy"));
     await waitFor(() => expect(clipboard).toEqual([external!.link]));
-
-    fireEvent.change(inWindow("外部備註"), { target: { value: " 請 Amy\n回覆 " } });
-    const save = () => within(screen.getByTestId("share-link-dialog")).getByTestId<HTMLButtonElement>("external-note-apply");
-    expect([save().textContent, save().disabled]).toEqual(["儲存", false]);
-    fireEvent.click(save());
-    await waitFor(() => expect([save().textContent, save().disabled]).toEqual(["已儲存", true]));
-    expect((await stored()).external!.externalNote).toBe("請 Amy\n回覆");
-    fireEvent.change(inWindow("外部備註"), { target: { value: "請 Bob 回覆" } });
-    expect([save().textContent, save().disabled]).toEqual(["儲存", false]);
-    fireEvent.click(save());
-    await waitFor(() => expect(save().disabled).toBe(true));
 
     closeWindow();
     expect(screen.queryByTestId("share-link-dialog")).toBeNull();
     expect(menuLabels()).toEqual([]);
     expect(document.activeElement).toBe(from === "the menu" ? focusTarget() : button("外部請示卡的連結"));
-    expect(hasAnyChatDraft()).toBe(false);
-    expect(screen.getByTestId("external-note").textContent).toBe("外部備註請 Bob 回覆");
+    expect(waitingFor()).toBe("等待外部對象Amy（產品經理）");
     expect(iconOf(cardEl())).toBe("外部請示卡 · 待外部回覆 + globe");
     expect(headLabels(card).slice(0, 2)).toEqual(["外部請示卡的連結", "轉回一般請示卡"]);
     expect(strokesOf("外部請示卡的連結")).toEqual([SHARE_ARROW]);
     expect(strokesOf("轉回一般請示卡")).toEqual(STRUCK_SHARE_ARROW);
   });
 
-  it("取消 on that question leaves the card as it was", async () => {
+  it("確認 and 儲存 wait for something to be filled in, and so does Enter", async () => {
+    inject();
+    await open("waiting");
+    const make = vi.spyOn(mockApi, "makeReplyCardExternal");
+    const update = vi.spyOn(mockApi, "updateReplyCardExternal");
+    const enter = () => fireEvent.submit(waitingForBox().closest("form")!);
+    const confirm = (testId: string) => screen.getByTestId<HTMLButtonElement>(testId).disabled;
+    fireEvent.click(button("轉成外部請示卡"));
+    for (const blank of ["", "   "]) {
+      type(blank);
+      expect(confirm("make-external-confirm-btn")).toBe(true);
+      enter();
+    }
+    expect(make).not.toHaveBeenCalled();
+    type("Amy");
+    expect(confirm("make-external-confirm-btn")).toBe(false);
+    enter();
+    await linkWindow();
+    closeWindow();
+    expect(waitingFor()).toBe("等待外部對象Amy");
+
+    openSettings();
+    type(" ");
+    expect(confirm("external-settings-btn")).toBe(true);
+    enter();
+    expect(update).not.toHaveBeenCalled();
+    expect(waitingForBox().value).toBe(" ");
+  });
+
+  it.each([
+    ["取消", () => fireEvent.click(within(screen.getByTestId("make-external-confirm")).getByRole("button", { name: "取消" }))],
+    ["Esc", () => fireEvent.keyDown(waitingForBox(), { key: "Escape" })],
+  ])("%s on that question leaves the card as it was; a click beside the window keeps what was typed", async (_, cancel) => {
     inject();
     await open("waiting");
     expect(strokesOf("轉成外部請示卡")).toEqual([SHARE_ARROW]);
     fireEvent.click(button("轉成外部請示卡"));
-    fireEvent.click(within(screen.getByTestId("make-external-confirm")).getByRole("button", { name: "取消" }));
+    type("Amy");
+    const backdrop = screen.getByTestId("make-external-confirm");
+    fireEvent.pointerDown(backdrop);
+    fireEvent.click(backdrop);
+    expect(waitingForBox().value).toBe("Amy");
+    cancel();
     expect(screen.queryByTestId("make-external-confirm")).toBeNull();
     expect(screen.queryByTestId("share-link-dialog")).toBeNull();
+    expect(document.activeElement).toBe(button("轉成外部請示卡"));
     expect((await stored()).external ?? null).toBeNull();
-  });
-
-  it("what was typed in the window but not saved survives the QR code, and waits in the card once it is closed", async () => {
-    inject();
-    await open("waiting");
-    await makeExternal();
-    fireEvent.change(inWindow("外部備註"), { target: { value: "寫到一半" } });
-    fireEvent.click(screen.getByRole("button", { name: "QR Code" }));
-    expect(screen.getByTestId("share-link-qr")).toBeTruthy();
-    expect(screen.queryByRole("textbox", { name: "外部備註" }), "only the code is shown").toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "返回" }));
-    expect(inWindow("外部備註").value).toBe("寫到一半");
-    closeWindow();
-    expect(textBox("外部備註").value).toBe("寫到一半");
-    expect((await stored()).external?.externalNote).toBe("");
-    fireEvent.click(screen.getByTestId("external-note-apply"));
-    await waitFor(() => expect(screen.getByTestId("external-note").textContent).toBe("外部備註寫到一半"));
-  });
-
-  it("a note that could not be saved stays in the window, with the reason", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    inject();
-    await open("waiting");
-    await makeExternal();
-    fireEvent.change(inWindow("外部備註"), { target: { value: "麻煩你了" } });
-    vi.spyOn(mockApi, "updateReplyCardExternal").mockRejectedValueOnce(new ApiError("http 500", 500, "internal_error", ""));
-    fireEvent.click(within(screen.getByTestId("share-link-dialog")).getByTestId("external-note-apply"));
-    expect((await screen.findByTestId("external-note-error")).textContent).toBe("儲存失敗，請稍後重試");
-    expect(inWindow("外部備註").value).toBe("麻煩你了");
-  });
-
-  it("a note refused because the card has changed closes the window, and the card says so", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    inject();
-    await open("waiting");
-    await makeExternal();
-    fireEvent.change(inWindow("外部備註"), { target: { value: "晚了" } });
-    vi.spyOn(mockApi, "updateReplyCardExternal").mockRejectedValueOnce(new ApiError("http 409", 409, "conflict", ""));
-    fireEvent.click(within(screen.getByTestId("share-link-dialog")).getByTestId("external-note-apply"));
-    expect(await screen.findByText("這張卡剛才已經有變更，請先看最新的內容")).toBeTruthy();
-    expect(screen.queryByTestId("share-link-dialog")).toBeNull();
-    expect(hasAnyChatDraft()).toBe(false);
   });
 
   it.each([
     ["waiting for someone outside", injectAsked, "external", "任何取得此連結的人皆可回覆，無須登入。"],
     ["they answered", () => injectReview(), "waiting", "任何取得此連結的人皆可檢視這張卡，無須登入。"],
     ["confirmed", () => injectConfirmed(), "answered", "任何取得此連結的人皆可檢視這張卡，無須登入。"],
-  ] as const)("the link of a card %s is shown again at any time, without the note", async (_, seed, tab, hint) => {
+  ] as const)("the link of a card %s is shown again at any time", async (_, seed, tab, hint) => {
     seed();
     await open(tab);
     fireEvent.click(button("外部請示卡的連結"));
     expect(shownLink()).toBe(LINK);
     expect(linkWindowText()).toBe(`外部請示卡的連結${hint}`);
-    expect(within(screen.getByTestId("share-link-dialog")).queryByTestId("external-note-apply")).toBeNull();
     fireEvent.click(screen.getByTestId("share-link-copy"));
     await waitFor(() => expect(clipboard).toEqual([LINK]));
     closeWindow();
@@ -378,22 +368,43 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     inject();
     await open("waiting");
     fireEvent.click(screen.getByTestId("make-external-card"));
+    type("Amy");
     fireEvent.click(screen.getByTestId("make-external-confirm-btn"));
     expect(
-      await screen.findByText("站台還沒有別人打得開的網址。請改用對外的 https 網址打開主控台，再轉成外部請示卡。"),
+      await within(screen.getByTestId("make-external-confirm")).findByText("站台還沒有別人打得開的網址。請改用對外的 https 網址打開主控台，再轉成外部請示卡。"),
     ).toBeTruthy();
+    expect(waitingForBox().value).toBe("Amy");
     expect(screen.queryByTestId("share-link-dialog")).toBeNull();
     expect((await stored()).external ?? null).toBeNull();
   });
 
-  it("says that it failed when the card could not be made external", async () => {
+  it("says in the window that the card could not be made external, and what was typed can be sent again", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     inject();
     await open("waiting");
     vi.spyOn(mockApi, "makeReplyCardExternal").mockRejectedValueOnce(new ApiError("http 500", 500, "internal_error", ""));
     fireEvent.click(screen.getByTestId("make-external-card"));
+    type("Amy");
     fireEvent.click(screen.getByTestId("make-external-confirm-btn"));
-    expect(await screen.findByText("轉成外部請示卡失敗，請稍後重試")).toBeTruthy();
+    const asking = within(screen.getByTestId("make-external-confirm"));
+    expect(await asking.findByText("轉成外部請示卡失敗，請稍後重試")).toBeTruthy();
+    expect(screen.queryByTestId("share-link-dialog")).toBeNull();
+    fireEvent.click(asking.getByRole("button", { name: "確認" }));
+    await linkWindow();
+    expect((await stored()).external!.waitingFor).toBe("Amy");
+  });
+
+  it("a card handled elsewhere before 確認 closes the window, and the page says so", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(mockApi, "subscribeEvents").mockReturnValue(() => {});
+    inject();
+    await open("waiting");
+    fireEvent.click(screen.getByTestId("make-external-card"));
+    type("Amy");
+    await act(async () => void (await mockApi.answerReplyCard(CARD_ID, { optionIdxs: [0] })));
+    fireEvent.click(screen.getByTestId("make-external-confirm-btn"));
+    expect(await screen.findByText("這張卡剛才已經有變更，請先看最新的內容")).toBeTruthy();
+    expect(screen.queryByTestId("make-external-confirm")).toBeNull();
     expect(screen.queryByTestId("share-link-dialog")).toBeNull();
   });
 
@@ -415,197 +426,158 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     ]);
   });
 
-  it("a note longer than three lines opens with 展開全文, which leaves the card open", async () => {
-    // jsdom lays nothing out: only the note is taller than its box.
-    const only = (px: number) =>
-      function (this: HTMLElement) {
-        return this.dataset.testid === "external-note-text-body" ? px : 0;
-      };
-    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(only(90));
-    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(only(60));
+  it("whom the card waits for is plain text in which only http(s) addresses are links, opening in a new tab", async () => {
     injectAsked();
     await open("external");
-    fireEvent.click(button("展開全文"));
-    expect(button("收起").getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByText("背景")).toBeTruthy();
+    expect(waitingFor()).toBe(`等待外部對象${ASKED.waitingFor}`);
+    const row = screen.getByTestId("external-waiting-for");
+    expect(row.querySelector("strong, em, code")).toBeNull();
+    expect([...row.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href"), a.target, a.rel])).toEqual([
+      ["https://slack.example/x?a=1", "https://slack.example/x?a=1", "_blank", "noopener noreferrer"],
+    ]);
   });
 
-  it("shows the external note with links to click", async () => {
-    injectAsked();
-    await open("external");
-    const note = screen.getByTestId("external-note");
-    expect(note.textContent).toBe("外部備註請 Amy 回覆，在 討論串");
-    expect(note.querySelector("a")!.getAttribute("href")).toBe("https://slack.example/x");
-  });
-
-  it("draws the note above the card's other rows, on an open card only", async () => {
+  it("the row comes before the card's other rows, on an open card only", async () => {
     injectConfirmed({
       task: { id: "T-9", typeKey: "", title: "籌備", priority: "mid", dueTs: null, dueSoonLeadMinutes: null },
     });
     const card = await open("answered");
     const others = name === "task" ? ["處理時間"] : ["相關任務", "處理時間"]; // a task's own card names no task
-    const [note, ...rows] = card.querySelector(".card-meta")!.children;
-    expect((note as HTMLElement).dataset.testid).toBe("external-note");
-    expect(rows.map((row) => row.querySelector(".card-meta__label")!.textContent)).toEqual(others);
+    const labels = [...card.querySelectorAll(".card-meta > .card-meta__row > .card-meta__label")].map((el) => el.textContent);
+    expect(labels).toEqual(["等待外部對象", ...others]);
     fold();
     expect(screen.queryByText("背景")).toBeNull();
-    expect(screen.queryByTestId("external-note")).toBeNull();
+    expect(screen.queryByTestId("external-waiting-for")).toBeNull();
   });
 
-  it("while it waits the note can change in its tile; an empty one says so and can be filled in", async () => {
+  it("the pencil opens a window with the text to change, and focus comes back to it", async () => {
     injectAsked();
     await open("external");
-    fireEvent.click(button("修改外部備註"));
-    const tile = screen.getByTestId("external-note");
-    expect(within(tile).getByRole<HTMLTextAreaElement>("textbox", { name: "外部備註" }).value).toBe(ASKED.externalNote);
-    expect(document.activeElement).toBe(textBox("外部備註"));
-    fireEvent.change(textBox("外部備註"), { target: { value: "" } });
-    fireEvent.click(within(tile).getByRole("button", { name: "儲存" }));
-    await waitFor(() => expect(screen.getByTestId("external-note").textContent).toBe("外部備註還沒填"));
-    expect((await stored()).external!.externalNote).toBe("");
-    expect(document.activeElement).toBe(button("加上外部備註"));
-    fireEvent.click(button("加上外部備註"));
-    fireEvent.change(textBox("外部備註"), { target: { value: "已發到 Slack" } });
-    fireEvent.click(screen.getByRole("button", { name: "儲存" }));
-    await waitFor(() => expect(screen.getByTestId("external-note").textContent).toBe("外部備註已發到 Slack"));
+    openSettings();
+    expect(screen.getByTestId("external-settings").textContent).toBe("外部請示卡設定等待外部對象取消儲存");
+    expect(waitingForBox().value).toBe(ASKED.waitingFor);
+    expect(document.activeElement).toBe(waitingForBox());
+    type("Cy");
+    pressInSettings("儲存");
+    await waitFor(() => expect(waitingFor()).toBe("等待外部對象Cy"));
+    expect(screen.queryByTestId("external-settings")).toBeNull();
+    expect((await stored()).external!.waitingFor).toBe("Cy");
+    expect(document.activeElement).toBe(button("外部請示卡設定"));
+    openSettings();
+    type("Bo");
+    fireEvent.submit(waitingForBox().closest("form")!);
+    await waitFor(() => expect(waitingFor()).toBe("等待外部對象Bo"));
   });
 
   it.each([
-    ["取消", () => fireEvent.click(screen.getByRole("button", { name: "取消" }))],
-    ["Esc", () => expect(fireEvent.keyDown(textBox("外部備註"), { key: "Escape" }), "spent on the box").toBe(false)],
-  ])("%s leaves the note as it was", async (_, cancel) => {
+    ["取消", () => pressInSettings("取消")],
+    ["Esc", () => fireEvent.keyDown(waitingForBox(), { key: "Escape" })],
+  ])("%s leaves the text as it was, and the card open", async (_, cancel) => {
     injectAsked();
     await open("external");
-    fireEvent.click(button("修改外部備註"));
-    fireEvent.change(textBox("外部備註"), { target: { value: "寫錯了" } });
+    openSettings();
+    type("寫錯了");
     cancel();
-    expect(screen.getByTestId("external-note").textContent).toBe("外部備註請 Amy 回覆，在 討論串");
-    expect(document.activeElement).toBe(button("修改外部備註"));
-    fireEvent.click(button("修改外部備註"));
-    expect(textBox("外部備註").value).toBe(ASKED.externalNote);
-    expect((await stored()).external!.externalNote).toBe(ASKED.externalNote);
+    expect(screen.queryByTestId("external-settings")).toBeNull();
+    expect(screen.getByText("背景")).toBeTruthy();
+    expect(waitingFor()).toBe(`等待外部對象${ASKED.waitingFor}`);
+    expect(document.activeElement).toBe(button("外部請示卡設定"));
+    openSettings();
+    expect(waitingForBox().value).toBe(ASKED.waitingFor);
+    expect((await stored()).external!.waitingFor).toBe(ASKED.waitingFor);
   });
 
-  it("a note being typed is still there after the card is folded and opened again", async () => {
+  it("a click beside the window or on its words keeps what was typed and the card open, and typed text holds off a reload", async () => {
     injectAsked();
     await open("external");
-    fireEvent.click(button("修改外部備註"));
-    fireEvent.change(textBox("外部備註"), { target: { value: "寫到一半" } });
-    fold();
-    expect(screen.queryByRole("textbox", { name: "外部備註" })).toBeNull();
-    unfold();
-    await waitFor(() => expect(textBox("外部備註").value).toBe("寫到一半"));
-    expect(document.activeElement, "a phone's keyboard stays down").not.toBe(textBox("外部備註"));
-    fireEvent.click(screen.getByRole("button", { name: "儲存" }));
-    await waitFor(() => expect(screen.getByTestId("external-note").textContent).toBe("外部備註寫到一半"));
-    expect(hasAnyChatDraft(), "nothing is left to save").toBe(false);
-  });
-
-  it("a click or a held finger beside the box being typed in leaves the card open and brings no menu", async () => {
-    injectAsked();
-    await open("external");
-    fireEvent.click(button("修改外部備註"));
-    const tile = screen.getByTestId("external-note");
-    const beside = [tile, tile.querySelector("label")!, within(tile).getByText("選填，只有你和成員看得到")];
-    for (const el of beside) {
-      fireEvent.click(el);
-      expect(textBox("外部備註")).toBeTruthy();
-      expect(pressedReplyCard(el)).toBeNull();
+    const stop = trackPageTextFields();
+    try {
+      openSettings();
+      expect(hasUnsentInput()).toBe(false);
+      type("寫到一半");
+      expect(hasUnsentInput()).toBe(true);
+      const settings = screen.getByTestId("external-settings");
+      for (const el of [settings, within(settings).getByText("等待外部對象"), within(settings).getByText("外部請示卡設定")]) {
+        fireEvent.pointerDown(el);
+        fireEvent.pointerUp(el);
+        fireEvent.click(el);
+      }
+      expect(waitingForBox().value).toBe("寫到一半");
+      expect(screen.getByText("背景")).toBeTruthy();
+      pressInSettings("取消");
+      expect(hasUnsentInput()).toBe(false);
+    } finally {
+      stop();
     }
   });
 
   it.each([
     ["isComposing", { isComposing: true }],
     ["keyCode 229, as Safari sends it", { keyCode: 229 }],
-  ])("an Esc that ends an input method's candidate list keeps what was typed (%s)", async (_, ime) => {
+  ])("Enter and Esc that belong to an input method neither save nor close (%s)", async (_, ime) => {
     injectAsked();
     await open("external");
-    fireEvent.click(button("修改外部備註"));
-    fireEvent.change(textBox("外部備註"), { target: { value: "寫到一半" } });
-    fireEvent.keyDown(textBox("外部備註"), { key: "Escape", ...ime });
-    expect(textBox("外部備註").value).toBe("寫到一半");
+    openSettings();
+    type("寫到一半");
+    for (const key of ["Enter", "Escape"])
+      expect(fireEvent.keyDown(waitingForBox(), { key, ...ime }), `${key} goes no further`).toBe(false);
+    expect(waitingForBox().value).toBe("寫到一半");
+    expect(fireEvent.keyDown(waitingForBox(), { key: "Enter" }), "a plain Enter saves").toBe(true);
   });
 
-  it("a note saved twice at once is sent once, and cannot change on its way", async () => {
+  it("saved twice at once it is sent once, and cannot change on its way", async () => {
     injectAsked();
     await open("external");
     const send = vi.spyOn(mockApi, "updateReplyCardExternal");
-    fireEvent.click(button("修改外部備註"));
-    fireEvent.change(textBox("外部備註"), { target: { value: "拜託" } });
-    const form = textBox("外部備註").closest("form")!;
+    openSettings();
+    type("Bo");
+    const form = waitingForBox().closest("form")!;
     fireEvent.submit(form);
     fireEvent.submit(form);
-    fireEvent.keyDown(textBox("外部備註"), { key: "Escape" });
-    expect(textBox("外部備註").readOnly).toBe(true);
-    await waitFor(() => expect(screen.getByTestId("external-note").textContent).toBe("外部備註拜託"));
-    expect(send).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(waitingForBox(), { key: "Escape" });
+    expect(waitingForBox().readOnly).toBe(true);
+    await waitFor(() => expect(waitingFor()).toBe("等待外部對象Bo"));
+    expect(send.mock.calls).toEqual([[CARD_ID, { waitingFor: "Bo" }]]);
   });
 
-  it("a note saved on a card that changed meanwhile closes its box and drops it", async () => {
+  it("saved on a card that changed meanwhile, the window closes and the card says so", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     injectAsked();
     await open("external");
     vi.spyOn(mockApi, "updateReplyCardExternal").mockRejectedValue(new ApiError("http 409", 409, "conflict", ""));
-    fireEvent.click(button("修改外部備註"));
-    fireEvent.change(textBox("外部備註"), { target: { value: "晚了" } });
-    fireEvent.click(screen.getByRole("button", { name: "儲存" }));
-    await waitFor(() => expect(screen.queryByRole("textbox", { name: "外部備註" })).toBeNull());
-    expect(hasAnyChatDraft()).toBe(false);
+    openSettings();
+    type("晚了");
+    pressInSettings("儲存");
+    expect(await screen.findByText("這張卡剛才已經有變更，請先看最新的內容")).toBeTruthy();
+    expect(screen.queryByTestId("external-settings")).toBeNull();
+    expect(document.activeElement).toBe(button("外部請示卡設定"));
   });
 
-  it("what was being typed goes with 轉回一般請示卡: made external again, the card has its new note", async () => {
-    injectAsked();
-    await open("external");
-    fireEvent.click(button("修改外部備註"));
-    fireEvent.change(textBox("外部備註"), { target: { value: "舊草稿" } });
-    fireEvent.click(button("轉回一般請示卡"));
-    fireEvent.click(screen.getByTestId("turn-back-confirm-btn"));
-    await waitFor(() => expect(hasAnyChatDraft()).toBe(false));
-    await act(async () => void (await mockApi.makeReplyCardExternal(CARD_ID, { externalNote: "新的備註" })));
-    await waitFor(() => expect(screen.getByTestId("external-note").textContent).toBe("外部備註新的備註"));
-  });
-
-  it("a note being typed stays when the card is answered, as it can still be saved", async () => {
-    injectAsked();
-    await open("external");
-    fireEvent.click(button("修改外部備註"));
-    fireEvent.change(textBox("外部備註"), { target: { value: "寫到一半" } });
-    fireEvent.click(screen.getAllByTestId("reply-option")[0]);
-    const settled = () => (name === "replies page" ? cardEl() === null : iconOf(cardEl()).includes("已回覆"));
-    await waitFor(() => expect(settled()).toBe(true));
-    expect(getChatDraft(replyCardExternalNoteDraftKey(CARD_ID))?.text).toBe("寫到一半");
-  });
-
-  it("a note that could not be saved stays in its box, with the reason", async () => {
+  it("what could not be saved stays in the window, with the reason", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     injectAsked();
     await open("external");
     vi.spyOn(mockApi, "updateReplyCardExternal").mockRejectedValue(new TypeError("offline"));
-    fireEvent.click(button("修改外部備註"));
-    fireEvent.change(textBox("外部備註"), { target: { value: "已發到 Slack" } });
-    fireEvent.click(screen.getByRole("button", { name: "儲存" }));
-    expect((await screen.findByTestId("external-note-error")).textContent).toBe("儲存失敗，請稍後重試");
-    expect(textBox("外部備註").value).toBe("已發到 Slack");
-    expect(textBox("外部備註").readOnly).toBe(false);
+    openSettings();
+    type("Bo");
+    pressInSettings("儲存");
+    expect(await within(screen.getByTestId("external-settings")).findByText("儲存失敗，請稍後重試")).toBeTruthy();
+    expect(waitingForBox().value).toBe("Bo");
+    expect(waitingForBox().readOnly).toBe(false);
   });
 
   it.each([
     ["under review", () => injectReview(), "waiting"],
     ["answered", () => injectConfirmed(), "answered"],
     ["expired", () => inject({ external: { ...ASKED, link: null }, status: "expired", expiredTs: now() - 30 }), "answered"],
-  ] as const)("once the card is %s the external note can still change", async (_, put, tab) => {
+  ] as const)("once the card is %s whom it waits for can still change", async (_, put, tab) => {
     put();
     await open(tab);
-    fireEvent.click(button("修改外部備註"));
-    fireEvent.change(textBox("外部備註"), { target: { value: "已收到" } });
-    fireEvent.click(screen.getByRole("button", { name: "儲存" }));
-    await waitFor(() => expect(screen.getByTestId("external-note").textContent).toBe("外部備註已收到"));
-    expect((await stored()).external!.externalNote).toBe("已收到");
-  });
-
-  it("once the card is settled an empty note can still be filled in", async () => {
-    injectConfirmed({ external: { ...ASKED, externalNote: "", answeredTs: now() - 60 } });
-    await open("answered");
-    expect(screen.getByTestId("external-note").textContent).toBe("外部備註還沒填");
-    expect(button("加上外部備註")).toBeTruthy();
+    openSettings();
+    type("Bo");
+    pressInSettings("儲存");
+    await waitFor(() => expect(waitingFor()).toBe("等待外部對象Bo"));
+    expect((await stored()).external!.waitingFor).toBe("Bo");
   });
 
   it("while it waits the owner can answer himself", async () => {
@@ -625,7 +597,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     expect((await stored()).external).not.toBeNull();
     fireEvent.click(screen.getByTestId("turn-back-confirm-btn"));
     await waitFor(() => expect(button("轉成外部請示卡")).toBeTruthy());
-    expect(screen.queryByTestId("external-note")).toBeNull();
+    expect(screen.queryByTestId("external-waiting-for")).toBeNull();
     expect((await stored()).external).toBeNull();
   });
 
@@ -998,27 +970,12 @@ it("a chat card made external while folded, never read, shows its link and offer
     expect(menuLabels()).toEqual(["轉成外部請示卡", "作廢"]);
   });
   choose("轉成外部請示卡");
-  fireEvent.click(await screen.findByTestId("make-external-confirm-btn"));
+  type("Amy");
+  fireEvent.click(screen.getByTestId("make-external-confirm-btn"));
   await linkWindow();
   expect(shownLink()).toBe((await stored()).external!.link);
   closeWindow();
   holdCardFolded();
   expect(menuLabels()).toEqual(["外部請示卡的連結", "轉回一般請示卡", "作廢"]);
   expect(screen.getByTestId("chat-reply-card-expand")).toBeTruthy();
-});
-
-it.each([
-  ["waiting for someone outside", {}],
-  ["under review", { external: { ...ASKED, answeredTs: now() - 60 }, externalAnswer: words() }],
-  ["snoozed", { snoozedUntilTs: now() + 3600 }],
-] satisfies [string, Partial<ReplyCard>][])("a note being typed outlives a read of the waiting cards while its card is %s", async (_, over) => {
-  inject({ external: ASKED, ...over });
-  inject({ id: "rc-turned-back" });
-  const [kept, spent] = [CARD_ID, "rc-turned-back"].map(replyCardExternalNoteDraftKey);
-  saveChatDraftText(kept, "寫到一半");
-  saveChatDraftText(spent, "已經不能存");
-  page(null);
-  expect(getChatDraft(kept)?.text, "before the first read").toBe("寫到一半");
-  await waitFor(() => expect(getChatDraft(spent)).toBeUndefined());
-  expect(getChatDraft(kept)?.text).toBe("寫到一半");
 });

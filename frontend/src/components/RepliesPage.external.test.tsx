@@ -16,7 +16,7 @@ import { selectRepliesTab, toggleFilter } from "../test/tasksFilter";
 const DAY = 86400;
 const now = () => Date.now() / 1000;
 const ext = (answeredTs: number | null = null) => ({
-  externalNote: "請 Amy 回覆",
+  waitingFor: "請 Amy 回覆",
   answeredTs,
   link: "https://station.example/ask#tok",
 });
@@ -142,7 +142,7 @@ describe("待外部回覆", () => {
     await selectRepliesTab("snoozed");
     expect(ids()).toEqual(["rc-ext"]);
     fireEvent.click(document.getElementById("reply-card-rc-ext")!);
-    expect(screen.getByTestId("external-note").textContent).toBe("外部備註請 Amy 回覆");
+    expect(screen.getByTestId("external-waiting-for").textContent).toBe("等待外部對象請 Amy 回覆");
     fireEvent.click(document.getElementById("reply-card-rc-ext")!);
     await act(() => mockApi.answerExternalCard("tok", { optionIdxs: [0] }));
     await waitFor(() => expect(ids()).toEqual([]));
@@ -156,6 +156,7 @@ describe("待外部回覆", () => {
     const press = (testId: string) => fireEvent.click(mid().querySelector(`[data-testid="${testId}"]`)!);
     async function handOut() {
       press("make-external-card");
+      fireEvent.change(screen.getByRole("textbox", { name: "等待外部對象" }), { target: { value: "Amy" } });
       fireEvent.click(screen.getByTestId("make-external-confirm-btn"));
       await screen.findByTestId("share-link-dialog");
       fireEvent.click(screen.getByRole("button", { name: "關閉" }));
@@ -172,7 +173,7 @@ describe("待外部回覆", () => {
     it("stays where it was pressed through live updates and folding, uncounted, until the list is opened again", async () => {
       await handOut();
       inject("rc-newest", { createdTs: now() - 10 });
-      await act(() => mockApi.updateReplyCardExternal("rc-mid", { externalNote: "已發到 Slack" }));
+      await act(() => mockApi.updateReplyCardExternal("rc-mid", { waitingFor: "已發到 Slack" }));
       await waitFor(() => expect(ids()).toEqual(["rc-newest", "rc-new", "rc-mid", "rc-old"]));
       fireEvent.click(mid());
       fireEvent.click(mid());
@@ -215,16 +216,16 @@ describe("待外部回覆", () => {
     });
   });
 
-  it("the external note of a card settled long ago can still change", async () => {
+  it("whom a card settled long ago waited for can still change", async () => {
     settled("rc-theirs", 60, "external");
     renderPage();
     await selectRepliesTab("answered");
     await waitFor(() => expect(ids()).toEqual(["rc-theirs"]));
     fireEvent.click(document.getElementById("reply-card-rc-theirs")!);
-    fireEvent.click(screen.getByTestId("external-note-edit"));
-    fireEvent.change(screen.getByRole("textbox", { name: "外部備註" }), { target: { value: "結案" } });
-    fireEvent.click(screen.getByTestId("external-note-apply"));
-    await waitFor(() => expect(screen.getByTestId("external-note").textContent).toBe("外部備註結案"));
+    fireEvent.click(screen.getByTestId("external-settings-edit"));
+    fireEvent.change(screen.getByRole("textbox", { name: "等待外部對象" }), { target: { value: "結案" } });
+    fireEvent.click(screen.getByTestId("external-settings-btn"));
+    await waitFor(() => expect(screen.getByTestId("external-waiting-for").textContent).toBe("等待外部對象結案"));
     expect(ids()).toEqual(["rc-theirs"]);
   });
 });

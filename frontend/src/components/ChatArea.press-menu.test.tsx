@@ -201,7 +201,7 @@ describe("ChatArea long-press sheet", () => {
       answeredTs: null,
       chatMessageId: "card",
       answer: null,
-      external: { externalNote: "", answeredTs: null, link: "https://station.example/ask#t" },
+      external: { waitingFor: "", answeredTs: null, link: "https://station.example/ask#t" },
     });
     const { container } = renderChat();
     await act(async () => {

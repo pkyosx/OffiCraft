@@ -213,6 +213,8 @@ interface InlineOpts {
   resolveDocLink?: (target: string) => (() => void) | null;
   tableSizing?: "content-aware";
   stationLinksAsText?: boolean;
+  /** Nothing in the text is markup, not even a backslash. */
+  plainText?: boolean;
 }
 
 function isStationUrl(href: string): boolean {
@@ -437,6 +439,7 @@ function autolinkBareUrls(text: string, opts?: InlineOpts): ReactNode[] {
   let last = 0;
   let m: RegExpExecArray | null;
   let key = 0;
+  const prose = opts?.plainText ? (run: string) => run : unescapeText;
   while ((m = BARE_URL_RE.exec(text)) !== null) {
     if (m[0].startsWith("/") && !startsToken(text, m.index)) {
       // lastIndex is already past the whole token; nothing later in it may match.
@@ -446,13 +449,13 @@ function autolinkBareUrls(text: string, opts?: InlineOpts): ReactNode[] {
     // Re-scan whatever the tail trim gave back, so nothing is skipped.
     BARE_URL_RE.lastIndex = m.index + url.length;
     const linkable =
-      (url.startsWith("/") ? diffParamsFromHref(url) !== null : URL_HAS_HOST_RE.test(url)) &&
+      (url.startsWith("/") ? !opts?.plainText && diffParamsFromHref(url) !== null : URL_HAS_HOST_RE.test(url)) &&
       !(opts?.stationLinksAsText && isStationUrl(url));
     if (!linkable) {
       if (BARE_URL_RE.lastIndex <= m.index) BARE_URL_RE.lastIndex = m.index + 1;
       continue;
     }
-    if (m.index > last) out.push(unescapeText(text.slice(last, m.index)));
+    if (m.index > last) out.push(prose(text.slice(last, m.index)));
     // A bare compare url is the SHAPE THIS FEATURE IS FOR — pasting one to
     // someone is how a comparison travels — so the autolinked form goes
     // through the same component as the written [text](url) form. It widens
@@ -462,9 +465,14 @@ function autolinkBareUrls(text: string, opts?: InlineOpts): ReactNode[] {
     out.push(<ExternalOrDiffLink key={key++} href={url} label={url} />);
     last = BARE_URL_RE.lastIndex;
   }
-  if (out.length === 0) return [unescapeText(text)];
-  if (last < text.length) out.push(unescapeText(text.slice(last)));
+  if (out.length === 0) return [prose(text)];
+  if (last < text.length) out.push(prose(text.slice(last)));
   return out;
+}
+
+/** Text shown as it was typed: only its http(s) addresses become links. */
+export function TextWithLinks({ text }: { text: string }) {
+  return <>{autolinkBareUrls(text, { plainText: true })}</>;
 }
 
 // Split one line of text into inline nodes: `code` spans, **bold** runs, and

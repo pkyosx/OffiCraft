@@ -1369,7 +1369,7 @@ func TestHandleReplyCard(t *testing.T) {
 		client := newRoutedHTTP(map[string]string{
 			"/api/reply-cards/rc-1": `{"id":"rc-1","from":"m-1","kind":"decision","status":"answered","answered_ts":1800,"summary":"q",` +
 				`"options":[{"text":"a"}],"answer":{"option_idxs":null,"text":"白室就好","attachments":[]},` +
-				`"external":{"external_note":"Mailed to Amy","answered_ts":1700,"link":null}}`,
+				`"external":{"external_waiting_for":"Mailed to Amy","answered_ts":1700,"link":null}}`,
 		})
 		var out bytes.Buffer
 		handleReplyCard(client, cfg, frame("rc-1", "m-1"), newSeen(t), "owner", &out)
@@ -1398,7 +1398,7 @@ func TestHandleReplyCard(t *testing.T) {
 	t.Run("an external answer the owner has not confirmed prints nothing", func(t *testing.T) {
 		client := newRoutedHTTP(map[string]string{
 			"/api/reply-cards/rc-1": `{"id":"rc-1","from":"m-1","kind":"decision","status":"waiting","answered_ts":null,"summary":"q",` +
-				`"options":[{"text":"a"}],"answer":null,"external":{"external_note":"Mailed to Amy","answered_ts":1700}}`,
+				`"options":[{"text":"a"}],"answer":null,"external":{"external_waiting_for":"Mailed to Amy","answered_ts":1700}}`,
 		})
 		var out bytes.Buffer
 		handleReplyCard(client, cfg, frame("rc-1", "m-1"), newSeen(t), "server", &out)

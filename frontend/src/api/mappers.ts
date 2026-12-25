@@ -632,7 +632,7 @@ function toReplyCardExternal(
   w: WireReplyCard["external"],
 ): ReplyCardExternalView | null {
   return w
-    ? { externalNote: w.external_note, answeredTs: w.answered_ts, link: w.link }
+    ? { waitingFor: w.external_waiting_for, answeredTs: w.answered_ts, link: w.link }
     : null;
 }
 
@@ -640,9 +640,8 @@ export function toReplyCardExternalReceipt(w: WireReplyCardExternalReceipt): Rep
   return { id: w.id, link: w.link };
 }
 
-/** null is the wire's own way to leave a field as it is. */
 export function toWireExternalWrite(write: ReplyCardExternalWrite): WireReplyCardExternalWrite {
-  return { external_note: write.externalNote ?? null };
+  return { waiting_for: write.waitingFor };
 }
 
 /** Map one wire LIGHT list row → the view-model `ReplyCardRow`. It maps only

@@ -70,11 +70,12 @@ import type {
   OutsourceWorkerView,
   ReplyCard,
   ReplyCardAnswerInput,
+  ReplyCardExternalWrite,
   ReplyCardRow,
 } from "../api/adapter";
 import type { Member } from "../types";
 import { isHttpStatus } from "../api/errors";
-import { cardChangedMeanwhile, NoPublicAddressError } from "../lib/turnReplyCardExternal";
+import { cardChangedMeanwhile } from "../lib/turnReplyCardExternal";
 import { useMembers } from "../hooks/useMembers";
 import { outsourceWorkersOf } from "../hooks/sharedRoster";
 import { MentionRosterContext, useMentionRoster } from "../hooks/useMentionComposer";
@@ -90,10 +91,11 @@ import {
   type ReplyCardActionKey,
 } from "../lib/externalCard";
 import {
-  externalNoteKey,
   ReplyCardExternalLinkWindow,
-  ReplyCardExternalNoteTile,
+  ReplyCardMakeExternalWindow,
+  ReplyCardWaitingForRow,
   type ExternalLinkWindow,
+  type MakeExternalWindow,
 } from "./ReplyCardExternal";
 import { ReplyCardConfirm, type ReplyCardConfirmKind } from "./ReplyCardConfirm";
 import { useDueSoonLeadMinutes } from "../hooks/useDueSoonLeadMinutes";
@@ -568,8 +570,8 @@ export function RepliesPage({
   const [confirming, setConfirming] = useState<{
     kind: ReplyCardConfirmKind;
     row: ReplyCardRow;
-    fromMenu?: boolean;
   } | null>(null);
+  const [makeWindow, setMakeWindow] = useState<MakeExternalWindow | null>(null);
   const [linkWindow, setLinkWindow] = useState<ExternalLinkWindow | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
 
@@ -926,7 +928,7 @@ export function RepliesPage({
   // fetched card must follow or an opened card would keep rendering 待我回覆 chips
   // for a card the server has settled.
   const rowVersion = (row: ReplyCardRow) =>
-    `${row.status}:${row.answeredTs ?? 0}:${row.expiredTs ?? 0}:${row.secret?.state ?? ""}:${row.secret?.expiresTs ?? 0}:${row.external?.answeredTs ?? 0}:${row.external?.link ?? ""}:${row.external?.externalNote ?? ""}`;
+    `${row.status}:${row.answeredTs ?? 0}:${row.expiredTs ?? 0}:${row.secret?.state ?? ""}:${row.secret?.expiresTs ?? 0}:${row.external?.answeredTs ?? 0}:${row.external?.link ?? ""}:${row.external?.waitingFor ?? ""}`;
 
   const rowsById = new Map<string, ReplyCardRow>();
   for (const row of [
@@ -1053,7 +1055,7 @@ export function RepliesPage({
 
   function showLink(row: ReplyCardRow, fromMenu: boolean) {
     if (!row.external?.link) return;
-    setLinkWindow({ cardId: row.id, link: row.external.link, answerable: awaitsExternal(row), fresh: false, fromMenu });
+    setLinkWindow({ cardId: row.id, link: row.external.link, answerable: awaitsExternal(row), fromMenu });
   }
 
   const cardElementOf = (id: string) => document.getElementById(`reply-card-${id}`);
@@ -1138,7 +1140,7 @@ export function RepliesPage({
       makeExternal: {
         label: t.replies.makeExternal,
         icon: <MakeExternalActionIcon size={13} />,
-        onSelect: () => setConfirming({ kind: "makeExternal", row, fromMenu: true }),
+        onSelect: () => setMakeWindow({ cardId: id, fromMenu: true }),
       },
       showLink: {
         label: t.replies.externalLink,
@@ -1502,11 +1504,11 @@ export function RepliesPage({
         console.warn("RepliesPage: refresh after a refused external write failed", err)
       );
     } else if (failed !== null) {
-      setActionError(e instanceof NoPublicAddressError ? t.replies.makeExternalNeedsAddress : failed);
+      setActionError(failed);
     }
   }
 
-  async function doConfirmed(kind: ReplyCardConfirmKind, row: ReplyCardRow, fromMenu: boolean) {
+  async function doConfirmed(kind: ReplyCardConfirmKind, row: ReplyCardRow) {
     setConfirmBusy(true);
     try {
       if (kind === "expire") {
@@ -1516,12 +1518,6 @@ export function RepliesPage({
         stayWhereConverted(row.id);
         await turnBackExternal(row);
         foldOpenCard(row.id, withoutExternalSide);
-      } else if (kind === "makeExternal") {
-        stayWhereConverted(row.id);
-        const receipt = await makeExternal(row.id);
-        foldOpenCard(row.id, (card) => mergeReplyCardExternal(card, receipt, {}));
-        if (receipt.link)
-          setLinkWindow({ cardId: row.id, link: receipt.link, answerable: true, fresh: true, fromMenu });
       } else {
         await revokeExternalLink(row.id);
         foldOpenCard(row.id, withoutExternalLink);
@@ -1534,11 +1530,7 @@ export function RepliesPage({
       else
         await reportExternalFailure(
           e,
-          {
-            makeExternal: t.replies.makeExternalError,
-            turnBack: t.replies.turnBackError,
-            revokeLink: t.replies.revokeLinkError,
-          }[kind]
+          { turnBack: t.replies.turnBackError, revokeLink: t.replies.revokeLinkError }[kind]
         );
     } finally {
       setConfirming(null);
@@ -1558,18 +1550,32 @@ export function RepliesPage({
     }
   }
 
-  // The box that asked for the note shows any other failure.
-  async function doUpdateExternalNote(id: string, externalNote: string) {
+  /** A write from a window that shows any other failure itself. */
+  async function fromWindow(run: () => Promise<void>) {
     try {
-      const receipt = await updateExternal(id, { externalNote });
-      foldOpenCard(id, (card) => mergeReplyCardExternal(card, receipt, { externalNote }));
-      foldSettledRow(id, (row) => mergeReplyCardExternal(row, receipt, { externalNote }));
+      await run();
       setActionError(null);
     } catch (e) {
+      console.warn("RepliesPage: external write failed", e);
       await reportExternalFailure(e, null);
       throw e;
     }
   }
+
+  const doMakeExternal = ({ cardId, fromMenu }: MakeExternalWindow, write: ReplyCardExternalWrite) =>
+    fromWindow(async () => {
+      stayWhereConverted(cardId);
+      const receipt = await makeExternal(cardId, write);
+      foldOpenCard(cardId, (card) => mergeReplyCardExternal(card, receipt, write));
+      if (receipt.link) setLinkWindow({ cardId, link: receipt.link, answerable: true, fromMenu });
+    });
+
+  const doUpdateExternal = (id: string, write: ReplyCardExternalWrite) =>
+    fromWindow(async () => {
+      const receipt = await updateExternal(id, write);
+      foldOpenCard(id, (card) => mergeReplyCardExternal(card, receipt, write));
+      foldSettledRow(id, (row) => mergeReplyCardExternal(row, receipt, write));
+    });
 
   // A 409 is the server saying the card is no longer waiting (answered or
   // expired elsewhere): say so and re-read, like a stale answer.
@@ -1641,7 +1647,7 @@ export function RepliesPage({
     switch (key) {
       case "makeExternal":
         return button("make-external-card", t.replies.makeExternal, <MakeExternalActionIcon size={14} />, () =>
-          setConfirming({ kind: "makeExternal", row })
+          setMakeWindow({ cardId: row.id, fromMenu: false })
         );
       case "showLink":
         return button("external-link-card", t.replies.externalLink, <ShowExternalLinkActionIcon size={14} />, () =>
@@ -1736,7 +1742,7 @@ export function RepliesPage({
     );
   }
 
-  /** An open external card's note, 相關任務, and on a settled card when
+  /** Whom an open external card waits for, 相關任務, and on a settled card when
    * it was answered or voided. */
   function renderMeta(row: ReplyCardRow, open: boolean, handled?: ReactNode) {
     const external = open ? row.external : null;
@@ -1744,11 +1750,9 @@ export function RepliesPage({
     return (
       <div className="card-meta">
         {external && (
-          <ReplyCardExternalNoteTile
-            key={externalNoteKey(linkWindow?.cardId === row.id ? linkWindow : null)}
-            cardId={row.id}
-            note={external.externalNote}
-            onChange={(next) => doUpdateExternalNote(row.id, next)}
+          <ReplyCardWaitingForRow
+            waitingFor={external.waitingFor}
+            onChange={(write) => doUpdateExternal(row.id, write)}
           />
         )}
         {renderTaskRow(row)}
@@ -2154,16 +2158,17 @@ export function RepliesPage({
           card={confirmingRow}
           busy={confirmBusy}
           onCancel={() => setConfirming(null)}
-          onConfirm={() => void doConfirmed(confirming.kind, confirmingRow, confirming.fromMenu ?? false)}
+          onConfirm={() => void doConfirmed(confirming.kind, confirmingRow)}
         />
       )}
-      {linkWindow && (
-        <ReplyCardExternalLinkWindow
-          shown={linkWindow}
-          onSave={(note) => doUpdateExternalNote(linkWindow.cardId, note)}
-          onClose={() => setLinkWindow(null)}
+      {makeWindow && (
+        <ReplyCardMakeExternalWindow
+          shown={makeWindow}
+          onSubmit={(write) => doMakeExternal(makeWindow, write)}
+          onClose={() => setMakeWindow(null)}
         />
       )}
+      {linkWindow && <ReplyCardExternalLinkWindow shown={linkWindow} onClose={() => setLinkWindow(null)} />}
 
     </div>
   );

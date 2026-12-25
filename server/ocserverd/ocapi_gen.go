@@ -2388,7 +2388,7 @@ type ExternalCardCustomThemeDTO struct {
 // ExternalCardCustomThemeDTOBackgroundMode defines model for ExternalCardCustomThemeDTO.BackgroundMode.
 type ExternalCardCustomThemeDTOBackgroundMode string
 
-// ExternalCardDTO What the holder of a link sees. “state“: “open“ (can be answered), “review“ (answered by the holder, not settled yet), “handled“ (answered by the holder and settled), “taken“ (the owner answered first; the content without any answer), “closed“ (voided before it was answered, as a card still waiting is when its task closes; no content). The holder reads only what was answered through the link: nothing here says whether the owner confirmed that answer or decided otherwise, or when. It never carries the member's name, the external note, the task or the owner's answer.
+// ExternalCardDTO What the holder of a link sees. “state“: “open“ (can be answered), “review“ (answered by the holder, not settled yet), “handled“ (answered by the holder and settled), “taken“ (the owner answered first; the content without any answer), “closed“ (voided before it was answered, as a card still waiting is when its task closes; no content). The holder reads only what was answered through the link: nothing here says whether the owner confirmed that answer or decided otherwise, or when. It never carries the member's name, whom the card waits for, the task or the owner's answer.
 type ExternalCardDTO struct {
 	Attachments []ExternalCardAttachmentDTO `json:"attachments"`
 
@@ -3821,9 +3821,9 @@ type ReplyCardCreateDTO struct {
 	// External OPTIONAL. ``true`` when someone other than the owner must answer. The receipt then carries ``external_link`` for you to send; the person answers in a browser without an account. The owner reads the answer first, and you get it once the owner confirms it.
 	External *bool `json:"external,omitempty"`
 
-	// ExternalNote OPTIONAL, only with ``external=true``. For the owner and members only, never shown to the person asked, e.g. where the link was sent. Markdown, at most 1000 characters. Change it later with ``update_external_card``.
-	ExternalNote *string                `json:"external_note,omitempty"`
-	Kind         ReplyCardCreateDTOKind `json:"kind"`
+	// ExternalWaitingFor Required with ``external=true`` (400 when missing or blank), refused without it. Whom or what the card waits for, such as a name or a link to where the question was sent. For the owner and members only, never shown to the person asked. One line of plain text, at most 200 characters; line breaks and control characters become spaces. Change it later with ``update_external_card``.
+	ExternalWaitingFor *string                `json:"external_waiting_for,omitempty"`
+	Kind               ReplyCardCreateDTOKind `json:"kind"`
 
 	// LinkedTask REQUIRED — declare, do not leave it to be inferred. Send ``null`` when the ask is NOT about a task (a plain unbound 請示), or ``{"task_id": ..., "step_id": ...}`` to bind the ask to the step it is about: that step (and its task) enters waiting_owner until the owner answers. Binding also makes that step an approval (gate) step for good: its is_gate turns true and stays true. BOTH ids are required in the object form; a task_id with no step_id is a 400, because binding a task without a step places no 等我回覆 hold — the task would finish underneath your question and the owner's answer would then be rejected for good. Omitting the field entirely is a 400 that names both legal shapes: silence used to mean 'the server guesses', and a guess that missed sent a hold-less card with no error at all.
 	LinkedTask *ReplyCardLinkDTO    `json:"linked_task"`
@@ -3936,8 +3936,8 @@ type ReplyCardExternalDTO struct {
 	// AnsweredTs When the external person answered; ``null`` before that. While the card is still ``waiting``, the answer waits for the owner, who alone reads it.
 	AnsweredTs *float64 `json:"answered_ts"`
 
-	// ExternalNote For the owner and members only, never shown to the person asked, e.g. where the link was sent. Markdown, at most 1000 characters. Empty when there is none.
-	ExternalNote string `json:"external_note"`
+	// ExternalWaitingFor Whom or what the card waits for, such as a name or a link to where the question was sent. For the owner and members only, never shown to the person asked. One line of plain text.
+	ExternalWaitingFor string `json:"external_waiting_for"`
 
 	// Link The link to send, ``https://<station>/ask#<token>``. Present only while it opens the card, answered or not, and only for the owner, the card's author and the acting executor of its task; ``null`` for everyone else and once the card expired without an answer or the link was revoked. It changes when the station starts signing with a new key; a link sent before then works until the key that signed it is removed.
 	Link *string `json:"link"`
@@ -3951,10 +3951,10 @@ type ReplyCardExternalReceiptDTO struct {
 	Link *string `json:"link"`
 }
 
-// ReplyCardExternalWriteDTO The external note of an external reply card; an empty one clears it.
+// ReplyCardExternalWriteDTO Whom or what an external reply card waits for.
 type ReplyCardExternalWriteDTO struct {
-	// ExternalNote For the owner and members only, never shown to the person asked, e.g. where the link was sent. Markdown, at most 1000 characters.
-	ExternalNote *string `json:"external_note,omitempty"`
+	// WaitingFor Whom or what the card waits for, such as a name or a link to where the question was sent. For the owner and members only, never shown to the person asked. One line of plain text, at most 200 characters; line breaks and control characters become spaces. A missing or blank one is a 400.
+	WaitingFor string `json:"waiting_for"`
 }
 
 // ReplyCardLinkDTO The task/step a reply card is about. BOTH ids are required: a card bound to a task but to no step places no waiting_owner hold, so the task keeps running past the question and the owner's eventual answer is refused (409) — the orphan shape T-4166 exists to make impossible.
@@ -7890,7 +7890,7 @@ type ServerInterface interface {
 	// Take a reply card back from the external person (owner only).
 	// (DELETE /api/reply-cards/{card_id}/external)
 	HandleTurnReplyCardBackApiReplyCardsCardIdExternalDelete(w http.ResponseWriter, r *http.Request, cardId string)
-	// Change the external note of an external reply card (owner, author, or the acting executor of its task).
+	// Change whom or what an external reply card waits for (owner, author, or the acting executor of its task).
 	// (PATCH /api/reply-cards/{card_id}/external)
 	HandleUpdateReplyCardExternalApiReplyCardsCardIdExternalPatch(w http.ResponseWriter, r *http.Request, cardId string)
 	// Hand a waiting reply card to someone outside OffiCraft (owner only).

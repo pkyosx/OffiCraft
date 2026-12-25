@@ -217,11 +217,13 @@ func (s *apiServer) openReplyCard(
 		return nil, "select_mode must be 'single' or 'multi'", nil
 	}
 	external := body.External != nil && *body.External
-	externalNote, problem := externalNoteOf(body.ExternalNote)
-	switch {
-	case !external && strOrEmpty(externalNote) != "":
-		return nil, "external_note is only for a card with external=true", nil
-	case problem != "":
+	externalWaitingFor, problem := trimmedOrEmpty(body.ExternalWaitingFor), ""
+	if external {
+		externalWaitingFor, problem = externalWaitingForOf("external_waiting_for", externalWaitingFor)
+	} else if externalWaitingFor != "" {
+		problem = "external_waiting_for is only for a card with external=true"
+	}
+	if problem != "" {
 		return nil, problem, nil
 	}
 	var options []ReplyCardOption
@@ -288,7 +290,7 @@ func (s *apiServer) openReplyCard(
 			return nil, "", err
 		}
 		card.IsExternal = true
-		card.ExternalNote = strOrEmpty(externalNote)
+		card.ExternalWaitingFor = externalWaitingFor
 	}
 	language := s.displayLanguageSnapshot()
 	var heldTask *Task

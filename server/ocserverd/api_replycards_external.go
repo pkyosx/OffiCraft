@@ -15,7 +15,7 @@ package main
 // link's token (externalCardToken) is a credential: no message, delta or log line may carry it.
 //
 // 🔴 Whoever holds the link reads only the question and what was answered through
-// the link: never ExternalNote, a member's name, the owner's answer, or whether
+// the link: never ExternalWaitingFor, a member's name, the owner's answer, or whether
 // the owner confirmed theirs.
 
 import (
@@ -38,8 +38,8 @@ import (
 const (
 	externalCardsPathPrefix = "/api/external-cards/"
 
-	externalNoteMaxChars   = 1000
-	externalAnswerMaxChars = 2000
+	externalWaitingForMaxChars = 200
+	externalAnswerMaxChars     = 2000
 
 	// An answer at its limit, with every rune sent as a \uXXXX surrogate pair,
 	// still fits; this only stops an unbounded read.
@@ -66,9 +66,8 @@ const (
 	externalBackgroundMsg    = "background not found"
 	externalAnswerTooLongMsg = "text is %d characters, over the %d-character limit; it is refused rather than shortened"
 
-	externalNoteNotYoursMsg = "only the owner, the card's author and the acting executor of its task may change " +
-		"the external note of an external reply card"
-	externalNoteMissingMsg = "send external_note"
+	externalWaitingForNotYoursMsg = "only the owner, the card's author and the acting executor of its task may change " +
+		"whom an external reply card waits for"
 
 	externalBaseURLMsg = "base_url must be the https address other people open this station on: " +
 		"https:// and a host, with no path"
@@ -129,17 +128,16 @@ func externalCardStateOn(q sqlRowQuerier, c ReplyCard) (ExternalCardDTOState, er
 
 // ---- opening one ----
 
-// externalNoteOf is the note a writer sent, trimmed; nil is one left out.
-func externalNoteOf(raw *string) (note *string, problem string) {
-	if raw == nil {
-		return nil, ""
+// externalWaitingForOf is what a writer sent in `field`, on one line.
+func externalWaitingForOf(field, raw string) (waitingFor, problem string) {
+	waitingFor = onOneLine(raw)
+	switch n := utf8.RuneCountInString(waitingFor); {
+	case n == 0:
+		return "", field + " is required: say whom or what the card waits for, such as a name or a link"
+	case n > externalWaitingForMaxChars:
+		return "", fmt.Sprintf("%s is %d characters, over the %d-character limit", field, n, externalWaitingForMaxChars)
 	}
-	trimmed := trimString(*raw)
-	if n := utf8.RuneCountInString(trimmed); n > externalNoteMaxChars {
-		return nil, fmt.Sprintf(
-			"the external note is %d characters, over the %d-character limit", n, externalNoteMaxChars)
-	}
-	return &trimmed, ""
+	return waitingFor, ""
 }
 
 func (s *apiServer) externalBaseURLGate() error {
@@ -338,17 +336,17 @@ func (s *apiServer) externalWriteAllowed(w http.ResponseWriter, cardID string, g
 	return true
 }
 
-func decodeExternalNote(w http.ResponseWriter, r *http.Request) (note *string, ok bool) {
+func decodeExternalWaitingFor(w http.ResponseWriter, r *http.Request) (waitingFor string, ok bool) {
 	var body ReplyCardExternalWriteDTO
 	if !decodeJSONBody(w, r, &body) {
-		return nil, false
+		return "", false
 	}
-	note, problem := externalNoteOf(body.ExternalNote)
+	waitingFor, problem := externalWaitingForOf("waiting_for", body.WaitingFor)
 	if problem != "" {
 		writeError(w, http.StatusBadRequest, problem)
-		return nil, false
+		return "", false
 	}
-	return note, true
+	return waitingFor, true
 }
 
 func (s *apiServer) writeExternalReceipt(w http.ResponseWriter, r *http.Request, card ReplyCard) {
@@ -366,7 +364,7 @@ func (s *apiServer) HandleMakeReplyCardExternalApiReplyCardsCardIdExternalPost(w
 	if !s.externalWriteAllowed(w, cardId, turnExternalGate) {
 		return
 	}
-	note, ok := decodeExternalNote(w, r)
+	waitingFor, ok := decodeExternalWaitingFor(w, r)
 	if !ok {
 		return
 	}
@@ -376,7 +374,7 @@ func (s *apiServer) HandleMakeReplyCardExternalApiReplyCardsCardIdExternalPost(w
 	}
 	saved, heldTask, err := s.changeWhoAnswers(cardId, turnExternalGate, func(cur *ReplyCard) {
 		cur.IsExternal = true
-		cur.ExternalNote = strOrEmpty(note)
+		cur.ExternalWaitingFor = waitingFor
 		// It leaves the owner's queue, so there is nothing left to put aside.
 		cur.SnoozedUntilTS = 0
 	})
@@ -389,9 +387,9 @@ func (s *apiServer) HandleMakeReplyCardExternalApiReplyCardsCardIdExternalPost(w
 	s.writeExternalReceipt(w, r, saved)
 }
 
-// externalNoteGate lets in whoever may send the link; an admin agent is not one
+// externalWaitingForGate lets in whoever may send the link; an admin agent is not one
 // of them.
-func (s *apiServer) externalNoteGate(reader externalReader) replyCardGate {
+func (s *apiServer) externalWaitingForGate(reader externalReader) replyCardGate {
 	return func(card ReplyCard, _ func(string) (*Task, error)) error {
 		_, executor, err := s.cardTaskRef(card)
 		if err != nil {
@@ -399,7 +397,7 @@ func (s *apiServer) externalNoteGate(reader externalReader) replyCardGate {
 		}
 		switch {
 		case !reader.readsLink(card, executor):
-			return refuseInTx(http.StatusForbidden, externalNoteNotYoursMsg)
+			return refuseInTx(http.StatusForbidden, externalWaitingForNotYoursMsg)
 		case !card.IsExternal:
 			return notExternalRefusal(card)
 		}
@@ -408,20 +406,16 @@ func (s *apiServer) externalNoteGate(reader externalReader) replyCardGate {
 }
 
 func (s *apiServer) HandleUpdateReplyCardExternalApiReplyCardsCardIdExternalPatch(w http.ResponseWriter, r *http.Request, cardId string) {
-	gate := s.externalNoteGate(s.externalReaderOf(r))
+	gate := s.externalWaitingForGate(s.externalReaderOf(r))
 	if !s.externalWriteAllowed(w, cardId, gate) {
 		return
 	}
-	note, ok := decodeExternalNote(w, r)
+	waitingFor, ok := decodeExternalWaitingFor(w, r)
 	if !ok {
 		return
 	}
-	if note == nil {
-		writeError(w, http.StatusBadRequest, externalNoteMissingMsg)
-		return
-	}
 	saved, err := s.changeExternalSide(cardId, gate, func(cur *ReplyCard) {
-		cur.ExternalNote = *note
+		cur.ExternalWaitingFor = waitingFor
 	})
 	if err != nil {
 		writeTxError(w, err)
@@ -436,7 +430,7 @@ func (s *apiServer) HandleTurnReplyCardBackApiReplyCardsCardIdExternalDelete(w h
 	saved, heldTask, err := s.changeWhoAnswers(cardId, turnBackGate, func(cur *ReplyCard) {
 		wasAnswered = cur.ExternalAnsweredTS > 0
 		cur.IsExternal = false
-		cur.ExternalNote = ""
+		cur.ExternalWaitingFor = ""
 		cur.ExternalAnswerOptionIdxs = nil
 		cur.ExternalAnswerText = ""
 		cur.ExternalAnsweredTS = 0
@@ -578,7 +572,7 @@ func (s *apiServer) externalDTOFor(reader externalReader, c ReplyCard, task *tas
 		return nil
 	}
 	dto := &replyCardExternalDTO{
-		ExternalNote: c.ExternalNote, AnsweredTS: positiveTS(c.ExternalAnsweredTS),
+		ExternalWaitingFor: c.ExternalWaitingFor, AnsweredTS: positiveTS(c.ExternalAnsweredTS),
 	}
 	taskClosed := c.TaskID != "" && (task == nil || TaskIsTerminal(task.Status))
 	if externalLinkWorks(c) && externalCardState(c, taskClosed) != ExternalCardDTOStateClosed && reader.readsLink(c, executor) {

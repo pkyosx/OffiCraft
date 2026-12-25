@@ -4,7 +4,7 @@
 -- external_confirmed_ts is not 0 only while the owner's confirmation of that
 -- answer stands.
 ALTER TABLE reply_card ADD COLUMN is_external INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE reply_card ADD COLUMN external_note TEXT NOT NULL DEFAULT '';
+ALTER TABLE reply_card ADD COLUMN external_waiting_for TEXT NOT NULL DEFAULT '';
 ALTER TABLE reply_card ADD COLUMN external_link_revoked INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE reply_card ADD COLUMN external_answer_option_idxs TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE reply_card ADD COLUMN external_answer_text TEXT NOT NULL DEFAULT '';
@@ -17,5 +17,5 @@ ALTER TABLE reply_card DROP COLUMN external_answered_ts;
 ALTER TABLE reply_card DROP COLUMN external_answer_text;
 ALTER TABLE reply_card DROP COLUMN external_answer_option_idxs;
 ALTER TABLE reply_card DROP COLUMN external_link_revoked;
-ALTER TABLE reply_card DROP COLUMN external_note;
+ALTER TABLE reply_card DROP COLUMN external_waiting_for;
 ALTER TABLE reply_card DROP COLUMN is_external;

@@ -42,14 +42,14 @@ function seed() {
     chatMessageId: `msg-${id}`,
     answer: null,
     external: {
-      externalNote: LONG,
+      waitingFor: `${LONG.slice(0, 20)} https://x.example/${LONG}`,
       answeredTs: null,
       link: `https://station.example/ask#${id === "rc-asked" ? TOKEN : id}`,
     },
     ...over,
   });
   const theirs = {
-    external: { externalNote: LONG, answeredTs: now - 90, link: "https://station.example/ask#x" },
+    external: { waitingFor: LONG, answeredTs: now - 90, link: "https://station.example/ask#x" },
     externalAnswer: { optionIdxs: [0], text: LONG, secretProvided: false },
   };
   __injectMockReplyCard(card("rc-plain", { external: null }));
@@ -62,7 +62,7 @@ function seed() {
     }),
   );
   __injectMockReplyCard(card("rc-asked", {}));
-  __injectMockReplyCard(card("rc-review", { ...theirs, external: { ...theirs.external, externalNote: "" } }));
+  __injectMockReplyCard(card("rc-review", { ...theirs, external: { ...theirs.external, waitingFor: "Amy" } }));
   __injectMockReplyCard(card("rc-answered", { ...theirs, status: "answered", answeredTs: now - 60 }));
   __injectMockReplyCard(card("rc-expired", { status: "expired", expiredTs: now - 60 }));
   __injectMockReplyCard(card("rc-plain-expired", { external: null, status: "expired", expiredTs: now - 60 }));

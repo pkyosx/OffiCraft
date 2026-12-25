@@ -1863,9 +1863,9 @@ type ReplyCard struct {
 	SecretDestroyedTS     float64
 	SecretDestroyedReason string
 	// Someone outside OffiCraft answers the card through a link. That person
-	// never reads ExternalNote.
+	// never reads ExternalWaitingFor.
 	IsExternal               bool
-	ExternalNote             string
+	ExternalWaitingFor       string
 	ExternalLinkRevoked      bool
 	ExternalAnswerOptionIdxs []int
 	ExternalAnswerText       string
@@ -1881,7 +1881,7 @@ const replyCardColumns = `id, from_member, kind, summary, body, options,
 	task_id, task_step_id, answer_reply_excerpt, snoozed_until_ts,
 	secret_provided_ts, secret_retrieved_ts, secret_destroy_after_ts,
 	secret_destroyed_ts, secret_destroyed_reason,
-	is_external, external_note, external_link_revoked,
+	is_external, external_waiting_for, external_link_revoked,
 	external_answer_option_idxs, external_answer_text, external_answered_ts,
 	external_confirmed_ts`
 
@@ -1897,7 +1897,7 @@ func scanReplyCard(row interface{ Scan(...any) error }) (ReplyCard, error) {
 		&c.TaskID, &c.TaskStepID, &c.AnswerReplyExcerpt, &c.SnoozedUntilTS,
 		&c.SecretProvidedTS, &c.SecretRetrievedTS, &c.SecretDestroyAfterTS,
 		&c.SecretDestroyedTS, &c.SecretDestroyedReason,
-		&c.IsExternal, &c.ExternalNote, &c.ExternalLinkRevoked,
+		&c.IsExternal, &c.ExternalWaitingFor, &c.ExternalLinkRevoked,
 		&externalOptionIdxs, &c.ExternalAnswerText, &c.ExternalAnsweredTS,
 		&c.ExternalConfirmedTS,
 	)
@@ -2163,7 +2163,7 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 			secret_destroyed_ts = excluded.secret_destroyed_ts,
 			secret_destroyed_reason = excluded.secret_destroyed_reason,
 			is_external = excluded.is_external,
-			external_note = excluded.external_note,
+			external_waiting_for = excluded.external_waiting_for,
 			external_link_revoked = excluded.external_link_revoked,
 			external_answer_option_idxs = excluded.external_answer_option_idxs,
 			external_answer_text = excluded.external_answer_text,
@@ -2176,7 +2176,7 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 		string(attachmentsBlob), c.TaskID, c.TaskStepID, c.AnswerReplyExcerpt,
 		snoozedUntil, c.SecretProvidedTS, c.SecretRetrievedTS, c.SecretDestroyAfterTS,
 		c.SecretDestroyedTS, c.SecretDestroyedReason,
-		c.IsExternal, c.ExternalNote, c.ExternalLinkRevoked,
+		c.IsExternal, c.ExternalWaitingFor, c.ExternalLinkRevoked,
 		string(externalOptionIdxsBlob), c.ExternalAnswerText, c.ExternalAnsweredTS,
 		c.ExternalConfirmedTS,
 	)

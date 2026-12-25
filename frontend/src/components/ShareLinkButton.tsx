@@ -9,7 +9,7 @@
 // reader was sent. This component cannot know whether its token is alive; each
 // host places it only where the answer is structural.
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { CheckIcon, ChevronLeftIcon, CloseIcon, CopyIcon, QrCodeIcon, ShareArrowIcon } from "./icons";
 import { isLoopbackHost } from "../lib/httpsRedirect";
@@ -75,7 +75,6 @@ export function ShareLinkDialog({
   hint,
   link: source,
   onClose,
-  children,
 }: {
   /** The QR page's tooltip, where a long title is cut. */
   name?: string;
@@ -85,8 +84,6 @@ export function ShareLinkDialog({
   /** The link, or what mints it. */
   link: string | (() => Promise<string>);
   onClose: () => void;
-  /** Drawn under the link; stays mounted, unseen, behind the QR code. */
-  children?: ReactNode;
 }) {
   const { t } = useI18n();
   const [link, setLink] = useState<string | null>(typeof source === "string" ? source : null);
@@ -263,7 +260,6 @@ export function ShareLinkDialog({
             )}
           </>
         )}
-        {children && <div hidden={showsQr}>{children}</div>}
       </div>
     </div>
   );

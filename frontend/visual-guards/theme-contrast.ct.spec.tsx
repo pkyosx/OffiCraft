@@ -513,7 +513,6 @@ for (const theme of STEP_THEMES) {
     for (const id of ["rc-plain", "rc-asked", "rc-review"])
       await cmp.locator(`[data-reply-card-id="${id}"] header`).click({ position: { x: 3, y: 3 } });
     await expect(cmp.getByTestId("external-answer")).toHaveCount(2);
-    await cmp.locator('[data-reply-card-id="rc-asked"]').getByTestId("external-note-edit").click();
     if (theme.kind === "builtin") await expectBuiltinApplied(page, theme.id);
     const texts = await cardTexts(page);
     expect(texts.length).toBeGreaterThan(30);
