@@ -340,6 +340,22 @@ async function wasmResponse() {
   return resp;
 }
 
+// 🔴 The Go client's WebSocket library answers an error event by closing the
+// socket, and that waits, without giving the thread back, for any close already
+// under way: this whole worker then stops until the browser kills it. Safari
+// sends an error after close() when the station does not answer. Hiding the event
+// loses nothing: a close event follows every error.
+function hideSocketErrors() {
+  const Socket = self.WebSocket;
+  self.WebSocket = class extends Socket {
+    constructor(...args) {
+      super(...args);
+      this.addEventListener("error", (event) => event.stopImmediatePropagation());
+    }
+  };
+}
+hideSocketErrors();
+
 async function bootGo() {
   await loadChannelScripts();
   if (!channelBuild || !GoProgram) throw new Error("this console was built without the channel client");

@@ -78,6 +78,8 @@ export interface Harness {
   message: (data: Record<string, unknown>, sourceId?: string) => Promise<Record<string, unknown>>;
   /** What a page sees as navigator.serviceWorker.controller (and `.active`). */
   controller: { postMessage: (data: Record<string, unknown>, ports?: MessagePort[]) => void };
+  /** A WebSocket as the Go program opens one. */
+  openSocket: () => EventTarget;
   /** What the worker script imported, as it asked for it. */
   imported: string[];
   /** Every message a page posted to the worker, delivered or not. */
@@ -135,6 +137,7 @@ export function loadWorker({
     skipWaiting: async () => undefined,
     clients,
     registration: {},
+    WebSocket: EventTarget,
   };
   const imported: string[] = [];
   const importScripts = (...urls: string[]) => {
@@ -233,6 +236,7 @@ export function loadWorker({
         deliver(data, [ch.port2], sourceId);
       }),
     controller: { postMessage: (data, ports = []) => deliver(data, ports, "page-1") },
+    openSocket: () => new (self.WebSocket as typeof EventTarget)(),
     imported,
     posted,
   };

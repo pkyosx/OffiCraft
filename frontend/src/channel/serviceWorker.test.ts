@@ -319,6 +319,14 @@ describe("an attachment whose connection breaks while it is being read", () => {
   });
 });
 
+it("the Go program sees a socket close, never its error event", () => {
+  const socket = loadWorker().openSocket();
+  const seen: string[] = [];
+  for (const type of ["open", "message", "error", "close"]) socket.addEventListener(type, () => seen.push(type));
+  for (const type of ["open", "message", "error", "close"]) socket.dispatchEvent(new Event(type));
+  expect(seen).toEqual(["open", "message", "close"]);
+});
+
 describe("a marked URL gets the owner credential only for a read the console started", () => {
   const ATTACHMENT = "/api/chat/attachment/at-1?oc_auth=worker";
 
