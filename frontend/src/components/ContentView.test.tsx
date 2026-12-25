@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { fireEvent, render, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { zh } from "../i18n/locales/zh";
 import { ContentView, type ContentViewProps } from "./ContentView";
@@ -237,6 +237,48 @@ describe("ContentView", () => {
     video.playbackRate = 1.75;
     fireEvent(video, new Event("ratechange"));
     expect(container.querySelector(".md-preview__speed-option--on")).toBeNull();
+  });
+
+  describe("a video that ran out of data", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+    const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+    const videoIn = (view: { container: HTMLElement }) => view.container.querySelector("video");
+
+    it("gives way to the host's line after 90 s without a new byte", () => {
+      const view = mount({ kind: "video", shareHref: "https://s/v?sig=1", unavailable: "only download" });
+      fireEvent.waiting(videoIn(view)!);
+      wait(50_000);
+      fireEvent.progress(videoIn(view)!);
+      wait(89_999);
+      expect(videoIn(view)).not.toBeNull();
+      wait(1);
+      expect(videoIn(view)).toBeNull();
+      expect(view.container.textContent).toBe("only download");
+    });
+
+    it.each(["playing", "pause"] as const)("stays once a %s event ends the wait, also when more data arrives later", (event) => {
+      const view = mount({ kind: "video", shareHref: "https://s/v?sig=1" });
+      fireEvent.waiting(videoIn(view)!);
+      fireEvent[event](videoIn(view)!);
+      fireEvent.progress(videoIn(view)!);
+      wait(300_000);
+      expect(videoIn(view)).not.toBeNull();
+    });
+
+    it("does not count its wait against the next video", () => {
+      const view = mount({ kind: "video", shareHref: "/a.mp4?sig=1" });
+      fireEvent.waiting(videoIn(view)!);
+      view.rerender(
+        <I18nProvider>
+          <div data-testid="host">
+            <ContentView kind="video" shareHref="/b.mp4?sig=2" />
+          </div>
+        </I18nProvider>,
+      );
+      wait(300_000);
+      expect(videoIn(view)!.getAttribute("src")).toBe("/b.mp4?sig=2");
+    });
   });
 
   it("starts a new video at 1× and playable again", () => {

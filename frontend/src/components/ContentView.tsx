@@ -288,6 +288,12 @@ export function ContentView({
   );
 }
 
+// How long a video that ran out of data waits for more before it counts as not
+// playable. Safari reports no error when the connection stays down, only the
+// wait. Longer than the channel's worker takes to notice a silent connection
+// (25 s) and give up on it (about 60 s, RESUME_LIMIT_MS in sw.js).
+const STARVED_LIMIT_MS = 90_000;
+
 const PLAYBACK_RATES = [0.5, 1, 1.25, 1.5, 2] as const;
 
 function VideoView({
@@ -306,10 +312,21 @@ function VideoView({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [rate, setRate] = useState<number>(1);
   const [unplayable, setUnplayable] = useState(false);
+  const starvedTimer = useRef<number | null>(null);
+
+  const notStarved = () => {
+    if (starvedTimer.current !== null) window.clearTimeout(starvedTimer.current);
+    starvedTimer.current = null;
+  };
+  const starved = () => {
+    notStarved();
+    starvedTimer.current = window.setTimeout(() => setUnplayable(true), STARVED_LIMIT_MS);
+  };
 
   useEffect(() => {
     setRate(1);
     setUnplayable(false);
+    return notStarved;
   }, [src]);
 
   // Loading a source resets playbackRate to defaultPlaybackRate, so both are set.
@@ -340,6 +357,10 @@ function VideoView({
         aria-label={label}
         onRateChange={(e) => setRate(e.currentTarget.playbackRate)}
         onError={() => setUnplayable(true)}
+        onWaiting={starved}
+        onProgress={() => starvedTimer.current !== null && starved()}
+        onPlaying={notStarved}
+        onPause={notStarved}
       />
       <div className="md-preview__speed" role="group" aria-label={p.playbackSpeed}>
         <span className="md-preview__speed-label" aria-hidden="true">
