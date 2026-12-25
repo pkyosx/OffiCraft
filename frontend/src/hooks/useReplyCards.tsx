@@ -122,6 +122,7 @@ import {
 } from "../lib/replyCardReceipt";
 import { awaitsConfirmation, awaitsExternal } from "../lib/externalCard";
 import { turnReplyCardBack, turnReplyCardExternal } from "../lib/turnReplyCardExternal";
+import { dropSpentExternalTextDrafts } from "../lib/chatDraftStore";
 import { MAX_TIMEOUT_MS } from "./useNowSeconds";
 
 /** A handled card's pane stamp: answeredTs on an answered card, expiredTs on
@@ -267,6 +268,10 @@ function useReplyCardsState(): UseReplyCards {
   // The always-live cheap fetch: the waiting list + the counts. Runs on mount
   // and on every reply_card delta.
   const watchWaiting = useFailedReadWatch(() => void refetchWaiting().catch(() => {}));
+  // Here and not on the card: it may be folded, or on no open page, when it is settled.
+  useEffect(() => {
+    if (waitingLandedRef.current > 0) dropSpentExternalTextDrafts(waiting);
+  }, [waiting]);
   const refetchWaiting = useCallback(async () => {
     const gen = ++waitingGenRef.current;
     try {

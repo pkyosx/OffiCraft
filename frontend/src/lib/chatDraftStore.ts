@@ -222,6 +222,22 @@ export function clearChatDraft(draftKey: string): void {
   if (drafts.delete(draftKey)) notify(draftKey);
 }
 
+/** Drop the unsaved texts of external cards that nothing can save any more, as
+ * the waiting cards stand: a message once its card is settled, both texts once
+ * the card is no longer shared. Kept, one would come back over the texts of the
+ * next sharing, or be drawn nowhere and hold off the reload to a new build. */
+export function dropSpentExternalTextDrafts(
+  waiting: readonly { id: string; external?: object | null }[],
+): void {
+  const shared = new Map(waiting.map((card) => [card.id, card.external != null]));
+  for (const key of [...drafts.keys()]) {
+    const [, id, field] = /^reply-card:(.+):(message|externalNote)$/.exec(key) ?? [];
+    if (!id) continue;
+    // A settled card is not among the waiting ones, and its note can still change.
+    if (field === "message" ? !shared.get(id) : shared.get(id) === false) clearChatDraft(key);
+  }
+}
+
 /** Put back a draft a failed send had cleared. Whatever was composed into the
  * box while the send was in flight wins over the snapshot; files from both are
  * kept. */

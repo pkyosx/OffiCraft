@@ -11,6 +11,7 @@ import type {
   ReplyCardRow,
 } from "../api/adapter";
 import { isHttpStatus } from "../api/errors";
+import { isImeComposingKey } from "../lib/composerKeys";
 import { NoPublicAddressError } from "../lib/turnReplyCardExternal";
 import {
   clearChatDraft,
@@ -59,6 +60,7 @@ function ExternalTextsForm({
   cardId,
   fields,
   initial = {},
+  autoFocus = true,
   applyLabel,
   failedMessage,
   onType,
@@ -69,6 +71,7 @@ function ExternalTextsForm({
   cardId: string;
   fields: readonly TextKey[];
   initial?: ReplyCardExternalTexts;
+  autoFocus?: boolean;
   applyLabel: string;
   failedMessage: string;
   onType?: (text: string) => void;
@@ -108,7 +111,7 @@ function ExternalTextsForm({
         void submit();
       }}
       onKeyDown={(e) => {
-        if (!onCancel || e.key !== "Escape" || e.nativeEvent.isComposing || busy) return;
+        if (!onCancel || e.key !== "Escape" || isImeComposingKey(e, false) || busy) return;
         e.preventDefault(); // spent here: the page's Esc layers leave it alone
         onCancel();
       }}
@@ -132,7 +135,8 @@ function ExternalTextsForm({
               value={texts[key]}
               maxLength={TEXT_MAX_CHARS[key]}
               aria-describedby={`${id}-hint`}
-              autoFocus={i === 0}
+              readOnly={busy}
+              autoFocus={autoFocus && i === 0}
               onChange={(e) => {
                 setTexts((prev) => ({ ...prev, [key]: e.target.value }));
                 onType?.(e.target.value);
@@ -230,12 +234,9 @@ function ExternalTextTile({
   const [editing, setEditing] = useState(() => getChatDraft(draftKey) !== undefined);
   const pencilRef = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
+  // A box that is back with the card takes no focus: on a phone that opens the keyboard.
+  const pressed = useRef(false);
 
-  useEffect(() => {
-    if (editable) return;
-    clearChatDraft(draftKey);
-    setEditing(false);
-  }, [editable, draftKey]);
   useEffect(() => {
     if (editing || !refocus.current) return;
     refocus.current = false;
@@ -252,11 +253,13 @@ function ExternalTextTile({
   const Icon = TEXT_ICONS[field];
   if (editing && editable)
     return (
-      <div className="reply-external__tile" data-testid={testId}>
+      // .reply-composer: no press in here folds the card or opens its menu.
+      <div className="reply-external__tile reply-composer" data-testid={testId}>
         <ExternalTextsForm
           cardId={cardId}
           fields={[field]}
           initial={{ [field]: getChatDraft(draftKey)?.text ?? value }}
+          autoFocus={pressed.current}
           applyLabel={t.replies.externalTextSave}
           failedMessage={t.replies.externalTextError}
           onType={(text) => saveChatDraftText(draftKey, text)}
@@ -290,7 +293,10 @@ function ExternalTextTile({
             aria-label={value ? words.edit : words.add}
             title={value ? words.edit : words.add}
             data-testid={`${testId}-edit`}
-            onClick={() => setEditing(true)}
+            onClick={() => {
+              pressed.current = true;
+              setEditing(true);
+            }}
           >
             <PencilIcon size={14} />
           </button>

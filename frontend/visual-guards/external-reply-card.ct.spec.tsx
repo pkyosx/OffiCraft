@@ -4,8 +4,8 @@
 // every control stays inside it, and a touch-only screen draws none of a card's
 // action buttons outside the 請示 page either. An external card's first line is laid
 // out as an ordinary one's, its tint is another step than an ordinary one's whatever
-// its state and wherever it is shown, and its two texts are rows in
-// line with its others, clamped at three lines.
+// its state and wherever it is shown, and its two texts are tiles
+// of one width, clamped at three lines and edited in place.
 import { expect, test } from "@playwright/experimental-ct-react";
 import type { Locator, Page } from "@playwright/test";
 import { ExternalAskStory, ExternalChatCardsStory, ExternalDeskStory, ExternalTaskCardsStory } from "./stories/ExternalReplyCardStory";
@@ -205,6 +205,24 @@ test("the box that edits a text is in the theme's colour for an external card, f
   expect(await look()).toEqual(want);
   await box.blur();
   expect(await look()).toEqual(want);
+});
+
+test("selecting text in the box past its edge, or a click beside it, leaves the card open", async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const cmp = await mount(<ExternalTaskCardsStory />);
+  const card = cmp.locator('[data-reply-card-id="rc-asked"]');
+  await card.locator("header").click({ position: { x: 3, y: 3 } });
+  await card.getByTestId("external-note-edit").click();
+  const box = card.getByRole("textbox", { name: "外部備註" });
+  const at = (await box.boundingBox())!;
+  await page.mouse.move(at.x + 80, at.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(at.x - 6, at.y + 20, { steps: 5 });
+  await page.mouse.up();
+  await expect(card).toHaveAttribute("aria-expanded", "true");
+  await card.getByText("外部備註", { exact: true }).click();
+  await expect(box).toBeFocused();
+  await expect(card).toHaveAttribute("aria-expanded", "true");
 });
 
 for (const width of [320, 1280]) {

@@ -4,13 +4,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRef, useState } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
-import { ChatMessagePressMenu, type PressMenuItem } from "./ChatMessagePressMenu";
+import { ChatMessagePressMenu, pressedReplyCard, type PressMenuItem } from "./ChatMessagePressMenu";
 import { ChatReplyCard } from "./ChatReplyCard";
 import { TaskReplyCard } from "./TaskReplyCard";
 import { RepliesPage } from "./RepliesPage";
 import { ReplyCardsProvider } from "../hooks/useReplyCards";
 import { __injectMockReplyCard, __resetMock, __setMockExternalBaseUrl, mockApi } from "../api/mock";
 import type { ReplyCard } from "../api/adapter";
+import { ApiError } from "../api/errors";
+import {
+  getChatDraft,
+  hasAnyChatDraft,
+  replyCardExternalTextDraftKey,
+  resetChatDrafts,
+} from "../lib/chatDraftStore";
 import { selectRepliesTab } from "../test/tasksFilter";
 import { CircleCheckIcon, UserIcon } from "./icons";
 
@@ -21,7 +28,11 @@ const now = () => Date.now() / 1000;
 const SHARE_ARROW = "M11.1 8.6V3.3L21.5 12L11.1 20.7V15.3C6.6 15.3 3.6 16.4 2.4 19.7C2.6 13.1 4.5 8.6 11.1 8.6Z";
 const GLOBE =
   '<circle cx="12" cy="12" r="9"></circle><path d="M3 12h18"></path><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18Z"></path>';
-const SLASH = "M3 3l18 18";
+const STRUCK_SHARE_ARROW = [
+  "M8.8 8.8C9.5 8.7 10.3 8.6 11.1 8.6V3.3L21.5 12L16.3 16.3",
+  "M13.9 18.3L11.1 20.7V15.3C6.6 15.3 3.6 16.4 2.4 19.7C2.5 15.3 3.4 11.9 5.9 10.1",
+  "M3 3l18 18",
+];
 const ASKED = {
   message: "麻煩你了\n**週五前**",
   externalNote: "請 Amy 回覆，在 [討論串](https://slack.example/x)",
@@ -200,6 +211,7 @@ const stored = () => mockApi.getReplyCard(CARD_ID);
 let clipboard: string[];
 beforeEach(() => {
   __resetMock();
+  resetChatDrafts();
   localStorage.clear();
   window.location.hash = "";
   clipboard = [];
@@ -265,7 +277,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     fireEvent.click(screen.getByTestId("external-texts-apply"));
     await waitFor(() => expect(headLabels(card).slice(0, 2)).toEqual(["複製外部連結", "取消分享"]));
     expect(strokesOf("複製外部連結")).toEqual([SHARE_ARROW]);
-    expect(strokesOf("取消分享")).toContain(SLASH);
+    expect(strokesOf("取消分享")).toEqual(STRUCK_SHARE_ARROW);
     expect(menuLabels()).toEqual([]);
     fireEvent.click(button("複製外部連結"));
     const { external } = await stored();
@@ -365,7 +377,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
 
   it.each([
     ["取消", () => fireEvent.click(screen.getByRole("button", { name: "取消" }))],
-    ["Esc", () => fireEvent.keyDown(textBox("外部備註"), { key: "Escape" })],
+    ["Esc", () => expect(fireEvent.keyDown(textBox("外部備註"), { key: "Escape" }), "spent on the box").toBe(false)],
   ])("%s leaves a text as it was", async (_, cancel) => {
     injectAsked();
     await open("external");
@@ -373,6 +385,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     fireEvent.change(textBox("外部備註"), { target: { value: "寫錯了" } });
     cancel();
     expect(screen.getByTestId("external-note").textContent).toBe("外部備註請 Amy 回覆，在 討論串");
+    expect(document.activeElement).toBe(button("修改外部備註"));
     fireEvent.click(button("修改外部備註"));
     expect(textBox("外部備註").value).toBe(ASKED.externalNote);
     expect((await stored()).external!.externalNote).toBe(ASKED.externalNote);
@@ -387,8 +400,84 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     expect(screen.queryByRole("textbox", { name: "給對方的話" })).toBeNull();
     unfold();
     await waitFor(() => expect(textBox("給對方的話").value).toBe("寫到一半"));
+    expect(document.activeElement, "a phone's keyboard stays down").not.toBe(textBox("給對方的話"));
     fireEvent.click(screen.getByRole("button", { name: "儲存" }));
     await waitFor(() => expect(screen.getByTestId("external-message").textContent).toBe("給對方的話寫到一半"));
+    expect(hasAnyChatDraft(), "nothing is left to save").toBe(false);
+  });
+
+  it("a click or a held finger beside the box being typed in leaves the card open and brings no menu", async () => {
+    injectAsked();
+    await open("external");
+    fireEvent.click(button("修改給對方的話"));
+    const tile = screen.getByTestId("external-message");
+    const beside = [tile, tile.querySelector("label")!, within(tile).getByText("選填，對方看得到")];
+    for (const el of beside) {
+      fireEvent.click(el);
+      expect(textBox("給對方的話")).toBeTruthy();
+      expect(pressedReplyCard(el)).toBeNull();
+    }
+  });
+
+  it.each([
+    ["isComposing", { isComposing: true }],
+    ["keyCode 229, as Safari sends it", { keyCode: 229 }],
+  ])("an Esc that ends an input method's candidate list keeps what was typed (%s)", async (_, ime) => {
+    injectAsked();
+    await open("external");
+    fireEvent.click(button("修改外部備註"));
+    fireEvent.change(textBox("外部備註"), { target: { value: "寫到一半" } });
+    fireEvent.keyDown(textBox("外部備註"), { key: "Escape", ...ime });
+    expect(textBox("外部備註").value).toBe("寫到一半");
+  });
+
+  it("a text saved twice at once is sent once, and cannot change on its way", async () => {
+    injectAsked();
+    await open("external");
+    const send = vi.spyOn(mockApi, "updateReplyCardExternal");
+    fireEvent.click(button("修改給對方的話"));
+    fireEvent.change(textBox("給對方的話"), { target: { value: "拜託" } });
+    const form = textBox("給對方的話").closest("form")!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(textBox("給對方的話").readOnly).toBe(true);
+    await waitFor(() => expect(screen.getByTestId("external-message").textContent).toBe("給對方的話拜託"));
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("a text saved on a card that changed meanwhile closes its box and drops it", async () => {
+    injectAsked();
+    await open("external");
+    vi.spyOn(mockApi, "updateReplyCardExternal").mockRejectedValue(new ApiError("http 409", 409, "conflict", ""));
+    fireEvent.click(button("修改外部備註"));
+    fireEvent.change(textBox("外部備註"), { target: { value: "晚了" } });
+    fireEvent.click(screen.getByRole("button", { name: "儲存" }));
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "外部備註" })).toBeNull());
+    expect(hasAnyChatDraft()).toBe(false);
+  });
+
+  it("what was being typed goes with 取消分享: shared again, the card has its new texts", async () => {
+    injectAsked();
+    await open("external");
+    fireEvent.click(button("修改給對方的話"));
+    fireEvent.change(textBox("給對方的話"), { target: { value: "舊草稿" } });
+    fireEvent.click(button("取消分享"));
+    fireEvent.click(screen.getByTestId("turn-back-confirm-btn"));
+    await waitFor(() => expect(hasAnyChatDraft()).toBe(false));
+    await act(async () => void (await mockApi.makeReplyCardExternal(CARD_ID, { message: "新的話" })));
+    await waitFor(() => expect(screen.getByTestId("external-message").textContent).toBe("給對方的話新的話"));
+  });
+
+  it("a message being typed goes when the card is answered; a note being typed stays, as it can still be saved", async () => {
+    inject({ external: { ...ASKED, message: "" } });
+    await open("external");
+    fireEvent.click(button("加上給對方的話"));
+    fireEvent.change(textBox("給對方的話"), { target: { value: "寫到一半" } });
+    fireEvent.click(button("修改外部備註"));
+    fireEvent.change(textBox("外部備註"), { target: { value: "備註寫到一半" } });
+    fireEvent.click(screen.getAllByTestId("reply-option")[0]);
+    await waitFor(() => expect(getChatDraft(replyCardExternalTextDraftKey(CARD_ID, "message"))).toBeUndefined());
+    expect(getChatDraft(replyCardExternalTextDraftKey(CARD_ID, "externalNote"))?.text).toBe("備註寫到一半");
   });
 
   it("a text that could not be saved stays in its box, with the reason", async () => {
