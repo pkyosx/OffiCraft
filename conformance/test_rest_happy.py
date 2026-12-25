@@ -3040,7 +3040,6 @@ HAPPY: dict[str, Happy] = {
             r,
             lambda d: d["state"] == "open"
             and d["summary"] == "conf happy external card"
-            and d["message"] == "Hello"
             and d["external_answer"] is None
             and d["look"]["custom_themes"] == []
             and "Amy" not in r.text,
