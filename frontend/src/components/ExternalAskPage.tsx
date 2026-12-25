@@ -442,12 +442,14 @@ interface Refusal {
   mayHaveLanded: boolean;
 }
 
+/** A name without what the station may have cleaned from it. */
+const nameKey = (name: string) => name.replace(/[^\p{L}\p{N}]/gu, "");
+
 const sameAnswer = (a: SentAnswer, b: SentAnswer) =>
   a.text === b.text &&
   a.secretProvided === b.secretProvided &&
   (a.optionIdxs ?? []).join() === (b.optionIdxs ?? []).join() &&
-  // Not by name: the station cleans those.
-  a.attachmentNames.length === b.attachmentNames.length;
+  a.attachmentNames.map(nameKey).join("/") === b.attachmentNames.map(nameKey).join("/");
 
 /** Why the last try failed, as far as it changes what to do next. */
 type SendFailure = "again" | "attachmentsOff" | "attachmentsRefused";

@@ -253,6 +253,7 @@ func TestExternalUploadRefusals(t *testing.T) {
 			{"an empty file", `{}`, []apiTestOutsideFile{small, {"b.txt", ""}}, 400, "attachment is empty"},
 			{"a long name", `{}`, []apiTestOutsideFile{{strings.Repeat("n", 129), "x"}}, 400, "attachment filename is 129 chars, over the 128-char limit"},
 			{"an unknown option", `{"option_idxs":[7]}`, []apiTestOutsideFile{small}, 400, "option_idxs names an option that does not exist"},
+			{"an answer part over its limit", `{"text":"` + strings.Repeat("x", 1<<20) + `"}`, []apiTestOutsideFile{small}, 400, "the request is over the size limit"},
 			{"an answer that is not JSON", `{`, []apiTestOutsideFile{small}, 422, "invalid request body: the arguments are not valid JSON."},
 		} {
 			status, data := f.sendFiles(t, token, c.answer, c.files...)

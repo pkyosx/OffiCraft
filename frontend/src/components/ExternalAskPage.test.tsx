@@ -336,6 +336,25 @@ describe("attachments", () => {
     expect(screen.getByTestId("ask-your-answer").querySelector("a, button"), "names, not downloads").toBeNull();
   });
 
+  it.each([
+    ["cleaned by the station, is still the reader's own", "報價\u202e v2.pdf", "報價 v2.pdf", null],
+    ["of someone else who answered first, is not", "a.pdf", "b.pdf", "你的回覆沒有送出，因為已經有人先回覆了。你填的內容：a.pdf"],
+  ])("the reply was lost: a stored file name %s", async (_, picks, stored, notice) => {
+    __injectMockReplyCard(withFiles());
+    renderPage();
+    await shown("open");
+    pick(mkFile(picks));
+    const real = mockApi.answerExternalCard.bind(mockApi);
+    vi.spyOn(mockApi, "answerExternalCard").mockImplementationOnce(async (token) => {
+      await real(token, { files: [{ file: mkFile(stored), filename: stored }] });
+      throw new TypeError("the reply was lost");
+    });
+    fireEvent.click(send());
+    await shown("review");
+    expect(sentFiles()).toEqual([stored]);
+    expect(screen.queryByTestId("ask-unsent")?.textContent ?? null).toBe(notice);
+  });
+
   it("a file alone is an answer, and one goes along with an option of a single card", async () => {
     __injectMockReplyCard(withFiles());
     renderPage();

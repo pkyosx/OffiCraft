@@ -1,7 +1,7 @@
 // 請示頁: the 待外部回覆 label, the 回答者 filter and the external history.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { RepliesPage } from "./RepliesPage";
 import {
@@ -102,6 +102,25 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it("only the member's file takes comments: one on theirs would reach the member as the owner's words", async () => {
+  const page = (id: string) => ({ id, url: `/api/chat/attachment/${id}`, filename: `${id}.md`, mime: "text/markdown", isImage: false });
+  inject("rc-files", {
+    external: ext(now() - 5),
+    attachments: [page("att-member")],
+    externalAnswer: { ...picked, attachments: [page("att-outside")] },
+  });
+  renderPage();
+  await waitFor(() => expect(ids()).toEqual(["rc-files"]));
+  fireEvent.click(document.querySelector("article header")!);
+  for (const [file, comments] of [["att-member.md", 1], ["att-outside.md", 0]] as const) {
+    fireEvent.click(await screen.findByRole("button", { name: file }));
+    const preview = document.querySelector<HTMLElement>(".md-preview")!;
+    expect(within(preview).queryAllByRole("button", { name: "註解" }), file).toHaveLength(comments);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(document.querySelector(".md-preview")).toBeNull();
+  }
 });
 
 describe("待外部回覆", () => {

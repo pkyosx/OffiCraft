@@ -2245,7 +2245,7 @@ func TestExternalCardWritesJudgeTheRowsTheyWrite(t *testing.T) {
 			func(t *testing.T, f apiTestExternalFixture, _, token string) (int, map[string]any) {
 				return f.sendFiles(t, token, `{"text":"x"}`, apiTestOutsideFile{"a.txt", "x"})
 			}, "this question does not take attachments"},
-		{"the card is turned back while its note changes", turnedBack,
+		{"the card is turned back while whom it waits for changes", turnedBack,
 			func(t *testing.T, f apiTestExternalFixture, cardID, _ string) (int, map[string]any) {
 				return f.write(t, "PATCH", cardID, "/external", `{"waiting_for":"Ask Bo"}`)
 			}, "reply card '{id}' is not an external reply card"},
