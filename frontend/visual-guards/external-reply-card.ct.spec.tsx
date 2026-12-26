@@ -8,7 +8,13 @@
 // waits for with a pencil after the last word, and the switch that allows attachments.
 import { expect, test } from "@playwright/experimental-ct-react";
 import type { Locator, Page } from "@playwright/test";
-import { ExternalAskStory, ExternalChatCardsStory, ExternalDeskStory, ExternalTaskCardsStory } from "./stories/ExternalReplyCardStory";
+import {
+  ExternalAskStory,
+  ExternalChatCardsStory,
+  ExternalDeskStory,
+  ExternalSecretReviewStory,
+  ExternalTaskCardsStory,
+} from "./stories/ExternalReplyCardStory";
 
 const measure = (page: Page) =>
   page.evaluate(() => ({
@@ -132,6 +138,53 @@ for (const width of [320, 390, 1280]) {
     expect(await inside(dialog.locator(".confirm-modal__box"))).toEqual({ sideways: 0, beyond: 0 });
   });
 }
+
+const LONG_KEY = `-----BEGIN KEY-----\n${`${"k".repeat(64)}\n`.repeat(50)}\n    indented ${"u".repeat(400)}\n-----END KEY-----\n`;
+
+for (const width of [320, 390, 1280]) {
+  test(`width ${width}: a long secret from outside keeps its lines and scrolls in its own box, with the eye in reach`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const cmp = await mount(<ExternalSecretReviewStory value={LONG_KEY} />);
+    await cmp.locator("header").click({ position: { x: 3, y: 3 } });
+    const eye = cmp.getByTestId("external-secret-toggle");
+    await eye.click();
+    const box = cmp.getByTestId("external-secret-value");
+    expect(await box.innerText(), "every line break and space as it was sent").toBe(LONG_KEY);
+    expect(await measure(page)).toEqual({ overflow: 0, outside: [] });
+    const at = await box.evaluate((el) => ({
+      height: el.clientHeight,
+      sideways: el.scrollWidth - el.clientWidth,
+      scrolls: el.scrollHeight > el.clientHeight,
+    }));
+    expect(at).toEqual({ height: 240, sideways: 0, scrolls: true });
+    const tag = (await cmp.getByTestId("external-answer").locator(".reply-tag").first().boundingBox())!;
+    const row = (await cmp.getByTestId("external-answer").boundingBox())!;
+    expect(tag.y - row.y, "the tags stay at the top").toBeLessThan(20);
+    await box.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await expect(eye).toBeInViewport({ ratio: 1 });
+    await eye.click();
+    await expect(box).toHaveCount(0);
+  });
+}
+
+test("a short secret from outside stands beside its tags, on one line with the eye", async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const cmp = await mount(<ExternalSecretReviewStory value="rpt_test_7Qm2vXk94LbT" />);
+  await cmp.locator("header").click({ position: { x: 3, y: 3 } });
+  const row = cmp.getByTestId("external-answer");
+  const masked = (await row.boundingBox())!.height;
+  await cmp.getByTestId("external-secret-toggle").click();
+  await expect(cmp.getByTestId("external-secret-value")).toHaveText("rpt_test_7Qm2vXk94LbT");
+  expect((await row.boundingBox())!.height, "showing it does not move the card").toBe(masked);
+  const middles = await row.locator(".reply-tag, [data-testid=external-secret-value], button").evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return r.top + r.height / 2;
+    }),
+  );
+  expect(middles).toHaveLength(4);
+  expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(1);
+});
 
 /** Each card's frame and tint, colours to two decimals. */
 const looks = (cards: Locator) =>

@@ -2808,6 +2808,12 @@ export interface Api {
    * (`POST /api/reply-cards/{id}/external-answer/confirm`). 409 not answered by
    * that person yet, or no longer waiting. */
   confirmExternalAnswer(id: string): Promise<ReplyCardWriteReceipt>;
+  /** The `secret` value that person provided, for the owner to look at before
+   * confirming it (`POST /api/reply-cards/{id}/external-answer/secret/reveal`);
+   * looking changes nothing. 🔴 Untrusted, and a secret: keep it in the state of
+   * the component that shows it and nowhere else. 409 once the card is no longer
+   * under review, or that person provided no value. */
+  revealExternalSecret(id: string): Promise<string>;
   /** Tell the station which public https address the owner opened it on
    * (`PUT /api/external-base-url`); external links are built from the last one. */
   putExternalBaseUrl(baseUrl: string): Promise<void>;

@@ -40,8 +40,40 @@
 .reply-external__switch.mp-toggle--on .mp-toggle__knob {
   transform: translateX(13px);
 }
-.reply-external__allow-error {
+.reply-external__error {
   color: var(--color-danger);
+}
+/* The tags stay at the first line of a long value. */
+.reply-external__answer--secret > .reply-tag {
+  align-self: flex-start;
+}
+/* It has no border, which makes it that much shorter than the tag beside it. */
+.reply-external__answer--secret > .reply-tag--pick {
+  margin-top: 1px;
+}
+/* A provided secret in the answer's row. As one item it moves below the tags whole
+ * when it does not fit beside them, and takes at most the row's width. */
+.reply-external__secret {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.reply-external__secret-value,
+.reply-external__secret-mask {
+  min-width: 0;
+  padding: 2px 0; /* one line is as tall as the eye */
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-text);
+}
+.reply-external__secret-value {
+  max-height: 240px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .reply-external__check {
   display: flex;

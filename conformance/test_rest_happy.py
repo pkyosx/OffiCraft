@@ -981,6 +981,14 @@ def _happy_external_review(ctx: HCtx) -> str:
     return card_id
 
 
+def _happy_external_secret_review(ctx: HCtx) -> str:
+    """An external secret card whose value waits for the owner."""
+    card_id, token = _happy_external_card(ctx, secret=True)
+    r = ctx.client.post(f"/api/external-cards/{token}/secret", json={"value": "dummy-aaaaaaaaaaaa"})
+    assert r.status_code == 200, f"happy external secret failed: {r.status_code} {r.text}"
+    return card_id
+
+
 def _happy_external_confirmed(ctx: HCtx) -> str:
     card_id = _happy_external_review(ctx)
     r = ctx.client.post(
@@ -3027,6 +3035,10 @@ HAPPY: dict[str, Happy] = {
             and d["answered_ts"]
             and d["answer"] is None,
         ),
+    ),
+    "POST /api/reply-cards/{card_id}/external-answer/secret/reveal": Happy(
+        path=lambda ctx: f"/api/reply-cards/{_happy_external_secret_review(ctx)}/external-answer/secret/reveal",
+        check=lambda _c, r: _expect(r, lambda d: d == {"value": "dummy-aaaaaaaaaaaa"}),
     ),
     "PUT /api/external-base-url": Happy(
         path="/api/external-base-url",

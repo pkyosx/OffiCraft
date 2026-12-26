@@ -1076,6 +1076,61 @@ func (s *apiServer) HandleConfirmExternalAnswerApiReplyCardsCardIdExternalAnswer
 	s.writeReplyCardTransitionReceipt(w, settled)
 }
 
+// revealExternalSecretGate: 🔴 owner ruling: the owner sees the outside person's
+// value only while deciding on it: never once the card is settled, and never a
+// value the owner provided.
+func revealExternalSecretGate(card ReplyCard, getTask func(string) (*Task, error)) error {
+	if err := confirmExternalGate(card, getTask); err != nil {
+		return err
+	}
+	if !externalSecretProvided(card) {
+		return refuseInTx(http.StatusConflict, "the external person provided no secret value on reply card '"+card.ID+"'")
+	}
+	return nil
+}
+
+func (s *apiServer) HandleRevealExternalSecretApiReplyCardsCardIdExternalAnswerSecretRevealPost(w http.ResponseWriter, r *http.Request, cardId string) {
+	w.Header().Set("Cache-Control", "no-store")
+	// Read before the transaction: the vault's lock may not be taken inside one.
+	aead, keyErr := s.vault.cipherFor(nil)
+	var value string
+	// One transaction, so that the value is the one the gate judged: the owner's
+	// own value takes the same row.
+	err := s.dal.inTx(func(tx *writeTx) error {
+		card, err := getReplyCardOn(tx, cardId)
+		if err != nil {
+			return err
+		}
+		if card == nil {
+			return refuseInTx(http.StatusNotFound, "reply card '"+cardId+"' not found")
+		}
+		if err := revealExternalSecretGate(*card, func(id string) (*Task, error) { return getTaskOn(tx, id) }); err != nil {
+			return err
+		}
+		if keyErr != nil {
+			return keyErr
+		}
+		sealed, err := getReplyCardSecretOn(tx, card.ID)
+		if err != nil {
+			return err
+		}
+		if sealed == nil {
+			return errors.New("reply card '" + card.ID + "' holds no sealed value")
+		}
+		value, err = openSecretValue(aead, card.ID, sealed.KeyVersion, sealed.Nonce, sealed.ValueCT)
+		return err
+	})
+	var refusal *txRefusal
+	switch {
+	case errors.As(err, &refusal):
+		writeTxError(w, err)
+	case err != nil:
+		writeVaultError(w, err)
+	default:
+		writeJSON(w, http.StatusOK, replyCardExternalSecretDTO{Value: value})
+	}
+}
+
 // externalAnswerOf leaves it to the caller to refuse an empty answer: a file is
 // one too.
 func externalAnswerOf(card ReplyCard, body ExternalCardAnswerPostDTO) (optionIdxs []int, text, problem string) {

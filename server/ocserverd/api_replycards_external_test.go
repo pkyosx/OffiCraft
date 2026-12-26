@@ -413,6 +413,7 @@ func TestOnlyTheOwnerManagesTheExternalSide(t *testing.T) {
 		{"DELETE", "/api/reply-cards/" + id + "/external", ""},
 		{"DELETE", "/api/reply-cards/" + id + "/external-link", ""},
 		{"POST", "/api/reply-cards/" + id + "/external-answer/confirm", ""},
+		{"POST", "/api/reply-cards/" + id + "/external-answer/secret/reveal", ""},
 		{"PUT", "/api/external-base-url", `{"base_url":"https://evil.example.com"}`},
 	} {
 		for name, token := range map[string]string{"author": f.kip, "admin agent": admin} {
@@ -2059,6 +2060,133 @@ func TestHandleProvideExternalSecretApiExternalCardsTokenSecretPost(t *testing.T
 		status, data := f.outside(t, "POST", token+"/secret", `{"value":"`+value+`"}`)
 		if status != http.StatusInternalServerError || apiErrorMessage(t, data) != "internal server error" {
 			t.Fatalf("got %d %v", status, data)
+		}
+	})
+}
+
+func TestHandleRevealExternalSecretApiReplyCardsCardIdExternalAnswerSecretRevealPost(t *testing.T) {
+	const value = "-----BEGIN KEY-----\n  dummy <b>outside</b> 金鑰\n-----END KEY-----\n"
+	const revealPath = "/external-answer/secret/reveal"
+	sent, _ := json.Marshal(value)
+	open := func(t *testing.T, f apiTestExternalFixture, link string) (id, token string) {
+		t.Helper()
+		id = apiTestOpenReplyCard(t, f.h, f.kip, apiTestAskSecretBody+link)
+		return id, f.link(t, id)
+	}
+	inReview := func(t *testing.T, f apiTestExternalFixture, link string) string {
+		t.Helper()
+		id, token := open(t, f, link)
+		f.provide(t, token, strings.Trim(string(sent), `"`))
+		return id
+	}
+	reveal := func(t *testing.T, f apiTestExternalFixture, token, id string) *httptest.ResponseRecorder {
+		t.Helper()
+		return apiRequest(t, f.h, "POST", "/api/reply-cards/"+id+revealPath, token, "")
+	}
+
+	t.Run("the owner reads the value under review as often as wanted, and nothing about the card changes", func(t *testing.T) {
+		var logged bytes.Buffer
+		was := log.Writer()
+		log.SetOutput(&logged)
+		t.Cleanup(func() { log.SetOutput(was) })
+		f := newAPITestExternalFixture(t)
+		id := inReview(t, f, f.bound())
+		stored := apiTestSecretFixture{d: f.d}.card(t, id)
+		sealed, err := getReplyCardSecretOn(f.d.rdb, id)
+		if err != nil || sealed == nil {
+			t.Fatalf("sealed value: %v %v", sealed, err)
+		}
+		listeners := map[string]*apiTestListener{"dashboard": apiTestListen(t, f.api, ""), "author": apiTestListen(t, f.api, "kip")}
+		for range 2 {
+			rec := reveal(t, f, f.owner, id)
+			var got map[string]any
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK {
+				t.Fatalf("got %d %s", rec.Code, rec.Body)
+			}
+			apiWantBody(t, got, map[string]any{"value": value})
+			if cache := rec.Header().Get("Cache-Control"); cache != "no-store" {
+				t.Errorf("Cache-Control = %q, want no-store", cache)
+			}
+		}
+		for _, l := range listeners {
+			l.wantFrames()
+		}
+		if now := (apiTestSecretFixture{d: f.d}).card(t, id); !reflect.DeepEqual(now, stored) {
+			t.Errorf("the card became %+v, was %+v", now, stored)
+		}
+		if now, err := getReplyCardSecretOn(f.d.rdb, id); err != nil || !reflect.DeepEqual(now, sealed) {
+			t.Errorf("the sealed value changed: %v", err)
+		}
+		if strings.Contains(logged.String(), "dummy") {
+			t.Errorf("the log carries the value: %s", logged.String())
+		}
+		f.wantStep(t, "waiting_owner", "")
+		if status, _ := f.reveal(t, f.kip, id); status != http.StatusConflict {
+			t.Errorf("the author's retrieval before the confirmation: want 409, got %d", status)
+		}
+	})
+
+	t.Run("nobody but the owner reads it", func(t *testing.T) {
+		f := newAPITestExternalFixture(t)
+		id := inReview(t, f, `null}`)
+		for name, c := range map[string]struct {
+			token  string
+			status int
+		}{
+			"the author":  {f.kip, http.StatusForbidden},
+			"a member":    {f.mira, http.StatusForbidden},
+			"admin agent": {apiTestPrincipalToken(t, f.api, f.d, principalAdminAgent, "admin"), http.StatusForbidden},
+			"a machine":   {apiTestPrincipalToken(t, f.api, f.d, principalMachine, "warden"), http.StatusForbidden},
+			"nobody":      {"", http.StatusUnauthorized},
+		} {
+			if rec := reveal(t, f, c.token, id); rec.Code != c.status || strings.Contains(rec.Body.String(), "dummy") {
+				t.Errorf("%s: want %d, got %d %s", name, c.status, rec.Code, rec.Body)
+			}
+		}
+	})
+
+	t.Run("a card with no outside value under review is refused", func(t *testing.T) {
+		f := newAPITestExternalFixture(t)
+		if rec := reveal(t, f, f.owner, "rc-none"); rec.Code != http.StatusNotFound {
+			t.Errorf("unknown card: want 404, got %d %s", rec.Code, rec.Body)
+		}
+		plain := apiTestOpenReplyCard(t, f.h, f.kip, apiTestSecretCardBody("k"))
+		unanswered, _ := open(t, f, `null}`)
+		confirmed, replaced, decided, expired := inReview(t, f, `null}`), inReview(t, f, `null}`), inReview(t, f, `null}`), inReview(t, f, `null}`)
+		f.confirm(t, confirmed)
+		f.mustWrite(t, "POST", replaced, "/secret", `{"value":"dummy-owner-key"}`)
+		f.mustWrite(t, "POST", decided, "/answer", `{"text":"not needed"}`)
+		f.mustWrite(t, "POST", expired, "/expire", "")
+		wrote, wroteToken := open(t, f, `null}`)
+		f.answer(t, wroteToken, `{"text":"Ask Bo for it"}`)
+		filed := apiTestOpenReplyCard(t, f.h, f.kip, `{"external_allow_attachments":true,`+strings.TrimPrefix(apiTestAskSecretBody, "{")+`null}`)
+		f.upload(t, f.link(t, filed), `{}`, apiTestOutsideFile{"key.txt", "dummy"})
+		picked := f.open(t, f.kip)
+		f.answer(t, f.link(t, picked), `{"option_idxs":[0]}`)
+		for id, message := range map[string]string{
+			plain:      "reply card '" + plain + "' is not an external reply card",
+			unanswered: "the external person has not answered reply card '" + unanswered + "' yet",
+			confirmed:  "reply card '" + confirmed + "' is already answered — there is no answer left to confirm",
+			replaced:   "reply card '" + replaced + "' is already answered — there is no answer left to confirm",
+			decided:    "reply card '" + decided + "' is already answered — there is no answer left to confirm",
+			expired:    "reply card '" + expired + "' is already expired — there is no answer left to confirm",
+			wrote:      "the external person provided no secret value on reply card '" + wrote + "'",
+			filed:      "the external person provided no secret value on reply card '" + filed + "'",
+			picked:     "the external person provided no secret value on reply card '" + picked + "'",
+		} {
+			if status, data := f.write(t, "POST", id, revealPath, ""); status != http.StatusConflict || apiErrorMessage(t, data) != message {
+				t.Errorf("want 409 %q, got %d %v", message, status, data)
+			}
+		}
+	})
+
+	t.Run("a station without its vault key says so", func(t *testing.T) {
+		f := newAPITestExternalFixture(t)
+		id := inReview(t, f, `null}`)
+		f.api.vault = newSecretVault(filepath.Join(t.TempDir(), vaultKeyFileName))
+		status, data := f.write(t, "POST", id, revealPath, "")
+		if status != http.StatusServiceUnavailable || !strings.Contains(apiErrorMessage(t, data), "vault key file is missing") {
+			t.Errorf("got %d %v", status, data)
 		}
 	})
 }

@@ -387,6 +387,11 @@ func (routeAuths) ConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmP
 	return Gated(principalOwner)
 }
 
+// Owner-only: no member may read the value before the owner confirmed it.
+func (routeAuths) RevealExternalSecretApiReplyCardsCardIdExternalAnswerSecretRevealPost() routeAuth {
+	return Gated(principalOwner)
+}
+
 // Public: the link's signed token IS the gate, and it reaches one card.
 func (routeAuths) GetExternalCardApiExternalCardsTokenGet() routeAuth { return Public() }
 func (routeAuths) GetExternalCardAttachmentApiExternalCardsTokenAttachmentsAttachmentIdGet() routeAuth {

@@ -137,7 +137,7 @@ ChatReplyCard 的 doReanswer 保留單卡 refetch：終態 delta 可能被刻意
 
 - `SecretValueInput` 是請示卡與密鑰頁共用的遮罩輸入框：預設隱藏，眼睛切換；顯示中打字不遮回，值清空才遮回，下一個值才不會直接明文顯示。
 - 送出後的卡展開時只顯示狀態（已提供、已取得、已失效）；收合列（狀態圖示）與近期已處理的時間欄照一般卡顯示已回覆或已作廢，且都不帶時間，這是 owner 的裁定。密鑰放到期限沒人取得（`secretLapsed`）不是作廢：讀過的卡頭圖示名稱寫「已過期」，聊天與任務的收合列不知道，照寫已作廢。收合列的狀態只看卡片 status，所以沒讀過卡與讀過後一致。畫面沒有撤回入口；伺服器的作廢路由仍在，開卡成員用它提早銷毀值，Owner 與 admin agent 也呼叫得到。
-- 🔴 內容只活在遮罩框元件的 state：成功清掉、失敗留著讓 owner 重送；不進 store、草稿、log 或錯誤文字，mock 也不存。
+- 🔴 內容只活在遮罩框元件的 state：成功清掉、失敗留著讓 owner 重送；不進 store、草稿、log 或錯誤文字，mock 也不存。送出後讀不回來，唯一的例外是外部的人提供、還在審核中的值（見下一節的 `ExternalSecretValue`）。
 - 🔴 焦點只在 owner 打開卡時給。聊天卡的 body 只有展開後才存在；請示頁用 `secretFocusPendingRef` 記「剛打開、還沒給焦點」，只消耗一次，卡在 pane 之間搬動重新掛載不算打開；任務卡沒有打開的動作（等待中的卡一到就畫出來），所以永遠不給。
 - ⚠️ 寫入收據沒有 `secret` 區塊，`mergeReplyCardWrite` 從收據推出下一個 state（空答案＝提供），期限仍要靠重讀，它決定卡還會不會變。取得與銷毀都不改 status，所以兩個 status 守衛要多問 `settledCardMayStillChange`，請示頁的 `rowVersion` 要帶 secret 的 state 與期限，否則已打開的卡停在舊狀態；用編號篩出來的卡來自一次性查詢，等待中或還可能變動時也要在 reply_card 事件時重讀，舊回應不能蓋新回應，也不能走 lookupNonce（loading 會卸載輸入框）。
 
@@ -156,6 +156,7 @@ ChatReplyCard 的 doReanswer 保留單卡 refetch：終態 delta 可能被刻意
   - 聊天與任務裡已結案的卡，沒打開過也要看得出是外部（Owner 裁定）：收合列的地球、框線與淡底依訊息或步驟的 `reply_card_external`，讀過卡之後以卡為準。一般卡不帶這個欄位。
 - 🔴 對方寫的文字是不可信的資料：只經 `ExternalAnswerRow`（對外頁是 `AskAnswered`）畫成純文字節點，不進 `Markdown`、`MentionText` 或 `unlinkMentions`。
 - 作廢、轉回、讓連結失效先問一次（`ReplyCardConfirm`）。劃掉的箭頭在對方回答前是轉回（`turnBack`），回答後與結案後連結還有效時是讓連結失效（`revokeLink`，只停連結，卡片與回答都不動），由 `replyCardActionKeys` 決定；作廢只在等待中的卡上。轉成外部請示卡先開 `ReplyCardMakeExternalWindow`，鉛筆開「外部請示卡設定」，兩個視窗是同一份表單 `ExternalCardForm`（外殼是 `ConfirmModal`，畫在 body）：轉成外部時多問「允許外部附件」，跟轉成外部的同一個請求送出；鉛筆那個只改等待外部對象。沒填時按鈕停用、Enter 也不送；點視窗外面不會關；存不了時視窗留著、寫明原因，卡已經有變更（409）才關掉，由卡片說明。電腦上 focus 直接在輸入框；手機不自動 focus，因為鍵盤會蓋住視窗。關閉後 focus 回到打開它的箭頭或鉛筆。沒有草稿：`trackPageTextFields` 會在打了字時擋下自動重新載入。轉成外部成功後開 `ReplyCardExternalLinkWindow`；`showLink`（箭頭，外部卡一直都有）再開同一個視窗。視窗就是檔案分享的 `ShareLinkDialog`（連結、複製、QR Code，見 overlays-and-modals.md），不要另做一份；說明那一行依對方還能不能回答而不同。關閉後 focus 回到卡頭的箭頭；從長按選單打開的回到卡片（`focusReplyCard`）。對方在 Owner 按下轉回之前就回答時，server 回 409，照「卡片有變更」處理並重讀，回答留著。
+- 🔴 對方提供的密鑰，Owner 只有在審核中能按眼睛看（Owner 裁定，不用再驗證身分）：`ExternalAnswerRow` 只在 `underReview`（只有 `ReplyCardExternalReview` 給）時畫 `ExternalSecretValue`。內容只活在它的 state，清掉靠卸載：離開審核就不再畫它，回答變了就換 `key`，所以不要把它或它的值提到上層。圓點固定十二個，不透露長度；內容是純文字，不進 `Markdown`、不加連結。mock 不存真的值，一律回固定的假值。
 - 等確認的卡由 `ReplyCardWaitingBody` 換成 `ReplyCardExternalReview`；重新決定走一般回答的 POST 與同一個作答草稿鍵，因為卡還是 waiting。Owner 已經打了字、改過複選卡的勾選或正在送出時直接開著回答框，否則那些內容會看不到；勾選放在 `ReplyCardWaitingBody`，因為換成 `ReplyCardExternalReview` 時底下的回答框是另一個。Owner 在對方回答前就開始勾的留著。確認之後的重新決定才是 PUT。
 - 回答、確認、任務結束都不會讓連結失效，只有作廢還在等的卡（任務結束時還在等的卡也會作廢）、轉回一般請示卡、讓連結失效與移除簽章金鑰會。🔴 回答過的密鑰卡在成員取用前到期會變成 expired，連結照舊，所以卡能不能讓連結失效看 `external.link`，不看 status。結案後連結與等待外部對象還會變、卻不改 status，所以 `settledCardMayStillChange` 對外部卡一律為真，請示頁的 `rowVersion` 也要帶 `external` 的這幾欄。
 - 轉成外部、修改設定、轉回之後卡仍是 waiting，寫入後重讀等待清單，不像回答那樣握住結果：快照裡沒有可以比新舊的戳記。請示頁剛轉成外部或轉回的卡留在原處（`convertedIdsRef`；即時更新、收合、「回答者」篩選都不會拿掉它，張數照實算），按鈕當場換成外部請示卡的連結・轉回一般請示卡，切換標籤或離開頁面後才歸位。

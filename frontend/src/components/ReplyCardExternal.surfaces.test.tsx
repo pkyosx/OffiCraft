@@ -735,13 +735,36 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     expect((await stored()).externalAnswer).toEqual(words());
   });
 
-  it("a secret they provided shows only that it was", async () => {
+  it("a secret they provided is masked, the eye shows and hides it, and approving the card takes it away", async () => {
     injectReview(SECRET);
     await open("waiting");
-    expect(answerText()).toBe("外部回覆已提供");
+    expect(answerText()).toBe("外部回覆已提供••••••••••••");
     expect(screen.queryByTestId("reply-secret-box")).toBeNull();
+    fireEvent.click(button("顯示內容"));
+    await waitFor(() => expect(answerText()).toBe("外部回覆已提供mock-not-a-real-secret"));
+    fireEvent.click(screen.getByTestId("external-secret-value"));
+    expect(answerText(), "a click on the value does not fold the card").toBe("外部回覆已提供mock-not-a-real-secret");
+    fireEvent.click(button("隱藏內容"));
+    expect(answerText()).toBe("外部回覆已提供••••••••••••");
+    fireEvent.click(button("顯示內容"));
+    await screen.findByText("mock-not-a-real-secret");
     fireEvent.click(button("核准送出"));
     await waitFor(async () => expect((await stored()).secret?.state).toBe("provided"));
+    await waitFor(() => expect(document.body.textContent).not.toContain("mock-not-a-real-secret"));
+    expect(screen.queryByTestId("external-secret-toggle")).toBeNull();
+  });
+
+  it.each([
+    ["the owner writes an answer", () => mockApi.answerReplyCard(CARD_ID, { text: "不用了", attachments: [] })],
+    ["the card is voided", () => mockApi.expireReplyCard(CARD_ID)],
+  ] as const)("a secret on show goes away when %s elsewhere", async (_, settle) => {
+    injectReview(SECRET);
+    await open("waiting");
+    fireEvent.click(button("顯示內容"));
+    await screen.findByText("mock-not-a-real-secret");
+    await act(async () => void (await settle()));
+    await waitFor(() => expect(document.body.textContent).not.toContain("mock-not-a-real-secret"));
+    expect(screen.queryByTestId("external-secret-toggle")).toBeNull();
   });
 
   it("a confirmed answer reads 外部回覆; one the owner replaced shows both, with 重新決定 still there", async () => {

@@ -3997,6 +3997,11 @@ type ReplyCardExternalReceiptDTO struct {
 	Link *string `json:"link"`
 }
 
+// ReplyCardExternalSecretDTO The value the external person provided on a “secret“ card. “value“ is the plaintext; the caller must not store it.
+type ReplyCardExternalSecretDTO struct {
+	Value string `json:"value"`
+}
+
 // ReplyCardExternalWriteDTO The settings of a reply card that becomes external.
 type ReplyCardExternalWriteDTO struct {
 	// AllowAttachments Whether the person asked may attach files to the answer: at most 5 files of at most 20 MB each.
@@ -4852,7 +4857,7 @@ type SecretCreateDTO struct {
 	Value *string `json:"value,omitempty"`
 }
 
-// SecretDTO One secret WITHOUT its value: no owner route ever returns a value, not even masked or hashed. `updated_ts` moves on every edit, value-only edits included; `last_accessed_ts` moves only on a successful reveal.
+// SecretDTO One secret WITHOUT its value: no owner route ever returns a stored secret's value, not even masked or hashed. `updated_ts` moves on every edit, value-only edits included; `last_accessed_ts` moves only on a successful reveal.
 type SecretDTO struct {
 	CreatedTs float64 `json:"created_ts"`
 
@@ -7951,6 +7956,9 @@ type ServerInterface interface {
 	// Confirm an external person's answer (owner only).
 	// (POST /api/reply-cards/{card_id}/external-answer/confirm)
 	HandleConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPost(w http.ResponseWriter, r *http.Request, cardId string)
+	// Show the secret value an external person provided, before confirming it (owner only).
+	// (POST /api/reply-cards/{card_id}/external-answer/secret/reveal)
+	HandleRevealExternalSecretApiReplyCardsCardIdExternalAnswerSecretRevealPost(w http.ResponseWriter, r *http.Request, cardId string)
 	// Revoke the link of an external reply card that has been answered (owner only).
 	// (DELETE /api/reply-cards/{card_id}/external-link)
 	HandleRevokeExternalLinkApiReplyCardsCardIdExternalLinkDelete(w http.ResponseWriter, r *http.Request, cardId string)
@@ -12477,6 +12485,32 @@ func (siw *ServerInterfaceWrapper) HandleConfirmExternalAnswerApiReplyCardsCardI
 	handler.ServeHTTP(w, r)
 }
 
+// HandleRevealExternalSecretApiReplyCardsCardIdExternalAnswerSecretRevealPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleRevealExternalSecretApiReplyCardsCardIdExternalAnswerSecretRevealPost(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "card_id" -------------
+	var cardId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "card_id", r.PathValue("card_id"), &cardId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "card_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleRevealExternalSecretApiReplyCardsCardIdExternalAnswerSecretRevealPost(w, r, cardId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // HandleRevokeExternalLinkApiReplyCardsCardIdExternalLinkDelete operation middleware
 func (siw *ServerInterfaceWrapper) HandleRevokeExternalLinkApiReplyCardsCardIdExternalLinkDelete(w http.ResponseWriter, r *http.Request) {
 
@@ -15301,6 +15335,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/reply-cards/{card_id}/external", wrapper.HandleUpdateReplyCardExternalApiReplyCardsCardIdExternalPatch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/reply-cards/{card_id}/external", wrapper.HandleMakeReplyCardExternalApiReplyCardsCardIdExternalPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/reply-cards/{card_id}/external-answer/confirm", wrapper.HandleConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/reply-cards/{card_id}/external-answer/secret/reveal", wrapper.HandleRevealExternalSecretApiReplyCardsCardIdExternalAnswerSecretRevealPost)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/reply-cards/{card_id}/external-link", wrapper.HandleRevokeExternalLinkApiReplyCardsCardIdExternalLinkDelete)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/reply-cards/{card_id}/secret", wrapper.HandleProvideReplyCardSecretApiReplyCardsCardIdSecretPost)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/reply-cards/{card_id}/snooze", wrapper.HandleSnoozeReplyCardApiReplyCardsCardIdSnoozePut)

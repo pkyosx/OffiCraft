@@ -1163,6 +1163,12 @@ type externalCardAnswerDTO struct {
 	SecretProvided  bool     `json:"secret_provided"`
 }
 
+// replyCardExternalSecretDTO is served only by the owner's look at a value that
+// waits for the owner's confirmation.
+type replyCardExternalSecretDTO struct {
+	Value string `json:"value"`
+}
+
 type replyCardSecretDTO struct {
 	State       string   `json:"state"`
 	ProvidedTS  *float64 `json:"provided_ts"`
@@ -2849,7 +2855,7 @@ func newWebhookEndpointDTO(e WebhookEndpoint) webhookEndpointDTO {
 }
 
 // No secret DTO has a value field except secretValueDTO, which only the AI
-// reveal route serves.
+// reveal route serves, and replyCardExternalSecretDTO.
 type secretDTO struct {
 	ID             string   `json:"id"`
 	Name           string   `json:"name"`

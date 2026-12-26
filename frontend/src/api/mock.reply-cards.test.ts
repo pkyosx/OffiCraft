@@ -428,6 +428,17 @@ describe("a secret card in mock mode", () => {
     expect(JSON.stringify(rows)).not.toContain(SENTINEL);
   });
 
+  it("shows a provided external secret, always the same fake one, only while it is under review", async () => {
+    const external = { waitingFor: "Amy", allowAttachments: false, answeredTs: null, link: "https://station.example/ask#t" };
+    __injectMockReplyCard(secretCard({ external }));
+    await expect(mockApi.revealExternalSecret("rc-s")).rejects.toSatisfy((e) => statusOf(e) === 409);
+    await mockApi.provideExternalCardSecret("t", SENTINEL);
+    expect(await mockApi.revealExternalSecret("rc-s")).toBe("mock-not-a-real-secret");
+    await mockApi.confirmExternalAnswer("rc-s");
+    await expect(mockApi.revealExternalSecret("rc-s")).rejects.toSatisfy((e) => statusOf(e) === 409);
+    await expect(mockApi.revealExternalSecret("rc-none")).rejects.toSatisfy((e) => statusOf(e) === 404);
+  });
+
   it("refuses like the server: another kind, a settled card, an empty or oversize value", async () => {
     __injectMockReplyCard(mkCard({ id: "rc-plain" }));
     __injectMockReplyCard(secretCard());

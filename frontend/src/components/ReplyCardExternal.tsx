@@ -5,6 +5,7 @@
 import { useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "../i18n";
+import { api } from "../api";
 import type {
   ReplyCard,
   ReplyCardExternalAnswerView,
@@ -21,7 +22,7 @@ import { ConfirmModal } from "./ConfirmModal";
 import { TextWithLinks } from "./Markdown";
 import { focusReplyCard } from "./ReplyCardActionPopover";
 import { ShareLinkDialog } from "./ShareLinkButton";
-import { PencilIcon } from "./icons";
+import { EyeIcon, EyeOffIcon, PencilIcon } from "./icons";
 import "./replies.css";
 import "./card-head.css"; // .card-head__icon-btn
 import "./card-meta.css";
@@ -331,12 +332,77 @@ function AllowAttachmentsRow({
           <span className="mp-toggle__knob" />
         </button>
         {failed && (
-          <span className="reply-external__allow-error" role="alert">
+          <span className="reply-external__error" role="alert">
             {t.replies.externalSettingsError}
           </span>
         )}
       </div>
     </div>
+  );
+}
+
+/** Always this many, so that the mask says nothing about the value's length. */
+const SECRET_MASK = "•".repeat(12);
+
+/** The secret the outside person provided, masked until the owner presses the eye.
+ *
+ * 🔴 The value lives in this component's state and nowhere else: no draft, no
+ * store, no log, no attribute. Unmounting is what forgets it, so the host mounts
+ * this only while the card is under review and gives every answer its own `key`. */
+function ExternalSecretValue({ cardId }: { cardId: string }) {
+  const { t } = useI18n();
+  const [value, setValue] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const shown = value !== null;
+  const label = shown ? t.secrets.hideValue : t.secrets.showValue;
+
+  async function toggle() {
+    if (loading) return;
+    if (shown) return setValue(null);
+    setLoading(true);
+    setError(null);
+    try {
+      setValue(await api.revealExternalSecret(cardId));
+    } catch (e) {
+      setError(cardChangedMeanwhile(e) ? t.replies.externalStale : t.replies.secretRevealError);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <>
+      {/* Reading or scrolling the value must not fold the card. */}
+      <span className="reply-external__secret" onClick={(e) => e.stopPropagation()}>
+        {shown ? (
+          <span className="reply-external__secret-value" data-testid="external-secret-value">
+            {value}
+          </span>
+        ) : (
+          <span className="reply-external__secret-mask" data-testid="external-secret-mask" aria-hidden="true">
+            {SECRET_MASK}
+          </span>
+        )}
+        <button
+          type="button"
+          className="card-head__icon-btn"
+          data-testid="external-secret-toggle"
+          aria-label={label}
+          aria-pressed={shown}
+          aria-busy={loading}
+          title={label}
+          onClick={() => void toggle()}
+        >
+          {shown ? <EyeIcon size={16} /> : <EyeOffIcon size={16} />}
+        </button>
+      </span>
+      {error && (
+        <span className="reply-external__error" role="alert">
+          {error}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -347,18 +413,28 @@ function AllowAttachmentsRow({
 export function ExternalAnswerRow({
   card,
   answer,
+  underReview = false,
 }: {
-  card: Pick<ReplyCard, "options">;
+  card: Pick<ReplyCard, "id" | "options" | "external">;
   answer: ReplyCardExternalAnswerView;
+  /** 🔴 Owner ruling: the owner may look at a provided secret only until deciding on it. */
+  underReview?: boolean;
 }) {
   const { t } = useI18n();
   const picked = answer.optionIdxs ?? [];
+  const showsSecret = answer.secretProvided && underReview;
   return (
     <>
-      <div className="reply-card__answer" data-testid="external-answer">
+      <div
+        className={`reply-card__answer${showsSecret ? " reply-external__answer--secret" : ""}`}
+        data-testid="external-answer"
+      >
         <span className="reply-tag reply-tag--pick">{t.replies.externalAnswerTag}</span>
         {answer.secretProvided && (
           <span className="reply-tag reply-tag--answered">{t.replies.secretProvidedTag}</span>
+        )}
+        {showsSecret && (
+          <ExternalSecretValue key={`${card.id} ${card.external?.answeredTs}`} cardId={card.id} />
         )}
         {(picked.length > 0 || answer.text) && (
           <span className="reply-card__answer-text">

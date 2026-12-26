@@ -1381,6 +1381,7 @@ export const MESSAGE_KEYS: readonly string[] = [
   "replies.secretProvideError",
   "replies.secretProvidedTag",
   "replies.secretRetrievedTag",
+  "replies.secretRevealError",
   "replies.secretSend",
   "replies.selectAll",
   "replies.selectedCountLead",

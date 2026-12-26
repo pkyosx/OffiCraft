@@ -180,6 +180,19 @@ describe("the owner's calls", () => {
     ]);
   });
 
+  it("asks for the secret the outside person provided, and answers with the value alone", async () => {
+    answer = { status: 200, body: { value: "line 1\nline 2\n" } };
+    expect(await httpApi.revealExternalSecret("rc-1")).toBe("line 1\nline 2\n");
+    expect(sent).toEqual([
+      {
+        method: "POST",
+        url: "/api/reply-cards/rc-1/external-answer/secret/reveal",
+        auth: "Bearer owner-token",
+        body: null,
+      },
+    ]);
+  });
+
   it("reports the console's public address", async () => {
     answer = { status: 200, body: { base_url: "https://station.example" } };
     await httpApi.putExternalBaseUrl("https://station.example");

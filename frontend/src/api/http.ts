@@ -2137,6 +2137,14 @@ export const httpApi: Api = {
     );
   },
 
+  async revealExternalSecret(id: string): Promise<string> {
+    return unwrap(
+      await client.POST("/api/reply-cards/{card_id}/external-answer/secret/reveal", {
+        params: { path: { card_id: id } },
+      }),
+    ).value;
+  },
+
   async putExternalBaseUrl(baseUrl: string): Promise<void> {
     unwrap(await client.PUT("/api/external-base-url", { body: { base_url: baseUrl } }));
   },

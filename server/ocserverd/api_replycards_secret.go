@@ -1,10 +1,11 @@
 package main
 
-// 🔴 A secret card's value travels in exactly two places: the provide request body
-// (the owner's, or an external card's link holder's) and the author's reveal
-// response body. Every refusal here names
-// fields and limits only; the deltas carry the same id/from/status hint as any
-// other card.
+// 🔴 A secret card's value travels in exactly three places: the provide request
+// body (the owner's, or an external card's link holder's), the author's reveal
+// response body, and the owner's reveal response body, which shows only what
+// someone outside provided and only while it waits for the owner's confirmation.
+// Every refusal here names fields and limits only; the deltas carry the same
+// id/from/status hint as any other card.
 
 import (
 	"errors"

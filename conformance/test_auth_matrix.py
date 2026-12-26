@@ -1359,6 +1359,11 @@ MATRIX: dict[str, Route] = {
             + "/external-answer/confirm"
         ),
     ),
+    "POST /api/reply-cards/{card_id}/external-answer/secret/reveal": Route(
+        requires="owner",
+        path="/api/reply-cards/rc-conf-missing/external-answer/secret/reveal",
+        overrides={"owner": 404},
+    ),
     "PUT /api/external-base-url": Route(
         requires="owner",
         path="/api/external-base-url",
@@ -2440,6 +2445,11 @@ DEGRADED: dict[str, str] = {
         "owner face probed with an unknown card (404); the provide, its refusals "
         "and what it never echoes are pinned in test_reply_cards.py and the "
         "server unit tests (api_replycards_secret_test.go)."
+    ),
+    "POST /api/reply-cards/{card_id}/external-answer/secret/reveal": (
+        "owner face probed with an unknown card (404); the value it shows, and "
+        "when it is refused, are pinned in test_reply_cards.py and the server "
+        "unit tests (api_replycards_external_test.go)."
     ),
     "POST /api/self/secrets/reveal": (
         "every AI face asks for an unknown id (404, all or nothing); revealing a "

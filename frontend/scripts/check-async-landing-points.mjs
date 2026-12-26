@@ -246,9 +246,9 @@ const REGISTRY = [
   {
     file: "components/ReplyCardExternal.tsx",
     kind: "await",
-    count: 2,
+    count: 3,
     verdict:
-      "submitting the external card's form: writes only the open window's own busy and error state, or closes it; pressing the switch that allows attachments: writes only that switch's own saving and error state",
+      "submitting the external card's form: writes only the open window's own busy and error state, or closes it; pressing the switch that allows attachments: writes only that switch's own saving and error state; pressing the eye on a provided secret: writes only that value's own component, which is keyed by card and answer and mounted only under review",
   },
   {
     file: "components/InlineReplyCardActions.tsx",

@@ -9,7 +9,7 @@ import { ReplyCardQuoteProvider } from "../../src/components/ChatSelectionReply"
 import { RepliesPage } from "../../src/components/RepliesPage";
 import { TaskReplyCard } from "../../src/components/TaskReplyCard";
 import { ReplyCardsProvider } from "../../src/hooks/useReplyCards";
-import { __injectMockReplyCard } from "../../src/api/mock";
+import { __injectMockReplyCard, mockApi } from "../../src/api/mock";
 import type { ReplyCard } from "../../src/api/adapter";
 import "../../src/components/office.css"; // the attachment chips a card draws
 import "../../src/components/tasks.css";
@@ -78,6 +78,35 @@ function seed() {
   __injectMockReplyCard(card("rc-answered", { ...theirs, status: "answered", answeredTs: now - 60 }));
   __injectMockReplyCard(card("rc-expired", { status: "expired", expiredTs: now - 60 }));
   __injectMockReplyCard(card("rc-plain-expired", { external: null, status: "expired", expiredTs: now - 60 }));
+}
+
+/** A secret from outside under review; the eye shows `value`. */
+export function ExternalSecretReviewStory({ value }: { value: string }) {
+  const now = Date.now() / 1000;
+  mockApi.revealExternalSecret = async () => value;
+  __injectMockReplyCard({
+    id: "rc-secret",
+    from: "mira",
+    kind: "secret",
+    summary: "Key?",
+    body: "Why",
+    options: [],
+    selectMode: "single",
+    status: "waiting",
+    attachments: [],
+    createdTs: now - 600,
+    answeredTs: null,
+    chatMessageId: "msg-secret",
+    answer: null,
+    secret: { state: "waiting", providedTs: null, retrievedTs: null, expiresTs: null },
+    external: { waitingFor: "Amy", allowAttachments: false, answeredTs: now - 90, link: null },
+    externalAnswer: { optionIdxs: null, text: "", attachments: [], secretProvided: true },
+  });
+  return (
+    <I18nProvider>
+      <TaskReplyCard replyCardId="rc-secret" />
+    </I18nProvider>
+  );
 }
 
 export function ExternalAskStory() {

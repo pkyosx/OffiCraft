@@ -157,7 +157,7 @@ The console sign-in password is stored only as a hash in the local database, and
 
 ## How members fetch secrets
 
-Every active AI member (staff and outsource) can fetch secrets, always through the `ocagent secret` command. For a Secret reply card a member opened, only the member who opened it can get the value; its ID is `rc-…`, and both `run` and `write` accept it. The value is only handed to a command's environment variables or written into a file with permission 0600; it is never printed. None of the four subcommands prints a value:
+Every active AI member (staff and outsource) can fetch secrets, always through the `ocagent secret` command. For a Secret reply card a member opened, only the member who opened it can get the value; its ID is `rc-…`, and both `run` and `write` accept it. (A value that someone outside provided on an external reply card can also be seen by you, on the card, but only until you approve it or decide anew.) The value is only handed to a command's environment variables or written into a file with permission 0600; it is never printed. None of the four subcommands prints a value:
 
 | Subcommand | Purpose |
 | --- | --- |

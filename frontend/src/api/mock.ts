@@ -1917,6 +1917,9 @@ function mockExternalLook(): ExternalCardLookView | null {
   };
 }
 
+/** What every provided external secret reads as: the mock never keeps a real value. */
+const MOCK_EXTERNAL_SECRET = "mock-not-a-real-secret";
+
 /** The one answer a link takes, stored for the owner to confirm. */
 function mockStoreExternalAnswer(card: ReplyCard, answer: ReplyCardExternalAnswerView): void {
   card.external = { ...card.external!, answeredTs: Date.now() / 1000 };
@@ -3614,8 +3617,8 @@ let mockSigningKeys: WireSigningKeys["keys"] = structuredClone(
   MOCK_WIRE_SIGNING_KEYS,
 );
 
-// Mock rows never hold a value: the mock has no reveal route, and keeping a
-// value nobody can read would only invite a component to start showing it.
+// Mock rows never hold a value: no route shows the owner a stored secret, and
+// keeping one nobody can read would only invite a component to start showing it.
 const MOCK_WIRE_SECRETS: WireSecret[] = [
   {
     id: "sec-00000000000a",
@@ -5427,7 +5430,8 @@ const mockApiImpl = {
   },
 
   async provideExternalCardSecret(token: string, value: string): Promise<void> {
-    // 🔴 As in provideReplyCardSecret, the value is dropped here.
+    // 🔴 As in provideReplyCardSecret, the value is dropped here;
+    // revealExternalSecret shows a fixed fake one instead.
     const path = "POST /api/external-cards/{token}/secret";
     const card = mockExternalCardByToken(token, path);
     if (card.kind !== "secret" || mockExternalState(card) !== "open") {
@@ -5462,6 +5466,18 @@ const mockApiImpl = {
     mockReleaseCardHold(card.id);
     emitTopic("reply_card");
     return mockReplyCardWriteReceipt(card);
+  },
+
+  async revealExternalSecret(id: string): Promise<string> {
+    const card = findReplyCard(id);
+    if (card.status !== "waiting" || !card.externalAnswer?.secretProvided) {
+      throw mockApiError(
+        `http 409 for POST /api/reply-cards/${id}/external-answer/secret/reveal`,
+        409,
+        `reply card '${id}' has no external secret under review`,
+      );
+    }
+    return MOCK_EXTERNAL_SECRET;
   },
 
   async getReplyCardCount(): Promise<ReplyCardCounts> {

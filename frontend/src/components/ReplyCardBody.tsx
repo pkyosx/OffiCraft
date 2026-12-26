@@ -1014,7 +1014,7 @@ function ReplyCardExternalReview({
 
   return (
     <>
-      <ExternalAnswerRow card={card} answer={answer} />
+      <ExternalAnswerRow card={card} answer={answer} underReview />
       {editing ? (
         <>
           <ReplyCardAnswerBox {...box} revising={answer} />

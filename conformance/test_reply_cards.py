@@ -1438,6 +1438,33 @@ def test_external_answer_reaches_members_only_once_confirmed(client, owner_token
     assert decided.content == confirmed.content
 
 
+def test_the_owner_sees_an_outside_secret_only_until_confirming_it(client, owner_token, asker):
+    card_id, token = _open_external_card(client, owner_token, asker, kind="secret", options=[])
+
+    def look(bearer: str = owner_token):
+        return client.post(
+            f"/api/reply-cards/{card_id}/external-answer/secret/reveal", headers=_auth(bearer)
+        )
+
+    assert look().status_code == 409
+    r = client.post(f"/api/external-cards/{token}/secret", json={"value": _SECRET_VALUE})
+    assert r.status_code == 200, r.text
+    before = _get_card(client, owner_token, card_id)
+    r = look()
+    assert r.status_code == 200 and r.json() == {"value": _SECRET_VALUE}, r.text
+    assert r.headers["cache-control"] == "no-store"
+    assert _get_card(client, owner_token, card_id) == before
+    r = look(asker.token)
+    assert r.status_code == 403 and _SECRET_VALUE not in r.text, r.text
+
+    r = client.post(
+        f"/api/reply-cards/{card_id}/external-answer/confirm", headers=_auth(owner_token)
+    )
+    assert r.status_code == 200, r.text
+    r = look()
+    assert r.status_code == 409 and _SECRET_VALUE not in r.text, r.text
+
+
 def test_a_card_the_owner_answers_first_still_shows_its_question_outside(client, owner_token, asker):
     card_id, token = _open_external_card(client, owner_token, asker)
     before = client.get(f"/api/external-cards/{token}").json()

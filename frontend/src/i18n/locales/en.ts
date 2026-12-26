@@ -806,6 +806,7 @@ export const en: Dict = {
     externalAnswerTag: "External reply",
     confirmExternal: "Approve and send",
     confirmExternalError: "Approving failed. Please try again.",
+    secretRevealError: "Couldn't show the value. Please try again.",
     externalStale: "This card has just changed. Check what it says now.",
   },
   // The page someone outside opens from a link. The reader has no account and

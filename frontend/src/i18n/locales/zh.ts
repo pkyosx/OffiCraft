@@ -850,6 +850,7 @@ export const zh = {
     externalAnswerTag: "外部回覆",
     confirmExternal: "核准送出",
     confirmExternalError: "核准送出失敗，請稍後重試",
+    secretRevealError: "無法顯示內容，請稍後重試",
     externalStale: "這張卡剛才已經有變更，請先看最新的內容",
   },
   // 外部的人打開連結看到的頁面。讀者沒有帳號，也不認識 OffiCraft 的用詞。

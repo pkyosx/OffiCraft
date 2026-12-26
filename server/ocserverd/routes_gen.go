@@ -153,6 +153,7 @@ type routeAuthTable interface {
 	ProvideReplyCardSecretApiReplyCardsCardIdSecretPost() routeAuth
 	SnoozeReplyCardApiReplyCardsCardIdSnoozePut() routeAuth
 	ConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPost() routeAuth
+	RevealExternalSecretApiReplyCardsCardIdExternalAnswerSecretRevealPost() routeAuth
 	MakeReplyCardExternalApiReplyCardsCardIdExternalPost() routeAuth
 	UpdateReplyCardExternalApiReplyCardsCardIdExternalPatch() routeAuth
 	TurnReplyCardBackApiReplyCardsCardIdExternalDelete() routeAuth
@@ -411,6 +412,7 @@ func generatedRouteSpecs(w *ServerInterfaceWrapper, auths routeAuthTable) []Rout
 		auths.ProvideReplyCardSecretApiReplyCardsCardIdSecretPost().route(routeOp{Method: "POST", Path: "/api/reply-cards/{card_id}/secret", Handler: w.HandleProvideReplyCardSecretApiReplyCardsCardIdSecretPost, MCPExclude: true}),
 		auths.SnoozeReplyCardApiReplyCardsCardIdSnoozePut().route(routeOp{Method: "PUT", Path: "/api/reply-cards/{card_id}/snooze", Handler: w.HandleSnoozeReplyCardApiReplyCardsCardIdSnoozePut, MCPExclude: true}),
 		auths.ConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPost().route(routeOp{Method: "POST", Path: "/api/reply-cards/{card_id}/external-answer/confirm", Handler: w.HandleConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPost, MCPExclude: true}),
+		auths.RevealExternalSecretApiReplyCardsCardIdExternalAnswerSecretRevealPost().route(routeOp{Method: "POST", Path: "/api/reply-cards/{card_id}/external-answer/secret/reveal", Handler: w.HandleRevealExternalSecretApiReplyCardsCardIdExternalAnswerSecretRevealPost, MCPExclude: true}),
 		auths.MakeReplyCardExternalApiReplyCardsCardIdExternalPost().route(routeOp{Method: "POST", Path: "/api/reply-cards/{card_id}/external", Handler: w.HandleMakeReplyCardExternalApiReplyCardsCardIdExternalPost, MCPExclude: true}),
 		auths.UpdateReplyCardExternalApiReplyCardsCardIdExternalPatch().route(routeOp{Method: "PATCH", Path: "/api/reply-cards/{card_id}/external", Handler: w.HandleUpdateReplyCardExternalApiReplyCardsCardIdExternalPatch, MCPTool: "update_external_card"}),
 		auths.TurnReplyCardBackApiReplyCardsCardIdExternalDelete().route(routeOp{Method: "DELETE", Path: "/api/reply-cards/{card_id}/external", Handler: w.HandleTurnReplyCardBackApiReplyCardsCardIdExternalDelete, MCPExclude: true}),

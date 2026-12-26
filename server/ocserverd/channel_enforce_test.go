@@ -711,6 +711,7 @@ func TestChannelEnforceGate(t *testing.T) {
 			{"GET", "/api/reply-cards/rc-e1", http.StatusForbidden},
 			{"POST", "/api/reply-cards/rc-e1/external", http.StatusForbidden},
 			{"POST", "/api/reply-cards/rc-e1/external-answer/confirm", http.StatusForbidden},
+			{"POST", "/api/reply-cards/rc-e1/external-answer/secret/reveal", http.StatusForbidden},
 			{"PUT", "/api/external-base-url", http.StatusForbidden},
 			{"GET", "/api/chat/attachment/att-0000000000e1", http.StatusForbidden},
 		} {

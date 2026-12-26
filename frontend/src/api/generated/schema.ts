@@ -3419,6 +3419,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reply-cards/{card_id}/external-answer/secret/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Show the secret value an external person provided, before confirming it (owner only).
+         * @description - Owner only, and only while the external person's value waits for the owner's confirmation, so that the owner can check it first. This is the only call that shows the owner a secret's value.
+         *     - Reading changes nothing: it is not a retrieval, moves no deadline and emits no event. The response is ``Cache-Control: no-store``, and the value never reaches a log, an event or a chat message.
+         *     - 403 not the owner; 404 unknown; 409 not an external card, not answered by the external person yet, answered without a value, already answered or expired, or its task is closed; 503 the vault key is missing.
+         */
+        post: operations["handle_reveal_external_secret_api_reply_cards__card_id__external_answer_secret_reveal_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reply-cards/{card_id}/external": {
         parameters: {
             query?: never;
@@ -3581,7 +3603,7 @@ export interface paths {
         put?: never;
         /**
          * Provide the value of a secret card through its link (no login).
-         * @description - Provides the value of a ``secret`` card. It is sealed on the server and never read back: not by the owner, not through the link.
+         * @description - Provides the value of a ``secret`` card. It is sealed on the server and never read back through the link; the owner can look at it only while it waits for the owner's confirmation.
          *     - Everything else is as for ``/answer``: only the first answer counts, the card waits for the owner's confirmation, and the author can retrieve the value only after it.
          *     - 400 a value that is empty or over the limit; 409 the card is not a ``secret`` card or is no longer ``open``.
          *     - Counts towards the link's 60 requests a minute. An unknown token answers as on ``GET``.
@@ -10209,6 +10231,14 @@ export interface components {
             value: string;
         };
         /**
+         * ReplyCardExternalSecretDTO
+         * @description The value the external person provided on a ``secret`` card. ``value`` is the plaintext; the caller must not store it.
+         */
+        ReplyCardExternalSecretDTO: {
+            /** Value */
+            value: string;
+        };
+        /**
          * ReplyCardSnoozeReceiptDTO
          * @description Bounded receipt returned after the owner snoozes or unsnoozes a card. The card's status, task and step are untouched by this write, so only what it decided rides back. Fetch GET /api/reply-cards/{card_id} when the full card is needed.
          */
@@ -11427,7 +11457,7 @@ export interface components {
         };
         /**
          * SecretDTO
-         * @description One secret WITHOUT its value: no owner route ever returns a value, not even masked or hashed. `updated_ts` moves on every edit, value-only edits included; `last_accessed_ts` moves only on a successful reveal.
+         * @description One secret WITHOUT its value: no owner route ever returns a stored secret's value, not even masked or hashed. `updated_ts` moves on every edit, value-only edits included; `last_accessed_ts` moves only on a successful reveal.
          */
         SecretDTO: {
             /**
@@ -22747,6 +22777,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReplyCardReceiptDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_reveal_external_secret_api_reply_cards__card_id__external_answer_secret_reveal_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplyCardExternalSecretDTO"];
                 };
             };
             /** @description Validation error (unified error envelope). */
