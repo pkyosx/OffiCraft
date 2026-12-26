@@ -1371,6 +1371,8 @@ export interface ReminderView {
   id: string;
   memberId: string | null;
   taskId: string | null;
+  /** Who it would remind now: for a task's, its executor; null while it has none. */
+  recipientId: string | null;
   body: string;
   remindTs: number;
   /** `owner` or a member id. */

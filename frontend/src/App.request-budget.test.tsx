@@ -184,6 +184,7 @@ const RECEIPTS = "GET /api/chat/reads?with=owner";
 const TASK_BADGE = "GET /api/tasks/count";
 const OPEN_TASKS_BY_MEMBER = `GET /api/tasks/count?${ALL_OPEN}&group_by=none`;
 const WAITING_CARDS = "GET /api/reply-cards?status=waiting";
+const MIRA_REMINDERS = "GET /api/reminders?recipient_id=mira";
 const CARD_BADGE = "GET /api/reply-cards/count";
 const CHANNEL_STATUS = "GET /api/channel/status";
 
@@ -195,7 +196,7 @@ const OFFICE_RESYNC = [
   "GET /api/chat/suggested-replies",
   UNREAD_TOTAL,
   ROSTER,
-  "GET /api/reminders",
+  MIRA_REMINDERS,
   CARD_BADGE,
   WAITING_CARDS,
   "GET /api/settings",
@@ -212,7 +213,6 @@ const ASK_LOAD = [
   "GET /api/chat/suggested-replies",
   UNREAD_TOTAL,
   ROSTER,
-  "GET /api/reminders",
   CARD_BADGE,
   WAITING_CARDS,
   "GET /api/settings",
@@ -388,7 +388,7 @@ describe("requests per action, whole console", () => {
     ]);
 
     expect(await costOf(go("#office/chat/mira"))).toEqual(
-      [thread("mira"), RECEIPTS, "GET /api/chat/groups", "GET /api/task-manuals"].sort(),
+      [thread("mira"), RECEIPTS, MIRA_REMINDERS, "GET /api/chat/groups", "GET /api/task-manuals"].sort(),
     );
     expect(memberNames()).toEqual(["Mira", "Kyle"]);
     expect(screen.getByTestId("chat-header-tasks-badge").textContent).toBe("2");
@@ -913,6 +913,7 @@ describe("requests per action, whole console", () => {
         ROSTER,
         thread("mira"),
         RECEIPTS,
+        MIRA_REMINDERS,
         "GET /api/chat/groups",
         "GET /api/task-manuals",
       ].sort(),

@@ -261,7 +261,7 @@ is the M1 freeze):
 | `settings` | a `PATCH /api/settings` that stored at least one field; a `PUT /api/owner/avatar`, or a `DELETE /api/owner/avatar` that removed one; a theme delete that also cleared `display_theme` or rewrote `display_theme_schedule` (`DELETE /api/themes/{theme_id}`). Creating, editing or deleting a theme without touching those two settings does NOT emit it — a theme list is re-read when the theme settings are opened | patch |
 | `reply_card` | reply-card create / answer / answer revision / expire / the owner's snooze or unsnooze | patch |
 | `task` | any durable task write (create / status / priority / plan / step / deps / executor assignment / terminate); a change to the workspace due-soon lead | patch |
-| `reminder` | reminder create / change / cancel; a reminder sent; a task close that cancelled its reminders | patch |
+| `reminder` | reminder create / change / cancel; a reminder sent; a task close that cancelled its reminders; a change of who executes a task that has some | patch |
 | `task_manual` | manual create / edit / delete | patch |
 | `task_manual_suggested_reply` | one task type's list replaced (`PUT /api/task-manual-suggested-replies/{type_key}`); a manual delete that removed that type's list | patch |
 | `shared_doc` | shared-document create / replace / restore; the owner's permanent delete | patch / remove |

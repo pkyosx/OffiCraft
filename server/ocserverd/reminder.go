@@ -27,16 +27,9 @@ func (s *apiServer) deliverReminder(id string, now float64) error {
 		if err != nil || m == nil || m.RemindTS > now {
 			return err
 		}
-		recipient := m.MemberID
-		var task *Task
-		if m.TaskID != "" {
-			if task, err = getTaskOn(tx, m.TaskID); err != nil || task == nil {
-				return err
-			}
-			recipient = actingExecutorOf(membersOn(tx), *task)
-		}
-		if recipient == "" {
-			return nil
+		recipient, task, err := reminderRecipient(tasksOn(tx), membersOn(tx), *m)
+		if err != nil || recipient == "" {
+			return err
 		}
 		if _, err := resolveChatRecipientOn(tx, recipient); err != nil {
 			if errors.Is(err, errNotFound) {
@@ -67,6 +60,36 @@ func (s *apiServer) deliverReminder(id string, now float64) error {
 	s.publishTimedChat(*msg)
 	s.publishReminders(triggerServer)
 	return nil
+}
+
+// reminderRecipient is the member the reminder goes to if it goes off now, "" for
+// nobody, and the task it belongs to, if any.
+func reminderRecipient(task func(string) (*Task, error), member memberLookup, m Reminder) (string, *Task, error) {
+	if m.TaskID == "" {
+		return m.MemberID, nil, nil
+	}
+	t, err := task(m.TaskID)
+	if err != nil || t == nil {
+		return "", nil, err
+	}
+	return actingExecutorOf(member, *t), t, nil
+}
+
+func tasksOn(q sqlRowQuerier) func(string) (*Task, error) {
+	return func(id string) (*Task, error) { return getTaskOn(q, id) }
+}
+
+// publishTaskHandover announces a task whose executor may have changed. Its
+// reminders go to the new one, so screens that list them have to read again.
+func (s *apiServer) publishTaskHandover(t Task, trigger string) {
+	s.publishTask(t, trigger)
+	has, err := s.dal.TaskHasReminders(t.ID)
+	if err != nil {
+		schedLog("reminders of task %s: %v", t.ID, err)
+	}
+	if has {
+		s.publishReminders(trigger)
+	}
 }
 
 func reminderHeadingOn(q sqlRowQuerier, m Reminder, task *Task, recipient string) (string, error) {

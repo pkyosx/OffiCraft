@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRemindersContext } from "../hooks/useReminders";
 import { useI18n } from "../i18n";
 import { useEscapeLayer } from "../lib/useEscapeLayer";
 import { AlarmIcon } from "./icons";
-import { ReminderList, remindersOf } from "./ReminderList";
+import { ReminderList } from "./ReminderList";
 import "./card-head.css";
 import "./chrome.css";
 import "./reminders.css";
@@ -11,7 +11,12 @@ import "./reminders.css";
 /** The task card's alarm button with its count, opening the task's reminders. */
 export function TaskReminders({ taskId }: { taskId: string }) {
   const { t, msg } = useI18n();
-  const source = useRemindersContext();
+  const page = useRemindersContext();
+  // The page asks for all its cards' reminders in one request.
+  const source = useMemo(
+    () => page && { ...page, reminders: page.reminders?.filter((r) => r.taskId === taskId) ?? null },
+    [page, taskId],
+  );
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEscapeLayer(() => setOpen(false), ref, open);
@@ -26,7 +31,7 @@ export function TaskReminders({ taskId }: { taskId: string }) {
   }, [open]);
 
   if (!source || source.reminders === null) return null;
-  const count = remindersOf(source.reminders, { taskId }).length;
+  const count = source.reminders.length;
   const label = t.reminders.openTaskLabel;
   return (
     <div className="reminders-anchor" ref={ref}>

@@ -148,7 +148,7 @@ const VIEWS: [string, () => ReactElement, string[]][] = [
   ],
   ["chat groups", () => using(() => useChatGroups(null)), ["/api/chat/groups"]],
   ["quick replies per member", () => using(useChatSuggestedReplies), ["/api/chat/suggested-replies"]],
-  ["reminders", () => using(useReminders), ["/api/reminders"]],
+  ["reminders", () => using(() => useReminders({ recipientId: "mira" })), ["/api/reminders?recipient_id=mira"]],
   ["quick replies", () => using(useSuggestedRepliesChat), ["/api/settings"]],
   ["due-soon lead", () => using(useDueSoonLeadMinutes), ["/api/settings"]],
   ["owner picture", () => using(useOwnerAvatar), ["/api/settings"]],
@@ -302,13 +302,6 @@ const ORDERED: [string, string, () => Shown, (value: never) => unknown, { old: S
     "chat_suggested_reply",
     () => useChatSuggestedReplies().lists["mira"]?.[0],
     (reply: string) => ({ lists: [{ member_id: "mira", replies: [reply] }] }),
-    WORDS,
-  ],
-  [
-    "reminders",
-    "reminder",
-    () => useReminders().reminders?.[0]?.body,
-    (body: string) => ({ reminders: [{ id: "rm-1", body }] }),
     WORDS,
   ],
   [

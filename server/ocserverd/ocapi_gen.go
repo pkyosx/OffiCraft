@@ -3536,6 +3536,9 @@ type ReminderDTO struct {
 	// MemberId The member it reminds; ``null`` for a task's reminder.
 	MemberId *string `json:"member_id"`
 
+	// RecipientId The member it would remind if it went off now: for a task's reminder, whoever is executing the task; ``null`` while nobody is.
+	RecipientId *string `json:"recipient_id"`
+
 	// RemindTs When it goes off, in epoch seconds.
 	RemindTs float64 `json:"remind_ts"`
 
@@ -6388,11 +6391,11 @@ type HandlePutOwnerAvatarApiOwnerAvatarPutParams struct {
 
 // HandleListRemindersApiRemindersGetParams defines parameters for HandleListRemindersApiRemindersGet.
 type HandleListRemindersApiRemindersGetParams struct {
-	// MemberId Only this member's own reminders, without those of its tasks.
-	MemberId *string `form:"member_id,omitempty" json:"member_id,omitempty"`
+	// RecipientId Only the reminders this member would get if they went off now: its own, and those of tasks it executes.
+	RecipientId *string `form:"recipient_id,omitempty" json:"recipient_id,omitempty"`
 
-	// TaskId Only this task's reminders.
-	TaskId *string `form:"task_id,omitempty" json:"task_id,omitempty"`
+	// TaskIds Only the reminders of these tasks. Repeatable (``?task_ids=<id>&task_ids=<id>``).
+	TaskIds *[]string `form:"task_ids,omitempty" json:"task_ids,omitempty"`
 }
 
 // HandleListReplyCardsApiReplyCardsGetParams defines parameters for HandleListReplyCardsApiReplyCardsGet.
@@ -11633,28 +11636,28 @@ func (siw *ServerInterfaceWrapper) HandleListRemindersApiRemindersGet(w http.Res
 	// Parameter object where we will unmarshal all parameters from the context
 	var params HandleListRemindersApiRemindersGetParams
 
-	// ------------- Optional query parameter "member_id" -------------
+	// ------------- Optional query parameter "recipient_id" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "member_id", r.URL.Query(), &params.MemberId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "recipient_id", r.URL.Query(), &params.RecipientId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "member_id"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "recipient_id"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "member_id", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recipient_id", Err: err})
 		}
 		return
 	}
 
-	// ------------- Optional query parameter "task_id" -------------
+	// ------------- Optional query parameter "task_ids" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "task_id", r.URL.Query(), &params.TaskId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "task_ids", r.URL.Query(), &params.TaskIds, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "task_id"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "task_ids"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "task_id", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "task_ids", Err: err})
 		}
 		return
 	}

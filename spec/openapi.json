@@ -6206,6 +6206,18 @@
             "description": "The member it reminds; ``null`` for a task's reminder.",
             "title": "Member Id"
           },
+          "recipient_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member it would remind if it went off now: for a task's reminder, whoever is executing the task; ``null`` while nobody is.",
+            "title": "Recipient Id"
+          },
           "remind_ts": {
             "description": "When it goes off, in epoch seconds.",
             "title": "Remind Ts",
@@ -6230,6 +6242,7 @@
           "created_ts",
           "id",
           "member_id",
+          "recipient_id",
           "remind_ts",
           "task_id"
         ],
@@ -24282,9 +24295,9 @@
         "operationId": "handle_list_reminders_api_reminders_get",
         "parameters": [
           {
-            "description": "Only this member's own reminders, without those of its tasks.",
+            "description": "Only the reminders this member would get if they went off now: its own, and those of tasks it executes.",
             "in": "query",
-            "name": "member_id",
+            "name": "recipient_id",
             "required": false,
             "schema": {
               "anyOf": [
@@ -24295,24 +24308,20 @@
                   "type": "null"
                 }
               ],
-              "title": "Member Id"
+              "title": "Recipient Id"
             }
           },
           {
-            "description": "Only this task's reminders.",
+            "description": "Only the reminders of these tasks. Repeatable (``?task_ids=<id>&task_ids=<id>``).",
             "in": "query",
-            "name": "task_id",
+            "name": "task_ids",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Task Id"
+              "items": {
+                "type": "string"
+              },
+              "title": "Task Ids",
+              "type": "array"
             }
           }
         ],
@@ -24363,7 +24372,7 @@
           "description": "List reminders that have not gone off yet, soonest first.\n\n- A member sees its own and those of tasks it executes, and may name any task. The owner and admins see all of them.\n- Sent or cancelled reminders are not listed.",
           "include": true,
           "legacy": {
-            "descriptor": "{\n      \"description\": \"List reminders that have not gone off yet, soonest first.\\n\\n- A member sees its own and those of tasks it executes, and may name any task. The owner and admins see all of them.\\n- Sent or cancelled reminders are not listed.\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"member_id\": {\n            \"type\": \"string\",\n            \"description\": \"Only this member's own reminders, without those of its tasks.\"\n          },\n          \"task_id\": {\n            \"type\": \"string\",\n            \"description\": \"Only this task's reminders.\"\n          }\n        },\n        \"additionalProperties\": false,\n        \"type\": \"object\"\n      },\n      \"name\": \"list_reminders\"\n    }"
+            "descriptor": "{\n      \"description\": \"List reminders that have not gone off yet, soonest first.\\n\\n- A member sees its own and those of tasks it executes, and may name any task. The owner and admins see all of them.\\n- Sent or cancelled reminders are not listed.\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"recipient_id\": {\n            \"type\": \"string\",\n            \"description\": \"Only the reminders this member would get if they went off now: its own, and those of tasks it executes.\"\n          },\n          \"task_ids\": {\n            \"type\": \"array\",\n            \"items\": {\n              \"type\": \"string\"\n            },\n            \"description\": \"Only the reminders of these tasks.\"\n          }\n        },\n        \"additionalProperties\": false,\n        \"type\": \"object\"\n      },\n      \"name\": \"list_reminders\"\n    }"
           },
           "name": "list_reminders",
           "order": 137

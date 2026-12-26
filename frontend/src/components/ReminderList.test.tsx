@@ -13,6 +13,7 @@ const reminder = (over: Partial<ReminderView>): ReminderView => ({
   id: "rm-1",
   memberId: "mira",
   taskId: null,
+  recipientId: over.memberId ?? "mira",
   body: "Send the report",
   remindTs: local(26, 16, 0),
   createdBy: "mira",
@@ -38,25 +39,32 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 26, 15, 20));
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  window.location.hash = "";
+});
 
 describe("ReminderList", () => {
-  it("shows the member's own reminders with day, time left and who set it", () => {
+  it("shows a member's reminders with day, time left, the task they belong to and who set them", () => {
     show(
       sourceOf([
         reminder({}),
         reminder({ id: "rm-2", createdBy: "owner", remindTs: local(27, 9, 30), body: "Check the quote" }),
         reminder({ id: "rm-3", remindTs: local(30, 9, 30) }),
-        reminder({ id: "rm-4", memberId: "kip" }),
-        reminder({ id: "rm-5", memberId: null, taskId: "T-1" }),
+        reminder({ id: "rm-5", memberId: null, taskId: "T-1", createdBy: "owner", remindTs: local(31, 9, 30) }),
       ]),
     );
     expect(screen.getAllByTestId("reminder-row").map((c) => c.textContent)).toEqual([
       "12/26 16:0040mSend the report",
       "12/27 09:3018hCheck the quote你設的",
       "12/30 09:304dSend the report",
+      "12/31 09:305dSend the report#T-1你設的",
     ]);
-    expect(screen.getAllByTestId("reminder-left").map((c) => c.title)).toEqual(["40 分鐘後", "18 小時後", "4 天後"]);
+    expect(screen.getAllByTestId("reminder-left").map((c) => c.title)).toEqual([
+      "40 分鐘後", "18 小時後", "4 天後", "5 天後",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "查看任務" }));
+    expect(window.location.hash).toBe("#tasks/T-1");
   });
 
   it("adds a reminder at the offered time unless another is picked", async () => {
@@ -147,7 +155,7 @@ describe("TaskReminders", () => {
   it("counts this task's reminders and opens its list, which a press outside closes", () => {
     button(
       sourceOf([
-        reminder({}),
+        reminder({ memberId: null, taskId: "T-2" }),
         reminder({ id: "rm-2", memberId: null, taskId: "T-1", remindTs: local(26, 18, 0), body: "Ask design" }),
         reminder({ id: "rm-3", memberId: null, taskId: "T-1", remindTs: local(29, 10, 0) }),
       ]),
@@ -155,7 +163,10 @@ describe("TaskReminders", () => {
     const alarm = screen.getByRole("button", { name: "查看這個任務的提醒 · 共 2 個" });
     expect(alarm.textContent).toBe("2");
     fireEvent.click(alarm);
-    expect(within(screen.getByRole("dialog")).getAllByTestId("reminder-row")).toHaveLength(2);
+    expect(within(screen.getByRole("dialog")).getAllByTestId("reminder-row").map((c) => c.textContent)).toEqual([
+      "12/26 18:002hAsk design",
+      "12/29 10:003dSend the report",
+    ]);
     act(() => void fireEvent.mouseDown(document.body));
     expect(screen.queryByRole("dialog")).toBeNull();
   });

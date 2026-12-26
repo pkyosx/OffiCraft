@@ -62,6 +62,11 @@ func (d *DAL) queryReminders(query string, args ...any) ([]Reminder, error) {
 	return out, rows.Err()
 }
 
+func (d *DAL) TaskHasReminders(taskID string) (has bool, err error) {
+	err = d.rdb.QueryRow(`SELECT EXISTS (SELECT 1 FROM reminder WHERE task_id = ?)`, taskID).Scan(&has)
+	return has, err
+}
+
 func insertReminderOn(ex sqlExecer, m Reminder) error {
 	_, err := ex.Exec(`
 		INSERT INTO reminder (id, member_id, task_id, body, remind_ts, created_by, created_ts)

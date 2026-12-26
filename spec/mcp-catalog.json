@@ -5083,13 +5083,16 @@
       "description": "List reminders that have not gone off yet, soonest first.\n\n- A member sees its own and those of tasks it executes, and may name any task. The owner and admins see all of them.\n- Sent or cancelled reminders are not listed.",
       "inputSchema": {
         "properties": {
-          "member_id": {
+          "recipient_id": {
             "type": "string",
-            "description": "Only this member's own reminders, without those of its tasks."
+            "description": "Only the reminders this member would get if they went off now: its own, and those of tasks it executes."
           },
-          "task_id": {
-            "type": "string",
-            "description": "Only this task's reminders."
+          "task_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Only the reminders of these tasks."
           }
         },
         "additionalProperties": false,

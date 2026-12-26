@@ -156,8 +156,8 @@ for (const width of [320, 375, 390, 1440]) {
       const shortened = !desktop && (outsource || width === 320);
       test(`${width}px ${language} ${who} header: ${
         oneRow
-          ? `one row — 請示卡${outsource ? "" : ", 任務"}, 提醒, files, search${desktop ? " — 12px apart" : ""}`
-          : "請示卡 + 任務 + 提醒 on top, files + search under them, right-aligned"
+          ? `one row — 請示卡, 提醒${outsource ? "" : ", 任務"}, files, search${desktop ? " — 12px apart" : ""}`
+          : "請示卡 + 提醒 + 任務 on top, files + search under them, right-aligned"
       }, inside the header, ${
         shortened ? "a long name ellipsized" : "a long name whole"
       }, without growing the header`, async ({ mount, page }) => {
@@ -182,7 +182,7 @@ for (const width of [320, 375, 390, 1440]) {
         const header = (await cmp.locator(".chat__header").boundingBox())!;
         const text = (await cmp.locator(".chat__header-text").boundingBox())!;
         const buttons = await headerButtons(cmp);
-        expect(buttons.map((b) => b.id)).toEqual(outsource ? [REPLIES, REMINDERS, GALLERY, SEARCH] : [REPLIES, TASKS, REMINDERS, GALLERY, SEARCH]);
+        expect(buttons.map((b) => b.id)).toEqual(outsource ? [REPLIES, REMINDERS, GALLERY, SEARCH] : [REPLIES, REMINDERS, TASKS, GALLERY, SEARCH]);
         for (const b of buttons) {
           inside(b.box, header);
           expect(b.box.width).toBeGreaterThanOrEqual(30);
@@ -200,7 +200,7 @@ for (const width of [320, 375, 390, 1440]) {
           });
         } else {
           expect(rows.map((r) => r.map((b) => b.id))).toEqual([
-            [REPLIES, TASKS, REMINDERS],
+            [REPLIES, REMINDERS, TASKS],
             [GALLERY, SEARCH],
           ]);
           expect(rows[0][2].right).toBe(rows[1][1].right);
@@ -285,7 +285,7 @@ for (const width of [390, 430, 1440]) {
         };
       });
 
-      expect(m.badges.map((b) => b.owner)).toEqual(outsource ? [REPLIES, REMINDERS] : [REPLIES, TASKS, REMINDERS]);
+      expect(m.badges.map((b) => b.owner)).toEqual(outsource ? [REPLIES, REMINDERS] : [REPLIES, REMINDERS, TASKS]);
       type Box = { x: number; y: number; w: number; h: number };
       const overlaps = (a: Box, b: Box) =>
         a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;

@@ -39,6 +39,7 @@ const remindersFor = (memberId: string, count: number): UseReminders => ({
     id: `rm-${i}`,
     memberId,
     taskId: null,
+    recipientId: memberId,
     body: "Send the comparison",
     remindTs: 4102444800 + i,
     createdBy: "owner",

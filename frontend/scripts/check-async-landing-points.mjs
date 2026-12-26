@@ -794,15 +794,15 @@ const REGISTRY = [
   {
     file: "hooks/useReminders.tsx",
     kind: ".then/.catch/.finally",
-    count: 2,
+    count: 1,
     verdict:
-      "every pending reminder, mounted once in App and read through a provider: a read lands the one global list through `failedReads.land` with `alive`, never one room's value into another. After a write, `.then` only starts a read",
+      "after a write, `.then` only starts a read. The read lands through `freshRead` with `alive`, in an effect keyed by the filter; the office keys the scope by member, so one member's rows never show in another's room",
   },
   {
     file: "hooks/useReminders.tsx",
     kind: "subscribe",
     count: 1,
-    verdict: "re-reads on a `reminder` delta; global, not per conversation. The unsubscribe runs on unmount",
+    verdict: "re-reads its filter's reminders on a `reminder` delta; the callback only starts a read. The unsubscribe runs when the filter changes or the view goes",
   },
   {
     file: "hooks/useOwnerName.tsx",

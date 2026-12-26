@@ -9630,6 +9630,11 @@ export interface components {
              */
             member_id: string | null;
             /**
+             * Recipient Id
+             * @description The member it would remind if it went off now: for a task's reminder, whoever is executing the task; ``null`` while nobody is.
+             */
+            recipient_id: string | null;
+            /**
              * Remind Ts
              * @description When it goes off, in epoch seconds.
              */
@@ -21745,10 +21750,10 @@ export interface operations {
     handle_list_reminders_api_reminders_get: {
         parameters: {
             query?: {
-                /** @description Only this member's own reminders, without those of its tasks. */
-                member_id?: string | null;
-                /** @description Only this task's reminders. */
-                task_id?: string | null;
+                /** @description Only the reminders this member would get if they went off now: its own, and those of tasks it executes. */
+                recipient_id?: string | null;
+                /** @description Only the reminders of these tasks. Repeatable (``?task_ids=<id>&task_ids=<id>``). */
+                task_ids?: string[];
             };
             header?: never;
             path?: never;

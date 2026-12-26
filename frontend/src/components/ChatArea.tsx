@@ -59,7 +59,6 @@ import { Avatar } from "./Avatar";
 import { memberAvatar } from "../lib/avatarKind";
 import { ChatGalleryPanel } from "./ChatGalleryPanel";
 import { RemindersPanel } from "./RemindersPanel";
-import { remindersOf } from "./ReminderList";
 import { useRemindersContext } from "../hooks/useReminders";
 import { ChatSearchPanel } from "./ChatSearchPanel";
 import { ChatSearchBar } from "./ChatSearchBar";
@@ -851,8 +850,7 @@ export function ChatArea({
   // sender name.
   const [galleryOpen, setGalleryOpen] = useState(false);
   const remindersSource = useRemindersContext();
-  const reminderCount =
-    remindersSource?.reminders == null ? 0 : remindersOf(remindersSource.reminders, { memberId: member.id }).length;
+  const reminderCount = remindersSource?.reminders?.length ?? 0;
   const [remindersOpen, setRemindersOpen] = useState(false);
   const [searchMode, setSearchMode] = useState(false);
   const [searchListOpen, setSearchListOpen] = useState(false);
@@ -2688,27 +2686,6 @@ export function ChatArea({
               )}
             </button>
           )}
-          {onOpenTasks && (
-            <button
-              type="button"
-              className="chat__header-action chat__header-action--badged"
-              aria-label={openTaskCount > 0 ? msg.chatTasksLinkCounted(openTaskCount) : t.chat.tasksLink}
-              title={t.chat.tasksLink}
-              data-testid="chat-header-tasks"
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenTasks();
-              }}
-              onKeyDown={(e) => e.stopPropagation()}
-            >
-              <TasksIcon size={17} />
-              {openTaskCount > 0 && (
-                <span className="nav-tab__badge" data-testid="chat-header-tasks-badge">
-                  {openTaskCount > 99 ? "99+" : openTaskCount}
-                </span>
-              )}
-            </button>
-          )}
           {remindersSource && !composerLocked && (
             <button
               type="button"
@@ -2729,6 +2706,27 @@ export function ChatArea({
               {reminderCount > 0 && (
                 <span className="nav-tab__badge" data-testid="chat-header-reminders-badge">
                   {reminderCount > 99 ? "99+" : reminderCount}
+                </span>
+              )}
+            </button>
+          )}
+          {onOpenTasks && (
+            <button
+              type="button"
+              className="chat__header-action chat__header-action--badged"
+              aria-label={openTaskCount > 0 ? msg.chatTasksLinkCounted(openTaskCount) : t.chat.tasksLink}
+              title={t.chat.tasksLink}
+              data-testid="chat-header-tasks"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenTasks();
+              }}
+              onKeyDown={(e) => e.stopPropagation()}
+            >
+              <TasksIcon size={17} />
+              {openTaskCount > 0 && (
+                <span className="nav-tab__badge" data-testid="chat-header-tasks-badge">
+                  {openTaskCount > 99 ? "99+" : openTaskCount}
                 </span>
               )}
             </button>

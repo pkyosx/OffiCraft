@@ -140,6 +140,7 @@ import type {
   ChatGroupWrite,
   BootCommandView,
   ReminderCreate,
+  ReminderFilter,
   ReminderUpdate,
 } from "./adapter";
 import type {
@@ -1688,6 +1689,12 @@ const mockDocs: DocView[] = [
 // the one-item refetch the http adapter can now name (T-8115).
 const topicSubscribers = new Set<(topic: string) => void>();
 let reminders: ReminderView[] = [];
+
+function withRecipient(r: ReminderView): ReminderView {
+  const task = tasks.find((t) => t.id === r.taskId);
+  const holder = task?.lock === "reassigning" ? task.reassignedFrom : task?.executorId;
+  return { ...r, recipientId: r.memberId ?? (holder || null) };
+}
 
 /** Test/story seam: replace every pending reminder. */
 export function __setMockReminders(rows: ReminderView[]): void {
@@ -4932,10 +4939,15 @@ const mockApiImpl = {
     );
   },
 
-  async listReminders(): Promise<ReminderView[]> {
-    return [...reminders]
-      .sort((a, b) => a.remindTs - b.remindTs || a.id.localeCompare(b.id))
-      .map((r) => ({ ...r }));
+  async listReminders(filter: ReminderFilter): Promise<ReminderView[]> {
+    return reminders
+      .map(withRecipient)
+      .filter((r) =>
+        "recipientId" in filter
+          ? r.recipientId === filter.recipientId
+          : r.taskId !== null && filter.taskIds.includes(r.taskId),
+      )
+      .sort((a, b) => a.remindTs - b.remindTs || a.id.localeCompare(b.id));
   },
 
   async createReminder(reminder: ReminderCreate): Promise<ReminderView> {
@@ -4944,6 +4956,7 @@ const mockApiImpl = {
       id: `rm-${crypto.randomUUID().slice(0, 12)}`,
       memberId: "memberId" in reminder ? reminder.memberId : null,
       taskId: "taskId" in reminder ? reminder.taskId : null,
+      recipientId: null,
       body: reminder.body,
       remindTs: reminder.remindTs,
       createdBy: "owner",
@@ -4951,7 +4964,7 @@ const mockApiImpl = {
     };
     reminders.push(created);
     emitTopic("reminder");
-    return { ...created };
+    return withRecipient(created);
   },
 
   async updateReminder(id: string, change: ReminderUpdate): Promise<ReminderView> {
@@ -4961,7 +4974,7 @@ const mockApiImpl = {
     reminderRefusal(verb, next.body, next.remindTs);
     Object.assign(found, next);
     emitTopic("reminder");
-    return { ...found };
+    return withRecipient(found);
   },
 
   async deleteReminder(id: string): Promise<void> {

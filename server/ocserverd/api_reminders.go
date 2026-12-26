@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"unicode/utf8"
 )
@@ -17,10 +18,10 @@ func nilIfEmpty(s string) *string {
 	return &s
 }
 
-func newReminderDTO(m Reminder) ReminderDTO {
+func newReminderDTO(m Reminder, recipient string) ReminderDTO {
 	return ReminderDTO{
 		Id: m.ID, MemberId: nilIfEmpty(m.MemberID), TaskId: nilIfEmpty(m.TaskID), Body: m.Body,
-		RemindTs: m.RemindTS, CreatedBy: m.CreatedBy, CreatedTs: m.CreatedTS,
+		RecipientId: nilIfEmpty(recipient), RemindTs: m.RemindTS, CreatedBy: m.CreatedBy, CreatedTs: m.CreatedTS,
 	}
 }
 
@@ -34,10 +35,17 @@ func (s *apiServer) HandleListRemindersApiRemindersGet(w http.ResponseWriter, r 
 		internalError(w, err)
 		return
 	}
-	memberID, taskID := trimmedOrEmpty(params.MemberId), trimmedOrEmpty(params.TaskId)
-	if memberID != "" && memberID != c.actorID && !c.isAdminCapable() {
+	recipientID := trimmedOrEmpty(params.RecipientId)
+	if recipientID != "" && recipientID != c.actorID && !c.isAdminCapable() {
 		writeError(w, http.StatusForbidden, reminderActorRefusal)
 		return
+	}
+	var taskIDs []string
+	if params.TaskIds != nil {
+		taskIDs = *params.TaskIds
+	}
+	if recipientID == "" && len(taskIDs) == 0 && !c.isAdminCapable() {
+		recipientID = c.actorID
 	}
 	all, err := s.dal.ListReminders()
 	if err != nil {
@@ -46,35 +54,20 @@ func (s *apiServer) HandleListRemindersApiRemindersGet(w http.ResponseWriter, r 
 	}
 	out := []ReminderDTO{}
 	for _, m := range all {
-		if memberID != "" && m.MemberID != memberID || taskID != "" && m.TaskID != taskID {
+		if len(taskIDs) > 0 && (m.TaskID == "" || !slices.Contains(taskIDs, m.TaskID)) {
 			continue
 		}
-		if memberID == "" && taskID == "" && !c.isAdminCapable() {
-			mine, err := s.reminderIsFor(c.actorID, m)
-			if err != nil {
-				internalError(w, err)
-				return
-			}
-			if !mine {
-				continue
-			}
+		recipient, _, err := reminderRecipient(s.dal.GetTask, s.dal.GetMember, m)
+		if err != nil {
+			internalError(w, err)
+			return
 		}
-		out = append(out, newReminderDTO(m))
+		if recipientID != "" && recipient != recipientID {
+			continue
+		}
+		out = append(out, newReminderDTO(m, recipient))
 	}
 	writeJSON(w, http.StatusOK, ReminderListDTO{Reminders: out})
-}
-
-// reminderIsFor reports whether the reminder would go to this member if it went
-// off now.
-func (s *apiServer) reminderIsFor(memberID string, m Reminder) (bool, error) {
-	if m.TaskID == "" {
-		return m.MemberID == memberID, nil
-	}
-	t, err := s.dal.GetTask(m.TaskID)
-	if err != nil || t == nil {
-		return false, err
-	}
-	return actingExecutorOf(s.dal.GetMember, *t) == memberID, nil
 }
 
 const resumeRemindersN = 10
@@ -101,11 +94,11 @@ func (s *apiServer) resumeRemindersFor(actor string, names map[string]string, no
 	var out []resumeReminder
 	total := 0
 	for _, m := range all {
-		mine, err := s.reminderIsFor(actor, m)
+		recipient, _, err := reminderRecipient(s.dal.GetTask, s.dal.GetMember, m)
 		if err != nil {
 			return nil, 0, err
 		}
-		if !mine {
+		if recipient != actor {
 			continue
 		}
 		if total++; total > resumeRemindersN {
@@ -177,8 +170,13 @@ func (s *apiServer) HandleCreateReminderApiRemindersPost(w http.ResponseWriter, 
 		writeTxError(w, err)
 		return
 	}
+	var recipient string
 	err := s.dal.inTx(func(tx *writeTx) error {
-		if err := reminderTargetRefusalOn(tx, r, m); err != nil {
+		err := reminderTargetRefusalOn(tx, r, m)
+		if err != nil {
+			return err
+		}
+		if recipient, _, err = reminderRecipient(tasksOn(tx), membersOn(tx), m); err != nil {
 			return err
 		}
 		return insertReminderOn(tx, m)
@@ -188,7 +186,7 @@ func (s *apiServer) HandleCreateReminderApiRemindersPost(w http.ResponseWriter, 
 		return
 	}
 	s.publishReminders(requestTrigger(r))
-	writeJSON(w, http.StatusOK, newReminderDTO(m))
+	writeJSON(w, http.StatusOK, newReminderDTO(m, recipient))
 }
 
 // reminderTargetRefusalOn refuses a caller who may not touch reminders of this
@@ -229,6 +227,7 @@ func (s *apiServer) HandleUpdateReminderApiRemindersReminderIdPatch(w http.Respo
 		return
 	}
 	var saved Reminder
+	var recipient string
 	err := s.dal.inTx(func(tx *writeTx) error {
 		m, err := reminderToChangeOn(tx, r, reminderId)
 		if err != nil {
@@ -243,6 +242,9 @@ func (s *apiServer) HandleUpdateReminderApiRemindersReminderIdPatch(w http.Respo
 		if err := reminderRefusal(*m, nowSecs()); err != nil {
 			return err
 		}
+		if recipient, _, err = reminderRecipient(tasksOn(tx), membersOn(tx), *m); err != nil {
+			return err
+		}
 		saved = *m
 		return updateReminderOn(tx, *m)
 	})
@@ -251,7 +253,7 @@ func (s *apiServer) HandleUpdateReminderApiRemindersReminderIdPatch(w http.Respo
 		return
 	}
 	s.publishReminders(requestTrigger(r))
-	writeJSON(w, http.StatusOK, newReminderDTO(saved))
+	writeJSON(w, http.StatusOK, newReminderDTO(saved, recipient))
 }
 
 func (s *apiServer) HandleDeleteReminderApiRemindersReminderIdDelete(w http.ResponseWriter, r *http.Request, reminderId string) {

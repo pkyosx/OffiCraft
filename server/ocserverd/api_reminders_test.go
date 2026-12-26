@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -54,7 +55,7 @@ func TestHandleCreateReminderApiRemindersPost(t *testing.T) {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		apiWantBody(t, data, map[string]any{
-			"id": apiAnyString, "member_id": "kip", "task_id": nil, "body": "Send the report",
+			"id": apiAnyString, "member_id": "kip", "task_id": nil, "recipient_id": "kip", "body": "Send the report",
 			"remind_ts": 4102444800.5, "created_by": "kip", "created_ts": apiAnyNumber,
 		})
 		dashboard.wantFrames(reminderTestFrame(1, "kip"))
@@ -72,7 +73,7 @@ func TestHandleCreateReminderApiRemindersPost(t *testing.T) {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		apiWantBody(t, data, map[string]any{
-			"id": apiAnyString, "member_id": nil, "task_id": "T-1", "body": "Ask again",
+			"id": apiAnyString, "member_id": nil, "task_id": "T-1", "recipient_id": "kip", "body": "Ask again",
 			"remind_ts": float64(4102444800), "created_by": "kip", "created_ts": apiAnyNumber,
 		})
 	})
@@ -83,7 +84,7 @@ func TestHandleCreateReminderApiRemindersPost(t *testing.T) {
 		admin := apiTestPrincipalToken(t, api, d, principalAdminAgent, "m-admin")
 		reminderTestCreate(t, h, owner, `{"body":"from owner","remind_ts":4102444800,"member_id":"kip"}`)
 		reminderTestCreate(t, h, admin, `{"body":"from admin","remind_ts":4102444801,"member_id":"kip"}`)
-		if got := reminderTestBodies(t, h, owner, "?member_id=kip"); got != "from owner,from admin" {
+		if got := reminderTestBodies(t, h, owner, "?recipient_id=kip"); got != "from owner,from admin" {
 			t.Fatalf("kip's reminders = %q", got)
 		}
 	})
@@ -147,10 +148,12 @@ func TestHandleListRemindersApiRemindersGet(t *testing.T) {
 	reminderTestCreate(t, h, owner, `{"body":"other task","remind_ts":4102444801,"task_id":"T-2"}`)
 
 	for name, c := range map[string]struct{ token, query, want string }{
-		"the owner sees every reminder, soonest first":     {owner, "", "other task,other,kip task,kip late"},
-		"a member sees its own and those of its tasks":     {kip, "", "kip task,kip late"},
-		"member_id leaves out the member's task reminders": {kip, "?member_id=kip", "kip late"},
-		"a member may name a task it does not execute":     {kip, "?task_id=T-2", "other task"},
+		"the owner sees every reminder, soonest first": {owner, "", "other task,other,kip task,kip late"},
+		"a member sees its own and those of its tasks": {kip, "", "kip task,kip late"},
+		"recipient_id keeps what goes to that member":  {owner, "?recipient_id=m-other", "other task,other"},
+		"a member may name a task it does not execute": {kip, "?task_ids=T-2", "other task"},
+		"several tasks can be named":                   {owner, "?task_ids=T-1&task_ids=T-2&task_ids=T-9", "other task,kip task"},
+		"both filters must match":                      {owner, "?recipient_id=kip&task_ids=T-1&task_ids=T-2", "kip task"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := reminderTestBodies(t, h, c.token, c.query); got != c.want {
@@ -159,8 +162,57 @@ func TestHandleListRemindersApiRemindersGet(t *testing.T) {
 		})
 	}
 
+	t.Run("a task's reminder names who holds the task now, and nobody while nobody does", func(t *testing.T) {
+		recipient := func() any {
+			t.Helper()
+			_, data := apiJSON(t, h, "GET", "/api/reminders?task_ids=T-1", owner, "")
+			return data["reminders"].([]any)[0].(map[string]any)["recipient_id"]
+		}
+		if got := recipient(); got != "kip" {
+			t.Fatalf("recipient = %v, want kip", got)
+		}
+		dashboard := apiTestListen(t, api, "")
+		predecessor, successor := apiTestListen(t, api, "kip"), apiTestListen(t, api, "m-other")
+		topics := func(c *apiTestListener) map[string]int {
+			t.Helper()
+			n := map[string]int{}
+			for raw := c.l.pop(); raw != nil; raw = c.l.pop() {
+				n[apiDecodeSSEFrame(t, raw)["topic"].(string)]++
+			}
+			return n
+		}
+		handedOver := func(what string, toPredecessor, toSuccessor map[string]int) {
+			t.Helper()
+			if got := topics(dashboard)["reminder"]; got != 1 {
+				t.Fatalf("reminder events on the owner's screen after the %s = %d, want 1", what, got)
+			}
+			if got := topics(predecessor); !maps.Equal(got, toPredecessor) {
+				t.Fatalf("events to the predecessor after the %s = %v, want %v", what, got, toPredecessor)
+			}
+			if got := topics(successor); !maps.Equal(got, toSuccessor) {
+				t.Fatalf("events to the successor after the %s = %v, want %v", what, got, toSuccessor)
+			}
+		}
+		apiJSON(t, h, "POST", "/api/tasks/T-1/reassign", owner, `{"target":{"kind":"staff","member_id":"m-other"}}`)
+		handedOver("reassignment", map[string]int{"task": 1, "chat": 1}, map[string]int{"task": 1, "chat": 1})
+		if got := recipient(); got != "kip" {
+			t.Fatalf("recipient before the successor claims the task = %v, want kip", got)
+		}
+		apiJSON(t, h, "POST", "/api/tasks/T-1/claim", apiTestAgentToken(t, api, "m-other", ""), `{}`)
+		handedOver("claim", map[string]int{}, map[string]int{"task": 1})
+		if got := recipient(); got != "m-other" {
+			t.Fatalf("recipient after the claim = %v, want m-other", got)
+		}
+		if _, err := d.wdb.Exec(`UPDATE task SET executor_id = '' WHERE id = 'T-1'`); err != nil {
+			t.Fatal(err)
+		}
+		if got := recipient(); got != nil {
+			t.Fatalf("recipient of an unassigned task = %v, want null", got)
+		}
+	})
+
 	t.Run("a member that names another member is refused", func(t *testing.T) {
-		status, data := apiJSON(t, h, "GET", "/api/reminders?member_id=m-other", kip, "")
+		status, data := apiJSON(t, h, "GET", "/api/reminders?recipient_id=m-other", kip, "")
 		if status != 403 {
 			t.Fatalf("want 403, got %d (%v)", status, data)
 		}
@@ -179,7 +231,7 @@ func TestHandleUpdateReminderApiRemindersReminderIdPatch(t *testing.T) {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		want := map[string]any{
-			"id": id, "member_id": "kip", "task_id": nil, "body": "Send it",
+			"id": id, "member_id": "kip", "task_id": nil, "recipient_id": "kip", "body": "Send it",
 			"remind_ts": float64(4102448400), "created_by": "owner", "created_ts": apiAnyNumber,
 		}
 		apiWantBody(t, data, want)

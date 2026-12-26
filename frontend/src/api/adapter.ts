@@ -1081,6 +1081,10 @@ export interface OutsourceWorkerView {
    * If you need "was this move dispatched?", read the relocate's own answer. */
 }
 
+/** Which reminders to list: what this member would get now, its own and those of
+ * the tasks it executes, or the ones of these tasks. */
+export type ReminderFilter = { recipientId: string } | { taskIds: readonly string[] };
+
 /** A new reminder, on a member or on a task. */
 export type ReminderCreate = { body: string; remindTs: number } & (
   | { memberId: string }
@@ -2548,7 +2552,7 @@ export interface Api {
    * member who is not on the roster; nothing is written then. */
   putChatSuggestedReplies(memberId: string, replies: string[]): Promise<string[]>;
   /** Every pending reminder of every member and task, soonest first. */
-  listReminders(): Promise<ReminderView[]>;
+  listReminders(filter: ReminderFilter): Promise<ReminderView[]>;
   /** 422 on a blank body or a time that is not in the future, 409 on a closed task. */
   createReminder(reminder: ReminderCreate): Promise<ReminderView>;
   /** 404 once it was sent or cancelled. */

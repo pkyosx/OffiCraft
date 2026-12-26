@@ -1591,6 +1591,7 @@ export function toReminder(w: components["schemas"]["ReminderDTO"]): ReminderVie
     id: w.id,
     memberId: w.member_id,
     taskId: w.task_id,
+    recipientId: w.recipient_id,
     body: w.body,
     remindTs: w.remind_ts,
     createdBy: w.created_by,

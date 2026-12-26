@@ -9,8 +9,10 @@ import { useI18n } from "../i18n";
 import { useNowSeconds } from "../hooks/useNowSeconds";
 import { dueRemaining, dueTsFromInputs, toDateInputValue } from "../lib/dueDate";
 import { formatAbsolute } from "../lib/dateFormat";
+import { navigateHash } from "../lib/hashRoute";
 import { openNativePicker } from "../lib/nativePicker";
 import { ConfirmModal } from "./ConfirmModal";
+import { TaskIdChip } from "./TaskChips";
 import { AlarmIcon, CalendarIcon, CloseIcon, PencilIcon, TrashIcon } from "./icons";
 import "./member-detail.css";
 import "./replies.css";
@@ -25,12 +27,6 @@ const MINUTES = Array.from({ length: 60 }, (_, i) => i);
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
 export type ReminderTarget = { memberId: string } | { taskId: string };
-
-export function remindersOf(all: readonly ReminderView[], target: ReminderTarget): ReminderView[] {
-  return all.filter((r) =>
-    "memberId" in target ? r.memberId === target.memberId : r.taskId === target.taskId,
-  );
-}
 
 export function clockText(ts: number): string {
   const d = new Date(ts * 1000);
@@ -69,7 +65,17 @@ export function ReminderList({
   const [deleting, setDeleting] = useState<ReminderView | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const rows = source.reminders === null ? null : remindersOf(source.reminders, target);
+  const rows = source.reminders;
+
+  const taskLink = (r: ReminderView) =>
+    "memberId" in target &&
+    r.taskId !== null && (
+      <TaskIdChip
+        taskNo={r.taskId}
+        label={t.replies.openTask}
+        onOpen={() => navigateHash({ page: "tasks", taskId: r.taskId! })}
+      />
+    );
 
   async function confirmDelete() {
     if (!deleting) return;
@@ -151,7 +157,12 @@ export function ReminderList({
                 </button>
               </div>
               <div className="mp-schedmsg__text reminders__text">{r.body}</div>
-              {r.createdBy === OWNER_ID && <div className="mp-schedmsg__when">{t.reminders.setByYou}</div>}
+              {(taskLink(r) || r.createdBy === OWNER_ID) && (
+                <div className="mp-schedmsg__when">
+                  {taskLink(r)}
+                  {r.createdBy === OWNER_ID && <span>{t.reminders.setByYou}</span>}
+                </div>
+              )}
             </div>
           ),
         )}

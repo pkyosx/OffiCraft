@@ -37,8 +37,8 @@ For the full description of each field and the sending rules, see "Scheduled mes
 
 A reminder is a text and one time. When the time comes, the system sends the text as a chat message, once, and the reminder disappears; the message in the chat is what remains. A reminder belongs to a member or to a task:
 
-- **A member's reminder** goes to that member. Use it for something the member promised you, or to have the member look at something later. The alarm icon above the member's chat shows how many it has.
-- **A task's reminder** goes to whoever is responsible for the task at that time, also after the task has been reassigned. The alarm icon is at the top right of the task card.
+- **A member's reminder** goes to that member. Use it for something the member promised you, or to have the member look at something later. The alarm icon above the member's chat shows how many will go to it, those of its tasks included.
+- **A task's reminder** goes to whoever is responsible for the task at that time, also after the task has been reassigned. The alarm icon at the top right of the task card shows them, and so does the one above that member's chat.
 
 Who can set them:
 

@@ -774,14 +774,22 @@ describe("httpApi · updateTaskTitle wire shape", () => {
 // added to one and not the other.
 describe("httpApi · reminders wire shape", () => {
   const row = {
-    id: "rm-1", member_id: null, task_id: "T-1", body: "Ask", remind_ts: 1793375999, created_by: "owner", created_ts: 1,
+    id: "rm-1", member_id: null, task_id: "T-1", recipient_id: "mira", body: "Ask", remind_ts: 1793375999,
+    created_by: "owner", created_ts: 1,
   };
 
-  it("lists every reminder in the app's shape", async () => {
+  it.each([
+    [{ recipientId: "mira" }, "/api/reminders?recipient_id=mira"],
+    [{ taskIds: ["T-1", "T-2"] }, "/api/reminders?task_ids=T-1&task_ids=T-2"],
+  ])("asks the server for the reminders of %j, in the app's shape", async (filter, url) => {
     fetchMock.mockImplementation(async () => jsonResponse({ reminders: [row] }));
-    expect(await httpApi.listReminders()).toEqual([
-      { id: "rm-1", memberId: null, taskId: "T-1", body: "Ask", remindTs: 1793375999, createdBy: "owner", createdTs: 1 },
+    expect(await httpApi.listReminders(filter)).toEqual([
+      {
+        id: "rm-1", memberId: null, taskId: "T-1", recipientId: "mira", body: "Ask", remindTs: 1793375999,
+        createdBy: "owner", createdTs: 1,
+      },
     ]);
+    expect((await lastRequest()).url).toBe(url);
   });
 
   it.each([

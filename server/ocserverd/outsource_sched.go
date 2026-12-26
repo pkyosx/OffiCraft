@@ -452,7 +452,7 @@ func (s *apiServer) runOutsourceTick(now float64) {
 		// No kickoff notice on bind (owner ruling rc-a4f6a7f8cd71): the worker's
 		// boot context already carries this task.
 		s.publishOutsourceWorker(worker, triggerServer)
-		s.publishTask(*t, triggerServer)
+		s.publishTaskHandover(*t, triggerServer)
 		if grouped {
 			s.publishChatGroups(triggerServer)
 		}

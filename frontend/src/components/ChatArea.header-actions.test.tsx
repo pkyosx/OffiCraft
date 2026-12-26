@@ -180,10 +180,13 @@ describe("ChatArea header jump buttons", () => {
     expect(getByTestId("chat-header-tasks").getAttribute("aria-label")).toBe(zh.chat.tasksLink);
   });
 
-  it("the reminder button is badged with this member's own reminders and opens their list, closing the gallery", () => {
-    const reminder = { id: "rm-1", memberId: "m1", taskId: null, body: "Send it", remindTs: 4102444800, createdBy: "m1", createdTs: 1 };
+  it("the reminder button is badged with the scope's reminders, sits before the task jump and opens their list, closing the gallery", () => {
+    const reminder = { id: "rm-1", memberId: "m1", taskId: null, recipientId: "m1", body: "Send it", remindTs: 4102444800, createdBy: "m1", createdTs: 1 };
     const source: UseReminders = {
-      reminders: [reminder, { ...reminder, id: "rm-2", memberId: "m2" }, { ...reminder, id: "rm-3", memberId: null, taskId: "T-1" }],
+      reminders: [
+        reminder,
+        { ...reminder, id: "rm-3", memberId: null, taskId: "T-1" },
+      ],
       create: vi.fn(),
       update: vi.fn(),
       remove: vi.fn(),
@@ -191,17 +194,22 @@ describe("ChatArea header jump buttons", () => {
     const { getByTestId, getByLabelText, getAllByTestId, container, queryByTestId } = render(
       <I18nProvider>
         <RemindersProvider value={source}>
-          <ChatArea member={mkMember()} />
+          <ChatArea member={mkMember()} onOpenReplies={vi.fn()} onOpenTasks={vi.fn()} />
         </RemindersProvider>
       </I18nProvider>,
     );
-    expect(getByTestId("chat-header-reminders-badge").textContent).toBe("1");
-    expect(getByTestId("chat-header-reminders").getAttribute("aria-label")).toBe("查看這位成員的提醒 · 共 1 個");
+    expect(
+      [...container.querySelectorAll(".chat__header-actions button")].map((b) => b.getAttribute("title")),
+    ).toEqual([
+      zh.chat.waitingRepliesLink, zh.reminders.openLabel, zh.chat.tasksLink, zh.chat.galleryLabel, zh.chat.searchOpen,
+    ]);
+    expect(getByTestId("chat-header-reminders-badge").textContent).toBe("2");
+    expect(getByTestId("chat-header-reminders").getAttribute("aria-label")).toBe("查看這位成員的提醒 · 共 2 個");
     fireEvent.click(getByLabelText(zh.chat.galleryLabel));
     expect(container.querySelector(".chat__gallery")).not.toBeNull();
     fireEvent.click(getByTestId("chat-header-reminders"));
     expect(container.querySelector(".chat__gallery")).toBeNull();
-    expect(getAllByTestId("reminder-row")).toHaveLength(1);
+    expect(getAllByTestId("reminder-row")).toHaveLength(2);
     fireEvent.click(getByLabelText(zh.reminders.close));
     expect(queryByTestId("reminder-row")).toBeNull();
   });

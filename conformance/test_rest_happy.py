@@ -1497,7 +1497,7 @@ def _happy_reminder(ctx: HCtx) -> str:
 
 def _happy_reminders_path(ctx: HCtx) -> str:
     _happy_reminder(ctx)
-    return f"/api/reminders?member_id={ctx.agent.member_id}"
+    return f"/api/reminders?recipient_id={ctx.agent.member_id}"
 
 
 def _happy_restorable_revision(ctx: HCtx) -> str:

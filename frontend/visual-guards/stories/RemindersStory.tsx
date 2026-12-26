@@ -9,11 +9,12 @@ import { mkTask, MIRA, NOOP, WORKERS } from "./taskFixtures";
 const written = async () => {};
 const HOUR_S = 3600;
 
-function sourceFor(target: Pick<ReminderView, "memberId" | "taskId">): UseReminders {
+function sourceFor(...targets: Pick<ReminderView, "memberId" | "taskId">[]): UseReminders {
   const now = Date.now() / 1000;
   return {
     reminders: [9.98, 20, 24 * 400, 24 * 500].map((hours, i) => ({
-      ...target,
+      ...targets[i % targets.length]!,
+      recipientId: "mira",
       id: `rm-${i}`,
       body: i === 1 ? "https://example.com/" + "a".repeat(120) : "看倉庫有沒有回覆缺貨清單，有就轉給 Leo",
       remindTs: now + hours * HOUR_S,
@@ -41,7 +42,7 @@ export function RemindersPanelStory({ language }: { language: "zh" | "en" }) {
       <div data-testid="host" style={{ position: "relative", height: 600 }}>
         <RemindersPanel
           memberId="mira"
-          source={sourceFor({ memberId: "mira", taskId: null })}
+          source={sourceFor({ memberId: "mira", taskId: null }, { memberId: null, taskId: "T-1070" })}
           onClose={() => {}}
         />
       </div>

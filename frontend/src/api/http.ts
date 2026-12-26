@@ -145,6 +145,7 @@ import type {
   ChatGroupWrite,
   BootCommandView,
   ReminderCreate,
+  ReminderFilter,
   ReminderUpdate,
 } from "./adapter";
 import { CHAT_SEARCH_PAGE_SIZE } from "./adapter";
@@ -1904,8 +1905,10 @@ export const httpApi: Api = {
     return toChatSuggestedReplies(unwrap(await client.GET("/api/chat/suggested-replies")));
   },
 
-  async listReminders(): Promise<ReminderView[]> {
-    return unwrap(await client.GET("/api/reminders")).reminders.map(toReminder);
+  async listReminders(filter: ReminderFilter): Promise<ReminderView[]> {
+    const query =
+      "recipientId" in filter ? { recipient_id: filter.recipientId } : { task_ids: [...filter.taskIds] };
+    return unwrap(await client.GET("/api/reminders", { params: { query } })).reminders.map(toReminder);
   },
 
   async createReminder(reminder: ReminderCreate): Promise<ReminderView> {

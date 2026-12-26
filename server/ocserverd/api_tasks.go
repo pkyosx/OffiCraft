@@ -1934,7 +1934,7 @@ func (s *apiServer) HandleReassignTaskApiTasksTaskIdReassignPost(w http.Response
 		if displacedKind == TaskExecutorOutsource && displaced != "" {
 			s.dismissOutsourceWorkerByID(displaced, now, trigger)
 		}
-		s.publishTask(saved, trigger)
+		s.publishTaskHandover(saved, trigger)
 		if displaced != "" {
 			s.hub.Publish("task", "patch", "task", wireOwnerID+"::"+saved.ID,
 				map[string]any{"id": saved.ID, "status": saved.Status, "priority": saved.Priority},
@@ -1977,7 +1977,7 @@ func (s *apiServer) HandleReassignTaskApiTasksTaskIdReassignPost(w http.Response
 		}
 	}
 
-	s.publishTask(saved, trigger)
+	s.publishTaskHandover(saved, trigger)
 	if leaving != "" && leaving != saved.ExecutorID {
 		s.hub.Publish("task", "patch", "task", wireOwnerID+"::"+saved.ID,
 			map[string]any{"id": saved.ID, "status": saved.Status, "priority": saved.Priority},
@@ -2023,7 +2023,7 @@ func (s *apiServer) HandleClaimTaskApiTasksTaskIdClaimPost(w http.ResponseWriter
 		writeTxError(w, err)
 		return
 	}
-	s.publishTask(claimed, trigger)
+	s.publishTaskHandover(claimed, trigger)
 	if claimed.ReassignedFromKind == TaskExecutorOutsource && claimed.ReassignedFrom != "" {
 		s.dismissOutsourceWorkerByID(claimed.ReassignedFrom, now, trigger)
 	}
