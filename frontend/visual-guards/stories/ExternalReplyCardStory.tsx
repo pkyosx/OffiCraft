@@ -80,10 +80,13 @@ function seed() {
   __injectMockReplyCard(card("rc-plain-expired", { external: null, status: "expired", expiredTs: now - 60 }));
 }
 
-/** A secret from outside under review; the eye shows `value`. */
-export function ExternalSecretReviewStory({ value }: { value: string }) {
+/** A secret from outside under review; the eye shows `value`, or fails without one. */
+export function ExternalSecretReviewStory({ value }: { value?: string }) {
   const now = Date.now() / 1000;
-  mockApi.revealExternalSecret = async () => value;
+  mockApi.revealExternalSecret = async () => {
+    if (value === undefined) throw new TypeError("offline");
+    return value;
+  };
   __injectMockReplyCard({
     id: "rc-secret",
     from: "mira",

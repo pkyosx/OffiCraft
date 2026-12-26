@@ -278,6 +278,40 @@ test("a short secret from outside stands beside its tags, on one line with the e
   expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(1);
 });
 
+for (const width of [390, 1280]) {
+  test(`width ${width}: the eye stays at the top right of the row, on the tags' line and clear of what is beside it, whether the secret is hidden, short, long or of many lines, or cannot be read`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [name, value] of [
+      ["short", "a short value"],
+      ["long", "k".repeat(400)],
+      ["many lines", LONG_KEY],
+      ["unreadable", undefined],
+    ] as const) {
+      const cmp = await mount(<ExternalSecretReviewStory value={value} />);
+      await cmp.locator("header").click({ position: { x: 3, y: 3 } });
+      const row = cmp.getByTestId("external-answer");
+      const eye = cmp.getByTestId("external-secret-toggle");
+      const box = async (el: Locator) => (await el.boundingBox())!;
+      async function expectEyeInPlace(state: string, beside: Locator) {
+        const [r, e, tag, content] = [await box(row), await box(eye), await box(row.locator(".reply-tag").first()), await box(beside)];
+        // The row's own border and padding.
+        expect([r.x + r.width - e.x - e.width, e.y - r.y], `${name}, ${state}: from the row's right and top`).toEqual([14, 12]);
+        expect(Math.abs(e.y + e.height / 2 - tag.y - tag.height / 2), `${name}, ${state}: on the tags' line`).toBeLessThanOrEqual(1);
+        expect(content.x + content.width, `${name}, ${state}: nothing runs under it`).toBeLessThanOrEqual(e.x);
+      }
+      const mask = cmp.getByTestId("external-secret-mask");
+      await expectEyeInPlace("hidden", mask);
+      const before = await box(eye);
+      await eye.click();
+      const result = value === undefined ? row.getByRole("alert") : cmp.getByTestId("external-secret-value");
+      await expect(result).toBeVisible();
+      await expectEyeInPlace("pressed", result);
+      expect(await box(eye), `${name}: it does not move on the screen`).toEqual(before);
+      await cmp.unmount();
+    }
+  });
+}
+
 /** Each card's frame and tint, colours to two decimals. */
 const looks = (cards: Locator) =>
   cards.evaluateAll((els) =>

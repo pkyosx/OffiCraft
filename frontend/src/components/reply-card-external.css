@@ -43,6 +43,17 @@
 .reply-external__error {
   color: var(--color-danger);
 }
+/* The eye keeps its place at the row's top right whatever the value's length
+ * (owner ruling): it is out of the row's flow, and the row keeps its width free. */
+.reply-external__answer--secret {
+  position: relative;
+  padding-right: 45px;
+}
+.reply-external__secret > .card-head__icon-btn {
+  position: absolute;
+  top: 11px;
+  right: 13px;
+}
 /* The tags stay at the first line of a long value. */
 .reply-external__answer--secret > .reply-tag {
   align-self: flex-start;
@@ -54,15 +65,12 @@
 /* A provided secret in the answer's row. As one item it moves below the tags whole
  * when it does not fit beside them, and takes at most the row's width. */
 .reply-external__secret {
-  display: inline-flex;
-  align-items: flex-start;
-  gap: 8px;
   min-width: 0;
   max-width: 100%;
 }
 .reply-external__secret-value,
 .reply-external__secret-mask {
-  min-width: 0;
+  display: block;
   padding: 2px 0; /* one line is as tall as the eye */
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   font-size: 13px;
