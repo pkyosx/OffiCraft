@@ -43,6 +43,16 @@ const (
 var errJoinServerKeyMismatch = errors.New("server identity mismatch: the station did not present the key named by --server-key; " +
 	"the join code was NOT sent. Check that you copied the whole install command from this station's console")
 
+const installUsage = `usage: ocwarden install [--force] [--base <url> --server-key <sha256> --join-code <code>]
+  Installs and starts the warden service on this machine (launchd on macOS, systemd --user on Linux).
+  --force       replace a warden already installed here, also one that belongs to another machine.
+  --base        the station's address.
+  --server-key  the 64-hex SHA-256 of the station's identity key.
+  --join-code   the one-time code from the console (or set OC_JOIN_CODE).
+  --base, --server-key and the join code go together. Without them, set OC_BASE and OC_TOKEN.
+  -h, --help    print this and install nothing.
+`
+
 type installArgs struct {
 	force     bool
 	base      string
@@ -61,7 +71,7 @@ func parseInstallArgs(args []string, env func(string) string) (installArgs, erro
 		if !strings.HasPrefix(arg, "-") {
 			return a, fmt.Errorf("unexpected argument %q", arg)
 		}
-		if name == "force" {
+		if name == "force" && !hasVal {
 			a.force = true
 			continue
 		}
@@ -85,7 +95,9 @@ func parseInstallArgs(args []string, env func(string) string) (installArgs, erro
 		}
 		*dst = val
 	}
-	if a.joinCode == "" {
+	// Only next to the flags it goes with: a leftover OC_JOIN_CODE must not make
+	// an install with OC_BASE and OC_TOKEN fail.
+	if a.joinCode == "" && (a.base != "" || a.serverKey != "") {
 		a.joinCode = env("OC_JOIN_CODE")
 	}
 	set := 0
@@ -290,11 +302,6 @@ func installWithJoin(env func(string) string, out io.Writer, a installArgs) int 
 		fmt.Fprintf(out, "[ocwarden install] FATAL: %v\n", err)
 		return 2
 	}
-	dir := channelDirFor(env)
-	if dir == "" {
-		fmt.Fprintln(out, "[ocwarden install] FATAL: cannot resolve this warden's directory (HOME unset?)")
-		return 1
-	}
 	baseEnv := func(k string) string {
 		if k == "OC_BASE" {
 			return base
@@ -313,6 +320,9 @@ func installWithJoin(env func(string) string, out io.Writer, a installArgs) int 
 		fmt.Fprintln(out, joinCodeUnusedMsg)
 		return 1
 	}
+	// Not channelDirFor: a member's environment carries the OC_WARDEN_TOKFILE of
+	// the warden that started it, whose key this install would replace.
+	dir := filepath.Dir(p.tokfile)
 	host, _ := os.Hostname()
 	res, err := joinWithCode(base, pinned, a.joinCode, host, dir)
 	if err != nil {
@@ -361,14 +371,3 @@ const joinCodeUnusedMsg = "[ocwarden install] The join code in this command was 
 const joinedButNotInstalledMsg = "[ocwarden install] This machine HAS joined the station as machine %s: its new key is registered there and the join code in this command is used up, so running this command again fails. " +
 	"The install stopped at the error above, so the warden may not be running. " +
 	"Fix the problem, then get a fresh install command from the console (Monitor › Machines, \"Install\" in this machine's menu, \"Reinstall\" while it is online) and run it; it replaces this key with a new one."
-
-// hasFlagPrefix: only an install that names one of the join flags is held to
-// their parser; the classic `install [--force]` keeps ignoring the rest.
-func hasFlagPrefix(args []string, flag string) bool {
-	for _, a := range args {
-		if a == flag || strings.HasPrefix(a, flag+"=") {
-			return true
-		}
-	}
-	return false
-}

@@ -20,6 +20,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"shared"
 	"slices"
@@ -240,15 +241,69 @@ func TestParseInstallArgs(t *testing.T) {
 	if want := (installArgs{force: true, base: "https://s.example", serverKey: "abc", joinCode: "fresh"}); err != nil || a != want {
 		t.Errorf("flag and OC_JOIN_CODE both set: got %+v %v, want %+v (the flag)", a, err, want)
 	}
-	for _, args := range [][]string{
-		{"--join-code", "c"},
-		{"--base", "https://s", "--join-code", "c"},
-		{"--join-code"},
-		{"--bogus", "x"},
+	if a, err := parseInstallArgs([]string{"--force"}, staleEnv); err != nil || a != (installArgs{force: true}) {
+		t.Errorf("classic form with a leftover OC_JOIN_CODE: got %+v %v, want the classic install", a, err)
+	}
+	together := "--base, --server-key and --join-code (or OC_JOIN_CODE) go together (copy the whole install command)"
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--join-code", "c"}, together},
+		{[]string{"--base", "https://s", "--join-code", "c"}, together},
+		{[]string{"--join-code"}, "--join-code needs a value"},
+		{[]string{"--bogus", "x"}, `unknown flag "--bogus"`},
+		{[]string{"--force=no"}, `unknown flag "--force=no"`},
+		{[]string{"--force", "now"}, `unexpected argument "now"`},
 	} {
-		if _, err := parseInstallArgs(args, noEnv); err == nil {
-			t.Errorf("parseInstallArgs(%q): want an error", args)
+		if _, err := parseInstallArgs(tc.args, noEnv); err == nil || err.Error() != tc.want {
+			t.Errorf("parseInstallArgs(%q): got error %v, want %q", tc.args, err, tc.want)
 		}
+	}
+}
+
+const wantInstallUsage = "usage: ocwarden install [--force] [--base <url> --server-key <sha256> --join-code <code>]\n" +
+	"  Installs and starts the warden service on this machine (launchd on macOS, systemd --user on Linux).\n" +
+	"  --force       replace a warden already installed here, also one that belongs to another machine.\n" +
+	"  --base        the station's address.\n" +
+	"  --server-key  the 64-hex SHA-256 of the station's identity key.\n" +
+	"  --join-code   the one-time code from the console (or set OC_JOIN_CODE).\n" +
+	"  --base, --server-key and the join code go together. Without them, set OC_BASE and OC_TOKEN.\n" +
+	"  -h, --help    print this and install nothing.\n"
+
+// The environment holds everything an install needs, as a member's does.
+func TestInstallHelpAndRefusedArgumentsInstallNothing(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		rc   int
+		want string
+	}{
+		{[]string{"--help"}, 0, wantInstallUsage},
+		{[]string{"-h"}, 0, wantInstallUsage},
+		{[]string{"--force", "--help"}, 0, wantInstallUsage},
+		{[]string{"--base", "https://station.example", "--server-key", strings.Repeat("ab", 32), "--join-code", "c", "--help"}, 0, wantInstallUsage},
+		{[]string{"--yolo"}, 2, "[ocwarden install] FATAL: unknown flag \"--yolo\"\n" + wantInstallUsage},
+		{[]string{"--force", "help"}, 2, "[ocwarden install] FATAL: unexpected argument \"help\"\n" + wantInstallUsage},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			home := t.TempDir()
+			sys := joinedInstallHost(t, home)
+			dials := countJoinDials(t)
+			env := func(k string) string {
+				return map[string]string{"HOME": home, "OC_BASE": "https://station.example", "OC_TOKEN": jwtWardenOne}[k]
+			}
+			var out strings.Builder
+			rc := realMain(append([]string{"install"}, tc.args...), env, &out)
+			if rc != tc.rc || out.String() != tc.want {
+				t.Errorf("want rc %d and\n%s\ngot rc %d and\n%s", tc.rc, tc.want, rc, out.String())
+			}
+			if len(sys.calls) != 0 || *dials != 0 {
+				t.Errorf("host calls %v, connections to the station %d; want none", sys.calls, *dials)
+			}
+			if left, err := os.ReadDir(home); err != nil || len(left) != 0 {
+				t.Errorf("HOME holds %v (err %v), want it empty", left, err)
+			}
+		})
 	}
 }
 
@@ -709,5 +764,68 @@ func TestReinstallingAMachineWhoseKeyWasRemovedClearsTheMarkAndTheWardenUsesTheC
 	}
 	if station.direct.Load() != 0 || station.joins.Load() != 0 {
 		t.Errorf("direct %d, joins %d; want neither (the join code made the new key this machine's)", station.direct.Load(), station.joins.Load())
+	}
+}
+
+func TestInstallRunFromAnotherStationsEnvironmentKeepsItsKeyWhereItsOwnWardenReadsIt(t *testing.T) {
+	station := newFakeStation(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "OCAGENT-BYTES")
+	}))
+	join := newFakeJoinStationWithKey(t, `{"token":"tok-new","machine_id":"m-1"}`, station.key)
+	home := plainTempDir(t)
+	other := filepath.Join(home, ".officraft-other", "warden")
+	otherFiles := map[string]string{
+		"exec-warden.tok":  "other token\n",
+		channelKeyFile:     "other key\n",
+		channelServerFile:  "other station key\n",
+		channelRevokedFile: "other mark\n",
+	}
+	for name, body := range otherFiles {
+		writeOwnerOnly(t, filepath.Join(other, name), body)
+	}
+	sys := joinedInstallHost(t, home)
+	env := func(k string) string {
+		return map[string]string{"HOME": home, "OC_WARDEN_TOKFILE": filepath.Join(other, "exec-warden.tok")}[k]
+	}
+	var out strings.Builder
+	rc := realMain([]string{"install", "--force", "--base", station.srv.URL, "--server-key", hex.EncodeToString(digestOf(station.spki)), "--join-code", "code-123"}, env, &out)
+	if rc != 0 {
+		t.Fatalf("install rc = %d, output:\n%s", rc, out.String())
+	}
+	<-join.done
+
+	left, err := os.ReadDir(other)
+	if err != nil || len(left) != len(otherFiles) {
+		t.Errorf("the other station's folder holds %v (err %v), want only its own files", left, err)
+	}
+	for name, want := range otherFiles {
+		if got := readTestFile(t, filepath.Join(other, name)); got != want {
+			t.Errorf("the other station's %s holds %q, want %q", name, got, want)
+		}
+	}
+
+	service := sys.files[home+"/Library/LaunchAgents/com.officraft.ocwarden.plist"]
+	tokfileIn := regexp.MustCompile(`<key>OC_WARDEN_TOKFILE</key><string>([^<]+)</string>`)
+	if runtime.GOOS == "linux" {
+		service = sys.files[home+"/.config/systemd/user/com.officraft.ocwarden.service"]
+		tokfileIn = regexp.MustCompile(`(?m)^Environment="?OC_WARDEN_TOKFILE=([^"\n]+)"?$`)
+	}
+	m := tokfileIn.FindStringSubmatch(service)
+	if m == nil {
+		t.Fatalf("the service definition names no OC_WARDEN_TOKFILE:\n%s", service)
+	}
+	wardenEnv := func(k string) string {
+		return map[string]string{"HOME": home, "OC_WARDEN_TOKFILE": m[1]}[k]
+	}
+	logs := &logLines{}
+	ch := startWardenWithEnv(t, station.srv.URL, wardenEnv, logs)
+	if ch == nil || ch.entry == nil {
+		t.Fatalf("the installed warden did not open the channel; logs:\n%q", logs.get())
+	}
+	if code, body, err := wardenGet(station.srv.URL + "/api/machines/heartbeat"); err != nil || code != http.StatusOK || body != "OCAGENT-BYTES" {
+		t.Errorf("warden request: %d %q %v, want the station's answer", code, body, err)
+	}
+	if station.direct.Load() != 0 || station.joins.Load() != 0 {
+		t.Errorf("direct %d, joins %d; want neither: the warden uses the key the install registered", station.direct.Load(), station.joins.Load())
 	}
 }
