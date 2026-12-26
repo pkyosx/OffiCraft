@@ -943,7 +943,7 @@ func TaskNo(taskID string) string {
 	return taskID
 }
 
-// TaskProgress: dal_tasks.go AllTaskStepProgress is the SQL twin; keep them
+// TaskProgress: dal_tasks.go TaskStepProgressOf is the SQL twin; keep them
 // agreeing.
 func TaskProgress(steps []TaskStep) (done, total int) {
 	for _, st := range steps {
@@ -959,7 +959,7 @@ func TaskProgress(steps []TaskStep) (done, total int) {
 }
 
 // CurrentStep expects steps in timeline order (order_idx, id). dal_tasks.go
-// AllTaskCurrentStep is the SQL twin; keep them agreeing.
+// TaskCurrentStepOf is the SQL twin; keep them agreeing.
 func CurrentStep(steps []TaskStep) (id, name string) {
 	for _, st := range steps {
 		if !StepIsTerminal(st.Status) {

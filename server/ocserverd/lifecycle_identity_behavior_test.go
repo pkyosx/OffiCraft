@@ -481,9 +481,6 @@ const (
 // helper. An entry here is a promise that the ledger's single reason covers
 // every occurrence, so add one only after reading them all.
 var identityGateExpectedCount = map[string]int{
-	// The list-filter expression, once for `executor=outsource` and once for
-	// `executor=unassigned` — same test, two facets of one query parameter.
-	"api_tasks.go :: HandleListTasksApiTasksGet :: t.ExecutorKind != TaskExecutorOutsource": 2,
 	// Two distinct uses of the same already-normalised local: the argument to
 	// authorizeTaskCreate, and the dispatch-spec inheritance.
 	"api_tasks.go :: HandleCreateTaskApiTasksPost :: executorKind == TaskExecutorOutsource": 2,
@@ -1093,10 +1090,6 @@ var identityGateLedger = map[string]string{
 		"just landed, so tick the scheduler NOW rather than up to a cadence period " +
 		"later. A latency optimisation on the 發包 path, which is the only path with a " +
 		"scheduler behind it.",
-	"api_tasks.go :: HandleListTasksApiTasksGet :: t.ExecutorKind != TaskExecutorOutsource": "" +
-		"the `executor=outsource` and `executor=unassigned` list filters — TWO sites " +
-		"(pinned at 2), the second adding `ExecutorID == \"\"` on top. A query facet " +
-		"the caller asked for, not a policy.",
 	"api_tasks.go :: taskExecutorKeyOf :: t.ExecutorKind == TaskExecutorStaff": "" +
 		"the 任務 page's 負責人 key (`executors`, lanes, executor_counts): a staff " +
 		"task is keyed by its member, an outsource task by whether a worker holds it. " +
@@ -1939,16 +1932,18 @@ var lifecycleProducerLoopRulings = map[string]producerLoopRuling{
 			"外包: runOutsourceTick steps the same ledger for released workers too.",
 	},
 	"runOutsourceTick :: for _, t := range tasks": {
-		Count: 4,
-		Why: "four passes over the task snapshot, none of them a roster formality: the " +
-			"task-id→type index, the T-ba04 handover-timeout reaper, the " +
-			"task-id→status index for the dependency hold (T-74f8), and the assignment " +
-			"candidate filter that feeds outsourceDecide. The reaper is the only one " +
-			"that writes, and what it releases is a task's orphaned PREDECESSOR — a " +
-			"task-lifecycle act, downstream of runWorkerLifecyclePasses. 🔴 The count " +
-			"was 3 when this entry was first written and the gate said so: the " +
-			"candidate filter had been overlooked. That is the mechanism working, and " +
-			"it is the reason the count is part of the ruling rather than a bare key.",
+		Count: 3,
+		Why: "three passes over the task snapshot, none of them a roster formality: the " +
+			"handover-timeout reaper, the filter that picks the tasks awaiting a worker, " +
+			"and the task-id→status index for the dependency hold. The reaper is the " +
+			"only one that writes, and what it releases is a task's orphaned " +
+			"PREDECESSOR — a task-lifecycle act, downstream of runWorkerLifecyclePasses.",
+	},
+	"runOutsourceTick :: for _, t := range awaiting": {
+		Count: 1,
+		Why: "builds the assignment candidates that feed outsourceDecide from the tasks " +
+			"awaiting a worker, leaving out the ones a dependency holds. It reads tasks, " +
+			"not roster rows, and writes nothing.",
 	},
 	"runOutsourceTick :: for _, w := range all": {
 		Count: 1,
@@ -1961,14 +1956,15 @@ var lifecycleProducerLoopRulings = map[string]producerLoopRuling{
 			"that WHERE clause is merged away.",
 	},
 	"runOutsourceTick :: for _, w := range workers": {
-		Count: 2,
-		Why: "two passes over the worker snapshot: the live-count/codename fold (read " +
-			"only, feeds the parallel cap), and the per-worker FSM dispatch AFTER " +
-			"runWorkerLifecyclePasses — both now run over the DRIVER-FILTERED set " +
-			"built by `for _, w := range all` above. The second is this producer's " +
+		Count: 3,
+		Why: "three passes over the worker snapshot: collecting the ids of the tasks " +
+			"live workers hold (read only, feeds the task lookup), the " +
+			"live count per type (read only, feeds the parallel cap), and the " +
+			"per-worker FSM dispatch AFTER runWorkerLifecyclePasses — all run over the " +
+			"DRIVER-FILTERED set built by `for _, w := range all` above. The last is this producer's " +
 			"terminal loop, the " +
 			"twin of runReconcileTick's decide pass. 🔴 If you are about to add a stamp " +
-			"to either of them, it is a pre-decide formality and belongs in " +
+			"to any of them, it is a pre-decide formality and belongs in " +
 			"lifecycleRosterPasses so 正職 gets it too.",
 	},
 	"runOutsourceTick :: for _, m := range manuals": {

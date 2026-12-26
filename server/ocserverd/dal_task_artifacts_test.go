@@ -148,32 +148,33 @@ func TestGetTaskArtifactOn(t *testing.T) {
 	})
 }
 
-func TestAllTaskArtifactCounts(t *testing.T) {
+func TestTaskArtifactCountsOf(t *testing.T) {
 	d := newAPITestDAL(t)
 
-	t.Run("no artifacts at all is an empty map, not nil", func(t *testing.T) {
-		got, err := d.AllTaskArtifactCounts()
+	t.Run("no task asked for is an empty map, not nil", func(t *testing.T) {
+		got, err := d.TaskArtifactCountsOf(nil)
 		if err != nil {
-			t.Fatalf("AllTaskArtifactCounts: %v", err)
+			t.Fatalf("TaskArtifactCountsOf: %v", err)
 		}
 		if !reflect.DeepEqual(got, map[string]int{}) {
-			t.Fatalf("AllTaskArtifactCounts on an empty table: want an empty map, got %v", got)
+			t.Fatalf("TaskArtifactCountsOf for no task: want an empty map, got %v", got)
 		}
 	})
 
-	t.Run("each task counts its own pins and a task with none is simply absent", func(t *testing.T) {
+	t.Run("each asked task counts its own pins and one with none is simply absent", func(t *testing.T) {
 		dalPutArtifact(t, d, dalTestArtifact("ta-1", "T-1"))
 		dalPutArtifact(t, d, dalTestArtifact("ta-2", "T-1"))
 		dalPutArtifact(t, d, dalTestArtifact("ta-3", "T-2"))
+		dalPutArtifact(t, d, dalTestArtifact("ta-4", "T-not-asked"))
 		dalPutTask(t, d, dalTestTask("T-9"))
 
-		got, err := d.AllTaskArtifactCounts()
+		got, err := d.TaskArtifactCountsOf([]string{"T-1", "T-2", "T-9"})
 		if err != nil {
-			t.Fatalf("AllTaskArtifactCounts: %v", err)
+			t.Fatalf("TaskArtifactCountsOf: %v", err)
 		}
 		want := map[string]int{"T-1": 2, "T-2": 1}
 		if !reflect.DeepEqual(got, want) {
-			t.Fatalf("AllTaskArtifactCounts: want %v, got %v", want, got)
+			t.Fatalf("TaskArtifactCountsOf: want %v, got %v", want, got)
 		}
 	})
 }
