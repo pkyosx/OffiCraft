@@ -83,16 +83,7 @@ func TestFreeEntryPortOnStop(t *testing.T) {
 			t.Fatal("the port is free while the warden runs")
 		}
 		stop()
-		for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-			ln, err := net.Listen("tcp", addr)
-			if err == nil {
-				ln.Close()
-				return
-			}
-			if time.Now().After(deadline) {
-				t.Fatalf("the port is still taken after the stop: %v", err)
-			}
-		}
+		waitPortFree(t, addr)
 	})
 
 	t.Run("a warden without a local entry stops as before", func(t *testing.T) {
@@ -100,4 +91,19 @@ func TestFreeEntryPortOnStop(t *testing.T) {
 		freeEntryPortOnStop(ctx, nil)
 		stop()
 	})
+}
+
+// waitPortFree polls: a port that is given back raises no event.
+func waitPortFree(t *testing.T, addr string) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		ln, err := net.Listen("tcp", addr)
+		if err == nil {
+			ln.Close()
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the port is still taken after the stop: %v", err)
+		}
+	}
 }
