@@ -215,6 +215,8 @@ const openSettings = () => fireEvent.click(button("外部請示卡設定"));
 const pressInSettings = (name: string) =>
   fireEvent.click(within(screen.getByTestId("external-settings")).getByRole("button", { name }));
 const answerText = () => screen.getByTestId("external-answer").textContent;
+/** 核准送出 rests for a moment after the answer on screen changed. */
+const approvable = () => waitFor(() => expect(button("核准送出").disabled).toBe(false), { timeout: 3000 });
 const stored = () => mockApi.getReplyCard(CARD_ID);
 const linkWindow = () => screen.findByTestId("share-link-dialog");
 const shownLink = () => screen.getByTestId<HTMLInputElement>("share-link-url").value;
@@ -884,7 +886,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     expect(screen.queryByText("這張卡剛才已經有變更，請先看最新的內容"), "said once, on the answer").toBeNull();
     expect(screen.queryByText("核准送出失敗，請稍後重試")).toBeNull();
     expect((await stored()).status).toBe("waiting");
-    await waitFor(() => expect(button("核准送出").disabled).toBe(false));
+    await approvable();
     fireEvent.click(button("核准送出"));
     await waitFor(async () => expect((await stored()).status).toBe("answered"));
     expect((await stored()).externalAnswer).toMatchObject({ optionIdxs: [0] });
@@ -901,13 +903,18 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     expect((await stored()).answer?.text).toBe("先留");
   });
 
-  it("an answer they change while the owner has the card open is replaced on the spot, and says so", async () => {
+  it("an answer they change while the owner has the card open is replaced on the spot, says so, and cannot be approved for a moment", async () => {
     injectReview();
     await open("waiting");
     const seen = (await stored()).external!.answeredTs!;
     await act(async () => void (await mockApi.answerExternalCard("tok", { text: "改成這樣", replaces: seen })));
     await waitFor(() => expect(answerText()).toBe("外部回覆改成這樣"));
     expect(screen.getByTestId("external-answer-changed").textContent).toBe("對方剛才改了回覆，請再看一次");
+    const confirm = vi.spyOn(mockApi, "confirmExternalAnswer");
+    fireEvent.click(button("核准送出"));
+    expect(confirm, "a press meant for the answer before").not.toHaveBeenCalled();
+    expect(button("重新決定").disabled).toBe(false);
+    await approvable();
     fireEvent.click(button("核准送出"));
     await waitFor(async () => expect((await stored()).status).toBe("answered"));
   });

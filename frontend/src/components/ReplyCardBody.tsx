@@ -986,6 +986,9 @@ interface OwnerPicks {
   onTouched: React.Dispatch<React.SetStateAction<number[] | null>>;
 }
 
+/** Longer than a press already on its way when the answer on screen changes. */
+const CHANGED_ANSWER_PAUSE_MS = 1000;
+
 /** The answer of someone outside that the owner has not passed on yet. 重新決定
  * opens the ordinary answer box; an answer the owner had already begun or sent
  * opens it by itself, so nothing he wrote goes out of sight. */
@@ -1007,6 +1010,14 @@ function ReplyCardExternalReview({
   const [busy, setBusy] = useState(false);
   const answeredTs = card.external?.answeredTs ?? 0;
   const [firstShownTs] = useState(answeredTs);
+  // 🔴 核准送出 names the answer on screen, so the server takes it: a press aimed at
+  // the one before would approve what the owner has not read.
+  const [approvableTs, setApprovableTs] = useState(answeredTs);
+  useEffect(() => {
+    if (approvableTs === answeredTs) return;
+    const pause = window.setTimeout(() => setApprovableTs(answeredTs), CHANGED_ANSWER_PAUSE_MS);
+    return () => window.clearTimeout(pause);
+  }, [approvableTs, answeredTs]);
 
   async function confirm() {
     if (busy || !onConfirm) return;
@@ -1051,7 +1062,7 @@ function ReplyCardExternalReview({
           <button
             type="button"
             className="reply-card__redecide reply-card__redecide--primary"
-            disabled={busy || !onConfirm}
+            disabled={busy || !onConfirm || approvableTs !== answeredTs}
             onClick={() => void confirm()}
             data-testid="external-confirm"
           >
