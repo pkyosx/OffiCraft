@@ -470,6 +470,17 @@ systemctl --user start com.officraft.serve.service
 
 ## Upgrading
 
+### A message says a version or a machine's new program did not pass the signature check
+
+Nothing was replaced: the server or the machine keeps running the version it had. What the message means depends on what it says:
+
+- **The release page has no signature file for a version**: its files may still be uploading. The server keeps trying by itself.
+- **A version did not pass the check**: the files on the release page are not the ones OffiCraft signed, so they may have been replaced. **Installing again with the install command does not check signatures and would install those files.**
+- **A machine: the server provided no signature**: normal when you built the server from source and the machine was set up from an official release. Running that server's install command on the machine again updates it. If you did not build the server yourself, its program may have been replaced.
+- **A machine: the program did not pass the check**: it may have been replaced on the server or on the way to the machine. Running the install command on that machine would install it.
+
+What the check protects and what it does not is under "Signed updates" in [Protect your studio](security.md).
+
 ### An upgrade did not take effect, or checking for updates failed
 
 "The update check failed" usually means GitHub cannot be reached (OffiCraft updates are published on GitHub; network or proxy problems both cause it), and checking for updates succeeds once the network is back. Wardens on other machines update themselves after the server upgrades, usually within 15 minutes. For the full upgrade steps and each update setting, see "Upgrading" and "Advanced: upgrade settings" in [Install, upgrade, and uninstall](install.md).

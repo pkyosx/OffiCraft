@@ -1,6 +1,6 @@
 # Protect your studio
 
-After reading this page, you can control who gets into the console, prepare before opening access from your phone or from outside, know what the encrypted channel protects and what it does not, and know which keys and files you need to keep safe.
+After reading this page, you can control who gets into the console, prepare before opening access from your phone or from outside, know what the encrypted channel and signed updates protect and what they do not, and know which keys and files you need to keep safe.
 
 Behind the console is your entire studio: members have wide permissions on your computer, and the Secret tab holds the account keys you have handed to members. So set up how you sign in to the console first, and only then think about connecting from outside.
 
@@ -99,6 +99,29 @@ If you suspect a sign-in or a share link has leaked:
 **After encryption has been enforced** (the setting that makes the server accept only its encrypted channel), these steps reach only what was signed since then. Enforcing encryption takes every older key off the card: sign-ins signed with them stop working at once, but share links made with them keep working, and those keys can no longer be seen or removed anywhere. A share link made before encryption was enforced therefore cannot be stopped from the console.
 
 For a description of the Signing keys card, see "Security settings" in [Settings](settings.md). For how long your browser login, member logins and machine logins stay active, see the same "Security settings" section.
+
+## Signed updates
+
+Every official release is signed: OffiCraft adds a proof, made with a private key that only its release process has, that it published these exact files. The matching public keys are built into the programs already on your computers, so the check does not depend on the place a file was downloaded from. There is no setting that skips it.
+
+- **The server** checks a new version before it installs it, both for automatic updates and for "Update to latest".
+- **The warden on each machine** checks the programs the server offers before it replaces itself or ocagent. A warden you built from source does not check, because a server built from source has no signature to offer.
+
+A version that does not pass is not installed. The server or the machine keeps running the version it has, and the Assistant tells you. For a release whose signature file is missing, the message comes after an hour, because the files may still be uploading.
+
+**What this stops**: someone who gets access to the OffiCraft release page and replaces files there or publishes a version of their own, an old version passed off as a new one, and a warden or ocagent replaced on its way from the server to a machine.
+
+**What this does not stop:**
+
+- **The first installation, and installing again with the install command.** The install command does not check signatures: the script comes from the same release page as the files, so whoever can replace the files can replace the script too. After a message says that a version did not pass the check, installing it with the install command would install the very files that were refused.
+- **The first warden of a new machine.** The script and the program both come from your server.
+- **Someone who already controls your server.** The server can start members and run commands on every machine without replacing any program.
+- **Someone who can change OffiCraft's source code.** What they add is signed with the next release.
+- **An older signed version offered to a machine.** Machines accept it, so that you can go back to an earlier version of the server.
+
+A server or machine that has not been updated for a very long time may know only signing keys that OffiCraft no longer uses. It then refuses every new version, and only installing again with the install command brings it up to date.
+
+---
 
 ## Encrypted channel
 

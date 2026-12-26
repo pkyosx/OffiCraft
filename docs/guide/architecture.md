@@ -212,7 +212,7 @@ A machine only needs to be able to reach the server. Each warden works independe
 
 ## How updates reach machines
 
-OffiCraft publishes new versions as GitHub Releases. When the server upgrades, it downloads, verifies, and restarts itself; new versions of the warden and ocagent are included in the server, and each warden regularly checks its version with the server and updates itself. For the upgrade screens and how long it takes, see "Upgrading" in [Install, upgrade, and uninstall](install.md).
+OffiCraft publishes new versions as GitHub Releases. When the server upgrades, it downloads the new version, checks that OffiCraft signed it, and restarts itself; new versions of the warden and ocagent are included in the server, and each warden regularly checks its version with the server, checks the signature of what it is offered, and updates itself. What this protects is under "Signed updates" in [Protect your studio](security.md). For the upgrade screens and how long it takes, see "Upgrading" in [Install, upgrade, and uninstall](install.md).
 
 ## Security design
 
