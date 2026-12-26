@@ -187,13 +187,13 @@ type StepGeometry = {
   firstLine: Box;
   firstLineHeight: number;
   pills: { kind: string; text: string; box: Box; over: number }[];
-  shield: Box | null;
+  badge: Box | null;
   marker: Box;
   replyCard: Box | null;
   rowOverflow: number;
 };
 
-/** Every step's box, title, time pills, shield and timeline icon as drawn. */
+/** Every step's box, title, time pills, badge and timeline icon as drawn. */
 async function stepGeometry(cmp: any): Promise<{ card: Box; steps: StepGeometry[] }> {
   return cmp.locator(".task-timeline").evaluate((tl: HTMLElement) => {
     const box = (el: Element | null) => (el ? (el.getBoundingClientRect().toJSON() as Box) : null);
@@ -222,7 +222,7 @@ async function stepGeometry(cmp: any): Promise<{ card: Box; steps: StepGeometry[
             box: box(p)!,
             over: p.scrollWidth - p.clientWidth,
           })),
-          shield: box(step.querySelector('[data-testid="step-gate"]')),
+          badge: box(step.querySelector('[data-testid="step-gate"]')),
           marker: box(row.querySelector('[data-testid="step-marker"]'))!,
           replyCard: box(step.querySelector('[data-testid="task-reply-card"]')),
           rowOverflow: step.querySelector(".task-step__row")!.scrollWidth - step.querySelector(".task-step__row")!.clientWidth,
@@ -297,7 +297,7 @@ const STACKED: Record<number, string[]> = {
 for (const [width, language, wider] of [320, 375, 390, 1440].flatMap((w) =>
   (["zh", "en"] as const).flatMap((l) => [false, true].map((s) => [w, l, s] as const))
 )) {
-  test(`each step keeps its time pills on the title's first line, its shield on the corner and its own icon on the timeline beside its title line (a parallel stage's steps bracketed together, its header with no icon), and the task's time pill sits on the 步驟 N/M line @${width}px ${language}${wider ? " +0.5px letter-spacing" : ""}`, async ({
+  test(`each step keeps its time pills on the title's first line, its badge on the corner and its own icon on the timeline beside its title line (a parallel stage's steps bracketed together, its header with no icon), and the task's time pill sits on the 步驟 N/M line @${width}px ${language}${wider ? " +0.5px letter-spacing" : ""}`, async ({
     mount,
     page,
   }) => {
@@ -380,21 +380,21 @@ for (const [width, language, wider] of [320, 375, 390, 1440].flatMap((w) =>
     expect.soft(stage.bracket.left, `${at} bracket over the icons`).toBeGreaterThanOrEqual(firstIcon.right);
     expect.soft(stage.bracket.right, `${at} bracket inside the stage frame`).toBeLessThanOrEqual(grouped[0].group!.left);
 
-    const gated = g.steps.filter((s) => s.shield);
-    expect(gated.map((s) => s.id), `${at} steps with a shield`).toEqual(["s-par-2", "s-gate-pending", "s-gate-waiting", "s-gate-done"]);
+    const gated = g.steps.filter((s) => s.badge);
+    expect(gated.map((s) => s.id), `${at} steps with a badge`).toEqual(["s-par-2", "s-gate-pending", "s-gate-waiting", "s-gate-done"]);
     for (const s of gated) {
-      const shield = s.shield!;
+      const badge = s.badge!;
       const id = `${at} ${s.id}`;
-      expect.soft(s.pills.some((p) => overlaps(shield, p.box)), `${id} shield over a pill`).toBe(false);
-      expect.soft(shield.right, `${id} shield past the card`).toBeLessThanOrEqual(g.card.right);
-      expect.soft(shield.left < s.step.right && shield.right > s.step.right, `${id} shield not on the box's right edge`).toBe(true);
-      expect.soft(shield.top < s.step.top && shield.bottom > s.step.top, `${id} shield not on the box's top edge`).toBe(true);
+      expect.soft(s.pills.some((p) => overlaps(badge, p.box)), `${id} badge over a pill`).toBe(false);
+      expect.soft(badge.right, `${id} badge past the card`).toBeLessThanOrEqual(g.card.right);
+      expect.soft(badge.left < s.step.right && badge.right > s.step.right, `${id} badge not on the box's right edge`).toBe(true);
+      expect.soft(badge.top < s.step.top && badge.bottom > s.step.top, `${id} badge not on the box's top edge`).toBe(true);
       if (s.above) {
-        expect.soft(overlaps(shield, s.above), `${id} shield over the step above`).toBe(false);
+        expect.soft(overlaps(badge, s.above), `${id} badge over the step above`).toBe(false);
       }
       if (s.group) {
-        expect.soft(shield.right, `${id} shield past the parallel stage (right)`).toBeLessThanOrEqual(s.group.right);
-        expect.soft(shield.top, `${id} shield past the parallel stage (top)`).toBeGreaterThanOrEqual(s.group.top);
+        expect.soft(badge.right, `${id} badge past the parallel stage (right)`).toBeLessThanOrEqual(s.group.right);
+        expect.soft(badge.top, `${id} badge past the parallel stage (top)`).toBeGreaterThanOrEqual(s.group.top);
       }
     }
 

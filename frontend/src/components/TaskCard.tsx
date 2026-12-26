@@ -35,7 +35,7 @@
 //               TaskReplyCard — the SHARED M2 ReplyCardBody interior, never a
 //               re-implementation; answered cards collapse to one line).
 //               Gate steps (is_gate — the server sets it for good when a
-//               card is bound) carry the shield (需要你核可) badge, also after they finish.
+//               card is bound) carry the person-with-a-check (需要你核可) badge, also after they finish.
 //               Transitional states when there are no steps yet: unassigned →
 //               等待指派; assigned-but-no-plan → 「等待 ○○ 建立 Steps」 (○○ = the
 //               executor's display name; owner 2026-07). But a task the light
@@ -146,7 +146,7 @@ import {
   CircleProgressIcon,
   CircleArrowOutUpRightIcon,
   CircleSlashIcon,
-  ShieldIcon,
+  UserCheckIcon,
   UserClockIcon,
   CircleXIcon,
   CloseIcon,
@@ -1318,7 +1318,7 @@ export function TaskCard({
             aria-label={t.tasks.needsApproval}
             data-testid="step-gate"
           >
-            <ShieldIcon size={12} />
+            <UserCheckIcon size={12} />
           </span>
         )}
         <div className="task-step__row">
