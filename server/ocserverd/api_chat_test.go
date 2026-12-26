@@ -3477,6 +3477,61 @@ func TestResumeSnapshotParts(t *testing.T) {
 		}
 	})
 
+	t.Run("only the subject's waiting and recently answered cards are counted", func(t *testing.T) {
+		api, _, d, _ := newAPITestServer(t)
+		apiTestPutCardsAroundTheRecentWindow(t, d)
+
+		snap, err := api.resumeSnapshotParts("mira", false)
+		if err != nil {
+			t.Fatalf("resumeSnapshotParts: %v", err)
+		}
+		if snap.Overview.CardsWaiting != 1 || snap.Overview.CardsAnsweredRecent != 2 {
+			t.Fatalf("card counts = %d waiting, %d answered", snap.Overview.CardsWaiting,
+				snap.Overview.CardsAnsweredRecent)
+		}
+	})
+
+	t.Run("cards settled long before the recent window still ride their own chat messages", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		mira := apiTestAgentToken(t, api, "mira", "")
+		answers := []string{"出吧", "先等等"}
+		for _, answer := range answers {
+			_, opened := apiJSON(t, h, "POST", "/api/reply-cards", mira,
+				`{"kind":"decision","summary":"要不要出貨","options":[{"text":"出"}],"linked_task":null}`)
+			cardID, _ := opened["id"].(string)
+			if status, data := apiJSON(t, h, "POST", "/api/reply-cards/"+cardID+"/answer", owner,
+				`{"option_idxs":[0],"text":"`+answer+`"}`); status != 200 {
+				t.Fatalf("answer: %d %v", status, data)
+			}
+			card, err := d.GetReplyCard(cardID)
+			if err != nil || card == nil {
+				t.Fatalf("GetReplyCard: %v %#v", err, card)
+			}
+			card.AnsweredTS = nowSecs() - 90*86400
+			if err := d.PutReplyCard(*card); err != nil {
+				t.Fatalf("PutReplyCard: %v", err)
+			}
+		}
+
+		snap, err := api.resumeSnapshotParts("mira", false)
+		if err != nil {
+			t.Fatalf("resumeSnapshotParts: %v", err)
+		}
+		got := []string{}
+		for _, m := range snap.Chat {
+			if m.ReplyCardStatus != "answered" || m.Card == nil {
+				t.Fatalf("a message lost its card: %#v", m)
+			}
+			got = append(got, m.Card.AnswerText)
+		}
+		if !reflect.DeepEqual(got, answers) {
+			t.Fatalf("answers on the messages = %v, want %v", got, answers)
+		}
+		if snap.Overview.CardsAnsweredRecent != 0 {
+			t.Fatalf("an old answer counts as recent: %d", snap.Overview.CardsAnsweredRecent)
+		}
+	})
+
 	t.Run("a caller with no identity still lands on the floor, with no chat and no cards read at all", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		apiJSON(t, h, "POST", "/api/chat", owner, `{"to":"mira","body":"hi"}`)

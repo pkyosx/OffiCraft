@@ -1314,32 +1314,31 @@ func (s *apiServer) resumeSnapshotParts(actor string, hideDeleteNotices bool) (r
 	}
 	snap.Roster, snap.Machines = roster, machines
 
-	// ONE ListReplyCards (a full scan already on this path) feeds both the counts and
-	// the inline card fold; never a per-message GetReplyCard.
-	cardsByID := map[string]ReplyCard{}
 	cardsWaiting, cardsAnsweredRecent := 0, 0
 	if actor != "" {
-		cards, err := s.dal.ListReplyCards()
+		cards, err := s.dal.ListReplyCardsWaitingOrSettledSince(replyCardRecentSince(nowSecs()))
 		if err != nil {
 			return resumeWakeSnapshot{}, err
 		}
-		now := nowSecs()
 		for _, c := range cards {
-			cardsByID[c.ID] = c
 			if c.FromMember != actor {
 				continue
 			}
-			switch {
-			case c.Status == replyCardStatusWaiting:
+			switch c.Status {
+			case replyCardStatusWaiting:
 				cardsWaiting++
-			case c.Status == replyCardStatusAnswered &&
-				now-c.AnsweredTS <= replyCardRecentWindowSecs:
+			case replyCardStatusAnswered:
 				cardsAnsweredRecent++
 			}
 		}
 	}
 
 	msgs, err := s.dal.listChatInvolving(actor, hideDeleteNotices, resumeChatFetch)
+	if err != nil {
+		return resumeWakeSnapshot{}, err
+	}
+	// One read for the whole block; never a per-message GetReplyCard.
+	cardsByID, err := s.dal.ReplyCardsByID(replyCardIDsOfMessages(msgs))
 	if err != nil {
 		return resumeWakeSnapshot{}, err
 	}
@@ -1351,7 +1350,7 @@ func (s *apiServer) resumeSnapshotParts(actor string, hideDeleteNotices bool) (r
 	}
 	snap.Chat, snap.ChatCut = chat, cut
 
-	tasks, tasksOpenTotal, err := s.resumeTasksFor(actor, cardsByID)
+	tasks, tasksOpenTotal, err := s.resumeTasksFor(actor)
 	if err != nil {
 		return resumeWakeSnapshot{}, err
 	}
@@ -1379,6 +1378,16 @@ func (s *apiServer) resumeSnapshotParts(actor string, hideDeleteNotices bool) (r
 		StepsOnAnsweredCardChars: answeredStepChars,
 	}
 	return snap, nil
+}
+
+func replyCardIDsOfMessages(msgs []ChatMessage) []string {
+	ids := []string{}
+	for _, m := range msgs {
+		if id := replyCardIDFromMeta(m.Meta); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }
 
 func resumeDisplayTime(ts float64) string {

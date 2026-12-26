@@ -1904,9 +1904,9 @@ func scanReplyCard(row interface{ Scan(...any) error }) (ReplyCard, error) {
 	return c, nil
 }
 
-func (d *DAL) ListReplyCards() ([]ReplyCard, error) {
-	rows, err := d.rdb.Query(
-		`SELECT ` + replyCardColumns + ` FROM reply_card ORDER BY created_ts`)
+func listReplyCardsWhere(q sqlQuerier, where string, args ...any) ([]ReplyCard, error) {
+	rows, err := q.Query(
+		`SELECT `+replyCardColumns+` FROM reply_card WHERE `+where+` ORDER BY created_ts`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -1922,24 +1922,55 @@ func (d *DAL) ListReplyCards() ([]ReplyCard, error) {
 	return out, rows.Err()
 }
 
-func (d *DAL) GetReplyCard(id string) (*ReplyCard, error) { return getReplyCardOn(d.rdb, id) }
+func (d *DAL) ListWaitingReplyCards() ([]ReplyCard, error) {
+	return listReplyCardsWhere(d.rdb, `status = ?`, replyCardStatusWaiting)
+}
 
-func listWaitingReplyCardsOfTaskOn(q sqlQuerier, taskID string) ([]ReplyCard, error) {
-	rows, err := q.Query(`SELECT `+replyCardColumns+` FROM reply_card
-		WHERE task_id = ? AND status = ? ORDER BY created_ts`, taskID, replyCardStatusWaiting)
+const (
+	answeredReplyCardsSinceSQL = `(status = '` + replyCardStatusAnswered + `' AND answered_ts >= ?)`
+	expiredReplyCardsSinceSQL  = `(status = '` + replyCardStatusExpired + `' AND expired_ts >= ?)`
+)
+
+func (d *DAL) ListReplyCardsAnsweredSince(since float64) ([]ReplyCard, error) {
+	return listReplyCardsWhere(d.rdb, answeredReplyCardsSinceSQL, since)
+}
+
+func (d *DAL) ListReplyCardsExpiredSince(since float64) ([]ReplyCard, error) {
+	return listReplyCardsWhere(d.rdb, expiredReplyCardsSinceSQL, since)
+}
+
+// One statement, so a card answered meanwhile is never seen as both waiting and
+// answered.
+func (d *DAL) ListReplyCardsWaitingOrSettledSince(since float64) ([]ReplyCard, error) {
+	return listReplyCardsWhere(d.rdb,
+		`status = ? OR `+answeredReplyCardsSinceSQL+` OR `+expiredReplyCardsSinceSQL,
+		replyCardStatusWaiting, since, since)
+}
+
+func (d *DAL) ReplyCardsByID(ids []string) (map[string]ReplyCard, error) {
+	byID := map[string]ReplyCard{}
+	if len(ids) == 0 {
+		return byID, nil
+	}
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	cards, err := listReplyCardsWhere(d.rdb,
+		`id IN (?`+strings.Repeat(`, ?`, len(ids)-1)+`)`, args...)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []ReplyCard
-	for rows.Next() {
-		c, err := scanReplyCard(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, c)
+	for _, c := range cards {
+		byID[c.ID] = c
 	}
-	return out, rows.Err()
+	return byID, nil
+}
+
+func (d *DAL) GetReplyCard(id string) (*ReplyCard, error) { return getReplyCardOn(d.rdb, id) }
+
+func listWaitingReplyCardsOfTaskOn(q sqlQuerier, taskID string) ([]ReplyCard, error) {
+	return listReplyCardsWhere(q, `task_id = ? AND status = ?`, taskID, replyCardStatusWaiting)
 }
 
 func getReplyCardOn(q sqlRowQuerier, id string) (*ReplyCard, error) {

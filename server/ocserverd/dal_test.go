@@ -2778,34 +2778,105 @@ func TestScanReplyCard(t *testing.T) {
 	}
 }
 
-func TestListReplyCards(t *testing.T) {
-	d := newAPITestDAL(t)
-	empty, err := d.ListReplyCards()
-	if err != nil {
-		t.Fatalf("ListReplyCards before any card: %v", err)
+// dalPutReplyCardsOfEveryPane stores cards on both sides of since = 1000 in every
+// status. Each settled card also carries the other status's stamp on the wrong
+// side, so a query that reads the wrong column picks the wrong card.
+func dalPutReplyCardsOfEveryPane(t *testing.T, d *DAL) {
+	t.Helper()
+	card := func(id, status string, created, answered, expired float64) ReplyCard {
+		c := dalReplyCard(id, created)
+		c.Status, c.AnsweredTS, c.ExpiredTS = status, answered, expired
+		return c
 	}
-	if empty != nil {
-		t.Fatalf("ListReplyCards before any card: want none, got %+v", empty)
-	}
-
-	late := dalReplyCard("rc-late", 300)
-	middle := dalReplyCard("rc-middle", 200)
-	middle.Status = "waiting"
-	early := dalReplyCard("rc-early", 100)
-	early.Status = "expired"
-	for _, c := range []ReplyCard{late, middle, early} {
+	for _, c := range []ReplyCard{
+		card("rc-waiting-new", "waiting", 2000, 0, 0),
+		card("rc-waiting-old", "waiting", 1, 0, 0),
+		card("rc-answered-new", "answered", 6, 1500, 0),
+		card("rc-answered-at", "answered", 5, 1000, 0),
+		card("rc-answered-before", "answered", 4, 999.999, 2000),
+		card("rc-expired-new", "expired", 9, 0, 1500),
+		card("rc-expired-at", "expired", 8, 0, 1000),
+		card("rc-expired-before", "expired", 7, 2000, 999.999),
+	} {
 		if err := d.PutReplyCard(c); err != nil {
 			t.Fatalf("PutReplyCard(%q): %v", c.ID, err)
 		}
 	}
+}
 
-	got, err := d.ListReplyCards()
+func dalWantReplyCardIDs(t *testing.T, cards []ReplyCard, err error, want ...string) {
+	t.Helper()
 	if err != nil {
-		t.Fatalf("ListReplyCards: %v", err)
+		t.Fatalf("list reply cards: %v", err)
 	}
-	want := []ReplyCard{early, middle, late}
+	got := []string{}
+	for _, c := range cards {
+		got = append(got, c.ID)
+	}
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("every card, whatever its status, oldest first:\n got %+v\nwant %+v", got, want)
+		t.Fatalf("cards = %v, want %v", got, want)
+	}
+}
+
+func TestListWaitingReplyCards(t *testing.T) {
+	d := newAPITestDAL(t)
+	dalPutReplyCardsOfEveryPane(t, d)
+
+	cards, err := d.ListWaitingReplyCards()
+	dalWantReplyCardIDs(t, cards, err, "rc-waiting-old", "rc-waiting-new")
+}
+
+func TestListReplyCardsAnsweredSince(t *testing.T) {
+	d := newAPITestDAL(t)
+	dalPutReplyCardsOfEveryPane(t, d)
+
+	cards, err := d.ListReplyCardsAnsweredSince(1000)
+	dalWantReplyCardIDs(t, cards, err, "rc-answered-at", "rc-answered-new")
+}
+
+func TestListReplyCardsExpiredSince(t *testing.T) {
+	d := newAPITestDAL(t)
+	dalPutReplyCardsOfEveryPane(t, d)
+
+	cards, err := d.ListReplyCardsExpiredSince(1000)
+	dalWantReplyCardIDs(t, cards, err, "rc-expired-at", "rc-expired-new")
+}
+
+func TestListReplyCardsWaitingOrSettledSince(t *testing.T) {
+	d := newAPITestDAL(t)
+	dalPutReplyCardsOfEveryPane(t, d)
+
+	cards, err := d.ListReplyCardsWaitingOrSettledSince(1000)
+	dalWantReplyCardIDs(t, cards, err, "rc-waiting-old", "rc-answered-at", "rc-answered-new",
+		"rc-expired-at", "rc-expired-new", "rc-waiting-new")
+}
+
+func TestReplyCardsByID(t *testing.T) {
+	d := newAPITestDAL(t)
+	first, second := dalReplyCard("rc-1", 100), dalReplyCard("rc-2", 200)
+	for _, c := range []ReplyCard{first, second, dalReplyCard("rc-3", 300)} {
+		if err := d.PutReplyCard(c); err != nil {
+			t.Fatalf("PutReplyCard(%q): %v", c.ID, err)
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		ids  []string
+		want map[string]ReplyCard
+	}{
+		{"no id reads no card", nil, map[string]ReplyCard{}},
+		{"repeated and unknown ids", []string{"rc-2", "rc-ghost", "rc-1", "rc-2"},
+			map[string]ReplyCard{"rc-1": first, "rc-2": second}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := d.ReplyCardsByID(tc.ids)
+			if err != nil {
+				t.Fatalf("ReplyCardsByID: %v", err)
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("got %+v, want %+v", got, tc.want)
+			}
+		})
 	}
 }
 

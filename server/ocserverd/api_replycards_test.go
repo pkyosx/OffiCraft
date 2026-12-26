@@ -28,58 +28,60 @@ func TestPublishReplyCard(t *testing.T) {
 	})
 }
 
-func TestWaitingReplyCards(t *testing.T) {
-	t.Run("waiting cards are ordered from oldest to newest and other statuses are omitted", func(t *testing.T) {
-		got := waitingReplyCards([]ReplyCard{
-			{ID: "late", Status: "waiting", CreatedTS: 30},
-			{ID: "answered", Status: "answered", CreatedTS: 1},
-			{ID: "early", Status: "waiting", CreatedTS: 10},
-			{ID: "same", Status: "waiting", CreatedTS: 10},
+// apiTestPutCardsAroundTheRecentWindow stores, per settled status, cards a minute
+// inside and a minute outside the 24-hour window, and waiting cards of any age.
+func apiTestPutCardsAroundTheRecentWindow(t *testing.T, d *DAL) {
+	t.Helper()
+	now := nowSecs()
+	inside, outside := now-24*3600+60, now-24*3600-60
+	for _, c := range []ReplyCard{
+		{ID: "rc-w-new", FromMember: "mira", Status: "waiting", CreatedTS: now - 5},
+		{ID: "rc-w-old", FromMember: "kip", Status: "waiting", CreatedTS: now - 90*86400},
+		{ID: "rc-a-inside", FromMember: "mira", Status: "answered", CreatedTS: 3, AnsweredTS: inside},
+		{ID: "rc-a-newest", FromMember: "kip", Status: "answered", CreatedTS: 1, AnsweredTS: now - 10},
+		{ID: "rc-a-middle", FromMember: "mira", Status: "answered", CreatedTS: 2, AnsweredTS: now - 20},
+		{ID: "rc-a-outside", FromMember: "mira", Status: "answered", CreatedTS: 4, AnsweredTS: outside},
+		{ID: "rc-e-inside", FromMember: "mira", Status: "expired", CreatedTS: 3, ExpiredTS: inside},
+		{ID: "rc-e-newest", FromMember: "kip", Status: "expired", CreatedTS: 1, ExpiredTS: now - 10},
+		{ID: "rc-e-outside", FromMember: "kip", Status: "expired", CreatedTS: 4, ExpiredTS: outside},
+	} {
+		c.Kind = "decision"
+		if err := d.PutReplyCard(c); err != nil {
+			t.Fatalf("PutReplyCard(%q): %v", c.ID, err)
+		}
+	}
+}
+
+func TestReplyCardPanesAroundTheRecentWindow(t *testing.T) {
+	_, h, d, owner := newAPITestServer(t)
+	apiTestPutCardsAroundTheRecentWindow(t, d)
+
+	for query, want := range map[string][]string{
+		"":                                {"rc-w-old", "rc-w-new"},
+		"?status=waiting&opened_by=kip":   {"rc-w-old"},
+		"?status=answered":                {"rc-a-newest", "rc-a-middle", "rc-a-inside"},
+		"?status=answered&opened_by=mira": {"rc-a-middle", "rc-a-inside"},
+		"?status=answered&limit=1":        {"rc-a-newest"},
+		"?status=expired":                 {"rc-e-newest", "rc-e-inside"},
+		"?status=expired&opened_by=mira":  {"rc-e-inside"},
+	} {
+		t.Run("pane "+query, func(t *testing.T) {
+			got := []string{}
+			for _, row := range apiTestReplyCardPane(t, h, owner, query) {
+				got = append(got, row.(map[string]any)["id"].(string))
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("pane = %v, want %v", got, want)
+			}
 		})
-		want := []ReplyCard{
-			{ID: "early", Status: "waiting", CreatedTS: 10},
-			{ID: "same", Status: "waiting", CreatedTS: 10},
-			{ID: "late", Status: "waiting", CreatedTS: 30},
-		}
-		if !reflect.DeepEqual(got, want) {
-			t.Fatalf("waitingReplyCards = %#v, want %#v", got, want)
-		}
-	})
-}
+	}
 
-func TestRecentAnsweredReplyCards(t *testing.T) {
-	t.Run("answered cards inside the 24-hour window are newest first and the boundary is included", func(t *testing.T) {
-		got := recentAnsweredReplyCards([]ReplyCard{
-			{ID: "old", Status: "answered", AnsweredTS: 13599},
-			{ID: "boundary", Status: "answered", AnsweredTS: 13600},
-			{ID: "newest", Status: "answered", AnsweredTS: 99990},
-			{ID: "waiting", Status: "waiting", AnsweredTS: 99999},
-		}, 100000)
-		want := []ReplyCard{
-			{ID: "newest", Status: "answered", AnsweredTS: 99990},
-			{ID: "boundary", Status: "answered", AnsweredTS: 13600},
+	t.Run("the count matches the panes", func(t *testing.T) {
+		status, data := apiJSON(t, h, "GET", "/api/reply-cards/count", owner, "")
+		if status != 200 {
+			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
-		if !reflect.DeepEqual(got, want) {
-			t.Fatalf("recentAnsweredReplyCards = %#v, want %#v", got, want)
-		}
-	})
-}
-
-func TestRecentExpiredReplyCards(t *testing.T) {
-	t.Run("expired cards inside the 24-hour window are newest first and the boundary is included", func(t *testing.T) {
-		got := recentExpiredReplyCards([]ReplyCard{
-			{ID: "old", Status: "expired", ExpiredTS: 13599},
-			{ID: "boundary", Status: "expired", ExpiredTS: 13600},
-			{ID: "newest", Status: "expired", ExpiredTS: 99990},
-			{ID: "answered", Status: "answered", ExpiredTS: 99999},
-		}, 100000)
-		want := []ReplyCard{
-			{ID: "newest", Status: "expired", ExpiredTS: 99990},
-			{ID: "boundary", Status: "expired", ExpiredTS: 13600},
-		}
-		if !reflect.DeepEqual(got, want) {
-			t.Fatalf("recentExpiredReplyCards = %#v, want %#v", got, want)
-		}
+		apiWantBody(t, data, map[string]any{"waiting": 2, "answered": 3, "expired": 2, "waiting_next_change_ts": nil})
 	})
 }
 
