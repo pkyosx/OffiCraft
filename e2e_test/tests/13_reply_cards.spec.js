@@ -1,10 +1,10 @@
 // e2e_test/tests/13_reply_cards.spec.js
-// B13 · reply cards (等我回覆卡) — the M2 SPEC full loop, black-box over the
-// real server + real UI (reply-card batch B1 API + B2 等我回覆頁 + B3 聊天整合).
+// B13 · reply cards (待我回覆卡) — the M2 SPEC full loop, black-box over the
+// real server + real UI (reply-card batch B1 API + B2 待我回覆頁 + B3 聊天整合).
 //
 // One agent-opened ask must travel the WHOLE circuit:
 //   agent opens (POST /api/reply-cards, agent token) → cockpit badge +1,
-//   等我回覆 page lists it (longest-waiting first), the SAME ask renders as an
+//   待我回覆 page lists it (longest-waiting first), the SAME ask renders as an
 //   inline card in the chat thread → the owner answers on EITHER surface
 //   (ONE TAP on a chip on the page / typed text in the chat — a
 //   counter-question included) → both surfaces converge, badge −1 live, and the
@@ -30,7 +30,7 @@
 //
 //         • SINGLE — ONE TAP ON AN OPTION ANSWERS THE CARD. No send button is
 //           pressed anywhere on this path, and the assertion that follows a tap
-//           is that the ask has LEFT 待回覆 and is standing answered. Written
+//           is that the ask has LEFT 待我回覆 and is standing answered. Written
 //           the other way — "the answer POST fired" — it would stay green the
 //           day someone puts a second step back in, which is exactly how a
 //           previous round shipped a card the owner could not answer
@@ -70,9 +70,9 @@
 // completes with two cards + every other live hook subscribed).
 // Cross-surface LIVE sync is pinned by answering over the owner REST API
 // while the chat surface is on screen — the server fans the exact same
-// reply_card delta the 等我回覆 page (or a second window) would.
+// reply_card delta the 待我回覆 page (or a second window) would.
 //
-// Red-dot independence rides in its own test: answering from the 等我回覆
+// Red-dot independence rides in its own test: answering from the 待我回覆
 // page must NOT clear the member's chat unread badge — only entering the
 // conversation does.
 const { test, expect } = require('@playwright/test');
@@ -88,7 +88,7 @@ const {
   uniqueName,
 } = require('../lib/fixtures');
 
-/** Select the 近期已回覆 label above the list. */
+/** Select the 已回覆 label above the list. */
 async function showAnswered(page) {
   await page.getByTestId('replies-tab-answered').click();
 }
@@ -105,11 +105,11 @@ function options(texts, aiPickAt) {
 //
 // linked_task: null is DECLARED, not defaulted-into. Since T-18 the field is
 // required and omitting it is a 400 — the server no longer infers a binding,
-// because an inference that missed used to open a card with no 等我回覆 hold
+// because an inference that missed used to open a card with no 待我回覆 hold
 // and say nothing. null is the honest answer HERE: this spec opens no task and
 // plans no step anywhere, so there is no step for these asks to hold. Every
 // card below is a plain chat 請示, which is exactly the circuit this file
-// tests (badge → 等我回覆 page → inline chat card → answer → 重新決定 → jump).
+// tests (badge → 待我回覆 page → inline chat card → answer → 重新決定 → jump).
 //
 // ⚠️ It is spread FIRST so a caller can override it. A future case that opens a
 // card ABOUT a task must pass its own linked_task {task_id, step_id} — do not
@@ -149,7 +149,7 @@ async function waitingCount(request, token) {
   return (await res.json()).waiting;
 }
 
-// The nav badge (等我回覆 pill) renders ONLY when the waiting count > 0.
+// The nav badge (待我回覆 pill) renders ONLY when the waiting count > 0.
 async function expectBadge(page, count) {
   const badge = page.getByTestId('replies-badge');
   if (count === 0) {
@@ -162,7 +162,7 @@ async function expectBadge(page, count) {
 }
 
 function repliesTab(page) {
-  // T-0004 renamed the owner-facing concept 等我回覆 → 請示 (zh.nav.replies).
+  // T-0004 renamed the owner-facing concept 待我回覆 → 請示 (zh.nav.replies).
   return page.locator('.nav-tab', { hasText: '請示' });
 }
 
@@ -208,9 +208,9 @@ async function expandChatCard(chatCard) {
 // 2026-09-11「預設全部折疊」) and is READ on expand, so anything that looks INSIDE
 // a page card — the options, the composer, the 你選的 row — has to open it first.
 // The WHOLE CARD is the toggle, so the click lands on the article itself; the
-// header's own buttons (跳到原訊息 / 標為過期) do their own job instead.
+// header's own buttons (跳到原訊息 / 作廢) do their own job instead.
 //
-// 🔴 Nothing opens by itself any more (the leading 待回覆 row used to), so this
+// 🔴 Nothing opens by itself any more (the leading 待我回覆 row used to), so this
 // is a plain open — but it is still written as a retry, because a deep-linked
 // card arrives open and a second click would SHUT it.
 async function openPageCard(pageCard) {
@@ -284,7 +284,7 @@ test.describe('B13 · reply cards — SPEC full loop over real UI + API', () => 
       options: options(['我做完了,請繼續'], 0),
     });
 
-    // ── cockpit: badge +2, 等我回覆 page lists both, longest-waiting first ──
+    // ── cockpit: badge +2, 待我回覆 page lists both, longest-waiting first ──
     await bootAuthedSpa(page, token);
     await expectBadge(page, baseWaiting + 2);
     await repliesTab(page).click();
@@ -355,14 +355,14 @@ test.describe('B13 · reply cards — SPEC full loop over real UI + API', () => 
     // UOC_ASSERT id=UOC-RC-SINGLE-TAP screen=replies-page name=single_option_tap_answers_on_replies_page
     await expect(
       waitingA,
-      'ONE tap on an option must answer a single-select card outright — it leaves 待回覆',
+      'ONE tap on an option must answer a single-select card outright — it leaves 待我回覆',
     ).toHaveCount(0);
     await expect
       .poll(() => waitingCount(request, token), {
         message: 'the tap alone must have answered it server-side',
       })
       .toBe(baseWaiting + 1);
-    // Answered cards live under 近期已回覆 and load lazily — select it first.
+    // Answered cards live under 已回覆 and load lazily — select it first.
     await showAnswered(page);
     const answeredA = page
       .getByTestId('answered-card')
@@ -474,7 +474,7 @@ test.describe('B13 · reply cards — SPEC full loop over real UI + API', () => 
 
     // ── LIVE cross-surface sync (SSE, no navigation): with M2's room on
     // screen, a card opens mid-conversation → the inline card appears live;
-    // answering it over the owner REST API (exactly what the 等我回覆 page /
+    // answering it over the owner REST API (exactly what the 待我回覆 page /
     // another window fires) flips the visible chat card in place.
     await page.locator('.member-card', { hasText: M2.name }).click();
     const summaryC = uniqueName('要現在部署嗎');
@@ -517,7 +517,7 @@ test.describe('B13 · reply cards — SPEC full loop over real UI + API', () => 
     if (baseWaiting === 0) {
       await expect(page.getByTestId('replies-empty')).toBeVisible();
     }
-    // Fresh visit → back on 等待回覆; select 近期已回覆 to see B.
+    // Fresh visit → back on 待我回覆; select 已回覆 to see B.
     await showAnswered(page);
     await expect(
       page.getByTestId('answered-card').filter({ hasText: summaryB }),
@@ -725,7 +725,7 @@ test.describe('B13 · reply cards — SPEC full loop over real UI + API', () => 
     ).toBe(1);
   });
 
-  test('answering from the 等我回覆 page leaves the chat unread red dot untouched', async ({
+  test('answering from the 待我回覆 page leaves the chat unread red dot untouched', async ({
     page,
   }) => {
     const request = page.request;
@@ -749,13 +749,13 @@ test.describe('B13 · reply cards — SPEC full loop over real UI + API', () => 
     await expect(memberCard).not.toHaveClass(/member-card--selected/);
     await expect(memberCard.getByTestId('unread-badge')).toHaveText('1');
 
-    // Answer from the 等我回覆 page WITHOUT ever entering M's conversation.
+    // Answer from the 待我回覆 page WITHOUT ever entering M's conversation.
     await repliesTab(page).click();
     const waiting = page.getByTestId('waiting-card').filter({ hasText: summary });
     await openPageCard(waiting);
     await tapOption(waiting, 0);
     await expect(waiting).toHaveCount(0);
-    // Answered cards live under 近期已回覆 and load lazily — select it first.
+    // Answered cards live under 已回覆 and load lazily — select it first.
     await showAnswered(page);
     await expect(
       page.getByTestId('answered-card').filter({ hasText: summary }),

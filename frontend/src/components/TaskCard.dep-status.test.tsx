@@ -169,13 +169,13 @@ describe("T-c21e ① 徽章講的是 dep 的狀態,不是本卡的", () => {
     __injectMockTask(asked);
     __injectMockTask(
       mkTask({
-        title: "自己等我回覆",
+        title: "自己待我回覆",
         status: "waiting_external",
         deps: [live.id, asked.id],
       })
     );
 
-    const { card, deps } = await cardWithDeps("自己等我回覆");
+    const { card, deps } = await cardWithDeps("自己待我回覆");
     // 🔴 The card's own badge is untouched and still says the card's status.
     expect(card.querySelector('[data-testid="task-status"]')?.getAttribute("aria-label")).toBe(
       "等待外部"
@@ -184,7 +184,7 @@ describe("T-c21e ① 徽章講的是 dep 的狀態,不是本卡的", () => {
       deps.map(
         (d) => d.querySelector('[data-testid="task-dep-status"]')?.textContent
       )
-    ).toEqual(["進行中", "等我回覆"]);
+    ).toEqual(["進行中", "待我回覆"]);
   });
 
   it("a DONE dep on a live card reads 已完成 — the badge follows the dep through the closed fast path", async () => {
@@ -236,7 +236,7 @@ describe("T-c21e ② 沿用既有詞彙與配色,不另發明", () => {
     const cases = [
       ["not_started", "尚未執行"],
       ["in_progress", "進行中"],
-      ["waiting_owner", "等我回覆"],
+      ["waiting_owner", "待我回覆"],
       ["waiting_external", "等待外部"],
       ["done", "已完成"],
       ["terminated", "已放棄"],
@@ -337,7 +337,7 @@ describe("T-c21e ④ 徽章不得吃掉 dep 標題的無障礙名稱", () => {
     // added to the accname, not substituted for it. aria-hidden would make
     // the badge invisible to the very readers who cannot see its colour.
     expect(dep.querySelector('[data-testid="task-dep-status"]')?.getAttribute("aria-hidden")).toBeNull();
-    expect(dep.textContent).toContain("等我回覆");
+    expect(dep.textContent).toContain("待我回覆");
     expect(dep.textContent).toContain("T-ffff");
     expect(dep.textContent).toContain("先把 SSE 重連補起來");
   });

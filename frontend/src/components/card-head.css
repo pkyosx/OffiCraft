@@ -1,7 +1,7 @@
 /* card-head.css — the icons on a card's first line, at the task card's size
  * (owner: every card follows the task card): the status icon that opens the
  * status menu (任務卡、傳承), and the borderless icon buttons (轉派, 編輯,
- * 刪除, 跳到原訊息, 稍後再看, 標為過期, 複製整張卡片內容 …). Each page keeps only
+ * 刪除, 跳到原訊息, 延後, 作廢, 複製整張卡片內容 …). Each page keeps only
  * its status colours, which outrank the muted default here by specificity
  * (`button.<page>__status-icon--<state>`), not by stylesheet order. */
 .card-head__status-icon {

@@ -34,6 +34,8 @@
 //      which share the card head with it.
 //   ⑨ a theme that does not set the --color-step-* tokens still paints each
 //      icon in the colour its own pack gives the token that status follows.
+//   ⑩ every text on a reply card, ordinary and external, clears AA on the card's
+//      own tint, which is told apart from an untinted card.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,11 +44,13 @@ import type { Page } from "@playwright/test";
 import { ThemeContrastStory } from "./stories/ThemeContrastStory";
 import { TaskCardDueStory } from "./stories/TaskCardDueStory";
 import { TaskCardSectionsStory } from "./stories/TaskCardSectionsStory";
+import { ExternalTaskCardsStory } from "./stories/ExternalReplyCardStory";
 import {
   BUILTIN_THEME_IDS,
   expectBuiltinApplied,
   selectBuiltinTheme,
 } from "./builtinThemes";
+import { colorSchemeForBackground } from "../src/lib/themePaint";
 
 type Rgba = { r: number; g: number; b: number; a: number };
 
@@ -65,6 +69,24 @@ function parseColor(s: string): Rgba {
       g: c[1] * 255,
       b: c[2] * 255,
       a: alpha === undefined ? 1 : parseFloat(alpha),
+    };
+  }
+  const lch = s.match(/oklch\(([^)]+)\)/i);
+  if (lch) {
+    const [L, C, H, alpha = 1] = lch[1].split(/[\s/]+/).map(parseFloat);
+    const [A, B] = [C * Math.cos((H * Math.PI) / 180), C * Math.sin((H * Math.PI) / 180)];
+    const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
+    const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
+    const n = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
+    const channel = (v: number) => {
+      const c = Math.min(1, Math.max(0, v));
+      return 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+    };
+    return {
+      r: channel(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * n),
+      g: channel(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * n),
+      b: channel(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * n),
+      a: alpha,
     };
   }
   throw new Error(`unparseable colour: ${s}`);
@@ -345,11 +367,14 @@ const PACK_TASK_ICONS: Record<string, string | undefined> = Object.fromEntries(
 );
 
 /** Paint a pack the way applyThemeToRoot does: each colour as an inline custom
- * property on <html>, over the office :root. */
+ * property on <html>, over the office :root, with the color-scheme its page
+ * background asks for. */
 async function applyPack(page: Page, colors: Record<string, string>) {
+  const scheme = colorSchemeForBackground(colors["--color-bg"]);
+  expect(scheme, "the pack's page background says light or dark").not.toBeNull();
   await page.evaluate((c) => {
     for (const [k, v] of Object.entries(c)) document.documentElement.style.setProperty(k, v);
-  }, colors);
+  }, { ...colors, "color-scheme": scheme! });
 }
 
 type StepTheme = { kind: "builtin"; id: (typeof BUILTIN_THEME_IDS)[number] } | { kind: "pack"; id: string; colors: Record<string, string> };
@@ -448,6 +473,56 @@ for (const theme of STEP_THEMES) {
     console.log(`${theme.id} step title contrast: ${JSON.stringify(ratios)}`);
     for (const [which, ratio] of Object.entries(ratios)) {
       expect.soft(Number(ratio), `${which}: ${ratio}:1`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+}
+
+/** Every text of the cards on screen: its colour, and what is painted under it. */
+async function cardTexts(page: Page) {
+  const raw = await page.locator("[data-reply-card-id]").evaluateAll((cards) =>
+    cards.flatMap((card) =>
+      [...card.querySelectorAll<HTMLElement>("*")]
+        .filter((el) => el.getClientRects().length > 0 && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()))
+        .map((el) => {
+          const layers: string[] = [];
+          for (let n: HTMLElement | null = el; n; n = n.parentElement) {
+            const { backgroundImage, backgroundColor } = getComputedStyle(n);
+            // One colour laid over another is written as a gradient from it to itself.
+            const veil = backgroundImage.match(/^linear-gradient\((rgba?\([^)]+\)), \1\)$/)?.[1];
+            layers.push(...(veil ? [veil] : []), backgroundColor);
+          }
+          return { what: `${(card as HTMLElement).dataset.replyCardId} ${el.className || el.tagName}`, color: getComputedStyle(el).color, layers };
+        }),
+    ),
+  );
+  return raw.map(({ what, color, layers }) => {
+    const under = foldZone(layers);
+    return { what, ratio: contrast(over(parseColor(color), under), under) };
+  });
+}
+
+for (const theme of STEP_THEMES) {
+  test(`${theme.id}: every text of ordinary and external reply cards clears AA (≥4.5:1) on their tint`, async ({ mount, page }) => {
+    await page.setViewportSize({ width: 1280, height: 1400 });
+    if (theme.kind === "builtin") await selectBuiltinTheme(page, theme.id);
+    else await applyPack(page, theme.colors);
+    const cmp = await mount(<ExternalTaskCardsStory />);
+    for (const id of ["rc-answered", "rc-plain-answered"])
+      await cmp.locator(`[data-reply-card-id="${id}"]`).getByTestId("task-reply-card-expand").click();
+    for (const id of ["rc-plain", "rc-asked", "rc-review"])
+      await cmp.locator(`[data-reply-card-id="${id}"] header`).click({ position: { x: 3, y: 3 } });
+    await expect(cmp.getByTestId("external-answer")).toHaveCount(2);
+    if (theme.kind === "builtin") await expectBuiltinApplied(page, theme.id);
+    const texts = await cardTexts(page);
+    expect(texts.length).toBeGreaterThan(30);
+    console.log(`${theme.id} lowest text contrast on a reply card: ${Math.min(...texts.map((t) => t.ratio)).toFixed(2)}`);
+    const failures = texts.filter((t) => t.ratio < 4.5).map((t) => `${t.what}: ${t.ratio.toFixed(2)}:1`);
+    expect(failures).toEqual([]);
+
+    const plain = parseColor(await resolveToken(page, "--color-card"));
+    for (const id of ["rc-plain", "rc-asked"]) {
+      const fill = parseColor(await cmp.locator(`[data-reply-card-id="${id}"]`).evaluate((el) => getComputedStyle(el).backgroundColor));
+      expect(deltaE(fill, plain), `${id} is tinted`).toBeGreaterThan(0.015);
     }
   });
 }

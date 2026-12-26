@@ -87,7 +87,7 @@ To understand each field on the task card, see [Tracking task progress](tasks.md
 
 When the work reaches a point where something can only be decided by you (for example, in the trip example, what kind of sights you want and what your budget is, or whether to go ahead and which direction to take), Mira does not decide for you. Instead, Mira opens a **reply card** and stops to wait for you. The status of that step changes to "Awaiting my reply".
 
-The number on the "Ask" tab is the number of cards still waiting for your reply (cards you clicked "Later" on are not counted). The Ask page opens on the "Awaiting" label; cards you clicked "Later" on wait under the "Later" label, and cards you answered in the last 24 hours are under "Answered".
+The number on the "Ask" tab is the number of cards still waiting for your reply (cards you clicked "Snooze" on, and external cards waiting for someone else, are not counted). The Ask page opens on the "Awaiting my reply" label; external cards waiting for someone else are under "Awaiting external reply", cards you clicked "Snooze" on wait under the "Snoozed" label, and cards you answered in the last 24 hours are under "Answered".
 
 When you open a reply card, you see:
 
@@ -95,7 +95,7 @@ When you open a reply card, you see:
 - Several options. The one marked "AI pick" is the approach Mira recommends. It is not necessarily listed first.
 - If the options have numbers in front of them, it is a **single-choice card**: clicking an option sends it right away.
 - If the options have checkboxes in front of them, it is a **multiple-choice card**: the "AI pick" options are already checked. You can add or remove checks, then send.
-- You can also type a reply in "Type a reply…". On a single-choice card, text you have already typed is sent together with the option you click.
+- You can also type a reply in "Another reply or details…". On a single-choice card, text you have already typed is sent together with the option you click.
 
 After you reply, Mira continues the work. To find a card you have answered, press the funnel button ("Filters") on the "Ask" tab and tick "Answered" under "Status"; there you can click "Change my decision" to change your answer.
 

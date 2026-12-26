@@ -169,6 +169,7 @@ describe("簽章金鑰卡 · 兩顆按鈕的不對稱", () => {
     expect(modal.textContent).toContain(k.removeConfirmBody);
     expect(modal.textContent).toContain(k.removeConfirmWarden);
     expect(k.removeConfirmBody).toContain("分享連結");
+    expect(k.removeConfirmBody).toContain("外部請示卡連結");
     expect(k.removeConfirmWarden).toContain("機器");
 
     fireEvent.click(screen.getByTestId("set-signing-keys-confirm-ok"));
@@ -210,6 +211,7 @@ describe("簽章金鑰卡 · 英文那一份也要是真的字", () => {
     // A half-translated destructive confirmation is a wrong string with legs:
     // the English reader would get the button without the blast radius.
     expect(en.signingKeys.removeConfirmBody).toContain("share links");
+    expect(en.signingKeys.removeConfirmBody).toContain("external reply card links");
     expect(en.signingKeys.removeConfirmWarden).toContain("machine");
     expect(en.signingKeys.removeConfirmBody).not.toBe(zh.signingKeys.removeConfirmBody);
   });

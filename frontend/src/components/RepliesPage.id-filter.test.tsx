@@ -127,7 +127,7 @@ describe("請示 ID 篩選 (T-118)", () => {
     expect(getByRole("dialog", { name: "篩選請示卡" })).toBe(getByTestId("replies-filter-pop"));
     expect(
       [...document.querySelectorAll(".filter-panel__label")].map((el) => el.textContent)
-    ).toEqual(["請示卡編號", "開卡人", "任務優先序", "任務到期"]);
+    ).toEqual(["請示卡編號", "開卡人", "回答者", "任務優先序", "任務到期"]);
     expect(((await findByTestId("filter-reply-card-id")) as HTMLInputElement).value).toBe("rc-bbb");
   });
 
@@ -141,7 +141,7 @@ describe("請示 ID 篩選 (T-118)", () => {
     // equivalent guard; without this one 請示卡 would be the weaker of the two
     // and the next person would "tidy" onCommit back onto onChange.
     const getSpy = vi.spyOn(api, "getReplyCard");
-    // Explicit timestamps: 待回覆 opens its NEWEST card, and two undated
+    // Explicit timestamps: 待我回覆 opens its NEWEST card, and two undated
     // mkCard() calls read the clock separately — a millisecond boundary between
     // them would hand the lead to rc-bbb and this spec asserts on rc-aaa.
     const now = Date.now() / 1000;
@@ -314,7 +314,7 @@ describe("請示 ID 篩選 (T-118)", () => {
     );
   });
 
-  it("emptying the 編號 field and clicking away restores the full 等待回覆 list AND drops the id from the URL", async () => {
+  it("emptying the 編號 field and clicking away restores the full 待我回覆 list AND drops the id from the URL", async () => {
     // 🔴 The URL half is the part that must not be lost: leave the id in the
     // hash and a refresh re-applies the filter, which reads as "clear is
     // broken". This one clears by BLUR; the spec below clears by Enter, because
@@ -364,7 +364,7 @@ describe("請示 ID 篩選 (T-118)", () => {
     expect(window.location.hash).toBe("#replies");
   });
 
-  it("a link to a WAITING card stays on 等待回覆 and does not fetch the handled lists", async () => {
+  it("a link to a WAITING card stays on 待我回覆 and does not fetch the handled lists", async () => {
     const listSpy = vi.spyOn(api, "listReplyCards");
     __injectMockReplyCard(mkCard({ id: "rc-live", summary: "還在等的" }));
     __injectMockReplyCard(
@@ -410,7 +410,7 @@ describe("請示 ID 篩選 (T-118)", () => {
     );
 
     const { findByTestId, findByText, queryByText, queryByTestId, getByTestId } = renderPage();
-    // Control: it really is absent to begin with — 等待回覆 leaves handled
+    // Control: it really is absent to begin with — 待我回覆 leaves handled
     // cards out, and this one is past the 24h window anyway.
     expect(await findByTestId("waiting-card")).toBeTruthy();
     expect(queryByTestId("answered-card")).toBeNull();
@@ -423,7 +423,7 @@ describe("請示 ID 篩選 (T-118)", () => {
     expect(getByTestId("replies-tab-answered").getAttribute("aria-selected")).toBe("true");
   });
 
-  it("a link to a handled card selects 近期已回覆 and shows it with its 處理時間; under another label it is the filtered-empty counting 0", async () => {
+  it("a link to a handled card selects 已回覆 and shows it with its 處理時間; under another label it is the filtered-empty counting 0", async () => {
     const now = Date.now() / 1000;
     __injectMockReplyCard(
       mkCard({
@@ -502,7 +502,7 @@ describe("請示卡 開卡人 篩選 (T-118)", () => {
     __injectMockReplyCard(mkCard({ id: "rc-a1", from: "mira", summary: "銀月的" }));
     __injectMockReplyCard(mkCard({ id: "rc-b1", from: "kyle", summary: "Kyle 的" }));
 
-    // *All* queries throughout: the leading 待回覆 card opens itself, so its
+    // *All* queries throughout: the leading 待我回覆 card opens itself, so its
     // summary stands twice (the row's line and the opened question).
     const { findAllByText, queryAllByText } = renderPage();
     await findAllByText("銀月的");
@@ -517,7 +517,7 @@ describe("請示卡 開卡人 篩選 (T-118)", () => {
     // The dead end this guards: count the ALREADY-narrowed rows and the ticked
     // person is the only one with a non-zero count, so every other name
     // disappears and the axis cannot be undone. 任務頁 has the same 邊界.
-    // Explicit timestamps: the newest 待回覆 card opens itself and so renders its
+    // Explicit timestamps: the newest 待我回覆 card opens itself and so renders its
     // summary twice, which the single-element queries below cannot survive. Two
     // undated mkCard() calls decide that by a millisecond boundary.
     const now = Date.now() / 1000;
@@ -602,7 +602,7 @@ describe("請示卡 開卡人 篩選 (T-118)", () => {
     // WHY THIS IS THE WORST POSSIBLE WORDING TO GET WRONG: 「✓ 目前沒有待處理的
     // 請示」 is the page telling the owner he is caught up. Printing it while
     // other people's cards sit behind a filter is not a cosmetic slip — it is
-    // the page reporting an all-clear that is false. The 待回覆/篩完是空的 split
+    // the page reporting an all-clear that is false. The 待我回覆/篩完是空的 split
     // is load-bearing for exactly this reason and the comment above the empty
     // state forbids merging them.
     // 🔴 NO ID IS APPLIED ANYWHERE IN THIS TEST. That is the whole point: with
@@ -611,7 +611,7 @@ describe("請示卡 開卡人 篩選 (T-118)", () => {
     // The opener axis has to be the ONLY thing engaged.
     //
     // The shape: 銀月 has the only waiting card; Kyle's card is already handled,
-    // so he is an option under 近期已回覆, and back on 等待回覆 ticking him
+    // so he is an option under 已回覆, and back on 待我回覆 ticking him
     // leaves nothing to show.
     __injectMockReplyCard(mkCard({ id: "rc-a1", from: "mira", summary: "銀月的" }));
     __injectMockReplyCard(
@@ -628,7 +628,7 @@ describe("請示卡 開卡人 篩選 (T-118)", () => {
     const { findByText, findByTestId } = renderPage();
     await findByText("銀月的");
 
-    // 近期已回覆 first — the handled cards are fetched only then, and Kyle
+    // 已回覆 first — the handled cards are fetched only then, and Kyle
     // only enters the opener basis once they are here.
     await selectRepliesTab("answered");
     await findByText("Kyle 的");
@@ -835,7 +835,7 @@ describe("請示卡 任務優先序／任務到期 篩選", () => {
     await waitFor(() => expect(shownIds()).toEqual(["rc-high-over"]));
   });
 
-  it("every axis narrows each label's list and its count alike — 等待回覆, 稍後再看 and 近期已回覆", async () => {
+  it("every axis narrows each label's list and its count alike — 待我回覆, 已延後 and 已回覆", async () => {
     seed();
     const now = Date.now() / 1000;
     __injectMockReplyCard(
@@ -969,7 +969,7 @@ describe("請示卡 聊天 header 跳轉 (#replies/opener/<id>)", () => {
     );
   }
 
-  it("without the route the page opens on 等待回覆 with every waiting card and offers no 清除篩選", async () => {
+  it("without the route the page opens on 待我回覆 with every waiting card and offers no 清除篩選", async () => {
     seed();
     renderRouted();
     await waitFor(() =>
@@ -980,7 +980,7 @@ describe("請示卡 聊天 header 跳轉 (#replies/opener/<id>)", () => {
     expect(section("replies-filter-clear")).toBeNull();
   });
 
-  it("the route lands on 等待回覆 with that opener: their waiting cards, as many as the count line says, with 清除篩選", async () => {
+  it("the route lands on 待我回覆 with that opener: their waiting cards, as many as the count line says, with 清除篩選", async () => {
     seed();
     window.location.hash = "#replies/opener/mira";
     renderRouted();
@@ -1002,7 +1002,7 @@ describe("請示卡 聊天 header 跳轉 (#replies/opener/<id>)", () => {
     expect(idField().value).toBe("rc-wait-mira2");
   });
 
-  it("稍後再看 under the route shows that opener's snoozed card, the hash kept", async () => {
+  it("延後 under the route shows that opener's snoozed card, the hash kept", async () => {
     seed();
     window.location.hash = "#replies/opener/mira";
     renderRouted();
@@ -1042,7 +1042,7 @@ describe("請示卡 聊天 header 跳轉 (#replies/opener/<id>)", () => {
 
   it.each([
     ["straight from the opener jump", "jump"],
-    ["after 稍後再看 was selected under the opener jump", "snoozed"],
+    ["after 已延後 was selected under the opener jump", "snoozed"],
     ["after 任務優先序 高 was picked on plain #replies", "priority"],
   ])("a #replies/card/<id> link %s shows that card under its label, every other field cleared", async (_name, start) => {
     seed();

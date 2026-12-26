@@ -43,6 +43,8 @@ describe("toReplyCardRow", () => {
       answeredTs: null,
       expiredTs: null,
       snoozedUntilTs: 1793000000,
+      external: null,
+      ownerAnswered: false,
       task: {
         id: "T-584",
         typeKey: "review-pr",
@@ -134,5 +136,47 @@ describe("the secret block", () => {
     expect(toReplyCardRow(wireRow({ secret: block })).secret).toEqual(want);
     expect(toReplyCard({ ...wireRow({}), options: [], attachments: [], select_mode: "single", secret: block } as unknown as WireReplyCard).secret).toEqual(want);
     expect(toReplyCardRow(wireRow({})).secret).toBeUndefined();
+  });
+});
+
+describe("an external card", () => {
+  const external = { external_waiting_for: "Amy (PM)", external_allow_attachments: true, answered_ts: 200, link: "https://s.example/ask#t" };
+  const want = { waitingFor: "Amy (PM)", allowAttachments: true, answeredTs: 200, link: "https://s.example/ask#t" };
+  const file = { id: "att-1", url: "/api/chat/attachment/att-1", filename: "plan.pdf", mime: "application/pdf", is_image: false };
+  const answer = { notice: "Not the Owner.", option_idxs: [1], text: "but later", attachments: [file], secret_provided: false };
+
+  it("a row carries its note, the answer's time and the link, and whether the owner answered himself", () => {
+    const theirs = toReplyCardRow(
+      wireRow({ status: "answered", external, external_answer: { ...answer, attachments: 1, options: ["Drop"] } }),
+    );
+    expect(theirs.external).toEqual(want);
+    expect(theirs.ownerAnswered).toBe(false);
+    const mine = toReplyCardRow(
+      wireRow({ status: "answered", external, answer: { option_idxs: [0], options: ["Keep"], text: "", reply_excerpt: "" } }),
+    );
+    expect(mine.ownerAnswered).toBe(true);
+    expect(toReplyCardRow(wireRow({})).external).toBeNull();
+  });
+
+  it("a full card also carries the answer, apart from the owner's", () => {
+    const card = toReplyCard({
+      ...wireRow({ status: "answered" }),
+      body: "",
+      options: [],
+      select_mode: "single",
+      attachments: [],
+      chat_message_id: "msg-1",
+      answer: null,
+      external,
+      external_answer: answer,
+    } as unknown as WireReplyCard);
+    expect(card.external).toEqual(want);
+    expect(card.externalAnswer).toEqual({
+      optionIdxs: [1],
+      text: "but later",
+      attachments: [{ id: "att-1", url: "/api/chat/attachment/att-1", filename: "plan.pdf", mime: "application/pdf", isImage: false }],
+      secretProvided: false,
+    });
+    expect(card.answer).toBeNull();
   });
 });

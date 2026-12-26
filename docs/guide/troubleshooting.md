@@ -294,7 +294,7 @@ The server could not use `channel-identity.key` from the folder of the database 
 - Account security › Encrypted channel says "The encrypted channel is disabled on this server (no identity key)."
 - While encryption is enforced, a browser that has not joined shows, on the sign-in page it sees, "This station cannot join a browser by password right now, and signing in does not change that" instead of the password field.
 - While encryption is not enforced, a browser that cannot use the encrypted channel (see "A browser's stored data was cleared") signs in again, on the direct connection.
-- If encryption is enforced, nothing else reaches the server either: no browser, machine, or member gets in, only health checks, the console page itself, share links, and webhooks. The server log has a second line saying so.
+- If encryption is enforced, nothing else reaches the server either: no browser, machine, or member gets in, only health checks, the console page itself, share links, the links of external reply cards, and webhooks. The server log has a second line saying so.
 
 **If you still have the file** (on the computer or in the backup it came from), put it back into `~/.officraft/server/data/` and restart the server. Every machine and browser that had joined works again as before.
 

@@ -141,7 +141,7 @@ for (const viewport of WIDTHS) {
 const LEAD_WIDTHS = [320, 390];
 
 for (const viewport of LEAD_WIDTHS) {
-  test(`${viewport}px: the first line leads the card with 標為過期 at its right end, and the 相關任務 row sits in the meta rows under the summary`, async ({
+  test(`${viewport}px: the first line leads the card with 作廢 at its right end, and the 相關任務 row sits in the meta rows under the summary`, async ({
     mount,
     page,
   }) => {
@@ -190,15 +190,15 @@ for (const viewport of LEAD_WIDTHS) {
     const rowOver = await row.evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(rowOver, "the row must not overflow").toBeLessThanOrEqual(1);
 
-    // (4) 標為過期 is on the first line, at its right end before the chevron.
+    // (4) 作廢 is on the first line, at its right end before the chevron.
     const expire = card.getByTestId("chat-reply-card-expire");
     await expect(expire).toBeVisible();
     const expireBox = (await expire.boundingBox())!;
     const expireMid = expireBox.y + expireBox.height / 2;
-    expect(expireMid, "標為過期 sits on the first line").toBeGreaterThanOrEqual(headBox.y);
-    expect(expireMid, "標為過期 sits on the first line").toBeLessThanOrEqual(headBox.y + headBox.height);
+    expect(expireMid, "作廢 sits on the first line").toBeGreaterThanOrEqual(headBox.y);
+    expect(expireMid, "作廢 sits on the first line").toBeLessThanOrEqual(headBox.y + headBox.height);
     const foldBox = (await card.locator(".reply-card__head .reply-card__fold").boundingBox())!;
-    expect(foldBox.x, "標為過期 before the chevron").toBeGreaterThanOrEqual(expireBox.x + expireBox.width - 0.5);
+    expect(foldBox.x, "作廢 before the chevron").toBeGreaterThanOrEqual(expireBox.x + expireBox.width - 0.5);
     expect(Math.abs(foldBox.x + foldBox.width - (headBox.x + headBox.width)), "the chevron at the first line's right end").toBeLessThanOrEqual(0.5);
   });
 }

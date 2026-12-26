@@ -3,6 +3,7 @@ import { ChannelStatusProvider } from "./hooks/useChannelStatus";
 import { useActiveAvatars, useI18n } from "./i18n";
 import { useHashRoute } from "./lib/hashRoute";
 import type { NavTabKey } from "./lib/themeBundle";
+import { reportThisAddress } from "./lib/publicAddressReport";
 import {
   RefreshIcon,
   GearIcon,
@@ -68,6 +69,7 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
   useEffect(() => {
     document.title = "OffiCraft";
   }, []);
+  useEffect(() => void reportThisAddress(), []);
   // Navigational state (page tab / settings overlay / member selections) lives
   // in the URL hash — a refresh (incl. the top-bar reload button) restores the
   // same view, and every view is deep-linkable. See lib/hashRoute.ts.
@@ -86,15 +88,15 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
               : route.page === "secrets"
                 ? "secrets"
                 : "office";
-  // The 等我回覆 nav badge: how many reply cards are WAITING (answered never
+  // The 請示 nav badge: how many reply cards are WAITING (answered never
   // counts). Live via the count endpoint + "reply_card" SSE deltas. A separate
   // signal from the per-member chat unread red dot (different clearing rules —
   // they never merge).
   const replyCount = useReplyCardCount();
   // The 辦公室 nav unread badge: TOTAL chat unread across every peer (> 0 → a
-  // red count pill, >99 → "99+"; the same recipe as the 等我回覆/任務 badges).
+  // red count pill, >99 → "99+"; the same recipe as the 請示/任務 badges).
   // Live via /api/chat/unread-count + "chat" / "chat_read" SSE deltas. A
-  // separate signal from the 等我回覆 waiting-card badge (different clearing
+  // separate signal from the 請示 waiting-card badge (different clearing
   // rules — they never merge).
   const chatUnread = useChatUnread();
   // The 任務 nav badge: OPEN tasks (non-terminal; 已完成/已放棄 never count —

@@ -555,7 +555,7 @@ describe("ChatArea 進房錨點優先(useChat 的 anchor 參數)", () => {
     // 只要它坐在跳轉目標的**上面**,目標就會在跳轉已經落地之後被往下推 ——
     // 1280 寬實測 +254px。
     //
-    // owner 2026-09-04 之後,待回覆的卡跟已回覆的一樣先收合:第一格畫出來就是
+    // owner 2026-09-04 之後,待我回覆的卡跟已回覆的一樣先收合:第一格畫出來就是
     // 最終高度,而且沒有第二次抓取可以讓它長高。這一條把那個形狀擺出來 ——
     // 錨點在 a40,卡片在 a35(目標上方)—— 然後交給上面那個共用的 afterEach 去
     // 問唯一重要的問題:整段 render 有沒有讀過任何一張卡?jsdom 量不到 254px
@@ -575,11 +575,11 @@ describe("ChatArea 進房錨點優先(useChat 的 anchor 參數)", () => {
     ).map((n) => n.getAttribute("data-msg-id"));
     expect(rows.indexOf("a35-card")).toBeGreaterThanOrEqual(0);
     expect(rows.indexOf("a35-card")).toBeLessThan(rows.indexOf("a40"));
-    // 而且它是**收合的待回覆**卡:狀態圖示說待回覆(不是已回覆),但沒有選項、沒有
+    // 而且它是**收合的待我回覆**卡:狀態圖示說待我回覆(不是已回覆),但沒有選項、沒有
     // 輸入框 —— 也就是沒有東西在等著長出來。
     const card = container.querySelector('[data-reply-card-id="rc-1"]')!;
     expect(card.getAttribute("data-reply-card-status")).toBe("waiting");
-    expect(card.querySelector('[data-testid="reply-status-icon"]')?.getAttribute("aria-label")).toBe("待回覆");
+    expect(card.querySelector('[data-testid="reply-status-icon"]')?.getAttribute("aria-label")).toBe("待我回覆");
     expect(card.querySelectorAll(".reply-option")).toHaveLength(0);
     expect(card.querySelector(".reply-composer")).toBeNull();
   });

@@ -17,6 +17,7 @@ import { localTestWorkers } from "./local-test-workers";
 import { serviceWorkerRevisionDefine } from "./public-asset-version";
 import { NO_SEASONAL_SCHEDULE_ALIAS } from "./seasonal-test-alias";
 import { ZH_DEFAULT_LANGUAGE_ALIAS } from "./default-language-test-alias";
+import { themeColoursModule } from "./theme-colours-module";
 
 const testWorkers = localTestWorkers();
 
@@ -53,7 +54,10 @@ export default defineConfig({
     // App imports channel/browserChannel.ts, which reads __OC_SW_REV__ at load;
     // the harness's vite root is not frontend/, so name the public dir.
     ctViteConfig: {
-      plugins: [serviceWorkerRevisionDefine(fileURLToPath(new URL("./public", import.meta.url)))],
+      plugins: [
+        serviceWorkerRevisionDefine(fileURLToPath(new URL("./public", import.meta.url))),
+        themeColoursModule(),
+      ],
       resolve: { alias: [NO_SEASONAL_SCHEDULE_ALIAS, ZH_DEFAULT_LANGUAGE_ALIAS] },
     },
     trace: "off",

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mergeReplyCardRowWrite, mergeReplyCardWrite, secretCardMayStillChange } from "./replyCardReceipt";
+import { mergeReplyCardExternal, mergeReplyCardRowWrite, mergeReplyCardWrite, secretLapsed, settledCardMayStillChange } from "./replyCardReceipt";
 import type { ReplyCard, ReplyCardRow, ReplyCardSecretView, ReplyCardWriteReceipt } from "../api/adapter";
 
 const card = (secret: ReplyCardSecretView | null): ReplyCard => ({
@@ -72,7 +72,7 @@ describe("mergeReplyCardRowWrite on a secret card", () => {
   });
 });
 
-describe("secretCardMayStillChange", () => {
+describe("settledCardMayStillChange", () => {
   it.each([
     [waiting, false],
     [provided, true],
@@ -81,11 +81,83 @@ describe("secretCardMayStillChange", () => {
     [{ ...waiting, state: "replied" as const }, false],
     [{ ...waiting, state: "expired" as const }, false],
   ])("%j → %s", (secret, want) => {
-    expect(secretCardMayStillChange(card(secret))).toBe(want);
+    expect(settledCardMayStillChange(card(secret))).toBe(want);
   });
 
   it("a card of another kind never does", () => {
-    expect(secretCardMayStillChange(card(null))).toBe(false);
-    expect(secretCardMayStillChange(null)).toBe(false);
+    expect(settledCardMayStillChange(card(null))).toBe(false);
+    expect(settledCardMayStillChange(null)).toBe(false);
+  });
+});
+
+describe("an external card's own transitions", () => {
+  const external = { waitingFor: "Amy", allowAttachments: false, answeredTs: 40, link: "https://s.example/ask#t" };
+  const words = { optionIdxs: [0], text: "", attachments: [], secretProvided: false };
+  const confirmed = receipt({ answer: null });
+
+  it("answering or confirming keeps the link; voiding ends it", () => {
+    const before = { ...card(null), external };
+    expect(mergeReplyCardWrite(before, receipt({})).external).toEqual(external);
+    expect(mergeReplyCardWrite(before, confirmed).external).toEqual(external);
+    const voided = mergeReplyCardWrite(
+      before,
+      receipt({ status: "expired", answer: null, answeredTs: null, expiredTs: 60 }),
+    );
+    expect(voided.external).toEqual({ ...external, link: null });
+    expect(voided.status).toBe("expired");
+  });
+
+  it("a confirmed value is provided from the confirmation on; confirmed words answer without one", () => {
+    const before = { ...card(waiting), external };
+    expect(
+      mergeReplyCardWrite({ ...before, externalAnswer: { ...words, secretProvided: true } }, confirmed).secret,
+    ).toEqual({ ...waiting, state: "provided", providedTs: 50 });
+    expect(mergeReplyCardWrite({ ...before, externalAnswer: words }, confirmed).secret).toEqual({
+      ...waiting,
+      state: "replied",
+    });
+  });
+
+  it("the owner's own words replace a value from outside", () => {
+    const merged = mergeReplyCardWrite(
+      { ...card(provided), external, externalAnswer: { ...words, secretProvided: true } },
+      receipt({ answer: { optionIdxs: null, text: "用舊的", attachments: [] } }),
+    );
+    expect(merged.secret).toMatchObject({ state: "replied" });
+  });
+
+  it("a settled one can still change: its link may end, and whom it waits for is never fixed", () => {
+    expect(settledCardMayStillChange({ ...card(null), status: "answered", external })).toBe(true);
+    expect(
+      settledCardMayStillChange({ ...card(null), status: "answered", external: { ...external, link: null } }),
+    ).toBe(true);
+  });
+
+  it("a write changes what it names, and makes an ordinary card external", () => {
+    const written = { id: "rc-1", link: "https://s.example/ask#t" };
+    expect(mergeReplyCardExternal({ ...card(null), external }, written, { allowAttachments: true }).external).toEqual({
+      ...external,
+      allowAttachments: true,
+    });
+    expect(mergeReplyCardExternal({ ...card(null), external }, written, { waitingFor: "Bo" }).external).toEqual({
+      ...external,
+      waitingFor: "Bo",
+    });
+    expect(mergeReplyCardExternal(card(null), written, { waitingFor: "Amy" }).external).toEqual({
+      waitingFor: "Amy",
+      allowAttachments: false,
+      answeredTs: null,
+      link: "https://s.example/ask#t",
+    });
+  });
+});
+
+describe("secretLapsed", () => {
+  it.each([
+    ["a value nobody retrieved in time", { kind: "secret", status: "expired", answeredTs: 50 }, true],
+    ["a secret card voided unanswered", { kind: "secret", status: "expired", answeredTs: null }, false],
+    ["an ordinary voided card", { kind: "decision", status: "expired", answeredTs: null }, false],
+  ] as const)("%s", (_name, c, want) => {
+    expect(secretLapsed(c)).toBe(want);
   });
 });

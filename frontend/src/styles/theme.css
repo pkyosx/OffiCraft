@@ -35,6 +35,10 @@
   --canvas-bg-position: 0 0;
   --canvas-bg-size: auto;
   --canvas-bg-attachment: scroll;
+  /* The outline round the external answer page's octopus, and its shadows (external-ask.css). Not
+     --color-*: they stay the same in every theme, so no theme may set them. */
+  --ask-outline: #fff;
+  --ask-shadow: #000;
   --color-topbar-bg: var(--color-bg); /* 頂列 */
   --color-nav-bg: var(--color-bg);    /* 頁籤列 */
   --color-main-bg: var(--color-bg);   /* 內容區 */
@@ -118,6 +122,9 @@
   --color-step-waiting-external: var(--color-wait-external);
   --color-step-done: var(--color-success);
   --color-step-superseded: var(--color-status-duplicated);
+  /* 請示卡的框線與淡底:跟卡片狀態無關,一般與外部請示卡同色,只取這裡的色相,深淺由
+   * replies.css 決定。主題不填就跟隨。 */
+  --color-reply-card: var(--color-step-waiting-external);
   --color-answered: #6fbf73;           /* 已回覆 gate / reply answered 橄欖綠 */
   --color-on-warn: #17110a;            /* 琥珀 gate badge 底上深墨字 */
   --color-on-accent: #10131a;          /* accent/CTA 綠底、勾選框上深墨字/勾 */
