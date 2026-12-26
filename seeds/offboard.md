@@ -25,3 +25,4 @@ Before going offline, sort out the tasks in your hands and make sure all data th
 
    * `collected`: the stop procedure has started. If you are still alive afterwards or receive new work, do not call `report_stopped()` again; use `post_chat` to notify someone with the authority to change `desired_state`.
    * `already_reported`: a stop was already reported earlier; this call does not re-run the stop procedure. Act on the result of the first `report_stopped()`.
+
