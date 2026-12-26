@@ -46,6 +46,7 @@ const RENDER_SITES: Array<{ file: string; cls: string; what: string }> = [
   { file: "../App.tsx", cls: "nav-tab__badge", what: "nav tab — open tasks" },
   { file: "./ChatArea.tsx", cls: "nav-tab__badge", what: "chat header — this peer's waiting asks" },
   { file: "./ChatArea.tsx", cls: "nav-tab__badge", what: "chat header — this member's open tasks" },
+  { file: "./ChatArea.tsx", cls: "nav-tab__badge", what: "chat header — this member's reminders" },
   { file: "./OfficeSidebarTabs.tsx", cls: "office__tab-badge", what: "sidebar tab — staff unread" },
   { file: "./OfficeSidebarTabs.tsx", cls: "office__tab-badge", what: "sidebar tab — outsource unread" },
   { file: "./MemberCard.tsx", cls: "member-card__unread", what: "roster row — member unread" },
@@ -55,7 +56,7 @@ const RENDER_SITES: Array<{ file: string; cls: string; what: string }> = [
 /** How many literal `className="…"` occurrences each file is expected to carry. */
 const LITERALS_PER_FILE: Array<{ file: string; cls: string; count: number; note?: string }> = [
   { file: "../App.tsx", cls: "nav-tab__badge", count: 3 },
-  { file: "./ChatArea.tsx", cls: "nav-tab__badge", count: 2 },
+  { file: "./ChatArea.tsx", cls: "nav-tab__badge", count: 3 },
   {
     file: "./OfficeSidebarTabs.tsx",
     cls: "office__tab-badge",
@@ -110,7 +111,7 @@ describe("unread badge ring — one themeable slot, all render sites", () => {
         `${site.what} (${site.file}) must render className="${site.cls}"`
       ).toBe(true);
     }
-    expect(RENDER_SITES.length, "the audit found nine render sites").toBe(9);
+    expect(RENDER_SITES.length, "the audit found ten render sites").toBe(10);
   });
 
   it("the literal count per file matches the audit — a badge added or dropped shows up here", () => {

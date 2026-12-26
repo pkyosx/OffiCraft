@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { I18nProvider } from "../../src/i18n";
+import { RemindersProvider, type UseReminders } from "../../src/hooks/useReminders";
 import { ChatArea } from "../../src/components/ChatArea";
 import "../../src/components/office.css";
 import type { Member } from "../../src/types";
@@ -32,6 +33,23 @@ const MEMBER = {
 
 const noop = () => {};
 
+const written = async () => {};
+const remindersFor = (memberId: string, count: number): UseReminders => ({
+  reminders: Array.from({ length: count }, (_, i) => ({
+    id: `rm-${i}`,
+    memberId,
+    taskId: null, taskTitle: null,
+    recipientId: memberId,
+    body: "Send the comparison",
+    remindTs: 4102444800 + i,
+    createdBy: "owner",
+    createdTs: 1,
+  })),
+  create: written,
+  update: written,
+  remove: written,
+});
+
 export function ChatSuggestedRepliesStory({
   replies,
   allHeaderButtons = false,
@@ -39,6 +57,7 @@ export function ChatSuggestedRepliesStory({
   thread = [],
   waitingReplies,
   openTasks,
+  reminders,
   outsource = false,
 }: {
   /** Leave out for a peer without the suggested-replies button. */
@@ -51,16 +70,19 @@ export function ChatSuggestedRepliesStory({
   waitingReplies?: number;
   /** The task jump's open-task count (staff with allHeaderButtons only). */
   openTasks?: number;
+  /** The reminder button with this many reminders; left out = no button. */
+  reminders?: number;
   /** An outsource peer: no task jump, whatever allHeaderButtons says. */
   outsource?: boolean;
 }) {
   useState(() => thread.forEach(__injectMockChat));
   const [saved, setSaved] = useState(replies ?? []);
-  return (
+  const member = (outsource ? { ...MEMBER, id: "ow-ct", kind: "outsource", role: "", name } : { ...MEMBER, name }) as Member;
+  const room = (
     <I18nProvider>
       <div style={{ height: 700, display: "flex", flexDirection: "column" }} data-testid="host">
         <ChatArea
-          member={outsource ? { ...MEMBER, id: "ow-ct", kind: "outsource", role: "", name } : { ...MEMBER, name }}
+          member={member}
           suggestedReplies={saved}
           onSaveSuggestedReplies={replies ? setSaved : undefined}
           onOpenTasks={allHeaderButtons && !outsource ? noop : undefined}
@@ -70,5 +92,10 @@ export function ChatSuggestedRepliesStory({
         />
       </div>
     </I18nProvider>
+  );
+  return reminders === undefined ? (
+    room
+  ) : (
+    <RemindersProvider value={remindersFor(member.id, reminders)}>{room}</RemindersProvider>
   );
 }

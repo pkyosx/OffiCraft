@@ -14,6 +14,7 @@ import { useReplyCardWaitingCountFrom } from "../hooks/useReplyCards";
 import { useOpenTaskCountsByExecutor } from "../hooks/useTaskCount";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useChatGroups } from "../hooks/useChatGroups";
+import { RemindersScope } from "../hooks/useReminders";
 import { useChatSuggestedRepliesContext } from "../hooks/useChatSuggestedReplies";
 import { useSuggestedRepliesChat } from "../hooks/useSuggestedReplies";
 import { layoutTab, tabGroups } from "../lib/chatGroups";
@@ -1025,14 +1026,17 @@ export function OfficePage({
               <span>{t.office.backToMembers}</span>
             </button>
           )}
-          <ChatArea
-            key={chatProjection.member.id}
-            member={chatProjection.member}
-            {...chatProjection.slots}
-            members={members}
-            workers={outsource.workers}
-            rosterSettled={listsSettled && !error && !outsource.error}
-          />
+          {/* Keyed too: it holds the reminders of the member it last asked for. */}
+          <RemindersScope key={chatProjection.member.id} filter={{ recipientId: chatProjection.member.id }}>
+            <ChatArea
+              key={chatProjection.member.id}
+              member={chatProjection.member}
+              {...chatProjection.slots}
+              members={members}
+              workers={outsource.workers}
+              rosterSettled={listsSettled && !error && !outsource.error}
+            />
+          </RemindersScope>
         </section>
       )}
     </div>

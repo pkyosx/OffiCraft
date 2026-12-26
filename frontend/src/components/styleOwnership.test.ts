@@ -46,6 +46,7 @@ const DIR = join(__dirname);
  * exclusion list) is the real fix and is tracked separately. */
 const OWNED_SHEETS = [
   "machine-picker.css",
+  "reminders.css",
   "member-detail.css",
   "md-preview.css",
   // T-1f39: the retained-revision reader. Mounted from DocumentHistoryEntry —

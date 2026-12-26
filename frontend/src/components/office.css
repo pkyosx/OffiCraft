@@ -2008,7 +2008,8 @@
 .chat__search-toggle:hover,
 .chat__search-toggle[aria-expanded="true"],
 .chat__gallery-toggle:hover,
-.chat__gallery-toggle[aria-expanded="true"] {
+.chat__gallery-toggle[aria-expanded="true"],
+.chat__header-action[aria-expanded="true"] {
   color: var(--color-text-strong);
   background: color-mix(in srgb, var(--color-overlay) 6%, transparent);
 }
@@ -2036,15 +2037,15 @@
   .chat__header-actions {
     gap: 2px;
   }
-  /* Four buttons (staff): two right-aligned rows of two, so the name gets the
-   * width — one row of four leaves a 12-letter name ellipsized at 320px. The
+  /* Five buttons (staff): right-aligned rows of three and two, so the name gets the
+   * width — one row of five leaves a 12-letter name ellipsized at 320px. The
    * negative block margins sink the rows into the header's padding so the
    * header does not grow: `.chat__gallery` and `.chat-search__panel` hardcode
    * their top offset onto its height. */
   .chat__header-actions--stacked {
     flex-wrap: wrap;
     justify-content: flex-end;
-    width: calc(2 * 34px - 2px);
+    width: calc(3 * 34px - 2px);
     margin: -5px 0 -18px;
   }
   .chat__header-action,
