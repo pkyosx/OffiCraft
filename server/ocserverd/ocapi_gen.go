@@ -3996,7 +3996,7 @@ type ReplyCardExternalConfirmDTO struct {
 
 // ReplyCardExternalDTO Present only on an external reply card: one that a person outside OffiCraft answers through a link, without an account. The owner reads the answer before any member does (“answered_ts“).
 type ReplyCardExternalDTO struct {
-	// AnsweredTs When the external person answered; ``null`` before that. While the card is still ``waiting``, the answer waits for the owner, who alone reads it. Whoever may read the answer sees when it was last changed, everyone else when the first one arrived.
+	// AnsweredTs When the external person answered; ``null`` before that. While the card is still ``waiting``, the answer waits for the owner, who alone reads it. The owner reads when it was last changed, which is the version to confirm; everyone else reads when the first one arrived, also after the owner has confirmed or decided anew.
 	AnsweredTs *float64 `json:"answered_ts"`
 
 	// ExternalAllowAttachments Whether the person asked may attach files to the answer: at most 5 files of at most 20 MB each. It says nothing about whether the person sent any.

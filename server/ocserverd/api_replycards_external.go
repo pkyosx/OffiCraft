@@ -584,8 +584,10 @@ func (s *apiServer) externalDTOFor(reader externalReader, c ReplyCard, task *tas
 	if !c.IsExternal {
 		return nil
 	}
+	// 🔴 A member always reads when the first answer came, also once the owner
+	// confirmed: a later time would say that the answer was changed.
 	answeredTS := c.ExternalFirstAnsweredTS
-	if reader.readsAnswer(c) {
+	if reader.owner {
 		answeredTS = c.ExternalAnsweredTS
 	}
 	dto := &replyCardExternalDTO{

@@ -15200,7 +15200,7 @@ export interface components {
             external_allow_attachments: boolean;
             /**
              * Answered Ts
-             * @description When the external person answered; ``null`` before that. While the card is still ``waiting``, the answer waits for the owner, who alone reads it. Whoever may read the answer sees when it was last changed, everyone else when the first one arrived.
+             * @description When the external person answered; ``null`` before that. While the card is still ``waiting``, the answer waits for the owner, who alone reads it. The owner reads when it was last changed, which is the version to confirm; everyone else reads when the first one arrived, also after the owner has confirmed or decided anew.
              */
             answered_ts: number | null;
             /**

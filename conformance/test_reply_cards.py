@@ -1502,7 +1502,10 @@ def test_an_outside_answer_is_replaced_until_the_owner_confirms_the_version_he_r
     assert r.status_code == 409, r.text
     assert _get_card(client, asker.token, card_id) == told
     assert _confirm_external(client, owner_token, card_id).status_code == 200
-    assert _get_card(client, asker.token, card_id)["external_answer"]["text"] == "Friday"
+    card = _get_card(client, asker.token, card_id)
+    assert card["external_answer"]["text"] == "Friday"
+    assert card["external"]["answered_ts"] == told["external"]["answered_ts"], card
+    assert _get_card(client, owner_token, card_id)["external"]["answered_ts"] == second["answered_ts"]
     r = client.post(path, json={"text": "x", "replaces": second["answered_ts"]})
     assert r.status_code == 409, r.text
 

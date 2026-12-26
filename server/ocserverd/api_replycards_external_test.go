@@ -1987,6 +1987,41 @@ func TestHandleConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPost
 		}
 	})
 
+	t.Run("members never read that the answer was changed: the time is the first answer's, before and after", func(t *testing.T) {
+		f := newAPITestExternalFixture(t)
+		id := f.openBound(t)
+		f.answer(t, f.link(t, id), `{"text":"Friday"}`)
+		first := f.version(t, id)
+		f.change(t, id, `"text":"Monday"`)
+		last := f.version(t, id)
+		if first == last {
+			t.Fatalf("both versions are %s", first)
+		}
+		wantTimes := func(stage, pane string) {
+			t.Helper()
+			for _, c := range []struct{ name, reader, want string }{
+				{"author", f.kip, first}, {"bystander", f.mira, first},
+				{"admin agent", apiTestPrincipalToken(t, f.api, f.d, principalAdminAgent, "admin"), first}, {"owner", f.owner, last},
+			} {
+				row := apiTestReplyCardPane(t, f.h, c.reader, pane)[0].(map[string]any)
+				for where, card := range map[string]map[string]any{"card": f.card(t, id, c.reader), "row": row} {
+					got, _ := json.Marshal(card["external"].(map[string]any)["answered_ts"])
+					if string(got) != c.want {
+						t.Errorf("%s: the %s reads %s on the %s, want %s", stage, c.name, got, where, c.want)
+					}
+				}
+			}
+			if raw := apiTestExternalMCP(t, f, f.kip, "get_reply_card", `{"card_id":"`+id+`"}`); strings.Contains(raw, last) {
+				t.Errorf("%s: the member's tool shows the last time: %s", stage, raw)
+			}
+		}
+		wantTimes("under review", "")
+		f.confirm(t, id)
+		wantTimes("confirmed", "?status=answered")
+		f.mustWrite(t, "PUT", id, "/answer", `{"text":"Tuesday"}`)
+		wantTimes("decided anew", "?status=answered")
+	})
+
 	t.Run("the owner has to say which answer", func(t *testing.T) {
 		f := newAPITestExternalFixture(t)
 		id := f.open(t, f.kip)
