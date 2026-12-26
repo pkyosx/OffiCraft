@@ -24,11 +24,18 @@ else
   bash "$ROOT/bin/build-console"
   CONSOLE_DIST="$ROOT/frontend/dist"
 fi
+# OC_MEMBERS_DIST names member programs that are already built and signed, for
+# bin/build-bindist. Resolved here, before the cd below.
+if [[ -n "${OC_MEMBERS_DIST:-}" ]]; then
+  [[ -d "$OC_MEMBERS_DIST" ]] || { echo "[build] FATAL: OC_MEMBERS_DIST=$OC_MEMBERS_DIST is not a folder" >&2; exit 1; }
+  OC_MEMBERS_DIST="$(cd "$OC_MEMBERS_DIST" && pwd)"
+  export OC_MEMBERS_DIST
+fi
 
 # M4 switch: the deploy artifact is the Go server with the SPA, the seed .md
 # files, AND the prebuilt binaries + frozen MCP catalog baked in (go:embed).
 # Stage the fresh dist into webdist/, the repo-root seeds into seedsdist/, and
-# a fresh ocwarden/ocagent build + spec/mcp-catalog.json into bindist/
+# the ocwarden/ocagent builds + spec/mcp-catalog.json into bindist/
 # (chicken-and-egg: the two CLI binaries MUST be built before the ocserverd
 # build that embeds them — bin/build-bindist owns that ordering), then build
 # the deploy binary into .deploy/ (gitignored). Assets are served EMBED-ONLY
@@ -84,8 +91,9 @@ for platform in ${OC_BUILD_CROSS_PLATFORMS:-}; do
     -ldflags="$LDFLAGS" \
     -o "$ROOT/.deploy/$goos-$goarch/ocserverd" .)
 done
-# NO CODE SIGNING HAPPENS HERE, AND THERE IS NO WAY TO ASK FOR IT (T-0398, owner
-# 2026-07-31). This build produces whatever `go build` produces — an adhoc
+# NO macOS CODE SIGNING HAPPENS HERE, AND THERE IS NO WAY TO ASK FOR IT (T-0398,
+# owner 2026-07-31). (The signed lists that come with OC_CONSOLE_DIST and
+# OC_MEMBERS_DIST were made elsewhere; this only embeds them.) This build produces whatever `go build` produces — an adhoc
 # signature whose cdhash changes every build — and that is the whole story. The
 # machinery that used to sign this artifact with a stable self-signed identity
 # (bin/codesign-artifact, bin/setup-codesign-cert, bin/build-release,

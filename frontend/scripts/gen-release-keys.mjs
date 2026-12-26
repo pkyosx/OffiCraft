@@ -11,7 +11,7 @@ const frame = {};
 runInNewContext(readFileSync(here("../frame/keys.js"), "utf8"), { self: frame });
 
 const points = (frame.OC_FRAME_KEYS ?? []).map(({ kty, crv, x, y }) => {
-  const [px, py] = [x, y].map((v) => Buffer.from(v, "base64url"));
+  const [px, py] = [x, y].map((v) => Buffer.from(v ?? "", "base64url"));
   if (kty !== "EC" || crv !== "P-256" || px.length !== 32 || py.length !== 32) throw new Error("frame/keys.js lists a key that is not ECDSA P-256");
   return `04${px.toString("hex")}${py.toString("hex")}`;
 });

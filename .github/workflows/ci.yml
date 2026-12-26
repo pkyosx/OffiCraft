@@ -79,7 +79,7 @@
 #
 # ⚠️ The jobs at the bottom are main-only: notify-main-red (T-5d3b), which speaks
 # only when a round failed, and auto-beta (T-9fe3), which publishes a prerelease
-# when one is green, after build-console and sign-console made the console it
+# when one is green, after the release steps between them built and signed what it
 # ships. None of them CHECKS anything, which is the whole of what the
 # "main runs no check a pull request does not" rule protects.
 #
@@ -89,7 +89,7 @@
 # one it cannot read is a FAILURE that names the lines. A not-a-gate must pin
 # itself to refs/heads/main and a gate must NOT, so a real gate cannot be excused
 # from the set by relabelling it.
-# ⚠️ AND THE NON-GATES ARE A CLOSED ROLL-CALL: exactly these two, no more. A THIRD
+# ⚠️ AND THE NON-GATES ARE A CLOSED ROLL-CALL: notify-main-red and auto-beta. A THIRD
 # job declaring itself not-a-gate reddens even when it is labelled honestly,
 # because leaving auto-beta's required set is a decision with an owner ruling
 # behind it. Adding one means editing the guard, which is the point.
@@ -106,13 +106,14 @@
 # which GitHub rejects as a whole-file startup failure: zero jobs.
 #
 # NO GATE IN THIS WORKFLOW USES A SECRET, by design — so a fork PR runs the
-# identical, complete check. Two jobs read one secret each: notify-main-red a
-# webhook URL, sign-console the key that signs the console. Neither job runs for a
-# pull request, and auto-beta-guard (W8) keeps the key in that one step.
+# identical, complete check. Three jobs read one secret each: notify-main-red a
+# webhook URL, sign-console and sign-release the key that signs a release. None of
+# them runs for a pull request, and auto-beta-guard (W8) keeps the key in the one
+# signing step of those two.
 #
 # The workflow is not permission-FREE, which is a different claim: the gate cells
-# use no token at all, and auto-beta alone holds `permissions: contents: write`
-# using the built-in GITHUB_TOKEN.
+# use no token at all, build-release reads this run's verdict with one, and auto-beta
+# alone holds `permissions: contents: write`, using the built-in GITHUB_TOKEN.
 name: ci
 
 # ⚠️ THIS BLOCK IS READ by bin/tests/auto-beta-guard.sh (W7), and it is the ONE
@@ -572,7 +573,10 @@ jobs:
       - linux-go-checks
       - macos-e2e
       - build-console
+      - build-members
       - sign-console
+      - build-release
+      - sign-release
       - auto-beta
     if: failure() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -649,18 +653,29 @@ jobs:
             --data-binary @- "$MAIN_RED_WEBHOOK_URL" >/dev/null
 
   # ---------------------------------------------------------------------------
-  # THE CONSOLE, BUILT AND THEN SIGNED, IN TWO JOBS. The page on the static host
-  # runs any console signed with OC_CONSOLE_SIGNING_KEY, and a leaked key cannot be
-  # withdrawn from pages already published. Building runs code of every installed
-  # npm package, and such code can change any file and read any process of its own
-  # job. So the two never share one: build-console has no secret, and sign-console
-  # gets none of its files, only the list of them as one line of text (a job
-  # output), which the signer checks before use. Not an artifact: unpacking an
-  # archive that a package could have made can write outside its folder, over the
-  # signer. A package can still change the console that gets signed.
+  # THE RELEASE, IN SIX JOBS: build-console, build-members, sign-console,
+  # build-release, sign-release, auto-beta. Every one waits for every gate itself, so
+  # a commit that failed a check gets neither a signature nor a Mac.
   #
-  # Linux: the console holds nothing of the platform it was built on (JavaScript,
-  # and wasm that Go cross-compiles), and macOS runners are scarce.
+  # Why so many: OC_CONSOLE_SIGNING_KEY signs the console, the member programs and the
+  # release's files. The page on the static host and every installed station and
+  # machine trust what it signed, and a leaked key cannot be withdrawn from them.
+  # Building runs code of every installed npm package, and such code can change any
+  # file and read any process of its own job. So the key and a build never share a
+  # job: a job that builds has no secret, and a job that signs gets no file of it,
+  # only the list of its files as one line of text (a job output), which the signer
+  # checks before use. Not an artifact: unpacking an archive that a package could
+  # have made can write outside its folder, over the signer. A package can still
+  # change the console that gets signed. The token that can publish is in a third
+  # kind of job, which builds nothing.
+  #
+  # A job may be re-run alone. The version comes from build-release and nowhere else,
+  # and auto-beta takes only files that the signed list names for that version, so a
+  # re-run publishes that version or fails. Re-running a build runs everything after
+  # it again, on its new files. 🔴 Do not compute a version in a second job.
+  #
+  # Linux where possible: macOS runners are scarce, and the console holds nothing of
+  # the platform it was built on (JavaScript, and wasm that Go cross-compiles).
   build-console:
     # oc-job-role: release-step
     needs:
@@ -718,13 +733,89 @@ jobs:
           # A re-run finds the artifact of the attempt before it.
           overwrite: true
 
+  # ocwarden and ocagent for every platform. A machine compares them with a signed
+  # list that ocserverd carries, so they have to be built and signed before ocserverd
+  # is. Not in build-console: npm packages run there.
+  # 🔴 No cache here or in any job after it: jobs that run npm packages save to the
+  # same one, and what they put there would be compiled into what gets signed.
+  build-members:
+    # oc-job-role: release-step
+    needs:
+      - go-checks
+      - frontend-checks
+      - frontend-ct
+      - drift-checks
+      - contract-guards
+      - conformance
+      - hygiene
+      - bin-guards
+      - tcc-anchor
+      - e2e-isolation-guard
+      - linux-go-checks
+      - macos-e2e
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      files: ${{ steps.list.outputs.files }}
+    steps:
+      # The whole history, as in build-release: ocagent is stamped with the short
+      # commit id, git makes that longer the more objects a clone has, and bin/release
+      # refuses a stamp of another length than its own.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - name: is this commit still main's head
+        id: freshness
+        run: bash bin/still-main-head
+      - uses: actions/setup-go@v6
+        if: steps.freshness.outputs.fresh == 'yes'
+        with:
+          go-version: '1.26.12'
+          check-latest: false
+          cache: false
+      # The mark is what makes an installed ocwarden ask for signatures.
+      - name: build the member programs
+        if: steps.freshness.outputs.fresh == 'yes'
+        env:
+          OC_SIGNED_RELEASE_MARK: '1'
+        run: bash bin/build-bindist
+      - name: list the member programs
+        id: list
+        if: steps.freshness.outputs.fresh == 'yes'
+        run: |
+          FILES="$(bash bin/release list-members server/ocserverd/bindist)"
+          echo "files=$FILES" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.freshness.outputs.fresh == 'yes'
+        with:
+          name: member-programs
+          path: server/ocserverd/bindist/*/*
+          if-no-files-found: error
+          overwrite: true
+
   # 🔴 Add no action, no download and nothing that installs or restores a cache:
   # whatever runs in this job can take the key. That includes setup-node; the
-  # signer needs nothing newer than the node of the runner's image. auto-beta-guard
+  # signers need nothing newer than the node of the runner's image. auto-beta-guard
   # (W8) pins this whole job.
   sign-console:
     # oc-job-role: release-step
-    needs: [build-console]
+    needs:
+      - go-checks
+      - frontend-checks
+      - frontend-ct
+      - drift-checks
+      - contract-guards
+      - conformance
+      - hygiene
+      - bin-guards
+      - tcc-anchor
+      - e2e-isolation-guard
+      - linux-go-checks
+      - macos-e2e
+      - build-console
+      - build-members
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     # The key is a secret of this environment, which only main may use. As a
@@ -732,31 +823,233 @@ jobs:
     environment: release
     timeout-minutes: 10
     outputs:
-      signed: ${{ steps.sign.outputs.signed }}
+      console: ${{ steps.sign.outputs.console }}
+      members: ${{ steps.sign.outputs.members }}
     steps:
       - uses: actions/checkout@v5
       - name: is this commit still main's head
         id: freshness
         run: bash bin/still-main-head
       # The sequence is the commit's time: a browser refuses a console with a lower
-      # one than it has run. The signed file goes out as base64: an output of one
+      # one than it has run. The signed files go out as base64: an output of one
       # line needs no delimiter.
-      - name: sign the console
+      - name: sign the console and the member programs
         id: sign
         if: steps.freshness.outputs.fresh == 'yes'
         env:
           OC_CONSOLE_SIGNING_KEY: ${{ secrets.OC_CONSOLE_SIGNING_KEY }}
           OC_CONSOLE_FILES: ${{ needs.build-console.outputs.files }}
+          OC_SIGN_FILES: ${{ needs.build-members.outputs.files }}
         run: |
           set -o pipefail
           if [[ -z "$OC_CONSOLE_SIGNING_KEY" ]]; then
-            echo "::error::the environment 'release' has no secret OC_CONSOLE_SIGNING_KEY, so the console cannot be signed and no beta is published." >&2
+            echo "::error::the environment 'release' has no secret OC_CONSOLE_SIGNING_KEY, so nothing can be signed and no beta is published." >&2
             exit 1
           fi
           printf '%s\n' "$OC_CONSOLE_SIGNING_KEY" \
             | node frontend/scripts/sign-console-bundle.mjs "$(git show -s --format=%ct HEAD)" "$RUNNER_TEMP/console-bundle.signed"
-          SIGNED="$(base64 < "$RUNNER_TEMP/console-bundle.signed" | tr -d '\n')"
-          echo "signed=$SIGNED" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$OC_CONSOLE_SIGNING_KEY" \
+            | node frontend/scripts/sign-file-list.mjs members "$RUNNER_TEMP/members.signed"
+          CONSOLE="$(base64 < "$RUNNER_TEMP/console-bundle.signed" | tr -d '\n')"
+          MEMBERS="$(base64 < "$RUNNER_TEMP/members.signed" | tr -d '\n')"
+          echo "console=$CONSOLE" >> "$GITHUB_OUTPUT"
+          echo "members=$MEMBERS" >> "$GITHUB_OUTPUT"
+
+  # The one Mac of the release: bin/release build refuses to run anywhere but
+  # darwin/arm64 (the darwin-arm64 asset is built natively; linux is cross-built).
+  build-release:
+    # oc-job-role: release-step
+    needs:
+      - go-checks
+      - frontend-checks
+      - frontend-ct
+      - drift-checks
+      - contract-guards
+      - conformance
+      - hygiene
+      - bin-guards
+      - tcc-anchor
+      - e2e-isolation-guard
+      - linux-go-checks
+      - macos-e2e
+      - build-console
+      - build-members
+      - sign-console
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 60
+    # A job-level block replaces the set wholesale, and bin/release's CI gate cannot
+    # read this run's verdict without `actions: read`: it would refuse to build.
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.tag.outputs.tag }}
+      files: ${{ steps.list.outputs.files }}
+    steps:
+      # BOTH inputs are load-bearing. fetch-depth: 0 is needed twice over —
+      # bin/release cuts a staging worktree with `git worktree add --detach <sha>`,
+      # which needs the commit's real history; and bin/next-beta-tag compares
+      # against every existing git tag. fetch-tags is spelled out rather than
+      # inferred from fetch-depth, because a tagless checkout leaves
+      # `git tag --list` at rc=0 with zero output.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - name: is this commit still main's head
+        id: freshness
+        run: bash bin/still-main-head
+      - uses: actions/setup-go@v6
+        if: steps.freshness.outputs.fresh == 'yes'
+        with:
+          go-version: '1.26.12'
+          check-latest: false
+          cache: false
+      - uses: actions/setup-node@v5
+        if: steps.freshness.outputs.fresh == 'yes'
+        with:
+          node-version: '22.10.0'
+          check-latest: false
+          package-manager-cache: false
+
+      # The version number is computed, or the one asked for is checked, by a
+      # script in the repo, not by inline shell here. It is read-only and creates
+      # nothing. A push has no inputs, so OC_ASKED_VERSION is then empty.
+      - name: compute the next beta tag
+        id: tag
+        if: steps.freshness.outputs.fresh == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OC_ASKED_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          set -o pipefail
+          TAG="$(bash bin/next-beta-tag ${OC_ASKED_VERSION:+--as "$OC_ASKED_VERSION"})"
+          [[ -n "$TAG" ]] || { echo "bin/next-beta-tag printed nothing" >&2; exit 1; }
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "next beta tag: $TAG"
+
+      # bin/release checks every file of both against the signed lists, so anything
+      # but the listed files stops there. 🔴 Not download-artifact v4 to v6: from an
+      # archive made for it they write outside the folder, here over the scripts that
+      # build the release.
+      - uses: actions/download-artifact@v8
+        if: steps.freshness.outputs.fresh == 'yes'
+        with:
+          name: console-dist
+          path: ${{ runner.temp }}/console
+      - uses: actions/download-artifact@v8
+        if: steps.freshness.outputs.fresh == 'yes'
+        with:
+          name: member-programs
+          path: ${{ runner.temp }}/members
+      - name: put the signed lists beside the files they list
+        if: steps.freshness.outputs.fresh == 'yes'
+        env:
+          OC_SIGNED_CONSOLE: ${{ needs.sign-console.outputs.console }}
+          OC_SIGNED_MEMBERS: ${{ needs.sign-console.outputs.members }}
+        run: |
+          printf '%s' "$OC_SIGNED_CONSOLE" | base64 --decode > "$RUNNER_TEMP/console/console-bundle.signed"
+          printf '%s' "$OC_SIGNED_MEMBERS" | base64 --decode > "$RUNNER_TEMP/members/members.signed"
+
+      # --target is the commit this run was triggered by, NOT whatever main points
+      # at when the job finally starts. The CI gate in it reads THIS run's own job
+      # conclusions from the Actions API, with GH_TOKEN: a hosted runner shares its
+      # egress IP and the anonymous quota is 60/hour per IP.
+      #
+      # Values reach the shell through `env:`, never interpolated into the script
+      # body — closing the seam rather than fixing a live hole, but "the values
+      # happen to be safe today" is not a property anything enforces.
+      - name: build and verify the release's files
+        if: steps.freshness.outputs.fresh == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OC_TAG: ${{ steps.tag.outputs.tag }}
+          OC_TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -o pipefail
+          bash bin/release build \
+            --beta "$OC_TAG" \
+            --target "$OC_TARGET_SHA" \
+            --console "$RUNNER_TEMP/console" \
+            --members "$RUNNER_TEMP/members" 2>&1 | tee "$RUNNER_TEMP/build.log"
+      - name: list the release's files
+        id: list
+        if: steps.freshness.outputs.fresh == 'yes'
+        env:
+          OC_TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          FILES="$(bash bin/release list-files "$OC_TAG")"
+          echo "files=$FILES" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.freshness.outputs.fresh == 'yes'
+        with:
+          name: release-files
+          path: |
+            dist/release/*.tar.gz
+            dist/release/install.sh
+            dist/release/checksums.txt
+          if-no-files-found: error
+          overwrite: true
+          # The tarballs are compressed already.
+          compression-level: 0
+      - name: upload the build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-release-log
+          path: ${{ runner.temp }}/build.log
+          if-no-files-found: warn
+          overwrite: true
+
+  # 🔴 The same rules as for sign-console, and pinned the same way.
+  sign-release:
+    # oc-job-role: release-step
+    needs:
+      - go-checks
+      - frontend-checks
+      - frontend-ct
+      - drift-checks
+      - contract-guards
+      - conformance
+      - hygiene
+      - bin-guards
+      - tcc-anchor
+      - e2e-isolation-guard
+      - linux-go-checks
+      - macos-e2e
+      - build-console
+      - build-members
+      - sign-console
+      - build-release
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 10
+    outputs:
+      release: ${{ steps.sign.outputs.release }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: is this commit still main's head
+        id: freshness
+        run: bash bin/still-main-head
+      - name: sign the list of the release's files
+        id: sign
+        if: steps.freshness.outputs.fresh == 'yes'
+        env:
+          OC_CONSOLE_SIGNING_KEY: ${{ secrets.OC_CONSOLE_SIGNING_KEY }}
+          OC_SIGN_FILES: ${{ needs.build-release.outputs.files }}
+          OC_TAG: ${{ needs.build-release.outputs.version }}
+        run: |
+          set -o pipefail
+          if [[ -z "$OC_CONSOLE_SIGNING_KEY" ]]; then
+            echo "::error::the environment 'release' has no secret OC_CONSOLE_SIGNING_KEY, so nothing can be signed and no beta is published." >&2
+            exit 1
+          fi
+          printf '%s\n' "$OC_CONSOLE_SIGNING_KEY" \
+            | node frontend/scripts/sign-file-list.mjs release "$RUNNER_TEMP/release.signed" "$OC_TAG"
+          RELEASE="$(base64 < "$RUNNER_TEMP/release.signed" | tr -d '\n')"
+          echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
 
   # ---------------------------------------------------------------------------
   # AUTOMATIC BETA ON A GREEN TRUNK (T-9fe3). Landing on main did not put anything
@@ -795,19 +1088,11 @@ jobs:
   # (ruling 2, 2026-08-05), which is why there is deliberately NO throttle, no
   # approval environment and no confirmation gate here.
   #
-  # WHY macos-15: bin/release publish refuses to run anywhere but darwin/arm64
-  # (the darwin-arm64 asset is built natively; linux is cross-built), and it
-  # builds the real product there.
-  # ⚠️ THIS USED TO SAY it runs the full bin/ci.sh in a staging worktree first.
-  # That stopped being true at T-7e6c, which replaced the local round with a read
-  # of THIS workflow's verdict on the same commit (owner card rc-56fecb4d5aa3);
-  # bin/release has had no non-comment call to ci.sh since. Checked on 0f84a859.
-  #
   # WHY needs LISTS EVERY GATE JOB: "the trunk is green" has to mean all of the
   # checks, not the cheap ones. A `needs` that falls behind a newly-added gate
   # would publish on a partially-checked commit, so the guard computes the set
   # difference both ways rather than comparing against a hardcoded list.
-  # ⚠️ EVERY GATE and the two release steps above, and deliberately NOTHING ELSE —
+  # ⚠️ EVERY GATE and the release steps above, and deliberately NOTHING ELSE —
   # notify runs only on failure, so needing it would mean this job never runs, and
   # needing each other would be a `needs` cycle GitHub answers with zero scheduled
   # jobs.
@@ -827,18 +1112,19 @@ jobs:
       - linux-go-checks
       - macos-e2e
       - build-console
+      - build-members
       - sign-console
+      - build-release
+      - sign-release
     # Both halves are required, and they exclude different things. The ref test
     # keeps a run started by hand on a working branch from publishing it. The event
     # test excludes any OTHER trigger that also reports refs/heads/main, a schedule
     # for example. bin/tests/auto-beta-guard.sh requires both.
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
-    runs-on: macos-15
-    # A budget, not a measurement: reading this round's verdict on a hosted macOS
-    # runner plus a real product build plus the upload. (It used to include a
-    # full local bin/ci.sh; T-7e6c removed that — see the note on runs-on above.)
-    timeout-minutes: 90
-    # The ONLY elevated permission in this workflow, and it lives on this job
+    # Linux, on amd64: the check below runs the linux-amd64 programs of the release.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # The ONLY permission to write in this workflow, and it lives on this job
     # alone — the workflow default stays read-only, so the gate cells cannot write
     # anything even by mistake. Built-in GITHUB_TOKEN only: no PAT.
     #
@@ -855,106 +1141,82 @@ jobs:
       contents: write
       actions: read
     steps:
-      # BOTH inputs are load-bearing. fetch-depth: 0 is needed twice over —
-      # bin/release cuts a staging worktree with `git worktree add --detach <sha>`,
-      # which needs the commit's real history; and bin/next-beta-tag compares
-      # against every existing git tag. fetch-tags is spelled out rather than
-      # inferred from fetch-depth, because a tagless checkout leaves
-      # `git tag --list` at rc=0 with zero output.
+      # The whole history and the tags, for bin/next-beta-tag and the commit's keys.
+      # 🔴 persist-credentials: false. Checkout otherwise leaves this job's token,
+      # which can write, in .git/config, and the check below runs programs that were
+      # just built. bin/still-main-head only reads a public repository.
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
           fetch-tags: true
-
-      # 🔴 No cache in a job that can write: jobs that run npm packages save to the
-      # same one, and what they put there would be compiled and run here.
+          persist-credentials: false
+      # Checked again although the jobs before it did: this job can start much later,
+      # and can be re-run alone.
+      - name: is this commit still main's head
+        id: freshness
+        run: bash bin/still-main-head
       - uses: actions/setup-go@v6
+        if: steps.freshness.outputs.fresh == 'yes'
         with:
           go-version: '1.26.12'
           check-latest: false
           cache: false
-
       - uses: actions/setup-node@v5
+        if: steps.freshness.outputs.fresh == 'yes'
         with:
           node-version: '22.10.0'
           check-latest: false
           package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        if: steps.freshness.outputs.fresh == 'yes'
+        with:
+          name: release-files
+          path: dist/release
+      - name: put the signed list beside the release's files
+        if: steps.freshness.outputs.fresh == 'yes'
+        env:
+          OC_SIGNED_RELEASE: ${{ needs.sign-release.outputs.release }}
+        run: printf '%s' "$OC_SIGNED_RELEASE" | base64 --decode > dist/release/release.signed
 
-      # bin/release builds the product here, and the secret scan in this repo
-      # treats a missing gitleaks as a FAILURE rather than a skip — so the tool
-      # has to be present on this runner. Same reason hygiene installs it.
-      # (This line used to say bin/release runs the full bin/ci.sh. It has not
-      # done that since T-7e6c.)
-      - name: install gitleaks
-        run: brew install gitleaks
+      # 🔴 No token in this step: it runs the programs that were just built. It is the
+      # only time they check a release before every station has to: a station verifies
+      # with the version it already runs, so a mistake there would show one release
+      # later, when no station can take the fix any more.
+      - name: check the release, with its own programs too
+        if: steps.freshness.outputs.fresh == 'yes'
+        env:
+          OC_TAG: ${{ needs.build-release.outputs.version }}
+          OC_TARGET_SHA: ${{ github.sha }}
+        run: bash bin/release check --beta "$OC_TAG" --target "$OC_TARGET_SHA"
 
-      # Checked again although sign-console did: this job can start much later, and
-      # can be re-run alone.
-      - name: is this commit still main's head (a re-run of an old run must not publish)
-        id: freshness
-        run: bash bin/still-main-head
-
-      # The version number is computed, or the one asked for is checked, by a
-      # script in the repo, not by inline shell here. It is read-only and creates
-      # nothing. A push has no inputs, so OC_ASKED_VERSION is then empty.
-      - name: compute the next beta tag
-        id: tag
+      # The version was chosen when build-release ran. In a re-run of this job alone
+      # it may be taken by now, or no longer be the greatest.
+      - name: is the version still greater than every existing one
         if: steps.freshness.outputs.fresh == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
-          OC_ASKED_VERSION: ${{ github.event.inputs.version }}
-        run: |
-          set -o pipefail
-          TAG="$(bash bin/next-beta-tag ${OC_ASKED_VERSION:+--as "$OC_ASKED_VERSION"})"
-          [[ -n "$TAG" ]] || { echo "bin/next-beta-tag printed nothing" >&2; exit 1; }
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "next beta tag: $TAG"
+          OC_TAG: ${{ needs.build-release.outputs.version }}
+        run: bash bin/next-beta-tag --as "$OC_TAG"
 
-      # --target is the commit this run was triggered by, NOT whatever main points
-      # at when the job finally starts. --no-settle is the owner's ruling 1. This
-      # command still applies the full CI gate and still reads back what GitHub
-      # stored; neither is skippable. The gate reads THIS run's own job
-      # conclusions from the Actions API, which is why `GH_TOKEN` below is
-      # load-bearing for more than `gh`: bin/release authenticates that read with
-      # it (and the job's `actions: read` is what makes the token acceptable).
-      # Anonymous still works for a hand-run publish, but a hosted runner shares
-      # its egress IP and the anonymous quota is 60/hour per IP.
+      # --no-settle is the owner's ruling 1. This command applies the full CI gate
+      # again, checks every file against the signed lists again and still reads back
+      # what GitHub stored; none of them is skippable.
       #
       # ⚠️ THE RELEASE IS CREATED BEFORE IT IS VERIFIED, AND NOTHING ROLLS IT BACK.
       # bin/release uploads and only then reads back what GitHub stored; there is
       # no `gh release delete` anywhere in it. So a RED job does not imply "no beta
       # exists". Cleaning that up is a human action; see docs/dev/README.md.
-      #
-      # Values reach the shell through `env:`, never interpolated into the script
-      # body — closing the seam rather than fixing a live hole, but "the values
-      # happen to be safe today" is not a property anything enforces.
-      #
-      # --console is what build-console built, with the file sign-console signed.
-      # bin/release checks every file of it, so anything but the listed files stops
-      # there. 🔴 Not download-artifact v4 to v6: from an archive made for it they
-      # write outside the folder, here over the scripts that publish.
-      - uses: actions/download-artifact@v8
-        if: steps.freshness.outputs.fresh == 'yes'
-        with:
-          name: console-dist
-          path: ${{ runner.temp }}/console
-      - name: put the signed file beside the console
-        if: steps.freshness.outputs.fresh == 'yes'
-        env:
-          OC_SIGNED_CONSOLE: ${{ needs.sign-console.outputs.signed }}
-        run: printf '%s' "$OC_SIGNED_CONSOLE" | base64 --decode > "$RUNNER_TEMP/console/console-bundle.signed"
       - name: publish the beta (prerelease) for this commit
         if: steps.freshness.outputs.fresh == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
-          OC_TAG: ${{ steps.tag.outputs.tag }}
+          OC_TAG: ${{ needs.build-release.outputs.version }}
           OC_TARGET_SHA: ${{ github.sha }}
         run: |
           set -o pipefail
           bash bin/release publish \
             --beta "$OC_TAG" \
             --target "$OC_TARGET_SHA" \
-            --console "$RUNNER_TEMP/console" \
             --no-settle 2>&1 | tee "$RUNNER_TEMP/publish.log"
 
       - name: upload the publish log
@@ -964,3 +1226,4 @@ jobs:
           name: auto-beta-publish-log
           path: ${{ runner.temp }}/publish.log
           if-no-files-found: warn
+          overwrite: true

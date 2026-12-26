@@ -51,7 +51,8 @@
 # thing that can exercise the version-stamp check, which reads `go version -m`).
 # It is resolved by absolute path the same way bin/ci.sh does it, because the
 # launchd autodeploy job runs with a minimal PATH. `node` is required too: the
-# fixture's console is signed and checked by the real scripts, with throwaway keys.
+# fixture's console, programs and release are signed and checked by the real
+# scripts, with throwaway keys.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -138,6 +139,7 @@ if [[ "${1:-}" == "api" ]]; then
   esac
 fi
 if [[ "${1:-}" == "release" && ( "${2:-}" == "create" || "${2:-}" == "edit" ) ]]; then
+  [[ -z "${ORDER_WIRE:-}" ]] || echo "upload" >> "$ORDER_WIRE"
   exit "${GH_WRITE_RC:-0}"
 fi
 echo "unexpected gh invocation: $*" >&2
@@ -251,9 +253,11 @@ SHA="0123456789abcdef0123456789abcdef01234567"
 TARBALL="officraft-$TAG-darwin-arm64.tar.gz"
 TARBALL_LINUX_AMD64="officraft-$TAG-linux-amd64.tar.gz"
 TARBALL_LINUX_ARM64="officraft-$TAG-linux-arm64.tar.gz"
-# The two linux tarball entries, ready to splice into a hand-written asset array.
-LINUX_ASSETS='{"name":"'"$TARBALL_LINUX_AMD64"'","state":"uploaded","size":4096},
-  {"name":"'"$TARBALL_LINUX_ARM64"'","state":"uploaded","size":4096},'
+# The two linux tarballs and the signed list, ready to splice into a hand-written
+# asset array.
+REST_ASSETS='{"name":"'"$TARBALL_LINUX_AMD64"'","state":"uploaded","size":4096},
+  {"name":"'"$TARBALL_LINUX_ARM64"'","state":"uploaded","size":4096},
+  {"name":"release.signed","state":"uploaded","size":512},'
 stored_json() { # stored_json [key=value ...]  (values are raw JSON)
   python3 - "$@" <<PY
 import json, sys
@@ -266,6 +270,7 @@ rel = {
     {"name": "$TARBALL_LINUX_ARM64", "state": "uploaded", "size": 4096},
     {"name": "install.sh",   "state": "uploaded", "size": 2048},
     {"name": "checksums.txt","state": "uploaded", "size": 128},
+    {"name": "release.signed","state": "uploaded", "size": 512},
   ],
 }
 for arg in sys.argv[1:]:
@@ -295,12 +300,13 @@ check "S0 a correct prerelease reads back clean" "0" "$RC"
 check "S0 line 1 of the contract is the targetCommitish" "$SHA" "$(printf '%s\n' "$OUT" | grep -v '^\[release\]' | sed -n '1p')"
 check "S0 line 2 of the contract is isLatest (no GH_LATEST_JSON stubbed -> False)" "False" \
   "$(printf '%s\n' "$OUT" | grep -v '^\[release\]' | sed -n '2p')"
-check "S0 the fingerprint is name<TAB>size for all 5 assets, sorted" \
+check "S0 the fingerprint is name<TAB>size for all 6 assets, sorted" \
   "checksums.txt	128
 install.sh	2048
 $TARBALL	4096
 $TARBALL_LINUX_AMD64	4096
-$TARBALL_LINUX_ARM64	4096" \
+$TARBALL_LINUX_ARM64	4096
+release.signed	512" \
   "$(printf '%s\n' "$OUT" | grep -v '^\[release\]' | sed -n '3,$p')"
 
 # S0-latest: --latest read-back is an ENFORCED, not merely informational, check
@@ -399,7 +405,7 @@ esac
 
 GH_VIEW_JSON="$(stored_json "assets=$(assets_json '[
   {"name":"'"$TARBALL"'","state":"starter","size":4096},
-  '"$LINUX_ASSETS"'
+  '"$REST_ASSETS"'
   {"name":"install.sh","state":"uploaded","size":2048},
   {"name":"checksums.txt","state":"uploaded","size":128}]')")" \
   release_fn verify_stored_release "$TAG" "$SHA" prerelease
@@ -407,7 +413,7 @@ named_failure "S10 an asset is present but state!=uploaded (not downloadable)" a
 
 GH_VIEW_JSON="$(stored_json "assets=$(assets_json '[
   {"name":"'"$TARBALL"'","state":"uploaded","size":0},
-  '"$LINUX_ASSETS"'
+  '"$REST_ASSETS"'
   {"name":"install.sh","state":"uploaded","size":2048},
   {"name":"checksums.txt","state":"uploaded","size":128}]')")" \
   release_fn verify_stored_release "$TAG" "$SHA" prerelease
@@ -415,7 +421,7 @@ named_failure "S11 an asset is ZERO BYTES" asset-uploaded "$RC" "$OUT"
 
 GH_VIEW_JSON="$(stored_json "assets=$(assets_json '[
   {"name":"'"$TARBALL"'","state":"uploaded","size":4096},
-  '"$LINUX_ASSETS"'
+  '"$REST_ASSETS"'
   {"name":"install.sh","state":"uploaded","size":2048},
   {"name":"checksums.txt","state":"uploaded","size":128},
   {"name":"officraft-v9.9.9-guard-darwin-arm64.tar.gz.OLD","state":"uploaded","size":9}]')")" \
@@ -500,9 +506,108 @@ var buildSHA = "unknown"
 
 func main() { println(appVersion, buildSHA) }
 GO
+# Section V runs the fixture as ocserverd and ocwarden. Built with -tags runnable it
+# really checks the signature and the hashes, unless main.fault names a subcommand
+# and how it goes wrong. The other sections do without: it makes every tarball much
+# bigger.
+cat > "$GOSRC/runnable.go" <<'GO'
+//go:build runnable
+
+package main
+
+import (
+	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"math/big"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+var (
+	keys, members string // public points in hex, comma separated; the folder to export
+	fault         string // <subcommand>=<accepts|refuses|dies>
+	refusal       = 1
+)
+
+func refuse(why string) {
+	fmt.Fprintln(os.Stderr, why)
+	os.Exit(refusal)
+}
+
+func check(dir, listed string) (version string) {
+	data, err := os.ReadFile(filepath.Join(dir, listed))
+	if err != nil {
+		refuse(err.Error())
+	}
+	line, body, _ := bytes.Cut(data, []byte("\n"))
+	sig, err := base64.StdEncoding.DecodeString(string(line))
+	digest, good := sha256.Sum256(body), false
+	for _, point := range strings.Split(keys, ",") {
+		raw, _ := hex.DecodeString(point)
+		if key, bad := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), raw); bad == nil && err == nil && len(sig) == 64 {
+			good = good || ecdsa.Verify(key, digest[:], new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:]))
+		}
+	}
+	if !good {
+		refuse("bad signature")
+	}
+	var list struct {
+		Version string
+		Files   map[string]string
+	}
+	if json.Unmarshal(body, &list) != nil {
+		refuse("bad list")
+	}
+	for name, want := range list.Files {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if sum := sha256.Sum256(data); err != nil || hex.EncodeToString(sum[:]) != want {
+			refuse("bad file " + name)
+		}
+	}
+	return list.Version
+}
+
+func init() {
+	defer os.Exit(0)
+	if len(os.Environ()) != 2 || filepath.Base(os.Getenv("HOME")) != "home" {
+		refuse(fmt.Sprint("unexpected environment: ", os.Environ()))
+	}
+	switch how, _ := strings.CutPrefix(fault, os.Args[1]+"="); how {
+	case "accepts":
+		fmt.Println("fine")
+		return
+	case "refuses":
+		refuse("told to refuse")
+	case "dies":
+		refusal = 2
+	}
+	switch os.Args[1] {
+	case "check-release":
+		if check(os.Args[3], "release.signed") != os.Args[2] {
+			refuse("bad version")
+		}
+	case "export-members":
+		if err := os.CopyFS(os.Args[2], os.DirFS(members)); err != nil {
+			refuse(err.Error())
+		}
+	case "check-members":
+		check(os.Args[2], "members.signed")
+	default:
+		os.Exit(2)
+	}
+	fmt.Println("fine")
+}
+GO
 ( cd "$GOSRC" && "$GO" mod init ocfixture >/dev/null 2>&1 )
 build_fixture() { # build_fixture <out> [ldflags]
-  ( cd "$GOSRC" && "$GO" build -ldflags "${2:-}" -o "$1" . ) \
+  ( cd "$GOSRC" && "$GO" build -tags "${FIXTURE_TAGS:-}" -ldflags "-s -w ${2:-}" -o "$1" . ) \
     || { echo "FATAL: go build of the fixture failed" >&2; exit 2; }
 }
 STAMPED="$WORK/ocserverd.stamped"
@@ -730,7 +835,7 @@ MAIN_PUB="$(node "$SCRIPTS/new-console-signing-key.mjs" "$WORK/main.pem")" \
   && node "$SCRIPTS/new-console-signing-key.mjs" "$WORK/other.pem" >/dev/null \
   || { echo "FATAL: could not make the throwaway signing keys" >&2; exit 2; }
 printf 'self.OC_FRAME_KEYS = [\n  %s,\n  %s,\n];\n' "$MAIN_PUB" "$SPARE_PUB" > "$SRC/frontend/frame/keys.js"
-cp "$GOSRC/main.go" "$SRC/gosrc/main.go"
+cp "$GOSRC/main.go" "$GOSRC/runnable.go" "$SRC/gosrc/"
 cp "$GOSRC/go.mod"  "$SRC/gosrc/go.mod"
 printf 'MIT\n' > "$SRC/LICENSE"
 printf '#!/bin/sh\necho fixture installer\n' > "$SRC/bin/install.sh"
@@ -745,19 +850,20 @@ R="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 echo "builder=bin/build" > "$BUILD_WIRE"
 echo "OC_APP_VERSION=${OC_APP_VERSION:-unset}" >> "$BUILD_WIRE"
 echo "OC_BUILD_CROSS_PLATFORMS=${OC_BUILD_CROSS_PLATFORMS:-unset}" >> "$BUILD_WIRE"
+echo "OC_MEMBERS_DIST=${OC_MEMBERS_DIST:-none}" >> "$BUILD_WIRE"
 echo "build" >> "$ORDER_WIRE"
 SHORT="$(git -C "$R" rev-parse --short HEAD)"
-LDFLAGS="-X main.appVersion=${OC_APP_VERSION} -X main.buildSHA=${SHORT}"
+LDFLAGS="-s -w -X main.appVersion=${OC_APP_VERSION} -X main.buildSHA=${SHORT} -X main.keys=$FIXTURE_KEYS -X main.members=$FIXTURE_MEMBERS -X main.fault=${FIXTURE_FAULT:-}"
 # One stamped binary per platform, linked once per guard run and reused by every
 # E case: go caches compiles but not links, and three platforms per publish
 # otherwise doubles this file's runtime.
-FX="$FIXTURE_CACHE/$OC_APP_VERSION-$SHORT"
+FX="$FIXTURE_CACHE/$OC_APP_VERSION-$SHORT-${FIXTURE_TAGS:-}-${FIXTURE_FAULT:-}"
 fx() { # fx <os/arch> — path to that platform's stamped fixture
   local out="$FX/${1/\//-}"
   if [[ ! -f "$out" ]]; then
     mkdir -p "$FX"
     ( cd "$R/gosrc" && GOOS="${1%/*}" GOARCH="${1#*/}" CGO_ENABLED=0 \
-        "$GO_BIN" build -ldflags "$LDFLAGS" -o "$out" . )
+        "$GO_BIN" build -tags "${FIXTURE_TAGS:-}" -ldflags "$LDFLAGS" -o "$out" . )
   fi
   echo "$out"
 }
@@ -778,11 +884,21 @@ if [[ -n "${OC_CONSOLE_DIST:-}" ]]; then
     [[ "$server" == "${FIXTURE_UNSIGNED:-}" ]] || cat "$OC_CONSOLE_DIST/console-bundle.signed" >> "$R/.deploy/$server"
   done
 fi
+if [[ -n "${OC_MEMBERS_DIST:-}" ]]; then
+  for server in ocserverd linux-amd64/ocserverd linux-arm64/ocserverd; do
+    [[ "$server" == "${FIXTURE_NO_MEMBER_LIST:-}" ]] || cat "$OC_MEMBERS_DIST/members.signed" >> "$R/.deploy/$server"
+  done
+fi
 for platform in darwin/arm64 linux/amd64 linux/arm64; do
   d="$R/server/ocserverd/bindist/${platform/\//-}"
   mkdir -p "$d"
-  for m in ocagent ocwarden officraft; do cp "$(fx "$platform")" "$d/$m"; done
+  if [[ -n "${OC_MEMBERS_DIST:-}" ]]; then
+    cp "$OC_MEMBERS_DIST/${platform/\//-}/"* "$d/"
+  else
+    for m in ocagent ocwarden officraft; do cp "$(fx "$platform")" "$d/$m"; done
+  fi
 done
+[[ -z "${FIXTURE_REBUILT:-}" ]] || echo rebuilt >> "$R/server/ocserverd/bindist/$FIXTURE_REBUILT"
 SH
 # The fixture CI — now a TRIPWIRE, not a driven lane (T-7e6c).
 #
@@ -821,6 +937,31 @@ signed_console() { # signed_console <name> <key> [<sequence>] — a new built co
     node "$SCRIPTS/sign-console-bundle.mjs" "${3:-$E_SEQUENCE}" "$WORK/$1/console-bundle.signed" < "$WORK/$2.pem" >/dev/null
 }
 signed_console console main || { echo "FATAL: could not sign the fixture's console" >&2; exit 2; }
+# The programs of build-members, once per platform: every member of a platform is
+# the same file here.
+MEMBER_FLAGS="-X main.buildSHA=$E_SHORT -X main.signedRelease=1"
+FIXTURE_KEYS="$(python3 -c 'import base64, json, sys
+print(",".join("04" + "".join(base64.urlsafe_b64decode(json.loads(k)[c] + "=").hex() for c in "xy") for k in sys.argv[1:]))' "$MAIN_PUB" "$SPARE_PUB")"
+FIXTURE_MEMBERS="$WORK/members"
+export FIXTURE_KEYS FIXTURE_MEMBERS
+member_programs() { # member_programs <name> <ldflags>
+  local p
+  for p in darwin-arm64 linux-amd64 linux-arm64; do
+    mkdir -p "$WORK/$1/$p"
+    GOOS="${p%-*}" GOARCH="${p#*-}" CGO_ENABLED=0 build_fixture "$WORK/$1/$p/ocwarden" "$2 -X main.keys=$FIXTURE_KEYS${3:+ -X main.fault=$3}"
+    cp "$WORK/$1/$p/ocwarden" "$WORK/$1/$p/ocagent"; cp "$WORK/$1/$p/ocwarden" "$WORK/$1/$p/officraft"
+  done
+}
+sign_members() { # sign_members <name> <key>
+  OC_SIGN_FILES="$(bash "$RELEASE" list-members "$WORK/$1")" \
+    node "$SCRIPTS/sign-file-list.mjs" members "$WORK/$1/members.signed" < "$WORK/$2.pem" >/dev/null
+}
+sign_release() { # sign_release <output dir> <key> [<version>]
+  OC_SIGN_FILES="$(OC_RELEASE_OUT="$1" bash "$RELEASE" list-files "$E_TAG")" \
+    node "$SCRIPTS/sign-file-list.mjs" release "$1/release.signed" "${3:-$E_TAG}" < "$WORK/$2.pem" >/dev/null
+}
+member_programs members "$MEMBER_FLAGS"
+sign_members members main || { echo "FATAL: could not sign the fixture's programs" >&2; exit 2; }
 E_TARBALL="officraft-$E_TAG-darwin-arm64.tar.gz"
 EOUT="$WORK/e2e-out"
 BUILD_WIRE="$WORK/.build-wire"
@@ -899,15 +1040,12 @@ PY
   export GH_JOBS_JSON
 }
 
-# e2e [extra publish args...] — env overrides come from the caller;
-# E2E_CONSOLE= publishes without --console.
-e2e() {
-  local console="${E2E_CONSOLE-$WORK/console}"
-  : > "$GHWIRE"; : > "$BUILD_WIRE"; : > "$ORDER_WIRE"; : > "$API_WIRE"
-  # E2E_KEEP_OUT keeps the previous run's output dir, which is how the CI-evidence
-  # case can observe TWO runs accumulating rather than one run overwriting.
-  [[ -n "${E2E_KEEP_OUT:-}" ]] || rm -rf "$EOUT"
-  OUT="$(PATH="$SHIMDIR:$PATH" \
+# release_run <subcommand> [args...] — bin/release for the fixture's tag and commit,
+# with the shims; env overrides come from the caller. Adds to OUT and sets RC.
+release_run() {
+  local sub="$1"
+  shift
+  OUT="$OUT$(PATH="$SHIMDIR:$PATH" \
     OC_RELEASE_SRC="$SRC" OC_RELEASE_OUT="$EOUT" \
     OC_RELEASE_GH_REPO="guard/fixture" \
     OC_RELEASE_SITE="http://127.0.0.1:1" \
@@ -917,9 +1055,36 @@ e2e() {
     FIXTURE_CACHE="$WORK/fixture-cache" \
     GITHUB_RUN_ID="${OC_GUARD_RUN_ID:-}" \
     GITHUB_TOKEN="${OC_GUARD_GH_TOKEN:-}" GH_TOKEN="${OC_GUARD_GH_TOKEN_ALT:-}" \
-    bash "$RELEASE" publish --beta "$E_TAG" --target "$E_SHA" ${console:+--console "$console"} "$@" 2>&1)"
+    bash "$RELEASE" "$sub" --beta "$E_TAG" --target "$E_SHA" "$@" 2>&1)
+"
   RC=$?
 }
+reset_wires() { OUT=""; : > "$GHWIRE"; : > "$BUILD_WIRE"; : > "$ORDER_WIRE"; : > "$API_WIRE"; }
+
+# e2e [extra publish args...] — the arc of the release jobs: build, sign, publish,
+# stopping at the first that fails. (`check` runs between them; it has section V.)
+# With --dry-run it is publish alone. E2E_CONSOLE= and E2E_MEMBERS= leave out that
+# option.
+e2e() {
+  local console="${E2E_CONSOLE-$WORK/console}" members="${E2E_MEMBERS-$WORK/members}"
+  reset_wires
+  # E2E_KEEP_OUT keeps the previous run's output dir, which is how the CI-evidence
+  # case can observe TWO runs accumulating rather than one run overwriting.
+  [[ -n "${E2E_KEEP_OUT:-}" ]] || rm -rf "$EOUT"
+  if [[ " $* " == *" --dry-run "* ]]; then
+    release_run publish ${console:+--console "$console"} ${members:+--members "$members"} "$@"
+    return
+  fi
+  release_run build ${console:+--console "$console"} ${members:+--members "$members"}
+  [[ "$RC" == 0 ]] || return
+  sign_release "$EOUT" "${E2E_KEY:-main}"
+  release_run publish "$@"
+}
+# publish_only [extra args...] — publish alone, on the release E1 built and signed:
+# for what happens after the build, so that not every case pays for one.
+SIGNED_OUT="$WORK/signed-out"
+signed_out() { rm -rf "$EOUT"; cp -R "$SIGNED_OUT" "$EOUT"; }
+publish_only() { signed_out; reset_wires; release_run publish "$@"; }
 e2e_stored() { # e2e_stored [stored_json overrides...] — what the shim will report
   GH_VIEW_JSON="$(python3 - "$E_TAG" "$E_SHA" "$E_TARBALL" "$@" <<'PY'
 import json, sys
@@ -928,7 +1093,7 @@ rel = {"tagName": tag, "isDraft": False, "isPrerelease": True, "targetCommitish"
        "assets": [{"name": n, "state": "uploaded", "size": 4096}
                   for n in (tarball, "officraft-%s-linux-amd64.tar.gz" % tag,
                             "officraft-%s-linux-arm64.tar.gz" % tag,
-                            "install.sh", "checksums.txt")]}
+                            "install.sh", "checksums.txt", "release.signed")]}
 for arg in sys.argv[4:]:
     k, _, v = arg.partition("=")
     rel[k] = json.loads(v)
@@ -968,43 +1133,73 @@ check "E0 the tag reached the build as OC_APP_VERSION" \
   "OC_APP_VERSION=$E_TAG" "$(sed -n '2p' "$BUILD_WIRE")"
 check "E0 the non-host platforms reached the build as OC_BUILD_CROSS_PLATFORMS" \
   "OC_BUILD_CROSS_PLATFORMS=linux/amd64 linux/arm64" "$(sed -n '3p' "$BUILD_WIRE")"
+check "E0 the signed programs reached the build as OC_MEMBERS_DIST" \
+  "OC_MEMBERS_DIST=$WORK/members" "$(sed -n '4p' "$BUILD_WIRE")"
 
 # E1 — the happy full arc.
 STATION_VERSION_JSON="{\"git_sha\":\"$E_SHORT\"}" STATION_HEALTH_RC=0 e2e
 check "E1 a fully correct publish exits 0" "0" "$RC"
+cp -R "$EOUT" "$SIGNED_OUT"
 check "E1 gh release create was called exactly once" "1" \
   "$(grep -c 'release create' "$GHWIRE" || true)"
 case "$(grep 'release create' "$GHWIRE")" in
   *"--prerelease"*"--target $E_SHA"*) ok "E1 upload was --prerelease and --target the named sha" ;;
   *) bad "E1 upload was --prerelease and --target the named sha ($(grep 'release create' "$GHWIRE"))" ;;
 esac
+check "E1 it uploaded every tarball, install.sh, checksums.txt and release.signed" \
+  "$E_TARBALL officraft-$E_TAG-linux-amd64.tar.gz officraft-$E_TAG-linux-arm64.tar.gz install.sh checksums.txt release.signed" \
+  "$(grep 'release create' "$GHWIRE" | grep -oE "$EOUT/[^ ]+" | sed 's|.*/||' | paste -sd' ' -)"
+check "E1 publish built nothing itself" "1" "$(grep -c '^build$' "$ORDER_WIRE")"
 
 # ── K: THE SIGNED CONSOLE ───────────────────────────────────────────────────
 echo "── K: the console's signature"
 signed_lines() { printf '%s\n' "$OUT" | grep 'signed console OK'; }
 
-check "K1 the given console and every platform's packaged server were checked against the commit's own public keys" \
+check "K1 the given console and every platform's packaged server were checked against the commit's own public keys, the servers once more before the upload" \
   "[release]   --console: signed console OK (3 files, sequence $E_SEQUENCE, key 1 of 2)
 [release]   officraft-$E_TAG-darwin-arm64: signed console OK (3 files, sequence $E_SEQUENCE, key 1 of 2)
 [release]   officraft-$E_TAG-linux-amd64: signed console OK (3 files, sequence $E_SEQUENCE, key 1 of 2)
+[release]   officraft-$E_TAG-linux-arm64: signed console OK (3 files, sequence $E_SEQUENCE, key 1 of 2)
+[release]   officraft-$E_TAG-darwin-arm64: signed console OK (3 files, sequence $E_SEQUENCE, key 1 of 2)
+[release]   officraft-$E_TAG-linux-amd64: signed console OK (3 files, sequence $E_SEQUENCE, key 1 of 2)
 [release]   officraft-$E_TAG-linux-arm64: signed console OK (3 files, sequence $E_SEQUENCE, key 1 of 2)" "$(signed_lines)"
+list_lines() { grep -E 'signed (members|release) list OK' <<<"$OUT"; }
+check "K1 so were the given programs, the list in every server and, before the upload, the list of the release's files" \
+  "[release]   --members: signed members list OK (6 files, key 1 of 2)
+[release]   officraft-$E_TAG-darwin-arm64: signed members list OK (6 files, key 1 of 2)
+[release]   officraft-$E_TAG-linux-amd64: signed members list OK (6 files, key 1 of 2)
+[release]   officraft-$E_TAG-linux-arm64: signed members list OK (6 files, key 1 of 2)
+[release]   release.signed: signed release list OK (4 files, $E_TAG, key 1 of 2)
+[release]   officraft-$E_TAG-darwin-arm64: signed members list OK (6 files, key 1 of 2)
+[release]   officraft-$E_TAG-linux-amd64: signed members list OK (6 files, key 1 of 2)
+[release]   officraft-$E_TAG-linux-arm64: signed members list OK (6 files, key 1 of 2)" "$(list_lines)"
 
 signed_console by-spare spare
-E2E_CONSOLE="$WORK/by-spare" e2e --no-settle
+cp -R "$WORK/members" "$WORK/members-by-spare"; sign_members members-by-spare spare
+E2E_CONSOLE="$WORK/by-spare" E2E_MEMBERS="$WORK/members-by-spare" E2E_KEY=spare e2e --no-settle
 check "K2 a release signed with the spare key is published as well" "0 1" "$RC $(grep -c 'release create' "$GHWIRE")"
 
 E2E_CONSOLE="" e2e --no-settle
-check "K3 without a signed console publish refuses, before asking GitHub, building or uploading anything" "2 " \
+check "K3 without a signed console build refuses, before asking GitHub or building anything" "2 " \
   "$RC $(cat "$GHWIRE" "$API_WIRE" "$BUILD_WIRE")"
 case "$OUT" in
-  *"without --console <dir>"*"gh workflow run ci.yml --repo guard/fixture --ref main -f version=$E_TAG"*"--dry-run"*)
+  *"build needs --console <dir> and --members <dir>, both signed"*"gh workflow run ci.yml --repo guard/fixture --ref main -f version=$E_TAG"*"--dry-run"*)
     ok "K3 …and says what to do instead" ;;
   *) bad "K3 …and says what to do instead (out: $OUT)" ;;
 esac
-E2E_CONSOLE="" e2e --dry-run
-check "K4 a dry run needs no signed console" "0" "$RC"
-check "K4 …and says that its console is not signed" "1 0" \
-  "$(grep -c 'NO --console: the console in these artifacts is NOT signed' <<<"$OUT") $(signed_lines | grep -c .)"
+E2E_MEMBERS="" e2e --no-settle
+check "K3 without signed programs it refuses the same way" "2 1 " \
+  "$RC $(grep -cF 'build needs --console <dir> and --members <dir>, both signed' <<<"$OUT") $(cat "$GHWIRE" "$API_WIRE" "$BUILD_WIRE")"
+E2E_CONSOLE="" E2E_MEMBERS="" e2e --dry-run
+check "K4 a dry run needs neither, and lets the build make both" "0 OC_MEMBERS_DIST=none" "$RC $(sed -n '4p' "$BUILD_WIRE")"
+check "K4 …and says that neither is signed" "1 1 0 0" \
+  "$(grep -c 'NO --console: the console in these artifacts is NOT signed' <<<"$OUT") $(grep -c 'NO --members: the member programs in these artifacts are NOT signed' <<<"$OUT") $(signed_lines | grep -c .) $(list_lines | grep -c .)"
+reset_wires; release_run publish --no-settle
+check "K4 publish refuses what a dry run left, before asking GitHub or uploading anything" "2 1 " \
+  "$RC $(grep -cF "$EOUT holds no release.signed: a release without it would be refused by every station. Nothing was built or published." <<<"$OUT") $(cat "$GHWIRE" "$API_WIRE")"
+reset_wires; release_run publish --console "$WORK/console" --no-settle
+check "K4 publish takes no console: it builds nothing" "2 1 " \
+  "$RC $(grep -cF -- '--console and --members belong to build, or to publish --dry-run.' <<<"$OUT") $(cat "$GHWIRE" "$API_WIRE")"
 
 signed_console by-other other
 signed_console other-commit main 5
@@ -1038,6 +1233,145 @@ case "$OUT" in
 esac
 check "K6 …and nothing was uploaded" "" "$(cat "$GHWIRE")"
 
+# ── M: THE SIGNED MEMBER PROGRAMS ───────────────────────────────────────────
+echo "── M: the member programs' signature"
+changed_members() { rm -rf "$WORK/$1"; cp -R "$WORK/members" "$WORK/$1"; }
+changed_members m-other;    sign_members m-other other
+changed_members m-changed;  echo x >> "$WORK/m-changed/linux-amd64/ocagent"
+changed_members m-unsigned; mv "$WORK/m-unsigned/members.signed" "$WORK/m-unsigned-list"
+changed_members m-console;  cp "$WORK/console/console-bundle.signed" "$WORK/m-console/members.signed"
+changed_members m-release
+OC_SIGN_FILES="$(bash "$RELEASE" list-members "$WORK/m-release")" node "$SCRIPTS/sign-file-list.mjs" release \
+  "$WORK/m-release/members.signed" "$E_TAG" < "$WORK/main.pem" >/dev/null
+changed_members m-fewer
+OC_SIGN_FILES="$(bash "$RELEASE" list-members "$WORK/m-fewer" | sed 's/ [^ ]*$//')" node "$SCRIPTS/sign-file-list.mjs" members \
+  "$WORK/m-fewer/members.signed" < "$WORK/main.pem" >/dev/null
+while IFS='|' read -r members what said; do
+  E2E_MEMBERS="$WORK/$members" e2e --no-settle
+  named_failure "M1 $what" signed-members "$RC" "$OUT"
+  check "M1 …says why, before anything is built or uploaded" "1 " \
+    "$(grep -cF -- "$said" <<<"$OUT") $(cat "$GHWIRE" "$BUILD_WIRE")"
+done <<EOF
+m-other|a key whose public half the commit does not list|--members: none of the 2 public keys in frontend/frame/keys.js made this signature
+m-changed|a program that was changed after signing|--members: these files are not the signed ones: linux-amd64/ocagent (changed)
+m-unsigned|programs without a signature|--members: the folder has no members.signed
+m-console|the console's list instead|--members: found 0 signed members lists instead of one
+m-release|a release's list instead|--members: found 0 signed members lists instead of one
+m-fewer|a program nobody signed|--members: these files are not the signed ones: linux-arm64/ocagent (not signed)
+EOF
+changed_members m-missing; mv "$WORK/m-missing/linux-arm64/ocwarden" "$WORK/m-missing-ocwarden"
+E2E_MEMBERS="$WORK/m-missing" e2e --no-settle
+check "M1 a program that is missing is named, before anything is built" "1 1 " \
+  "$RC $(grep -cF "$WORK/m-missing holds no linux-arm64/ocwarden." <<<"$OUT") $(cat "$GHWIRE" "$BUILD_WIRE")"
+
+FIXTURE_NO_MEMBER_LIST=linux-arm64/ocserverd e2e --no-settle
+named_failure "M2 one platform's server without the member list" signed-members "$RC" "$OUT"
+check "M2 …names that platform, and nothing is uploaded" "1 " \
+  "$(grep -cF "officraft-$E_TAG-linux-arm64: found 0 signed members lists instead of one" <<<"$OUT") $(cat "$GHWIRE")"
+FIXTURE_REBUILT=linux-amd64/ocwarden e2e --no-settle
+named_failure "M3 a tarball with another ocwarden than the signed one" signed-members "$RC" "$OUT"
+check "M3 …names the program" "1" "$(grep -cF 'these files are not the signed ones: linux-amd64/ocwarden (changed)' <<<"$OUT")"
+
+member_programs m-unmarked "-X main.buildSHA=$E_SHORT"; sign_members m-unmarked main
+E2E_MEMBERS="$WORK/m-unmarked" e2e --no-settle
+named_failure "M4 a signed ocwarden without the mark that makes it ask for signatures" warden-mark "$RC" "$OUT"
+member_programs m-longer "-X main.buildSHA=$E_SHORT -X main.signedRelease=10"; sign_members m-longer main
+E2E_MEMBERS="$WORK/m-longer" e2e --no-settle
+named_failure "M4 …or with another mark" warden-mark "$RC" "$OUT"
+
+# ── R: THE SIGNED LIST OF THE RELEASE ───────────────────────────────────────
+echo "── R: the release's signature"
+resign() { sign_release "$EOUT" "$@"; }
+while IFS='|' read -r change what said; do
+  for sub in publish check; do
+    signed_out
+    eval "$change"
+    reset_wires; release_run "$sub"
+    named_failure "R1 $sub: $what" signed-release "$RC" "$OUT"
+    check "R1 …says why, and nothing is uploaded" "1 " "$(grep -cF -- "release.signed: $said" <<<"$OUT") $(cat "$GHWIRE")"
+  done
+done <<EOF
+resign other|a key whose public half the commit does not list|none of the 2 public keys in frontend/frame/keys.js made this signature
+resign main v9.9.9|the list of another version|the signed list is for version v9.9.9, not $E_TAG
+echo '# x' >> "\$EOUT/install.sh"; ( cd "\$EOUT" && shasum -a 256 *.tar.gz install.sh > checksums.txt )|a file changed after signing, with checksums.txt to match|these files are not the signed ones: install.sh (changed)
+echo x >> "\$EOUT/release.signed"|something behind the list|the file holds more than the signed release list
+cp "\$WORK/members/members.signed" "\$EOUT/release.signed"|the member list instead|found 0 signed release lists instead of one
+: > "\$EOUT/\$E_TARBALL"|an empty tarball|these files are not the signed ones: $E_TARBALL (changed)
+EOF
+# Signing says who made the files, not that they are right: the rest is checked too.
+signed_out; echo "0  nothing" > "$EOUT/checksums.txt"
+reset_wires; release_run publish
+named_failure "R2 publish verifies the artifacts again as well" checksums-scope "$RC" "$OUT"
+signed_out; mv "$EOUT/release.signed" "$WORK/kept-release.signed"
+reset_wires; release_run check
+named_failure "R2 check without release.signed" signed-release "$RC" "$OUT"
+
+# The gate is read again by the job that uploads: it can be run alone, later.
+gh_jobs_json 'hygiene=failure'
+publish_only --no-settle
+named_failure "R3 publish refuses a round that is not green, whatever build read" release-ci "$RC" "$OUT"
+check "R3 …and uploads nothing" "" "$(cat "$GHWIRE")"
+gh_jobs_json; gh_run_json "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+publish_only --no-settle
+named_failure "R3 …or a round for another commit" ci-run-binding "$RC" "$OUT"
+gh_run_json
+
+# ── V: THE RELEASE JUDGED BY ITS OWN PROGRAMS ───────────────────────────────
+echo "── V: check, with the programs that were built"
+export FIXTURE_TAGS=runnable
+member_programs v-members "$MEMBER_FLAGS"; sign_members v-members main
+E2E_MEMBERS="$WORK/v-members" FIXTURE_MEMBERS="$WORK/v-members" e2e --no-settle
+mv "$EOUT/ci" "$WORK/v-ci"; cp -R "$EOUT" "$WORK/v-out"
+reset_wires; release_run check
+check "V0 a good release passes, and GitHub is not asked anything" "0 " "$RC $(cat "$GHWIRE" "$API_WIRE")"
+V_FILES="$E_TARBALL officraft-$E_TAG-linux-amd64.tar.gz officraft-$E_TAG-linux-arm64.tar.gz install.sh"
+check "V0 its ocserverd judged the release and its ocwarden the programs, once as they are and once for every file with one byte changed" \
+  "ocserverd check-release accepted: fine
+ocserverd check-release refused a changed $E_TARBALL: bad file $E_TARBALL
+ocserverd check-release refused a changed officraft-$E_TAG-linux-amd64.tar.gz: bad file officraft-$E_TAG-linux-amd64.tar.gz
+ocserverd check-release refused a changed officraft-$E_TAG-linux-arm64.tar.gz: bad file officraft-$E_TAG-linux-arm64.tar.gz
+ocserverd check-release refused a changed install.sh: bad file install.sh
+ocserverd check-release refused a changed release.signed: bad signature
+ocserverd check-release accepted: fine
+ocserverd export-members accepted: fine
+ocwarden check-members accepted: fine
+ocwarden check-members refused a changed darwin-arm64/ocwarden: bad file darwin-arm64/ocwarden
+ocwarden check-members refused a changed darwin-arm64/ocagent: bad file darwin-arm64/ocagent
+ocwarden check-members refused a changed linux-amd64/ocwarden: bad file linux-amd64/ocwarden
+ocwarden check-members refused a changed linux-amd64/ocagent: bad file linux-amd64/ocagent
+ocwarden check-members refused a changed linux-arm64/ocwarden: bad file linux-arm64/ocwarden
+ocwarden check-members refused a changed linux-arm64/ocagent: bad file linux-arm64/ocagent
+ocwarden check-members refused a changed members.signed: bad signature
+ocwarden check-members accepted: fine" "$(sed -nE 's/^\[release\]   (oc(serverd|warden) (check|export)-)/\1/p' <<<"$OUT")"
+check "V0 the output dir is as it was" "" "$(diff -r "$WORK/v-out" "$EOUT")"
+for token in OC_GUARD_GH_TOKEN OC_GUARD_GH_TOKEN_ALT; do
+  reset_wires
+  declare "$token=ghs_guard"
+  release_run check
+  unset "$token"
+  check "V1 with a GitHub token in its environment check runs nothing" "2 1 0" \
+    "$RC $(grep -cF 'it must not have GITHUB_TOKEN or GH_TOKEN in its environment.' <<<"$OUT") $(grep -c 'accepted' <<<"$OUT")"
+done
+while IFS='|' read -r program fault item said; do
+  members="$WORK/v-members"
+  if [[ "$program" == ocwarden ]]; then
+    member_programs m-fault "$MEMBER_FLAGS" "$fault"; sign_members m-fault main; members="$WORK/m-fault"
+  fi
+  rm -rf "$EOUT"; reset_wires
+  FIXTURE_FAULT="$([[ "$program" == ocwarden ]] || echo "$fault")" FIXTURE_MEMBERS="$members" \
+    release_run build --console "$WORK/console" --members "$members"
+  sign_release "$EOUT" main
+  reset_wires; release_run check
+  named_failure "V2 the release's $program: $fault" "$item" "$RC" "$OUT"
+  check "V2 …says so" "1" "$(grep -cF -- "$said" <<<"$OUT")"
+done <<EOF
+ocserverd|check-release=accepts|check-release|the ocserverd of this release did not refuse $E_TARBALL with one byte changed (exit 0): fine
+ocserverd|check-release=dies|check-release|the ocserverd of this release did not refuse $E_TARBALL with one byte changed (exit 2): bad file $E_TARBALL
+ocserverd|export-members=refuses|export-members|the ocserverd of this release refused it (exit 1): told to refuse
+ocwarden|check-members=accepts|check-members|the ocwarden of this release did not refuse ocwarden with one byte changed (exit 0): fine
+EOF
+unset FIXTURE_TAGS
+
 # ── G: THE CI GATE (T-b65e; rebuilt on GitHub's verdict by T-7e6c) ──────────
 # Merging was loosened on purpose, so this gate is the ONLY behavioural check a
 # beta gets before the station picks it up by itself. What changed in T-7e6c is
@@ -1058,11 +1392,14 @@ echo "── G: the pre-build CI gate (reads this commit's GitHub Actions round)
 gh_run_json; gh_jobs_json
 STATION_VERSION_JSON="{\"git_sha\":\"$E_SHORT\"}" STATION_HEALTH_RC=0 e2e
 check "G0 a green GitHub round lets publish through" "0" "$RC"
-check "G0 the verdict was read BEFORE the build, and no local CI round was started" \
+check "G0 the verdict was read BEFORE the build and again BEFORE the upload, and no local CI round was started" \
   "ci-verdict-run
 ci-verdict-jobs
-build" "$(cat "$ORDER_WIRE")"
-check "G0 it asked about THIS run's id, on this repo, and never paginated blind" "2" \
+build
+ci-verdict-run
+ci-verdict-jobs
+upload" "$(cat "$ORDER_WIRE")"
+check "G0 it asked about THIS run's id, on this repo, and never paginated blind" "4" \
   "$(grep -c "/repos/guard/fixture/actions/runs/$E_RUN_ID" "$API_WIRE" || true)"
 # The jobs listing must NOT carry a `filter` parameter: the API default
 # (filter=latest) is what excludes a re-run's superseded earlier attempt, and
@@ -1166,7 +1503,10 @@ check "G3a …the job list was read until it concluded, all BEFORE the build" "c
 ci-verdict-jobs
 ci-verdict-jobs
 ci-verdict-jobs
-build" "$(cat "$ORDER_WIRE")"
+build
+ci-verdict-run
+ci-verdict-jobs
+upload" "$(cat "$ORDER_WIRE")"
 case "$OUT" in
   *"read 1/$E_CI_TRIES: conclusion still null on hygiene, bin-guards"*"read 2/$E_CI_TRIES: conclusion still null on hygiene"*)
     ok "G3a …and each re-read names the jobs still null" ;;
@@ -1179,7 +1519,7 @@ esac
 # job in the payload would therefore refuse every legitimate release. The
 # required set is a roll-call, not a sweep.
 gh_jobs_json
-STATION_VERSION_JSON="{\"git_sha\":\"$E_SHORT\"}" STATION_HEALTH_RC=0 e2e
+STATION_VERSION_JSON="{\"git_sha\":\"$E_SHORT\"}" STATION_HEALTH_RC=0 publish_only
 check "G3b a round whose NOT-a-gate jobs are skipped/running still publishes" "0" "$RC"
 
 # G4 — the gate is not a dry-run-only nicety, and it is not skippable by the
@@ -1227,7 +1567,8 @@ OC_GUARD_RUN_ID="" STATION_VERSION_JSON="{\"git_sha\":\"$E_SHORT\"}" STATION_HEA
 check "G6 a manual publish with no GitHub round PUBLISHES anyway (owner ruling)" "0" "$RC"
 check "G6 …and really uploaded (this is a warning, not a refusal)" "1" \
   "$(grep -c 'release create' "$GHWIRE" || true)"
-check "G6 …and started NO local CI round to compensate" "build" "$(cat "$ORDER_WIRE")"
+check "G6 …and started NO local CI round to compensate" "build
+upload" "$(cat "$ORDER_WIRE")"
 check "G6 …and asked GitHub nothing at all" "" "$(cat "$API_WIRE")"
 case "$OUT" in
   *"NO CI VERDICT"*) ok "G6 …and says in terms of the VERDICT that none was checked" ;;
@@ -1274,7 +1615,7 @@ E_TOKEN="ghs_guardfixturetoken0000000000000000"
 # G8 — with a token reachable, BOTH requests carry an Authorization header, and
 # the publish still goes through on the same rules.
 gh_run_json; gh_jobs_json
-OC_GUARD_GH_TOKEN="$E_TOKEN" STATION_VERSION_JSON="{\"git_sha\":\"$E_SHORT\"}" STATION_HEALTH_RC=0 e2e
+OC_GUARD_GH_TOKEN="$E_TOKEN" STATION_VERSION_JSON="{\"git_sha\":\"$E_SHORT\"}" STATION_HEALTH_RC=0 publish_only
 check "G8 a green round still publishes when a token is present" "0" "$RC"
 check "G8 …and EVERY Actions request was authenticated (both of them)" "2" \
   "$(grep -c '^auth=yes ' "$API_WIRE" || true)"
@@ -1283,7 +1624,7 @@ check "G8 …and none of them went out anonymously" "0" \
 # GH_TOKEN is the spelling the auto-beta workflow already sets on the publish
 # step; GITHUB_TOKEN is the one the runner exports. Both must work, or the wiring
 # silently depends on which of the two a caller happened to set.
-OC_GUARD_GH_TOKEN_ALT="$E_TOKEN" STATION_VERSION_JSON="{\"git_sha\":\"$E_SHORT\"}" STATION_HEALTH_RC=0 e2e
+OC_GUARD_GH_TOKEN_ALT="$E_TOKEN" STATION_VERSION_JSON="{\"git_sha\":\"$E_SHORT\"}" STATION_HEALTH_RC=0 publish_only
 check "G8 GH_TOKEN works as well as GITHUB_TOKEN (the workflow sets GH_TOKEN)" "2" \
   "$(grep -c '^auth=yes ' "$API_WIRE" || true)"
 # The token must not leak into the log or into the evidence a publish leaves on
@@ -1299,7 +1640,7 @@ check "G8 …nor in any evidence file the run wrote" "0" \
 # same rules. This is the negative control for G8: without it, "we authenticate"
 # could be satisfied by an implementation that simply refuses without a token.
 gh_run_json; gh_jobs_json
-STATION_VERSION_JSON="{\"git_sha\":\"$E_SHORT\"}" STATION_HEALTH_RC=0 e2e
+STATION_VERSION_JSON="{\"git_sha\":\"$E_SHORT\"}" STATION_HEALTH_RC=0 publish_only
 check "G8b with NO token the gate still works (anonymous path intact)" "0" "$RC"
 check "G8b …and both requests really went out UNauthenticated" "2" \
   "$(grep -c '^auth=no ' "$API_WIRE" || true)"
@@ -1345,13 +1686,13 @@ gh_run_json; gh_jobs_json
 # wrong; the command must fail anyway and say which item. Before T-588c both of
 # these were a green release nobody checked.
 STATION_VERSION_JSON="{\"git_sha\":\"$E_SHORT\"}" e2e_stored 'isDraft=true'
-STATION_VERSION_JSON="{\"git_sha\":\"$E_SHORT\"}" e2e
+STATION_VERSION_JSON="{\"git_sha\":\"$E_SHORT\"}" publish_only
 named_failure "E2 upload OK but GitHub stored a DRAFT" release-draft "$RC" "$OUT"
 check "E2 …and it did upload first (this is a post-upload failure)" "1" \
   "$(grep -c 'release create' "$GHWIRE" || true)"
 
 e2e_stored
-STATION_VERSION_JSON='{"git_sha":"aaaaaaa"}' e2e
+STATION_VERSION_JSON='{"git_sha":"aaaaaaa"}' publish_only
 named_failure "E3 upload+read-back OK but the STATION never moved" station-settle "$RC" "$OUT"
 
 # ── E3b/E3c/E3d: --no-settle (T-9fe3) ───────────────────────────────────────
@@ -1362,7 +1703,7 @@ named_failure "E3 upload+read-back OK but the STATION never moved" station-settl
 # that identical station state, so what changes the verdict is provably the flag
 # and not the fixture.
 e2e_stored
-STATION_VERSION_JSON='{"git_sha":"aaaaaaa"}' e2e --no-settle
+STATION_VERSION_JSON='{"git_sha":"aaaaaaa"}' publish_only --no-settle
 check "E3b the SAME station state that fails E3 exits 0 with --no-settle" "0" "$RC"
 case "$OUT" in
   *"DELIBERATELY NOT CHECKED"*"self-hosted"*)
@@ -1384,26 +1725,26 @@ check "E3b …and it still uploaded exactly once (the flag skips step 8, not the
 # the item named is still the read-back's — otherwise the flag would be a way to
 # publish something GitHub never actually stored correctly.
 e2e_stored 'isDraft=true'
-STATION_VERSION_JSON='{"git_sha":"aaaaaaa"}' e2e --no-settle
+STATION_VERSION_JSON='{"git_sha":"aaaaaaa"}' publish_only --no-settle
 named_failure "E3c --no-settle does NOT skip the read-back (a stored DRAFT still fails)" \
   release-draft "$RC" "$OUT"
 
 # …nor the CI gate. The flag drops step 8 only; a round that is not green still
-# stops the release before anything is built.
+# stops the release before anything is uploaded.
 e2e_stored
 gh_jobs_json 'bin-guards=failure'
-STATION_VERSION_JSON='{"git_sha":"aaaaaaa"}' e2e --no-settle
-named_failure "E3d --no-settle does NOT skip the pre-build CI gate" release-ci "$RC" "$OUT"
-check "E3d …and NOTHING was built" "" "$(cat "$BUILD_WIRE")"
+STATION_VERSION_JSON='{"git_sha":"aaaaaaa"}' publish_only --no-settle
+named_failure "E3d --no-settle does NOT skip the CI gate" release-ci "$RC" "$OUT"
+check "E3d …and NOTHING was uploaded" "" "$(cat "$GHWIRE")"
 # …and not the binding half of it either.
 gh_jobs_json
 gh_run_json "ffffffffffffffffffffffffffffffffffffffff"
-STATION_VERSION_JSON='{"git_sha":"aaaaaaa"}' e2e --no-settle
+STATION_VERSION_JSON='{"git_sha":"aaaaaaa"}' publish_only --no-settle
 named_failure "E3d2 --no-settle does NOT skip the round-to-target binding" ci-run-binding "$RC" "$OUT"
 gh_run_json
 
 e2e_stored "targetCommitish=\"$(printf '%040d' 0)\""
-STATION_VERSION_JSON="{\"git_sha\":\"$E_SHORT\"}" e2e
+STATION_VERSION_JSON="{\"git_sha\":\"$E_SHORT\"}" publish_only
 named_failure "E4 upload OK but the release is bound to another commit" release-target "$RC" "$OUT"
 
 # E5 — REMOVED with the signing machinery (T-0398). It used to assert that
@@ -1415,7 +1756,7 @@ named_failure "E4 upload OK but the release is bound to another commit" release-
 # E6 — a failed upload must NOT be followed by a read-back that "passes" against
 # a stale/foreign release. It has to stop at the upload.
 e2e_stored
-GH_WRITE_RC=1 STATION_VERSION_JSON="{\"git_sha\":\"$E_SHORT\"}" e2e
+GH_WRITE_RC=1 STATION_VERSION_JSON="{\"git_sha\":\"$E_SHORT\"}" publish_only
 check "E6 a failed gh release create fails the publish" "1" "$RC"
 check "E6 …and never proceeds to the read-back" "0" \
   "$(grep -c 'release view' "$GHWIRE" || true)"
@@ -1535,7 +1876,7 @@ check "P2 --dry-run promote NEVER flips anything" "0" \
 # the bytes anyone tested. That is a failure, not a warning.
 GH_VIEW_AFTER="$(stored_json 'isPrerelease=false' "assets=$(assets_json '[
   {"name":"'"$TARBALL"'","state":"uploaded","size":999999},
-  '"$LINUX_ASSETS"'
+  '"$REST_ASSETS"'
   {"name":"install.sh","state":"uploaded","size":2048},
   {"name":"checksums.txt","state":"uploaded","size":128}]')")" \
   promote "$TAG" --notes "$NOTES_PLAIN" --no-announce
@@ -1581,6 +1922,18 @@ case "$OUT" in
 esac
 unset GH_LATEST_JSON
 
+
+# P8 — a beta from before releases were signed. Nothing can sign it afterwards.
+GH_VIEW_BEFORE="$(stored_json "assets=$(assets_json '[
+  {"name":"'"$TARBALL"'","state":"uploaded","size":4096},
+  {"name":"'"$TARBALL_LINUX_AMD64"'","state":"uploaded","size":4096},
+  {"name":"'"$TARBALL_LINUX_ARM64"'","state":"uploaded","size":4096},
+  {"name":"install.sh","state":"uploaded","size":2048},
+  {"name":"checksums.txt","state":"uploaded","size":128}]')")" \
+  promote "$TAG" --notes "$NOTES_PLAIN" --no-announce
+named_failure "P8 promote refuses a beta that has no release.signed" release-unsigned "$RC" "$OUT"
+check "P8 …says why and what to do, and changes nothing" "1 0" \
+  "$(grep -cF "$TAG has no release.signed, the signed list of its files. It was published before releases had one, or its upload is incomplete. Every station that checks signatures would refuse it, and nothing here can sign it afterwards: publish a new beta and use that one." <<<"$OUT") $(grep -c 'release edit' "$GHWIRE" || true)"
 
 # ═══════════════════════════════════════════════════════════════════════════
 # N — PROMOTE'S RELEASE NOTES (--notes / --no-announce). Every refusal must

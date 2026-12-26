@@ -35,6 +35,7 @@ echo "${0##*/}${1:+ $1}" >> "$SEEN"'
 for step in build-seedsdist build-docsdist build-bindist; do
   printf '%s\n' "$RECORD" > "$REPO/bin/$step"
 done
+echo 'echo "members: ${OC_MEMBERS_DIST:-built here}"' >> "$REPO/bin/build-bindist"
 printf '%s\n' "$RECORD" 'if [[ "$*" == "run build" ]]; then
   mkdir -p dist/assets
   printf "mock=$VITE_USE_MOCK" > dist/index.html
@@ -91,6 +92,17 @@ check "and embeds exactly the signed files" "3 files, sequence 1767323045, key 1
 run - env OC_CONSOLE_DIST=frontend/scripts bash bin/build
 check "a folder without a console stops the build before anything runs" \
   "1 [build] FATAL: OC_CONSOLE_DIST=frontend/scripts holds no built console" "$RC $(cat "$SEEN")$OUT"
+
+# bin/build-bindist runs with the repository as its folder, not the caller's.
+mkdir -p "$REPO/frontend/members"
+run - bash -c 'cd frontend && OC_CONSOLE_DIST=dist OC_MEMBERS_DIST=members bash ../bin/build'
+check "the member programs somebody names reach bin/build-bindist from any folder" "0 members: $(cd "$REPO" && pwd)/frontend/members" \
+  "$RC $(grep '^members: ' <<<"$OUT")"
+run - env OC_CONSOLE_DIST=frontend/dist bash bin/build
+check "without them it builds them" "0 members: built here" "$RC $(grep '^members: ' <<<"$OUT")"
+run - env OC_CONSOLE_DIST=frontend/dist OC_MEMBERS_DIST=nowhere bash bin/build
+check "a folder that does not exist stops the build before anything runs" \
+  "1 [build] FATAL: OC_MEMBERS_DIST=nowhere is not a folder" "$RC $(cat "$SEEN")$OUT"
 
 [[ "$FAIL" == 0 ]] || exit 1
 echo "build-console: all checks passed"
