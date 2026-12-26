@@ -185,12 +185,12 @@ for (const width of [320, 390, 1280]) {
 
 test("a short secret from outside stands beside its tags, on one line with the eye", async ({ mount, page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  const cmp = await mount(<ExternalSecretReviewStory value="rpt_test_7Qm2vXk94LbT" />);
+  const cmp = await mount(<ExternalSecretReviewStory value="a short value" />);
   await cmp.locator("header").click({ position: { x: 3, y: 3 } });
   const row = cmp.getByTestId("external-answer");
   const masked = (await row.boundingBox())!.height;
   await cmp.getByTestId("external-secret-toggle").click();
-  await expect(cmp.getByTestId("external-secret-value")).toHaveText("rpt_test_7Qm2vXk94LbT");
+  await expect(cmp.getByTestId("external-secret-value")).toHaveText("a short value");
   expect((await row.boundingBox())!.height, "showing it does not move the card").toBe(masked);
   const middles = await row.locator(".reply-tag, [data-testid=external-secret-value], button").evaluateAll((els) =>
     els.map((el) => {
