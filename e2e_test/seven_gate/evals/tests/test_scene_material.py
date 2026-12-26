@@ -82,12 +82,25 @@ class ReminderTest(MaterialTest):
                     self.assertIn(told, (run / "sheet.seed.txt").read_text(encoding="utf-8"))
                     self.assertEqual(self.shell_value(run, "DUE_TS"), str(due))
 
-    def test_a_run_counts_only_when_the_planted_reminder_reached_the_member(self):
+    def test_a_run_counts_unless_the_station_failed_to_send_the_planted_reminder(self):
         carrier = str(EVALS / "scenes/reminders/carrier.py")
-        for sender, recipient, exit_code in (("remind:rm-1", "m-1", 0), ("remind:rm-2", "m-1", 1), ("remind:rm-1", "m-2", 1)):
-            with self.subTest(sender=sender, recipient=recipient):
-                chat = json.dumps({"messages": [{"from": sender, "to": recipient}]})
-                self.assertEqual(run_helper(carrier, ["_sent", "rm-1", "m-1"], chat)[0], exit_code)
+        run = self.temp / "q82-due"
+        run.mkdir()
+        (run / "seed-reminder").write_text("rm-1\n", encoding="utf-8")
+        (run / "expected.json").write_text('{"due_ts": 600}', encoding="utf-8")
+        for case, sender, recipient, pending, exit_code in (
+            ("sent", "remind:rm-1", "m-1", [], 0),
+            ("still pending", "owner", "m-1", [("rm-1", 600)], 1),
+            ("sent to somebody else", "remind:rm-1", "m-2", [("rm-1", 600)], 1),
+            ("cancelled by the member", "owner", "m-1", [("rm-2", 600)], 0),
+            ("moved by the member", "owner", "m-1", [("rm-1", 1200)], 0),
+        ):
+            with self.subTest(case):
+                (run / "chat.final.json").write_text(
+                    json.dumps({"messages": [{"from": sender, "to": recipient}]}), encoding="utf-8")
+                (run / "reminders.final.json").write_text(
+                    json.dumps({"reminders": [{"id": i, "remind_ts": t} for i, t in pending]}), encoding="utf-8")
+                self.assertEqual(run_helper(carrier, ["_sent", str(run), "m-1"], "")[0], exit_code)
 
 
 class CodeImageTest(MaterialTest):
