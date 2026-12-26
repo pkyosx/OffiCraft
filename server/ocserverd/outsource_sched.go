@@ -210,7 +210,7 @@ func (s *apiServer) runOutsourceTick(now float64) {
 	s.outsourceMu.Lock()
 	defer s.outsourceMu.Unlock()
 
-	tasks, err := s.dal.ListTasks()
+	tasks, err := s.dal.ListOpenOrReassigningTasks()
 	if err != nil {
 		outsourceLog("tick: task read failed: %v", err)
 		return
@@ -238,16 +238,25 @@ func (s *apiServer) runOutsourceTick(now float64) {
 		return
 	}
 
-	// Codenames fold over released rows too: a codename is never reused
-	// (contract §A.4).
-	typeOf := make(map[string]string, len(tasks))
-	openTask := make(map[string]bool, len(tasks))
-	for _, t := range tasks {
-		typeOf[t.ID] = t.TypeKey
-		openTask[t.ID] = !TaskIsTerminal(t.Status)
+	var liveTaskIDs []string
+	for _, w := range workers {
+		if w.Status != WorkerStatusReleased {
+			liveTaskIDs = append(liveTaskIDs, w.TaskID)
+		}
+	}
+	workerTasks, err := s.dal.TaskRowsByID(liveTaskIDs)
+	if err != nil {
+		outsourceLog("tick: worker task read failed: %v", err)
+		return
+	}
+	hasOpenTask := func(w OutsourceWorker) bool {
+		t, ok := workerTasks[w.TaskID]
+		return ok && !TaskIsTerminal(t.Status)
 	}
 	liveByType := map[string]int{}
 	liveTotal := 0
+	// Codenames fold over released rows too: a codename is never reused
+	// (contract §A.4).
 	codenames := make([]string, 0, len(workers))
 	for _, w := range workers {
 		codenames = append(codenames, w.Codename)
@@ -255,7 +264,7 @@ func (s *apiServer) runOutsourceTick(now float64) {
 			continue
 		}
 		liveTotal++
-		liveByType[typeOf[w.TaskID]]++
+		liveByType[workerTasks[w.TaskID].TypeKey]++
 	}
 
 	// Must run BEFORE the assignment queue, which may be empty (early return
@@ -267,7 +276,7 @@ func (s *apiServer) runOutsourceTick(now float64) {
 	for _, w := range workers {
 		// The close dismisses only the workers that exist when it commits, so a
 		// worker minted after it, or one whose dismissal failed, is collected here.
-		if w.Status != WorkerStatusReleased && !openTask[w.TaskID] {
+		if w.Status != WorkerStatusReleased && !hasOpenTask(w) {
 			s.releaseWorkerWithoutLiveTask(w, now)
 			continue
 		}
@@ -328,11 +337,23 @@ func (s *apiServer) runOutsourceTick(now float64) {
 	// Deps hold the 發包 queue by the blocker's LIVE status; the dependent is
 	// minted when the blocker closes (closeTask → releaseDependentsOnClose →
 	// outsourceTickNow).
-	deps, err := s.dal.AllTaskDeps()
+	var awaiting []Task
+	var awaitingIDs []string
+	for _, t := range tasks {
+		if outsourceAwaitingAssignment(t) {
+			awaiting = append(awaiting, t)
+			awaitingIDs = append(awaitingIDs, t.ID)
+		}
+	}
+	if len(awaiting) == 0 {
+		return
+	}
+	deps, err := s.dal.TaskDepsOf(awaitingIDs)
 	if err != nil {
 		outsourceLog("tick: dep read failed: %v", err)
 		return
 	}
+	// tasks holds every open task, so a blocker missing from it blocks nothing.
 	statusOf := make(map[string]string, len(tasks))
 	for _, t := range tasks {
 		statusOf[t.ID] = t.Status
@@ -344,10 +365,7 @@ func (s *apiServer) runOutsourceTick(now float64) {
 	}
 
 	var cands []outsourceCandidate
-	for _, t := range tasks {
-		if !outsourceAwaitingAssignment(t) {
-			continue
-		}
+	for _, t := range awaiting {
 		if blocked(t.ID) {
 			continue
 		}

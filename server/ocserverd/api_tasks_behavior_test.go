@@ -1781,9 +1781,9 @@ func TestSubmitPlanFreezesAnsweredCardStepsAsSuperseded(t *testing.T) {
 		t.Fatalf("progress: want 1/3 (superseded excluded), got %d/%d",
 			v2.ProgressDone, v2.ProgressTotal)
 	}
-	if prog, err := api.dal.AllTaskStepProgress(); err != nil ||
+	if prog, err := api.dal.TaskStepProgressOf([]string{task.ID}); err != nil ||
 		prog[task.ID].Done != 1 || prog[task.ID].Total != 3 {
-		t.Fatalf("AllTaskStepProgress must exclude superseded: %+v %v",
+		t.Fatalf("TaskStepProgressOf must exclude superseded: %+v %v",
 			prog[task.ID], err)
 	}
 	// The resume snapshot's current step skips the frozen row: first

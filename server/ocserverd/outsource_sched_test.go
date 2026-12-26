@@ -394,6 +394,19 @@ func outsourceSchedTestQueuedTask(t *testing.T, d *DAL, id, typeKey string) Task
 	})
 }
 
+func outsourceSchedTestStaffedTasks(t *testing.T, d *DAL) map[string]bool {
+	t.Helper()
+	workers, err := d.ListOutsourceWorkers()
+	if err != nil {
+		t.Fatalf("ListOutsourceWorkers: %v", err)
+	}
+	staffed := map[string]bool{}
+	for _, w := range workers {
+		staffed[w.TaskID] = true
+	}
+	return staffed
+}
+
 func TestRunOutsourceTick(t *testing.T) {
 	t.Run("a stopped worker is sent a STOP at its 加速停止 deadline whether or not it has reported waking, and is not collected while its session is connected", func(t *testing.T) {
 		for _, status := range []string{WorkerStatusActive, WorkerStatusAssigned} {
@@ -687,6 +700,77 @@ func TestRunOutsourceTick(t *testing.T) {
 		}
 		if len(workers) != 1 || workers[0].TaskID != "T-open" {
 			t.Fatalf("workers = %+v, want exactly one, bound to T-open", workers)
+		}
+	})
+
+	t.Run("a queued task waits only while a task it depends on is open", func(t *testing.T) {
+		api, _, d, _ := newAPITestServer(t)
+		dalPutManual(t, d, TaskManual{TypeKey: "tm-dep", Fields: "[]",
+			Assignee: `{"kind":"outsource","runtime":"claude","model":"sonnet","copies":0}`})
+		for id, status := range map[string]string{
+			"T-blocker-open": TaskStatusReadyForDone, "T-blocker-closed": TaskStatusDone,
+		} {
+			dalPutTask(t, d, Task{ID: id, Title: "x", Inputs: map[string]any{}, Status: status,
+				Priority: TaskPriorityMid, ExecutorKind: TaskExecutorStaff, ExecutorID: "kip"})
+		}
+		for id, blocker := range map[string]string{
+			"T-held": "T-blocker-open", "T-freed": "T-blocker-closed", "T-dangling": "T-404",
+		} {
+			outsourceSchedTestQueuedTask(t, d, id, "tm-dep")
+			dalAddDep(t, d, id, blocker)
+		}
+		dalAddDep(t, d, "T-held", "T-blocker-closed")
+
+		api.runOutsourceTick(1700000100)
+
+		apiWantValue(t, "tasks with a worker", any(outsourceSchedTestStaffedTasks(t, d)),
+			any(map[string]bool{"T-freed": true, "T-dangling": true}))
+	})
+
+	t.Run("a worker already on a task of the type counts toward that type's copies", func(t *testing.T) {
+		api, _, d, _ := newAPITestServer(t)
+		for _, typeKey := range []string{"tm-full", "tm-free"} {
+			dalPutManual(t, d, TaskManual{TypeKey: typeKey, Fields: "[]",
+				Assignee: `{"kind":"outsource","runtime":"claude","model":"sonnet","copies":1}`})
+			outsourceSchedTestQueuedTask(t, d, "T-queued-"+typeKey, typeKey)
+		}
+		dalPutTask(t, d, Task{ID: "T-running", TypeKey: "tm-full", Title: "x", Inputs: map[string]any{},
+			Status: TaskStatusInProgress, Priority: TaskPriorityMid,
+			ExecutorKind: TaskExecutorOutsource, ExecutorID: "ow-running"})
+		if err := d.PutOutsourceWorker(OutsourceWorker{
+			ID: "ow-running", Codename: "O-1", TaskID: "T-running", Status: WorkerStatusAssigned,
+			Runtime: "claude", Model: "sonnet", Effort: "medium",
+		}); err != nil {
+			t.Fatalf("PutOutsourceWorker: %v", err)
+		}
+
+		api.runOutsourceTick(1700000100)
+
+		apiWantValue(t, "tasks with a worker", any(outsourceSchedTestStaffedTasks(t, d)),
+			any(map[string]bool{"T-running": true, "T-queued-tm-free": true}))
+	})
+
+	t.Run("a closed task that kept its lock still gives up its outsource predecessor past the handover timeout", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		dalPutTask(t, d, Task{ID: "T-closed", Title: "x", Inputs: map[string]any{},
+			Status: TaskStatusTerminated, Lock: TaskLockReassigning, Priority: TaskPriorityMid,
+			ExecutorKind: TaskExecutorStaff, ExecutorID: "kip",
+			ReassignedFrom: "ow-pred", ReassignedFromKind: TaskExecutorOutsource, UpdatedTS: 1700000000})
+		dalPutTask(t, d, Task{ID: "T-open", Title: "x", Inputs: map[string]any{},
+			Status: TaskStatusInProgress, Priority: TaskPriorityMid,
+			ExecutorKind: TaskExecutorStaff, ExecutorID: "kip"})
+		if err := d.PutOutsourceWorker(OutsourceWorker{
+			ID: "ow-pred", Codename: "O-1", TaskID: "T-open", Status: WorkerStatusAssigned,
+			Runtime: "claude", Model: "sonnet", Effort: "medium",
+		}); err != nil {
+			t.Fatalf("PutOutsourceWorker: %v", err)
+		}
+
+		api.runOutsourceTick(nowSecs())
+
+		_, member := apiJSON(t, h, "GET", "/api/members/ow-pred", owner, "")
+		if member["status"] != "released" || member["roster_status"] != "removed" {
+			t.Fatalf("want released/removed, got %v/%v", member["status"], member["roster_status"])
 		}
 	})
 

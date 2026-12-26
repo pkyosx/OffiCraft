@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 type Task struct {
@@ -115,9 +117,9 @@ func scanTask(row interface{ Scan(...any) error }) (Task, error) {
 	return t, nil
 }
 
-func (d *DAL) ListTasks() ([]Task, error) {
+func (d *DAL) listTasksWhere(where string, args ...any) ([]Task, error) {
 	rows, err := d.rdb.Query(
-		`SELECT ` + taskColumns + ` FROM task ORDER BY created_ts`)
+		`SELECT `+taskColumns+` FROM task WHERE `+where+` ORDER BY created_ts, rowid`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -131,6 +133,188 @@ func (d *DAL) ListTasks() ([]Task, error) {
 		out = append(out, t)
 	}
 	return out, rows.Err()
+}
+
+func (d *DAL) ListOpenTasks() ([]Task, error) {
+	return d.listTasksWhere(`status NOT IN (` + sqlTaskTerminalStatuses + `)`)
+}
+
+// ListOpenOrReassigningTasks includes closed tasks that still carry the lock:
+// databases written by older binaries hold them, and the handover-timeout
+// reaper has to see them.
+func (d *DAL) ListOpenOrReassigningTasks() ([]Task, error) {
+	return d.listTasksWhere(
+		`status NOT IN (`+sqlTaskTerminalStatuses+`) OR lock = ?`, TaskLockReassigning)
+}
+
+// TaskListRow is a task without its long texts, which no list shows.
+type TaskListRow struct {
+	ID                 string
+	TypeKey            string
+	Title              string
+	DedupeKey          string
+	Status             string
+	Lock               string
+	Priority           string
+	ExecutorKind       string
+	ExecutorID         string
+	CreatorID          string
+	WaitingReason      string
+	CreatedTS          float64
+	UpdatedTS          float64
+	ClosedTS           float64
+	DuplicateOf        string
+	ReassignedFrom     string
+	ReassignedFromKind string
+	DueTs              float64
+	DueSoonLeadMinutes int
+}
+
+const taskListRowColumns = `id, type_key, title, dedupe_key,
+	status, lock, priority, executor_kind, executor_id, creator_id, waiting_reason,
+	created_ts, updated_ts, closed_ts, duplicate_of,
+	reassigned_from, reassigned_from_kind,
+	due_ts, due_soon_lead_minutes`
+
+// taskListFilter is ANDed; a zero field does not narrow.
+type taskListFilter struct {
+	Open   bool
+	HasDue bool
+	Status string
+	// TypeKey is a stored type_key; Types are taskTypeKeyOf keys.
+	TypeKey string
+	// Executor is a member id, "outsource" (every outsource task) or
+	// "unassigned"; Executors are taskExecutorKeyOf keys, where "outsource"
+	// leaves the unassigned ones out.
+	Executor  string
+	Statuses  []string
+	Types     []string
+	Executors []string
+	IDs       []string
+}
+
+// The SQL twins of taskTypeKeyOf and taskExecutorKeyOf; keep each pair agreeing.
+const (
+	sqlTaskTypeKey     = `CASE type_key WHEN '' THEN '` + taskTypeAdhoc + `' ELSE type_key END`
+	sqlTaskExecutorKey = `CASE WHEN executor_kind = '` + TaskExecutorStaff + `' THEN executor_id
+		WHEN executor_id = '' THEN '` + taskExecutorUnassigned + `'
+		ELSE '` + TaskExecutorOutsource + `' END`
+)
+
+// sqlInJSONList takes one jsonList argument, so the number of values never
+// meets SQLite's limit on bound parameters.
+const sqlInJSONList = ` IN (SELECT value FROM json_each(?))`
+
+func jsonList(values []string) (string, error) {
+	blob, err := json.Marshal(values)
+	return string(blob), err
+}
+
+func (f taskListFilter) where() (string, []any, error) {
+	conds, args := []string{`1`}, []any{}
+	add := func(cond string, condArgs ...any) {
+		conds = append(conds, cond)
+		args = append(args, condArgs...)
+	}
+	if f.Open {
+		add(`status NOT IN (` + sqlTaskTerminalStatuses + `)`)
+	}
+	if f.HasDue {
+		add(`due_ts > 0`)
+	}
+	if f.Status != "" {
+		add(`status = ?`, f.Status)
+	}
+	if f.TypeKey != "" {
+		add(`type_key = ?`, f.TypeKey)
+	}
+	switch f.Executor {
+	case "":
+	case TaskExecutorOutsource:
+		add(`executor_kind = ?`, TaskExecutorOutsource)
+	case taskExecutorUnassigned:
+		add(`executor_kind = ? AND executor_id = ''`, TaskExecutorOutsource)
+	default:
+		add(`executor_id = ?`, f.Executor)
+	}
+	for _, axis := range []struct {
+		cond   string
+		values []string
+	}{
+		{`id` + sqlInJSONList, f.IDs},
+		{sqlTaskTypeKey + sqlInJSONList, f.Types},
+		{sqlTaskExecutorKey + sqlInJSONList, f.Executors},
+		{taskStatusesCond(f.Statuses), f.Statuses},
+	} {
+		if len(axis.values) == 0 {
+			continue
+		}
+		list, err := jsonList(axis.values)
+		if err != nil {
+			return "", nil, err
+		}
+		add(axis.cond, list)
+	}
+	return strings.Join(conds, ` AND `), args, nil
+}
+
+// taskStatusesCond accepts `reassigning` (a lock, not a status) because the
+// cockpit's 狀態 dropdown lists 轉派中 and its default view ticks it. The single
+// ?status= param is not widened: that is frozen wire a live client sends. The
+// lock counts only while open: databases written by older binaries hold closed
+// tasks that still carry lock=reassigning.
+func taskStatusesCond(statuses []string) string {
+	cond := `status` + sqlInJSONList
+	if !slices.Contains(statuses, TaskStatusFilterReassigning) {
+		return cond
+	}
+	return `(` + cond + ` OR (lock = '` + TaskLockReassigning + `'
+		AND status NOT IN (` + sqlTaskTerminalStatuses + `)))`
+}
+
+func (d *DAL) ListTaskRows(f taskListFilter) ([]TaskListRow, error) {
+	where, args, err := f.where()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := d.rdb.Query(
+		`SELECT `+taskListRowColumns+` FROM task WHERE `+where+` ORDER BY created_ts, rowid`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []TaskListRow{}
+	for rows.Next() {
+		var t TaskListRow
+		if err := rows.Scan(
+			&t.ID, &t.TypeKey, &t.Title, &t.DedupeKey,
+			&t.Status, &t.Lock, &t.Priority, &t.ExecutorKind, &t.ExecutorID, &t.CreatorID,
+			&t.WaitingReason,
+			&t.CreatedTS, &t.UpdatedTS, &t.ClosedTS, &t.DuplicateOf,
+			&t.ReassignedFrom, &t.ReassignedFromKind,
+			&t.DueTs, &t.DueSoonLeadMinutes,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// TaskRowsByID leaves out the ids no task has.
+func (d *DAL) TaskRowsByID(ids []string) (map[string]TaskListRow, error) {
+	byID := map[string]TaskListRow{}
+	if len(ids) == 0 {
+		return byID, nil
+	}
+	rows, err := d.ListTaskRows(taskListFilter{IDs: ids})
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range rows {
+		byID[t.ID] = t
+	}
+	return byID, nil
 }
 
 // taskDueFact is what the task count needs from one open task.
@@ -357,9 +541,14 @@ func (d *DAL) ListTaskDeps(taskID string) ([]string, error) {
 	return out, rows.Err()
 }
 
-func (d *DAL) AllTaskDeps() (map[string][]string, error) {
+func (d *DAL) TaskDepsOf(taskIDs []string) (map[string][]string, error) {
+	list, err := jsonList(taskIDs)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := d.rdb.Query(
-		`SELECT task_id, blocked_by FROM task_dep ORDER BY task_id, blocked_by`)
+		`SELECT task_id, blocked_by FROM task_dep WHERE task_id`+sqlInJSONList+`
+		 ORDER BY task_id, blocked_by`, list)
 	if err != nil {
 		return nil, err
 	}
@@ -499,14 +688,19 @@ type TaskStepProgress struct {
 	Total int
 }
 
-// AllTaskStepProgress is the SQL twin of domain.go TaskProgress; keep the two
+// TaskStepProgressOf is the SQL twin of domain.go TaskProgress; keep the two
 // agreeing.
-func (d *DAL) AllTaskStepProgress() (map[string]TaskStepProgress, error) {
+func (d *DAL) TaskStepProgressOf(taskIDs []string) (map[string]TaskStepProgress, error) {
+	list, err := jsonList(taskIDs)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := d.rdb.Query(
 		`SELECT task_id,
 		        SUM(CASE WHEN status != ? THEN 1 ELSE 0 END) AS total,
 		        SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS done
-		   FROM task_step GROUP BY task_id`, StepStatusSuperseded, StepStatusDone)
+		   FROM task_step WHERE task_id`+sqlInJSONList+` GROUP BY task_id`,
+		StepStatusSuperseded, StepStatusDone, list)
 	if err != nil {
 		return nil, err
 	}
@@ -528,17 +722,21 @@ type TaskCurrentStep struct {
 	Name string
 }
 
-// AllTaskCurrentStep is the SQL twin of domain.go CurrentStep; keep the two
+// TaskCurrentStepOf is the SQL twin of domain.go CurrentStep; keep the two
 // agreeing.
-func (d *DAL) AllTaskCurrentStep() (map[string]TaskCurrentStep, error) {
+func (d *DAL) TaskCurrentStepOf(taskIDs []string) (map[string]TaskCurrentStep, error) {
+	list, err := jsonList(taskIDs)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := d.rdb.Query(`
 		SELECT task_id, id, name FROM (
 		  SELECT task_id, id, name,
 		         ROW_NUMBER() OVER (
 		           PARTITION BY task_id ORDER BY order_idx, id) AS rn
 		    FROM task_step
-		   WHERE status != ? AND status != ?
-		) WHERE rn = 1`, StepStatusDone, StepStatusSuperseded)
+		   WHERE status != ? AND status != ? AND task_id`+sqlInJSONList+`
+		) WHERE rn = 1`, StepStatusDone, StepStatusSuperseded, list)
 	if err != nil {
 		return nil, err
 	}
