@@ -28,6 +28,8 @@
 // malformed link fails on the reader's own screen instead of being forwarded to
 // the server as a question about nothing.
 
+import { withoutStation } from "../consoleShell/links";
+
 /** The page's path, and the five parameter names the url spells. A real path,
  * not a hash: the hash never reaches the server, and this url has to be one the
  * SPA shell is served for (server/ocserverd/spa.go's catch-all does that
@@ -179,7 +181,8 @@ export function formatDiffUrl(params: DiffParams): string {
  *
  * Used by the markdown renderer to decide whether a link opens the compare
  * screen in place instead of navigating (components/Markdown.tsx). Deliberately
- * strict on all three counts — SAME ORIGIN, exactly the /diff path, and params
+ * strict on all three counts — THIS STATION (its own origin, which in the console
+ * opened from a static host is not the page's), exactly the /diff path, and params
  * that parse — because the answer to "yes" is "swallow the reader's click".
  * Anything else stays an ordinary external link, which is the safe default.
  *
@@ -191,7 +194,7 @@ export function diffParamsFromHref(
 ): DiffParams | null {
   let url: URL;
   try {
-    url = new URL(href, base);
+    url = new URL(withoutStation(href), base);
   } catch {
     return null;
   }

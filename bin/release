@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # officraft — THE release command. Two subcommands, one job each:
 #
-#   bin/release publish --beta <tag> --target <sha> [--dry-run] [--no-settle]
+#   bin/release publish --beta <tag> --target <sha> --console <dir> [--no-settle]
+#   bin/release publish --beta <tag> --target <sha> --dry-run [--console <dir>]
 #   bin/release promote <tag> --notes <file> [--no-announce] [--dry-run]
 #
 # WHY THIS FILE HAS SUBCOMMANDS (T-588c). The old form was `bin/release <tag>`:
@@ -44,6 +45,11 @@
 #                   with appVersion stamped to <tag> and buildSHA/buildTime to
 #                   <sha> (so /api/version self-identifies the release), plus one
 #                   cross-built ocserverd per other RELEASE_PLATFORMS entry.
+#                   Each embeds the console from --console: built and signed
+#                   elsewhere, because building runs npm packages and signing
+#                   needs a key they must not reach. Before the build its files
+#                   are checked against the signed list. Without --console only a
+#                   --dry-run gets past step 1; it builds an unsigned one.
 #   4. package    — dist/release/officraft-<tag>-<os>-<arch>.tar.gz, one per
 #                   RELEASE_PLATFORMS entry (ocserverd,
 #                   ocwarden, ocagent, officraft, install.sh, LICENSE, README.md)
@@ -55,6 +61,8 @@
 #   5. VERIFY THE ARTIFACTS before anything is uploaded — member list, each
 #                   tarball's binaries being its own platform's format, the version/sha actually linked into ocserverd
 #                   (`go version -m`, i.e. the linker flags, not a hopeful grep),
+#                   the signed console inside each ocserverd against the public
+#                   keys in <sha>'s frontend/frame/keys.js,
 #                   and `shasum -c` against the checksums file we are about to
 #                   publish.
 #   6. upload     — ONE `gh release create --prerelease --target <sha>` carrying
@@ -93,9 +101,9 @@
 # the artifacts.
 #
 # So --no-settle is an EXPLICIT, per-invocation opt-out and nothing else:
-#   * the DEFAULT is unchanged — a human publishing by hand still waits for the
-#     station, and still fails if it never arrives. That wait is worth keeping
-#     for the operator who IS standing in front of that station.
+#   * the DEFAULT is to wait for the station, and to fail if it never arrives.
+#     That wait is worth keeping for an operator who IS standing in front of
+#     that station.
 #   * it is a flag, not an env var and not a changed default, because the caller
 #     that declines to check has to say so where anyone reading the command can
 #     see it.
@@ -200,6 +208,11 @@ usage:
   publish   build <tag> from a clean staging worktree at <sha>, verify the
             artifacts, upload them as a PRERELEASE in one call, read back what
             GitHub stored, then wait for the live station to be on <sha>.
+            For a version number of your choice, run the "ci" workflow by hand
+            on main and enter it there.
+  --console <dir>
+            publish: the console to ship, built from <sha> and signed. Only
+            GitHub Actions has the key that signs it. Not needed with --dry-run.
   promote   flip an existing, verified prerelease to the final release.
             Rebuilds nothing. Reads back that the flip landed.
   --notes <file>
@@ -214,9 +227,10 @@ usage:
             section, refused when it has one.
 
   --dry-run publish: stop after artifact verification and print the upload
-            command. promote: verify the notes file, the prerelease and its
-            current notes, print the notes it would write and the flip
-            command; write and flip nothing.
+            command; without --console the console is unsigned. promote:
+            verify the notes file, the prerelease and its current notes, print
+            the notes it would write and the flip command; write and flip
+            nothing.
   --no-settle
             publish: do NOT wait for a station to upgrade (step 8). Whether a
             self-hosted station moved is not a success condition for a release
@@ -253,11 +267,14 @@ asset_names() { # asset_names <tag>
 # publish
 # ═══════════════════════════════════════════════════════════════════════════
 cmd_publish() {
-  local TAG="" TARGET="" DRY=0 NO_SETTLE=0
+  local TAG="" TARGET="" CONSOLE="" DRY=0 NO_SETTLE=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --beta)       TAG="${2:-}";    shift 2 ;;
       --target)     TARGET="${2:-}"; shift 2 ;;
+      --console)
+        [[ $# -ge 2 && -n "$2" && "$2" != -* ]] || { echo "[release] --console needs a folder" >&2; usage; }
+        CONSOLE="$2"; shift 2 ;;
       --dry-run)    DRY=1;           shift ;;
       --no-settle)  NO_SETTLE=1;     shift ;;
       *) echo "[release] unknown publish argument: $1" >&2; usage ;;
@@ -275,6 +292,16 @@ cmd_publish() {
   SHORT="$(git -C "$SRC" rev-parse --short "$SHA")"
   if [[ "$(uname -s)" != "Darwin" || "$(uname -m)" != "arm64" ]]; then
     die "release builds run on darwin/arm64 (the darwin-arm64 asset is built natively)."
+  fi
+
+  if [[ -n "$CONSOLE" ]]; then
+    [[ -d "$CONSOLE" ]] || die "--console '$CONSOLE' is not a folder." 2
+    CONSOLE="$(cd "$CONSOLE" && pwd)"
+  elif [[ "$DRY" == 0 ]]; then
+    die "without --console <dir> this release's console would be unsigned and the page on the static host could not open it. Nothing was built or published.
+  Only GitHub Actions has the key that signs it. To publish main's newest commit under a version of your choice, run the ci workflow there:
+    gh workflow run ci.yml --repo $GH_REPO --ref main -f version=$TAG
+  To rehearse without a signed console, add --dry-run." 2
   fi
 
   say "publish $TAG (prerelease) from $SHORT ($SHA)"
@@ -303,6 +330,10 @@ cmd_publish() {
   #     or tagged. See run_release_ci for why GitHub's round and not a local one.
   run_release_ci "$SHA" "$SHORT"
 
+  if [[ -n "$CONSOLE" ]]; then
+    verify_console "--console" "$SHA" "$CONSOLE"
+  fi
+
   # 3. build. bin/build owns the embed ordering (SPA -> webdist, seeds ->
   #    seedsdist, fresh ocwarden/ocagent -> bindist, then the ocserverd build
   #    that embeds all three). There is exactly ONE builder — no signed variant
@@ -313,7 +344,7 @@ cmd_publish() {
     [[ "$p" == darwin-arm64 ]] || CROSS="${CROSS:+$CROSS }${p/-//}"
   done
   say "build: OC_APP_VERSION=$TAG OC_BUILD_CROSS_PLATFORMS=\"$CROSS\" bash $BUILDER (in the staging worktree)"
-  ( cd "$STAGE" && OC_APP_VERSION="$TAG" OC_BUILD_CROSS_PLATFORMS="$CROSS" bash "$STAGE/$BUILDER" ) \
+  ( cd "$STAGE" && OC_CONSOLE_DIST="$CONSOLE" OC_APP_VERSION="$TAG" OC_BUILD_CROSS_PLATFORMS="$CROSS" bash "$STAGE/$BUILDER" ) \
     || die "the release build failed — nothing was uploaded."
 
   # 4. package. bindist still holds the exact ocwarden/ocagent builds that were
@@ -350,6 +381,11 @@ cmd_publish() {
 
   # 5. verify the artifacts BEFORE any upload.
   verify_artifacts "$TAG" "$SHA" "$SHORT"
+  if [[ -n "$CONSOLE" ]]; then
+    verify_packaged_consoles "$TAG" "$SHA"
+  else
+    say "⚠️  NO --console: the console in these artifacts is NOT signed, and publish would refuse to release them."
+  fi
 
   local -a ASSETS=()
   local a
@@ -929,8 +965,9 @@ macos-e2e"
 # directory, which outlives the run. Nothing here ever prints the value; the log
 # says only which mode was used.
 #
-# 🔴 THE ONE PATH WITH NO VERDICT: A HAND-RUN PUBLISH. Outside Actions there is
-# no GITHUB_RUN_ID, hence no round of this commit's own to read, and the owner
+# 🔴 THE ONE PATH WITH NO VERDICT: A HAND-RUN PUBLISH. In practice a rehearsal:
+# without a console signed in Actions nothing but a --dry-run gets this far.
+# Outside Actions there is no GITHUB_RUN_ID, hence no round of this commit's own to read, and the owner
 # ruled on card rc-538d9ca1ad1d that this WARNS AND PUBLISHES rather than
 # refusing. That is a real cost, accepted explicitly: a publish run by hand
 # carries NO CI verdict whatsoever. The previous ruling on card rc-ffb4b06ad1d9 —
@@ -1213,6 +1250,30 @@ for m in tarfile.open(sys.argv[1]).getmembers(): print(m.name)' "$OUT/$NAME.tar.
 
   rm -rf "$vdir"
   say "  $NAME: $PLATFORM binaries, ocserverd stamp appVersion=$TAG buildSHA=$SHORT, ocagent stamp buildSHA=$SHORT"
+}
+
+# verify_console <what> <sha> [<dir>] — the signed console in <dir>, file by file,
+# or the one inside the ocserverd on stdin: signed by a key that <sha> itself
+# tells the frame to trust, for that commit.
+verify_console() {
+  local WHAT="$1" SHA="$2" sequence keys said
+  shift 2
+  sequence="$(git -C "$SRC" show -s --format=%ct "$SHA")"
+  keys="$(git -C "$SRC" show "$SHA:frontend/frame/keys.js")" \
+    || fail_item signed-console "$SHA has no frontend/frame/keys.js, so there is no public key to check the console against."
+  said="$(OC_FRAME_KEYS_JS="$keys" node "$ROOT/frontend/scripts/verify-console-bundle.mjs" "$sequence" "$@" 2>&1)" \
+    || fail_item signed-console "$WHAT: $said"
+  say "  $WHAT: signed console OK ($said)"
+}
+
+# verify_packaged_consoles <tag> <sha> — read from the tarballs, so what is
+# checked is what ships.
+verify_packaged_consoles() {
+  local TAG="$1" SHA="$2" p name
+  for p in $RELEASE_PLATFORMS; do
+    name="officraft-$TAG-$p"
+    tar -xzOf "$OUT/$name.tar.gz" "$name/ocserverd" | verify_console "$name" "$SHA" || exit $?
+  done
 }
 
 # verify_stored_release <tag> <expected-target-or-empty> <prerelease|final> <expected-latest-or-empty: true|false>
@@ -1507,7 +1568,7 @@ case "$SUB" in
 [release] no read-back, no check that the station ever moved. Publishing is now
 [release] one command that owns the whole arc:
 [release]
-[release]   bin/release publish --beta $SUB --target <sha>
+[release]   bin/release publish --beta $SUB --target <sha> --console <dir>
 [release]
 [release] Rehearse it first with --dry-run (builds + verifies, uploads nothing):
 [release]

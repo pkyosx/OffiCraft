@@ -4,10 +4,16 @@
  * Web Push is deliberately network-only: the cockpit contains live owner data
  * and must not become a stale offline cache.
  *
+ * This file runs in two places: as the worker of a station's own address, and,
+ * in a console opened from a static host, inside that host's worker
+ * (frontend/frame/sw.js), which has checked its signature and passes ocFrame.
+ *
  * 🔴 A joined browser (a record in IndexedDB, written by
  * src/channel/browserChannel.ts) never falls back to a direct request: when
- * the channel fails the page gets a 502 error envelope from here. Before
- * joining, requests go direct as they always did.
+ * the channel fails the page gets a 502 error envelope from here, and a media
+ * player asking for part of an attachment a network error. Before
+ * joining, requests go direct as they always did, except in the frame, which
+ * refuses them.
  *
  * Debug: GET /__channel/status (answered here, never the network) or
  * postMessage {type:"status"} lists joined, server key fingerprint, counts of
@@ -18,7 +24,13 @@
  * worker. Without build.js (a frontend built without Go) push keeps working
  * and the channel reports itself unavailable. */
 
-const CHANNEL_DB = "officraft-channel"; // shared with src/channel/browserChannel.ts
+// Set only in the frame, whose origin is not a station and holds other sites
+// too: nothing meant for the station may ever be sent to that origin.
+const FRAME = typeof ocFrame === "undefined" ? null : ocFrame;
+const BASE = FRAME ? FRAME.base : "/";
+// Shared with src/channel/channelDb.ts, like the keys below. One per station:
+// the frame can have two of them open in two tabs.
+const CHANNEL_DB = FRAME ? `officraft-console ${FRAME.station}` : "officraft-channel";
 const CHANNEL_STORE = "kv";
 const CHANNEL_RECORD = "browser";
 // 🔴 Written only here: in a Safari tab a CryptoKey in IndexedDB reads as null
@@ -36,17 +48,63 @@ const CHANNEL_CACHE_PREFIX = "oc-channel-";
 const CHECK_TIMEOUT_MS = 20_000;
 const CREDENTIAL_ASK_MS = 2000;
 const CHANNEL_FAILURE_KINDS = new Set(["key_refused", "server_key_mismatch", "unreachable"]);
+// The console page's own origin. 🔴 Not the station's address in the frame: see STATION.
 const ORIGIN = self.location.origin;
+// The station every request is for.
+const STATION = FRAME ? FRAME.station : ORIGIN;
+// What the frame never fills from the station's API, whose answers can be files anyone
+// sent to it: everything a browser would run or lay out as a page.
+const CODE_DESTINATIONS = new Set([
+  "script", "style", "worker", "sharedworker", "serviceworker", "audioworklet", "paintworklet",
+  "document", "iframe", "frame", "object", "embed", "manifest", "xslt",
+]);
+// Shared with src/consoleShell/mode.ts: mark the page as running in the frame,
+// and carry the frame's path and the station's origin.
+const FRAME_META = "oc-console-shell";
+const STATION_META = "oc-console-station";
+const TYPES = { css: "text/css", html: "text/html", js: "text/javascript", json: "application/json", png: "image/png", svg: "image/svg+xml", wasm: "application/wasm" };
+const STATUS_TIMEOUT_MS = 15_000;
+// What an attachment's id names never changes, so the rest of one can be asked for later.
+const ATTACHMENT_PATH = /^\/api\/chat\/attachment\/[^/]+$/;
+// Before each try to carry on with a broken attachment, until one brings a new
+// byte. Below 30 s each: a browser may stop a worker that is idle that long.
+const RESUME_PAUSES_MS = [500, 1000, 2000, 4000, 8000, 16_000];
+// No new try is planned after this long without a new byte. The last one may still
+// add its pause and the 15 s a silent station takes (DialTimeout in channelpool.go).
+const RESUME_LIMIT_MS = 45_000;
 const SW_INSTANCE = Math.random().toString(16).slice(2, 10);
 
+// Events come from the browser, or from the frame's worker, which hands them over.
+const listen = FRAME
+  ? FRAME.on
+  : (type, fn) => self.addEventListener(type, (event) => fn(event, (answer) => event.respondWith(answer)));
+const windows = () => (FRAME ? FRAME.clients() : self.clients.matchAll({ type: "window", includeUncontrolled: true }));
+
 let channelBuild = null;
-try {
-  // Same CDN trap as the worker's own URL (see SW_URL in browserChannel.ts):
-  // the page's ?rev= is a hash that covers these two files as well.
-  importScripts(`/channel/build.js${self.location.search}`, `/channel/wasm_exec.js${self.location.search}`);
-  channelBuild = self.OC_CHANNEL_BUILD || null;
-} catch (err) {
-  channelBuild = null;
+let GoProgram = null;
+if (!FRAME) {
+  try {
+    // Same CDN trap as the worker's own URL (see SW_URL in browserChannel.ts):
+    // the page's ?rev= is a hash that covers these two files as well.
+    importScripts(`/channel/build.js${self.location.search}`, `/channel/wasm_exec.js${self.location.search}`);
+    channelBuild = self.OC_CHANNEL_BUILD || null;
+    GoProgram = typeof Go === "function" ? Go : null;
+  } catch (err) {
+    channelBuild = null;
+  }
+}
+
+// A worker cannot import scripts once it is installed, so in the frame they are
+// evaluated from the checked bytes.
+async function loadChannelScripts() {
+  if (!FRAME || GoProgram) return;
+  const scripts = await Promise.all(["/channel/build.js", "/channel/wasm_exec.js"].map((path) => FRAME.file(path)));
+  if (scripts.includes(null)) return;
+  // Without a pause up to the last line: another station's console running in
+  // this worker sets the same two globals.
+  for (const bytes of scripts) (0, eval)(new TextDecoder().decode(bytes));
+  channelBuild = self.OC_CHANNEL_BUILD;
+  GoProgram = self.Go;
 }
 
 const stats = { via_channel: 0, direct: 0, refused: 0, last_error: null, boot_ms: null, go_exits: 0 };
@@ -244,9 +302,7 @@ async function commitJoin(record) {
 
 // ---- telling the pages ----------------------------------------------------
 async function tellWindows(msg, exceptId) {
-  for (const c of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) {
-    if (c.id !== exceptId) c.postMessage(msg);
-  }
+  for (const c of await windows()) if (c.id !== exceptId) c.postMessage(msg);
 }
 
 // One notice per failure kind until the key is reloaded: every failing request
@@ -268,32 +324,56 @@ function cacheName() {
   return CHANNEL_CACHE_PREFIX + (channelBuild ? channelBuild.hash : "none");
 }
 
+async function wasmBytes() {
+  if (FRAME) return FRAME.file("/channel/occhannel.wasm");
+  return (await wasmResponse()).arrayBuffer();
+}
+
 async function wasmResponse() {
+  const wasmUrl = channelBuild.wasm;
   const cache = await caches.open(cacheName());
-  let resp = await cache.match(channelBuild.wasm);
+  let resp = await cache.match(wasmUrl);
   if (!resp) {
-    resp = await fetch(channelBuild.wasm, { cache: "no-cache" });
+    resp = await fetch(wasmUrl, { cache: "no-cache" });
     if (!resp.ok) throw new Error(`channel client download failed: HTTP ${resp.status}`);
-    await cache.put(channelBuild.wasm, resp.clone());
+    await cache.put(wasmUrl, resp.clone());
   }
   return resp;
 }
 
+// 🔴 The Go client's WebSocket library answers an error event by closing the
+// socket, and that waits, without giving the thread back, for any close already
+// under way: this whole worker then stops until the browser kills it. Safari
+// sends an error after close() when the station does not answer. Hiding the event
+// loses nothing: a close event follows every error.
+function hideSocketErrors() {
+  const Socket = self.WebSocket;
+  self.WebSocket = class extends Socket {
+    constructor(...args) {
+      super(...args);
+      this.addEventListener("error", (event) => event.stopImmediatePropagation());
+    }
+  };
+}
+hideSocketErrors();
+
 async function bootGo() {
-  if (!channelBuild || typeof Go !== "function") throw new Error("this console was built without the channel client");
+  await loadChannelScripts();
+  if (!channelBuild || !GoProgram) throw new Error("this console was built without the channel client");
   const t0 = performance.now();
-  const ready = new Promise((r) => {
-    self.__occhannel_ready = r;
-  });
-  const resp = await wasmResponse();
-  const go = new Go();
-  const { instance } = await WebAssembly.instantiate(await resp.arrayBuffer(), go.importObject);
+  const go = new GoProgram();
+  const { instance } = await WebAssembly.instantiate(await wasmBytes(), go.importObject);
   let markExited;
   const exited = new Promise((_, reject) => {
     markExited = reject;
   });
   exited.catch(() => undefined);
   const rt = { api: null, exited, dead: false };
+  // Set right before the program starts, and read as it calls: in the frame
+  // another station's console can be starting its own.
+  const ready = new Promise((r) => {
+    self.__occhannel_ready = () => r(self.__occhannel);
+  });
   go.run(instance).then(() => {
     // Only a runtime panic or out-of-memory ends the Go program. Its API object
     // only throws from then on, so the next request boots a fresh program.
@@ -307,8 +387,7 @@ async function bootGo() {
     layerReady = false;
     if (self.__occhannel === rt.api) self.__occhannel = undefined;
   });
-  await Promise.race([ready, exited]);
-  rt.api = self.__occhannel;
+  rt.api = await Promise.race([ready, exited]);
   stats.boot_ms = Math.round(performance.now() - t0);
   return rt;
 }
@@ -334,7 +413,7 @@ function goCall(rt, call) {
 }
 
 // ---- the layer: this browser's key and pin loaded into the Go program ------
-let layerPromise = null; // resolves to {rt, record} or {rt:null, record:null}
+let layerPromise = null; // resolves to {rt, record}, both null before joining
 let layerReady = false;
 let layerFingerprint = null;
 
@@ -355,7 +434,7 @@ function loadLayer() {
       throw new Error("the channel worker found no join record for this browser, although this page has one");
     }
     const rt = await ensureGo();
-    await goCall(rt, (api) => api.load(ORIGIN, record.serverSpki, record.privateKey, record.publicSpki));
+    await goCall(rt, (api) => api.load(STATION, record.serverSpki, record.privateKey, record.publicSpki));
     layerReady = true;
     return { rt, record };
   })();
@@ -380,7 +459,7 @@ function failureKind(err) {
 }
 
 // ---- lifecycle ------------------------------------------------------------
-self.addEventListener("install", (event) => {
+if (!FRAME) self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
       if (channelBuild) {
@@ -395,7 +474,7 @@ self.addEventListener("install", (event) => {
   );
 });
 
-self.addEventListener("activate", (event) => {
+if (!FRAME) self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       for (const k of await caches.keys()) {
@@ -416,7 +495,7 @@ const ENVELOPE_CODE = {
 };
 
 // 🔴 X-OC-Channel goes on every answer this worker gives a joined browser's
-// API request, errors included (shared with src/channel/channelCredential.ts):
+// API request, error envelopes included (shared with src/channel/channelCredential.ts):
 // the page treats an answer without it as sent past the worker and reloads.
 function errorEnvelope(status, code, message) {
   return new Response(JSON.stringify({ error: { code, message } }), {
@@ -426,6 +505,8 @@ function errorEnvelope(status, code, message) {
 }
 
 function wantsChannel(url) {
+  // The page asks for its files at the paths the station has them.
+  if (FRAME) return !url.pathname.startsWith(BASE);
   if (url.pathname === "/api/channel") return false;
   return url.pathname.startsWith("/api/") || url.searchParams.has("token") || url.searchParams.has(WORKER_AUTH_PARAM);
 }
@@ -449,7 +530,7 @@ function askForCredential(client) {
 async function credentialFor(clientId) {
   if (pageCredential) return pageCredential;
   const own = clientId ? await self.clients.get(clientId) : null;
-  const client = own || (await self.clients.matchAll({ type: "window" }))[0];
+  const client = own || (await (FRAME ? windows() : self.clients.matchAll({ type: "window" })))[0];
   if (!client) return null;
   const cred = await askForCredential(client);
   if (cred) pageCredential = cred;
@@ -474,6 +555,134 @@ function consoleRead(request) {
   }
 }
 
+function headersOf(answer) {
+  const headers = new Headers();
+  for (const [k, v] of answer.headers) {
+    try {
+      headers.append(k, v);
+    } catch {
+      // A header the Response constructor refuses (e.g. Set-Cookie) is dropped.
+    }
+  }
+  return headers;
+}
+
+// The bytes a 206 carries, null unless it is one plain range of a known total.
+function rangeOf(status, headers) {
+  const m = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(headers.get("Content-Range") || "");
+  if (status !== 206 || !m || headers.has("Content-Encoding")) return null;
+  return { next: Number(m[1]), end: Number(m[2]), total: Number(m[3]) };
+}
+
+// The bytes still to hand over of an answer whose rest can be asked for again,
+// null for every other answer.
+function resumableRange(method, pathname, status, headers) {
+  if (method !== "GET" || !ATTACHMENT_PATH.test(pathname)) return null;
+  if (status !== 200) return rangeOf(status, headers);
+  const length = headers.get("Content-Length");
+  if (!/^\d+$/.test(length || "") || headers.get("Accept-Ranges") !== "bytes" || headers.has("Content-Encoding")) return null;
+  return { next: 0, end: Number(length) - 1, total: Number(length) };
+}
+
+// Calling into a Go program that has exited throws.
+function release(body) {
+  try {
+    body.cancel();
+  } catch {
+    // The program is gone and the body with it.
+  }
+}
+
+// The page's stream over `body`. With `left` (see resumableRange) a connection
+// that breaks does not end it: the same request goes out again for the rest.
+function streamOf(rt, body, left, target, hdrs) {
+  const path = target.split("?")[0];
+  let cancelled = false;
+  let tries = 0;
+  let brokeAt = 0;
+
+  // Whether the stream goes on after `err`, with the rest of the bytes in `body`.
+  async function resume(err) {
+    if (!left || cancelled) return false;
+    release(body);
+    if (tries === 0) brokeAt = Date.now();
+    for (;;) {
+      const kind = failureKind(err);
+      if (kind !== "unreachable") {
+        tellBroken(kind, messageOf(err));
+        return false;
+      }
+      if (tries === RESUME_PAUSES_MS.length || Date.now() - brokeAt > RESUME_LIMIT_MS) return false;
+      await new Promise((r) => setTimeout(r, RESUME_PAUSES_MS[tries++]));
+      let answer;
+      try {
+        // Not the program of before: the break may be its end.
+        ({ rt } = await loadLayer());
+        if (!rt || cancelled) return false;
+        const rest = [...hdrs.filter(([k]) => k !== "range"), ["range", `bytes=${left.next}-${left.end}`]];
+        answer = await goCall(rt, (api) => api.fetch("GET", target, rest, null));
+      } catch (e) {
+        noteError(`resume ${path}: ${messageOf(e)}`);
+        err = e;
+        continue;
+      }
+      stats.via_channel++;
+      body = answer.body;
+      const got = rangeOf(answer.status, headersOf(answer));
+      const isRest = !!got && got.next === left.next && got.end === left.end && got.total === left.total;
+      if (isRest && !cancelled) return true;
+      if (!isRest) noteError(`resume ${path}: the station did not answer with the rest`);
+      release(body);
+      return false;
+    }
+  }
+
+  return new ReadableStream({
+    async pull(ctl) {
+      // An empty chunk is neither data nor the end: read again, or the
+      // stream stalls with nothing queued.
+      for (;;) {
+        try {
+          if (left && left.next > left.end) {
+            release(body);
+            ctl.close();
+            return;
+          }
+          const chunk = await goCall(rt, () => body.read());
+          if (chunk === null) {
+            if (left) throw new Error("the answer ended early");
+            ctl.close();
+            return;
+          }
+          if (chunk.byteLength) {
+            ctl.enqueue(left ? chunk.subarray(0, left.end - left.next + 1) : chunk);
+            if (left) left.next += chunk.byteLength;
+            tries = 0;
+            return;
+          }
+        } catch (err) {
+          noteError(`stream ${path}: ${messageOf(err)}`);
+          if (await resume(err)) continue;
+          ctl.error(new Error("encrypted channel stream failed"));
+          return;
+        }
+      }
+    },
+    cancel() {
+      cancelled = true;
+      release(body);
+    },
+  });
+}
+
+// The answer to a request that could not go out. A range of an attachment is asked
+// for by a media player, and Safari's takes an error page's bytes for the media.
+function unsent(request, code, message) {
+  stats.refused++;
+  if (request.headers.has("range") && ATTACHMENT_PATH.test(new URL(request.url).pathname)) return Response.error();
+  return errorEnvelope(502, code, message);
+}
+
 async function viaChannel(request, layer, clientId) {
   const url = new URL(request.url);
   const body =
@@ -488,56 +697,25 @@ async function viaChannel(request, layer, clientId) {
     const cred = request.headers.has("authorization") || !consoleRead(request) ? null : await credentialFor(clientId);
     if (cred) hdrs.push(["authorization", `Bearer ${cred}`]);
   }
+  const target = url.pathname + url.search;
   let r;
   try {
-    r = await goCall(layer.rt, (api) => api.fetch(request.method, url.pathname + url.search, hdrs, body));
+    r = await goCall(layer.rt, (api) => api.fetch(request.method, target, hdrs, body));
   } catch (err) {
-    stats.refused++;
     const msg = messageOf(err);
     const kind = failureKind(err);
     noteError(`${request.method} ${url.pathname}: ${msg}`);
     if (kind !== "unreachable") tellBroken(kind, msg);
-    return errorEnvelope(502, ENVELOPE_CODE[kind], `encrypted channel failed; nothing was sent unencrypted: ${msg}`);
+    return unsent(request, ENVELOPE_CODE[kind], `encrypted channel failed; nothing was sent unencrypted: ${msg}`);
   }
   stats.via_channel++;
-  const headers = new Headers();
-  for (const [k, v] of r.headers) {
-    try {
-      headers.append(k, v);
-    } catch {
-      // A header the Response constructor refuses (e.g. Set-Cookie) is dropped.
-    }
-  }
+  const headers = headersOf(r);
   headers.set("X-OC-Channel", "1");
   if (NULL_BODY.has(r.status) || request.method === "HEAD") {
     r.body.cancel();
     return new Response(null, { status: r.status, statusText: r.statusText, headers });
   }
-  const stream = new ReadableStream({
-    async pull(ctl) {
-      try {
-        // An empty chunk is neither data nor the end: read again, or the
-        // stream stalls with nothing queued.
-        for (;;) {
-          const chunk = await goCall(layer.rt, () => r.body.read());
-          if (chunk === null) {
-            ctl.close();
-            return;
-          }
-          if (chunk.byteLength) {
-            ctl.enqueue(chunk);
-            return;
-          }
-        }
-      } catch (err) {
-        noteError(`stream ${url.pathname}: ${messageOf(err)}`);
-        ctl.error(new Error("encrypted channel stream failed"));
-      }
-    },
-    cancel() {
-      r.body.cancel();
-    },
-  });
+  const stream = streamOf(layer.rt, r.body, resumableRange(request.method, url.pathname, r.status, headers), target, hdrs);
   return new Response(stream, { status: r.status, statusText: r.statusText, headers });
 }
 
@@ -550,20 +728,64 @@ async function direct(request) {
   return resp;
 }
 
-async function handleApi(request, clientId) {
+// A file of the signed console; null when the path is not one.
+async function consoleFile(path) {
+  const bytes = await FRAME.file(path);
+  return bytes && new Response(bytes, { headers: { "Content-Type": TYPES[path.split(".").pop()] || "application/octet-stream" } });
+}
+
+// The one thing asked outside the channel in the frame, before this browser has
+// joined: how it can join. Nothing in it is authenticated; the join decides.
+// 🔴 Answered as this worker's own: a passed-on answer keeps the station's
+// address, which the page's policy refuses.
+function joinReadiness() {
+  return fetch(`${STATION}/api/auth/status`, {
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
+    referrerPolicy: "no-referrer",
+    signal: AbortSignal.timeout(STATUS_TIMEOUT_MS),
+  }).then(
+    async (r) => new Response(await r.text(), { status: r.status, headers: { "Content-Type": "application/json" } }),
+  ).catch((err) => errorEnvelope(502, "channel_unavailable", `the station did not answer: ${messageOf(err)}`));
+}
+
+async function handleApi(event) {
+  const { request, clientId } = event;
+  const { pathname, search } = new URL(request.url);
+  if (FRAME) {
+    if (request.method === "GET" && !pathname.startsWith("/api/")) {
+      const file = await consoleFile(pathname).catch((err) => errorEnvelope(502, "channel_unavailable", messageOf(err)));
+      if (file) return file;
+    }
+    if (CODE_DESTINATIONS.has(request.destination)) {
+      stats.refused++;
+      return errorEnvelope(502, "channel_unavailable", "this console runs only its own signed files; nothing was sent");
+    }
+  }
   let layer;
   try {
     layer = await loadLayer();
   } catch (err) {
-    stats.refused++;
-    return errorEnvelope(
-      502,
+    return unsent(
+      request,
       "channel_unavailable",
       `the encrypted channel client did not start; nothing was sent: ${messageOf(err)}`,
     );
   }
-  if (!layer.rt) return direct(request);
+  if (!layer.rt) {
+    if (!FRAME) return direct(request);
+    if (request.method === "GET" && pathname === "/api/auth/status" && !search) return joinReadiness();
+    return unsent(request, "channel_unavailable", "this browser has not joined this station's encrypted channel; nothing was sent");
+  }
   return viaChannel(request, layer, clientId);
+}
+
+// Like portOf and atStation in src/consoleShell/links.ts.
+const portOf = (url) => (url.port === "80" || url.port === "443" ? "" : url.port);
+function isAtStation(url) {
+  const own = new URL(STATION);
+  return /^https?:$/.test(url.protocol) && url.hostname.replace(/\.$/, "") === own.hostname && portOf(url) === portOf(own);
 }
 
 function withTimeout(p, ms, what) {
@@ -574,6 +796,45 @@ function withTimeout(p, ms, what) {
       timer = setTimeout(() => reject(new Error(`${what} did not answer within ${ms / 1000} s`)), ms);
     }),
   ]).finally(() => clearTimeout(timer));
+}
+
+// ---- the console's page in the frame --------------------------------------
+async function sha256Base64(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return btoa(String.fromCharCode(...new Uint8Array(digest)));
+}
+
+// 🔴 Everything this page runs must come through this worker: `worker-src` keeps
+// it from replacing the worker, `connect-src` from calling the station directly.
+async function pagePolicy(html) {
+  const inline = await Promise.all(
+    [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(async ([, code]) => `'sha256-${await sha256Base64(code)}'`),
+  );
+  return [
+    `script-src 'self' ${inline.join(" ")}`,
+    "connect-src 'self' data: blob:",
+    "worker-src 'none'",
+    "frame-src 'none'",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join("; ");
+}
+
+async function consolePage() {
+  const html = new TextDecoder().decode(await FRAME.file("/index.html"));
+  const page = html
+    .replace("<head>", () => `<head><meta name="${FRAME_META}" content="${BASE}" /><meta name="${STATION_META}" content="${STATION}" />`)
+    // The browser fetches these past the worker, so they are the frame's own.
+    .replace(/(<link rel="(?:icon|manifest|apple-touch-icon)"[^>]* href=")\//g, (_, tag) => tag + BASE);
+  return new Response(page, {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Content-Security-Policy": await pagePolicy(page),
+    },
+  });
 }
 
 // Opens the channel for real: a loaded layer only means the key and pin parsed.
@@ -628,20 +889,33 @@ function jsonResponse(body, extra) {
   });
 }
 
-self.addEventListener("fetch", (event) => {
+listen("fetch", (event, respond) => {
   const url = new URL(event.request.url);
-  if (url.origin !== ORIGIN) return;
+  if (url.origin !== ORIGIN) {
+    // 🔴 The station is only reached through the channel. Refused here and not by
+    // the page's policy: pictures from any other site are allowed, as on the
+    // station's own console, and a policy cannot name all sites but one.
+    if (FRAME && isAtStation(url)) {
+      stats.refused++;
+      respond(Response.error());
+    }
+    return;
+  }
   if (url.pathname === "/__channel/status" || url.pathname === "/__channel/probe") {
     const withCheck = url.pathname === "/__channel/probe";
-    event.respondWith(statusBody(withCheck).then((b) => jsonResponse(b, { "X-OC-Channel-Probe": "1" })));
+    respond(statusBody(withCheck).then((b) => jsonResponse(b, { "X-OC-Channel-Probe": "1" })));
+    return;
+  }
+  if (FRAME && event.request.mode === "navigate") {
+    respond(consolePage());
     return;
   }
   if (!wantsChannel(url)) return; // console page code and assets: fetched normally
-  event.respondWith(handleApi(event.request, event.clientId));
+  respond(handleApi(event));
 });
 
 // ---- local control (postMessage never touches the network) ----------------
-self.addEventListener("message", (event) => {
+listen("message", (event) => {
   const port = event.ports && event.ports[0];
   const reply = (v) => port && port.postMessage(v);
   const d = event.data || {};
@@ -679,20 +953,24 @@ self.addEventListener("message", (event) => {
         // blobs sealed under the OPAQUE session key go out; the password stays here.
         await keyForJoin(d.publicSpki);
         const rt = await ensureGo();
-        const r = await goCall(rt, (api) => api.join(ORIGIN, d.password, d.code || "", d.label || "", d.publicSpki));
+        const r = await goCall(rt, (api) => api.join(STATION, d.password, d.code || "", d.label || "", d.publicSpki)).catch((err) => {
+          // Neither end refused, so nothing answered as a station would.
+          if (FRAME && !err.kind && !err.status) err.kind = "unreachable";
+          throw err;
+        });
         return { ok: true, ...r };
       }
       case "passkey-join-start": {
         const privateKey = await keyForJoin(d.publicSpki);
         const rt = await ensureGo();
-        const r = await goCall(rt, (api) => api.passkeyJoinStart(ORIGIN, privateKey, d.publicSpki));
+        const r = await goCall(rt, (api) => api.passkeyJoinStart(STATION, privateKey, d.publicSpki));
         return { ok: true, ...r };
       }
       case "passkey-join-finish": {
         const privateKey = await keyForJoin(d.publicSpki);
         const rt = await ensureGo();
         const r = await goCall(rt, (api) =>
-          api.passkeyJoinFinish(ORIGIN, privateKey, d.publicSpki, d.serverSpki, d.joinId, d.credential, d.label || ""),
+          api.passkeyJoinFinish(STATION, privateKey, d.publicSpki, d.serverSpki, d.joinId, d.credential, d.label || ""),
         );
         return { ok: true, ...r };
       }
@@ -706,7 +984,7 @@ self.addEventListener("message", (event) => {
 });
 
 // ---- Web Push -------------------------------------------------------------
-self.addEventListener("push", (event) => {
+listen("push", (event) => {
   let data = {};
   try {
     data = event.data ? event.data.json() : {};
@@ -716,15 +994,15 @@ self.addEventListener("push", (event) => {
   const title = data.title || "OffiCraft";
   const options = {
     body: data.body || "你有新的通知。",
-    icon: "/icon-192.png",
-    badge: "/icon-192.png",
+    icon: `${BASE}icon-192.png`,
+    badge: `${BASE}icon-192.png`,
     tag: data.reply_card_id || data.chat_id || "officraft",
     data,
   };
   event.waitUntil(self.registration.showNotification(title, options));
 });
 
-self.addEventListener("notificationclick", (event) => {
+listen("notificationclick", (event) => {
   event.notification.close();
   const data = event.notification.data || {};
   const hash = data.reply_card_id
@@ -733,13 +1011,12 @@ self.addEventListener("notificationclick", (event) => {
       ? `#office/chat/${encodeURIComponent(data.chat_peer_id)}/msg/${encodeURIComponent(data.chat_id)}`
       : "#office";
   event.waitUntil(
-    clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
-      const existing = windows[0];
+    windows().then(([existing]) => {
       if (existing) {
         existing.focus();
-        return existing.navigate(`/${hash}`);
+        return existing.navigate(`${BASE}${hash}`);
       }
-      return clients.openWindow(`/${hash}`);
+      return clients.openWindow(`${BASE}${hash}`);
     }),
   );
 });

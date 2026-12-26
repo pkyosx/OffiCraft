@@ -1,9 +1,9 @@
 // @vitest-environment node
 // public/sw.js run as one: see test/channelWorker.ts.
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeIndexedDb } from "../test/fakeIndexedDb";
-import { bodyOf, failure, loadWorker, ORIGIN, type Harness } from "../test/channelWorker";
+import { bodyOf, failure, FRAME_FILES, loadWorker, ORIGIN, SHELL_BASE, SHELL_ORIGIN, type Harness } from "../test/channelWorker";
 
 async function described(r: Response | "browser") {
   if (r === "browser") return "left to the browser";
@@ -81,6 +81,252 @@ describe("which requests the worker carries, and how", () => {
   });
 });
 
+describe("an attachment whose connection breaks while it is being read", () => {
+  const FILE = "abcdefghijklmnopqrstuvwxyz";
+  const PATH = "/api/chat/attachment/at-1";
+  const BROKEN = new Error("connection lost");
+  type Step = string | Error | null;
+
+  beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] }));
+  afterEach(() => void vi.useRealTimers());
+
+  /** A body that hands over `steps` one by one: text, an error, or null for its end. */
+  function body(...steps: Step[]) {
+    return {
+      read: vi.fn(async () => {
+        const step = steps.shift() ?? null;
+        if (step instanceof Error) throw step;
+        return step === null ? null : new TextEncoder().encode(step);
+      }),
+      cancel: vi.fn(),
+    };
+  }
+  const whole = (...steps: Step[]) => ({
+    status: 200, statusText: "OK", headers: [["Content-Length", "26"], ["Accept-Ranges", "bytes"]], body: body(...steps),
+  });
+  const part = (range: string, ...steps: Step[]) => ({
+    status: 206, statusText: "Partial Content", headers: [["Content-Range", `bytes ${range}`]], body: body(...steps),
+  });
+
+  /** A joined worker whose station gives `answers` in turn, then cannot be reached. */
+  async function workerWith(answers: unknown[], options: Parameters<typeof loadWorker>[0] = {}) {
+    const sw = loadWorker(options);
+    await sw.message({ type: "ping", credential: "owner" });
+    await sw.request(options.shellStation ? shellUrl("/api/warm-up") : "/api/warm-up");
+    const fetch = sw.programs[0].api.fetch;
+    fetch.mockClear();
+    fetch.mockImplementation(async () => {
+      const next = answers.shift();
+      if (next === undefined) throw failure("connection refused", "unreachable");
+      if (next instanceof Error) throw next;
+      return next;
+    });
+    return { sw, fetch };
+  }
+  const shellUrl = (path: string) => SHELL_ORIGIN + path;
+  const answerTo = async (sw: Harness, url = PATH, init?: RequestInit) => (await sw.request(url, init)) as Response;
+  /** The text the page got, or what it got before the error. */
+  async function received(r: Response) {
+    const reader = r.body!.getReader();
+    let text = "";
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return { text, end: "complete" };
+        text += new TextDecoder().decode(value);
+      }
+    } catch (err) {
+      return { text, end: (err as Error).message };
+    }
+  }
+  async function afterAllPauses<T>(p: Promise<T>) {
+    await vi.advanceTimersByTimeAsync(300_000);
+    return p;
+  }
+  const rangesAsked = (fetch: Harness["programs"][0]["api"]["fetch"]) =>
+    fetch.mock.calls.map(([, , headers]) => headers.find(([k]) => k === "range")?.[1] ?? null);
+  const FAILED = "encrypted channel stream failed";
+
+  it.each([
+    ["on the station's own address", {}, ORIGIN],
+    ["in the frame on a static host", { shellStation: "https://office.example.com" }, SHELL_ORIGIN],
+  ])("%s the page gets every byte once, over as many connections as it takes", async (_where, options, origin) => {
+    const { sw, fetch } = await workerWith(
+      [whole("abcde", BROKEN), failure("connection refused", "unreachable"), part("5-25/26", "fghij", "k", BROKEN), part("11-25/26", "lmnopqrstuvwxyz")],
+      options,
+    );
+    const r = await answerTo(sw, `${origin}${PATH}?oc_auth=worker`, { headers: { "If-Range": '"v1"' } });
+    expect(await afterAllPauses(received(r))).toEqual({ text: FILE, end: "complete" });
+    const own = [["if-range", '"v1"'], ["authorization", "Bearer owner"]];
+    expect(fetch.mock.calls).toEqual([
+      ["GET", PATH, own, null],
+      ["GET", PATH, [...own, ["range", "bytes=5-25"]], null],
+      ["GET", PATH, [...own, ["range", "bytes=5-25"]], null],
+      ["GET", PATH, [...own, ["range", "bytes=11-25"]], null],
+    ]);
+  });
+
+  it("a part the page asked for is carried on to the end of that part", async () => {
+    const { sw, fetch } = await workerWith([part("2-9/26", "cde", BROKEN), part("5-9/26", "fghij")]);
+    const r = await answerTo(sw, PATH, { headers: { Range: "bytes=2-9" } });
+    expect(await afterAllPauses(received(r))).toEqual({ text: "cdefghij", end: "complete" });
+    expect(rangesAsked(fetch)).toEqual(["bytes=2-9", "bytes=5-9"]);
+  });
+
+  it("an answer that ends early is carried on like one that broke", async () => {
+    const { sw } = await workerWith([whole("abc", null), part("3-25/26", FILE.slice(3))]);
+    expect(await afterAllPauses(received(await answerTo(sw)))).toEqual({ text: FILE, end: "complete" });
+  });
+
+  it("bytes past the end are not handed over, and the body is released", async () => {
+    const answer = part("0-3/26", "abcdef");
+    const { sw } = await workerWith([answer]);
+    expect(await afterAllPauses(received(await answerTo(sw)))).toEqual({ text: "abcd", end: "complete" });
+    expect(answer.body.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("the Go program ending is a break too: a fresh program asks for the rest", async () => {
+    const never = { read: () => new Promise(() => undefined), cancel: () => { throw new Error("Go program has already exited"); } };
+    const { sw } = await workerWith([{ ...whole(), body: never }]);
+    const got = received(await answerTo(sw));
+    sw.programs[0].exit();
+    await vi.advanceTimersByTimeAsync(499);
+    await sw.request("/api/warm-up");
+    sw.programs[1].api.fetch.mockResolvedValueOnce(part("0-25/26", FILE));
+    expect(await afterAllPauses(got)).toEqual({ text: FILE, end: "complete" });
+  });
+
+  it.each([
+    ["the whole file", whole(FILE)],
+    ["another start", part("0-25/26", FILE)],
+    ["another end", part("3-20/26", "d")],
+    ["another total", part("3-25/27", "d")],
+    ["a refusal", { ...whole("no"), status: 404 }],
+    ["a compressed part", { ...part("3-25/26", "d"), headers: [["Content-Range", "bytes 3-25/26"], ["Content-Encoding", "gzip"]] }],
+  ])("the stream fails when the station answers with %s instead of the rest", async (_what, answer) => {
+    const first = whole("abc", BROKEN);
+    const { sw, fetch } = await workerWith([first, answer]);
+    expect(await afterAllPauses(received(await answerTo(sw)))).toEqual({ text: "abc", end: FAILED });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect([first.body.cancel.mock.calls.length, answer.body.cancel.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it("a station that stays away is asked six times in half a minute, then the stream fails", async () => {
+    const { sw, fetch } = await workerWith([whole("abc", BROKEN)]);
+    const t0 = Date.now();
+    const at: number[] = [];
+    const refuse = fetch.getMockImplementation()!;
+    fetch.mockImplementation((...args) => {
+      at.push(Date.now() - t0);
+      return refuse(...args);
+    });
+    const got = received(await answerTo(sw)).then((r) => ({ ...r, after: Date.now() - t0 }));
+    expect(await afterAllPauses(got)).toEqual({ text: "abc", end: FAILED, after: 31_500 });
+    expect(at).toEqual([0, 500, 1500, 3500, 7500, 15_500, 31_500]);
+  });
+
+  it("a station that never answers a try gets no new one after 45 seconds", async () => {
+    const { sw, fetch } = await workerWith([]);
+    const t0 = Date.now();
+    fetch.mockResolvedValueOnce(whole("abc", BROKEN));
+    fetch.mockImplementation(() => new Promise((_, reject) => setTimeout(() => reject(failure("timed out", "unreachable")), 15_000)));
+    const got = received(await answerTo(sw)).then((r) => ({ ...r, after: Date.now() - t0 }));
+    expect(await afterAllPauses(got)).toEqual({ text: "abc", end: FAILED, after: 48_500 });
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it("the tries are counted afresh after a new byte, and only then", async () => {
+    const down = () => failure("connection refused", "unreachable");
+    const { sw, fetch } = await workerWith([
+      whole("abc", BROKEN), down(), down(), down(), down(), down(), part("3-25/26", "d", BROKEN),
+      down(), down(), down(), down(), part("4-25/26", BROKEN), part("4-25/26", BROKEN), part("4-25/26", FILE.slice(4)),
+    ]);
+    expect(await afterAllPauses(received(await answerTo(sw)))).toEqual({ text: "abcd", end: FAILED });
+    expect(fetch).toHaveBeenCalledTimes(13);
+  });
+
+  it.each([
+    ["while the body is read", [whole("abc", failure("key refused", "key_refused"))], 1],
+    ["when asked for the rest", [whole("abc", BROKEN), failure("key refused", "key_refused")], 2],
+  ])("a refused key %s ends it at once, and the pages are told", async (_when, answers, asked) => {
+    const { sw, fetch } = await workerWith(answers);
+    expect(await afterAllPauses(received(await answerTo(sw)))).toEqual({ text: "abc", end: FAILED });
+    expect(fetch).toHaveBeenCalledTimes(asked);
+    expect(sw.pages[0].postMessage.mock.calls).toEqual([[{ type: "channel-broken", reason: "key_refused", detail: "key refused" }]]);
+  });
+
+  it("a browser that left the channel meanwhile sends nothing more", async () => {
+    const { sw, fetch } = await workerWith([whole("abc", BROKEN), part("3-25/26", FILE.slice(3))]);
+    const got = received(await answerTo(sw));
+    await vi.advanceTimersByTimeAsync(100);
+    sw.idb.data.clear();
+    await sw.message({ type: "reload-key" });
+    await vi.advanceTimersByTimeAsync(400);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(await got).toEqual({ text: "abc", end: FAILED });
+    expect([fetch.mock.calls.length, sw.network.mock.calls.length]).toEqual([1, 0]);
+  });
+
+  it("the page letting go during a pause stops it", async () => {
+    const { sw, fetch } = await workerWith([whole("abc", BROKEN), part("3-25/26", FILE.slice(3))]);
+    const reader = (await answerTo(sw)).body!.getReader();
+    await reader.read();
+    await vi.advanceTimersByTimeAsync(100);
+    await reader.cancel();
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("the page letting go while the rest is being asked for releases what then arrives", async () => {
+    const rest = part("3-25/26", FILE.slice(3));
+    const { sw, fetch } = await workerWith([whole("abc", BROKEN)]);
+    const reader = (await answerTo(sw)).body!.getReader();
+    await reader.read();
+    let arrive = (_: unknown) => undefined as void;
+    fetch.mockImplementationOnce(() => new Promise((resolve) => (arrive = resolve)));
+    await vi.advanceTimersByTimeAsync(500);
+    await reader.cancel();
+    arrive(rest);
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect([rest.body.read.mock.calls.length, rest.body.cancel.mock.calls.length]).toEqual([0, 1]);
+  });
+
+  it("the page letting go releases the body it is reading", async () => {
+    const second = part("3-25/26", "d", "e");
+    const { sw } = await workerWith([whole("abc", BROKEN), second]);
+    const reader = (await answerTo(sw)).body!.getReader();
+    await reader.read();
+    await vi.advanceTimersByTimeAsync(500);
+    await reader.read();
+    await reader.cancel();
+    expect(second.body.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["the event stream", "/api/events", whole("abc", BROKEN)],
+    ["another file", "/api/task-artifacts/at-1", whole("abc", BROKEN)],
+    ["an address below the attachment", `${PATH}/x`, whole("abc", BROKEN)],
+    ["an answer of unknown length", PATH, { ...whole("abc", BROKEN), headers: [["Accept-Ranges", "bytes"]] }],
+    ["an answer without byte ranges", PATH, { ...whole("abc", BROKEN), headers: [["Content-Length", "26"]] }],
+    ["a compressed answer", PATH, { ...whole("abc", BROKEN), headers: [...whole().headers, ["Content-Encoding", "gzip"]] }],
+    ["several parts in one answer", PATH, { ...whole("abc", BROKEN), status: 206, headers: [["Content-Type", "multipart/byteranges; boundary=x"], ["Content-Length", "26"]] }],
+    ["a refusal", PATH, { ...whole("abc", BROKEN), status: 404 }],
+  ])("%s fails at the break as it always did", async (_what, path, answer) => {
+    const { sw, fetch } = await workerWith([answer, part("3-25/26", FILE.slice(3))]);
+    expect(await received(await answerTo(sw, path))).toEqual({ text: "abc", end: FAILED });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+it("the Go program sees a socket close, never its error event", () => {
+  const socket = loadWorker().openSocket();
+  const seen: string[] = [];
+  for (const type of ["open", "message", "error", "close"]) socket.addEventListener(type, () => seen.push(type));
+  for (const type of ["open", "message", "error", "close"]) socket.dispatchEvent(new Event(type));
+  expect(seen).toEqual(["open", "message", "close"]);
+});
+
 describe("a marked URL gets the owner credential only for a read the console started", () => {
   const ATTACHMENT = "/api/chat/attachment/at-1?oc_auth=worker";
 
@@ -138,6 +384,25 @@ describe("a marked URL gets the owner credential only for a read the console sta
 });
 
 describe("a joined browser's request is refused, never sent directly, when the channel fails", () => {
+  it.each([
+    ["the station cannot be reached", async (sw: Harness) => {
+      sw.programs[0].api.fetch.mockRejectedValue(failure("connection refused", "unreachable"));
+    }],
+    ["the channel client does not start", async (sw: Harness) => {
+      sw.programs[0].api.load.mockRejectedValue(new Error("browser public key: bad"));
+      await sw.message({ type: "reload-key" });
+    }],
+  ])("a media player gets a network error, not bytes it could take for the media, when %s", async (_when, breakIt) => {
+    const sw = loadWorker();
+    await sw.request("/api/warm-up");
+    await breakIt(sw);
+    const file = "/api/chat/attachment/at-1";
+    const range = { headers: { Range: "bytes=5-" } };
+    const answers = [await sw.request(file, range), await sw.request(file), await sw.request("/api/tasks", range)] as Response[];
+    expect(answers.map((r) => [r.type, r.status])).toEqual([["error", 0], ["default", 502], ["default", 502]]);
+    expect(sw.network).not.toHaveBeenCalled();
+  });
+
   it("the record cannot be read", async () => {
     const sw = loadWorker();
     sw.idb.failOpen = true;
@@ -723,5 +988,179 @@ describe("a join page left open in another tab cannot replace the key of a brows
     expect(sw.programs[0].api.load.mock.calls.map((c) => ({ inRecord: c[2] === inRecord, held: c[2] === held }))).toEqual([
       { inRecord: true, held: false },
     ]);
+  });
+});
+
+describe("in the console served from a static host", () => {
+  const STATION = "https://office.example.com";
+  const shellRequest = (path: string) => `${SHELL_ORIGIN}${path}`;
+  const NOT_JOINED = {
+    status: 502,
+    channel: "refused",
+    body: JSON.stringify({
+      error: { code: "channel_unavailable", message: "this browser has not joined this station's encrypted channel; nothing was sent" },
+    }),
+  };
+
+  it("an API request goes through the channel of the chosen station, not of the page's own origin", async () => {
+    const sw = loadWorker({ shellStation: STATION });
+    const r = await sw.request(shellRequest("/api/tasks?status=open"), { headers: { Authorization: "Bearer owner-token" } });
+    expect(await described(r)).toEqual({ status: 200, channel: "1", body: "through the channel: /api/tasks?status=open" });
+    expect(sw.programs[0].api.load.mock.calls.map(([origin]) => origin)).toEqual([STATION]);
+    expect(sw.network.mock.calls).toEqual([]);
+  });
+
+  it.each([
+    ["a read", "/api/tasks", undefined],
+    ["a sign-in with the password", "/api/login", { method: "POST", body: '{"password":"hunter2"}' }],
+    ["the station status with something added", "/api/auth/status?x=1", undefined],
+    ["the channel's own entry", "/api/channel", undefined],
+    ["a request carrying a token in its URL", "/files/a.png?token=owner-token", undefined],
+  ])("before joining, %s is refused and nothing is sent", async (_what, path, init) => {
+    const sw = loadWorker({ joined: false, shellStation: STATION });
+    expect(await described(await sw.request(shellRequest(path), init))).toEqual(NOT_JOINED);
+    expect(sw.network.mock.calls).toEqual([]);
+  });
+
+  it("before joining, only the station's status is read, without a credential", async () => {
+    const sw = loadWorker({ joined: false, shellStation: STATION });
+    await sw.request(shellRequest("/api/auth/status"), { headers: { Authorization: "Bearer owner-token" } });
+    expect(sw.network.mock.calls).toEqual([
+      [`${STATION}/api/auth/status`, expect.objectContaining({ credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" })],
+    ]);
+    expect(sw.network.mock.calls[0][1]?.headers).toBeUndefined();
+  });
+
+  it.each([
+    ...["script", "style", "worker", "iframe", "object", "embed"].map((d) => [d, "/api/chat/attachment/at-1"]),
+    ["script", "/%61pi/chat/attachment/at-1"],
+    ["script", "//api/chat/attachment/at-1"],
+    ["script", "/assets/%2e%2e%2fapi/chat/attachment/at-1.js"],
+    ["style", "/assets/x%2f..%2f..%2fapi/chat/attachment/at-1.css"],
+    ["script", "/assets/notes.txt"],
+    ["script", "/index.js"],
+    ["script", "/assets/index-AAAAAAAA.js"],
+  ])(
+    "a %s is never filled from %s",
+    async (destination, path) => {
+      const sw = loadWorker({ shellStation: STATION });
+      expect(await described(await sw.request(shellRequest(path), {}, { destination }))).toEqual({
+        status: 502,
+        channel: "refused",
+        body: JSON.stringify({
+          error: {
+            code: "channel_unavailable",
+            message: "this console runs only its own signed files; nothing was sent",
+          },
+        }),
+      });
+      expect(sw.programs).toEqual([]);
+    },
+  );
+
+  it("the credential comes from a page of the same station, also when the page that asks is not known", async () => {
+    const sw = loadWorker({ shellStation: STATION });
+    sw.pages.shift();
+    await sw.request(shellRequest("/api/chat/attachment/at-1?oc_auth=worker"));
+    expect(sw.programs[0].api.fetch.mock.calls[0][2]).toEqual([["authorization", "Bearer credential-from-page-2"]]);
+  });
+
+  it("each station has a database of its own", async () => {
+    const names = [];
+    for (const shellStation of [STATION, "https://two.example.com"]) {
+      const sw = loadWorker({ shellStation });
+      await sw.request(shellRequest("/api/tasks"));
+      names.push([...sw.idb.names]);
+    }
+    expect(names).toEqual([[`officraft-console ${STATION}`], ["officraft-console https://two.example.com"]]);
+  });
+
+  it.each(["/assets/index-DspwtON3.js", "/assets/index-DspwtON3.css"])("%s comes from the signed files", async (path) => {
+    const sw = loadWorker({ shellStation: STATION });
+    expect(await described(await sw.request(shellRequest(path), {}, { destination: "script" }))).toMatchObject({ status: 200, body: FRAME_FILES[path] });
+    expect(sw.programs).toEqual([]);
+  });
+
+  it("a picture sent to the station comes through the channel", async () => {
+    const sw = loadWorker({ shellStation: STATION });
+    const path = "/api/chat/attachment/at-1";
+    expect(await described(await sw.request(shellRequest(path), {}, { destination: "image" }))).toMatchObject({ body: `through the channel: ${path}` });
+  });
+
+  describe("a request to another address", () => {
+    const answered = async (sw: Harness, url: string, sentAs = {}, init: RequestInit = {}) => {
+      const r = await sw.request(url, init, sentAs);
+      return r === "browser" ? r : r.type === "error" ? "refused" : r.text();
+    };
+
+    it.each([
+      ["a picture", `${STATION}/api/chat/attachment/at-1?sig=s`, "image"],
+      ["a picture over http", "http://office.example.com/api/chat/attachment/at-1", "image"],
+      ["a picture at the name with a trailing dot", "https://office.example.com./x.png", "image"],
+      ["a video", `${STATION}/api/chat/attachment/at-1?sig=s`, "video"],
+      ["a style", `${STATION}/assets/x.css`, "style"],
+      ["a read of the page's code", `${STATION}/api/tasks`, ""],
+      ["the status", `${STATION}/api/auth/status`, ""],
+      ["the status as a picture", `${STATION}/api/auth/status`, "image"],
+      ["the status with something added", `${STATION}/api/auth/status?x=1`, ""],
+      ["a picture over http with the port of https", "http://office.example.com:443/x.png", "image"],
+      ["a picture over https with the port of http", "https://office.example.com:80/x.png", "image"],
+      ["a picture of a station on this computer, over https with the port of http", "https://localhost:80/x.png", "image", "http://localhost"],
+    ])("is not sent when it is the station's: %s", async (_what, url, destination, shellStation = STATION) => {
+      const sw = loadWorker({ shellStation });
+      expect(await answered(sw, url, { destination })).toBe("refused");
+      expect(sw.network.mock.calls).toEqual([]);
+    });
+
+    it("a write to the station's status address is not sent", async () => {
+      const sw = loadWorker({ shellStation: STATION });
+      expect(await answered(sw, `${STATION}/api/auth/status`, {}, { method: "POST", body: "x" })).toBe("refused");
+      expect(sw.network.mock.calls).toEqual([]);
+    });
+
+    it.each([
+      ["a picture of another site", STATION, "https://pictures.example.org/a.png?size=2", "image"],
+      ["another port of the station's host", STATION, "https://office.example.com:8443/a.png", "image"],
+      ["another port of a station on this computer", "http://localhost", "http://localhost:3000/a.png", "image"],
+    ])("is left to the browser: %s", async (_what, shellStation, url, destination) => {
+      expect(await answered(loadWorker({ joined: false, shellStation }), url, { destination })).toBe("browser");
+    });
+
+    it("is left to the browser on the station's own console", async () => {
+      expect(await loadWorker().request("https://pictures.example.org/a.png")).toBe("browser");
+    });
+  });
+
+  it.each([true, false])("the page is the signed one, marked and with a policy, and its address is not sent anywhere (joined: %s)", async (joined) => {
+    const sw = loadWorker({ joined, shellStation: STATION });
+    const page = (await sw.request("?token=x", {}, { mode: "navigate" })) as Response;
+    expect(await page.text()).toBe(
+      `<head><meta name="oc-console-shell" content="${SHELL_BASE}" /><meta name="oc-console-station" content="${STATION}" /><title>console</title></head>`,
+    );
+    expect(page.headers.get("Content-Security-Policy")).toBe(
+      "script-src 'self' ; connect-src 'self' data: blob:; worker-src 'none'; frame-src 'none'; " +
+        "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
+    );
+    expect(sw.network.mock.calls).toEqual([]);
+  });
+
+  it("a join nobody answers is told apart from one the station refused", async () => {
+    const join = vi.fn().mockRejectedValueOnce(new Error("net/http: fetch() failed: Failed to fetch"));
+    join.mockRejectedValueOnce(Object.assign(new Error("server fault"), { status: 503 }));
+    const sw = loadWorker({ joined: false, shellStation: STATION, join });
+    const { publicSpki } = (await sw.message({ type: "generate-key" })) as { publicSpki: Uint8Array };
+    const answers = [];
+    for (let i = 0; i < 2; i++) answers.push(await sw.message({ type: "password-join", password: "pw", publicSpki }));
+    expect(answers.map(({ kind, status }) => ({ kind, status }))).toEqual([
+      { kind: "unreachable", status: undefined },
+      { kind: undefined, status: 503 },
+    ]);
+  });
+
+  it("the password join talks to the chosen station", async () => {
+    const sw = loadWorker({ joined: false, shellStation: STATION });
+    const { publicSpki } = (await sw.message({ type: "generate-key" })) as { publicSpki: Uint8Array };
+    expect(await sw.message({ type: "password-join", password: "pw", code: "123456", label: "Chrome", publicSpki })).toEqual({ ok: true });
+    expect(sw.programs[0].api.join.mock.calls).toEqual([[STATION, "pw", "123456", "Chrome", publicSpki]]);
   });
 });

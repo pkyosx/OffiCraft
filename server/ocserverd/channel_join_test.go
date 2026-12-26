@@ -6,6 +6,8 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -52,9 +54,18 @@ func passwordJoinStackOn(t *testing.T, keyPath string) enforceStack {
 
 func postDirectJSON(t *testing.T, base, path, token string, body any) (int, []byte) {
 	t.Helper()
+	return postDirectJSONFrom(t, base, path, token, "", body)
+}
+
+// postDirectJSONFrom is postDirectJSON as a page at origin sends it.
+func postDirectJSONFrom(t *testing.T, base, path, token, origin string, body any) (int, []byte) {
+	t.Helper()
 	raw, _ := json.Marshal(body)
 	req, _ := http.NewRequest("POST", base+path, bytes.NewReader(raw))
 	req.Header.Set("Content-Type", "application/json")
+	if origin != "" {
+		req.Header.Set("Origin", origin)
+	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -91,6 +102,12 @@ func loginForRecord(t *testing.T, st enforceStack) {
 // relay lets a test alter what crosses between browser and station.
 type relay struct {
 	ke1, ke2, ke3, sealedC2S, serverKey func([]byte) []byte
+
+	origin       string // the page that joins; "" sends no Origin
+	finishOrigin string // of the finish alone; "" sends origin
+	beforeFinish func()
+	// Send that step through the channel instead of directly.
+	startThrough, finishThrough *http.Client
 }
 
 func pass(b []byte) []byte { return b }
@@ -100,6 +117,16 @@ func (r relay) f(fn func([]byte) []byte) func([]byte) []byte {
 		return pass
 	}
 	return fn
+}
+
+func joinStep(t *testing.T, base, path, origin string, through *http.Client, body map[string]string) (int, []byte) {
+	t.Helper()
+	if through == nil {
+		return postDirectJSONFrom(t, base, path, "", origin, body)
+	}
+	raw, _ := json.Marshal(body)
+	code, answer := channelCall(t, through, "POST", path, "", string(raw))
+	return code, []byte(answer)
 }
 
 type joinResult struct {
@@ -125,7 +152,7 @@ func browserJoin(t *testing.T, base, password, totp string, browserSPKI []byte, 
 		t.Fatal(err)
 	}
 	ke1Raw := ke1.Serialize()
-	code, body := postDirectJSON(t, base, "/api/channel/join/start", "", map[string]string{
+	code, body := joinStep(t, base, "/api/channel/join/start", rl.origin, rl.startThrough, map[string]string{
 		"ke1": base64.StdEncoding.EncodeToString(rl.f(rl.ke1)(ke1Raw)),
 	})
 	res.status, res.body = code, string(body)
@@ -161,7 +188,14 @@ func browserJoin(t *testing.T, base, password, totp string, browserSPKI []byte, 
 		"ke3":     base64.StdEncoding.EncodeToString(rl.f(rl.ke3)(ke3.Serialize())),
 		"sealed":  base64.StdEncoding.EncodeToString(rl.f(rl.sealedC2S)(sealed)),
 	}
-	code, body = postDirectJSON(t, base, "/api/channel/join/finish", "", res.finish)
+	if rl.beforeFinish != nil {
+		rl.beforeFinish()
+	}
+	finishOrigin := rl.origin
+	if rl.finishOrigin != "" {
+		finishOrigin = rl.finishOrigin
+	}
+	code, body = joinStep(t, base, "/api/channel/join/finish", finishOrigin, rl.finishThrough, res.finish)
 	res.status, res.body = code, string(body)
 	if code != 200 {
 		res.stage = "finish"
@@ -244,8 +278,8 @@ func TestPasswordSignInCreatesTheOpaqueRecord(t *testing.T) {
 	if code, body := st.call(t, "GET", "/api/auth/status", ""); code != 200 || strings.TrimSpace(body) != after {
 		t.Fatalf("auth status after: want 200 %s, got %d %s", after, code, body)
 	}
-	// The host CLI changes the hash without seeing the record: the old record
-	// must stop working, so the old password cannot join.
+	// A host CLI that cannot read the key files changes only the hash: the old
+	// record must stop working, so the old password cannot join.
 	phc, _ := hashPassword("another password 2")
 	st.api.passwordHash = phc
 	if st.api.passwordJoinReady() {
@@ -730,4 +764,103 @@ func TestPasswordJoinFinishWaitsInTheJoinPool(t *testing.T) {
 	if code != http.StatusTooManyRequests {
 		t.Fatalf("finish while the join pool is full: want 429, got %d %s", code, body)
 	}
+}
+
+func TestHostSetPasswordKeepsPasswordJoinReady(t *testing.T) {
+	const newPassword = "reset on the host"
+	join := func(t *testing.T, js joinedStation, password string) joinResult {
+		t.Helper()
+		js.api.credentialFailureFloor = 10 * time.Millisecond
+		_, spki := newJoinBrowserKey(t)
+		return browserJoin(t, js.srv.URL, password, "", spki, relay{})
+	}
+
+	t.Run("under enforce mode a new browser joins with the new password after the restart, with no sign-in between, and not with the old one", func(t *testing.T) {
+		js := newJoinedStation(t)
+		js.turnOnThroughChannel(t, js.signInDirect(t))
+		out := js.resetPasswordOnHostAndRestart(t, newPassword)
+		if want := "[ocserverd] set-password: owner password hash stored in DB settings (takes effect at the next serve start)\n" +
+			"[ocserverd] set-password: from that start on, a new browser can also join the encrypted channel with this password; until then no browser can join with a password\n"; !strings.HasSuffix(out, want) {
+			t.Errorf("set-password: want the output to end with\n%s\ngot\n%s", want, out)
+		}
+		if r := join(t, js, enforceTestPassword); r.stage != "client-ke3" {
+			t.Errorf("the old password: want failure at client-ke3, got %s %d %s", r.stage, r.status, r.body)
+		}
+		if r := join(t, js, newPassword); r.stage != "ok" {
+			t.Errorf("the new password: stopped at %s: %d %s", r.stage, r.status, r.body)
+		}
+	})
+
+	for name, spoil := range map[string]func(t *testing.T, dir string) (reason string){
+		"no key file": func(t *testing.T, dir string) string {
+			for _, f := range []string{channelIdentityFileName, channelOpaqueKeyFileName} {
+				if err := os.Remove(filepath.Join(dir, f)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return "lstat " + filepath.Join(dir, channelIdentityFileName) + ": no such file or directory"
+		},
+		"no OPAQUE key file": func(t *testing.T, dir string) string {
+			if err := os.Remove(filepath.Join(dir, channelOpaqueKeyFileName)); err != nil {
+				t.Fatal(err)
+			}
+			return "lstat " + filepath.Join(dir, channelOpaqueKeyFileName) + ": no such file or directory"
+		},
+	} {
+		t.Run(name+": the password is stored, the output says that a sign-in is needed first and why, and no key file is made", func(t *testing.T) {
+			js := newJoinedStation(t)
+			// The command names the files where SQLite sees the database.
+			dir, err := filepath.EvalSymlinks(filepath.Dir(js.dbPath))
+			if err != nil {
+				t.Fatal(err)
+			}
+			reason := spoil(t, dir)
+			want := "[ocserverd] set-password: owner password hash stored in DB settings (takes effect at the next serve start)\n" +
+				"[ocserverd] set-password: before a new browser can join the encrypted channel with this password, sign in with it once in a browser that has already joined " +
+				"(or with enforce mode off): the join record could not be made here: " + reason + "\n"
+			if out := js.resetPasswordOnHostAndRestart(t, newPassword); !strings.HasSuffix(out, want) {
+				t.Errorf("set-password: want the output to end with\n%s\ngot\n%s", want, out)
+			}
+			if !verifyPassword(newPassword, js.api.passwordHash) {
+				t.Error("the new password was not stored")
+			}
+			if _, err := os.Stat(filepath.Join(dir, channelOpaqueKeyFileName)); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("OPAQUE key file: want none, got %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(dir, channelIdentityFileName)); name == "no key file" && !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("identity key file: want none, got %v", err)
+			}
+		})
+	}
+
+	t.Run("a sign-in with the old password before the restart does not replace the new record", func(t *testing.T) {
+		js := newJoinedStation(t)
+		js.turnOnThroughChannel(t, js.signInDirect(t))
+		oldHash := js.api.passwordHash
+		js.resetPasswordOnHostAndRestart(t, newPassword)
+		newHash := js.api.passwordHash
+		js.api.passwordHash = oldHash
+		js.signInThroughChannel(t)
+		if r := join(t, js, enforceTestPassword); r.stage != "start" || r.status != http.StatusConflict {
+			t.Errorf("a join before the restart: want start 409, got %s %d %s", r.stage, r.status, r.body)
+		}
+		js.api.passwordHash = newHash
+		if r := join(t, js, newPassword); r.stage != "ok" {
+			t.Errorf("the new password after the restart: stopped at %s: %d %s", r.stage, r.status, r.body)
+		}
+	})
+
+	t.Run("enforce mode is not turned on with the old password before the restart", func(t *testing.T) {
+		js := newJoinedStation(t)
+		oldHash := js.api.passwordHash
+		js.resetPasswordOnHostAndRestart(t, newPassword)
+		js.api.passwordHash = oldHash
+		code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", js.ownerToken(t), enforceTestPasswordBody)
+		if code != http.StatusInternalServerError || !strings.Contains(body, "the password was reset on the server host after this server started; restart the server first") {
+			t.Errorf("want 500 naming the restart, got %d %s", code, body)
+		}
+		if on, err := readChannelEnforce(js.dal); err != nil || on {
+			t.Errorf("enforce mode: want off, got %v %v", on, err)
+		}
+	})
 }

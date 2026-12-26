@@ -567,6 +567,13 @@ const REGISTRY = [
       "<video onError>; writes only this view's own unplayable flag, which the effect keyed on the video's address clears, and the view unmounts with whatever opened it",
   },
   {
+    file: "components/ContentView.tsx",
+    kind: "setTimeout/setInterval",
+    count: 1,
+    verdict:
+      "the 90s wait of a video that ran out of data; writes only this view's own unplayable flag, and is cleared when the video plays or pauses and in the cleanup of the effect keyed on the video's address, which also runs on unmount",
+  },
+  {
     file: "lib/formatContent.ts",
     kind: "await",
     count: 1,

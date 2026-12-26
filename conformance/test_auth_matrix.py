@@ -1429,6 +1429,11 @@ MATRIX: dict[str, Route] = {
     # which the handler refuses 409 — see DEGRADED: turning it on for real would
     # revoke every credential this harness holds.
     "POST /api/channel/enforce": Route(requires="owner", overrides={"owner": 409}),
+    # Saving it off is allowed while enforce mode is off, as it is here.
+    "POST /api/channel/console-page": Route(
+        requires="owner",
+        body={"enabled": False, "url": "https://pkyosx.github.io/OffiCraft/"},
+    ),
     "POST /api/channel/migration/ask-assistant": Route(requires="owner"),
     "POST /api/machines/{machine_id}/bootstrap-here": Route(
         # DEGRADED positive faces: unknown machine id → 404 (resolve runs

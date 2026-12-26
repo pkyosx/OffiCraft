@@ -111,6 +111,10 @@
   color: var(--color-text-muted);
 }
 
+.profile-dd__row-sub--address {
+  overflow-wrap: anywhere;
+}
+
 .profile-dd__row-chevron {
   color: var(--color-text-muted);
   flex-shrink: 0;
@@ -637,4 +641,80 @@
 }
 .profile-dd__channel-name .profile-dd__channel-icon {
   color: var(--color-text-muted);
+}
+
+.profile-dd__console-page,
+.profile-dd__console-page-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.profile-dd__console-page {
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--color-overlay) 10%, transparent);
+}
+.profile-dd__console-page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.profile-dd__console-page-title {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-strong);
+}
+.profile-dd__console-page-form {
+  margin-top: 4px;
+}
+.profile-dd__console-page-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.profile-dd__console-page .profile-dd__error {
+  margin: 0 2px;
+  overflow-wrap: anywhere;
+}
+.profile-dd__console-page-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.profile-dd__console-page-actions .profile-dd__submit {
+  padding: 0 18px;
+}
+.profile-dd__console-page-actions .profile-dd__chip {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.profile-dd__console-page-address {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.profile-dd__console-page-address .profile-dd__input {
+  flex: 1;
+  min-width: 0;
+}
+.profile-dd__console-page-open {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  color: var(--color-text-muted);
+}
+.profile-dd__console-page-open:hover {
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-overlay) 6%, transparent);
+}
+.profile-dd__console-page-self {
+  display: block;
+  margin-top: 8px;
 }

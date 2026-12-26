@@ -72,9 +72,8 @@ vi.mock("./components/UserGuidePage", () => ({ GuidePage: () => null }));
 
 import App from "./App";
 
-// Must stay in step with App.tsx's own LAST_OFFICE_CHAT_KEY (not exported —
-// it is an implementation detail of the module, and the tests below only need
-// to aim the private-mode stubs at the same key).
+// Must stay in step with lib/lastOfficeChat.ts: a renamed key would lose what
+// browsers have stored.
 const LAST_OFFICE_CHAT_KEY = "oc_last_office_chat";
 
 function renderApp() {

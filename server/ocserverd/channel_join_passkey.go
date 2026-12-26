@@ -20,7 +20,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"errors"
 	"log"
 	"net/http"
 	"shared"
@@ -52,11 +51,11 @@ func passkeyJoinChallenge(nonce, serverSPKI, browserSPKI []byte) []byte {
 }
 
 // passkeyJoinAvailable says nothing about whether a passkey is registered.
-func (s *apiServer) passkeyJoinAvailable(host string) bool {
-	if !s.channelEnforceOn() || s.channelID == nil {
+func (s *apiServer) passkeyJoinAvailable(r *http.Request) bool {
+	if !s.channelEnforceOn() || s.channelID == nil || consolePageOriginOf(r) != "" {
 		return false
 	}
-	_, refusal := s.passkeyRPIDOf(host)
+	_, refusal := s.passkeyRPIDOf(r.Host)
 	return refusal == ""
 }
 
@@ -90,6 +89,15 @@ func (s *apiServer) HandleChannelPasskeyJoinStartApiChannelJoinPasskeyStartPost(
 	rpID, refusal := s.passkeyRPIDOf(r.Host)
 	if refusal != "" {
 		writeError(w, http.StatusBadRequest, refusal)
+		return
+	}
+	fromPage, err := s.passkeyJoinFromConsolePage(r)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	if fromPage {
+		writeError(w, http.StatusForbidden, consolePagePasskeyJoinMsg)
 		return
 	}
 	if _, refusal := parseChannelPublicKey(base64.StdEncoding.EncodeToString(peer.SPKI)); refusal != "" {
@@ -153,22 +161,21 @@ func (s *apiServer) HandleChannelPasskeyJoinFinishApiChannelJoinPasskeyFinishPos
 	}
 	defer release()
 	c, ok := s.passkeyCeremonies.take(body.JoinID, passkeyPurposeJoin, time.Now())
+	// Asked again: the address may have become the console page's since the start.
+	fromPage, err := s.passkeyJoinFromConsolePage(r)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
 	var signer *Passkey
 	// The server key is compared too although it is fixed for the life of the
 	// process: a ceremony must never outlive the identity it was made under.
-	if ok && bytes.Equal(c.browserSPKI, peer.SPKI) && bytes.Equal(c.serverSPKI, s.channelID.spki) {
+	if ok && !fromPage && bytes.Equal(c.browserSPKI, peer.SPKI) && bytes.Equal(c.serverSPKI, s.channelID.spki) {
 		signer = s.verifyPasskeyAssertion(r, c, body.Credential)
 	}
 	if signer == nil {
 		s.holdFailureFloor(started)
 		writeError(w, http.StatusUnauthorized, channelPasskeyJoinRefusedMsg)
-		return
-	}
-	// Minted before the key is stored, so a station that cannot sign stores no
-	// key it cannot hand a session to.
-	token, ttl, err := s.freshOwnerToken()
-	if err != nil {
-		internalError(w, err)
 		return
 	}
 	label := "browser"
@@ -177,13 +184,9 @@ func (s *apiServer) HandleChannelPasskeyJoinFinishApiChannelJoinPasskeyFinishPos
 			label = truncateRunes(l, channelKeyLabelMaxRunes)
 		}
 	}
-	key, _, err := s.dal.registerBrowserChannelKey(peer.SPKI, label, nowSecs())
-	if errors.Is(err, errChannelBrowserKeyRefused) {
-		writeError(w, http.StatusConflict, channelBrowserKeyRefusedMsg)
-		return
-	}
+	key, token, ttl, err := s.joinBrowser(peer.SPKI, label, s.browserKeySourceOf(r))
 	if err != nil {
-		internalError(w, err)
+		writeBrowserKeyError(w, err)
 		return
 	}
 	log.Printf("[channel] browser key %s (%s…) %q joined by passkey %s", key.ID, channelKeyFingerprint(peer.SPKI)[:16], label, signer.ID)

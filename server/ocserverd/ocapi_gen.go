@@ -1133,7 +1133,7 @@ type AuthStatusDTO struct {
 	// MfaRequired Whether an active TOTP secret is enrolled, i.e. whether `/api/login` demands a `code`. Optional for compatibility: a client that does not read it, or an older server that does not send it, behaves exactly as before.
 	MfaRequired *bool `json:"mfa_required,omitempty"`
 
-	// PasskeyJoinAvailable Whether a browser that has not joined the encrypted channel can be offered a passkey join here (`POST /api/channel/join/passkey/start`): enforce mode is on, the channel identity key is loaded, and this host can carry a passkey (as `passkey_login_available`). It says NOTHING about whether any passkey is registered, and it does not depend on the OPAQUE record or key material behind `password_join_available` / `password_join_disabled`. Optional for compatibility, like `mfa_required`.
+	// PasskeyJoinAvailable Whether a browser that has not joined the encrypted channel can be offered a passkey join here (`POST /api/channel/join/passkey/start`): enforce mode is on, the channel identity key is loaded, this host can carry a passkey (as `passkey_login_available`), and the request does not come from the console page (`POST /api/channel/console-page`), from which a passkey cannot join. It says NOTHING about whether any passkey is registered, and it does not depend on the OPAQUE record or key material behind `password_join_available` / `password_join_disabled`. Optional for compatibility, like `mfa_required`.
 	PasskeyJoinAvailable *bool `json:"passkey_join_available,omitempty"`
 
 	// PasskeyLoginAvailable Whether the login wall should offer passkey sign-in on THIS host: the request's host is usable as a WebAuthn RP ID (a domain name, or `localhost` on the port this server listens on; never an IP address). It says NOTHING about whether any passkey is registered. Optional for compatibility, like `mfa_required`.
@@ -1424,6 +1424,26 @@ type ChannelBrowserKeyResultDTO struct {
 	Token *string `json:"token,omitempty"`
 }
 
+// ChannelConsolePageDTO The console page setting (`POST /api/channel/console-page`, owner only). Both fields are required.
+type ChannelConsolePageDTO struct {
+	Enabled bool `json:"enabled"`
+
+	// Url The page's address; see the operation for what is accepted. Send `default_url` to go back to the default.
+	Url string `json:"url"`
+}
+
+// ChannelConsolePageStateDTO The console page: the one page on another web address from which a browser may join this station.
+type ChannelConsolePageStateDTO struct {
+	// DefaultUrl The address this version of the server suggests: `https://pkyosx.github.io/OffiCraft/`.
+	DefaultUrl string `json:"default_url"`
+
+	// Enabled true: browsers may join from `url` while enforce mode is on.
+	Enabled bool `json:"enabled"`
+
+	// Url The address as stored, ending in `/`; `default_url` until another one is set. Kept while the page is off.
+	Url string `json:"url"`
+}
+
 // ChannelEnforceDTO Turning encrypted-channel enforce mode on (`POST /api/channel/enforce`, owner-gated). `current_password` is re-verified against the stored argon2id hash (401 on a mismatch), the same gate as `/api/auth/change-password`.
 type ChannelEnforceDTO struct {
 	CurrentPassword *string `json:"current_password,omitempty"`
@@ -1563,6 +1583,9 @@ type ChannelStatusDTO struct {
 
 	// ChannelAvailable false when the channel is disabled on this station (no usable identity key): nothing can join and enforce mode cannot be turned on from the console.
 	ChannelAvailable bool `json:"channel_available"`
+
+	// ConsolePage The console page setting (`POST /api/channel/console-page`). Always present from this version on; a server from before it does not send it.
+	ConsolePage *ChannelConsolePageStateDTO `json:"console_page,omitempty"`
 
 	// Enforce true: the station refuses every request that did not arrive through the encrypted channel, apart from a fixed list of entries that carry no credential (see POST /api/channel/enforce).
 	Enforce bool `json:"enforce"`
@@ -6519,6 +6542,9 @@ type HandleBootstrapApiBootstrapPostJSONRequestBody = BootstrapRequestDTO
 // HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPostJSONRequestBody defines body for HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost for application/json ContentType.
 type HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPostJSONRequestBody = ChannelKeyRegisterDTO
 
+// HandleChannelConsolePageApiChannelConsolePagePostJSONRequestBody defines body for HandleChannelConsolePageApiChannelConsolePagePost for application/json ContentType.
+type HandleChannelConsolePageApiChannelConsolePagePostJSONRequestBody = ChannelConsolePageDTO
+
 // HandleChannelEnforceApiChannelEnforcePostJSONRequestBody defines body for HandleChannelEnforceApiChannelEnforcePost for application/json ContentType.
 type HandleChannelEnforceApiChannelEnforcePostJSONRequestBody = ChannelEnforceDTO
 
@@ -7063,6 +7089,9 @@ type ServerInterface interface {
 	// Register this browser's channel client key (owner login) and learn the server's identity key.
 	// (POST /api/channel/browser-key)
 	HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost(w http.ResponseWriter, r *http.Request)
+	// Turn the console page on another web address on or off, or change its address (owner only).
+	// (POST /api/channel/console-page)
+	HandleChannelConsolePageApiChannelConsolePagePost(w http.ResponseWriter, r *http.Request)
 	// Turn encrypted-channel enforce mode on (owner only; off only on the server host). Invalidates every previously issued credential.
 	// (POST /api/channel/enforce)
 	HandleChannelEnforceApiChannelEnforcePost(w http.ResponseWriter, r *http.Request)
@@ -8470,6 +8499,20 @@ func (siw *ServerInterfaceWrapper) HandleRegisterBrowserChannelKeyApiChannelBrow
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleChannelConsolePageApiChannelConsolePagePost operation middleware
+func (siw *ServerInterfaceWrapper) HandleChannelConsolePageApiChannelConsolePagePost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleChannelConsolePageApiChannelConsolePagePost(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14415,6 +14458,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/bootstrap", wrapper.HandleBootstrapApiBootstrapPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/channel", wrapper.HandleChannelApiChannelGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/browser-key", wrapper.HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/console-page", wrapper.HandleChannelConsolePageApiChannelConsolePagePost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/enforce", wrapper.HandleChannelEnforceApiChannelEnforcePost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/join/finish", wrapper.HandleChannelJoinFinishApiChannelJoinFinishPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/join/passkey/finish", wrapper.HandleChannelPasskeyJoinFinishApiChannelJoinPasskeyFinishPost)
