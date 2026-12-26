@@ -1,42 +1,10 @@
-.disk-usage {
-  display: inline-flex;
-  vertical-align: middle;
+.disk-usage__total {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .disk-usage__unmeasured {
   color: var(--color-text-muted);
   white-space: nowrap;
-}
-/* Quiet at rest so the column reads as plain numbers; the negative margin
- * keeps the text on the right-aligned column's edge. */
-.disk-usage__trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 24px;
-  margin-right: -6px;
-  padding: 0 4px 0 6px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.disk-usage__trigger:hover,
-.disk-usage__trigger:focus-visible {
-  border-color: color-mix(in srgb, var(--color-overlay) 14%, transparent);
-  background: color-mix(in srgb, var(--color-overlay) 5%, transparent);
-}
-.disk-usage__trigger:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
-/* The same chevron the name and version triggers on this row carry. */
-.disk-usage__chevron {
-  display: inline-flex;
-  color: var(--color-text-muted);
 }
 /* One colour per top-level category, shared by the bar and the list's
  * swatches. Each borrows a theme token of its own hue, so a theme that

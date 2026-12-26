@@ -484,6 +484,10 @@ const EXPECTED: [Lang, string, Arg[], string | string[]][] = [
     // account card. zh runs the characters together around the duration and
     // puts 前 after it; en needs a space on both sides.
     ["zh", "monitorMeasuredAgo", ["3d"], "量於 3d 前"],
+    ["zh", "monitorDiskCleanAction", ["seth-m5"], "清理 seth-m5"],
+    ["zh", "monitorDiskCleanNext", ["Mira"], "Mira 會先列出可以刪的項目，請你核可。"],
+    ["en", "monitorDiskCleanAction", ["seth-m5"], "clean up seth-m5"],
+    ["en", "monitorDiskCleanNext", ["Mira"], "Mira will first list what can be deleted for you to approve."],
     ["zh", "monitorMeasuredAgo", ["2h 15m"], "量於 2h 15m 前"],
     ["en", "monitorMeasuredAgo", ["3d"], "measured 3d ago"],
     ["zh", "monitorDiskOtherMembers", [1], "其餘 1 位合計"],

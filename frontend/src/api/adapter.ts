@@ -28,6 +28,7 @@ import type {
   ChannelStatusView,
   ConsolePageView,
   ChannelMigrationAskOutcome,
+  DiskCleanupAskOutcome,
   BrowserChannelKeyView,
   SecretView,
   PasskeyView,
@@ -3154,6 +3155,11 @@ export interface Api {
    * move what is left onto the channel (owner only). Rejects with the 409
    * ApiError when the roster has no assistant. */
   askChannelMigrationAssistant(): Promise<ChannelMigrationAskOutcome>;
+  /** POST /api/machines/{id}/disk-cleanup/ask-assistant — have the system ask
+   * the assistant to clean this machine up (owner only). Rejects with the 409
+   * ApiError when the machine is offline, its usage is not measured, or the
+   * roster has no assistant. */
+  askDiskCleanupAssistant(machineId: string): Promise<DiskCleanupAskOutcome>;
   /** POST /api/channel/browser-key — register this browser's channel key
    * (owner login) and learn the server identity key to pin. */
   registerBrowserChannelKey(publicKey: string, label: string): Promise<BrowserChannelKeyView>;

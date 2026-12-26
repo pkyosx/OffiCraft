@@ -156,6 +156,17 @@ describe("RuntimeActionMenu", () => {
     expect(onLogin).toHaveBeenCalledTimes(1);
   });
 
+  it("under a press on the hint of a disabled item, the menu and the hint stay open", () => {
+    render(menu([{ ...login(), disabled: true, disabledReason: "機器離線" }]));
+    fireEvent.click(trigger());
+    fireEvent.click(screen.getByRole("menuitem"));
+    const hint = screen.getByRole("tooltip");
+    fireEvent.mouseDown(hint);
+    fireEvent.click(hint);
+    expect(screen.getByRole("menu")).toBeTruthy();
+    expect(screen.getByRole("tooltip").textContent).toBe("機器離線");
+  });
+
   it("under no items, the content renders as plain text with no button", () => {
     const { container, rerender } = render(menu([login()]));
     expect(screen.queryByRole("button")).not.toBeNull();

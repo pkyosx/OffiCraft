@@ -147,6 +147,22 @@ describe("setConsolePage", () => {
   });
 });
 
+describe("askDiskCleanupAssistant", () => {
+  it.each(["sent", "already_sent", "something_new"])("asks about the named machine and answers the outcome the server named: %s", async (outcome) => {
+    answer = () => json(200, { outcome });
+    expect(await httpApi.askDiskCleanupAssistant("m-box")).toBe(outcome);
+    expect(await lastRequest()).toMatchObject({ path: "/api/machines/m-box/disk-cleanup/ask-assistant", method: "POST" });
+  });
+
+  it("a refusal (409) rejects with the server's reason", async () => {
+    answer = () => conflict("the machine is offline, so its disk cannot be cleaned up");
+    const err = await httpApi.askDiskCleanupAssistant("m-box").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(409);
+    expect((err as ApiError).serverMessage).toBe("the machine is offline, so its disk cannot be cleaned up");
+  });
+});
+
 describe("askChannelMigrationAssistant", () => {
   it.each(["sent", "already_sent", "not_needed", "something_new"])("answers the outcome the server named: %s", async (outcome) => {
     answer = () => json(200, { outcome });

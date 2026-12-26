@@ -366,6 +366,7 @@ describe("mock listLoreBudgets", () => {
       target("agent", "mira", 297, 3),
       target("agent", "ow-7d8ad859dd9b", 112, 2),
       target("manual", "builtin-remote-access", 0, 0),
+      target("manual", "builtin-disk-cleanup", 0, 0),
       target("manual", "builtin-role-design", 0, 0),
       target("manual", "builtin-task-manual-design", 0, 0),
     ]);

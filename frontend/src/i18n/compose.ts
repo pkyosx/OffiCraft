@@ -205,6 +205,8 @@ export interface Messages {
   monitorMeasuredAgo: (age: string) => string;
   // ── monitor › machines › disk usage ──
   monitorDiskOtherMembers: (count: number) => string;
+  monitorDiskCleanAction: (machine: string) => string;
+  monitorDiskCleanNext: (assistant: string) => string;
   monitorLimitReached: (resetsAt: number | null, now: number) => string;
   monitorAutoCompactWindowHint: (window: number, expected: number) => string;
   // ── monitor › machines ──
@@ -381,6 +383,8 @@ export function makeMessages(t: Dict, language: Lang): Messages {
       `${mon.measuredAgoLead} ${age} ${mon.measuredAgoTail}`,
     monitorDiskOtherMembers: (count) =>
       `${mon.diskUsage.othersLead}${count}${count === 1 ? mon.diskUsage.othersTailOne : mon.diskUsage.othersTailMany}`,
+    monitorDiskCleanAction: (machine) => `${mon.diskUsage.cleanActionLead}${machine}`,
+    monitorDiskCleanNext: (assistant) => `${assistant}${mon.diskUsage.cleanNextTail}`,
     monitorLimitReached: (resetsAt, now) =>
       resetsAt === null
         ? mon.limitReached

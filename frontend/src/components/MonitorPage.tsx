@@ -10,12 +10,14 @@ import {
   useState,
 } from "react";
 import { useI18n } from "../i18n";
+import { ASSISTANT_ID } from "../lib/assistant";
 import { taskTypeLabel } from "../lib/taskTypeLabel";
 import { useEscapeLayer } from "../lib/useEscapeLayer";
 import { api } from "../api";
-import { ApiError } from "../api/errors";
+import { ApiError, serverMessageOf } from "../api/errors";
 import { formatBytes } from "../lib/bytes";
 import { formatCost } from "../lib/cost";
+import { AssistantNotice } from "./AssistantNotice";
 import { ConfirmModal } from "./ConfirmModal";
 import { formatDuration } from "../lib/duration";
 import { useMembers } from "../hooks/useMembers";
@@ -90,6 +92,8 @@ export function MonitorPage() {
   // Inline-rename failure surface (e.g. server 422 on a blank/whitespace name).
   // Never silently swallow the PATCH rejection — show an honest banner.
   const [renameError, setRenameError] = useState<string | null>(null);
+  // What 清理 in the 磁碟 menu did, until the owner closes it.
+  const [cleanNotice, setCleanNotice] = useState<string | null>(null);
   // 帳號詳情 modal target (T-a9a7): the account whose real identity (key /
   // email / org / cost) is being inspected; null = closed. Same
   // target-state pattern as the uninstall/delete modals below.
@@ -98,7 +102,22 @@ export function MonitorPage() {
   );
   // The roster is the join source for a session's effort badge + the member the
   // detail panel needs. subscribeEvents inside each hook reconciles by refetch.
-  const { members, refetch: refetchMembers } = useMembers({ showsUnread: false });
+  const { members, loading: membersLoading, error: membersError, refetch: refetchMembers } = useMembers({ showsUnread: false });
+  const assistant = members.find((m) => m.id === ASSISTANT_ID);
+  async function askDiskCleanup(machine: MachineView) {
+    const name = assistant?.name || ASSISTANT_ID;
+    const action = msg.monitorDiskCleanAction(machine.displayName);
+    let text: string;
+    try {
+      const outcome = await api.askDiskCleanupAssistant(machine.machineId);
+      if (outcome === "sent") text = msg.assistantAskSent(name, action, msg.monitorDiskCleanNext(name));
+      else if (outcome === "already_sent") text = msg.assistantAskAlreadySent(name, action, t.monitor.diskUsage.cleanUnchanged);
+      else text = msg.assistantAskFailed(outcome);
+    } catch (err) {
+      text = msg.assistantAskFailed(serverMessageOf(err));
+    }
+    setCleanNotice(text);
+  }
   // Outsource workers (O-xx) are ALSO live AI sessions — they burn context and
   // cost the same way members do (owner report 2026-07-19). This hook supplies
   // their IDENTITY (codename / avatar / bound task) and the row controls; their
@@ -773,6 +792,8 @@ export function MonitorPage() {
             setDeleteError(null);
             setDeleteTarget(m);
           }}
+          noAssistant={!membersLoading && !membersError && !assistant}
+          onCleanDisk={(m) => void askDiskCleanup(m)}
         />
 
         {/* "+新增機器 / 上線" — a standalone add entry BELOW the machine
@@ -1175,6 +1196,7 @@ export function MonitorPage() {
           </table>
         </div>
       </section>
+      {cleanNotice !== null && <AssistantNotice text={cleanNotice} onClose={() => setCleanNotice(null)} />}
     </div>
   );
 }
@@ -1372,6 +1394,8 @@ export function MachinesTable({
   onInstall,
   onUninstall,
   onDelete,
+  noAssistant,
+  onCleanDisk,
 }: {
   machines: MachineView[];
   hwByHost: Map<string, MonMachineView>;
@@ -1383,6 +1407,8 @@ export function MachinesTable({
   onInstall: (machine: MachineView) => void;
   onUninstall: (machine: MachineView) => void;
   onDelete: (machine: MachineView) => void;
+  noAssistant: boolean;
+  onCleanDisk: (machine: MachineView) => void;
 }) {
   const { t } = useI18n();
   const dash = t.monitor.dash;
@@ -1571,7 +1597,13 @@ export function MachinesTable({
                   </CellLine>
                 </td>
                 <td data-label={t.monitor.diskUsage.column} data-testid="mon-disk">
-                  <DiskUsageCell usage={hw?.diskUsage} onOpen={() => setDetailId(m.machineId)} />
+                  <DiskUsageCell
+                    usage={hw?.diskUsage}
+                    online={m.online}
+                    noAssistant={noAssistant}
+                    onOpen={() => setDetailId(m.machineId)}
+                    onClean={() => onCleanDisk(m)}
+                  />
                 </td>
               </tr>
               );
@@ -1682,7 +1714,7 @@ function MachineNameMenu({
                     : t.monitor.machine.install,
               icon: <DownloadIcon size={14} />,
               disabled: (m.isSelf && bootstrapBusy) || uninstalling,
-              title: uninstalling ? t.monitor.machine.installUninstallingHint : undefined,
+              disabledReason: uninstalling ? t.monitor.machine.installUninstallingHint : undefined,
               onSelect: onInstall,
             },
             {
@@ -1696,7 +1728,7 @@ function MachineNameMenu({
                 : t.monitor.machine.uninstall,
               icon: <LogOutIcon size={14} />,
               disabled: !m.online || uninstalling,
-              title: !m.online ? t.monitor.machine.uninstallOfflineHint : undefined,
+              disabledReason: !m.online ? t.monitor.machine.uninstallOfflineHint : undefined,
               onSelect: onUninstall,
             },
             {

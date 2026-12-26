@@ -9,6 +9,7 @@ import {
 import { createPortal } from "react-dom";
 import { useEscapeLayer } from "../lib/useEscapeLayer";
 import { ChevronDownIcon } from "./icons";
+import { InstantHint, isInHint } from "./InstantHint";
 import "./runtime-login.css";
 
 /* The menu overlaps the trigger's border by one pixel so the two read as one
@@ -24,10 +25,10 @@ export interface RuntimeActionItem {
   label: string;
   icon?: ReactNode;
   onSelect: () => void;
-  /** Still focusable (aria-disabled), so a keyboard user hears `title`. */
   disabled?: boolean;
-  /** The reason a disabled item is disabled. */
-  title?: string;
+  /** Why the item is disabled, shown as an InstantHint on hover, focus or a
+   * tap. */
+  disabledReason?: string;
   danger?: boolean;
   /** Overrides the default `${testIdPrefix}-menu-${key}`. */
   testId?: string;
@@ -45,18 +46,21 @@ export interface RuntimeActionItem {
  * `buttonClassName` makes the trigger a standalone button with that class
  * instead of the quiet pill; its menu is then a separate card a few pixels
  * below, aligned to the button's right edge, for a button at the right end of
- * a toolbar. */
+ * a toolbar. `alignEnd` gives the quiet pill's menu the same right edge, for a
+ * trigger at the right end of its row. */
 export function RuntimeActionMenu({
   label,
   items,
   testIdPrefix,
   buttonClassName,
+  alignEnd = false,
   children,
 }: {
   label: string;
   items: RuntimeActionItem[];
   testIdPrefix: string;
   buttonClassName?: string;
+  alignEnd?: boolean;
   children: ReactNode | ((chevron: ReactNode) => ReactNode);
 }) {
   const detached = buttonClassName !== undefined;
@@ -110,16 +114,16 @@ export function RuntimeActionMenu({
     const fitsBelow = below + box.height <= window.innerHeight - EDGE;
     const goBelow = fitsBelow || above < EDGE;
     const maxLeft = Math.max(EDGE, window.innerWidth - EDGE - width);
-    const left = Math.min(Math.max(EDGE, detached ? trigger.right - width : trigger.left), maxLeft);
+    const left = Math.min(Math.max(EDGE, detached || alignEnd ? trigger.right - width : trigger.left), maxLeft);
     setPlacement(goBelow ? "below" : "above");
     setPos({ top: goBelow ? below : above, left, minWidth: detached ? width : trigger.width });
-  }, [open, detached]);
+  }, [open, detached, alignEnd]);
 
   useEffect(() => {
     if (!open) return;
     function onDown(e: MouseEvent) {
       const target = e.target as Node;
-      if (triggerRef.current?.contains(target) || popRef.current?.contains(target)) return;
+      if (triggerRef.current?.contains(target) || popRef.current?.contains(target) || isInHint(target)) return;
       setOpen(false);
     }
     // A fixed popup does not follow its trigger when something scrolls.
@@ -192,31 +196,47 @@ export function RuntimeActionMenu({
               all[(at + step + all.length) % all.length]?.focus();
             }}
           >
-            {items.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                role="menuitem"
-                className={`runtime-menu__item${item.danger ? " runtime-menu__item--danger" : ""}`}
-                data-testid={item.testId ?? `${testIdPrefix}-menu-${item.key}`}
-                aria-disabled={item.disabled || undefined}
-                title={item.title}
-                onClick={() => {
-                  if (item.disabled) return;
-                  const before = new Set(document.querySelectorAll(MODAL));
-                  close(true);
-                  item.onSelect();
-                  returnFocusAfterDialog(before);
-                }}
-              >
-                {item.icon && (
-                  <span className="runtime-menu__icon" aria-hidden="true">
-                    {item.icon}
-                  </span>
-                )}
-                {item.label}
-              </button>
-            ))}
+            {items.map((item) => {
+              const content = (
+                <>
+                  {item.icon && (
+                    <span className="runtime-menu__icon" aria-hidden="true">
+                      {item.icon}
+                    </span>
+                  )}
+                  {item.label}
+                </>
+              );
+              const shared = {
+                role: "menuitem",
+                className: `runtime-menu__item${item.danger ? " runtime-menu__item--danger" : ""}`,
+                "data-testid": item.testId ?? `${testIdPrefix}-menu-${item.key}`,
+                "aria-disabled": item.disabled || undefined,
+              };
+              if (item.disabled && item.disabledReason) {
+                return (
+                  <InstantHint key={item.key} hint={item.disabledReason} {...shared}>
+                    {content}
+                  </InstantHint>
+                );
+              }
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  {...shared}
+                  onClick={() => {
+                    if (item.disabled) return;
+                    const before = new Set(document.querySelectorAll(MODAL));
+                    close(true);
+                    item.onSelect();
+                    returnFocusAfterDialog(before);
+                  }}
+                >
+                  {content}
+                </button>
+              );
+            })}
           </div>,
           document.body
         )}

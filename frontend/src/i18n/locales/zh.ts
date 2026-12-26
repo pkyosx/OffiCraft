@@ -348,6 +348,7 @@ export const zh = {
       roleDesign: "建立／修改角色",
       taskManualDesign: "建立／修改任務手冊",
       remoteAccess: "開放遠端連線",
+      diskCleanup: "清理磁碟",
     },
     // 卡頭 label column(T-705e):欄名等寬對齊,值以 chip 呈現。☑ #任務編號
     // 徽章移居徽章列(v2),不再帶欄名。
@@ -2205,7 +2206,14 @@ export const zh = {
     diskUsage: {
       column: "磁碟",
       notMeasured: "尚未量測",
-      open: "機器詳情：磁碟用量",
+      open: "詳細內容",
+      clean: "清理",
+      cleanOffline: "機器離線，無法清理",
+      cleanNotMeasured: "還沒量到用量，無法清理",
+      cleanNoAssistant: "名冊上沒有特助，無法清理",
+      cleanActionLead: "清理 ",
+      cleanNextTail: " 會先列出可以刪的項目，請你核可。",
+      cleanUnchanged: "用量還沒有重新量過",
       database: "資料庫",
       backups: "資料庫自動備份",
       workspaces: "成員 workspace",

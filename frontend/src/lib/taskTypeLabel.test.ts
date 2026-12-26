@@ -50,16 +50,18 @@ describe("taskTypeLabel", () => {
       shipped.map(([key]) => key),
       "server/ocserverd/assets.go no longer lists the built-in manuals as TypeKey/DisplayName " +
         "pairs this guard can read — point it at their new home.",
-    ).toEqual(["builtin-role-design", "builtin-task-manual-design", "builtin-remote-access"]);
+    ).toEqual(["builtin-role-design", "builtin-task-manual-design", "builtin-remote-access", "builtin-disk-cleanup"]);
     expect(shipped.map(([key, name]) => taskTypeLabel(en, key, name))).toEqual([
       "Create / edit role",
       "Create / edit task manual",
       "Allow remote connections",
+      "Clean up disk space",
     ]);
     expect(shipped.map(([key, name]) => taskTypeLabel(zh, key, name))).toEqual([
       "建立／修改角色",
       "建立／修改任務手冊",
       "開放遠端連線",
+      "清理磁碟",
     ]);
   });
 

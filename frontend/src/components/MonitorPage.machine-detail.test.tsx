@@ -146,6 +146,12 @@ const MEASURED = {
   measured: "量於 12m 前",
 };
 
+/** 詳細內容 in the 磁碟 menu of the machine that has been measured. */
+async function openFromDisk() {
+  fireEvent.click(await screen.findByRole("button", { name: "磁碟 40.0 GB 操作" }));
+  fireEvent.click(screen.getByTestId("disk-usage-menu-detail"));
+}
+
 describe("MonitorPage 機器詳情 dialog", () => {
   beforeEach(() => {
     listMachines.mockReset();
@@ -175,11 +181,9 @@ describe("MonitorPage 機器詳情 dialog", () => {
     expect(screen.queryByRole("menu"), "choosing the item closes the menu").toBeNull();
   });
 
-  it("clicking the 磁碟 total opens the same dialog", async () => {
+  it("詳細內容 in the 磁碟 menu opens the same dialog", async () => {
     renderMonitor();
-    const total = await screen.findByTestId("disk-usage-trigger");
-    expect(total.textContent).toBe("40.0 GB");
-    fireEvent.click(total);
+    await openFromDisk();
     expect(readDialog(dialog()!)).toEqual(MEASURED);
     // No second, smaller panel opens beside it.
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
@@ -203,17 +207,15 @@ describe("MonitorPage 機器詳情 dialog", () => {
 
   it("closes via ✕, Esc and the backdrop, but not a click inside the box", async () => {
     renderMonitor();
-    const total = await screen.findByTestId("disk-usage-trigger");
-
-    fireEvent.click(total);
+    await openFromDisk();
     fireEvent.click(screen.getByTestId("mon-machine-detail-close"));
     expect(dialog()).toBeNull();
 
-    fireEvent.click(total);
+    await openFromDisk();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(dialog()).toBeNull();
 
-    fireEvent.click(total);
+    await openFromDisk();
     fireEvent.click(within(dialog()!).getByTestId("mon-machine-detail-id"));
     expect(dialog(), "a click inside the box keeps it open").not.toBeNull();
     fireEvent.click(dialog()!);
@@ -222,7 +224,7 @@ describe("MonitorPage 機器詳情 dialog", () => {
 
   it("wears the account detail's shell", async () => {
     renderMonitor();
-    fireEvent.click(await screen.findByTestId("disk-usage-trigger"));
+    await openFromDisk();
     const d = dialog()!;
     expect(d.className).toBe("mon-detailmodal");
     expect(d.firstElementChild!.className).toBe("mon-detailbox");
@@ -234,9 +236,7 @@ describe("MonitorPage 機器詳情 dialog", () => {
     try {
       renderMonitor();
       fireEvent.click(await machineAction("mon-detail-btn", 1));
-      expect(screen.getByTestId("disk-usage-trigger").getAttribute("aria-label")).toBe(
-        "Machine details: disk usage 40.0 GB"
-      );
+      expect(screen.getByRole("button", { name: "Disk 40.0 GB Actions" })).toBeTruthy();
       const d = screen.getByRole("dialog", { name: "Machine details" });
       expect(within(d).getByText("Machine ID")).toBeTruthy();
       expect(within(d).getByText("OffiCraft disk usage")).toBeTruthy();

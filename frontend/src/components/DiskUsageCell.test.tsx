@@ -69,18 +69,19 @@ const EMPTY: MachineDiskUsageView = {
   diskTotalBytes: null,
 };
 
-function mountCell(usage: MachineDiskUsageView | null | undefined) {
+function mountCell(usage: MachineDiskUsageView | null | undefined, over: { online?: boolean; noAssistant?: boolean } = {}) {
   const onOpen = vi.fn();
-  const onHostClick = vi.fn();
+  const onClean = vi.fn();
   render(
     <I18nProvider>
-      <div data-testid="host" onClick={onHostClick}>
-        <DiskUsageCell usage={usage} onOpen={onOpen} />
-      </div>
+      <DiskUsageCell usage={usage} online noAssistant={false} onOpen={onOpen} onClean={onClean} {...over} />
     </I18nProvider>,
   );
-  return { onOpen, onHostClick };
+  return { onOpen, onClean };
 }
+
+const trigger = () => screen.getByTestId("disk-usage-menu");
+const cleanItem = () => screen.getByTestId("disk-usage-menu-clean");
 
 function mountBreakdown(usage: MachineDiskUsageView) {
   render(
@@ -136,39 +137,46 @@ afterEach(() => {
 });
 
 describe("DiskUsageCell", () => {
-  it("under no measurement it reads 尚未量測 in grey and offers nothing to open", () => {
-    for (const usage of [null, undefined]) {
-      const { unmount } = render(
-        <I18nProvider>
-          <DiskUsageCell usage={usage} onOpen={vi.fn()} />
-        </I18nProvider>,
-      );
-      const cell = screen.getByTestId("disk-usage-unmeasured");
-      expect(cell.textContent).toBe("尚未量測");
-      expect(cell.className).toBe("disk-usage__unmeasured");
-      expect(screen.queryByRole("button")).toBeNull();
-      unmount();
-    }
-  });
-
-  it("shows only the total, with a chevron, as a button that opens the dialog and does not reach the host row", () => {
-    const { onOpen, onHostClick } = mountCell(FULL);
-    const trigger = screen.getByTestId("disk-usage-trigger");
-    expect(trigger.textContent).toBe("41.7 GB");
-    expect(trigger.querySelector(".disk-usage__chevron svg")).toBeTruthy();
-    expect(trigger.getAttribute("aria-label")).toBe("機器詳情：磁碟用量 41.7 GB");
-    expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
+  it("shows only the total, as the trigger of a menu of 詳細內容 and 清理", () => {
+    const { onOpen, onClean } = mountCell(FULL);
+    expect(trigger().textContent).toBe("41.7 GB");
+    expect(trigger().getAttribute("aria-label")).toBe("磁碟 41.7 GB 操作");
     expect(screen.queryByTestId("disk-usage-row")).toBeNull();
-    fireEvent.click(trigger);
+
+    fireEvent.click(trigger());
+    expect(screen.getAllByRole("menuitem").map((el) => [el.textContent, el.getAttribute("aria-disabled")])).toEqual([
+      ["詳細內容", null],
+      ["清理", null],
+    ]);
+    fireEvent.click(screen.getByTestId("disk-usage-menu-detail"));
     expect(onOpen).toHaveBeenCalledTimes(1);
-    expect(onHostClick).not.toHaveBeenCalled();
+    expect(onClean).not.toHaveBeenCalled();
+
+    fireEvent.click(trigger());
+    fireEvent.click(cleanItem());
+    expect(onClean).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
-  it("under a measurement whose total is null it reads a dash and still opens", () => {
-    const { onOpen } = mountCell({ ...EMPTY, categories: [cat("database", kib(2417536))] });
-    const trigger = screen.getByTestId("disk-usage-trigger");
-    expect(trigger.textContent).toBe("—");
-    fireEvent.click(trigger);
+  const cases: [string, MachineDiskUsageView | null | undefined, { online?: boolean; noAssistant?: boolean }, string, string][] = [
+    ["no measurement", null, {}, "尚未量測", "還沒量到用量，無法清理"],
+    ["no report", undefined, {}, "尚未量測", "還沒量到用量，無法清理"],
+    ["a measurement whose total is null", { ...FULL, totalBytes: null }, {}, "—", "還沒量到用量，無法清理"],
+    ["only the database measured", { ...FULL, measuredAt: null }, {}, "41.7 GB", "還沒量到用量，無法清理"],
+    ["an offline machine", FULL, { online: false }, "41.7 GB", "機器離線，無法清理"],
+    ["no assistant", FULL, { noAssistant: true }, "41.7 GB", "名冊上沒有特助，無法清理"],
+  ];
+  it.each(cases)("under %s 清理 does nothing and a tap on it shows why; 詳細內容 still opens", (_name, usage, over, text, reason) => {
+    const { onOpen, onClean } = mountCell(usage, over);
+    expect(trigger().textContent).toBe(text);
+    fireEvent.click(trigger());
+    expect(cleanItem().getAttribute("aria-disabled")).toBe("true");
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.click(cleanItem());
+    expect(screen.getByRole("tooltip").textContent).toBe(reason);
+    expect(onClean).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("disk-usage-menu-detail"));
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 });

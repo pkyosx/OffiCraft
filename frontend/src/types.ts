@@ -1199,6 +1199,10 @@ export interface ConsolePageView {
  * does not know stays as the server wrote it. */
 export type ChannelMigrationAskOutcome = "sent" | "already_sent" | "not_needed" | (string & {});
 
+/** What POST /api/machines/{id}/disk-cleanup/ask-assistant did; an outcome
+ * this build does not know stays as the server wrote it. */
+export type DiskCleanupAskOutcome = "sent" | "already_sent" | (string & {});
+
 export interface BrowserChannelKeyView {
   keyId: string;
   /** Base64 DER SubjectPublicKeyInfo of the server identity key, pinned in full. */

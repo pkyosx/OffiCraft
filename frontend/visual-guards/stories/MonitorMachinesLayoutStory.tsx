@@ -302,6 +302,8 @@ export function MonitorMachinesLayoutStory({
         onInstall={noop}
         onUninstall={noop}
         onDelete={noop}
+        noAssistant={false}
+        onCleanDisk={noop}
       />
     </section>
   );

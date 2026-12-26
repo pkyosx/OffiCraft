@@ -71,12 +71,14 @@ function renderMonitor() {
 }
 
 const TRIGGER = { name: "機器操作（Alpha）" };
+/** Each item's label, whether it is disabled, and what hovering it says. */
 const itemsOf = () =>
-  (screen.getAllByRole("menuitem") as HTMLButtonElement[]).map((i) => [
-    i.textContent,
-    i.getAttribute("aria-disabled") === "true",
-    i.title,
-  ]);
+  screen.getAllByRole("menuitem").map((i) => {
+    fireEvent.mouseEnter(i);
+    const hint = screen.queryByRole("tooltip")?.textContent ?? "";
+    fireEvent.mouseLeave(i);
+    return [i.textContent, i.getAttribute("aria-disabled") === "true", hint];
+  });
 
 describe("the machine name's operations menu", () => {
   beforeEach(() => {

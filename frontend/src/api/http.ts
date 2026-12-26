@@ -34,6 +34,7 @@ import type {
   ChannelStatusView,
   ConsolePageView,
   ChannelMigrationAskOutcome,
+  DiskCleanupAskOutcome,
   BrowserChannelKeyView,
   SecretView,
   PasskeyView,
@@ -2871,6 +2872,12 @@ export const httpApi: Api = {
 
   async askChannelMigrationAssistant(): Promise<ChannelMigrationAskOutcome> {
     return unwrap(await client.POST("/api/channel/migration/ask-assistant")).outcome;
+  },
+
+  async askDiskCleanupAssistant(machineId: string): Promise<DiskCleanupAskOutcome> {
+    return unwrap(
+      await client.POST("/api/machines/{machine_id}/disk-cleanup/ask-assistant", { params: { path: { machine_id: machineId } } }),
+    ).outcome;
   },
 
   async registerBrowserChannelKey(publicKey: string, label: string): Promise<BrowserChannelKeyView> {

@@ -23,6 +23,7 @@ import type {
   ChannelStatusView,
   ConsolePageView,
   ChannelMigrationAskOutcome,
+  DiskCleanupAskOutcome,
   BrowserChannelKeyView,
   SecretView,
   PasskeyView,
@@ -1254,6 +1255,17 @@ const MOCK_TASK_MANUAL_SEEDS: readonly StoredTaskManual[] = [
       "Help the Owner turn on or adjust remote connections so a phone or another computer can reach the console at an HTTPS URL — including turning it on for the first time, and later changing the forwarding method or the URL.",
     fields: [],
     sopMd: "# 開放遠端連線\n\n（mock 內建手冊）\n",
+    assignee: { kind: "staff", memberId: "mira" },
+    updatedTs: 0,
+    isSeed: true,
+    isDefault: true,
+  },
+  {
+    typeKey: "builtin-disk-cleanup",
+    displayName: "Clean up disk space",
+    purpose: "Free disk space that OffiCraft uses on one machine by deleting data that is no longer needed.",
+    fields: [{ name: "machine", required: true, isKey: true }],
+    sopMd: "# 清理磁碟\n\n（mock 內建手冊）\n",
     assignee: { kind: "staff", memberId: "mira" },
     updatedTs: 0,
     isSeed: true,
@@ -3465,6 +3477,8 @@ const MOCK_WIRE_CHANNEL_STATUS: WireChannelStatus = {
 };
 let mockChannelStatus = structuredClone(MOCK_WIRE_CHANNEL_STATUS);
 let mockChannelAskSent = false;
+/** The measurement each machine's last disk-cleanup message named. */
+let mockDiskCleanupAsked = new Map<string, number>();
 
 /** The address as the server stores it, or its 422 (parseConsolePageURL in
  * console_page.go, without the host spellings only a browser rewrites). */
@@ -7340,6 +7354,24 @@ const mockApiImpl = {
     return "sent";
   },
 
+  async askDiskCleanupAssistant(machineId: string): Promise<DiskCleanupAskOutcome> {
+    const refuse = (status: number, message: string) =>
+      mockApiError(`http ${status} for POST /api/machines/{machine_id}/disk-cleanup/ask-assistant`, status, message);
+    const machine = (await mockApi.listMachines()).find((m) => m.machineId === machineId);
+    if (!machine) throw refuse(404, `machine '${machineId}' not found`);
+    if (!machine.online) throw refuse(409, "the machine is offline, so its disk cannot be cleaned up");
+    const usage = wireMonitoring.machines.find((m) => m.machine === machineId)?.disk_usage;
+    if (usage?.measured_at == null || usage.total_bytes == null) {
+      throw refuse(409, "the machine's disk usage has not been measured yet");
+    }
+    if (mockDiskCleanupAsked.get(machineId) === usage.measured_at) return "already_sent";
+    if (!wireMembers.some((m) => m.id === "mira" && m.roster_status !== "removed")) {
+      throw refuse(409, "there is no assistant (mira) on the roster to ask");
+    }
+    mockDiskCleanupAsked.set(machineId, usage.measured_at);
+    return "sent";
+  },
+
   async registerBrowserChannelKey(): Promise<BrowserChannelKeyView> {
     // The mock has no channel: the browser layer only runs against a server.
     throw mockApiError("http 503 for POST /api/channel/browser-key", 503, "no encrypted channel in the mock");
@@ -9418,6 +9450,7 @@ export function __resetMock(): void {
   mockSigningKeys = structuredClone(MOCK_WIRE_SIGNING_KEYS);
   mockChannelStatus = structuredClone(MOCK_WIRE_CHANNEL_STATUS);
   mockChannelAskSent = false;
+  mockDiskCleanupAsked = new Map();
   mockSecrets = structuredClone(MOCK_WIRE_SECRETS);
   mockSharedDocs = structuredClone(MOCK_WIRE_SHARED_DOCS);
   mockSharedDocVersions = structuredClone(MOCK_WIRE_SHARED_DOC_VERSIONS);

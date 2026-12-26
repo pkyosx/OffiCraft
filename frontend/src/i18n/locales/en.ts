@@ -323,6 +323,7 @@ export const en: Dict = {
       roleDesign: "Create / edit role",
       taskManualDesign: "Create / edit task manual",
       remoteAccess: "Allow remote connections",
+      diskCleanup: "Clean up disk space",
     },
     // Card-head label column (T-705e): equal-width labels, chip values. The
     // ☑ #<task id> badge sits on the badge row (v2) — no field label.
@@ -2145,7 +2146,14 @@ export const en: Dict = {
     diskUsage: {
       column: "Disk",
       notMeasured: "Not measured",
-      open: "Machine details: disk usage",
+      open: "Details",
+      clean: "Clean up",
+      cleanOffline: "The machine is offline, so it cannot be cleaned up",
+      cleanNotMeasured: "The usage has not been measured yet, so it cannot be cleaned up",
+      cleanNoAssistant: "There is no assistant on the roster, so it cannot be cleaned up",
+      cleanActionLead: "clean up ",
+      cleanNextTail: " will first list what can be deleted for you to approve.",
+      cleanUnchanged: "The usage has not been measured again since",
       database: "Database",
       backups: "Automatic database backups",
       workspaces: "Member workspaces",

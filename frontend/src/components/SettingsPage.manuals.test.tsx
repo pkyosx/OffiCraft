@@ -142,9 +142,9 @@ describe("設定 › 任務手冊 — list", () => {
     // that (English) name order; the Chinese UI still labels them in Chinese.
     expect(
       [...builtin.querySelectorAll(".set-entry__name")].map((n) => n.textContent)
-    ).toEqual(["開放遠端連線", "建立／修改角色", "建立／修改任務手冊"]);
+    ).toEqual(["開放遠端連線", "清理磁碟", "建立／修改角色", "建立／修改任務手冊"]);
     expect(builtin.querySelector(".manual-group__head")?.textContent).toBe("內建");
-    for (const key of ["builtin-role-design", "builtin-task-manual-design", "builtin-remote-access"]) {
+    for (const key of ["builtin-role-design", "builtin-task-manual-design", "builtin-remote-access", "builtin-disk-cleanup"]) {
       const del = within(builtin).getByTestId(`manual-delete-${key}`);
       expect((del as HTMLButtonElement).disabled).toBe(true);
       fireEvent.click(del);
@@ -164,7 +164,7 @@ describe("設定 › 任務手冊 — list", () => {
     // "Create / edit" ones.
     expect(
       [...builtin.querySelectorAll(".set-entry__name")].map((n) => n.textContent)
-    ).toEqual(["Allow remote connections", "Create / edit task manual", "Hire a role"]);
+    ).toEqual(["Allow remote connections", "Clean up disk space", "Create / edit task manual", "Hire a role"]);
 
     fireEvent.click(await findByTestId("manual-open-builtin-task-manual-design"));
     const title = container.querySelector("h1.settings__title") as HTMLElement;
@@ -284,6 +284,7 @@ describe("設定 › 任務手冊 — list", () => {
     expect(queryByTestId("manual-group-custom")).toBeNull();
     expect((await api.listTaskManuals()).map((m) => m.typeKey)).toEqual([
       "builtin-remote-access",
+      "builtin-disk-cleanup",
       "builtin-role-design",
       "builtin-task-manual-design",
     ]);
