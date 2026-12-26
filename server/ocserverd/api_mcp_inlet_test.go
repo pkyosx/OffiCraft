@@ -986,6 +986,42 @@ func TestMcpLosesAccessWhileWaiting(t *testing.T) {
 	}
 }
 
+func TestMcpAttachments(t *testing.T) {
+	st := newMcpStack(t)
+	access, _ := st.connect(t, "Claude")
+	image := map[string]any{"id": "att-secret1", "mime": "image/png", "filename": "plan.png"}
+	file := map[string]any{"id": "att-secret2", "mime": "application/pdf", "filename": "租約\n.pdf"}
+	for i, m := range []struct {
+		from, to, body string
+		files          []any
+	}{
+		{"mira", wireOwnerID, "", []any{image}},
+		{wireOwnerID, "mira", "看這兩個", []any{image, file}},
+		{"mira", wireOwnerID, "沒有附件", nil},
+	} {
+		msg := ChatMessage{ID: fmt.Sprintf("c-%d", i), Sender: m.from, Recipient: m.to, Body: m.body, TS: nowSecs() + float64(i)/1000, Meta: map[string]any{}}
+		if m.files != nil {
+			msg.Meta["attachments"] = m.files
+		}
+		if err := st.dal.PutChat(msg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, said, _ := st.call(t, access, "read_replies", map[string]any{"member": "Mira"})
+	for _, want := range []string{
+		"] Mira: [1 image attached: plan.png — the user can see it in OffiCraft]\n",
+		"] The user: 看這兩個 [1 image and 1 file attached: plan.png, 租約 .pdf — the user can see them in OffiCraft]\n",
+		"] Mira: 沒有附件\n",
+	} {
+		if !strings.Contains(said, want) {
+			t.Errorf("%q is not in %q", want, said)
+		}
+	}
+	if strings.Contains(said, "att-secret") || strings.Contains(said, "/api/") {
+		t.Errorf("an id or link leaked: %q", said)
+	}
+}
+
 // A long absence comes back in parts, none of them lost or repeated.
 func TestMcpManyNewMessages(t *testing.T) {
 	st := newMcpStack(t)
