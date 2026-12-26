@@ -64,6 +64,9 @@ RUNTIME_IDS = (
     (re.compile(r"(?<![A-Za-z_])(?:toolu|call|ctco?|resp|req)_(?=\w*\d)\w{12,}"), "呼叫"),
 )
 MEMBER_EFFORT = re.compile(r'(\\*"(?:agent|actual)_effort\\*": ?\\*")[^"\\]*')
+# A line break may be escaped more than once: a record shows JSON inside JSON.
+GAP = r"(?:\s|\\+[nrt])+"
+QUOTED_WORDS = 6  # so many words in a row can only come from the passage itself
 LONG_TOKEN = re.compile(r"[A-Za-z0-9+/]{40,}={0,2}")
 
 
@@ -82,6 +85,15 @@ class RunFacts(NamedTuple):
 
 def any_of(words):
     return "|".join(re.escape(word) for word in sorted(words, key=len, reverse=True))
+
+
+def passage_pattern(words):
+    return GAP.join(re.escape(word).replace('"', r'\\*"') for word in words)
+
+
+def windows(passage):
+    words = passage.split()
+    return [words[start:start + QUOTED_WORDS] for start in range(max(1, len(words) - QUOTED_WORDS + 1))]
 
 
 def is_distinctive(label):
@@ -111,8 +123,13 @@ def epoch_seconds(digits, fraction):
 
 
 class Blinder:
-    def __init__(self, model_ids, hidden_labels, commits):
-        """model_ids: every id in models.json and in the runs. hidden_labels: text versions, run and batch names."""
+    def __init__(self, model_ids, hidden_labels, commits, passages=()):
+        """model_ids: every id in models.json and in the runs. hidden_labels: text versions, run and batch names.
+        passages: what the station says in only one of the versions. They go without a mark, which would show where they were."""
+        whole = [passage_pattern(passage.split()) for passage in sorted(passages, key=len, reverse=True)]
+        self.passage = re.compile(rf"(?:{GAP})?(?:{'|'.join(whole)})") if whole else None
+        parts = [passage_pattern(words) for passage in passages for words in windows(passage)]
+        self.passage_part = re.compile("|".join(parts)) if parts else None
         words = {part.lower() for model in model_ids for part in re.findall(r"[A-Za-z]{3,}", model)}
         families = any_of((words | set(OTHER_FAMILIES)) - set(PRODUCTS))
         titled = any_of({word.title() for word in words | set(OTHER_FAMILIES)} - {word.title() for word in PRODUCTS})
@@ -147,6 +164,8 @@ class Blinder:
         user = re.compile(rf"(?<!\w)(?:{any_of(users)})(?!\w)") if users else None
 
         def blinded(text):
+            if self.passage:
+                text = self.passage.sub("", text)
             text = HOME_PATH.sub(PATH, text)
             text = EMAIL.sub("[email]", text)
             if user:
@@ -178,6 +197,7 @@ class Blinder:
             ("home path", re.compile(r"/(?:Users|home)/\w")), ("email", EMAIL),
             *([("text version or run name", self.label)] if self.label else []),
             *([("commit", self.commit)] if self.commit else []),
+            *([("hidden passage", self.passage_part)] if self.passage_part else []),
         ]
         for number, line in enumerate(text.splitlines(), 1):
             for kind, pattern in checks:
