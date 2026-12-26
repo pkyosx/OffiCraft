@@ -695,7 +695,6 @@ export const en: Dict = {
     expire: "Void",
     expireConfirmTitleLead: 'Void "',
     expireConfirmTitleTail: '"?',
-    expireConfirmBody: "This can't be undone.",
     expireError: "Voiding failed. Please try again.",
     expiredTag: "Voided",
     expiredNote: "Voided without an answer; the member will ask again if it still matters",
@@ -793,8 +792,6 @@ export const en: Dict = {
     turnBackTitleTail: '" back into an ordinary reply card?',
     turnBackBody: "The external link and its attachments stop working at once.",
     turnBackError: "Couldn't turn this back into an ordinary reply card. Please try again.",
-    externalExpireConfirmBody:
-      "The external link and its attachments stop working at once. This can't be undone.",
     revokeLink: "Disable the link",
     revokeLinkTitleLead: 'Disable the link of "',
     revokeLinkTitleTail: '"?',

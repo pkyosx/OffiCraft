@@ -24,7 +24,7 @@ export function ReplyCardConfirm({
     expire: {
       testId: "expire-confirm",
       title: msg.replyExpireConfirmTitle(card.summary),
-      body: card.external ? t.replies.externalExpireConfirmBody : t.replies.expireConfirmBody,
+      body: card.external ? t.replies.turnBackBody : undefined,
       confirmLabel: t.replies.expire,
     },
     turnBack: {

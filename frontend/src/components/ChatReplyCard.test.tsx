@@ -283,7 +283,7 @@ describe("ChatReplyCard", () => {
     expect(button.getAttribute("title")).toBe("作廢");
     fireEvent.click(button);
     const modal = await findByTestId("expire-confirm");
-    expect(modal.textContent).toBe("把「要幫你寄出這封信嗎？」作廢？無法復原。取消作廢");
+    expect(modal.textContent).toBe("把「要幫你寄出這封信嗎？」作廢？取消作廢");
     expect(screen.getByRole("dialog", { name: "把「要幫你寄出這封信嗎？」作廢？" })).toBe(modal);
     expect(card.getAttribute("aria-expanded")).toBe("true");
     expect(expire).not.toHaveBeenCalled();

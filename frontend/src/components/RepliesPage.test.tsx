@@ -1273,7 +1273,7 @@ describe("RepliesPage", () => {
     // The head's 作廢 opens the confirm modal; cancel keeps the card.
     fireEvent.click(within(card).getByRole("button", { name: "作廢" }));
     const modal = await findByTestId("expire-confirm");
-    expect(modal.textContent).toBe("把「要幫你寄出這封信嗎？」作廢？無法復原。取消作廢");
+    expect(modal.textContent).toBe("把「要幫你寄出這封信嗎？」作廢？取消作廢");
     expect(screen.getByRole("dialog", { name: "把「要幫你寄出這封信嗎？」作廢？" })).toBe(modal);
     fireEvent.click(modal.querySelector(".confirm-modal__btn")!); // cancel (first button)
     await waitFor(() =>

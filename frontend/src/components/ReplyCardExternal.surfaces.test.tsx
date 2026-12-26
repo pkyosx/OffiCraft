@@ -706,7 +706,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     await open("external");
     fireEvent.click(button("作廢"));
     expect(screen.getByTestId("expire-confirm").textContent).toBe(
-      `把「${TITLE}」作廢？對外連結和附件會立刻失效，無法復原。取消作廢`,
+      `把「${TITLE}」作廢？對外連結和附件會立刻失效。取消作廢`,
     );
     fireEvent.click(screen.getByTestId("expire-confirm-btn"));
     await waitFor(async () => expect((await stored()).status).toBe("expired"));
