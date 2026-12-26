@@ -688,6 +688,9 @@ func (u *updater) swapIn(livePath, name string, live, body []byte) error {
 		return fmt.Errorf("atomic swap %s -> %s: %w", name, livePath, err)
 	}
 	cleanup = false
+	// The next program may still fail. A station that then goes back to lastSHA
+	// must be checked in full, or this program stays on the other version.
+	u.lastSHA = ""
 	u.logf("[ocwarden] self-update: replaced %s at %s (backup: %s.prev)", name, livePath, livePath)
 	oldHash := ""
 	if live != nil {

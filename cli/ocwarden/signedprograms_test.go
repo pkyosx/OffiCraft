@@ -442,6 +442,21 @@ func TestSelfUpdateOfARelease(t *testing.T) {
 		l.wantAsked(t, "ocagent", "15m0s", "16m0s", "46m0s")
 	})
 
+	inBubble("a station that goes back after only ocagent was replaced takes ocagent back too", func(t *testing.T) {
+		l := startSignedLoop(t, func(l *signedLoop) {
+			l.lastSHA = "sha-1"
+			l.ops = swapOps{inner: osUpdaterOps{}, failOn: "probe-ocwarden"}
+		})
+		l.until(15 * time.Minute)
+		l.wantDisk(t, "ocagent.prev=agent-v1", "ocagent=agent-v2", "ocwarden=warden-v1")
+		l.station.set(func(s *signedStation) {
+			s.sha, s.agent, s.warden = "sha-1", "agent-v1", "warden-v1"
+			s.list = l.signer.Members(t, platformList("agent-v1", "warden-v1"))
+		})
+		l.until(17 * time.Minute)
+		l.wantDisk(t, "ocagent.prev=agent-v2", "ocagent=agent-v1", "ocwarden=warden-v1")
+	})
+
 	inBubble("a missing list is reported once for each version of the station", func(t *testing.T) {
 		l := startSignedLoop(t, func(l *signedLoop) { l.station.list = nil })
 		l.until(time.Hour + time.Minute)
