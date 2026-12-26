@@ -139,6 +139,12 @@ type installer struct {
 
 	agentGet   getter
 	agentProbe func(bin string) error
+
+	signedOnly    bool
+	signatureKeys shared.SignatureKeys
+	// signedOcAgent is the ocagent installSteps downloaded and checked before the
+	// first file was replaced; nil when nothing had to be checked.
+	signedOcAgent []byte
 }
 
 func (i *installer) subcmdTag() string {
@@ -567,13 +573,16 @@ func (i *installer) installOcAgent(p wardenPaths) error {
 			return nil
 		}
 		if i.agentGet == nil {
-			return fmt.Errorf("no ocagent source: OC_AGENT_BIN unset and no download getter wired")
+			return errNoOcAgentSource
 		}
-		body, err := i.downloadOcAgent(p)
-		if err != nil {
-			return err
+		data = i.signedOcAgent
+		if data == nil {
+			body, err := i.downloadOcAgent(p)
+			if err != nil {
+				return err
+			}
+			data = body
 		}
-		data = body
 	}
 
 	if err := i.sys.mkdirAll(dir, 0o755); err != nil {
@@ -600,6 +609,38 @@ func (i *installer) installOcAgent(p wardenPaths) error {
 	}
 	i.logf("installed ocagent (0755): %s", p.ocAgentBin)
 	return nil
+}
+
+var errNoOcAgentSource = errors.New("no ocagent source: OC_AGENT_BIN unset and no download getter wired")
+
+// downloadSignedOcAgent sends the operator to the station's own install command,
+// because that one downloads the station's own ocwarden first: one built from
+// source installs from such a station.
+func (i *installer) downloadSignedOcAgent(p wardenPaths) ([]byte, error) {
+	if i.agentGet == nil {
+		return nil, errNoOcAgentSource
+	}
+	signed, err := fetchSignedList(i.agentGet)
+	if err != nil {
+		return nil, fmt.Errorf("check the signature of ocagent from %s: %w", p.ocBase, err)
+	}
+	programs, refused := readSignedList(i.signatureKeys, signed)
+	if refused == nil {
+		refused = programs.requireListed("ocagent")
+	}
+	var body []byte
+	if refused == nil {
+		if body, err = i.downloadOcAgent(p); err != nil {
+			return nil, err
+		}
+		refused = programs.requireSigned("ocagent", body)
+	}
+	if refused != nil {
+		return nil, fmt.Errorf("refusing: this ocwarden is an OffiCraft release and installs only programs OffiCraft signed, and %s did not pass: %w — no program on this machine was replaced. "+
+			"Use that station's own install command instead (its console, Monitor › Machines); it downloads the station's own ocwarden first", p.ocBase, refused)
+	}
+	i.logf("ocagent is the one OffiCraft signed")
+	return body, nil
 }
 
 func (i *installer) downloadOcAgent(p wardenPaths) ([]byte, error) {
@@ -963,6 +1004,19 @@ func (i *installer) preflight(p *wardenPaths) error {
 }
 
 func (i *installer) installSteps(p wardenPaths) error {
+	// Before the first file is replaced, or a refusal leaves a new ocwarden with
+	// the old ocagent. OC_AGENT_BIN is the operator's own file.
+	if i.signedOnly && p.ocAgentSrc == "" {
+		if i.dryRun {
+			i.logf("DRYRUN would: download ocagent and stop here unless OffiCraft signed it")
+		} else {
+			body, err := i.downloadSignedOcAgent(p)
+			if err != nil {
+				return err
+			}
+			i.signedOcAgent = body
+		}
+	}
 	if err := i.copyBinary(p); err != nil {
 		return err
 	}
@@ -1058,6 +1112,9 @@ func newInstall(env func(string) string, out io.Writer, force, needToken bool) (
 		sys:        host.sys,
 		agentGet:   host.agentGet(cfg.Base, cfg.Token),
 		agentProbe: host.agentProbe,
+
+		signedOnly:    installsOnlySignedPrograms(),
+		signatureKeys: shared.ReleaseKeys,
 	}
 	p, err := resolveInstallPaths(env, exe, os.Getuid(), runtime.GOOS, needToken)
 	if err != nil {
