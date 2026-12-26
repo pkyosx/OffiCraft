@@ -296,6 +296,19 @@ func (routeAuths) UpdateScheduledMessageApiMembersMemberIdScheduledMessagesSched
 func (routeAuths) DeleteScheduledMessageApiMembersMemberIdScheduledMessagesScheduleIdDelete() routeAuth {
 	return Gated(principalAdminAgent)
 }
+
+// Every member may reach these; the handlers narrow a member to its own
+// reminders and those of tasks it executes.
+func (routeAuths) ListRemindersApiRemindersGet() routeAuth { return Gated(principalAgent) }
+func (routeAuths) CreateReminderApiRemindersPost() routeAuth {
+	return Gated(principalAgent)
+}
+func (routeAuths) UpdateReminderApiRemindersReminderIdPatch() routeAuth {
+	return Gated(principalAgent)
+}
+func (routeAuths) DeleteReminderApiRemindersReminderIdDelete() routeAuth {
+	return Gated(principalAgent)
+}
 func (routeAuths) GetMemberResumeSummaryApiMembersMemberIdResumeSummaryGet() routeAuth {
 	return Gated(principalAdminAgent)
 }
