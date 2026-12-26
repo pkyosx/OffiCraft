@@ -7,7 +7,6 @@ import (
 	"math/rand/v2"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -1055,25 +1054,13 @@ func ValidatePlanParallelShape(timeline, fresh []TaskStep) string {
 	return ""
 }
 
-// O stands for outsource, not Opus: the model can change after dispatch and
-// the codename cannot, so the codename carries no model.
-const codenamePrefix = "O"
-
-// DeriveCodename: existing must include every codename ever issued (removed
-// workers too); MAX+1 is safe only because SQLite has a single writer.
-func DeriveCodename(existing []string) string {
-	prefix := codenamePrefix
-	maxN := 0
-	for _, c := range existing {
-		rest, ok := strings.CutPrefix(c, prefix+"-")
-		if !ok {
-			continue
-		}
-		if n, err := strconv.Atoi(rest); err == nil && n > maxN {
-			maxN = n
-		}
+// OutsourceCodename: earlierWorkers must include the task's released workers,
+// or a name already used for the task is issued again.
+func OutsourceCodename(taskID string, earlierWorkers int) string {
+	if earlierWorkers == 0 {
+		return taskID
 	}
-	return fmt.Sprintf("%s-%d", prefix, maxN+1)
+	return fmt.Sprintf("%s-%d", taskID, earlierWorkers+1)
 }
 
 type ManualField struct {

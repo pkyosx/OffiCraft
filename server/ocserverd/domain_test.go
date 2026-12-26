@@ -1670,33 +1670,25 @@ func TestValidatePlanParallelShape(t *testing.T) {
 	})
 }
 
-func TestDeriveCodename(t *testing.T) {
-	t.Run("the first codename is O-1", func(t *testing.T) {
-		if got := DeriveCodename(nil); got != "O-1" {
-			t.Fatalf("DeriveCodename(nothing issued) = %q, want %q", got, "O-1")
-		}
-	})
-
-	t.Run("the sequence is MAX+1 over O- codenames and never reuses a gap", func(t *testing.T) {
-		existing := []string{"O-1", "O-2", "O-7"}
-		if got := DeriveCodename(existing); got != "O-8" {
-			t.Fatalf("DeriveCodename(%v) = %q, want %q", existing, got, "O-8")
-		}
-	})
-
-	t.Run("codenames from the earlier per-model prefixes do not advance the sequence", func(t *testing.T) {
-		existing := []string{"X-40", "S-12", "H-3", "O-5"}
-		if got := DeriveCodename(existing); got != "O-6" {
-			t.Fatalf("DeriveCodename(%v) = %q, want %q", existing, got, "O-6")
-		}
-	})
-
-	t.Run("codenames that do not parse as the O- sequence are ignored", func(t *testing.T) {
-		existing := []string{"O", "O-", "O-abc", "OO-9", "o-9", "O-3"}
-		if got := DeriveCodename(existing); got != "O-4" {
-			t.Fatalf("DeriveCodename(%v) = %q, want %q", existing, got, "O-4")
-		}
-	})
+func TestOutsourceCodename(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		taskID  string
+		earlier int
+		want    string
+	}{
+		{"the first worker of a task is named by the task id", "T-1002", 0, "T-1002"},
+		{"the second worker adds its number", "T-1002", 1, "T-1002-2"},
+		{"the tenth worker adds its number", "T-1002", 9, "T-1002-10"},
+		{"an old-format task id is used as it is", "t-bcd87ef68a3e", 0, "t-bcd87ef68a3e"},
+		{"the second worker of an old-format task adds its number", "t-bcd87ef68a3e", 1, "t-bcd87ef68a3e-2"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := OutsourceCodename(c.taskID, c.earlier); got != c.want {
+				t.Fatalf("OutsourceCodename(%q, %d) = %q, want %q", c.taskID, c.earlier, got, c.want)
+			}
+		})
+	}
 }
 
 func TestParseManualFields(t *testing.T) {

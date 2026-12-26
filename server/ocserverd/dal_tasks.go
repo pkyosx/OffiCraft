@@ -825,8 +825,8 @@ func memberFromWorker(w OutsourceWorker) Member {
 	return m
 }
 
-// ListOutsourceWorkers includes removed rows on purpose: codename MAX+1
-// folds over the full set so a codename is never reused.
+// ListOutsourceWorkers includes released workers: the outsource tick still has
+// their sessions to reclaim.
 func (d *DAL) ListOutsourceWorkers() ([]OutsourceWorker, error) {
 	rows, err := d.rdb.Query(`SELECT ` + memberColumns +
 		` FROM member WHERE kind = 'outsource' ORDER BY created_ts, id`)
@@ -861,6 +861,15 @@ func getOutsourceWorkerOn(q sqlRowQuerier, id string) (*OutsourceWorker, error) 
 	}
 	w := workerFromMember(m)
 	return &w, nil
+}
+
+// countWorkersOfTaskOn counts every worker the task ever had, released ones
+// included: linked_task_id stays on the row after release.
+func countWorkersOfTaskOn(q sqlRowQuerier, taskID string) (int, error) {
+	var n int
+	err := q.QueryRow(`SELECT COUNT(*) FROM member
+		WHERE kind = 'outsource' AND linked_task_id = ?`, taskID).Scan(&n)
+	return n, err
 }
 
 // The releases read the rows they flip inside the transaction that flips them,

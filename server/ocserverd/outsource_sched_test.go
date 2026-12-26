@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"reflect"
@@ -519,6 +520,49 @@ func TestRunOutsourceTick(t *testing.T) {
 		}
 		if worker.LastOp != reconcileCmdStart || !strings.HasPrefix(worker.LastOpReason, "no_machine_selected:") {
 			t.Fatalf("worker placement result = (%q, %q), want a no-machine fail-closed start stamp", worker.LastOp, worker.LastOpReason)
+		}
+	})
+
+	t.Run("a minted worker is named by its task id, numbered by the workers the task already had, released ones included", func(t *testing.T) {
+		for _, c := range []struct {
+			name    string
+			taskID  string
+			earlier []string
+			want    string
+		}{
+			{"first worker", "T-1002", nil, "T-1002"},
+			{"old-format task id", "t-bcd87ef68a3e", nil, "t-bcd87ef68a3e"},
+			{"after a released worker", "T-1002", []string{"T-1002"}, "T-1002-2"},
+			{"after a released worker with an O- name", "T-1002", []string{"O-691"}, "T-1002-2"},
+			{"after two released workers", "T-1002", []string{"O-691", "T-1002-2"}, "T-1002-3"},
+		} {
+			t.Run(c.name, func(t *testing.T) {
+				api, _, d, _ := newAPITestServer(t)
+				dalPutManual(t, d, TaskManual{TypeKey: "tm-scheduler", DisplayName: "Scheduler manual", Fields: "[]",
+					Assignee: `{"kind":"outsource","runtime":"claude","model":"sonnet","effort":"medium"}`})
+				dalWorkerOnTask(t, d, "ow-other", "O-700", "T-other", 90)
+				for i, codename := range c.earlier {
+					dalWorkerOnTask(t, d, fmt.Sprintf("ow-earlier-%d", i), codename, c.taskID, float64(100+i))
+				}
+				if _, err := d.ReleaseWorkersForTask(c.taskID, 200); err != nil {
+					t.Fatalf("ReleaseWorkersForTask: %v", err)
+				}
+				outsourceSchedTestQueuedTask(t, d, c.taskID, "tm-scheduler")
+
+				api.runOutsourceTick(1700000100)
+
+				got, err := d.GetTask(c.taskID)
+				if err != nil || got == nil {
+					t.Fatalf("GetTask: %+v (%v)", got, err)
+				}
+				worker, err := d.GetMember(got.ExecutorID)
+				if err != nil || worker == nil {
+					t.Fatalf("GetMember(%q): %+v (%v)", got.ExecutorID, worker, err)
+				}
+				if worker.Name != c.want || worker.Codename != c.want {
+					t.Fatalf("worker (name, codename) = (%q, %q), want %q for both", worker.Name, worker.Codename, c.want)
+				}
+			})
 		}
 	})
 
