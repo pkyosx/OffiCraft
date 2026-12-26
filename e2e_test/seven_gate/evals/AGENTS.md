@@ -109,6 +109,7 @@ Put the result into the pull request under the line that `python3 bin/member-tex
 ## Known limits
 
 - A judge can tell the two runtimes apart by the shape of their tool calls. Text versions are hidden, unless a member quotes its boot text.
+- The records of the tasks scenes hold the closeout notice as the member received it. When that notice is the text you measure, a judge can tell the versions apart by it.
 - The scenes and criteria are public. A text can be tuned to them without getting better elsewhere, so add scenes when you rewrite much.
 - The station always comes from the checked-out commit. With an old text you measure that text on today's server, not the old release.
 - A member works on the machine that holds this repo and could read the scenes there. Nothing prevents it.

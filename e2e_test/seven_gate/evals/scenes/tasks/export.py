@@ -19,6 +19,8 @@ def export(record):
     record.shared_docs()
     record.section("任務、產物及完整步驟讀回", readback)
     record.section("腳本事件回執", events)
+    record.section("成員收到的系統通知（工作階段裡的原文）", (
+        item for item in record.session.received() if "chat from system" in item["text"]))
     record.attachments()
     record.receipts([f"{name}.json" for name in (
         "expected", "manual-before", "manuals-before", "tasks.before", "tasks.final", "entry-doc", "backup-doc",

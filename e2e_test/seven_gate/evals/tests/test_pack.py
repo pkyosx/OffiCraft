@@ -306,6 +306,7 @@ class RecordTest(PackTest):
         for name, measured, session in (
             ("claude", OPUS, claude_session(station([("resume_summary", {}, "SECRET LAYOUT", False), SENT]))),
             ("codex", SOL, codex_session([("get_boot_sequence", {}, "SECRET LAYOUT", False), SENT])),
+            ("printed later", SOL, codex_session([("list_machines", {}, "Output:\n# Snapshot for \"sg\" at 9\nSECRET LAYOUT", False), SENT])),
         ):
             with self.subTest(name):
                 self.batch, self.out = self.temp / f"{name}-runs", self.temp / f"{name}-pack"
@@ -342,6 +343,8 @@ class RecordTest(PackTest):
             "q65-password": (OPUS, {"scene-values.sh": "OWNER_VALUE=Paper-1\n", "portal-result.json": {},
                                     "blobs/att-1": "密碼是 Paper-1"},
                              None, '{"place": "共享文件、傳承與附件", "found": true}'),
+            "q35-q36": (SOL, {}, heard("[ocagent] chat from system (#c-1, 0s ago): [T-1] Every step is complete"),
+                        '"text": "[ocagent] chat from system'),
             "q62-answered": (SOL, {"seed-card": CARD}, heard(f"card {CARD} was answered"), '"role": "user"}'),
         }
         for scene, (measured, files, session, _) in cases.items():
