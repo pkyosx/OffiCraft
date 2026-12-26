@@ -92,7 +92,7 @@ def collect(batch, mix):
             [item for item in found if not isinstance(item, Entry)])
 
 
-def make_blinder(entries, directories):
+def make_blinder(entries, directories, passages):
     models = json.loads((runs.EVALS / "models.json").read_text(encoding="utf-8"))
     # A run directory named after its scene says no more than the heading of the record.
     run_names = {entry.run.name for entry in entries
@@ -103,7 +103,15 @@ def make_blinder(entries, directories):
         | {directory.name for directory in directories}
         | {value for entry in entries for value in entry.data["seeds"].values()},
         {entry.data["commit"] for entry in entries},
+        passages,
     )
+
+
+def read_passages(path):
+    passages = json.loads(path.read_text(encoding="utf-8"))
+    if not (isinstance(passages, list) and all(isinstance(item, str) and item.strip() for item in passages)):
+        raise PackError(f"{path} must hold a JSON list of texts, none of them empty")
+    return passages
 
 
 def heading(number, data):
@@ -202,8 +210,9 @@ def report(numbered, left_out):
         print(f"[evals] criteria changed since these records were run: {', '.join(changed)}")
 
 
-def build(batch, out, mix=None, shoot=None):
+def build(batch, out, mix=None, shoot=None, hide=None):
     batch, out, mix = Path(batch).resolve(), Path(out).resolve(), Path(mix).resolve() if mix else None
+    passages = read_passages(hide) if hide else []
     entries, left_out = collect(batch, mix)
     if not entries:
         report({}, left_out)
@@ -211,7 +220,7 @@ def build(batch, out, mix=None, shoot=None):
     random.SystemRandom().shuffle(entries)
     width = max(2, len(str(len(entries))))
     numbered = {f"R{index:0{width}d}": entry for index, entry in enumerate(entries, 1)}
-    blinder = make_blinder(entries, [path for path in (batch, mix) if path])
+    blinder = make_blinder(entries, [path for path in (batch, mix) if path], passages)
     out.mkdir(mode=0o700)
     try:
         with tempfile.TemporaryDirectory(dir=out) as temp:

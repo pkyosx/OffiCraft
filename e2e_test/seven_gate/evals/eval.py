@@ -40,6 +40,8 @@ def parse(argv):
     packing.add_argument("--runs", type=Path, required=True, help="directory that holds one directory for each run")
     packing.add_argument("--out", type=Path, required=True, help="directory to create")
     packing.add_argument("--mix", type=Path, help="an older batch to mix in, to see whether it is judged the same again")
+    packing.add_argument("--hide", type=Path, metavar="FILE",
+                         help="a JSON list of passages that the station shows in only one text version. They are taken out")
 
     summing = commands.add_parser("summary", help="check verdicts, compare two judges, or count the settled verdicts")
     summing.add_argument("--pack", type=Path, required=True, help="the --out of eval.py pack")
@@ -64,7 +66,7 @@ def main(argv, shoot=screenshots.shoot, repo=REPO):
             return batch.start(repo, options.scene, options.model, texts, options.count, options.out,
                                options.user_additions)
         if options.command == "pack":
-            pack.build(options.runs, options.out, options.mix, shoot)
+            pack.build(options.runs, options.out, options.mix, shoot, options.hide)
         elif options.settled:
             print(summary.settled(options.pack, options.settled, options.compare))
         else:
