@@ -62,6 +62,9 @@ type writePool struct {
 	// beforeCommit is a test seam: it runs on the holding goroutine inside the
 	// outermost transaction, just before COMMIT, and its error aborts the commit.
 	beforeCommit func() error
+	// attachments is the store onAttachments writes; only the main database's
+	// pool has one.
+	attachments *attachmentStore
 
 	mu sync.Mutex
 	// held has the live transaction and, until their owners call Commit or
@@ -72,13 +75,16 @@ type writePool struct {
 
 // txHolding is one outermost transaction and its goroutine.
 type txHolding struct {
-	p       *writePool
-	gid     int64
-	tx      *sql.Tx
-	ctx     context.Context
-	cancel  context.CancelFunc
-	stop    func() bool
-	depth   int
+	p      *writePool
+	gid    int64
+	tx     *sql.Tx
+	ctx    context.Context
+	cancel context.CancelFunc
+	stop   func() bool
+	depth  int
+	// att is this transaction's half in the attachment store, begun by the
+	// first onAttachments and ended with it.
+	att     *writeTx
 	expired atomic.Bool
 	left    atomic.Bool
 	begunAt []uintptr
@@ -334,6 +340,17 @@ func (t *writeTx) Commit() error {
 			return err
 		}
 	}
+	// The attachments go first; attachment_store.go says why. Past the hold
+	// limit neither goes: this commit may still get through (see end) when the
+	// attachments' one no longer can.
+	if t.h.att != nil {
+		if t.h.expired.Load() {
+			return t.Rollback()
+		}
+		if err := t.h.att.Commit(); err != nil {
+			return err
+		}
+	}
 	t.done = true
 	stopped := t.h.stop()
 	err := t.h.tx.Commit()
@@ -351,8 +368,52 @@ func (t *writeTx) Rollback() error {
 		t.h.unnest()
 		return errors.Join(err, relErr)
 	}
+	if t.h.att != nil {
+		_ = t.h.att.Rollback()
+	}
 	stopped := t.h.stop()
 	return t.h.end(stopped, t.h.tx.Rollback(), false)
+}
+
+// onAttachments runs fn on this transaction's half in the attachment store.
+// Rolling back a nested transaction alone does not undo what it wrote there;
+// every caller today rolls the whole transaction back.
+func (t *writeTx) onAttachments(fn func(att *writeTx) error) error {
+	h := t.h
+	if h.expired.Load() {
+		return h.err()
+	}
+	s := h.p.attachments
+	if s.unavailable != nil {
+		return s.unavailable
+	}
+	if h.att == nil {
+		att, err := s.w.Begin()
+		if err != nil {
+			return err
+		}
+		h.att = att
+	}
+	return fn(h.att)
+}
+
+func (p *writePool) onAttachments(fn func(att *writeTx) error) error {
+	if h := p.mine(); h != nil {
+		return (&writeTx{h: h}).onAttachments(fn)
+	}
+	s := p.attachments
+	if s.unavailable != nil {
+		return s.unavailable
+	}
+	att, err := s.w.Begin()
+	if err != nil {
+		return err
+	}
+	defer att.Rollback()
+	if err := fn(att); err != nil {
+		return err
+	}
+	return att.Commit()
 }
 
 // readPool is where DAL reads go. Over split pools it is the read-only pool;

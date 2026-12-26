@@ -2529,7 +2529,7 @@ export const zh = {
     retentionLabel: "每組保留上限",
     retentionSummary: (count: number) => `每組最多保留 ${count} 份`,
     retentionUnavailable: "無法讀取保留份數",
-    retentionCleanupHint: "超過保留上限的備份會在下一份備份完成時永久刪除。",
+    retentionCleanupHint: "超過保留上限的備份會在下一份備份完成時永久刪除。備份不含附件；把站台搬到別台電腦時，officraft.db 和 officraft-attachments.db 都要複製。",
     routinePoolLabel: "定時與手動備份",
     preMigrationPoolLabel: "升級前備份",
     poolInventoryUnavailable: "目前無法讀取備份清單",
@@ -2986,11 +2986,11 @@ export const zh = {
     // 旋鈕的人。「每類各計」只放在 ⓘ,欄位旁的單位只寫「份」(owner)。
     backupRetain: "備份保留份數",
     backupRetainSub:
-      "要保留幾份資料備份（1–20，算的是份數不是天數）。定時與手動備份共用一組；升級前備份是另一組。每組最多保留這個份數；超過上限的備份會在下一份備份完成時永久刪除。",
+      "要保留幾份資料備份（1–20，算的是份數不是天數）。備份不含附件。定時與手動備份共用一組；升級前備份是另一組。每組最多保留這個份數；超過上限的備份會在下一份備份完成時永久刪除。",
     backupRetainUnit: "份",
     backupInterval: "自動備份頻率",
     backupIntervalSub:
-      "多久自動備份一次資料庫（1 小時–7 天）。間隔越短，磁碟寫入越多，保留的份數能回溯的時間也越短；超過間隔兩倍沒有新的定時備份，備份健康就會顯示異常。改了以後 15 分鐘內生效。",
+      "多久自動備份一次資料庫（不含附件，1 小時–7 天）。間隔越短，磁碟寫入越多，保留的份數能回溯的時間也越短；超過間隔兩倍沒有新的定時備份，備份健康就會顯示異常。改了以後 15 分鐘內生效。",
     backupIntervalRange: "自動備份頻率請填 1 小時到 7 天之間的整數",
     // T-122:建議回覆清單(T-33 加上第三份)。刻意是一格一個訊息框而不是共用
     // 一格——請示卡的回覆、任務訊息與傳承條目的訊息是三件不同的對話,同一句話

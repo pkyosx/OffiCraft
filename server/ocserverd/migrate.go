@@ -34,12 +34,16 @@ var embeddedMigrations embed.FS
 //     SQLITE_BUSY). Cost: a Begin against a stuck external writer waits the full
 //     busy_timeout, then fails.
 func openSQLite(path string) (*sql.DB, error) {
+	return openSQLiteDSN(path, sqliteWriteDSN(path))
+}
+
+func openSQLiteDSN(path, dsn string) (*sql.DB, error) {
 	if dir := filepath.Dir(path); dir != "" && dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return nil, err
 		}
 	}
-	db, err := sql.Open("sqlite", sqliteWriteDSN(path))
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}

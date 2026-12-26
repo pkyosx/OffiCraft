@@ -198,7 +198,7 @@ Each field on the screen, from top to bottom:
 | Task manual lore size cap | The most characters of task lore attached when a task manual is read | 100–100000 | 25000 |
 | Lore title size cap | The most characters a lore entry's title can have | 10–10000 | 200 |
 | Lore body size cap | The most characters a lore entry's body can have | 10–10000 | 1250 |
-| Backups kept | How many database backups are kept | 1–20 | 2 |
+| Backups kept | How many database backups are kept. Backups do not include attachments | 1–20 | 2 |
 | Backup interval | How often the database is backed up automatically. A shorter interval means more disk writes, and the backups kept reach less far back. If no scheduled backup lands for twice the interval, Backup health shows a problem. A change takes effect within 15 minutes | 1 hour–7 days | 1 day |
 | Developer mode | While off, every document in Global context except User language and User additions is locked and nobody can change it; once on, you can edit them, sync them back to their default content, or restore earlier versions. User language and User additions are always editable. The member details show the Initial prompt and Resume summary cards only while it is on | On / Off | Off |
 
@@ -215,6 +215,7 @@ Each field on the screen, from top to bottom:
 
 **Backups kept** is the only parameter where lowering the value deletes something:
 
+- Backups do not include attachments. See "Backup and restore" in [Troubleshooting and FAQ](troubleshooting.md).
 - It counts backups, not days. How far back you can go depends on how many backups were actually made in that period: one scheduled backup per "Backup interval", plus any manual and pre-upgrade backups.
 - Scheduled and manual backups share one pool; pre-upgrade backups use a separate pool. Each pool keeps this many, so there can be up to twice as many files on disk.
 - Backups over the count are permanently deleted when the next backup finishes and cannot be recovered.

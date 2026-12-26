@@ -583,6 +583,12 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 	}
 	defer rdb.Close()
 	dal := NewDALPools(db, rdb)
+	attachments := openAttachmentStore(dal, dbPath)
+	defer attachments.Close()
+	dal.useAttachments(attachments)
+	if err := attachments.unavailable; err != nil {
+		fmt.Fprintf(out, "[ocserverd] ERROR: %v\n", err)
+	}
 	if err := seedOutOfBox(dal); err != nil {
 		fmt.Fprintf(out, "[ocserverd] FATAL: seed: %v\n", err)
 		return 1
@@ -680,6 +686,7 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 	api.backupHealth = armBackupHealth(dal, dbPath, time.Now())
 	startBackupHealthWatchdog(api.backupHealth, backupWatchdogCadence)
 	startBackupCadence(dal.wdb, dbPath, backupCadence, api.backupHealth, api.processSHA)
+	api.startAttachmentUpkeep(dbPath)
 	api.startServerDiskUsage(dbPath, stationRootFor(cfg.Server.Namespace))
 	// The bind host is hardwired loopback (B2): expose via a tunnel, never a direct
 	// non-loopback bind.

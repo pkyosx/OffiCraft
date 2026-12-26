@@ -140,11 +140,11 @@ describe("T-8 — backup retention N is an adjustable setting", () => {
     // or 5 files on disk (routine and pre-upgrade backups keep separate quotas),
     // or that lowering it merely hides backups — it deletes them.
     expect(await retainCopyIn("zh")).toEqual({
-      info: "要保留幾份資料備份（1–20，算的是份數不是天數）。定時與手動備份共用一組；升級前備份是另一組。每組最多保留這個份數；超過上限的備份會在下一份備份完成時永久刪除。",
+      info: "要保留幾份資料備份（1–20，算的是份數不是天數）。備份不含附件。定時與手動備份共用一組；升級前備份是另一組。每組最多保留這個份數；超過上限的備份會在下一份備份完成時永久刪除。",
       unit: "份",
     });
     expect(await retainCopyIn("en")).toEqual({
-      info: "How many data backups to keep (1–20, counted in backups, not days). Scheduled and manual backups share one pool; pre-upgrade backups use the other. Each pool keeps up to this number, and backups over the limit are permanently deleted when the next backup finishes.",
+      info: "How many data backups to keep (1–20, counted in backups, not days). Backups do not include attachments. Scheduled and manual backups share one pool; pre-upgrade backups use the other. Each pool keeps up to this number, and backups over the limit are permanently deleted when the next backup finishes.",
       unit: "backups",
     });
   });
@@ -202,10 +202,10 @@ describe("backup interval", () => {
 
   it("the ⓘ says the range, the trade-off, the health alarm and when a change applies, in both locales", async () => {
     expect(await intervalInfoIn("zh")).toBe(
-      "多久自動備份一次資料庫（1 小時–7 天）。間隔越短，磁碟寫入越多，保留的份數能回溯的時間也越短；超過間隔兩倍沒有新的定時備份，備份健康就會顯示異常。改了以後 15 分鐘內生效。",
+      "多久自動備份一次資料庫（不含附件，1 小時–7 天）。間隔越短，磁碟寫入越多，保留的份數能回溯的時間也越短；超過間隔兩倍沒有新的定時備份，備份健康就會顯示異常。改了以後 15 分鐘內生效。",
     );
     expect(await intervalInfoIn("en")).toBe(
-      "How often the database is backed up automatically (1 hour – 7 days). A shorter interval means more disk writes, and the backups kept reach less far back in time. If no scheduled backup lands for twice the interval, backup health shows a problem. Changes take effect within 15 minutes.",
+      "How often the database, without attachments, is backed up automatically (1 hour – 7 days). A shorter interval means more disk writes, and the backups kept reach less far back in time. If no scheduled backup lands for twice the interval, backup health shows a problem. Changes take effect within 15 minutes.",
     );
   });
 
