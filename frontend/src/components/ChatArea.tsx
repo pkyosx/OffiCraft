@@ -446,7 +446,7 @@ export function ChatArea({
   draftSeed?: string;
   // Header subtitle OVERRIDE. Default (absent) = the shared PresenceBadge —
   // the single member-presence truth. An OUTSOURCE chat (M3 §4.2) passes its
-  // own line instead: a worker is anonymous and task-bound, with NO member
+  // own line instead: a worker is bound to one task, with NO member
   // presence to project — rendering the badge there would fabricate one.
   headerSub?: React.ReactNode;
   // T-3451: the peer's CURRENT task title, shown FULL (no clamp) as a third

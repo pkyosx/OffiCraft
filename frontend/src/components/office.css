@@ -2977,7 +2977,7 @@ button.chat__msg-file {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.outsource-row__line > .member-card__unread {
+.outsource-row__line > .member-card__unread-slot {
   align-self: center;
   margin-left: auto;
 }

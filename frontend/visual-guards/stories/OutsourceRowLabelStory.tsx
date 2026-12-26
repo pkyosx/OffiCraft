@@ -35,6 +35,7 @@ const workers: OutsourceWorkerView[] = [
   mkWorker("ow-second", "T-1002-2", "T-1002"),
   mkWorker("ow-old", "O-691", "T-1002"),
   mkWorker("ow-legacy", "t-bcd87ef68a3e", "t-bcd87ef68a3e"),
+  { ...mkWorker("ow-legacy-read", "t-bcd87ef68a3e", "t-bcd87ef68a3e"), unreadCount: 0 },
 ];
 
 const opened = (what: string) => (id: string) =>

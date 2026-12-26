@@ -20,9 +20,10 @@ const PROTECTED_RE = /`[^`]+`|\[(?:\\.|[^\]\\])+\]\([^)]+\)/g;
 // A name only matches whole: `@Eva` is not a mention of "Ev". CJK letters are
 // deliberately NOT a boundary breaker, because Chinese prose runs straight on
 // after a name (`@小明你好`).
-// "-<digits>" continues a name too: `@T-1002-2` is the task's second outsource
-// member, never a mention of "T-1002".
-const NAME_CONTINUES_RE = /^(?:[A-Za-z0-9_]|-\d)/;
+const NAME_CONTINUES_RE = /^[A-Za-z0-9_]/;
+// "-<digits>" continues an outsource member's name too: `@T-1002-2` is the
+// task's second one, never a mention of "T-1002".
+const WORKER_NAME_CONTINUES_RE = /^(?:[A-Za-z0-9_]|-\d)/;
 
 export function mentionHref(target: MentionTarget): string {
   return `/#office/${target.kind}/${encodeURIComponent(target.id)}`;
@@ -89,7 +90,9 @@ function findLineMentions(
         return (
           end <= limit &&
           line.startsWith(n.name, i + 1) &&
-          !NAME_CONTINUES_RE.test(line.slice(end, end + 2))
+          !(n.kind === "worker" ? WORKER_NAME_CONTINUES_RE : NAME_CONTINUES_RE).test(
+            line.slice(end, end + 2),
+          )
         );
       });
       if (hit) {

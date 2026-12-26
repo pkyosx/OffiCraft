@@ -228,10 +228,23 @@ describe("OutsourcePanel", () => {
     expect(within(lines[1] as HTMLElement).queryAllByRole("button")).toEqual([]);
     expect(lines[1].firstElementChild).toBe(within(row).getByTestId("runtime-login-warning"));
 
+    // A cancelled key press would not press the button.
+    for (const key of ["Enter", " "]) expect(fireEvent.keyDown(open, { key })).toBe(true);
+    expect(window.location.hash).not.toContain("#office/chat/");
     fireEvent.click(open);
     expect(window.location.hash).toBe("#tasks/T-1002");
     fireEvent.click(row);
     expect(window.location.hash).toBe("#office/chat/ow-named");
+  });
+
+  it("a row with nothing unread keeps the badge's place, so the name does not move when a message arrives", async () => {
+    __injectMockTask(mkTask({ id: "T-1002", taskNo: "T-1002" }));
+    __injectMockOutsourceWorker(mkWorker({ id: "ow-named", codename: "T-1002", taskId: "T-1002" }));
+
+    const { findByTestId } = renderOutsource();
+    const line = (await findByTestId("outsource-row-ow-named")).querySelector(".outsource-row__line")!;
+    expect(line.lastElementChild!.className).toBe("member-card__unread-slot");
+    expect(line.lastElementChild!.textContent).toBe("");
   });
 
   it("the chat header of a worker named after its task shows the open-task icon in place of the number, and it opens the task", async () => {

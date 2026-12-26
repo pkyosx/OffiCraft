@@ -296,14 +296,16 @@ function OutsourceRow({
             )}
             {/* The member card's unread signal and suppression: the open,
              * watched chat never accumulates (owner: 外包有未讀也要有紅點). */}
-            {(w.unreadCount ?? 0) > 0 && !(selected && windowActive) && (
-              <span
-                className="member-card__unread"
-                data-testid={`outsource-unread-${w.id}`}
-              >
-                {(w.unreadCount ?? 0) > 99 ? "99+" : w.unreadCount}
-              </span>
-            )}
+            <span className="member-card__unread-slot">
+              {(w.unreadCount ?? 0) > 0 && !(selected && windowActive) && (
+                <span
+                  className="member-card__unread"
+                  data-testid={`outsource-unread-${w.id}`}
+                >
+                  {(w.unreadCount ?? 0) > 99 ? "99+" : w.unreadCount}
+                </span>
+              )}
+            </span>
           </span>
           {/* line 2 — the shared OutsourceTaskLine (the worker chat
            * header renders the same line). */}

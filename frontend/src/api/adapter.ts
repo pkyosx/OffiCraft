@@ -921,7 +921,7 @@ export interface TaskArtifactVersionView {
   createdBy: string;
 }
 
-/** One LIVE outsource worker (anonymous, task-bound). The tasks page resolves
+/** One LIVE outsource worker, bound to one task. The tasks page resolves
  * an outsource task's 代號 through this list; a released worker drops off
  * (closed tasks fall back to the lazy per-id read, then the bare 外包 label). */
 export interface OutsourceWorkerView {

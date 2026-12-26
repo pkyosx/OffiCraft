@@ -523,29 +523,33 @@ func TestRunOutsourceTick(t *testing.T) {
 		}
 	})
 
-	t.Run("a minted worker is named by its task id, numbered by the workers the task already had, released ones included", func(t *testing.T) {
+	t.Run("a minted worker is named by its task id, numbered by the workers the task already had, still working or released", func(t *testing.T) {
 		for _, c := range []struct {
 			name    string
 			taskID  string
 			earlier []string
+			working bool
 			want    string
 		}{
-			{"first worker", "T-1002", nil, "T-1002"},
-			{"old-format task id", "t-bcd87ef68a3e", nil, "t-bcd87ef68a3e"},
-			{"after a released worker", "T-1002", []string{"T-1002"}, "T-1002-2"},
-			{"after a released worker with an O- name", "T-1002", []string{"O-691"}, "T-1002-2"},
-			{"after two released workers", "T-1002", []string{"O-691", "T-1002-2"}, "T-1002-3"},
+			{"first worker", "T-1002", nil, false, "T-1002"},
+			{"old-format task id", "t-bcd87ef68a3e", nil, false, "t-bcd87ef68a3e"},
+			{"after a released worker", "T-1002", []string{"T-1002"}, false, "T-1002-2"},
+			{"while the earlier worker is still on it", "T-1002", []string{"T-1002"}, true, "T-1002-2"},
+			{"after a released worker with an O- name", "T-1002", []string{"O-691"}, false, "T-1002-2"},
+			{"after two released workers", "T-1002", []string{"O-691", "T-1002-2"}, false, "T-1002-3"},
 		} {
 			t.Run(c.name, func(t *testing.T) {
 				api, _, d, _ := newAPITestServer(t)
 				dalPutManual(t, d, TaskManual{TypeKey: "tm-scheduler", DisplayName: "Scheduler manual", Fields: "[]",
-					Assignee: `{"kind":"outsource","runtime":"claude","model":"sonnet","effort":"medium"}`})
+					Assignee: `{"kind":"outsource","runtime":"claude","model":"sonnet","effort":"medium","copies":0}`})
 				dalWorkerOnTask(t, d, "ow-other", "O-700", "T-other", 90)
 				for i, codename := range c.earlier {
 					dalWorkerOnTask(t, d, fmt.Sprintf("ow-earlier-%d", i), codename, c.taskID, float64(100+i))
 				}
-				if _, err := d.ReleaseWorkersForTask(c.taskID, 200); err != nil {
-					t.Fatalf("ReleaseWorkersForTask: %v", err)
+				if !c.working {
+					if _, err := d.ReleaseWorkersForTask(c.taskID, 200); err != nil {
+						t.Fatalf("ReleaseWorkersForTask: %v", err)
+					}
 				}
 				outsourceSchedTestQueuedTask(t, d, c.taskID, "tm-scheduler")
 

@@ -46,6 +46,11 @@ describe("linkMentions", () => {
     );
   });
 
+  it("-<n> after a staff member's name → still a mention of that member", () => {
+    const eva: NamedMentionTarget = { kind: "member", id: "m-eva", name: "Eva" };
+    expect(linkMentions("@Eva-2 點開會", [eva])).toBe("[@Eva](/#office/member/m-eva)-2 點開會");
+  });
+
   it("CJK text running straight after a name → still a mention", () => {
     const xm: NamedMentionTarget = { kind: "member", id: "m-xm", name: "小明" };
     expect(linkMentions("@小明你好", [xm])).toBe("[@小明](/#office/member/m-xm)你好");

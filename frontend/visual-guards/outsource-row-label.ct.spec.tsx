@@ -112,6 +112,12 @@ for (const { width, mobile, rowWidth } of [
           expect(m.nameCut, `${name}: cut`).toBe(id === "ow-legacy");
       }
 
+      const nameWidth = async (id: string) => (await readRow(page, id)).name.width;
+      expect(await nameWidth("ow-legacy-read"), "a name is as wide with nothing unread as with 99+").toBeCloseTo(
+        await nameWidth("ow-legacy"),
+        1,
+      );
+
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
