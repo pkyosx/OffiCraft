@@ -90,7 +90,8 @@ writer of the ring, and it is not an operator key action but a side effect of th
   get fresh credentials through it instead). Turning it on while it is already on writes
   nothing: the ring stays as it is, and the API answers without a token.
 - the keys it drops are NOT deleted: they move to `auth.share_retained_keys` and keep
-  verifying share-link `?sig=` credentials (both kinds), never a token. That list only
+  verifying share-link `?sig=` credentials (both kinds), and the one-hour file links and
+  client registrations of the MCP server for AI tools, never a token. That list only
   grows, is not on the settings page, and no operator action removes a key from it. So for
   a link signed before enforce mode was first turned on, "remove is the revocation" above
   does not hold: nothing short of editing the database stops it.

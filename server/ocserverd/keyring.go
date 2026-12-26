@@ -61,7 +61,7 @@ type keyring struct {
 	keys     []signingKey
 	activeID string
 	// shareOnly: keys removed from token verification by turning on channel
-	// enforce mode, kept so share links and MCP client registrations made
+	// enforce mode, kept so share links, MCP file links and MCP client registrations made
 	// under them keep verifying. They never verify a token.
 	shareOnly []signingKey
 }

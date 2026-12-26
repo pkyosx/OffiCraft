@@ -2,6 +2,7 @@ package main
 
 // Share links: an HMAC over exactly what they grant, with no expiry, no
 // per-link revocation and no stored state (owner-approved minimal design).
+// The links an AI tool gets expire: api_mcp_file.go.
 //
 // KEY: domain-separated from the signing key (SHA-256 over a versioned label +
 // the key), NEVER the JWT key used raw — a share sig must not be convertible
@@ -16,10 +17,12 @@ import (
 
 const shareSigLen = 32
 
-func deriveShareKey(secret []byte) []byte {
-	sum := sha256.Sum256(append([]byte("officraft.share.hmac.v1:"), secret...))
+func deriveLinkKey(label string, secret []byte) []byte {
+	sum := sha256.Sum256(append([]byte(label), secret...))
 	return sum[:]
 }
+
+func deriveShareKey(secret []byte) []byte { return deriveLinkKey("officraft.share.hmac.v1:", secret) }
 
 func shareSigFor(secret []byte, attachmentID string) string {
 	mac := hmac.New(sha256.New, deriveShareKey(secret))
@@ -34,10 +37,7 @@ func verifyShareSig(secret []byte, attachmentID, sig string) bool {
 // The comparison sig covers both addresses AND both column labels; leaving the
 // labels out would let a recipient relabel a column under a valid sig. Its
 // label differs from the attachment label so neither sig replays as the other.
-func deriveDiffKey(secret []byte) []byte {
-	sum := sha256.Sum256(append([]byte("officraft.diff.hmac.v1:"), secret...))
-	return sum[:]
-}
+func deriveDiffKey(secret []byte) []byte { return deriveLinkKey("officraft.diff.hmac.v1:", secret) }
 
 func diffSigPayload(before, after, labelBefore, labelAfter string) string {
 	return url.Values{
@@ -72,16 +72,20 @@ func shareSigForRing(kr *keyring, attachmentID string) string {
 	return shareSigFor(secret, attachmentID)
 }
 
-// No early exit (here and in verifyDiffSigAnyKey): the time taken must not say
-// WHICH key matched, or whether an early key matched at all.
-func verifyShareSigAnyKey(kr *keyring, attachmentID, sig string) bool {
+// No early exit: the time taken must not say WHICH key matched, or whether an
+// early key matched at all.
+func verifiesUnderAnyShareKey(kr *keyring, verify func(secret []byte) bool) bool {
 	ok := false
 	for _, secret := range kr.shareVerifySecrets() {
-		if verifyShareSig(secret, attachmentID, sig) {
+		if verify(secret) {
 			ok = true
 		}
 	}
 	return ok
+}
+
+func verifyShareSigAnyKey(kr *keyring, attachmentID, sig string) bool {
+	return verifiesUnderAnyShareKey(kr, func(secret []byte) bool { return verifyShareSig(secret, attachmentID, sig) })
 }
 
 func diffSigForRing(kr *keyring, before, after, labelBefore, labelAfter string) string {
@@ -93,11 +97,7 @@ func diffSigForRing(kr *keyring, before, after, labelBefore, labelAfter string) 
 }
 
 func verifyDiffSigAnyKey(kr *keyring, before, after, labelBefore, labelAfter, sig string) bool {
-	ok := false
-	for _, secret := range kr.shareVerifySecrets() {
-		if verifyDiffSig(secret, before, after, labelBefore, labelAfter, sig) {
-			ok = true
-		}
-	}
-	return ok
+	return verifiesUnderAnyShareKey(kr, func(secret []byte) bool {
+		return verifyDiffSig(secret, before, after, labelBefore, labelAfter, sig)
+	})
 }

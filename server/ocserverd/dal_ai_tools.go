@@ -218,6 +218,15 @@ func (d *DAL) HasChatToOwnerAfter(memberID string, after ChatMessage) (found boo
 	return found, err
 }
 
+// HasSentOwnerFile: does a message of the member to the owner, not deleted,
+// carry the attachment?
+func (d *DAL) HasSentOwnerFile(memberID, attachmentID string) (found bool, err error) {
+	err = d.rdb.QueryRow(`SELECT EXISTS (SELECT 1 FROM chat_attachment_ref ref JOIN chat_message m ON m.id = ref.message_id
+		WHERE ref.attachment_id = ? AND m.sender = ? AND m.recipient = ? AND NOT `+chatDeletedSQL("m.")+`)`,
+		attachmentID, memberID, wireOwnerID).Scan(&found)
+	return found, err
+}
+
 const ownerConversationSQL = `SELECT id, sender, recipient, body, ts, meta, deleted_ts FROM chat_message
 	WHERE ((sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?)) AND deleted_ts = 0`
 

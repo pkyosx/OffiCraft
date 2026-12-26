@@ -30,7 +30,7 @@ export const en: Dict = {
     group: "Integrations",
     connected: "Connected tools",
     read: "Read",
-    kinds: { chat: "conversations", reply_cards: "reply cards", tasks: "task progress" },
+    kinds: { chat: "conversations", reply_cards: "reply cards", files: "files members sent", tasks: "task progress" },
     write: "Write",
     covers: (things: string[]) => things.join(", "),
     canTalkTo: "May talk to",
