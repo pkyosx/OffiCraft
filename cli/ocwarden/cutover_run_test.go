@@ -48,7 +48,7 @@ func convertibleMachine(p wardenPaths) *cutoverRec {
 	rec.files[p.plistPath] = "<plist>old shape</plist>"
 	rec.runOut[argvKey("launchctl", "bootout", cutoverTarget)] = ""
 	rec.runOut[argvKey("launchctl", "bootstrap", p.guiDomain, p.plistPath)] = ""
-	rec.runOut[argvKey("launchctl", "kickstart", "-k", cutoverTarget)] = ""
+	rec.runOut[argvKey("launchctl", "kickstart", cutoverTarget)] = ""
 	rec.runOut[argvKey("launchctl", "print", cutoverTarget)] = "state = running\n\tpid = 4242\n"
 	rec.runQueue[argvKey("launchctl", "print", cutoverTarget)] = []runAnswer{{err: errors.New("Could not find service")}}
 	return rec
@@ -177,7 +177,7 @@ func TestRunCutover(t *testing.T) {
 			argvKey("launchctl", "print", cutoverTarget),
 			argvKey("launchctl", "bootstrap", p.guiDomain, p.plistPath),
 			argvKey("launchctl", "print", cutoverTarget),
-			argvKey("launchctl", "kickstart", "-k", cutoverTarget),
+			argvKey("launchctl", "kickstart", cutoverTarget),
 			argvKey("launchctl", "print", cutoverTarget),
 			argvKey("launchctl", "print", cutoverTarget),
 			argvKey("launchctl", "print", cutoverTarget),
@@ -298,7 +298,7 @@ func TestRollback(t *testing.T) {
 		if err == nil || err.Error() != want {
 			t.Errorf("err = %v, want %q", err, want)
 		}
-		if slicesContain(rec.runs, argvKey("launchctl", "kickstart", "-k", cutoverTarget)) {
+		if slicesContain(rec.runs, argvKey("launchctl", "kickstart", cutoverTarget)) {
 			t.Error("a failed bootstrap was still kickstarted")
 		}
 	})
@@ -308,8 +308,8 @@ func TestRollback(t *testing.T) {
 		rec.runQueue[argvKey("launchctl", "print", cutoverTarget)] = nil
 		rec.runErr[argvKey("launchctl", "print", cutoverTarget)] = errors.New("Could not find service")
 		delete(rec.runOut, argvKey("launchctl", "print", cutoverTarget))
-		rec.runErr[argvKey("launchctl", "kickstart", "-k", cutoverTarget)] = errors.New("No such process")
-		delete(rec.runOut, argvKey("launchctl", "kickstart", "-k", cutoverTarget))
+		rec.runErr[argvKey("launchctl", "kickstart", cutoverTarget)] = errors.New("No such process")
+		delete(rec.runOut, argvKey("launchctl", "kickstart", cutoverTarget))
 		log := &cutoverLog{}
 
 		err := rollback(rec.ops(), p, old, cutoverTarget, log.logf)
@@ -328,8 +328,8 @@ func TestRollback(t *testing.T) {
 
 	t.Run("a kickstart that fails on a registered job is reported plainly", func(t *testing.T) {
 		rec := convertibleMachine(p)
-		rec.runErr[argvKey("launchctl", "kickstart", "-k", cutoverTarget)] = errors.New("Input/output error")
-		delete(rec.runOut, argvKey("launchctl", "kickstart", "-k", cutoverTarget))
+		rec.runErr[argvKey("launchctl", "kickstart", cutoverTarget)] = errors.New("Input/output error")
+		delete(rec.runOut, argvKey("launchctl", "kickstart", cutoverTarget))
 		log := &cutoverLog{}
 
 		err := rollback(rec.ops(), p, old, cutoverTarget, log.logf)

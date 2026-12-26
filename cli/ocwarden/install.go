@@ -751,9 +751,11 @@ func (i *installer) ensureLogDir(p wardenPaths) error {
 	return nil
 }
 
-// Same bounds as bin/ocserver's drop_and_load (25 x 0.2s); keep the two in sync.
+// launchd gives a job 5 seconds to stop, and a warden that measures a large disk
+// uses all of them, so the label can stay a little longer than 5 seconds. Giving
+// up too early makes the bootstrap fail, and a failed conversion is never retried.
 const (
-	bootoutPollAttempts = 25
+	bootoutPollAttempts = 50
 	bootoutPollInterval = 200 * time.Millisecond
 )
 
@@ -772,7 +774,7 @@ func bootoutUntilGone(sys sysOps, target string) bool {
 }
 
 const (
-	registerPollAttempts = bootoutPollAttempts
+	registerPollAttempts = 25
 	registerPollInterval = bootoutPollInterval
 )
 
@@ -787,8 +789,10 @@ func registeredUntilFound(sys sysOps, target string) error {
 	return err
 }
 
-// kickstart -k because gui-domain RunAtLoad does not reliably fire the initial
-// run.
+// kickstart because gui-domain RunAtLoad does not reliably fire the initial run.
+// Without -k: that stops the warden RunAtLoad just started. launchd then waits 10
+// seconds before the next start, and can lose track of the stopped one, which
+// keeps running next to the new warden and keeps the members' port.
 func (i *installer) launchctlReinstall(p wardenPaths) error {
 	label := p.labelOrDefault()
 	target := p.guiDomain + "/" + label
@@ -797,7 +801,7 @@ func (i *installer) launchctlReinstall(p wardenPaths) error {
 		i.logf("DRYRUN would: poll `launchctl print %s` until the label is gone (bootout is async; bounded ~%ds)", target, bootoutPollAttempts*int(bootoutPollInterval/time.Millisecond)/1000)
 		i.logf("DRYRUN would run: launchctl bootstrap %s %s", p.guiDomain, p.plistPath)
 		i.logf("DRYRUN would: poll `launchctl print %s` until the label is registered (bootstrap can exit 0 and register nothing; bounded ~%ds, non-fatal)", target, registerPollAttempts*int(registerPollInterval/time.Millisecond)/1000)
-		i.logf("DRYRUN would run: launchctl kickstart -k %s", target)
+		i.logf("DRYRUN would run: launchctl kickstart %s", target)
 		return nil
 	}
 	if !bootoutUntilGone(i.sys, target) {
@@ -814,7 +818,7 @@ func (i *installer) launchctlReinstall(p wardenPaths) error {
 	if unregistered != nil {
 		i.logf("WARN: launchd still does not know %s ~%ds after bootstrap exited 0; kickstarting anyway", label, registerPollAttempts*int(registerPollInterval/time.Millisecond)/1000)
 	}
-	if _, err := i.sys.run("launchctl", "kickstart", "-k", target); err != nil {
+	if _, err := i.sys.run("launchctl", "kickstart", target); err != nil {
 		if unregistered != nil {
 			// Blame bootstrap but keep kickstart's error too: dropping it would hide
 			// a second, unrelated failure reason.

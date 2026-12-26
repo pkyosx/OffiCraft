@@ -626,6 +626,29 @@ type localEntry struct {
 	wardenSub string
 }
 
+// The previous warden can hold the remembered port for a moment after launchd
+// starts this one. Moving to another port at once would cut off every running member
+// until it is restarted, so the warden first waits this long for the port.
+var (
+	rememberedPortWait  = 30 * time.Second
+	rememberedPortRetry = 100 * time.Millisecond
+)
+
+func listenOnRememberedPort(port int, logf func(string, ...any)) (net.Listener, error) {
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	deadline := time.Now().Add(rememberedPortWait)
+	for waiting := false; ; time.Sleep(rememberedPortRetry) {
+		ln, err := net.Listen("tcp", addr)
+		if !errors.Is(err, syscall.EADDRINUSE) || time.Now().After(deadline) {
+			return ln, err
+		}
+		if !waiting {
+			waiting = true
+			logf("[ocwarden] local entry: remembered port %d is in use; waiting up to %s for it", port, rememberedPortWait)
+		}
+	}
+}
+
 func newLocalEntry(dir, stationBase, agentHome string, d *channelDialer, logf func(string, ...any)) (*localEntry, error) {
 	secret, err := loadOrCreateLocalSecret(filepath.Join(dir, channelSecretFile))
 	if err != nil {
@@ -638,7 +661,7 @@ func newLocalEntry(dir, stationBase, agentHome string, d *channelDialer, logf fu
 	if b, err := os.ReadFile(portPath); err == nil {
 		want, _ = strconv.Atoi(strings.TrimSpace(string(b)))
 	}
-	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(want)))
+	ln, err := listenOnRememberedPort(want, logf)
 	if err != nil && want != 0 {
 		logf("[ocwarden] local entry: remembered port %d is taken (%v); members started before this restart lose their connection until restarted", want, err)
 		ln, err = net.Listen("tcp", "127.0.0.1:0")
@@ -686,6 +709,15 @@ func newLocalEntry(dir, stationBase, agentHome string, d *channelDialer, logf fu
 func (e *localEntry) base() string { return "http://127.0.0.1:" + strconv.Itoa(e.port) }
 
 func (e *localEntry) close() { _ = e.srv.Close() }
+
+// launchd kills the anchor when a stop takes longer than 5 seconds, and starts
+// the next warden while this one can still be running. That warden needs the
+// port, so free it before the rest of the shutdown, which can be slow.
+func freeEntryPortOnStop(ctx context.Context, e *localEntry) {
+	if e != nil {
+		context.AfterFunc(ctx, e.close)
+	}
+}
 
 // Only the two loopback Host names (a DNS-rebinding page sends its own name),
 // no web Origin (a page in a browser on this machine), and the per-machine
