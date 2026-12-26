@@ -128,6 +128,7 @@ After every step is done, the task becomes Ready to close, and the executor wrap
 ## How outside events and time come in
 
 - **Webhook endpoints**: an outside service (Slack, GitHub, or another system) calls a URL that belongs to a member; the server verifies it and turns the content into a chat message to that member. The member handles it like any other chat. See [Send outside events to members automatically (webhooks)](webhook.md).
+- **Reminders**: the server sends a chat message once, at the time set on a member or a task. See [Doing something on a schedule (Scheduled messages)](schedule.md).
 - **Scheduled messages**: the server sends a chat message to a member when the time comes, at the frequency and in the time zone you set. See [Doing something on a schedule (Scheduled messages)](schedule.md).
 - **Push notifications**: when there is a new message or a reply card that needs your decision, the server notifies the devices on which you turned on notifications, through browser push. See [Use it on your phone](mobile.md).
 

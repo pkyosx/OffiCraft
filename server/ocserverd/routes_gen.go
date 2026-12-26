@@ -143,6 +143,10 @@ type routeAuthTable interface {
 	CreatePushSubscriptionApiPushSubscriptionPost() routeAuth
 	DeletePushSubscriptionApiPushSubscriptionDelete() routeAuth
 	CheckReleaseApiReleaseCheckGet() routeAuth
+	ListRemindersApiRemindersGet() routeAuth
+	CreateReminderApiRemindersPost() routeAuth
+	UpdateReminderApiRemindersReminderIdPatch() routeAuth
+	DeleteReminderApiRemindersReminderIdDelete() routeAuth
 	ListReplyCardsApiReplyCardsGet() routeAuth
 	CreateReplyCardApiReplyCardsPost() routeAuth
 	ReplyCardCountApiReplyCardsCountGet() routeAuth
@@ -390,6 +394,10 @@ func generatedRouteSpecs(w *ServerInterfaceWrapper, auths routeAuthTable) []Rout
 		auths.CreatePushSubscriptionApiPushSubscriptionPost().route(routeOp{Method: "POST", Path: "/api/push/subscription", Handler: w.HandleCreatePushSubscriptionApiPushSubscriptionPost, MCPExclude: true}),
 		auths.DeletePushSubscriptionApiPushSubscriptionDelete().route(routeOp{Method: "DELETE", Path: "/api/push/subscription", Handler: w.HandleDeletePushSubscriptionApiPushSubscriptionDelete, MCPExclude: true}),
 		auths.CheckReleaseApiReleaseCheckGet().route(routeOp{Method: "GET", Path: "/api/release/check", Handler: w.HandleCheckReleaseApiReleaseCheckGet, MCPTool: "check_release"}),
+		auths.ListRemindersApiRemindersGet().route(routeOp{Method: "GET", Path: "/api/reminders", Handler: w.HandleListRemindersApiRemindersGet, MCPTool: "list_reminders"}),
+		auths.CreateReminderApiRemindersPost().route(routeOp{Method: "POST", Path: "/api/reminders", Handler: w.HandleCreateReminderApiRemindersPost, MCPTool: "create_reminder"}),
+		auths.UpdateReminderApiRemindersReminderIdPatch().route(routeOp{Method: "PATCH", Path: "/api/reminders/{reminder_id}", Handler: w.HandleUpdateReminderApiRemindersReminderIdPatch, MCPTool: "update_reminder"}),
+		auths.DeleteReminderApiRemindersReminderIdDelete().route(routeOp{Method: "DELETE", Path: "/api/reminders/{reminder_id}", Handler: w.HandleDeleteReminderApiRemindersReminderIdDelete, MCPTool: "delete_reminder"}),
 		auths.ListReplyCardsApiReplyCardsGet().route(routeOp{Method: "GET", Path: "/api/reply-cards", Handler: w.HandleListReplyCardsApiReplyCardsGet, MCPTool: "list_reply_cards"}),
 		auths.CreateReplyCardApiReplyCardsPost().route(routeOp{Method: "POST", Path: "/api/reply-cards", Handler: w.HandleCreateReplyCardApiReplyCardsPost, MCPTool: "create_reply_card"}),
 		auths.ReplyCardCountApiReplyCardsCountGet().route(routeOp{Method: "GET", Path: "/api/reply-cards/count", Handler: w.HandleReplyCardCountApiReplyCardsCountGet, MCPExclude: true}),

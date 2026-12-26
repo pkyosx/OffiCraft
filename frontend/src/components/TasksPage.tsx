@@ -35,6 +35,7 @@ import { PRIORITIES } from "../lib/taskPriority";
 import { readStoredChoice, writeStoredChoice } from "../lib/storedChoice";
 import type { TaskGroupBy, TaskView } from "../api/adapter";
 import { viewerMayForceTaskDone } from "../api";
+import { RemindersScope } from "../hooks/useReminders";
 import { useTasks } from "../hooks/useTasks";
 import { useDueSoonLeadMinutes } from "../hooks/useDueSoonLeadMinutes";
 import { useMembers } from "../hooks/useMembers";
@@ -555,121 +556,127 @@ export function TasksPage() {
     );
   }
 
+  const remindedTaskIds = [
+    ...new Set(heldRows.filter((x) => !(TERMINAL as ReadonlySet<string>).has(x.status)).map((x) => x.id)),
+  ].sort();
+
   return (
-    <div
-      className="tasks"
-      ref={scrollRef}
-      aria-busy={!settled || listKeys.some((k) => !lists.has(k))}
-    >
-      {error && (
-        <div className="tasks__error" data-testid="tasks-error">
-          {/* A failed by-id read is NOT 找不到 — it is 沒問到. Same box, and
-            * deliberately different words: the owner must never read a broken
-            * server as a deleted task. */}
-          {idApplied ? t.tasks.idUnreached(appliedId) : t.tasks.loadError}
-        </div>
-      )}
+    <RemindersScope filter={{ taskIds: remindedTaskIds }}>
+      <div
+        className="tasks"
+        ref={scrollRef}
+        aria-busy={!settled || listKeys.some((k) => !lists.has(k))}
+      >
+        {error && (
+          <div className="tasks__error" data-testid="tasks-error">
+            {/* A failed by-id read is NOT 找不到 — it is 沒問到. Same box, and
+              * deliberately different words: the owner must never read a broken
+              * server as a deleted task. */}
+            {idApplied ? t.tasks.idUnreached(appliedId) : t.tasks.loadError}
+          </div>
+        )}
 
-      <div className="list-head" data-testid="tasks-head">
-        <SegmentedChoice
-          label={t.tasks.filterDueNoun}
-          options={dueChoiceOptions}
-          value={appliedDue}
-          onChange={setAppliedDue}
-          testId="filter-due"
-        />
-        <div className="list-head__tools">
-          <FilterPanel
-            testId="tasks-filter"
-            clearLabel={t.tasks.clearFilters}
-            onClear={anyFilter ? clearFilters : undefined}
-            collapse={{ title: t.tasks.filterDialogTitle, activeCount: activeFilterCount }}
-            actions={
-              <DisplayOptions
-                label={t.tasks.groupByLabel}
-                value={groupBy}
-                defaultValue={DEFAULT_GROUP_BY}
-                options={GROUP_BY_OPTIONS.map((g) => ({ value: g, label: groupByLabels[g] }))}
-                onChange={setGroupBy}
-                selectTestId="group-by"
-              />
-            }
-          >
-            <FilterField label={t.tasks.filterIdLabel} wide>
-              <IdFilterInput
-                value={draftId}
-                onChange={setDraftId}
-                onCommit={commitId}
-                label={t.tasks.filterIdLabel}
-                testId="filter-task-id"
-                // 「T-」 + up to five digits (owner `rc-b2beb7b1fd3c`「任務可先假設到
-                // 萬位數」).
-                widthCh={7}
-              />
-            </FilterField>
-            <FilterField label={t.tasks.filterExecutorNoun}>
-              <MultiSelectFilter
-                noun={t.tasks.filterExecutorNoun}
-                allLabel={t.tasks.filterExecutorAll}
-                options={executorOptions}
-                selected={appliedExecutor}
-                onChange={setAppliedExecutor}
-                testId="filter-executor"
-              />
-            </FilterField>
-            <FilterField label={t.tasks.filterTypeNoun}>
-              <MultiSelectFilter
-                noun={t.tasks.filterTypeNoun}
-                allLabel={t.tasks.filterTypeAll}
-                options={typeFilterOptions}
-                selected={appliedType}
-                onChange={setAppliedType}
-                testId="filter-type"
-              />
-            </FilterField>
-            <FilterField label={t.tasks.filterStatusNoun}>
-              <MultiSelectFilter
-                noun={t.tasks.filterStatusNoun}
-                allLabel={t.tasks.filterStatusAll}
-                options={statusFilterOptions}
-                groups={statusGroups}
-                selected={appliedStatus}
-                onChange={setAppliedStatus}
-                testId="filter-status"
-              />
-            </FilterField>
-          </FilterPanel>
+        <div className="list-head" data-testid="tasks-head">
+          <SegmentedChoice
+            label={t.tasks.filterDueNoun}
+            options={dueChoiceOptions}
+            value={appliedDue}
+            onChange={setAppliedDue}
+            testId="filter-due"
+          />
+          <div className="list-head__tools">
+            <FilterPanel
+              testId="tasks-filter"
+              clearLabel={t.tasks.clearFilters}
+              onClear={anyFilter ? clearFilters : undefined}
+              collapse={{ title: t.tasks.filterDialogTitle, activeCount: activeFilterCount }}
+              actions={
+                <DisplayOptions
+                  label={t.tasks.groupByLabel}
+                  value={groupBy}
+                  defaultValue={DEFAULT_GROUP_BY}
+                  options={GROUP_BY_OPTIONS.map((g) => ({ value: g, label: groupByLabels[g] }))}
+                  onChange={setGroupBy}
+                  selectTestId="group-by"
+                />
+              }
+            >
+              <FilterField label={t.tasks.filterIdLabel} wide>
+                <IdFilterInput
+                  value={draftId}
+                  onChange={setDraftId}
+                  onCommit={commitId}
+                  label={t.tasks.filterIdLabel}
+                  testId="filter-task-id"
+                  // 「T-」 + up to five digits (owner `rc-b2beb7b1fd3c`「任務可先假設到
+                  // 萬位數」).
+                  widthCh={7}
+                />
+              </FilterField>
+              <FilterField label={t.tasks.filterExecutorNoun}>
+                <MultiSelectFilter
+                  noun={t.tasks.filterExecutorNoun}
+                  allLabel={t.tasks.filterExecutorAll}
+                  options={executorOptions}
+                  selected={appliedExecutor}
+                  onChange={setAppliedExecutor}
+                  testId="filter-executor"
+                />
+              </FilterField>
+              <FilterField label={t.tasks.filterTypeNoun}>
+                <MultiSelectFilter
+                  noun={t.tasks.filterTypeNoun}
+                  allLabel={t.tasks.filterTypeAll}
+                  options={typeFilterOptions}
+                  selected={appliedType}
+                  onChange={setAppliedType}
+                  testId="filter-type"
+                />
+              </FilterField>
+              <FilterField label={t.tasks.filterStatusNoun}>
+                <MultiSelectFilter
+                  noun={t.tasks.filterStatusNoun}
+                  allLabel={t.tasks.filterStatusAll}
+                  options={statusFilterOptions}
+                  groups={statusGroups}
+                  selected={appliedStatus}
+                  onChange={setAppliedStatus}
+                  testId="filter-status"
+                />
+              </FilterField>
+            </FilterPanel>
+          </div>
+          <div className="list-head__count" data-testid="tasks-count-line">
+            {listedCount !== null && (
+              <span data-testid="tasks-count">{msg.taskListedCount(listedCount)}</span>
+            )}
+          </div>
         </div>
-        <div className="list-head__count" data-testid="tasks-count-line">
-          {listedCount !== null && (
-            <span data-testid="tasks-count">{msg.taskListedCount(listedCount)}</span>
-          )}
-        </div>
+
+        {/* ── empty states ×2 ── */}
+        {nothingAtAll && (
+          <div className="tasks__empty" data-testid="tasks-empty">
+            {t.tasks.emptyNone}
+          </div>
+        )}
+        {nothingMatches && (
+          <div className="tasks__empty" data-testid="tasks-empty-filtered">
+            {t.tasks.emptyFiltered}
+          </div>
+        )}
+
+        {groupBy !== "none" && lanes.length > 0 && (
+          <div className="tasks__lanes" data-testid="task-list">
+            {lanes.map(renderLane)}
+          </div>
+        )}
+        {groupBy === "none" && flat.length > 0 && (
+          <div className="tasks__list" data-testid="task-list">
+            {flat.map(renderCard)}
+            {renderMore("")}
+          </div>
+        )}
       </div>
-
-      {/* ── empty states ×2 ── */}
-      {nothingAtAll && (
-        <div className="tasks__empty" data-testid="tasks-empty">
-          {t.tasks.emptyNone}
-        </div>
-      )}
-      {nothingMatches && (
-        <div className="tasks__empty" data-testid="tasks-empty-filtered">
-          {t.tasks.emptyFiltered}
-        </div>
-      )}
-
-      {groupBy !== "none" && lanes.length > 0 && (
-        <div className="tasks__lanes" data-testid="task-list">
-          {lanes.map(renderLane)}
-        </div>
-      )}
-      {groupBy === "none" && flat.length > 0 && (
-        <div className="tasks__list" data-testid="task-list">
-          {flat.map(renderCard)}
-          {renderMore("")}
-        </div>
-      )}
-    </div>
+    </RemindersScope>
   );
 }
