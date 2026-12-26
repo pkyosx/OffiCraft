@@ -1541,6 +1541,13 @@
   },
   {
     "auth": "gated",
+    "mcp_tool": null,
+    "method": "POST",
+    "path": "/api/lore/cleanup/ask-assistant",
+    "requires": "owner"
+  },
+  {
+    "auth": "gated",
     "mcp_tool": "insert_step",
     "method": "POST",
     "path": "/api/tasks/{task_id}/steps",

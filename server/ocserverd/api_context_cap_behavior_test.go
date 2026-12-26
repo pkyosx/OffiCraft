@@ -401,10 +401,10 @@ func TestListViewOmitsTheTextButNotItsSize(t *testing.T) {
 	for i, m := range list {
 		gotKeys[i] = m.TypeKey
 	}
-	if want := []string{"builtin-remote-access", "builtin-role-design", "builtin-task-manual-design", "tm-sized"}; !reflect.DeepEqual(gotKeys, want) {
+	if want := []string{"builtin-remote-access", "builtin-role-design", "builtin-task-manual-design", "tm-sized", "builtin-lore-cleanup"}; !reflect.DeepEqual(gotKeys, want) {
 		t.Fatalf("listed type keys = %v, want %v", gotKeys, want)
 	}
-	// tm-sized sorts last: "sized" comes after the built-ins' English names.
+	// "sized" sorts between the built-ins' English names, before "Tidy up lore".
 	got := list[3]
 	// The narrowing still happened — otherwise this test would pass on the
 	// full projection and prove nothing about the listing.

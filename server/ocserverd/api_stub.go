@@ -219,6 +219,8 @@ type apiServer struct {
 	channelEnforce *channelEnforceState
 	// channelMigrationAsks: POST /api/channel/migration/ask-assistant.
 	channelMigrationAsks assistantAsks
+	// loreCleanupAsks: POST /api/lore/cleanup/ask-assistant.
+	loreCleanupAsks assistantAsks
 	// channelAutoEnforceMu: two browsers joining at once turn enforce mode on
 	// once; a second turn-on would void the token the first was handed.
 	channelAutoEnforceMu txguard.Mutex

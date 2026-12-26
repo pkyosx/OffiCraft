@@ -5264,6 +5264,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lore/cleanup/ask-assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the assistant to tidy up the lore (owner only).
+         * @description - Owner only, not an MCP tool.
+         *     - Sends the assistant (`mira`) one system chat message asking it to tidy up the station's lore with the built-in task manual `builtin-lore-cleanup`. Answers `outcome` `sent`.
+         *     - While the pinned and active entries are still the same as at the last message, it sends nothing and answers `already_sent`. That memory is this server process's: after a restart the next call sends again.
+         *     - 409, with nothing sent, when no entry is pinned or active, or when there is no assistant on the roster to ask.
+         */
+        post: operations["handle_ask_lore_cleanup_api_lore_cleanup_ask_assistant_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/shared-docs": {
         parameters: {
             query?: never;
@@ -14585,6 +14608,17 @@ export interface components {
              * @description Live entries the selection walks that do not fit — for an ``agent`` target this can include ``everyone`` entries, since those share the member's budget.
              */
             dropped_count: number;
+        };
+        /**
+         * LoreCleanupAskResultDTO
+         * @description What `POST /api/lore/cleanup/ask-assistant` did.
+         */
+        LoreCleanupAskResultDTO: {
+            /**
+             * Outcome
+             * @description `sent` or `already_sent`.
+             */
+            outcome: string;
         };
         /**
          * SharedDocCreateDTO
@@ -26643,6 +26677,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LoreBudgetListDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_ask_lore_cleanup_api_lore_cleanup_ask_assistant_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoreCleanupAskResultDTO"];
                 };
             };
             /** @description Validation error (unified error envelope). */

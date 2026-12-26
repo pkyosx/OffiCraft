@@ -2253,6 +2253,11 @@ MATRIX: dict[str, Route] = {
         # distinction: every at-floor identity reads every target's budget.
         requires="agent",
     ),
+    "POST /api/lore/cleanup/ask-assistant": Route(
+        # Without a live entry the owner would be answered 409.
+        requires="owner",
+        path=lambda ctx, _i: _matrix_lore_entry(ctx) and "/api/lore/cleanup/ask-assistant",
+    ),
     "PATCH /api/lore/{entry_id}": Route(
         # The state door's reach (loreAuthorReachRefusal): admin capability
         # anywhere, otherwise the author only, so agent B editing agent A's

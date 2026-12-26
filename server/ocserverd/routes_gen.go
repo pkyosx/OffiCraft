@@ -241,6 +241,7 @@ type routeAuthTable interface {
 	BumpLoreEntryApiLoreEntryIdBumpPost() routeAuth
 	EditLoreEntryApiLoreEntryIdPatch() routeAuth
 	ListLoreBudgetsApiLoreBudgetsGet() routeAuth
+	AskLoreCleanupApiLoreCleanupAskAssistantPost() routeAuth
 	ListSharedDocsApiSharedDocsGet() routeAuth
 	CreateSharedDocApiSharedDocsPost() routeAuth
 	GetSharedDocApiSharedDocsDocIdGet() routeAuth
@@ -489,6 +490,7 @@ func generatedRouteSpecs(w *ServerInterfaceWrapper, auths routeAuthTable) []Rout
 		auths.BumpLoreEntryApiLoreEntryIdBumpPost().route(routeOp{Method: "POST", Path: "/api/lore/{entry_id}/bump", Handler: w.HandleBumpLoreEntryApiLoreEntryIdBumpPost, MCPTool: "bump_lore_entry"}),
 		auths.EditLoreEntryApiLoreEntryIdPatch().route(routeOp{Method: "PATCH", Path: "/api/lore/{entry_id}", Handler: w.HandleEditLoreEntryApiLoreEntryIdPatch, MCPTool: "edit_lore_entry"}),
 		auths.ListLoreBudgetsApiLoreBudgetsGet().route(routeOp{Method: "GET", Path: "/api/lore/budgets", Handler: w.HandleListLoreBudgetsApiLoreBudgetsGet, MCPExclude: true}),
+		auths.AskLoreCleanupApiLoreCleanupAskAssistantPost().route(routeOp{Method: "POST", Path: "/api/lore/cleanup/ask-assistant", Handler: w.HandleAskLoreCleanupApiLoreCleanupAskAssistantPost, MCPExclude: true}),
 		auths.ListSharedDocsApiSharedDocsGet().route(routeOp{Method: "GET", Path: "/api/shared-docs", Handler: w.HandleListSharedDocsApiSharedDocsGet, MCPTool: "list_shared_docs"}),
 		auths.CreateSharedDocApiSharedDocsPost().route(routeOp{Method: "POST", Path: "/api/shared-docs", Handler: w.HandleCreateSharedDocApiSharedDocsPost, MCPTool: "create_shared_doc"}),
 		auths.GetSharedDocApiSharedDocsDocIdGet().route(routeOp{Method: "GET", Path: "/api/shared-docs/{doc_id}", Handler: w.HandleGetSharedDocApiSharedDocsDocIdGet, MCPTool: "get_shared_doc"}),

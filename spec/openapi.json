@@ -14399,6 +14399,22 @@
         "title": "LoreBudgetTargetDTO",
         "type": "object"
       },
+      "LoreCleanupAskResultDTO": {
+        "additionalProperties": false,
+        "description": "What `POST /api/lore/cleanup/ask-assistant` did.",
+        "properties": {
+          "outcome": {
+            "description": "`sent` or `already_sent`.",
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "title": "LoreCleanupAskResultDTO",
+        "type": "object"
+      },
       "SharedDocCreateDTO": {
         "additionalProperties": false,
         "description": "Create one shared document.",
@@ -31711,6 +31727,58 @@
           }
         },
         "summary": "Every boot-document target's lore budget in one read: ``everyone``, each member on the roster (staff and outsource; an ``agent`` target counts ``everyone`` merged with the member's own, as the boot document does) and each task manual. Computed by the same selection as ``first_dropped_id``, so it never disagrees with ``first_dropped_id`` or an entry's ``dropped``.",
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/api/lore/cleanup/ask-assistant": {
+      "post": {
+        "description": "- Owner only, not an MCP tool.\n- Sends the assistant (`mira`) one system chat message asking it to tidy up the station's lore with the built-in task manual `builtin-lore-cleanup`. Answers `outcome` `sent`.\n- While the pinned and active entries are still the same as at the last message, it sends nothing and answers `already_sent`. That memory is this server process's: after a restart the next call sends again.\n- 409, with nothing sent, when no entry is pinned or active, or when there is no assistant on the roster to ask.",
+        "operationId": "handle_ask_lore_cleanup_api_lore_cleanup_ask_assistant_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoreCleanupAskResultDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Ask the assistant to tidy up the lore (owner only).",
         "x-mcp": {
           "include": false
         }

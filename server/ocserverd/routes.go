@@ -734,7 +734,12 @@ func (routeAuths) ListLoreEntriesApiLoreGet() routeAuth                { return 
 func (routeAuths) SetLoreEntryStateApiLoreEntryIdStatePost() routeAuth { return Gated(principalAgent) }
 func (routeAuths) BumpLoreEntryApiLoreEntryIdBumpPost() routeAuth      { return Gated(principalAgent) }
 func (routeAuths) ListLoreBudgetsApiLoreBudgetsGet() routeAuth         { return Gated(principalAgent) }
-func (routeAuths) InsertTaskStepApiTasksTaskIdStepsPost() routeAuth    { return Gated(principalAgent) }
+
+// Owner only: the message it sends says the Owner asked for this.
+func (routeAuths) AskLoreCleanupApiLoreCleanupAskAssistantPost() routeAuth {
+	return Gated(principalOwner)
+}
+func (routeAuths) InsertTaskStepApiTasksTaskIdStepsPost() routeAuth { return Gated(principalAgent) }
 func (routeAuths) DeleteTaskStepApiTasksTaskIdStepsStepIdDeletePost() routeAuth {
 	return Gated(principalAgent)
 }

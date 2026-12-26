@@ -229,6 +229,13 @@ var builtinTaskManuals = []builtinTaskManual{
 		Fields:      []ManualField{},
 		Assignee:    map[string]any{"kind": TaskExecutorStaff, "member_id": seedMiraID},
 	},
+	{
+		TypeKey:     "builtin-lore-cleanup",
+		DisplayName: "Tidy up lore",
+		Purpose:     "Move the lore that members have collected for a scope (everyone, a member or a task manual) into the documents they always read, and retire what is no longer needed. One at a time: if a task of this kind is open, continue it instead of creating another.",
+		Fields:      []ManualField{},
+		Assignee:    map[string]any{"kind": TaskExecutorStaff, "member_id": seedMiraID},
+	},
 }
 
 func builtinTaskManualFor(typeKey string) (builtinTaskManual, bool) {

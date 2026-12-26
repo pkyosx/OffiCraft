@@ -3930,6 +3930,10 @@ HAPPY: dict[str, Happy] = {
         check=_check_lore_bumped,
     ),
     "GET /api/lore/budgets": Happy(identity="agent", check=_check_lore_budgets),
+    "POST /api/lore/cleanup/ask-assistant": Happy(
+        path=lambda ctx: _happy_lore_entry(ctx) and "/api/lore/cleanup/ask-assistant",
+        check=lambda _c, r: _expect(r, lambda d: d["outcome"] in ("sent", "already_sent")),
+    ),
     "PATCH /api/lore/{entry_id}": Happy(
         identity="agent",
         path=lambda ctx: f"/api/lore/{_happy_lore_entry(ctx)}",

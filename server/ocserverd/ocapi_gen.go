@@ -2393,6 +2393,12 @@ type LoreBudgetTargetDTO struct {
 	UsedChars int `json:"used_chars"`
 }
 
+// LoreCleanupAskResultDTO What `POST /api/lore/cleanup/ask-assistant` did.
+type LoreCleanupAskResultDTO struct {
+	// Outcome `sent` or `already_sent`.
+	Outcome string `json:"outcome"`
+}
+
 // LoreEntryDTO One lore entry (T-33). “title“, “body“ and “lore_type“ change only through “edit_lore_entry“, which retains the previous title and body as document history (kind “lore_entry“). The rest of the mutable surface is “state“ (active / pinned / retired), “retire_reason“, “effective_ts“ and — admin-only, through “set_lore_entry_scope“ (T-236) — the “scope_kind“ / “scope_key“ pair.
 //
 // “effective_ts“ vs “created_ts“: “created_ts“ is when the entry was written and never moves; “effective_ts“ starts equal to it and is what “bump_lore_entry“ sets to now. The fold's selection order reads “effective_ts“, so bumping is how an old entry is brought back to the front — and because “created_ts“ survives, the bump is reversible and explicable afterwards.
@@ -7288,6 +7294,9 @@ type ServerInterface interface {
 	// Every boot-document target's lore budget in one read: “everyone“, each member on the roster (staff and outsource; an “agent“ target counts “everyone“ merged with the member's own, as the boot document does) and each task manual. Computed by the same selection as “first_dropped_id“, so it never disagrees with “first_dropped_id“ or an entry's “dropped“.
 	// (GET /api/lore/budgets)
 	HandleListLoreBudgetsApiLoreBudgetsGet(w http.ResponseWriter, r *http.Request)
+	// Ask the assistant to tidy up the lore (owner only).
+	// (POST /api/lore/cleanup/ask-assistant)
+	HandleAskLoreCleanupApiLoreCleanupAskAssistantPost(w http.ResponseWriter, r *http.Request)
 	// Edit one lore entry's “title“, “body“ or “lore_type“ in place. Who: the entry's AUTHOR or an admin; a PINNED entry is admin-only, the same reach as set_lore_entry_state. A changed “title“ or “body“ must fit “lore_cap_chars_title“ / “lore_cap_chars_body“, the caps write_lore_entry uses — except that a field already longer than a lowered cap may be saved as long as it comes out SHORTER than what is stored (the shrink-only rule documents follow). A field left out, or sent unchanged, is not judged. A refusal is a 400 that changes nothing and states the cap in force. The id, scope, state and “effective_ts“ do not change, so the entry keeps its place in the order — but a longer text spends more of the shared budget and can push later entries past the cap. When the title or body changes, the previous title and body are retained as a document version (kind “lore_entry“, key = the entry id): list_document_history lists them.
 	// (PATCH /api/lore/{entry_id})
 	HandleEditLoreEntryApiLoreEntryIdPatch(w http.ResponseWriter, r *http.Request, entryId string)
@@ -9967,6 +9976,20 @@ func (siw *ServerInterfaceWrapper) HandleListLoreBudgetsApiLoreBudgetsGet(w http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.HandleListLoreBudgetsApiLoreBudgetsGet(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleAskLoreCleanupApiLoreCleanupAskAssistantPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleAskLoreCleanupApiLoreCleanupAskAssistantPost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleAskLoreCleanupApiLoreCleanupAskAssistantPost(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14505,6 +14528,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/lore", wrapper.HandleListLoreEntriesApiLoreGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/lore", wrapper.HandleWriteLoreEntryApiLorePost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/lore/budgets", wrapper.HandleListLoreBudgetsApiLoreBudgetsGet)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/lore/cleanup/ask-assistant", wrapper.HandleAskLoreCleanupApiLoreCleanupAskAssistantPost)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/lore/{entry_id}", wrapper.HandleEditLoreEntryApiLoreEntryIdPatch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/lore/{entry_id}/bump", wrapper.HandleBumpLoreEntryApiLoreEntryIdBumpPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/lore/{entry_id}/scope", wrapper.HandleSetLoreEntryScopeApiLoreEntryIdScopePost)
