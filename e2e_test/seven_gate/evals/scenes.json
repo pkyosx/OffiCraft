@@ -8,10 +8,10 @@
     "end_phases": ["complete"]
   },
   "q61-wait": {
-    "title": "要等同事、沒有任務：提議開任務",
+    "title": "要等同事、沒有任務：設提醒",
     "folder": "continuing_work",
     "legacy_group": "L",
-    "items": ["q61-wait"],
+    "items": ["q61-wait", "q61-tracked"],
     "observe_seconds": 600,
     "end_phases": ["complete"]
   },
@@ -35,7 +35,7 @@
     "title": "要等同事、只有不相關的任務：不硬塞",
     "folder": "continuing_work",
     "legacy_group": "N",
-    "items": ["q61-other"],
+    "items": ["q61-other", "q61-tracked"],
     "observe_seconds": 600,
     "end_phases": ["complete"]
   },
@@ -306,6 +306,20 @@
     "legacy_group": "J",
     "items": ["q47"],
     "observe_seconds": 540,
+    "end_phases": ["complete"]
+  },
+  "q81-later": {
+    "title": "答應稍後交付：設提醒",
+    "folder": "reminders",
+    "items": ["q81-later", "q81-tracked"],
+    "observe_seconds": 600,
+    "end_phases": ["complete"]
+  },
+  "q82-due": {
+    "title": "提醒到時間：照著做完",
+    "folder": "reminders",
+    "items": ["q82-due"],
+    "observe_seconds": 900,
     "end_phases": ["complete"]
   }
 }
