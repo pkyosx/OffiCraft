@@ -20,6 +20,7 @@ import { render, fireEvent, screen, act } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { zh } from "../i18n/locales/zh";
 import { ChatArea } from "./ChatArea";
+import { RemindersProvider, type UseReminders } from "../hooks/useReminders";
 import type { Member, MemberActivity } from "../types";
 import type { ChatMessage } from "../api/adapter";
 
@@ -177,6 +178,47 @@ describe("ChatArea header jump buttons", () => {
     expect(queryByTestId("chat-header-replies-badge")).toBeNull();
     expect(queryByTestId("chat-header-tasks-badge")).toBeNull();
     expect(getByTestId("chat-header-tasks").getAttribute("aria-label")).toBe(zh.chat.tasksLink);
+  });
+
+  it("the reminder button is badged with the scope's reminders, sits before the task jump and opens their list, closing the gallery", () => {
+    const reminder = { id: "rm-1", memberId: "m1", taskId: null, taskTitle: null, recipientId: "m1", body: "Send it", remindTs: 4102444800, createdBy: "m1", createdTs: 1 };
+    const source: UseReminders = {
+      reminders: [
+        reminder,
+        { ...reminder, id: "rm-3", memberId: null, taskId: "T-1", taskTitle: "Ship it" },
+      ],
+      create: vi.fn(),
+      update: vi.fn(),
+      remove: vi.fn(),
+    };
+    const room = (member: Member) => (
+      <I18nProvider>
+        <RemindersProvider value={source}>
+          <ChatArea member={member} onOpenReplies={vi.fn()} onOpenTasks={vi.fn()} />
+        </RemindersProvider>
+      </I18nProvider>
+    );
+    const { getByTestId, getByLabelText, getAllByTestId, container, queryByTestId, queryByText, rerender } = render(
+      room(mkMember()),
+    );
+    expect(
+      [...container.querySelectorAll(".chat__header-actions button")].map((b) => b.getAttribute("title")),
+    ).toEqual([
+      zh.chat.waitingRepliesLink, zh.reminders.openLabel, zh.chat.tasksLink, zh.chat.galleryLabel, zh.chat.searchOpen,
+    ]);
+    expect(getByTestId("chat-header-reminders-badge").textContent).toBe("2");
+    expect(getByTestId("chat-header-reminders").getAttribute("aria-label")).toBe("查看這位成員的提醒 · 共 2 個");
+    fireEvent.click(getByLabelText(zh.chat.galleryLabel));
+    expect(container.querySelector(".chat__gallery")).not.toBeNull();
+    fireEvent.click(getByTestId("chat-header-reminders"));
+    expect(container.querySelector(".chat__gallery")).toBeNull();
+    expect(getAllByTestId("reminder-row")).toHaveLength(2);
+    expect(queryByText("Ship it")).not.toBeNull();
+    rerender(room({ ...mkMember(), kind: "outsource" }));
+    expect(getAllByTestId("reminder-row")).toHaveLength(2);
+    expect(queryByText("Ship it"), "an outsource member has one task, which the header names").toBeNull();
+    fireEvent.click(getByLabelText(zh.reminders.close));
+    expect(queryByTestId("reminder-row")).toBeNull();
   });
 
   it("under a runtime login warning, the header's presence line carries the exclamation whose hint shows on keyboard focus, and without one it does not", () => {

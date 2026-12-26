@@ -141,6 +141,7 @@ function answer(method: string, path: string, query: URLSearchParams, posted: un
     }
     case "GET /api/chat/reads": return [];
     case "GET /api/chat/suggested-replies": return { lists: [] };
+    case "GET /api/reminders": return { reminders: [] };
     case "GET /api/task-manual-suggested-replies": return { lists: [] };
     case "GET /api/task-manuals": return station.taskTypes;
     case "GET /api/tasks": return station.tasks;
@@ -183,6 +184,7 @@ const RECEIPTS = "GET /api/chat/reads?with=owner";
 const TASK_BADGE = "GET /api/tasks/count";
 const OPEN_TASKS_BY_MEMBER = `GET /api/tasks/count?${ALL_OPEN}&group_by=none`;
 const WAITING_CARDS = "GET /api/reply-cards?status=waiting";
+const MIRA_REMINDERS = "GET /api/reminders?recipient_id=mira";
 const CARD_BADGE = "GET /api/reply-cards/count";
 const CHANNEL_STATUS = "GET /api/channel/status";
 
@@ -194,6 +196,7 @@ const OFFICE_RESYNC = [
   "GET /api/chat/suggested-replies",
   UNREAD_TOTAL,
   ROSTER,
+  MIRA_REMINDERS,
   CARD_BADGE,
   WAITING_CARDS,
   "GET /api/settings",
@@ -385,7 +388,7 @@ describe("requests per action, whole console", () => {
     ]);
 
     expect(await costOf(go("#office/chat/mira"))).toEqual(
-      [thread("mira"), RECEIPTS, "GET /api/chat/groups", "GET /api/task-manuals"].sort(),
+      [thread("mira"), RECEIPTS, MIRA_REMINDERS, "GET /api/chat/groups", "GET /api/task-manuals"].sort(),
     );
     expect(memberNames()).toEqual(["Mira", "Kyle"]);
     expect(screen.getByTestId("chat-header-tasks-badge").textContent).toBe("2");
@@ -910,6 +913,7 @@ describe("requests per action, whole console", () => {
         ROSTER,
         thread("mira"),
         RECEIPTS,
+        MIRA_REMINDERS,
         "GET /api/chat/groups",
         "GET /api/task-manuals",
       ].sort(),
