@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"os/signal"
 	"regexp"
 	"runtime"
 	"shared"
@@ -583,10 +582,8 @@ func waitGraceful(wg *sync.WaitGroup, grace time.Duration) {
 	}
 }
 
-// A function rather than three lines in realMain because the serve branch is
-// never entered by tests (`run --once` returns first), so a deleted wiring line
-// stayed green — and is silent in production until a release day or a key
-// removal.
+// A lost wiring line compiles and is silent in production until a release day or
+// a key removal.
 //
 // renew is NOT Kick: a bare Kick finds the credential "not due", because the
 // station's demand is not a property of the token. RenewNow raises the demand
@@ -732,7 +729,7 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 		iters = 1
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	ctx, stop := notifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	freeEntryPortOnStop(ctx, entry)
 
@@ -754,12 +751,9 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 	if cfg.Token != "" && cfg.ID != "" && iters == 0 {
 		transport := newCommandTransport(cfg, commandDeps, logf)
 
-		// 🔴 NOTHING GUARDS THIS CALL SITE. Deleting these lines, or `go up.run(ctx)`,
-		// leaves the package green and silently stops self-update and credential renewal
-		// fleet-wide (credentials carry a 30-day life). `rawEnv{lookup: renv}` compiles
-		// too and hands renewal the tokfile-folded view, tripping the infinite-exec guard
-		// on every launchd warden. Only an integration test running realMain's serve
-		// branch against a fake station would catch these; it does not exist.
+		// 🔴 `env`, not `renv`: `rawEnv{lookup: renv}` compiles too, but hands renewal
+		// the tokfile-folded view, which trips the infinite-exec guard on every launchd
+		// warden: no credential is renewed, and each one expires after its 30-day life.
 		up := newSelfUpdater(cfg, rawEnv{lookup: env}, logf)
 
 		// MUST happen BEFORE transport.run starts: connectOnce reads onConnect from its
@@ -789,9 +783,6 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 	runtimeProbe := func() map[string]any {
 		return collectRuntimeCapabilities(env, runner, claudeProbe.collect(), login.state())
 	}
-	// 🔴 NOTHING GUARDS `setLoginIntervals` here. Dropping it, or passing a no-op
-	// setter, compiles and leaves the package green, but the owner's two login
-	// intervals are then silently ignored and every warden stays at 300 s / 30 s.
 	// A spawn's login check kicks the loop so the machine's login report changes
 	// with it, not one heartbeat later.
 	sleep := func(ctx context.Context, d time.Duration) bool {
@@ -809,6 +800,8 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 		}}
 		post = withClaudeScreens(post, screens, org)
 	}
+	// Without setLoginIntervals the owner's two login intervals are silently
+	// ignored and every warden stays at 300 s / 30 s.
 	rc := run(ctx, cfg, collect, machine, post, fingerprints.collect, claudeProbe.collect,
 		wardenShapeOf, cutoverEffectOf, sleep, iters, out, setLoginIntervals, disk, runtimeProbe)
 

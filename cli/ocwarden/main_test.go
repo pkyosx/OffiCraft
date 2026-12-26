@@ -7,7 +7,9 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,7 +18,9 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -1406,6 +1410,234 @@ func TestRealMain(t *testing.T) {
 			t.Errorf("rc = %d, out = %q, want 0 and %q", rc, out.String(), want)
 		}
 	})
+
+	t.Run("a serving warden renews its due credential, asks for the station's version, and frees its local port before a slow shutdown ends", func(t *testing.T) {
+		// Issued in 1970, so both are past any lifetime. The renewed one has to be
+		// due as well: the warden execs itself onto a credential that is not.
+		const dueToken = "x.eyJzdWIiOiJtLTEiLCJpYXQiOjF9.old"
+		const renewedToken = "x.eyJzdWIiOiJtLTEiLCJpYXQiOjJ9.new"
+		var mu sync.Mutex
+		var seen []string
+		versionAsked := make(chan struct{})
+		signalVersionAsked := sync.OnceFunc(func() { close(versionAsked) })
+		station := newFakeStation(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			seen = append(seen, r.Method+" "+r.URL.RequestURI()+" "+r.Header.Get("Authorization"))
+			mu.Unlock()
+			switch r.URL.Path {
+			case "/api/events":
+				holdEventStream(w, r)
+			case "/api/machines/credential-policy":
+				_, _ = io.WriteString(w, `{"lifetime_secs":2592000}`)
+			case "/api/machines/renew-credential":
+				_, _ = io.WriteString(w, `{"token":"`+renewedToken+`"}`)
+			case "/api/version":
+				// No version, so nothing is downloaded over the test binary.
+				w.WriteHeader(http.StatusServiceUnavailable)
+				signalVersionAsked()
+			default:
+				_, _ = io.WriteString(w, "{}")
+			}
+		}))
+		useFreshTransports(t)
+		home := plainTempDir(t)
+		wardenDir := filepath.Join(home, ".officraft-serve-test", "warden")
+		tokfile := filepath.Join(wardenDir, "exec-warden.tok")
+		writeOwnerOnly(t, tokfile, dueToken)
+		reached, release := make(chan struct{}), make(chan struct{})
+		signalReached := sync.OnceFunc(func() { close(reached) })
+		releaseOnce := sync.OnceFunc(func() { close(release) })
+		warden := startServing(t, station.srv.URL, home, nil, func(argv string) (string, error) {
+			if strings.HasSuffix(argv, "/claude --version") {
+				signalReached()
+				<-release
+			}
+			return "", errors.New("not staged in this test")
+		})
+		t.Cleanup(releaseOnce)
+
+		for what, event := range map[string]chan struct{}{"ask for the station's version": versionAsked, "start its heartbeat": reached} {
+			select {
+			case <-event:
+			case <-time.After(20 * time.Second):
+				mu.Lock()
+				defer mu.Unlock()
+				t.Fatalf("the warden did not %s; the station saw %q; output:\n%s", what, seen, warden.out.String())
+			}
+		}
+		mu.Lock()
+		got := append([]string(nil), seen...)
+		mu.Unlock()
+		want := []string{
+			"GET /api/events Bearer " + dueToken,
+			"GET /api/machines/credential-policy Bearer " + dueToken,
+			"POST /api/machines/renew-credential Bearer " + dueToken,
+			"GET /api/machines Bearer " + renewedToken,
+			"GET /api/version Bearer " + dueToken,
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("the station saw\n%q\nwant\n%q", got, want)
+		}
+		if tok := readTestFile(t, tokfile); tok != renewedToken {
+			t.Errorf("token file holds %q, want the renewed credential %q", tok, renewedToken)
+		}
+
+		addr := "127.0.0.1:" + strings.TrimSpace(readTestFile(t, filepath.Join(wardenDir, "channel-local.port")))
+		if ln, err := net.Listen("tcp", addr); err == nil {
+			ln.Close()
+			t.Fatalf("%s is free while the warden runs, want its local entry there", addr)
+		}
+		warden.stop()
+		waitPortFree(t, addr)
+		select {
+		case <-warden.done:
+			t.Fatal("the warden ended although its heartbeat was still held, so the free port proves nothing")
+		default:
+		}
+		releaseOnce()
+		<-warden.done
+		if warden.rc != 0 {
+			t.Errorf("rc = %d, want 0", warden.rc)
+		}
+	})
+
+	t.Run("a serving warden checks logins at the intervals the station answers its heartbeat with", func(t *testing.T) {
+		useFreshTransports(t)
+		home := plainTempDir(t)
+		writeOwnerOnly(t, filepath.Join(home, ".officraft-serve-test", "warden", "exec-warden.tok"), testWardenToken)
+		// In a bubble the minutes pass at once. Only in-memory connections let its
+		// clock move, so this warden stays off the channel, whose entry is a socket.
+		synctest.Test(t, func(t *testing.T) {
+			const base = "http://127.0.0.1:1"
+			ln := &testChanListener{ch: make(chan net.Conn), done: make(chan struct{})}
+			station := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/events":
+					holdEventStream(w, r)
+				case "/api/monitoring/telemetry":
+					_, _ = io.WriteString(w, `{"login_check_interval_secs":120,"login_recheck_interval_secs":90}`)
+				default:
+					w.WriteHeader(http.StatusServiceUnavailable)
+				}
+			}))
+			station.Listener.Close()
+			station.Listener = ln
+			station.Start()
+			t.Cleanup(station.Close)
+			intoStation := func(tr *http.Transport) {
+				tr.Proxy = nil
+				tr.DialContext = func(context.Context, string, string) (net.Conn, error) {
+					client, server := net.Pipe()
+					ln.Push(server)
+					return client, nil
+				}
+			}
+			sseTransportRoute = intoStation
+			for _, tr := range []*http.Transport{http.DefaultTransport.(*http.Transport), selfUpdateTransport} {
+				intoStation(tr)
+				t.Cleanup(tr.CloseIdleConnections)
+			}
+
+			start := time.Now()
+			var mu sync.Mutex
+			checks := map[string][]time.Duration{}
+			warden := startServing(t, base, home, map[string]string{"OC_CHANNEL": "off"}, func(argv string) (string, error) {
+				mu.Lock()
+				defer mu.Unlock()
+				switch {
+				case strings.HasSuffix(argv, " auth status"):
+					checks["claude, logged in"] = append(checks["claude, logged in"], time.Since(start))
+					return `{"loggedIn":true}`, nil
+				case strings.HasSuffix(argv, "/codex login status"):
+					checks["codex, no verdict"] = append(checks["codex, no verdict"], time.Since(start))
+				}
+				return "", errors.New("not staged in this test")
+			})
+			time.Sleep(4*time.Minute + time.Second)
+			warden.stop()
+			<-warden.done
+
+			want := map[string][]time.Duration{
+				"claude, logged in": {0, 120 * time.Second, 240 * time.Second},
+				"codex, no verdict": {0, 90 * time.Second, 180 * time.Second},
+			}
+			if !reflect.DeepEqual(checks, want) {
+				t.Errorf("login checks ran at %v, want %v", checks, want)
+			}
+			if warden.rc != 0 {
+				t.Errorf("rc = %d, want 0", warden.rc)
+			}
+		})
+	})
+}
+
+// holdEventStream answers an event stream that stays open and carries nothing.
+func holdEventStream(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.WriteHeader(http.StatusOK)
+	w.(http.Flusher).Flush()
+	<-r.Context().Done()
+}
+
+// commandFunc stands in for every program the warden runs.
+type commandFunc func(argv string) (string, error)
+
+func (f commandFunc) Run(name string, args ...string) (string, error) {
+	return f(argvKey(name, args...))
+}
+
+func (f commandFunc) RunKeepStdout(name string, args ...string) (string, error) {
+	return f(argvKey(name, args...))
+}
+
+type servingWarden struct {
+	out  *lockedBuffer
+	stop func()
+	done chan struct{}
+	rc   int // set before done closes
+}
+
+// startServing runs `ocwarden run` until stop or the end of the test. 🔴 A
+// serving warden sweeps the agent home and runs ps, tmux, security and claude: every
+// path is under home, HOME of the test process included because the agent home
+// falls back to it; ps goes to the cutover recorder and every other program to
+// commands.
+func startServing(t *testing.T, base, home string, extra map[string]string, commands commandFunc) *servingWarden {
+	t.Helper()
+	t.Setenv("HOME", home)
+	bindCutoverOps(t, newCutoverRec())
+	prevNotify, prevRunner := notifyContext, newCmdRunner
+	newCmdRunner = func(time.Duration) CmdRunner { return commands }
+	ctx, stop := context.WithCancel(context.Background())
+	notifyContext = func(_ context.Context, sig ...os.Signal) (context.Context, context.CancelFunc) {
+		// launchd and systemd stop a service with SIGTERM.
+		if want := []os.Signal{syscall.SIGINT, syscall.SIGTERM}; !reflect.DeepEqual(sig, want) {
+			t.Errorf("a serving warden stops on %v, want %v", sig, want)
+		}
+		return ctx, stop
+	}
+
+	env := map[string]string{
+		"HOME": home, "OC_NAMESPACE": "serve-test", "OC_BASE": base,
+		"OC_AGENT_HOME": filepath.Join(home, "agents"), "OC_AGENT_ENV_FILE": filepath.Join(home, "no-env-file"),
+		"OC_AGENT_ENV_INHERIT": "0",
+		"OC_CLAUDE_BIN":        stageBinary(t, filepath.Join(home, "bin", "claude"), ""),
+		"OC_CODEX_BIN":         stageBinary(t, filepath.Join(home, "bin", "codex"), ""),
+	}
+	for k, v := range extra {
+		env[k] = v
+	}
+	w := &servingWarden{out: &lockedBuffer{}, stop: stop, done: make(chan struct{})}
+	go func() {
+		defer close(w.done)
+		w.rc = realMain([]string{"run"}, envMap(env), w.out)
+	}()
+	t.Cleanup(func() {
+		stop()
+		<-w.done
+		notifyContext, newCmdRunner = prevNotify, prevRunner
+	})
+	return w
 }
 
 // execProbeSource is one extra file for the ocwarden package, compiled into a
