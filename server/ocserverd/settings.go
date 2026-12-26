@@ -1079,16 +1079,17 @@ func openAuthDAL(name string, env func(string) string, out io.Writer) (d *DAL, a
 		fmt.Fprintf(out, "[ocserverd] FATAL: %s supports sqlite DSNs only for now (got %q)\n", name, dsn)
 		return nil, auth, done, 1
 	}
+	if err := requireCurrentSchema(dbPath); err != nil {
+		fmt.Fprintf(out, "[ocserverd] FATAL: %s: %v\n", name, err)
+		fmt.Fprintf(out, "[ocserverd] %s: nothing was changed. Start the server first (it creates or upgrades its database when it starts), then run this command again\n", name)
+		return nil, auth, done, 1
+	}
 	db, err := openSQLite(dbPath)
 	if err != nil {
 		fmt.Fprintf(out, "[ocserverd] FATAL: open %s: %v\n", dbPath, err)
 		return nil, auth, done, 1
 	}
 	done = func() { db.Close() }
-	if err := runMigrations(db); err != nil {
-		fmt.Fprintf(out, "[ocserverd] FATAL: goose up: %v\n", err)
-		return nil, auth, done, 1
-	}
 	d = NewDAL(db)
 	auth, err = loadAuthSettings(d, cfg, func(msg string) {
 		fmt.Fprintf(out, "[ocserverd] settings: %s\n", msg)

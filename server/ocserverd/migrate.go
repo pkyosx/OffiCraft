@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -141,6 +142,33 @@ func hasPendingMigrations(db *sql.DB) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// requireCurrentSchema refuses a database that serve or `ocserverd migrate` has
+// not brought to this binary's schema. Owner ruling: only those two change the
+// schema, because only they back the database up first. The DSN is not
+// sqliteWriteDSN, which creates a missing file and writes the journal mode into
+// an empty one, nor the read pool's mode=ro, which leaves -wal and -shm files
+// beside a refused database.
+func requireCurrentSchema(path string) error {
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("there is no database at %s yet", path)
+	} else if err != nil {
+		return err
+	}
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&mode=rw")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	pending, err := hasPendingMigrations(db)
+	if err != nil {
+		return fmt.Errorf("cannot read the schema version of the database at %s: %w", path, err)
+	}
+	if pending {
+		return fmt.Errorf("the database at %s has an older schema than this ocserverd", path)
+	}
+	return nil
 }
 
 func cmdBackup(env func(string) string, out io.Writer) int {

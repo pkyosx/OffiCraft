@@ -82,6 +82,8 @@ systemctl --user restart com.officraft.serve.service
 - **Turn off two-factor authentication**: `~/.officraft/bin/ocserverd mfa-disable`. Until the server restarts, signing in still asks for a code.
 - **Delete all passkeys**: `~/.officraft/bin/ocserverd passkey-reset`. All passkeys are deleted immediately, without restarting the server; afterwards, sign in with your password. While encryption is enforced, a browser that has not joined then joins only with the password.
 
+These commands, and `claim-token`, `channel-enforce` and `channel-browser-reset`, need a database that is ready for the installed version. If there is no database yet, or its format is older than the installed version, the command fails without changing anything and says why. Start the server first: it creates the database, or backs it up and upgrades it. Then run the command again. If the server cannot start because the upgrade fails, solve that first or go back to the previous version. A script of your own that sets the password before the server has ever started must run `~/.officraft/bin/ocserverd migrate` first.
+
 What to keep in mind about two-factor authentication and passkeys is in [Protect your studio](security.md).
 
 ## A member will not start
