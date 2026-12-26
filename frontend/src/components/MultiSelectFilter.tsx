@@ -80,6 +80,10 @@ interface MultiSelectFilterProps {
   groups?: MultiSelectGroup[];
   selected: Set<string>;
   onChange: (next: Set<string>) => void;
+  /** The trigger's text where the rule in this file's header does not fit. */
+  summary?: string;
+  /** In a layer, line the popover up with the trigger's right edge: for a trigger at the end of a row. */
+  alignEnd?: boolean;
   /** data-testid on the trigger; each option row gets `${testId}-opt-<value>`. */
   testId: string;
 }
@@ -91,6 +95,8 @@ export function MultiSelectFilter({
   groups = [],
   selected,
   onChange,
+  summary: givenSummary,
+  alignEnd = false,
   testId,
 }: MultiSelectFilterProps) {
   const [open, setOpen] = useState(false);
@@ -122,7 +128,10 @@ export function MultiSelectFilter({
     const up = Math.min(pop.scrollHeight, POP_MAX_HEIGHT) > below && above > below;
     const left = Math.max(
       POP_EDGE,
-      Math.min(trig.left, window.innerWidth - POP_EDGE - pop.offsetWidth),
+      Math.min(
+        alignEnd ? trig.right - pop.offsetWidth : trig.left,
+        window.innerWidth - POP_EDGE - pop.offsetWidth,
+      ),
     );
     const next: CSSProperties = {
       position: "fixed",
@@ -187,7 +196,9 @@ export function MultiSelectFilter({
       g.members.every((m) => selected.has(m)),
   );
   let summary: string;
-  if (present.length === 0) {
+  if (givenSummary !== undefined) {
+    summary = givenSummary;
+  } else if (present.length === 0) {
     summary = allLabel;
   } else if (exactGroup) {
     summary = exactGroup.label;

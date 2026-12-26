@@ -341,6 +341,16 @@ describe("ChatReplyCard", () => {
     expect((await api.getReplyCardCount()).waiting).toBe(0);
   });
 
+  it("an answer given through an AI tool starts with the icon that names the tool", async () => {
+    __injectMockReplyCard(mkCard({
+      status: "answered", answeredTs: 2, answer: { optionIdxs: [1], text: "", attachments: [], answeredVia: "Claude" },
+    }));
+    const { findByTestId } = await renderOpenCard();
+    const final = await findByTestId("final-answer");
+    expect(final.textContent).toBe("你選的AI 建議先不要");
+    expect(final.firstElementChild?.getAttribute("aria-label")).toBe("透過 Claude（MCP）回答");
+  });
+
   it("answering via the typed composer closes the card with the free text", async () => {
     __injectMockReplyCard(mkCard({}));
     const { getByPlaceholderText, findAllByText, findByTestId } =

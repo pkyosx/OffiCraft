@@ -2330,6 +2330,22 @@ MATRIX: dict[str, Route] = {
         overrides={"owner": 403, "admin_agent": 404,
                    "agent_self": 404, "agent_other": 404},
     ),
+    # ── AI tools connected at /mcp ───────────────────────────────────────────
+    "POST /api/mcp-consents": Route(
+        requires="owner", body={"query": ""}, overrides={"owner": 400}
+    ),
+    "GET /api/mcp-connections": Route(requires="admin_agent"),
+    "PATCH /api/mcp-connections/{connection_id}": Route(
+        requires="owner",
+        path="/api/mcp-connections/mc-conf-missing",
+        body={"can_write": False},
+        overrides={"owner": 404},
+    ),
+    "DELETE /api/mcp-connections/{connection_id}": Route(
+        requires="admin_agent",
+        path="/api/mcp-connections/mc-conf-missing",
+        overrides={"owner": 404, "admin_agent": 404},
+    ),
 }
 
 # Manifest rows deliberately NOT in the matrix (must carry a reason — the
@@ -2339,6 +2355,18 @@ SKIPPED: dict[str, str] = {}
 # Honest degradations: covered in the matrix, but with a weaker probe than the
 # route's full semantics. Reported here so nothing is silently soft.
 DEGRADED: dict[str, str] = {
+    "POST /api/mcp-consents": (
+        "owner face sends an empty query (400); allowing a registered tool is "
+        "driven in test_mcp_endpoint.py."
+    ),
+    "PATCH /api/mcp-connections/{connection_id}": (
+        "owner face probed with an unknown connection (404); the edit is driven "
+        "in test_mcp_endpoint.py."
+    ),
+    "DELETE /api/mcp-connections/{connection_id}": (
+        "owner/admin faces probed with an unknown connection (404); the "
+        "disconnect is driven in test_mcp_endpoint.py."
+    ),
     "PATCH /api/secrets/{secret_id}": (
         "owner face probed with an unknown secret id (404); the edit, the "
         "kept-value rule and the re-seal are pinned in the server unit tests "
@@ -2696,6 +2724,16 @@ PUBLIC_EXPECT: dict[str, tuple[str, int]] = {
     # unknown/absent token, disabled endpoint — answers the same 200 so it never
     # leaks endpoint existence. The anonymous face (no ?t=) is that silent 200.
     "POST /in": ("/in", 200),
+    # an AI tool's own token opens /mcp, and it gets one by signing in; an empty
+    # registration or token request is refused 400. The whole flow is in
+    # test_mcp_endpoint.py.
+    "POST /mcp": ("/mcp", 401),
+    "GET /.well-known/oauth-protected-resource/mcp": (
+        "/.well-known/oauth-protected-resource/mcp", 200),
+    "GET /.well-known/oauth-authorization-server/oauth": (
+        "/.well-known/oauth-authorization-server/oauth", 200),
+    "POST /oauth/register": ("/oauth/register", 400),
+    "POST /oauth/token": ("/oauth/token", 400),
     # the channel entry is a WebSocket upgrade; a plain GET is refused 426.
     # The TLS-inside-WebSocket behaviour is pinned in the Go tests
     # (channel_gateway_test.go): a black-box client would need WebSocket

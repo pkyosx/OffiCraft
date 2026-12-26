@@ -5056,6 +5056,185 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * MCP server for AI tools the owner allowed (Streamable HTTP, stateless).
+         * @description - For AI tools such as Claude, not for the console or members (those use `/api/mcp`). The body is ONE JSON-RPC 2.0 message of at most 256 KiB; a notification answers 202 with no body.
+         *     - Methods: `initialize`, `ping`, `tools/list`, `tools/call`. Tools: `connect_member`, `read_replies`, `list_tasks` (these need `can_read`), `send_message`, `answer_reply_card` (these need `can_write`); `connect_member` also answers without `can_read`, but reads nothing. They reach only the members the connection covers; a call the owner has not turned on says so.
+         *     - A message sent here is stored as the owner's own, with the tool's name in `meta.via_mcp`; no other route accepts that key. An answered card carries the name in `answer.answered_via`.
+         *     - `answer_reply_card` takes `decision` cards only and needs the `version` the card was read with: a card that changed since is refused.
+         *     - `send_message` and `read_replies` can hold the answer until the member replies, for at most 90 seconds; a tool that is cut off meanwhile gets nothing.
+         *     - Needs an access token from `/oauth/token` as `Authorization: Bearer`. Without a valid one: 401, with a `WWW-Authenticate` header that names the protected-resource document.
+         *     - The connection is read again for every call, so a disconnected tool is refused at once.
+         *     - Reachable directly while enforce mode is on.
+         */
+        post: operations["handle_mcp_inlet_mcp_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/.well-known/oauth-protected-resource/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * OAuth protected-resource metadata of the MCP server for AI tools (RFC 9728).
+         * @description - Public: tells an AI tool which authorization server to use.
+         */
+        get: operations["handle_mcp_resource_metadata__well_known_oauth_protected_resource_mcp_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/.well-known/oauth-authorization-server/oauth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * OAuth authorization-server metadata for AI tools (RFC 8414).
+         * @description - Public. `authorization_endpoint` is a console page (`/oauth/authorize`), not an API route.
+         */
+        get: operations["handle_mcp_issuer_metadata__well_known_oauth_authorization_server_oauth_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/oauth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register an AI tool as an OAuth client (RFC 7591).
+         * @description - Public. Reads `client_name` and `redirect_uris` from a JSON body and ignores other fields; each redirect must be https, or http on the tool's own computer.
+         *     - Nothing is stored: the returned `client_id` is the registration itself, signed by the station. It grants nothing until the owner allows a connection.
+         *     - Errors use the OAuth shape (`error`, `error_description`).
+         */
+        post: operations["handle_mcp_register_oauth_register_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/oauth/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exchange a one-time code or a refresh token for an access token (RFC 6749).
+         * @description - Public, form-encoded. `authorization_code` needs the code the owner's Allow produced (valid 5 minutes, usable once) and its PKCE `code_verifier`; `refresh_token` replaces the refresh token on every use, and the replaced one still works for one minute.
+         *     - The access token is valid for one hour, only at `/mcp`, and is not a credential for any `/api/` route.
+         *     - Errors use the OAuth shape (`error`, `error_description`).
+         */
+        post: operations["handle_mcp_token_oauth_token_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp-consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read or answer an AI tool's request to connect.
+         * @description - Owner only: the console's Allow page (`/oauth/authorize`) calls it with that page's query string.
+         *     - Without `decision` it only says who is asking and where the browser goes next. `allow` turns on reading and writing with all members; the owner changes that in Settings. An answer also returns `redirect_url`, which carries a one-time code or the refusal back to the tool.
+         *     - 400 when the request is incomplete, was not registered here, or asks for an unsupported way to sign in.
+         */
+        post: operations["handle_answer_mcp_consent_api_mcp_consents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp-connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the AI tools the owner allowed.
+         * @description - Oldest first. Their credentials are on no wire.
+         */
+        get: operations["handle_list_mcp_connections_api_mcp_connections_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp-connections/{connection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect one AI tool.
+         * @description - The tool's next call is refused; its tokens never work again.
+         *     - Returns the remaining connections. 404 if the connection is absent.
+         */
+        delete: operations["handle_disconnect_mcp_tool_api_mcp_connections__connection_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change what one AI tool may do.
+         * @description - Owner only. Applies from the tool's next call: every call reads the connection again.
+         *     - 404 if the connection is absent; 422 when `member_ids` names someone who is not a current staff member.
+         */
+        patch: operations["handle_update_mcp_connection_api_mcp_connections__connection_id__patch"];
+        trace?: never;
+    };
     "/install.sh": {
         parameters: {
             query?: never;
@@ -9601,6 +9780,12 @@ export interface components {
          * @description The decision DIGEST on a light answered list row (``list_reply_cards``): ``option_idxs`` (null = free text only) plus ``options`` — the ORIGINAL wording of EVERY circled option, one entry per ``option_idxs`` entry and in the same order, ``text`` truncated to a preview, and ``attachments`` as a COUNT. The full answer (the untruncated text, the attachment refs) rides ``get_reply_card``.
          */
         ReplyCardAnswerBriefDTO: {
+            /**
+             * Answered Via
+             * @description The name of the AI tool this answer came through (`/mcp`). Absent for an answer given in OffiCraft, a revision included. Set by the server only.
+             * @default
+             */
+            readonly answered_via: string;
             /** Attachments */
             attachments?: number;
             /**
@@ -9630,6 +9815,12 @@ export interface components {
          * @description The stored answer on an answered reply card. ``option_idxs`` is null for a pure free-text answer, otherwise the deduped, ascending list of every circled option's index; ``attachments`` are served refs into the shared chat-attachment store.
          */
         ReplyCardAnswerDTO: {
+            /**
+             * Answered Via
+             * @description The name of the AI tool this answer came through (`/mcp`). Absent for an answer given in OffiCraft, a revision included. Set by the server only.
+             * @default
+             */
+            readonly answered_via: string;
             /** Attachments */
             attachments?: components["schemas"]["ChatAttachmentDTO"][];
             /**
@@ -14898,6 +15089,169 @@ export interface components {
             doc_id: string;
             /** Versions */
             versions: components["schemas"]["SharedDocVersionDTO"][];
+        };
+        /**
+         * McpConnectionDTO
+         * @description One AI tool the owner allowed. Its credentials are on no wire.
+         */
+        McpConnectionDTO: {
+            /**
+             * Client Name
+             * @description The name the tool gave itself; may be empty.
+             */
+            client_name: string;
+            /**
+             * Created Ts
+             * @description When the owner's Allow was turned into a connection.
+             */
+            created_ts: number;
+            /**
+             * Id
+             * @description Address of the disconnect route.
+             */
+            id: string;
+            /**
+             * Last Used Ts
+             * @description When it last called a tool; 0.0 when it never has.
+             * @default 0
+             */
+            last_used_ts: number;
+            /**
+             * Members
+             * @description The staff members picked one by one; it reaches them while `all_members` is off. May be empty.
+             */
+            members: components["schemas"]["McpMemberDTO"][];
+            /**
+             * Can Read
+             * @description May read what `readable` lists, with each member it covers.
+             */
+            can_read: boolean;
+            /**
+             * Can Write
+             * @description May write what `writable` lists, as the owner, with each member it covers.
+             */
+            can_write: boolean;
+            /**
+             * All Members
+             * @description Covers every staff and outsource member on the roster at the moment of each call, later ones included. `members` and `all_outsource` are kept but do not count meanwhile.
+             */
+            all_members: boolean;
+            /**
+             * All Outsource
+             * @description Covers every outsource member on the roster at the moment of each call, later ones included. Outsource members cannot be picked singly. Kept, but does not count, while `all_members` is on.
+             */
+            all_outsource: boolean;
+            /**
+             * Readable
+             * @description What the read permission covers, taken from the tools the server offers; the same for every connection.
+             */
+            readable: components["schemas"]["McpReadable"][];
+            /**
+             * Writable
+             * @description What the write permission covers, taken from the tools the server offers; the same for every connection.
+             */
+            writable: components["schemas"]["McpWritable"][];
+        };
+        /**
+         * McpConsentDTO
+         * @description What the Allow page shows, and after an answer where the browser goes.
+         */
+        McpConsentDTO: {
+            /**
+             * Client Name
+             * @description The name the tool gave itself; not verified, may be empty.
+             */
+            client_name: string;
+            /**
+             * Redirect Host
+             * @description The site the browser returns to.
+             */
+            redirect_host: string;
+            /**
+             * Redirect Url
+             * @description Set only when a `decision` was sent.
+             * @default
+             */
+            redirect_url: string;
+            /**
+             * Readable
+             * @description What the read permission covers, taken from the tools the server offers; the same for every connection.
+             */
+            readable: components["schemas"]["McpReadable"][];
+            /**
+             * Writable
+             * @description What the write permission covers, taken from the tools the server offers; the same for every connection.
+             */
+            writable: components["schemas"]["McpWritable"][];
+        };
+        /**
+         * McpConsentRequestDTO
+         * @description A tool's request to connect, as the Allow page received it, and the owner's answer.
+         */
+        McpConsentRequestDTO: {
+            /**
+             * Decision
+             * @description Omit to read the request without answering it.
+             */
+            decision?: ("allow" | "deny") | null;
+            /**
+             * Query
+             * @description The Allow page's query string, unchanged.
+             */
+            query: string;
+        };
+        /**
+         * McpMemberDTO
+         * @description A staff member picked for an AI tool.
+         */
+        McpMemberDTO: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * McpReadable
+         * @description A kind of thing the read permission of an AI tool covers.
+         * @enum {string}
+         */
+        McpReadable: "chat" | "reply_cards" | "tasks";
+        /**
+         * McpWritable
+         * @description A kind of thing the write permission of an AI tool covers.
+         * @enum {string}
+         */
+        McpWritable: "chat" | "reply_cards";
+        /**
+         * McpConnectionUpdateDTO
+         * @description What the owner changes about one connection; a field left out stays.
+         */
+        McpConnectionUpdateDTO: {
+            /**
+             * Member Ids
+             * @description Replaces the staff members picked one by one; may be empty. An outsource member's id is refused like an unknown one.
+             */
+            member_ids?: string[] | null;
+            /**
+             * Can Read
+             * @description May read what `readable` lists, with each member it covers.
+             */
+            can_read?: boolean | null;
+            /**
+             * Can Write
+             * @description May write what `writable` lists, as the owner, with each member it covers.
+             */
+            can_write?: boolean | null;
+            /**
+             * All Members
+             * @description Covers every staff and outsource member on the roster at the moment of each call, later ones included. `members` and `all_outsource` are kept but do not count meanwhile.
+             */
+            all_members?: boolean | null;
+            /**
+             * All Outsource
+             * @description Covers every outsource member on the roster at the moment of each call, later ones included. Outsource members cannot be picked singly. Kept, but does not count, while `all_members` is on.
+             */
+            all_outsource?: boolean | null;
         };
     };
     responses: never;
@@ -26154,6 +26508,376 @@ export interface operations {
             };
             /** @description The request body could not be read to the end, or a storage lookup or write failed. The message is a fixed generic one; the underlying error reaches the server log only. Nothing is delivered and the request is not written to the endpoint's debug log. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_mcp_inlet_mcp_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The JSON-RPC response; a refused tool call is a result with `isError` true. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description A notification was accepted; no body. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_mcp_resource_metadata__well_known_oauth_protected_resource_mcp_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The metadata document. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_mcp_issuer_metadata__well_known_oauth_authorization_server_oauth_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The metadata document. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_mcp_register_oauth_register_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The registered client. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description OAuth error, or the unified error envelope for 404. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_mcp_token_oauth_token_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The access token and the next refresh token. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description OAuth error, or the unified error envelope for 404. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_answer_mcp_consent_api_mcp_consents_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpConsentRequestDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpConsentDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_list_mcp_connections_api_mcp_connections_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpConnectionDTO"][];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_disconnect_mcp_tool_api_mcp_connections__connection_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpConnectionDTO"][];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_update_mcp_connection_api_mcp_connections__connection_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpConnectionUpdateDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpConnectionDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,0 +1,55 @@
+.login__card.mcp-consent {
+  max-width: 440px;
+  color: var(--color-text-muted);
+  font-size: 15px;
+  line-height: 1.65;
+}
+.mcp-consent .login__logo {
+  align-self: flex-start;
+  height: 26px;
+}
+.mcp-consent p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.mcp-consent__title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.45;
+  color: var(--color-text-strong);
+  overflow-wrap: anywhere;
+}
+.mcp-consent__grant {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 18px;
+  margin: 0;
+}
+.mcp-consent__grant dt {
+  font-weight: 600;
+  color: var(--color-text-strong);
+}
+.mcp-consent__grant dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.mcp-consent__note {
+  font-size: 13.5px;
+}
+.mcp-consent__actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 8px;
+}
+.mcp-consent__actions .btn {
+  flex: 1 1 0;
+  min-height: 46px;
+  justify-content: center;
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-overlay) 6%, transparent);
+  border-color: color-mix(in srgb, var(--color-overlay) 12%, transparent);
+}
+.mcp-consent__actions .mcp-consent__allow {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+}

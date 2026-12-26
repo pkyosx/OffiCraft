@@ -127,6 +127,7 @@ Read these for giving work, answering reply cards, and checking progress and usa
 - [Tracking task progress](tasks.md) — Understanding a task's status, steps, and gates, reviewing results, and marking a task complete.
 - [Manage AI accounts and usage](usage.md) — In the "Monitor" tab, see each account's usage, estimated cost, and the account and model each member uses; log a machine in to an account; install or upgrade Claude Code and Codex.
 - [Use it on your phone](mobile.md) — Connect to the console from your phone, add it to your home screen, and turn on push notifications.
+- [Talk to members from the Claude app (Connect via MCP)](ai-tools.md) — Connect an AI tool such as the Claude app, then talk to members and answer reply cards by voice or by typing.
 
 **Letting the studio run on its own**
 

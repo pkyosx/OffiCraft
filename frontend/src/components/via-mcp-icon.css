@@ -1,0 +1,27 @@
+/* The line above the send time: the icon, then 已讀 once it is read. */
+.chat__msg-marks {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.chat__msg-marks:empty {
+  display: none;
+}
+/* ::after widens the tap target without moving the icon or the hint anchored to it. */
+.via-mcp-icon {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  color: var(--color-text-muted);
+  cursor: help;
+  border-radius: 4px;
+}
+.via-mcp-icon::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.via-mcp-icon:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}

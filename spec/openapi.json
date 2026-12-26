@@ -4561,28 +4561,72 @@
             "type": "string"
           },
           "account": {
-            "anyOf": [{"type": "string"}, {"type": "null"}],
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Account"
           },
           "banked_cost": {
-            "anyOf": [{"type": "number"}, {"type": "null"}],
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Banked Cost"
           },
           "compaction_count": {
-            "anyOf": [{"type": "integer"}, {"type": "null"}],
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Compaction Count"
           },
           "context_pct": {
-            "anyOf": [{"type": "number"}, {"type": "null"}],
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Context Pct"
           },
           "cost": {
-            "anyOf": [{"type": "number"}, {"type": "null"}],
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Cost"
           },
-          "created_ts": {"title": "Created Ts", "type": "number"},
-          "creator_id": {"title": "Creator Id", "type": "string"},
-          "delegated_by": {"title": "Delegated By", "type": "string"},
+          "created_ts": {
+            "title": "Created Ts",
+            "type": "number"
+          },
+          "creator_id": {
+            "title": "Creator Id",
+            "type": "string"
+          },
+          "delegated_by": {
+            "title": "Delegated By",
+            "type": "string"
+          },
           "desired_machine_id": {
             "default": "m-server-self",
             "title": "Desired Machine Id",
@@ -4747,14 +4791,38 @@
             "title": "Schema Version",
             "type": "integer"
           },
-          "status": {"title": "Status", "type": "string"},
-          "task_created_ts": {"title": "Task Created Ts", "type": "number"},
-          "task_id": {"title": "Task Id", "type": "string"},
-          "task_no": {"title": "Task No", "type": "string"},
-          "task_status": {"title": "Task Status", "type": "string"},
-          "task_title": {"title": "Task Title", "type": "string"},
-          "task_type_key": {"title": "Task Type Key", "type": "string"},
-          "task_type_name": {"title": "Task Type Name", "type": "string"},
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "task_created_ts": {
+            "title": "Task Created Ts",
+            "type": "number"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          },
+          "task_no": {
+            "title": "Task No",
+            "type": "string"
+          },
+          "task_status": {
+            "title": "Task Status",
+            "type": "string"
+          },
+          "task_title": {
+            "title": "Task Title",
+            "type": "string"
+          },
+          "task_type_key": {
+            "title": "Task Type Key",
+            "type": "string"
+          },
+          "task_type_name": {
+            "title": "Task Type Name",
+            "type": "string"
+          },
           "unread_count": {
             "default": 0,
             "title": "Unread Count",
@@ -6188,6 +6256,13 @@
         "additionalProperties": false,
         "description": "The decision DIGEST on a light answered list row (``list_reply_cards``): ``option_idxs`` (null = free text only) plus ``options`` — the ORIGINAL wording of EVERY circled option, one entry per ``option_idxs`` entry and in the same order, ``text`` truncated to a preview, and ``attachments`` as a COUNT. The full answer (the untruncated text, the attachment refs) rides ``get_reply_card``.",
         "properties": {
+          "answered_via": {
+            "default": "",
+            "description": "The name of the AI tool this answer came through (`/mcp`). Absent for an answer given in OffiCraft, a revision included. Set by the server only.",
+            "readOnly": true,
+            "title": "Answered Via",
+            "type": "string"
+          },
           "attachments": {
             "title": "Attachments",
             "type": "integer"
@@ -6237,6 +6312,13 @@
         "additionalProperties": false,
         "description": "The stored answer on an answered reply card. ``option_idxs`` is null for a pure free-text answer, otherwise the deduped, ascending list of every circled option's index; ``attachments`` are served refs into the shared chat-attachment store.",
         "properties": {
+          "answered_via": {
+            "default": "",
+            "description": "The name of the AI tool this answer came through (`/mcp`). Absent for an answer given in OffiCraft, a revision included. Set by the server only.",
+            "readOnly": true,
+            "title": "Answered Via",
+            "type": "string"
+          },
           "attachments": {
             "items": {
               "$ref": "#/components/schemas/ChatAttachmentDTO"
@@ -14868,6 +14950,279 @@
           "versions"
         ],
         "title": "SharedDocVersionListDTO",
+        "type": "object"
+      },
+      "McpConnectionDTO": {
+        "additionalProperties": false,
+        "description": "One AI tool the owner allowed. Its credentials are on no wire.",
+        "properties": {
+          "client_name": {
+            "title": "Client Name",
+            "type": "string",
+            "description": "The name the tool gave itself; may be empty."
+          },
+          "created_ts": {
+            "title": "Created Ts",
+            "type": "number",
+            "description": "When the owner's Allow was turned into a connection."
+          },
+          "id": {
+            "title": "Id",
+            "type": "string",
+            "description": "Address of the disconnect route."
+          },
+          "last_used_ts": {
+            "default": 0.0,
+            "title": "Last Used Ts",
+            "type": "number",
+            "description": "When it last called a tool; 0.0 when it never has."
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/McpMemberDTO"
+            },
+            "type": "array",
+            "title": "Members",
+            "description": "The staff members picked one by one; it reaches them while `all_members` is off. May be empty."
+          },
+          "can_read": {
+            "title": "Can Read",
+            "type": "boolean",
+            "description": "May read what `readable` lists, with each member it covers."
+          },
+          "can_write": {
+            "title": "Can Write",
+            "type": "boolean",
+            "description": "May write what `writable` lists, as the owner, with each member it covers."
+          },
+          "all_members": {
+            "title": "All Members",
+            "type": "boolean",
+            "description": "Covers every staff and outsource member on the roster at the moment of each call, later ones included. `members` and `all_outsource` are kept but do not count meanwhile."
+          },
+          "all_outsource": {
+            "title": "All Outsource",
+            "type": "boolean",
+            "description": "Covers every outsource member on the roster at the moment of each call, later ones included. Outsource members cannot be picked singly. Kept, but does not count, while `all_members` is on."
+          },
+          "readable": {
+            "items": {
+              "$ref": "#/components/schemas/McpReadable"
+            },
+            "type": "array",
+            "title": "Readable",
+            "description": "What the read permission covers, taken from the tools the server offers; the same for every connection."
+          },
+          "writable": {
+            "items": {
+              "$ref": "#/components/schemas/McpWritable"
+            },
+            "type": "array",
+            "title": "Writable",
+            "description": "What the write permission covers, taken from the tools the server offers; the same for every connection."
+          }
+        },
+        "required": [
+          "client_name",
+          "created_ts",
+          "id",
+          "members",
+          "can_read",
+          "can_write",
+          "all_members",
+          "all_outsource",
+          "readable",
+          "writable"
+        ],
+        "title": "McpConnectionDTO",
+        "type": "object"
+      },
+      "McpConsentDTO": {
+        "additionalProperties": false,
+        "description": "What the Allow page shows, and after an answer where the browser goes.",
+        "properties": {
+          "client_name": {
+            "title": "Client Name",
+            "type": "string",
+            "description": "The name the tool gave itself; not verified, may be empty."
+          },
+          "redirect_host": {
+            "title": "Redirect Host",
+            "type": "string",
+            "description": "The site the browser returns to."
+          },
+          "redirect_url": {
+            "default": "",
+            "title": "Redirect Url",
+            "type": "string",
+            "description": "Set only when a `decision` was sent."
+          },
+          "readable": {
+            "items": {
+              "$ref": "#/components/schemas/McpReadable"
+            },
+            "type": "array",
+            "title": "Readable",
+            "description": "What the read permission covers, taken from the tools the server offers; the same for every connection."
+          },
+          "writable": {
+            "items": {
+              "$ref": "#/components/schemas/McpWritable"
+            },
+            "type": "array",
+            "title": "Writable",
+            "description": "What the write permission covers, taken from the tools the server offers; the same for every connection."
+          }
+        },
+        "required": [
+          "client_name",
+          "redirect_host",
+          "readable",
+          "writable"
+        ],
+        "title": "McpConsentDTO",
+        "type": "object"
+      },
+      "McpConsentRequestDTO": {
+        "additionalProperties": false,
+        "description": "A tool's request to connect, as the Allow page received it, and the owner's answer.",
+        "properties": {
+          "decision": {
+            "anyOf": [
+              {
+                "enum": [
+                  "allow",
+                  "deny"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision",
+            "description": "Omit to read the request without answering it."
+          },
+          "query": {
+            "title": "Query",
+            "type": "string",
+            "description": "The Allow page's query string, unchanged."
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "McpConsentRequestDTO",
+        "type": "object"
+      },
+      "McpMemberDTO": {
+        "additionalProperties": false,
+        "description": "A staff member picked for an AI tool.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "McpMemberDTO",
+        "type": "object"
+      },
+      "McpReadable": {
+        "description": "A kind of thing the read permission of an AI tool covers.",
+        "enum": [
+          "chat",
+          "reply_cards",
+          "tasks"
+        ],
+        "title": "McpReadable",
+        "type": "string"
+      },
+      "McpWritable": {
+        "description": "A kind of thing the write permission of an AI tool covers.",
+        "enum": [
+          "chat",
+          "reply_cards"
+        ],
+        "title": "McpWritable",
+        "type": "string"
+      },
+      "McpConnectionUpdateDTO": {
+        "additionalProperties": false,
+        "description": "What the owner changes about one connection; a field left out stays.",
+        "properties": {
+          "member_ids": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Ids",
+            "description": "Replaces the staff members picked one by one; may be empty. An outsource member's id is refused like an unknown one."
+          },
+          "can_read": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can Read",
+            "description": "May read what `readable` lists, with each member it covers."
+          },
+          "can_write": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can Write",
+            "description": "May write what `writable` lists, as the owner, with each member it covers."
+          },
+          "all_members": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "All Members",
+            "description": "Covers every staff and outsource member on the roster at the moment of each call, later ones included. `members` and `all_outsource` are kept but do not count meanwhile."
+          },
+          "all_outsource": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "All Outsource",
+            "description": "Covers every outsource member on the roster at the moment of each call, later ones included. Outsource members cannot be picked singly. Kept, but does not count, while `all_members` is on."
+          }
+        },
+        "title": "McpConnectionUpdateDTO",
         "type": "object"
       }
     }
@@ -23922,12 +24277,6 @@
         }
       }
     },
-
-
-
-
-
-
     "/api/owner/avatar": {
       "delete": {
         "description": "- Removes the owner's personal avatar. Every place that draws the owner returns to the active theme's owner avatar, then the built-in icon.\n- Owner only: admins, ordinary agents and machine tokens cannot alter the owner's appearance.\n- Idempotent when there is no personal avatar.\n- Emits a `settings` event; a client holding the stream learns of this without polling.",
@@ -24369,7 +24718,7 @@
           "description": "List light reply-card rows (summary and decision digest, without the full body/options). status is waiting (the default, longest-waiting first), answered (the last 24 hours) or expired (the last 24 hours); a positive limit is applied after each pane is ordered. Every pane covers every card on the station, not only the cards you opened — pass opened_by to narrow a pane to the cards ONE member opened. Read one card in full with get_reply_card.",
           "include": true,
           "legacy": {
-            "descriptor": "{\n      \"description\": \"List light reply-card rows (summary and decision digest, without the full body/options). status is waiting (the default, longest-waiting first), answered (the last 24 hours) or expired (the last 24 hours); a positive limit is applied after each pane is ordered. Every pane covers every card on the station, not only the cards you opened \u2014 pass opened_by to narrow a pane to the cards ONE member opened. Read one card in full with get_reply_card.\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"limit\": {\n            \"anyOf\": [\n              {\n                \"type\": \"integer\"\n              },\n              {\n                \"type\": \"null\"\n              }\n            ],\n            \"default\": null,\n            \"description\": \"Maximum number of cards to return. It only ever truncates: 0, a negative value, or omitting the field all mean the WHOLE pane - never an empty result, never an error - and a value larger than the pane is silently harmless. So 'limit: 0' does not mean 'none'; if you pass 0 as a computed default you fetch everything. And since the answer is a plain list with no total and no truncation flag, a full pane and a truncated one look exactly the same.\",\n            \"title\": \"Limit\"\n          },\n          \"opened_by\": {\n            \"anyOf\": [\n              {\n                \"type\": \"string\"\n              },\n              {\n                \"type\": \"null\"\n              }\n            ],\n            \"default\": null,\n            \"description\": \"Keep only the cards OPENED BY this member id. Omitted, the pane carries every card on the station \\u2014 the rows have always named their opener, so what was missing is the filter, not the data. It is a plain string comparison against each card's opener and nothing resolves it, so an id nobody carries is NOT an error: it answers 200 with an EMPTY pane, byte for byte what a real member with no cards in that pane answers. An empty pane is therefore not evidence that nobody is waiting on you; it is equally evidence you misspelled the member. An EMPTY string - or one that is only whitespace - counts as NOT passing the field at all: you get the WHOLE pane, every member's cards included - the filter is what never empties it. That is the same convention limit follows for 0, and it cuts the same way: an empty opened_by does not mean 'nobody', so if you pass a computed value that came out empty you fetch everyone, and nothing in the answer says the filter was dropped.\",\n            \"title\": \"Opened By\"\n          },\n          \"status\": {\n            \"anyOf\": [\n              {\n                \"type\": \"string\"\n              },\n              {\n                \"type\": \"null\"\n              }\n            ],\n            \"default\": null,\n            \"title\": \"Status\"\n          }\n        },\n        \"type\": \"object\"\n      },\n      \"name\": \"list_reply_cards\"\n    }"
+            "descriptor": "{\n      \"description\": \"List light reply-card rows (summary and decision digest, without the full body/options). status is waiting (the default, longest-waiting first), answered (the last 24 hours) or expired (the last 24 hours); a positive limit is applied after each pane is ordered. Every pane covers every card on the station, not only the cards you opened — pass opened_by to narrow a pane to the cards ONE member opened. Read one card in full with get_reply_card.\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"limit\": {\n            \"anyOf\": [\n              {\n                \"type\": \"integer\"\n              },\n              {\n                \"type\": \"null\"\n              }\n            ],\n            \"default\": null,\n            \"description\": \"Maximum number of cards to return. It only ever truncates: 0, a negative value, or omitting the field all mean the WHOLE pane - never an empty result, never an error - and a value larger than the pane is silently harmless. So 'limit: 0' does not mean 'none'; if you pass 0 as a computed default you fetch everything. And since the answer is a plain list with no total and no truncation flag, a full pane and a truncated one look exactly the same.\",\n            \"title\": \"Limit\"\n          },\n          \"opened_by\": {\n            \"anyOf\": [\n              {\n                \"type\": \"string\"\n              },\n              {\n                \"type\": \"null\"\n              }\n            ],\n            \"default\": null,\n            \"description\": \"Keep only the cards OPENED BY this member id. Omitted, the pane carries every card on the station \\u2014 the rows have always named their opener, so what was missing is the filter, not the data. It is a plain string comparison against each card's opener and nothing resolves it, so an id nobody carries is NOT an error: it answers 200 with an EMPTY pane, byte for byte what a real member with no cards in that pane answers. An empty pane is therefore not evidence that nobody is waiting on you; it is equally evidence you misspelled the member. An EMPTY string - or one that is only whitespace - counts as NOT passing the field at all: you get the WHOLE pane, every member's cards included - the filter is what never empties it. That is the same convention limit follows for 0, and it cuts the same way: an empty opened_by does not mean 'nobody', so if you pass a computed value that came out empty you fetch everyone, and nothing in the answer says the filter was dropped.\",\n            \"title\": \"Opened By\"\n          },\n          \"status\": {\n            \"anyOf\": [\n              {\n                \"type\": \"string\"\n              },\n              {\n                \"type\": \"null\"\n              }\n            ],\n            \"default\": null,\n            \"title\": \"Status\"\n          }\n        },\n        \"type\": \"object\"\n      },\n      \"name\": \"list_reply_cards\"\n    }"
           },
           "name": "list_reply_cards",
           "order": 31
@@ -30777,7 +31126,7 @@
     },
     "/in": {
       "post": {
-        "description": "- Identity and purpose come SOLELY from the `?t=` token; the path cannot forge them.\n- The payload arrives as ONE chat message to the member and never wakes it.\n- Unknown, disabled and missing tokens all answer the SAME silent 200 — you cannot probe for one.\n- Verification by platform: `slack` (challenge echo + X-Slack-Signature), `github` (X-Hub-Signature-256); a failure is silently discarded.\n- A body over the 1 MiB cap is REFUSED 413 before the token is looked at \u2014 nothing is delivered and nothing is truncated.\n- A repeated `t` parameter is REFUSED 422 before any other check, the size cap included \u2014 nothing is delivered and nothing is recorded.\n- A body the sender cuts off mid-upload is REFUSED 500 \u2014 the part that did arrive is never delivered and never recorded, and the read error reaches the server log only.\n- A storage fault answers that same fixed 500; no internal error text ever reaches this caller.",
+        "description": "- Identity and purpose come SOLELY from the `?t=` token; the path cannot forge them.\n- The payload arrives as ONE chat message to the member and never wakes it.\n- Unknown, disabled and missing tokens all answer the SAME silent 200 — you cannot probe for one.\n- Verification by platform: `slack` (challenge echo + X-Slack-Signature), `github` (X-Hub-Signature-256); a failure is silently discarded.\n- A body over the 1 MiB cap is REFUSED 413 before the token is looked at — nothing is delivered and nothing is truncated.\n- A repeated `t` parameter is REFUSED 422 before any other check, the size cap included — nothing is delivered and nothing is recorded.\n- A body the sender cuts off mid-upload is REFUSED 500 — the part that did arrive is never delivered and never recorded, and the read error reaches the server log only.\n- A storage fault answers that same fixed 500; no internal error text ever reaches this caller.",
         "operationId": "handle_receive_webhook_in_post",
         "parameters": [
           {
@@ -30841,6 +31190,445 @@
           }
         },
         "summary": "Public webhook inlet — token-only (member/endpoint/purpose) delivery.",
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/mcp": {
+      "post": {
+        "summary": "MCP server for AI tools the owner allowed (Streamable HTTP, stateless).",
+        "description": "- For AI tools such as Claude, not for the console or members (those use `/api/mcp`). The body is ONE JSON-RPC 2.0 message of at most 256 KiB; a notification answers 202 with no body.\n- Methods: `initialize`, `ping`, `tools/list`, `tools/call`. Tools: `connect_member`, `read_replies`, `list_tasks` (these need `can_read`), `send_message`, `answer_reply_card` (these need `can_write`); `connect_member` also answers without `can_read`, but reads nothing. They reach only the members the connection covers; a call the owner has not turned on says so.\n- A message sent here is stored as the owner's own, with the tool's name in `meta.via_mcp`; no other route accepts that key. An answered card carries the name in `answer.answered_via`.\n- `answer_reply_card` takes `decision` cards only and needs the `version` the card was read with: a card that changed since is refused.\n- `send_message` and `read_replies` can hold the answer until the member replies, for at most 90 seconds; a tool that is cut off meanwhile gets nothing.\n- Needs an access token from `/oauth/token` as `Authorization: Bearer`. Without a valid one: 401, with a `WWW-Authenticate` header that names the protected-resource document.\n- The connection is read again for every call, so a disconnected tool is refused at once.\n- Reachable directly while enforce mode is on.",
+        "operationId": "handle_mcp_inlet_mcp_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The JSON-RPC response; a refused tool call is a result with `isError` true."
+          },
+          "202": {
+            "description": "A notification was accepted; no body."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/.well-known/oauth-protected-resource/mcp": {
+      "get": {
+        "summary": "OAuth protected-resource metadata of the MCP server for AI tools (RFC 9728).",
+        "description": "- Public: tells an AI tool which authorization server to use.",
+        "operationId": "handle_mcp_resource_metadata__well_known_oauth_protected_resource_mcp_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The metadata document."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/.well-known/oauth-authorization-server/oauth": {
+      "get": {
+        "summary": "OAuth authorization-server metadata for AI tools (RFC 8414).",
+        "description": "- Public. `authorization_endpoint` is a console page (`/oauth/authorize`), not an API route.",
+        "operationId": "handle_mcp_issuer_metadata__well_known_oauth_authorization_server_oauth_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The metadata document."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/oauth/register": {
+      "post": {
+        "summary": "Register an AI tool as an OAuth client (RFC 7591).",
+        "description": "- Public. Reads `client_name` and `redirect_uris` from a JSON body and ignores other fields; each redirect must be https, or http on the tool's own computer.\n- Nothing is stored: the returned `client_id` is the registration itself, signed by the station. It grants nothing until the owner allows a connection.\n- Errors use the OAuth shape (`error`, `error_description`).",
+        "operationId": "handle_mcp_register_oauth_register_post",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The registered client."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OAuth error, or the unified error envelope for 404."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/oauth/token": {
+      "post": {
+        "summary": "Exchange a one-time code or a refresh token for an access token (RFC 6749).",
+        "description": "- Public, form-encoded. `authorization_code` needs the code the owner's Allow produced (valid 5 minutes, usable once) and its PKCE `code_verifier`; `refresh_token` replaces the refresh token on every use, and the replaced one still works for one minute.\n- The access token is valid for one hour, only at `/mcp`, and is not a credential for any `/api/` route.\n- Errors use the OAuth shape (`error`, `error_description`).",
+        "operationId": "handle_mcp_token_oauth_token_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The access token and the next refresh token."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OAuth error, or the unified error envelope for 404."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/api/mcp-consents": {
+      "post": {
+        "summary": "Read or answer an AI tool's request to connect.",
+        "description": "- Owner only: the console's Allow page (`/oauth/authorize`) calls it with that page's query string.\n- Without `decision` it only says who is asking and where the browser goes next. `allow` turns on reading and writing with all members; the owner changes that in Settings. An answer also returns `redirect_url`, which carries a one-time code or the refusal back to the tool.\n- 400 when the request is incomplete, was not registered here, or asks for an unsupported way to sign in.",
+        "operationId": "handle_answer_mcp_consent_api_mcp_consents_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpConsentRequestDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpConsentDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/api/mcp-connections": {
+      "get": {
+        "summary": "List the AI tools the owner allowed.",
+        "description": "- Oldest first. Their credentials are on no wire.",
+        "operationId": "handle_list_mcp_connections_api_mcp_connections_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/McpConnectionDTO"
+                  },
+                  "type": "array",
+                  "title": "Response List Mcp Connections"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/api/mcp-connections/{connection_id}": {
+      "delete": {
+        "summary": "Disconnect one AI tool.",
+        "description": "- The tool's next call is refused; its tokens never work again.\n- Returns the remaining connections. 404 if the connection is absent.",
+        "operationId": "handle_disconnect_mcp_tool_api_mcp_connections__connection_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "title": "Connection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/McpConnectionDTO"
+                  },
+                  "type": "array",
+                  "title": "Response Disconnect Mcp Tool"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "x-mcp": {
+          "include": false
+        }
+      },
+      "patch": {
+        "summary": "Change what one AI tool may do.",
+        "description": "- Owner only. Applies from the tool's next call: every call reads the connection again.\n- 404 if the connection is absent; 422 when `member_ids` names someone who is not a current staff member.",
+        "operationId": "handle_update_mcp_connection_api_mcp_connections__connection_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "title": "Connection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpConnectionUpdateDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpConnectionDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
         "x-mcp": {
           "include": false
         }

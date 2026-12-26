@@ -101,6 +101,7 @@ This page lists what each term in the console and the user guide means, and whic
 - **Scheduled message**: a message sent to a member automatically at the frequency, time of day, and time zone you set, configured in the member details. See [Doing something on a schedule (Scheduled messages)](schedule.md).
 - **Webhook endpoint**: a URL that belongs to one member; when an outside service calls it, the content becomes a chat message to that member. See [Send outside events to members automatically (webhooks)](webhook.md).
 - **Endpoint ID**: the name in a webhook endpoint's URL. It cannot be changed after the endpoint is created.
+- **Connect via MCP**: lets an AI tool such as the Claude app talk to members and answer reply cards as you. See [Talk to members from the Claude app (Connect via MCP)](ai-tools.md).
 - **Signing Secret**: a shared secret that Slack and GitHub webhook endpoints use to verify a request really came from that service. See [Send outside events to members automatically (webhooks)](webhook.md).
 
 ## Account, security, and settings

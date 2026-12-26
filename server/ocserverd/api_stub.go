@@ -35,6 +35,7 @@ type apiServer struct {
 	// Join codes of the channel install command; never redeemable as claim codes.
 	channelJoinCodes  *machineClaimStore
 	passkeyCeremonies *passkeyCeremonyStore
+	mcpCodes          *mcpCodeStore
 	runtimeLogins     *runtimeLoginStore
 	runtimeUpgrades   *runtimeUpgradeStore
 	// keys is a POINTER on purpose: every gated route shares this one ring, so a

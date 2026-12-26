@@ -4,7 +4,7 @@ After reading this page, you will know what each settings subpage covers, the ra
 
 ## Opening settings
 
-Settings opens from the gear in the top bar. The settings home page lists its entries in groups, each under a small heading: **Context** (Global context, Roles, Task manuals), **System** (System update & backup, Security settings, General settings, Advanced settings), **Appearance** (Theme), and **Help** (User guide). The last one, "User guide", opens these guide pages; the others are the settings subpages. The path at the top of a subpage links back up one level.
+Settings opens from the gear in the top bar. The settings home page lists its entries in groups, each under a small heading: **Context** (Global context, Roles, Task manuals), **System** (System update & backup, Security settings, General settings, Advanced settings), **Integrations** (Connect to OffiCraft via MCP), **Appearance** (Theme), and **Help** (User guide). The last one, "User guide", opens these guide pages; the others are the settings subpages. The path at the top of a subpage links back up one level.
 
 ## Settings outside the settings page
 

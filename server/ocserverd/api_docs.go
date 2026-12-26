@@ -48,6 +48,7 @@ var docReadingOrder = []string{
 	"tasks",
 	"usage",
 	"mobile",
+	"ai-tools",
 	"sop",
 	"schedule",
 	"webhook",
