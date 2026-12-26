@@ -79,7 +79,7 @@ sg_ochome_open_count() {
 # PID_LEDGER is actors/live.sh's owned-pids file: a recorded pid still alive
 # means the warden is not down yet.
 sg_ochome_cleanup() {
-  local ns="${1:-}" ledger="${2:-}" p label pid n
+  local ns="${1:-}" ledger="${2:-}" p label state pid n
   if [ -z "$ns" ]; then sg_ochome_warn "this run has no namespace, so there is no OC_HOME it owns"; return 1; fi
   [[ "$ns" =~ ^[a-z0-9-]{1,16}$ ]] || { sg_ochome_warn "namespace '$ns' is not the warden's [a-z0-9-]{1,16}"; return 1; }
   p="$(sg_ochome_for "$ns")"
@@ -89,10 +89,21 @@ sg_ochome_cleanup() {
   sg_ochome_resolve "$p" || { sg_ochome_warn "refusing $p: $SG_OCHOME_WHY"; return 1; }
 
   label="$SG_OCHOME_WARDEN_LABEL.$ns"
-  command -v launchctl >/dev/null 2>&1 \
-    || { sg_ochome_warn "launchctl not found, cannot confirm $label is booted out — leaving $SG_OCHOME_REAL"; return 1; }
-  if launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; then
-    sg_ochome_warn "launchd label $label is still loaded — leaving $SG_OCHOME_REAL"; return 1
+  if [ "$(uname -s)" = Darwin ]; then
+    command -v launchctl >/dev/null 2>&1 \
+      || { sg_ochome_warn "launchctl not found, cannot confirm $label is booted out — leaving $SG_OCHOME_REAL"; return 1; }
+    if launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; then
+      sg_ochome_warn "launchd label $label is still loaded — leaving $SG_OCHOME_REAL"; return 1
+    fi
+  else
+    # An unknown unit answers "inactive". No answer at all means there is no user manager to ask.
+    state="$(XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" \
+      systemctl --user show --property=ActiveState --value "$label.service" 2>/dev/null)" || state=""
+    case "$state" in
+      inactive|failed) ;;
+      "") sg_ochome_warn "systemctl --user gave no answer, cannot confirm $label is stopped — leaving $SG_OCHOME_REAL"; return 1 ;;
+      *) sg_ochome_warn "systemd unit $label.service is $state — leaving $SG_OCHOME_REAL"; return 1 ;;
+    esac
   fi
   if [ -n "$ledger" ] && [ -f "$ledger" ]; then
     while IFS= read -r pid; do
