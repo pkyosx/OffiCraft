@@ -45,7 +45,7 @@ describe("McpConsentPage", () => {
         "要像講電話一樣來回，就勾選「看成員傳給你的訊息」。這個工具看到的內容會經過它的伺服器，你在它那邊的同一個帳號，在其他裝置也用得到。" +
         "它不能操作任務、回答請示卡，也看不到成員之間的對話。" +
         "按「允許」後會回到 claude.ai。如果不是你剛才開始的連接，請按「不允許」。" +
-        "之後可以在「設定 → 整合 → MCP」修改或中斷。不允許允許",
+        "之後可以在「設定 → 整合 → 透過 MCP 連接 OffiCraft」修改或中斷。不允許允許",
     );
     expect(answer.mock.calls).toEqual([[query]]);
     expect(goTo).not.toHaveBeenCalled();

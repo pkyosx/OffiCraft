@@ -215,7 +215,7 @@ func (s *apiServer) callMcpTool(conn *McpConnection, r *http.Request, name strin
 	m := pickMcpMember(members, a.Member)
 	if m == nil {
 		return "The user has not allowed this connection to talk to \"" + a.Member + "\", or the name is not clear. It can talk to: " +
-			mcpMemberNames(members) + ". The user can add members in OffiCraft under Settings > Integrations > MCP (設定 → 整合 → MCP).", false, true
+			mcpMemberNames(members) + ". The user can add members in OffiCraft under Settings > Integrations > Connect to OffiCraft via MCP (設定 → 整合 → 透過 MCP 連接 OffiCraft).", false, true
 	}
 	var after *ChatMessage
 	if a.After != "" {
@@ -273,7 +273,7 @@ func (s *apiServer) callMcpTool(conn *McpConnection, r *http.Request, name strin
 // mcpNotAllowed is what a tool passes on when the owner has not turned
 // something on for its connection.
 func mcpNotAllowed(what string) string {
-	return "The user has not let this connection " + what + ". They can turn it on in OffiCraft under Settings > Integrations > MCP (設定 → 整合 → MCP)."
+	return "The user has not let this connection " + what + ". They can turn it on in OffiCraft under Settings > Integrations > Connect to OffiCraft via MCP (設定 → 整合 → 透過 MCP 連接 OffiCraft)."
 }
 
 func (s *apiServer) mcpPresence(m *Member) string {

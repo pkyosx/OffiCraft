@@ -11,7 +11,7 @@ import { McpPermissionFields } from "./McpPermissionFields";
 import "./settings.css";
 import "./mcp-consent.css";
 
-/** 設定 › 整合 › MCP: the address to give an AI tool, and what each tool the
+/** 設定 › 整合 › 透過 MCP 連接 OffiCraft: the address to give an AI tool, and what each tool the
  * owner allowed may do. */
 export function McpIntegrationPage({ crumbs }: { crumbs: Crumb[] }) {
   const { t } = useI18n();

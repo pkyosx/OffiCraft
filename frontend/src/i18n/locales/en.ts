@@ -26,7 +26,7 @@ export const en: Dict = {
     textShowLess: "Show less",
   },
   aiTools: {
-    title: "MCP",
+    title: "Connect to OffiCraft via MCP",
     group: "Integrations",
     connected: "Connected tools",
     permissionsLabel: "What it can do",
@@ -54,7 +54,7 @@ export const en: Dict = {
     cannot: "It cannot work on tasks, answer reply cards, or see what members say to each other.",
     returnLead: "After you press Allow, you go back to ",
     returnTail: ". If you did not start this connection just now, press Don't allow.",
-    disconnectHint: "You can disconnect it later under Settings → Integrations → MCP, or change what it can do.",
+    disconnectHint: "You can disconnect it later under Settings → Integrations → Connect to OffiCraft via MCP, or change what it can do.",
     allow: "Allow",
     deny: "Don't allow",
     failedTitle: "Not connected",

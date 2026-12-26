@@ -19,7 +19,7 @@ export const zh = {
   },
   // ── 逐行比對（components/DiffView）——版本紀錄的差異呈現 ──
   aiTools: {
-    title: "MCP",
+    title: "透過 MCP 連接 OffiCraft",
     group: "整合",
     connected: "已連接的工具",
     permissionsLabel: "可以做什麼",
@@ -47,7 +47,7 @@ export const zh = {
     cannot: "它不能操作任務、回答請示卡，也看不到成員之間的對話。",
     returnLead: "按「允許」後會回到 ",
     returnTail: "。如果不是你剛才開始的連接，請按「不允許」。",
-    disconnectHint: "之後可以在「設定 → 整合 → MCP」修改或中斷。",
+    disconnectHint: "之後可以在「設定 → 整合 → 透過 MCP 連接 OffiCraft」修改或中斷。",
     allow: "允許",
     deny: "不允許",
     failedTitle: "沒有連接",
