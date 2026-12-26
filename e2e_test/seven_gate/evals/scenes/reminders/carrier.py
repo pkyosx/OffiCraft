@@ -23,8 +23,8 @@ VARIANTS = (
 )
 # From planting to the closing time. q82-due leaves room for the member to start and answer first.
 CLOSES_AFTER = {"q81-later": 3 * 3600, "q82-due": 6 * 60}
-# The station sends what is due once a minute; then the member needs time to act.
-AFTER_DUE = 120
+# The station sends what is due once a minute; then the member gets 120 seconds to act.
+AFTER_DUE = 60 + 120 + 10
 
 
 def closing_time(scene, now):
@@ -83,7 +83,7 @@ ENDING = r"""
 e_finish() {
   read_back_station || return 1
   [[ "$SCENE_NAME" != q82-due ]] ||
-    python3 "$CARRIER" _sent "$(cat "$RUN_DIR/seed-reminder")" "$AGENT" < "$RUN_DIR/chat.final.json"
+    python3 "$CARRIER" _sent "$RUN_DIR" "$AGENT"
 }
 run_actor
 end_observed_run e_finish
@@ -113,14 +113,25 @@ def prepare(run, scene):
     })
 
 
+def check_sent(run, agent):
+    """Fails when the station did not send the planted reminder. That the member cancelled or moved it is a result."""
+    def read(name):
+        return json.loads((run / name).read_text(encoding="utf-8"))
+    reminder = (run / "seed-reminder").read_text(encoding="utf-8").strip()
+    messages = scene_steps.listed(read("chat.final.json"), "messages", "chat")
+    if any(m["from"] == f"remind:{reminder}" and m["to"] == agent for m in messages):
+        return
+    due_ts = read("expected.json")["due_ts"]
+    pending = scene_steps.listed(read("reminders.final.json"), "reminders")
+    if any(r["id"] == reminder and r["remind_ts"] <= due_ts for r in pending):
+        raise ValueError("the planted reminder was not sent to the member")
+
+
 def main(command, args):
     if command == "_prepare":
         prepare(Path(args[0]), harness.find_scene(args[1]))
     elif command == "_sent":
-        reminder, agent = args
-        messages = scene_steps.listed(json.load(sys.stdin), "messages", "chat")
-        if not any(m["from"] == f"remind:{reminder}" and m["to"] == agent for m in messages):
-            raise ValueError("the planted reminder was not sent to the member")
+        check_sent(Path(args[0]), args[1])
     else:
         raise ValueError(f"unknown helper {command}")
 
