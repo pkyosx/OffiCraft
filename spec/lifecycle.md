@@ -305,6 +305,12 @@ ceiling of the warden lifetime setting (§1.6).
   machine (409) and the success answer at once. A passkey cannot be guessed, so nothing
   about it is counted as an unfinished join, and a refusal never raises the sign-in alert.
 
+  An external reply card's link (`/api/external-cards/{token}` and its sub-routes) hands
+  out no owner token, and the 192-bit signature in its token cannot be guessed. A token that
+  opens no card still takes a slot in a pool of its own and waits for the same floor before its
+  404; one that opens a card never touches that pool, so guessing neither slows a real link down nor takes a slot the
+  owner's login needs.
+
   The brake keeps NO failure history: there is no attempt counter, no exponential backoff,
   no lockout and no decay window (the unfinished-join count above only notifies; it never
   slows or refuses anyone). Each pool is the same two mechanisms:
