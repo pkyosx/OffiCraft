@@ -629,16 +629,19 @@ function AskForm({
   useEffect(() => hintRef.current?.focus(), []);
   const [openedAt] = useState(() => performance.now());
   const opening = () => performance.now() - openedAt < OPENING_PRESS_MS;
-  // A press begun that early stays too early however late it is let go.
+  // A pointer pressed that early stays too early however late it is let go. Not every
+  // press ends in a click (a scroll, a disabled button), so a key ends it too.
   const earlyPress = useRef(false);
   useEffect(() => {
     const press = () => void (earlyPress.current = opening());
     const pressDone = () => void (earlyPress.current = false);
     document.addEventListener("pointerdown", press, true);
     document.addEventListener("click", pressDone);
+    document.addEventListener("keydown", pressDone, true);
     return () => {
       document.removeEventListener("pointerdown", press, true);
       document.removeEventListener("click", pressDone);
+      document.removeEventListener("keydown", pressDone, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reads only when the form opened
   }, []);

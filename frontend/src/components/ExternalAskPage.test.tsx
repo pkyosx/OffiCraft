@@ -721,6 +721,17 @@ describe("changing the answer while it is under review", () => {
     await waitFor(() => expect(answerText()).toBe(after));
   });
 
+  it("after an early press that never became a click, Enter in the box sends the words", async () => {
+    await showReview({ optionIdxs: null, text: "原本的" });
+    redecide();
+    vi.advanceTimersByTime(300);
+    fireEvent.pointerDown(option(0));
+    vi.advanceTimersByTime(300);
+    retype("改過的");
+    fireEvent.keyDown(changeBox(), { key: "Enter" });
+    await waitFor(() => expect(answerText()).toBe("你的回覆改過的"));
+  });
+
   it("a form that has just opened stays open on 取消", async () => {
     await showReview({ optionIdxs: null, text: "原本的" }, { options: [] });
     redecide();
