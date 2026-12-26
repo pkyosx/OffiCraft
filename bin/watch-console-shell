@@ -1,0 +1,174 @@
+#!/usr/bin/env bash
+# officraft — is the published console page (bin/publish-console-shell) still the
+# only GitHub Pages site on its address, and still a page that came from main?
+# Read-only. .github/workflows/watch-console-shell.yml runs it every day.
+#
+#   bash bin/watch-console-shell
+#
+# Needs gh (signed in, or GH_TOKEN), jq, node and the full history of main.
+#
+# The page is published by hand, so main's frame may be newer than the page:
+# that is no problem here. What must hold is that the page is exactly what one
+# commit of main gives, and no older than a page published before it.
+#
+# What it cannot see: a private repository with a Pages site, because the
+# workflow's token reads only this repository and public ones; and a page put
+# back to an older version by someone who also rewrote the history of gh-pages.
+set -uo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT" || exit 1
+source "$ROOT/bin/lib/console-page.sh" || exit 1
+
+# A page takes a few minutes to appear after a push, and the network can fail.
+# Four steps may each wait this long: keep the sum below the workflow's
+# timeout-minutes.
+ATTEMPTS=3
+RETRY_SECONDS="${OC_WATCH_RETRY_SECONDS:-120}"
+
+SLUG="$(git remote get-url origin | sed -E 's#/$##; s#\.git$##; s#^.*[:/]([^/:]+/[^/]+)$#\1#')"
+OWNER="${SLUG%%/*}"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/watch-console-shell.XXXXXX")" || exit 1
+trap 'git worktree remove --force "$WORK/source" 2>/dev/null; rm -rf "$WORK"' EXIT
+
+lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+indent() { sed 's/^/    /'; }
+
+# with_retries <command...>: until it succeeds, at most ATTEMPTS times.
+with_retries() {
+  local attempt
+  for ((attempt = 1; ; attempt++)); do
+    "$@" && return 0
+    ((attempt < ATTEMPTS)) || return 1
+    sleep "$RETRY_SECONDS"
+  done
+}
+
+# report <title> <message>: in GitHub Actions also as an error on the run's page.
+report() {
+  printf 'FAIL — %s\n' "$2" >&2
+  if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+    local text="${2//'%'/%25}"
+    printf '::error title=%s::%s\n' "$1" "${text//$'\n'/%0A}"
+  fi
+}
+
+site_url() {
+  local host
+  host="$(lower "$OWNER").github.io"
+  if [[ "$(lower "$1")" == "$host" ]]; then
+    echo "https://$host/"
+  else
+    echo "https://$host/$1/"
+  fi
+}
+
+read_repos() {
+  gh api --paginate "users/$OWNER/repos?per_page=100" > "$WORK/repos.json" 2> "$WORK/gh.err" < /dev/null && return 0
+  indent < "$WORK/gh.err" >&2
+  return 1
+}
+
+check_no_other_site() {
+  local title="Other GitHub Pages sites" repos name has_pages own=no others="" count=0
+  if ! with_retries read_repos; then
+    report "$title" "The list of $OWNER's repositories could not be read from GitHub, $ATTEMPTS times in a row, so nobody knows whether another GitHub Pages site shares the console's address. Run this check again; if it keeps failing, read the error in the log."
+    return 1
+  fi
+  if ! repos="$(jq -r '.[] | [.full_name, (.has_pages | if type == "boolean" then tostring else error("has_pages is missing") end)] | @tsv' "$WORK/repos.json" 2> "$WORK/jq.err")"; then
+    indent < "$WORK/jq.err" >&2
+    report "$title" "GitHub's answer about $OWNER's repositories could not be understood, so nobody knows whether another GitHub Pages site shares the console's address. Run this check again; if it keeps failing, GitHub may have changed its API and bin/watch-console-shell must follow."
+    return 1
+  fi
+  while IFS=$'\t' read -r name has_pages; do
+    [[ -n "$name" ]] || continue
+    count=$((count + 1))
+    [[ "$has_pages" == true ]] || continue
+    if [[ "$(lower "$name")" == "$(lower "$SLUG")" ]]; then
+      own=yes
+    else
+      others+=$'\n'"  - $(site_url "${name##*/}") (repository $name)"
+    fi
+  done <<<"$repos"
+  if [[ -n "$others" ]]; then
+    report "$title" "Other GitHub Pages sites share the address of the OffiCraft console, so they can read the sign-in the console keeps in the browser:$others
+For each one, open the repository's Settings > Pages on GitHub and unpublish the site, or move the repository to another account. If you did not turn it on yourself, find out who did."
+  fi
+  if [[ "$own" == no ]]; then
+    report "$title" "GitHub listed $count repositories of $OWNER, but not $SLUG with GitHub Pages turned on. The console page is published from there, so either the list is incomplete and cannot be trusted, or the page was turned off. Look at Settings > Pages of $SLUG, then run this check again."
+  fi
+  [[ -z "$others" && "$own" == yes ]] || return 1
+  echo "[watch-console-shell] none of $OWNER's other public repositories has a GitHub Pages site ($count repositories read)"
+}
+
+# These three set variables of check_page_is_from_main.
+fetch_branches() {
+  git fetch --quiet origin refs/heads/main < /dev/null && main="$(git rev-parse FETCH_HEAD)" &&
+    git fetch --quiet origin refs/heads/gh-pages < /dev/null && page="$(git rev-parse FETCH_HEAD)"
+}
+make_page_again() {
+  out="$(GIT_AUTHOR_NAME=watch GIT_AUTHOR_EMAIL=watch@localhost GIT_COMMITTER_NAME=watch GIT_COMMITTER_EMAIL=watch@localhost \
+    bash "$WORK/source/bin/publish-console-shell" < /dev/null 2>&1)" && return 0
+  indent <<<"$out" >&2
+  return 1
+}
+compare_served_page() {
+  out="$(bash "$WORK/source/bin/publish-console-shell" --check < /dev/null 2>&1)" && return 0
+  indent <<<"$out" >&2
+  return 1
+}
+
+check_page_is_from_main() {
+  local title="The published console page" main page subject source earlier out
+  local republish="If you did not do this yourself, treat it as tampering: find out who can push to $SLUG. To put the right page back, run bin/publish-console-shell --push from an up-to-date main."
+  if ! with_retries fetch_branches; then
+    report "$title" "The branches main and gh-pages of $SLUG could not be read, $ATTEMPTS times in a row, so the published console page was not checked. Run this check again; if it keeps failing, see whether both branches still exist."
+    return 1
+  fi
+
+  subject="$(git log -1 --format=%s "$page")"
+  source="$(console_page_sources "$subject")"
+  if [[ -z "$source" ]]; then
+    report "$title" "The newest commit on gh-pages ($page) was not made by bin/publish-console-shell: its message is \"$subject\". $republish"
+    return 1
+  fi
+  # 🔴 Before anything of that commit runs below: anyone who can push to gh-pages
+  # can write any commit into the message.
+  if ! git merge-base --is-ancestor "$source" "$main" 2>/dev/null; then
+    report "$title" "The published page says it was made from commit $source, which is not in the history of main. $republish"
+    return 1
+  fi
+  while read -r earlier; do
+    if git merge-base --is-ancestor "$earlier" "$main" 2>/dev/null && ! git merge-base --is-ancestor "$earlier" "$source"; then
+      report "$title" "The published page was put back to an older version: it is now from commit $source, but a page from the newer commit $earlier was published before. An old page may trust a signing key that was since withdrawn. $republish"
+      return 1
+    fi
+  done < <(console_page_sources "$(git log --format=%s "$page")")
+
+  # That commit's own script, because it knows which files the page had then.
+  if ! git worktree add --quiet --detach "$WORK/source" "$source" < /dev/null; then
+    report "$title" "Commit $source could not be checked out, so the published console page was not checked. Read the error in the log, then run this check again."
+    return 1
+  fi
+  # The dry run compares the whole branch, --check only the files it expects: a
+  # page added beside them would be on the console's address too.
+  if ! with_retries make_page_again; then
+    report "$title" "The page of commit $source could not be made again to compare it with gh-pages. Read the error in the log, then run this check again."
+    return 1
+  fi
+  if [[ "$out" != *"gh-pages already holds this page"* ]]; then
+    indent <<<"$out" >&2
+    report "$title" "The files on gh-pages are not those of commit $source, which they claim to come from. The log lists what putting them right would change. $republish"
+    return 1
+  fi
+  if ! with_retries compare_served_page; then
+    report "$title" "The page that browsers get is not the one on gh-pages (commit $source), or could not be read, $ATTEMPTS times in a row. The log names the files. If GitHub Pages has an outage or the page was published minutes ago, run this check again later. Otherwise look at Settings > Pages of $SLUG: the source must be the root folder of gh-pages. $republish If that finds nothing to publish, run the last \"pages build and deployment\" again under Actions."
+    return 1
+  fi
+  indent <<<"$out"
+  echo "[watch-console-shell] the published page is the one of $source, a commit of main"
+}
+
+failed=0
+check_no_other_site || failed=1
+check_page_is_from_main || failed=1
+exit "$failed"
