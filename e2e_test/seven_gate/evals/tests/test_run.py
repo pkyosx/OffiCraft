@@ -72,7 +72,7 @@ python3 -c 'import os, sys, time; open(sys.argv[1], "w").write(str(os.getpid()))
 PROGRAMS = {
     "claude": '[ "$1 $2" = "auth status" ] && echo "{\\"loggedIn\\": ${FAKE_LOGIN:-true}, \\"email\\": \\"jane@example.com\\"}"',
     "codex": '[ "$1 $2" = "login status" ] && [ "${FAKE_LOGIN:-true}" = true ]',
-    "go": "", "tmux": "", "pdftotext": "",
+    "go": "", "tmux": "", "pdftotext": "", "file": "", "lsof": "", "uuidgen": "",
 }
 SEEDS = {"system_interaction.md": "rules\n", "boot_sequence.md": "boot\n", "boot_sequence_codex.md": "codex\n", "offboard.md": "bye\n"}
 
