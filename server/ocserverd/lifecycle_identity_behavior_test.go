@@ -1776,6 +1776,10 @@ var lifecycleNonRosterTicks = map[string]string{
 		"iterates SCHEDULED MESSAGE rows (ListAllEnabledScheduledMessages), not the " +
 		"member roster. It resolves a member only to deliver to it; no member row is " +
 		"read, stamped or filtered by kind anywhere in the pass.",
+	"runReminderTick": "" +
+		"iterates REMINDER rows whose time has come (ListRemindersDue), not the member " +
+		"roster. It resolves a member only to deliver to it; no member row is written or " +
+		"filtered by kind.",
 	"runSecretCardSweepTick": "" +
 		"iterates reply cards that hold a sealed value (ListReplyCardsHoldingSecret), not " +
 		"the member roster. It reads a member row only to ask whether that card's author " +

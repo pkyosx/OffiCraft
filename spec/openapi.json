@@ -6194,6 +6194,198 @@
         "title": "ReleaseCheckDTO",
         "type": "object"
       },
+      "ReminderCreateDTO": {
+        "additionalProperties": false,
+        "description": "Set a one-time reminder on a member or on a task. Send at most one of ``member_id`` and ``task_id``; with neither, it is for the caller. The owner is not a member, so the owner must send one of them.",
+        "properties": {
+          "body": {
+            "description": "What the member is told when it goes off. Not blank; same length limit as a chat message.",
+            "title": "Body",
+            "type": "string"
+          },
+          "member_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Remind this member. Only the owner and admins may name another member.",
+            "title": "Member Id"
+          },
+          "remind_ts": {
+            "description": "When it goes off, in epoch seconds. Must be in the future.",
+            "title": "Remind Ts",
+            "type": "number"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Remind whoever is executing this task when it goes off. The task must be open.",
+            "title": "Task Id"
+          }
+        },
+        "required": [
+          "body",
+          "remind_ts"
+        ],
+        "title": "ReminderCreateDTO",
+        "type": "object"
+      },
+      "ReminderDTO": {
+        "additionalProperties": false,
+        "description": "A one-time reminder that has not gone off yet. It is removed once it has been sent: the chat message is what remains. Exactly one of ``member_id`` and ``task_id`` is set.",
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "Who set it: ``owner`` or a member id.",
+            "title": "Created By",
+            "type": "string"
+          },
+          "created_ts": {
+            "title": "Created Ts",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "member_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member it reminds; ``null`` for a task's reminder.",
+            "title": "Member Id"
+          },
+          "recipient_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member it would remind if it went off now: for a task's reminder, whoever is executing the task; ``null`` while nobody is.",
+            "title": "Recipient Id"
+          },
+          "remind_ts": {
+            "description": "When it goes off, in epoch seconds.",
+            "title": "Remind Ts",
+            "type": "number"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The task it belongs to; ``null`` for a member's reminder. It reminds whoever is executing the task when it goes off.",
+            "title": "Task Id"
+          }
+        },
+        "required": [
+          "body",
+          "created_by",
+          "created_ts",
+          "id",
+          "member_id",
+          "recipient_id",
+          "remind_ts",
+          "task_id"
+        ],
+        "title": "ReminderDTO",
+        "type": "object"
+      },
+      "ReminderDeleteReceiptDTO": {
+        "additionalProperties": false,
+        "description": "Receipt of a cancelled reminder.",
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "deleted",
+          "id"
+        ],
+        "title": "ReminderDeleteReceiptDTO",
+        "type": "object"
+      },
+      "ReminderListDTO": {
+        "additionalProperties": false,
+        "description": "Reminders that have not gone off yet, soonest first.",
+        "properties": {
+          "reminders": {
+            "items": {
+              "$ref": "#/components/schemas/ReminderDTO"
+            },
+            "title": "Reminders",
+            "type": "array"
+          }
+        },
+        "required": [
+          "reminders"
+        ],
+        "title": "ReminderListDTO",
+        "type": "object"
+      },
+      "ReminderUpdateDTO": {
+        "additionalProperties": false,
+        "description": "Change a reminder's text, its time, or both. Omitted fields stay as they are.",
+        "properties": {
+          "body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the member is told when it goes off. Not blank; same length limit as a chat message.",
+            "title": "Body"
+          },
+          "remind_ts": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it goes off, in epoch seconds. Must be in the future.",
+            "title": "Remind Ts"
+          }
+        },
+        "title": "ReminderUpdateDTO",
+        "type": "object"
+      },
       "ReplyCardAnswerBriefDTO": {
         "additionalProperties": false,
         "description": "The decision DIGEST on a light answered list row (``list_reply_cards``): ``option_idxs`` (null = free text only) plus ``options`` — the ORIGINAL wording of EVERY circled option, one entry per ``option_idxs`` entry and in the same order, ``text`` truncated to a preview, and ``attachments`` as a COUNT. The full answer (the untruncated text, the attachment refs) rides ``get_reply_card``.",
@@ -25004,6 +25196,308 @@
           },
           "name": "check_release",
           "order": 3
+        }
+      }
+    },
+    "/api/reminders": {
+      "get": {
+        "description": "- A member sees its own and those of tasks it executes, and may name any task. The owner and admins see all of them.\n- Sent or cancelled reminders are not listed.",
+        "operationId": "handle_list_reminders_api_reminders_get",
+        "parameters": [
+          {
+            "description": "Only the reminders this member would get if they went off now: its own, and those of tasks it executes.",
+            "in": "query",
+            "name": "recipient_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Recipient Id"
+            }
+          },
+          {
+            "description": "Only the reminders of these tasks. Repeatable (``?task_ids=<id>&task_ids=<id>``).",
+            "in": "query",
+            "name": "task_ids",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Task Ids",
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderListDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "List reminders that have not gone off yet, soonest first.",
+        "x-mcp": {
+          "description": "List reminders that have not gone off yet, soonest first.\n\n- A member sees its own and those of tasks it executes, and may name any task. The owner and admins see all of them.\n- Sent or cancelled reminders are not listed.",
+          "include": true,
+          "legacy": {
+            "descriptor": "{\n      \"description\": \"List reminders that have not gone off yet, soonest first.\\n\\n- A member sees its own and those of tasks it executes, and may name any task. The owner and admins see all of them.\\n- Sent or cancelled reminders are not listed.\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"recipient_id\": {\n            \"type\": \"string\",\n            \"description\": \"Only the reminders this member would get if they went off now: its own, and those of tasks it executes.\"\n          },\n          \"task_ids\": {\n            \"type\": \"array\",\n            \"items\": {\n              \"type\": \"string\"\n            },\n            \"description\": \"Only the reminders of these tasks.\"\n          }\n        },\n        \"additionalProperties\": false,\n        \"type\": \"object\"\n      },\n      \"name\": \"list_reminders\"\n    }"
+          },
+          "name": "list_reminders",
+          "order": 138
+        }
+      },
+      "post": {
+        "description": "- With neither `member_id` nor `task_id` it is for you. With `task_id` it goes to whoever is executing the task at that time, and is cancelled when the task closes.\n- It does not check whether the work was done, and it does not wake a stopped member: the message waits until the member is back.\n- Set it early enough to finish the work before the time you promised.\n- 403 for another member or a task you do not execute, unless you are an admin; 409 for a closed task; 422 for a time that is not in the future.",
+        "operationId": "handle_create_reminder_api_reminders_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReminderCreateDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Set a one-time reminder. At that time the server sends the text as a chat message, once, and the reminder is gone. Use it when you promise something by a time, or need to look at something later.",
+        "x-mcp": {
+          "description": "Set a one-time reminder. At that time the server sends the text as a chat message, once, and the reminder is gone. Use it when you promise something by a time, or need to look at something later.\n\n- With neither `member_id` nor `task_id` it is for you. With `task_id` it goes to whoever is executing the task at that time, and is cancelled when the task closes.\n- It does not check whether the work was done, and it does not wake a stopped member: the message waits until the member is back.\n- Set it early enough to finish the work before the time you promised.\n- 403 for another member or a task you do not execute, unless you are an admin; 409 for a closed task; 422 for a time that is not in the future.",
+          "include": true,
+          "legacy": {
+            "descriptor": "{\n      \"description\": \"Set a one-time reminder. At that time the server sends the text as a chat message, once, and the reminder is gone. Use it when you promise something by a time, or need to look at something later.\\n\\n- With neither `member_id` nor `task_id` it is for you. With `task_id` it goes to whoever is executing the task at that time, and is cancelled when the task closes.\\n- It does not check whether the work was done, and it does not wake a stopped member: the message waits until the member is back.\\n- Set it early enough to finish the work before the time you promised.\\n- 403 for another member or a task you do not execute, unless you are an admin; 409 for a closed task; 422 for a time that is not in the future.\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"body\": {\n            \"type\": \"string\",\n            \"description\": \"What the member is told. It must make sense without this conversation: who asked, whom you are waiting for, and what to do then. At most {{chat_body_max_chars}} characters.\"\n          },\n          \"remind_ts\": {\n            \"type\": \"number\",\n            \"description\": \"When it goes off, in epoch seconds. Must be in the future.\"\n          },\n          \"task_id\": {\n            \"type\": \"string\",\n            \"description\": \"The task this is about. Leave out if it belongs to no task.\"\n          },\n          \"member_id\": {\n            \"type\": \"string\",\n            \"description\": \"Another member to remind. Admins only.\"\n          }\n        },\n        \"required\": [\n          \"body\",\n          \"remind_ts\"\n        ],\n        \"additionalProperties\": false,\n        \"type\": \"object\"\n      },\n      \"name\": \"create_reminder\"\n    }"
+          },
+          "name": "create_reminder",
+          "order": 139
+        }
+      }
+    },
+    "/api/reminders/{reminder_id}": {
+      "delete": {
+        "description": "- The owner and admins may cancel any reminder. A member may cancel its own and those of tasks it executes; 403 for any other.\n- 404 if it does not exist, was already sent, or was already cancelled.",
+        "operationId": "handle_delete_reminder_api_reminders__reminder_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reminder_id",
+            "required": true,
+            "schema": {
+              "title": "Reminder Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderDeleteReceiptDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Cancel a reminder that has not gone off yet.",
+        "x-mcp": {
+          "description": "Cancel a reminder that has not gone off yet.\n\n- The owner and admins may cancel any reminder. A member may cancel its own and those of tasks it executes; 403 for any other.\n- 404 if it does not exist, was already sent, or was already cancelled.",
+          "include": true,
+          "legacy": {
+            "descriptor": "{\n      \"description\": \"Cancel a reminder that has not gone off yet.\\n\\n- The owner and admins may cancel any reminder. A member may cancel its own and those of tasks it executes; 403 for any other.\\n- 404 if it does not exist, was already sent, or was already cancelled.\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"reminder_id\": {\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"reminder_id\"\n        ],\n        \"additionalProperties\": false,\n        \"type\": \"object\"\n      },\n      \"name\": \"delete_reminder\"\n    }"
+          },
+          "name": "delete_reminder",
+          "order": 140
+        }
+      },
+      "patch": {
+        "description": "- The owner and admins may change any reminder. A member may change its own and those of tasks it executes; 403 for any other.\n- Whom it reminds cannot change: cancel it and set a new one.\n- 404 if it does not exist or was already sent; 422 for a time that is not in the future.",
+        "operationId": "handle_update_reminder_api_reminders__reminder_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reminder_id",
+            "required": true,
+            "schema": {
+              "title": "Reminder Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReminderUpdateDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Change the text or the time of a reminder that has not gone off yet.",
+        "x-mcp": {
+          "description": "Change the text or the time of a reminder that has not gone off yet.\n\n- The owner and admins may change any reminder. A member may change its own and those of tasks it executes; 403 for any other.\n- Whom it reminds cannot change: cancel it and set a new one.\n- 404 if it does not exist or was already sent; 422 for a time that is not in the future.",
+          "include": true,
+          "legacy": {
+            "descriptor": "{\n      \"description\": \"Change the text or the time of a reminder that has not gone off yet.\\n\\n- The owner and admins may change any reminder. A member may change its own and those of tasks it executes; 403 for any other.\\n- Whom it reminds cannot change: cancel it and set a new one.\\n- 404 if it does not exist or was already sent; 422 for a time that is not in the future.\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"reminder_id\": {\n            \"type\": \"string\"\n          },\n          \"body\": {\n            \"type\": \"string\",\n            \"description\": \"What the member is told. It must make sense without this conversation: who asked, whom you are waiting for, and what to do then. At most {{chat_body_max_chars}} characters.\"\n          },\n          \"remind_ts\": {\n            \"type\": \"number\",\n            \"description\": \"When it goes off, in epoch seconds. Must be in the future.\"\n          }\n        },\n        \"required\": [\n          \"reminder_id\"\n        ],\n        \"additionalProperties\": false,\n        \"type\": \"object\"\n      },\n      \"name\": \"update_reminder\"\n    }"
+          },
+          "name": "update_reminder",
+          "order": 141
         }
       }
     },

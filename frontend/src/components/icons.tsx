@@ -485,6 +485,26 @@ export function ReplyIcon({
   );
 }
 
+export function AlarmIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <circle cx="12" cy="13" r="8" />
+      <path d="M12 9v4l2 2" />
+      <path d="M5 3 2 6" />
+      <path d="m22 6-3-3" />
+    </svg>
+  );
+}
+
+export function PlusIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <path d="M12 5v14" />
+      <path d="M5 12h14" />
+    </svg>
+  );
+}
+
 /** Clock glyph — step 耗時 stamps + the 等待外部 reason row. */
 export function ClockIcon({ size = 16, className }: IconProps) {
   return (
@@ -1001,6 +1021,18 @@ export function QrCodeIcon({ size = 16, className }: IconProps) {
       <path d="M16 12h1" />
       <path d="M21 12v.01" />
       <path d="M12 21v-1" />
+    </svg>
+  );
+}
+
+/** lucide "calendar". */
+export function CalendarIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <path d="M8 2v4" />
+      <path d="M16 2v4" />
+      <rect width="18" height="18" x="3" y="4" rx="2" />
+      <path d="M3 10h18" />
     </svg>
   );
 }

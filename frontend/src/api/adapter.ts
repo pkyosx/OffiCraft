@@ -64,6 +64,7 @@ import type {
   TeardownHereResultView,
   BootstrapResultView,
   MachineView,
+  ReminderView,
 } from "../types";
 
 /**
@@ -1230,6 +1231,21 @@ export interface OutsourceWorkerView {
    * (T-197 then removed that DTO outright — both kinds read back `MemberDTO`,
    * which does not carry the three flags either.)
    * If you need "was this move dispatched?", read the relocate's own answer. */
+}
+
+/** Which reminders to list: what this member would get now, its own and those of
+ * the tasks it executes, or the ones of these tasks. */
+export type ReminderFilter = { recipientId: string } | { taskIds: readonly string[] };
+
+/** A new reminder, on a member or on a task. */
+export type ReminderCreate = { body: string; remindTs: number } & (
+  | { memberId: string }
+  | { taskId: string }
+);
+
+export interface ReminderUpdate {
+  body?: string;
+  remindTs?: number;
 }
 
 /** One of the owner's chat-list groups (GET /api/chat/groups). */
@@ -2691,6 +2707,13 @@ export interface Api {
    * removes them. 422 on a blank or over-long entry, too many entries, or a
    * member who is not on the roster; nothing is written then. */
   putChatSuggestedReplies(memberId: string, replies: string[]): Promise<string[]>;
+  /** Every pending reminder of every member and task, soonest first. */
+  listReminders(filter: ReminderFilter): Promise<ReminderView[]>;
+  /** 422 on a blank body or a time that is not in the future, 409 on a closed task. */
+  createReminder(reminder: ReminderCreate): Promise<ReminderView>;
+  /** 404 once it was sent or cancelled. */
+  updateReminder(id: string, change: ReminderUpdate): Promise<ReminderView>;
+  deleteReminder(id: string): Promise<void>;
   /** The owner's 建議回覆 per task type: type key → sentences in display order.
    * A type with none is absent. */
   getTaskManualSuggestedReplies(): Promise<Record<string, string[]>>;

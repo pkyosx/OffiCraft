@@ -1782,6 +1782,34 @@
     "mcp_tool": "update_external_card",
     "method": "PATCH",
     "path": "/api/reply-cards/{card_id}/external",
+      "requires": "agent"
+    },
+    {
+      "auth": "gated",
+    "mcp_tool": "list_reminders",
+    "method": "GET",
+    "path": "/api/reminders",
+    "requires": "agent"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": "create_reminder",
+    "method": "POST",
+    "path": "/api/reminders",
+    "requires": "agent"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": "delete_reminder",
+    "method": "DELETE",
+    "path": "/api/reminders/{reminder_id}",
+    "requires": "agent"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": "update_reminder",
+    "method": "PATCH",
+    "path": "/api/reminders/{reminder_id}",
     "requires": "agent"
   }
 ]

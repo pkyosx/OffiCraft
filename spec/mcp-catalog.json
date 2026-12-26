@@ -5141,6 +5141,97 @@
       }
     }
   }
-}
+},
+    {
+      "description": "List reminders that have not gone off yet, soonest first.\n\n- A member sees its own and those of tasks it executes, and may name any task. The owner and admins see all of them.\n- Sent or cancelled reminders are not listed.",
+      "inputSchema": {
+        "properties": {
+          "recipient_id": {
+            "type": "string",
+            "description": "Only the reminders this member would get if they went off now: its own, and those of tasks it executes."
+          },
+          "task_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Only the reminders of these tasks."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "name": "list_reminders"
+    },
+    {
+      "description": "Set a one-time reminder. At that time the server sends the text as a chat message, once, and the reminder is gone. Use it when you promise something by a time, or need to look at something later.\n\n- With neither `member_id` nor `task_id` it is for you. With `task_id` it goes to whoever is executing the task at that time, and is cancelled when the task closes.\n- It does not check whether the work was done, and it does not wake a stopped member: the message waits until the member is back.\n- Set it early enough to finish the work before the time you promised.\n- 403 for another member or a task you do not execute, unless you are an admin; 409 for a closed task; 422 for a time that is not in the future.",
+      "inputSchema": {
+        "properties": {
+          "body": {
+            "type": "string",
+            "description": "What the member is told. It must make sense without this conversation: who asked, whom you are waiting for, and what to do then. At most 4,000 characters."
+          },
+          "remind_ts": {
+            "type": "number",
+            "description": "When it goes off, in epoch seconds. Must be in the future."
+          },
+          "task_id": {
+            "type": "string",
+            "description": "The task this is about. Leave out if it belongs to no task."
+          },
+          "member_id": {
+            "type": "string",
+            "description": "Another member to remind. Admins only."
+          }
+        },
+        "required": [
+          "body",
+          "remind_ts"
+        ],
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "name": "create_reminder"
+    },
+    {
+      "description": "Cancel a reminder that has not gone off yet.\n\n- The owner and admins may cancel any reminder. A member may cancel its own and those of tasks it executes; 403 for any other.\n- 404 if it does not exist, was already sent, or was already cancelled.",
+      "inputSchema": {
+        "properties": {
+          "reminder_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reminder_id"
+        ],
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "name": "delete_reminder"
+    },
+    {
+      "description": "Change the text or the time of a reminder that has not gone off yet.\n\n- The owner and admins may change any reminder. A member may change its own and those of tasks it executes; 403 for any other.\n- Whom it reminds cannot change: cancel it and set a new one.\n- 404 if it does not exist or was already sent; 422 for a time that is not in the future.",
+      "inputSchema": {
+        "properties": {
+          "reminder_id": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "description": "What the member is told. It must make sense without this conversation: who asked, whom you are waiting for, and what to do then. At most 4,000 characters."
+          },
+          "remind_ts": {
+            "type": "number",
+            "description": "When it goes off, in epoch seconds. Must be in the future."
+          }
+        },
+        "required": [
+          "reminder_id"
+        ],
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "name": "update_reminder"
+    }
   ]
 }

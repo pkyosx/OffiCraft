@@ -47,7 +47,7 @@ NOT_INHERITED = (
     "OC_E2E_LIVE_AGENT", "OC_SG_ACTOR", "OC_SG_DETACHED", "OC_SG_NAMESPACE", "OC_SG_OCWARDEN",
     "OC_SG_PEER", "OC_SG_SKIP_STEP", "OC_SG_USER_ADDITIONS",
 )
-INSTALLED = ("git", "go", "tmux", "pdftotext")
+INSTALLED = ("git", "go", "tmux", "pdftotext", "file", "lsof", "uuidgen")
 
 
 class BatchError(Exception):

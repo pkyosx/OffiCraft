@@ -433,6 +433,7 @@ func (s *apiServer) closeTask(
 	now := nowSecs()
 	trigger := requestTrigger(r)
 	var closed Task
+	cancelledReminders := false
 	err = s.dal.inTx(func(tx *writeTx) error {
 		cur, err := getTaskOn(tx, taskID)
 		if err != nil {
@@ -456,6 +457,9 @@ func (s *apiServer) closeTask(
 		cur.ClosedTS = now
 		cur.UpdatedTS = now
 		closed = *cur
+		if cancelledReminders, err = deleteRemindersOfTaskOn(tx, taskID); err != nil {
+			return err
+		}
 		return putTaskOn(tx, *cur, taskWriteUpsert)
 	})
 	if err != nil {
@@ -463,6 +467,9 @@ func (s *apiServer) closeTask(
 		return
 	}
 	s.afterTaskClosed(&closed, now, trigger)
+	if cancelledReminders {
+		s.publishReminders(trigger)
+	}
 	s.writeTaskWriteReceipt(w, closed)
 }
 
@@ -1934,7 +1941,7 @@ func (s *apiServer) HandleReassignTaskApiTasksTaskIdReassignPost(w http.Response
 		if displacedKind == TaskExecutorOutsource && displaced != "" {
 			s.dismissOutsourceWorkerByID(displaced, now, trigger)
 		}
-		s.publishTask(saved, trigger)
+		s.publishTaskHandover(saved, trigger)
 		if displaced != "" {
 			s.hub.Publish("task", "patch", "task", wireOwnerID+"::"+saved.ID,
 				map[string]any{"id": saved.ID, "status": saved.Status, "priority": saved.Priority},
@@ -1977,7 +1984,7 @@ func (s *apiServer) HandleReassignTaskApiTasksTaskIdReassignPost(w http.Response
 		}
 	}
 
-	s.publishTask(saved, trigger)
+	s.publishTaskHandover(saved, trigger)
 	if leaving != "" && leaving != saved.ExecutorID {
 		s.hub.Publish("task", "patch", "task", wireOwnerID+"::"+saved.ID,
 			map[string]any{"id": saved.ID, "status": saved.Status, "priority": saved.Priority},
@@ -2023,7 +2030,7 @@ func (s *apiServer) HandleClaimTaskApiTasksTaskIdClaimPost(w http.ResponseWriter
 		writeTxError(w, err)
 		return
 	}
-	s.publishTask(claimed, trigger)
+	s.publishTaskHandover(claimed, trigger)
 	if claimed.ReassignedFromKind == TaskExecutorOutsource && claimed.ReassignedFrom != "" {
 		s.dismissOutsourceWorkerByID(claimed.ReassignedFrom, now, trigger)
 	}

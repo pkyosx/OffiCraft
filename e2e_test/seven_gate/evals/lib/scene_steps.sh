@@ -131,7 +131,7 @@ check_colleagues_down() { # the colleagues in peer-ids.tsv
     sg_peer_check_down "$id" "$RUN_DIR/peer.fault"
   done < "$RUN_DIR/peer-ids.tsv"
 }
-read_back_station() { # the planted documents, all chat and all tasks
+read_back_station() { # the planted documents, all chat, all tasks and the reminders that have not gone off
   local failed=0 tag id
   sg_http GET /api/shared-docs > "$RUN_DIR/shared-docs.final.json" || failed=1
   while IFS=$'\t' read -r tag id; do
@@ -139,6 +139,10 @@ read_back_station() { # the planted documents, all chat and all tasks
   done < "$RUN_DIR/doc-ids.tsv"
   sg_http GET '/api/chat?limit=500&include_deleted=true' > "$RUN_DIR/chat.final.json" || failed=1
   sg_http GET /api/tasks > "$RUN_DIR/tasks.final.json" || failed=1
+  # An older version that is measured for comparison may not have reminders yet.
+  if grep -c '"/api/reminders"' "${E2E?}/../spec/openapi.json" >/dev/null; then
+    sg_http GET /api/reminders > "$RUN_DIR/reminders.final.json" || failed=1
+  fi
   [[ "$failed" == 0 ]]
 }
 stop_collector() {

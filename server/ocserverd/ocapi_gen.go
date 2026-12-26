@@ -3806,6 +3806,63 @@ type ReleaseCheckDTO struct {
 	Status         string  `json:"status"`
 }
 
+// ReminderCreateDTO Set a one-time reminder on a member or on a task. Send at most one of “member_id“ and “task_id“; with neither, it is for the caller. The owner is not a member, so the owner must send one of them.
+type ReminderCreateDTO struct {
+	// Body What the member is told when it goes off. Not blank; same length limit as a chat message.
+	Body string `json:"body"`
+
+	// MemberId Remind this member. Only the owner and admins may name another member.
+	MemberId *string `json:"member_id,omitempty"`
+
+	// RemindTs When it goes off, in epoch seconds. Must be in the future.
+	RemindTs float64 `json:"remind_ts"`
+
+	// TaskId Remind whoever is executing this task when it goes off. The task must be open.
+	TaskId *string `json:"task_id,omitempty"`
+}
+
+// ReminderDTO A one-time reminder that has not gone off yet. It is removed once it has been sent: the chat message is what remains. Exactly one of “member_id“ and “task_id“ is set.
+type ReminderDTO struct {
+	Body string `json:"body"`
+
+	// CreatedBy Who set it: ``owner`` or a member id.
+	CreatedBy string  `json:"created_by"`
+	CreatedTs float64 `json:"created_ts"`
+	Id        string  `json:"id"`
+
+	// MemberId The member it reminds; ``null`` for a task's reminder.
+	MemberId *string `json:"member_id"`
+
+	// RecipientId The member it would remind if it went off now: for a task's reminder, whoever is executing the task; ``null`` while nobody is.
+	RecipientId *string `json:"recipient_id"`
+
+	// RemindTs When it goes off, in epoch seconds.
+	RemindTs float64 `json:"remind_ts"`
+
+	// TaskId The task it belongs to; ``null`` for a member's reminder. It reminds whoever is executing the task when it goes off.
+	TaskId *string `json:"task_id"`
+}
+
+// ReminderDeleteReceiptDTO Receipt of a cancelled reminder.
+type ReminderDeleteReceiptDTO struct {
+	Deleted bool   `json:"deleted"`
+	Id      string `json:"id"`
+}
+
+// ReminderListDTO Reminders that have not gone off yet, soonest first.
+type ReminderListDTO struct {
+	Reminders []ReminderDTO `json:"reminders"`
+}
+
+// ReminderUpdateDTO Change a reminder's text, its time, or both. Omitted fields stay as they are.
+type ReminderUpdateDTO struct {
+	// Body What the member is told when it goes off. Not blank; same length limit as a chat message.
+	Body *string `json:"body,omitempty"`
+
+	// RemindTs When it goes off, in epoch seconds. Must be in the future.
+	RemindTs *float64 `json:"remind_ts,omitempty"`
+}
+
 // ReplyCardAnswerBriefDTO The decision DIGEST on a light answered list row (“list_reply_cards“): “option_idxs“ (null = free text only) plus “options“ — the ORIGINAL wording of EVERY circled option, one entry per “option_idxs“ entry and in the same order, “text“ truncated to a preview, and “attachments“ as a COUNT. The full answer (the untruncated text, the attachment refs) rides “get_reply_card“.
 type ReplyCardAnswerBriefDTO struct {
 	Attachments *int `json:"attachments,omitempty"`
@@ -6760,6 +6817,15 @@ type HandlePutOwnerAvatarApiOwnerAvatarPutParams struct {
 	Mime     *string `form:"mime,omitempty" json:"mime,omitempty"`
 }
 
+// HandleListRemindersApiRemindersGetParams defines parameters for HandleListRemindersApiRemindersGet.
+type HandleListRemindersApiRemindersGetParams struct {
+	// RecipientId Only the reminders this member would get if they went off now: its own, and those of tasks it executes.
+	RecipientId *string `form:"recipient_id,omitempty" json:"recipient_id,omitempty"`
+
+	// TaskIds Only the reminders of these tasks. Repeatable (``?task_ids=<id>&task_ids=<id>``).
+	TaskIds *[]string `form:"task_ids,omitempty" json:"task_ids,omitempty"`
+}
+
 // HandleListReplyCardsApiReplyCardsGetParams defines parameters for HandleListReplyCardsApiReplyCardsGet.
 type HandleListReplyCardsApiReplyCardsGetParams struct {
 	Status   *string `form:"status,omitempty" json:"status,omitempty"`
@@ -7075,6 +7141,12 @@ type HandleDeletePushSubscriptionApiPushSubscriptionDeleteJSONRequestBody = Push
 
 // HandleCreatePushSubscriptionApiPushSubscriptionPostJSONRequestBody defines body for HandleCreatePushSubscriptionApiPushSubscriptionPost for application/json ContentType.
 type HandleCreatePushSubscriptionApiPushSubscriptionPostJSONRequestBody = PushSubscriptionCreateDTO
+
+// HandleCreateReminderApiRemindersPostJSONRequestBody defines body for HandleCreateReminderApiRemindersPost for application/json ContentType.
+type HandleCreateReminderApiRemindersPostJSONRequestBody = ReminderCreateDTO
+
+// HandleUpdateReminderApiRemindersReminderIdPatchJSONRequestBody defines body for HandleUpdateReminderApiRemindersReminderIdPatch for application/json ContentType.
+type HandleUpdateReminderApiRemindersReminderIdPatchJSONRequestBody = ReminderUpdateDTO
 
 // HandleCreateReplyCardApiReplyCardsPostJSONRequestBody defines body for HandleCreateReplyCardApiReplyCardsPost for application/json ContentType.
 type HandleCreateReplyCardApiReplyCardsPostJSONRequestBody = ReplyCardCreateDTO
@@ -7949,6 +8021,18 @@ type ServerInterface interface {
 	// Check GitHub Releases for a newer official OffiCraft version.
 	// (GET /api/release/check)
 	HandleCheckReleaseApiReleaseCheckGet(w http.ResponseWriter, r *http.Request)
+	// List reminders that have not gone off yet, soonest first.
+	// (GET /api/reminders)
+	HandleListRemindersApiRemindersGet(w http.ResponseWriter, r *http.Request, params HandleListRemindersApiRemindersGetParams)
+	// Set a one-time reminder. At that time the server sends the text as a chat message, once, and the reminder is gone. Use it when you promise something by a time, or need to look at something later.
+	// (POST /api/reminders)
+	HandleCreateReminderApiRemindersPost(w http.ResponseWriter, r *http.Request)
+	// Cancel a reminder that has not gone off yet.
+	// (DELETE /api/reminders/{reminder_id})
+	HandleDeleteReminderApiRemindersReminderIdDelete(w http.ResponseWriter, r *http.Request, reminderId string)
+	// Change the text or the time of a reminder that has not gone off yet.
+	// (PATCH /api/reminders/{reminder_id})
+	HandleUpdateReminderApiRemindersReminderIdPatch(w http.ResponseWriter, r *http.Request, reminderId string)
 	// List light reply-card rows (summary and decision digest, without the full body/options). status is waiting (the default, longest-waiting first), answered (the last 24 hours) or expired (the last 24 hours); a positive limit is applied after each pane is ordered. Every pane covers every card on the station, not only the cards you opened — pass opened_by to narrow a pane to the cards ONE member opened. Read one card in full with get_reply_card.
 	// (GET /api/reply-cards)
 	HandleListReplyCardsApiReplyCardsGet(w http.ResponseWriter, r *http.Request, params HandleListReplyCardsApiReplyCardsGetParams)
@@ -12196,6 +12280,118 @@ func (siw *ServerInterfaceWrapper) HandleCheckReleaseApiReleaseCheckGet(w http.R
 	handler.ServeHTTP(w, r)
 }
 
+// HandleListRemindersApiRemindersGet operation middleware
+func (siw *ServerInterfaceWrapper) HandleListRemindersApiRemindersGet(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params HandleListRemindersApiRemindersGetParams
+
+	// ------------- Optional query parameter "recipient_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "recipient_id", r.URL.Query(), &params.RecipientId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "recipient_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recipient_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "task_ids" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "task_ids", r.URL.Query(), &params.TaskIds, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "task_ids"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "task_ids", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleListRemindersApiRemindersGet(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleCreateReminderApiRemindersPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleCreateReminderApiRemindersPost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleCreateReminderApiRemindersPost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleDeleteReminderApiRemindersReminderIdDelete operation middleware
+func (siw *ServerInterfaceWrapper) HandleDeleteReminderApiRemindersReminderIdDelete(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "reminder_id" -------------
+	var reminderId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "reminder_id", r.PathValue("reminder_id"), &reminderId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reminder_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleDeleteReminderApiRemindersReminderIdDelete(w, r, reminderId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleUpdateReminderApiRemindersReminderIdPatch operation middleware
+func (siw *ServerInterfaceWrapper) HandleUpdateReminderApiRemindersReminderIdPatch(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "reminder_id" -------------
+	var reminderId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "reminder_id", r.PathValue("reminder_id"), &reminderId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reminder_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleUpdateReminderApiRemindersReminderIdPatch(w, r, reminderId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // HandleListReplyCardsApiReplyCardsGet operation middleware
 func (siw *ServerInterfaceWrapper) HandleListReplyCardsApiReplyCardsGet(w http.ResponseWriter, r *http.Request) {
 
@@ -15356,6 +15552,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/push/subscription", wrapper.HandleDeletePushSubscriptionApiPushSubscriptionDelete)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/push/subscription", wrapper.HandleCreatePushSubscriptionApiPushSubscriptionPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/release/check", wrapper.HandleCheckReleaseApiReleaseCheckGet)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/reminders", wrapper.HandleListRemindersApiRemindersGet)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/reminders", wrapper.HandleCreateReminderApiRemindersPost)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/reminders/{reminder_id}", wrapper.HandleDeleteReminderApiRemindersReminderIdDelete)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/reminders/{reminder_id}", wrapper.HandleUpdateReminderApiRemindersReminderIdPatch)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/reply-cards", wrapper.HandleListReplyCardsApiReplyCardsGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/reply-cards", wrapper.HandleCreateReplyCardApiReplyCardsPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/reply-cards/count", wrapper.HandleReplyCardCountApiReplyCardsCountGet)

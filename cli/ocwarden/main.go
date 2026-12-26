@@ -699,11 +699,13 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 	cfg := loadConfig(renv)
 	// Before anything below opens a connection: once joined, the warden's own
 	// stream, heartbeat, receipts, renewal and self-update all ride the channel.
+	var entry *localEntry
 	if cfg.Token != "" && cfg.ID != "" && !*once {
 		if ch := setupChannel(cfg, renv, func(format string, args ...any) {
 			fmt.Fprintf(out, "%s "+format+"\n", append([]any{time.Now().UTC().Format(time.RFC3339)}, args...)...)
 		}); ch != nil && ch.entry != nil {
-			defer ch.entry.close()
+			entry = ch.entry
+			defer entry.close()
 		}
 	}
 	runner := newCmdRunner(subprocessBudget)
@@ -732,6 +734,7 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	freeEntryPortOnStop(ctx, entry)
 
 	var wg sync.WaitGroup
 

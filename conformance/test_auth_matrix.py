@@ -501,6 +501,17 @@ def _matrix_answered_card(ctx: Ctx) -> str:
     return card_id
 
 
+def _matrix_reminder(ctx: Ctx) -> str:
+    r = ctx.client.post(
+        "/api/reminders",
+        json={"body": "conf matrix reminder", "remind_ts": 4102444800,
+              "member_id": ctx.agent_a.member_id},
+        headers={"Authorization": f"Bearer {ctx.owner_token}"},
+    )
+    assert r.status_code == 200, f"scratch reminder failed: {r.status_code} {r.text}"
+    return r.json()["id"]
+
+
 def _matrix_task(ctx: Ctx) -> str:
     """A fresh ad-hoc task EXECUTED BY agent A (owner-created scratch — the
     matrix probes authz faces; agent_self rows then act as the executor)."""
@@ -1179,6 +1190,29 @@ MATRIX: dict[str, Route] = {
             f"/api/members/{ctx.agent_a.member_id}"
             "/scheduled-messages/sch-conf-missing"
         ),
+    ),
+    # A member touches only its own reminders and those of tasks it executes, so
+    # agent B on agent A's reminder is the handler's 403.
+    "GET /api/reminders": Route(requires="agent"),
+    "POST /api/reminders": Route(
+        requires="agent",
+        overrides={"agent_other": 403},
+        body=lambda ctx, _i: {
+            "body": "conformance matrix reminder",
+            "remind_ts": 4102444800,
+            "member_id": ctx.agent_a.member_id,
+        },
+    ),
+    "PATCH /api/reminders/{reminder_id}": Route(
+        requires="agent",
+        overrides={"agent_other": 403},
+        path=lambda ctx, _i: f"/api/reminders/{_matrix_reminder(ctx)}",
+        body={"body": "conformance matrix reminder, changed"},
+    ),
+    "DELETE /api/reminders/{reminder_id}": Route(
+        requires="agent",
+        overrides={"agent_other": 403},
+        path=lambda ctx, _i: f"/api/reminders/{_matrix_reminder(ctx)}",
     ),
     # T-8b0d: the SAME bounded wake snapshot as /api/resume-summary, for a
     # TARGET member instead of the caller (control-others; member_id is a

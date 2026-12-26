@@ -123,7 +123,7 @@ func rollback(ops cutoverOps, p wardenPaths, old []byte, target string, logf fun
 	if unregistered != nil {
 		logf("WARN: launchd still does not know %s after re-bootstrap exited 0; kickstarting anyway", target)
 	}
-	if _, err := ops.run("launchctl", "kickstart", "-k", target); err != nil {
+	if _, err := ops.run("launchctl", "kickstart", target); err != nil {
 		if unregistered != nil {
 			return fmt.Errorf("re-bootstrap of the old shape exited 0 but registered nothing — launchd does not know %s, so the old job was never loaded; the plist to look at is %s: %w (the next verb then reported: %v)", target, p.plistPath, unregistered, err)
 		}

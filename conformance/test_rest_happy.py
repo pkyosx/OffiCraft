@@ -1587,6 +1587,22 @@ def _happy_scheduled_message(ctx: HCtx) -> tuple[str, str]:
     return ctx.agent.member_id, r.json()["id"]
 
 
+def _happy_reminder(ctx: HCtx) -> str:
+    r = ctx.client.post(
+        "/api/reminders",
+        json={"body": "conformance reminder", "remind_ts": 4102444800,
+              "member_id": ctx.agent.member_id},
+        headers=_auth(ctx.owner_token),
+    )
+    assert r.status_code == 200, f"happy reminder seed failed: {r.status_code} {r.text}"
+    return r.json()["id"]
+
+
+def _happy_reminders_path(ctx: HCtx) -> str:
+    _happy_reminder(ctx)
+    return f"/api/reminders?recipient_id={ctx.agent.member_id}"
+
+
 def _happy_restorable_revision(ctx: HCtx) -> str:
     """A restore path pointing at a revision that REALLY EXISTS.
 
@@ -2714,6 +2730,37 @@ HAPPY: dict[str, Happy] = {
             and d[0]["outcome"] == "delivered"
             and d[0]["body"] == "conf request-log seed"
             and d[0]["truncated"] is False,
+        ),
+    ),
+    "GET /api/reminders": Happy(
+        path=_happy_reminders_path,
+        check=lambda _c, r: _expect(r, lambda d: len(d["reminders"]) >= 1),
+    ),
+    "POST /api/reminders": Happy(
+        body=lambda ctx: {
+            "body": "conformance reminder created", "remind_ts": 4102444800,
+            "member_id": ctx.agent.member_id,
+        },
+        check=lambda _c, r: _expect(
+            r,
+            lambda d: d["body"] == "conformance reminder created"
+            and d["remind_ts"] == 4102444800
+            and d["task_id"] is None,
+        ),
+    ),
+    "PATCH /api/reminders/{reminder_id}": Happy(
+        path=lambda ctx: f"/api/reminders/{_happy_reminder(ctx)}",
+        body={"remind_ts": 4102448400},
+        check=lambda _c, r: _expect(
+            r,
+            lambda d: d["remind_ts"] == 4102448400
+            and d["body"] == "conformance reminder",
+        ),
+    ),
+    "DELETE /api/reminders/{reminder_id}": Happy(
+        path=lambda ctx: f"/api/reminders/{_happy_reminder(ctx)}",
+        check=lambda _c, r: _expect(
+            r, lambda d: d == {"id": d["id"], "deleted": True}
         ),
     ),
     # ── scheduled messages (T-f059) — the clock-driven twin of the webhook

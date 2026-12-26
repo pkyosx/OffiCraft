@@ -141,6 +141,7 @@ data: {"seq":42,"topic":"member","op":"patch","data":{"entity":"member","key":"o
     exception: a change to the workspace setting `task_due_soon_lead_minutes` rides `task`
     with `payload` `null`, owner-only, because it moves every task's due-soon state at
     once without writing a task
+  - `reminder`: `payload` is `null`; refetch `GET /api/reminders`
   - `task_manual`: `payload` is `null` (manual create/edit/delete)
   - `task_manual_suggested_reply`: `payload` is `null`; refetch `GET /api/task-manual-suggested-replies`
   - `shared_doc`: `{id}`; refetch `GET /api/shared-docs/{doc_id}`. A permanent delete rides `remove` with `deleted` true
@@ -150,7 +151,7 @@ data: {"seq":42,"topic":"member","op":"patch","data":{"entity":"member","key":"o
   parse them): `{owner}::{id}` for member/chat/reply_card/task/role_def,
   `{owner}::{type_key}` for task_manual, `{owner}::{doc_id}` for shared_doc, `{owner}::task.due_soon_lead_minutes` for the
   due-soon lead change on task,
-  `{owner}::{reader}::{peer}` for chat_read, the bare owner id for chat_group, chat_suggested_reply, task_manual_suggested_reply and settings,
+  `{owner}::{reader}::{peer}` for chat_read, the bare owner id for chat_group, chat_suggested_reply, task_manual_suggested_reply, reminder and settings,
   `{owner}::{role_key}` for insight, the bare owner id for global_context, the bare agent id for context/monitoring signals.
 
 ### 2.3 `trigger` — actor attribution (and the client-side echo rules)
@@ -250,7 +251,7 @@ relay; `chat_group` joined with the owner's chat-list groups; `chat_suggested_re
 the owner's per-member chat suggested replies; `task_manual_suggested_reply` joined with the
 owner's per-task-type suggested replies; `settings` joined so another open
 browser or device follows a settings change, the display preferences above all; `shared_doc` joined
-with shared documents; everything else
+with shared documents; `reminder` joined with one-time reminders; everything else
 is the M1 freeze):
 
 | topic | trigger | op |
@@ -263,6 +264,7 @@ is the M1 freeze):
 | `settings` | a `PATCH /api/settings` that stored at least one field; a `PUT /api/owner/avatar`, or a `DELETE /api/owner/avatar` that removed one; a theme delete that also cleared `display_theme` or rewrote `display_theme_schedule` (`DELETE /api/themes/{theme_id}`). Creating, editing or deleting a theme without touching those two settings does NOT emit it — a theme list is re-read when the theme settings are opened | patch |
 | `reply_card` | reply-card create / answer / answer revision / expire / the owner's snooze or unsnooze / the owner turning a card external or back, or revoking its link / a change of an external card's settings (`status` stays as it is) / an external person's answer or a change of it (`status` stays `waiting`) / the owner's confirmation of that answer | patch |
 | `task` | any durable task write (create / status / priority / plan / step / deps / executor assignment / terminate); a change to the workspace due-soon lead | patch |
+| `reminder` | reminder create / change / cancel; a reminder sent; a task close that cancelled its reminders; a change of who executes a task that has some | patch |
 | `task_manual` | manual create / edit / delete | patch |
 | `task_manual_suggested_reply` | one task type's list replaced (`PUT /api/task-manual-suggested-replies/{type_key}`); a manual delete that removed that type's list | patch |
 | `shared_doc` | shared-document create / replace / restore; the owner's permanent delete | patch / remove |
@@ -332,6 +334,7 @@ server's own deps-fulfill, not by eavesdropping on another member's stream):
 | `settings` | — (owner cockpit only) |
 | `reply_card` | the initiator (`from`) and, while the card's task is open, that task's acting executor (`task_executor`) — the one audience read from another row: the card stores only the task id, and a stored executor would go stale on reassignment. Owner cockpit only: the owner's snooze or unsnooze, a change of an external card's settings, and the revoking of its link, which change nothing an agent acts on; and an external person's answer and every change of it, which no agent may read or be told of until the owner confirms it. A snooze running out writes nothing and emits nothing; the cockpit refetches at `waiting_next_change_ts` |
 | `task` | the executor ONLY (NOT the creator, NOT dependents); an external person's answer, which turns the task to `waiting_owner`, is owner cockpit only, because no agent is told of that answer before the owner confirms it, and a change of that answer leaves the task alone; a reassign additionally fans one delta to the OLD executor — the row's executor just changed, so the person unassigned would otherwise be silently dropped from the audience |
+| `reminder` | — (owner cockpit only) |
 | `task_manual` | — (owner cockpit only) |
 | `task_manual_suggested_reply` | — (owner cockpit only) |
 | `shared_doc` | every agent connection (system broadcast): a shared document belongs to no one member |

@@ -3208,6 +3208,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reminders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List reminders that have not gone off yet, soonest first.
+         * @description - A member sees its own and those of tasks it executes, and may name any task. The owner and admins see all of them.
+         *     - Sent or cancelled reminders are not listed.
+         */
+        get: operations["handle_list_reminders_api_reminders_get"];
+        put?: never;
+        /**
+         * Set a one-time reminder. At that time the server sends the text as a chat message, once, and the reminder is gone. Use it when you promise something by a time, or need to look at something later.
+         * @description - With neither `member_id` nor `task_id` it is for you. With `task_id` it goes to whoever is executing the task at that time, and is cancelled when the task closes.
+         *     - It does not check whether the work was done, and it does not wake a stopped member: the message waits until the member is back.
+         *     - Set it early enough to finish the work before the time you promised.
+         *     - 403 for another member or a task you do not execute, unless you are an admin; 409 for a closed task; 422 for a time that is not in the future.
+         */
+        post: operations["handle_create_reminder_api_reminders_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reminders/{reminder_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancel a reminder that has not gone off yet.
+         * @description - The owner and admins may cancel any reminder. A member may cancel its own and those of tasks it executes; 403 for any other.
+         *     - 404 if it does not exist, was already sent, or was already cancelled.
+         */
+        delete: operations["handle_delete_reminder_api_reminders__reminder_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change the text or the time of a reminder that has not gone off yet.
+         * @description - The owner and admins may change any reminder. A member may change its own and those of tasks it executes; 403 for any other.
+         *     - Whom it reminds cannot change: cancel it and set a new one.
+         *     - 404 if it does not exist or was already sent; 422 for a time that is not in the future.
+         */
+        patch: operations["handle_update_reminder_api_reminders__reminder_id__patch"];
+        trace?: never;
+    };
     "/api/reply-cards": {
         parameters: {
             query?: never;
@@ -9815,6 +9870,103 @@ export interface components {
             release_url?: string | null;
             /** Status */
             status: string;
+        };
+        /**
+         * ReminderCreateDTO
+         * @description Set a one-time reminder on a member or on a task. Send at most one of ``member_id`` and ``task_id``; with neither, it is for the caller. The owner is not a member, so the owner must send one of them.
+         */
+        ReminderCreateDTO: {
+            /**
+             * Body
+             * @description What the member is told when it goes off. Not blank; same length limit as a chat message.
+             */
+            body: string;
+            /**
+             * Member Id
+             * @description Remind this member. Only the owner and admins may name another member.
+             */
+            member_id?: string | null;
+            /**
+             * Remind Ts
+             * @description When it goes off, in epoch seconds. Must be in the future.
+             */
+            remind_ts: number;
+            /**
+             * Task Id
+             * @description Remind whoever is executing this task when it goes off. The task must be open.
+             */
+            task_id?: string | null;
+        };
+        /**
+         * ReminderDTO
+         * @description A one-time reminder that has not gone off yet. It is removed once it has been sent: the chat message is what remains. Exactly one of ``member_id`` and ``task_id`` is set.
+         */
+        ReminderDTO: {
+            /** Body */
+            body: string;
+            /**
+             * Created By
+             * @description Who set it: ``owner`` or a member id.
+             */
+            created_by: string;
+            /** Created Ts */
+            created_ts: number;
+            /** Id */
+            id: string;
+            /**
+             * Member Id
+             * @description The member it reminds; ``null`` for a task's reminder.
+             */
+            member_id: string | null;
+            /**
+             * Recipient Id
+             * @description The member it would remind if it went off now: for a task's reminder, whoever is executing the task; ``null`` while nobody is.
+             */
+            recipient_id: string | null;
+            /**
+             * Remind Ts
+             * @description When it goes off, in epoch seconds.
+             */
+            remind_ts: number;
+            /**
+             * Task Id
+             * @description The task it belongs to; ``null`` for a member's reminder. It reminds whoever is executing the task when it goes off.
+             */
+            task_id: string | null;
+        };
+        /**
+         * ReminderDeleteReceiptDTO
+         * @description Receipt of a cancelled reminder.
+         */
+        ReminderDeleteReceiptDTO: {
+            /** Deleted */
+            deleted: boolean;
+            /** Id */
+            id: string;
+        };
+        /**
+         * ReminderListDTO
+         * @description Reminders that have not gone off yet, soonest first.
+         */
+        ReminderListDTO: {
+            /** Reminders */
+            reminders: components["schemas"]["ReminderDTO"][];
+        };
+        /**
+         * ReminderUpdateDTO
+         * @description Change a reminder's text, its time, or both. Omitted fields stay as they are.
+         */
+        ReminderUpdateDTO: {
+            /**
+             * Body
+             * @description What the member is told when it goes off. Not blank; same length limit as a chat message.
+             */
+            body?: string | null;
+            /**
+             * Remind Ts
+             * @description When it goes off, in epoch seconds. Must be in the future.
+             */
+            remind_ts?: number | null;
         };
         /**
          * ReplyCardAnswerBriefDTO
@@ -22320,6 +22472,211 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReleaseCheckDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_list_reminders_api_reminders_get: {
+        parameters: {
+            query?: {
+                /** @description Only the reminders this member would get if they went off now: its own, and those of tasks it executes. */
+                recipient_id?: string | null;
+                /** @description Only the reminders of these tasks. Repeatable (``?task_ids=<id>&task_ids=<id>``). */
+                task_ids?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReminderListDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_create_reminder_api_reminders_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReminderCreateDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReminderDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_delete_reminder_api_reminders__reminder_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reminder_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReminderDeleteReceiptDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_update_reminder_api_reminders__reminder_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reminder_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReminderUpdateDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReminderDTO"];
                 };
             };
             /** @description Validation error (unified error envelope). */

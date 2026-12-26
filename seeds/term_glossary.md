@@ -8,6 +8,7 @@ This table lists OffiCraft's own terms in English and in the other languages the
 | Drop | 放棄 |
 | Mark complete | 標記完成 |
 | Step | 步驟 |
+| Reminder | 提醒 |
 | Task manuals | 任務手冊 |
 | Collection | 收藏／共享文件 |
 | Secret | 密鑰 |

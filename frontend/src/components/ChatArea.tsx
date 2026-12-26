@@ -58,6 +58,8 @@ import { AttachmentStrip } from "./AttachmentStrip";
 import { Avatar } from "./Avatar";
 import { memberAvatar } from "../lib/avatarKind";
 import { ChatGalleryPanel } from "./ChatGalleryPanel";
+import { RemindersPanel } from "./RemindersPanel";
+import { useRemindersContext } from "../hooks/useReminders";
 import { ChatSearchPanel } from "./ChatSearchPanel";
 import { ChatSearchBar } from "./ChatSearchBar";
 import { paintChatSearchHighlights } from "../lib/chatSearchHighlight";
@@ -104,6 +106,7 @@ import {
   TasksIcon,
   TextCursorIcon,
   TrashIcon,
+  AlarmIcon,
 } from "./icons";
 import { chatDeletable } from "../lib/chatDelete";
 import { useChatDelete } from "../hooks/useChatDelete";
@@ -847,6 +850,9 @@ export function ChatArea({
   // header said Bruno while the panel still showed A's files labelled with A's
   // sender name.
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const remindersSource = useRemindersContext();
+  const reminderCount = remindersSource?.reminders?.length ?? 0;
+  const [remindersOpen, setRemindersOpen] = useState(false);
   const [searchMode, setSearchMode] = useState(false);
   const [searchListOpen, setSearchListOpen] = useState(false);
   const searchListToggleRef = useRef<HTMLButtonElement>(null);
@@ -2684,6 +2690,30 @@ export function ChatArea({
               )}
             </button>
           )}
+          {remindersSource && !composerLocked && (
+            <button
+              type="button"
+              className="chat__header-action chat__header-action--badged"
+              aria-label={reminderCount > 0 ? msg.remindersCounted(t.reminders.openLabel, reminderCount) : t.reminders.openLabel}
+              title={t.reminders.openLabel}
+              aria-expanded={remindersOpen}
+              data-testid="chat-header-reminders"
+              onClick={(e) => {
+                e.stopPropagation();
+                setRemindersOpen((v) => !v);
+                setGalleryOpen(false);
+                setSearchListOpen(false);
+              }}
+              onKeyDown={(e) => e.stopPropagation()}
+            >
+              <AlarmIcon size={17} />
+              {reminderCount > 0 && (
+                <span className="nav-tab__badge" data-testid="chat-header-reminders-badge">
+                  {reminderCount > 99 ? "99+" : reminderCount}
+                </span>
+              )}
+            </button>
+          )}
           {onOpenTasks && (
             <button
               type="button"
@@ -2717,6 +2747,7 @@ export function ChatArea({
             onClick={(e) => {
               e.stopPropagation();
               setGalleryOpen((v) => !v);
+              setRemindersOpen(false);
               setSearchListOpen(false);
             }}
             onKeyDown={(e) => e.stopPropagation()}
@@ -2748,6 +2779,7 @@ export function ChatArea({
           onToggleList={() => {
             setSearchListOpen((v) => !v);
             setGalleryOpen(false);
+            setRemindersOpen(false);
           }}
           onExit={exitSearch}
           listToggleRef={searchListToggleRef}
@@ -2755,6 +2787,13 @@ export function ChatArea({
         />
       )}
 
+      {remindersOpen && remindersSource && !composerLocked && (
+        <RemindersPanel
+          memberId={member.id}
+          source={remindersSource}
+          onClose={() => setRemindersOpen(false)}
+        />
+      )}
       {galleryOpen && (
         <ChatGalleryPanel
           member={member}

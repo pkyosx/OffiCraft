@@ -79,6 +79,7 @@ import type {
   WardenShape,
   CutoverEffect,
   MachineDiskUsageView,
+  ReminderView,
 } from "../types";
 import type {
   WireMember,
@@ -1646,6 +1647,19 @@ export function toChatGroups(w: WireChatGroups): ChatGroupView[] {
     memberIds: [...g.member_ids],
     taskTypeKeys: [...g.task_type_keys],
   }));
+}
+
+export function toReminder(w: components["schemas"]["ReminderDTO"]): ReminderView {
+  return {
+    id: w.id,
+    memberId: w.member_id,
+    taskId: w.task_id,
+    recipientId: w.recipient_id,
+    body: w.body,
+    remindTs: w.remind_ts,
+    createdBy: w.created_by,
+    createdTs: w.created_ts,
+  };
 }
 
 export function toChatSuggestedReplies(

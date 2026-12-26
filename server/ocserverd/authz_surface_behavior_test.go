@@ -570,6 +570,15 @@ var authzOutsideRouteTable = map[string]string{
 		"owner's wire id; this target-specific guard cannot be expressed by the route " +
 		"table and preserves the chat-recipient boundary.",
 
+	// ── reminders (owner rc-4778decb142c) ────────────────────────────────
+	"api_reminders.go :: HandleCreateReminderApiRemindersPost :: m.CreatedBy == wireOwnerID": "" +
+		"NOT a grant: a reminder with no target is for the caller, and the owner is not a " +
+		"member, so the owner's request is refused with 422 instead of stored undeliverable.",
+	"api_reminders.go :: reminderTargetRefusalOn :: m.MemberID == wireOwnerID": "" +
+		"about the TARGET, not the caller: chat accepts the owner as a recipient and a " +
+		"reminder does not. The caller half of this function (a member touches only its own " +
+		"reminders, admin+ any) compares caller with target, which no route floor can state.",
+
 	// ── no-login links are the Owner's alone (owner rc-30d61cdbd301) ─────
 	"api_chat.go :: HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet :: s.principalOfRequest(r) == principalOwner": "" +
 		"reading a blob stays at the machine floor, but only the Owner's ?token= on an HTML " +
