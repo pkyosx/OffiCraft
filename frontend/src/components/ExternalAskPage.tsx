@@ -602,9 +602,10 @@ function AskForm({
   const { t, msg } = useI18n();
   const multi = card.selectMode === "multi";
   const replaces = changing?.answeredTs;
-  // Of a single card it is the option marked as chosen, which the button sends along.
+  // Never an option of a single card: those are sent on the click, and the button would
+  // send the earlier one along with words meant to take its place.
   const [selected, setSelected] = useState<number[]>(() =>
-    changing ? (changing.optionIdxs ?? []) : initialSelection(card),
+    changing && multi ? (changing.optionIdxs ?? []) : initialSelection(card),
   );
   const [text, setText] = useState(changing?.text ?? "");
   const [busy, setBusy] = useState(false);
@@ -748,9 +749,9 @@ function AskForm({
           <ReplyOptionChips
             card={card}
             pickable={!busy}
-            selectedIdxs={multi ? selected : []}
+            selectedIdxs={selected}
             currentIdxs={changing?.optionIdxs ?? []}
-            tagCurrent={false}
+            tagCurrent={!multi}
             onToggle={(i) => {
               if (!multi) sendAnswer([i], typed);
               else if (!tooEarly()) setSelected((prev) => toggleSelection(prev, i));

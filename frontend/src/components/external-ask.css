@@ -150,13 +150,13 @@
   font-size: 13px;
   color: var(--color-text-strong);
 }
-/* The option of the answer being changed. */
-.ask .reply-option--current {
+/* The options of the answer being changed. On a single card the 目前 tag alone says it:
+   the send button leaves that option out, so it must not look chosen. */
+.ask .reply-option--current:has(.reply-option__mark) {
   border-color: var(--color-accent);
 }
-.ask .reply-option--current .reply-option__num {
-  background: var(--color-accent);
-  color: var(--color-bg);
+.ask .reply-option--static.reply-option--current:has(.reply-option__num) {
+  opacity: 0.72;
 }
 .ask .reply-tag {
   font-size: 12px;

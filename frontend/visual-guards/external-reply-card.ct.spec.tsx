@@ -8,7 +8,8 @@
 // waits for with a pencil after the last word, and the switch that allows attachments.
 // One press on 重新決定 or 取消 changes no answer: only a real browser repeats a held
 // Enter on whatever has the focus, and gives a double click's second press to whatever
-// has come under the pointer.
+// has come under the pointer. The option of the answer being changed is tagged, and not
+// painted as chosen.
 import { expect, test } from "@playwright/experimental-ct-react";
 import type { Locator, Page } from "@playwright/test";
 import {
@@ -228,6 +229,32 @@ for (const engine of ["chromium", "@webkit"]) {
         });
       }
     }
+  });
+}
+
+for (const width of [320, 1280]) {
+  test(`width ${width}: the option of the answer being changed is painted as the others, before and while an answer is sent, with its tag inside`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const cmp = await mount(<ExternalAskChangeStory />);
+    await cmp.getByRole("button", { name: "重新決定" }).click();
+    const options = cmp.getByTestId("reply-option");
+    const paint = (option: Locator) =>
+      option.evaluate((el) => {
+        const [box, num] = [getComputedStyle(el), getComputedStyle(el.querySelector(".reply-option__num")!)];
+        return [box.borderColor, box.backgroundColor, box.opacity, num.backgroundColor, num.color];
+      });
+    await expect(options.nth(1)).toHaveAccessibleName("2 Remove 目前");
+    await page.mouse.move(0, 0);
+    await expect.poll(async () => await paint(options.nth(1))).toEqual(await paint(options.nth(0)));
+    const inside = await options.nth(1).evaluate((el) => {
+      const [box, tag] = [el, el.querySelector(".reply-tag")!].map((e) => e.getBoundingClientRect());
+      return tag.left > box.left && tag.right < box.right && tag.top > box.top && tag.bottom < box.bottom;
+    });
+    expect(inside).toBe(true);
+    // As ReplyOptionChips draws them while the answer is on its way.
+    await options.evaluateAll((els) => els.forEach((el) => el.classList.add("reply-option--static")));
+    expect(await paint(options.nth(1))).toEqual(await paint(options.nth(0)));
+    expect(await measure(page)).toEqual({ overflow: 0, outside: [] });
   });
 }
 
