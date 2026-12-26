@@ -23,13 +23,13 @@
 //   (4) emptying the 編號 box is an escape from an applied filter, and 清除篩選
 //       shows only while something is filtered;
 //   (5) the shell adds no spacing of its own below the row;
-//   (6) on 請示頁 the three list label chips and the funnel / 顯示方式 hold one
-//       row inside the column at 320, either side of each language's
-//       full-label threshold, 375, 390, 393 and 1440 in both languages with
-//       4/1/3 and 99/18/23 cards — short labels below the threshold, no number
+//   (6) on 請示頁 the four list label chips and the funnel / 顯示方式 hold one
+//       row inside the column at 320, either side of the chips' own threshold
+//       and of each language's full-label threshold, 375, 390, 393 and 1440 in
+//       both languages with 4/2/1/3 and 99/12/18/23 cards — short labels below the threshold, no number
 //       on any chip; at the threshold the full labels still fit with every
 //       character 0.5px wider (a wider font) — and the selected label's count
-//       (「N 張請示卡」, 近期已回覆's with 「· 近 24 小時」) on one muted line under
+//       (「N 張請示卡」, 已回覆's with 「· 近 24 小時」) on one muted line under
 //       the row at every width, nearer the list than the row, its height held
 //       before the count is known, and no sort wording in the row;
 //   (7) on a 傳承 section page the row's count (「5 筆傳承」) sits at its left
@@ -107,7 +107,7 @@ async function applyId(cmp: Locator, page: Page, id: string) {
   await expect(cmp.getByTestId("replies-empty")).toBeVisible();
 }
 
-const FIELD_COUNT = { tasks: 4, replies: 4, lore: 3 };
+const FIELD_COUNT = { tasks: 4, replies: 5, lore: 3 };
 const DROPDOWN = {
   tasks: ["filter-status", "狀態"],
   replies: ["filter-priority", "任務優先序"],
@@ -371,12 +371,23 @@ test("the 篩選 shell adds no spacing of its own: the gap below the label row i
   expect(m.actual, "gap under the label row").toBeCloseTo(m.hostGap + m.headMargin, 0);
 });
 
-/** Below these widths the labels are the short ones (待回覆／稍後／已回覆,
- * Waiting / Later / Done). */
-const FULL_LABELS_FROM = { zh: 360, en: 340 };
+/** Below these widths the labels are the short ones (待我回覆／待外部／已延後／已回覆,
+ * Waiting / External / Snoozed / Answered). */
+const FULL_LABELS_FROM = { zh: 430, en: 620 };
+/** Below these widths the labels have a line of their own, and the buttons share
+ * the count's line under it. */
+const ONE_ROW_FROM = { zh: 360, en: 450 };
+/** Below this width the chips and the buttons stand closer together. */
+const WIDE_CHIPS_FROM = 390;
 const LABELS = {
-  zh: { full: ["等待回覆", "稍後再看", "近期已回覆"], short: ["待回覆", "稍後", "已回覆"] },
-  en: { full: ["Awaiting", "Later", "Answered"], short: ["Waiting", "Later", "Done"] },
+  zh: {
+    full: ["待我回覆", "待外部回覆", "已延後", "已回覆"],
+    short: ["待我回覆", "待外部", "已延後", "已回覆"],
+  },
+  en: {
+    full: ["Awaiting my reply", "Awaiting external reply", "Snoozed", "Answered"],
+    short: ["Waiting", "External", "Snoozed", "Answered"],
+  },
 };
 const COUNT_LINE = {
   zh: (n: number, answered: boolean) => `${n} 張請示卡${answered ? " · 近 24 小時" : ""}`,
@@ -384,28 +395,34 @@ const COUNT_LINE = {
 };
 type Box = { left: number; right: number; top: number; bottom: number; width: number; height: number };
 
-for (const cards of [[4, 1, 3], [99, 18, 23]] as const) {
+for (const cards of [[4, 2, 1, 3], [99, 12, 18, 23]] as const) {
   for (const width of [
     320,
+    ONE_ROW_FROM.zh - 1,
+    ONE_ROW_FROM.zh,
+    375,
+    WIDE_CHIPS_FROM - 1,
+    WIDE_CHIPS_FROM,
+    393,
+    ONE_ROW_FROM.en - 1,
+    ONE_ROW_FROM.en,
     FULL_LABELS_FROM.en - 1,
     FULL_LABELS_FROM.en,
     FULL_LABELS_FROM.zh - 1,
     FULL_LABELS_FROM.zh,
-    375,
-    390,
-    393,
     1440,
   ]) {
     for (const language of ["zh", "en"] as const) {
       const full = width >= FULL_LABELS_FROM[language];
-      test(`width ${width}, ${language}, ${cards.join("/")} cards: the three list label chips, the 篩選 and 顯示方式 buttons hold one row inside the column, ${full ? "full" : "short"} labels whole with no number, separate chips with a gap, and each label's count on one line under the row (近期已回覆's with its 24h note), and the row names no sort`, async ({
+      const oneRow = width >= ONE_ROW_FROM[language];
+      test(`width ${width}, ${language}, ${cards.join("/")} cards: the four list label chips ${oneRow ? "and the 篩選 and 顯示方式 buttons hold one row" : "hold one row, the 篩選 and 顯示方式 buttons the count's row below,"} inside the column, ${full ? "full" : "short"} labels whole with no number, separate chips with a gap, and each label's count on one line under the row (已回覆's with its 24h note), and the row names no sort`, async ({
         mount,
         page,
       }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
         const cmp = await mount(<RepliesPageStory theme="office" cards={cards} />);
-        await expect(cmp.getByRole("tab")).toHaveCount(3);
+        await expect(cmp.getByRole("tab")).toHaveCount(4);
         await expect(cmp.getByTestId("replies-count-line")).toHaveText(COUNT_LINE[language](cards[0], false));
 
         const m = await cmp.evaluate((root: HTMLElement) => {
@@ -460,11 +477,14 @@ for (const cards of [[4, 1, 3], [99, 18, 23]] as const) {
 
         const mid = (b: { top: number; bottom: number }) => (b.top + b.bottom) / 2;
         const row = [...m.tabs.map((t) => t.box), m.funnel, m.display];
-        for (const b of row) {
-          expect(Math.abs(mid(b) - mid(m.funnel)), "chips and buttons on one row").toBeLessThanOrEqual(2);
-          expect(b.right).toBeLessThanOrEqual(m.column.right + 0.5);
+        for (const b of row) expect(b.right).toBeLessThanOrEqual(m.column.right + 0.5);
+        expect(Math.abs(mid(m.display) - mid(m.funnel)), "the buttons on one row").toBeLessThanOrEqual(2);
+        for (const t of m.tabs) {
+          const beside = oneRow ? m.funnel : m.tabs[0].box;
+          expect(Math.abs(mid(t.box) - mid(beside)), "chips on one row").toBeLessThanOrEqual(2);
         }
-        expect(m.funnel.left, "the buttons after the labels").toBeGreaterThanOrEqual(m.list.right);
+        if (oneRow) expect(m.funnel.left, "the buttons after the labels").toBeGreaterThanOrEqual(m.list.right);
+        else expect(m.funnel.top, "the buttons under the labels").toBeGreaterThanOrEqual(m.list.bottom);
 
         const want = LABELS[language][full ? "full" : "short"];
         expect(m.tabs.map((t) => t.text)).toEqual(want);
@@ -481,7 +501,7 @@ for (const cards of [[4, 1, 3], [99, 18, 23]] as const) {
         expect(m.tabs[1].fill).not.toBe(m.activeFill);
         expect(m.headText).not.toContain(language === "zh" ? "開卡時間" : "Opened");
 
-        const views = ["waiting", "snoozed", "answered"] as const;
+        const views = ["waiting", "external", "snoozed", "answered"] as const;
         let firstLine: Box | null = null;
         for (const [i, v] of views.entries()) {
           await cmp.getByTestId(`replies-tab-${v}`).click();
@@ -522,11 +542,18 @@ for (const cards of [[4, 1, 3], [99, 18, 23]] as const) {
           expect(c.color, "muted like the 任務 page's count").toBe(c.muted);
           expect(Math.abs(c.line.left - m.column.left), `${v}: the count at the column's left`).toBeLessThanOrEqual(0.5);
           expect(c.line.right).toBeLessThanOrEqual(m.column.right + 0.5);
-          expect(c.line.top, `${v}: the count under the row`).toBeGreaterThanOrEqual(Math.max(c.list.bottom, c.funnel.bottom));
+          const above = oneRow ? Math.max(c.list.bottom, c.funnel.bottom) : c.list.bottom;
+          expect(c.line.top, `${v}: the count under the row`).toBeGreaterThanOrEqual(above);
+          if (!oneRow) {
+            expect(Math.abs(mid(c.line) - mid(c.funnel)), `${v}: the count beside the buttons`).toBeLessThanOrEqual(2);
+            expect(c.line.right, `${v}: the count left of the buttons`).toBeLessThanOrEqual(c.funnel.left);
+          }
           expect(c.line.bottom, `${v}: the count above the list`).toBeLessThanOrEqual(c.panel.top);
-          expect(c.panel.top - c.line.bottom, `${v}: the count nearer the list than the row`).toBeLessThan(
-            c.line.top - Math.max(c.list.bottom, c.funnel.bottom)
-          );
+          if (oneRow) {
+            expect(c.panel.top - c.line.bottom, `${v}: the count nearer the list than the row`).toBeLessThan(
+              c.line.top - above
+            );
+          }
           expect(Math.abs(c.funnel.top - m.funnel.top), "the line moves no button").toBeLessThanOrEqual(0.5);
           expect(Math.abs(c.display.left - m.display.left), "the line moves no button").toBeLessThanOrEqual(0.5);
           if (firstLine) {
@@ -539,7 +566,7 @@ for (const cards of [[4, 1, 3], [99, 18, 23]] as const) {
   }
 }
 
-for (const cards of [[4, 1, 3], [99, 18, 23]] as const) {
+for (const cards of [[4, 2, 1, 3], [99, 12, 18, 23]] as const) {
   for (const language of ["zh", "en"] as const) {
     test(`width ${FULL_LABELS_FROM[language]}, ${language}, ${cards.join("/")} cards, every character 0.5px wider: the full labels are still whole on the buttons' row`, async ({
       mount,
@@ -548,7 +575,7 @@ for (const cards of [[4, 1, 3], [99, 18, 23]] as const) {
       await page.setViewportSize({ width: FULL_LABELS_FROM[language], height: 900 });
       await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
       const cmp = await mount(<RepliesPageStory theme="office" cards={cards} />);
-      await expect(cmp.getByRole("tab")).toHaveCount(3);
+      await expect(cmp.getByRole("tab")).toHaveCount(4);
       await page.addStyleTag({ content: "* { letter-spacing: 0.5px !important; }" });
       const m = await cmp.evaluate((root: HTMLElement) => {
         const mid = (el: Element) => {
@@ -582,8 +609,8 @@ for (const language of ["zh", "en"] as const) {
   }) => {
     await page.setViewportSize({ width: 390, height: 900 });
     await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
-    const cmp = await mount(<RepliesPageStory theme="office" cards={[4, 1, 3]} holdCounts />);
-    await expect(cmp.getByRole("tab")).toHaveCount(3);
+    const cmp = await mount(<RepliesPageStory theme="office" cards={[4, 2, 1, 3]} holdCounts />);
+    await expect(cmp.getByRole("tab")).toHaveCount(4);
     await expect(cmp.getByTestId("replies-count-line")).toHaveText("");
     const measure = () =>
       cmp.evaluate((root: HTMLElement) => {
@@ -705,7 +732,7 @@ for (const width of [320, 360, 375, 390, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
         const replies = await mount(<AppPageStory page="replies" theme="office" wide={width > 1040} />);
-        await expect(replies.getByRole("tab")).toHaveCount(3);
+        await expect(replies.getByRole("tab")).toHaveCount(4);
         const replyStyle = await headChipStyle(replies, '[role="tab"]');
         await replies.unmount();
 

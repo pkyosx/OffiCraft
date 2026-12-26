@@ -11,7 +11,7 @@
 //      picking another option PUTs the revision (stays answered); 取消 keeps
 //      the original answer.
 //   4. Two-way sync: an answer landing through the OTHER entry point (the
-//      等我回覆 page / another window → a reply_card delta) flips the inline
+//      待我回覆 page / another window → a reply_card delta) flips the inline
 //      card to answered without any local action.
 //   5. EVERY card in the thread — waiting ones included — mounts COLLAPSED and
 //      fetches NOTHING until it is expanded (owner 2026-09-04). 1–3 above are
@@ -172,7 +172,7 @@ describe("ChatReplyCard", () => {
     );
   });
 
-  it("renders inline in the chat thread as a card: the first line (state icon, its id, 標為過期, chevron), the title, the 相關任務 row and the line under it, chips (the ai_pick one tagged) + composer, no close/skip", async () => {
+  it("renders inline in the chat thread as a card: the first line (state icon, its id, 作廢, chevron), the title, the 相關任務 row and the line under it, chips (the ai_pick one tagged) + composer, no close/skip", async () => {
     __injectMockReplyCard(
       mkCard({ id: "rc-83935a1b2c3d", task: { id: "T-9", typeKey: "", title: "寄信", priority: "high", dueTs: null, dueSoonLeadMinutes: null } }),
     );
@@ -217,7 +217,7 @@ describe("ChatReplyCard", () => {
       [...head.querySelectorAll("[data-testid], .reply-card__fold")].map(
         (el) => el.getAttribute("data-testid") ?? el.className,
       ),
-    ).toEqual(["reply-status-icon", "reply-card-id", "chat-reply-card-expire", "reply-card__fold reply-card__fold--open"]);
+    ).toEqual(["reply-status-icon", "reply-card-id", "reply-card-state", "make-external-card", "chat-reply-card-expire", "reply-card__fold reply-card__fold--open"]);
     expect(head.querySelector('[data-testid="reply-status-icon"]')!.getAttribute("data-state")).toBe("waiting");
     expect(head.querySelector('[data-testid="reply-card-id"]')!.textContent).toBe("#rc-83935a");
     const summary = head.nextElementSibling!;
@@ -279,12 +279,12 @@ describe("ChatReplyCard", () => {
       '[data-testid="chat-reply-card"]',
     )!;
 
-    const button = await findByRole("button", { name: "標為過期" });
-    expect(button.getAttribute("title")).toBe("標為過期");
+    const button = await findByRole("button", { name: "作廢" });
+    expect(button.getAttribute("title")).toBe("作廢");
     fireEvent.click(button);
     const modal = await findByTestId("expire-confirm");
-    expect(modal.textContent).toBe("將「要幫你寄出這封信嗎？」標為過期？無法復原。取消標為過期");
-    expect(screen.getByRole("dialog", { name: "將「要幫你寄出這封信嗎？」標為過期？" })).toBe(modal);
+    expect(modal.textContent).toBe("把「要幫你寄出這封信嗎？」作廢？取消作廢");
+    expect(screen.getByRole("dialog", { name: "把「要幫你寄出這封信嗎？」作廢？" })).toBe(modal);
     expect(card.getAttribute("aria-expanded")).toBe("true");
     expect(expire).not.toHaveBeenCalled();
 
@@ -295,7 +295,7 @@ describe("ChatReplyCard", () => {
     await waitFor(() =>
       expect(queryByTestId("chat-reply-card-expire")).toBeNull(),
     );
-    expect(container.textContent).toContain("已過期");
+    expect(container.textContent).toContain("已作廢");
     expire.mockRestore();
   });
 
@@ -313,7 +313,7 @@ describe("ChatReplyCard", () => {
         fireEvent.click(await findByTestId("expire-confirm-btn"));
       });
 
-      expect(await findByText("標為過期失敗，請稍後重試")).toBeTruthy();
+      expect(await findByText("作廢失敗，請稍後重試")).toBeTruthy();
       expect(queryByTestId("expire-confirm")).toBeNull();
       expect(await findByTestId("chat-reply-card-expire")).toBeTruthy();
     },
@@ -347,7 +347,7 @@ describe("ChatReplyCard", () => {
       await renderOpenCard();
     await findAllByText("寄出");
 
-    const input = getByPlaceholderText("輸入回覆…");
+    const input = getByPlaceholderText("輸入其他回覆或補充說明…");
     fireEvent.change(input, { target: { value: "收件人是誰？" } });
     fireEvent.keyDown(input, { key: "Enter" });
 
@@ -419,7 +419,7 @@ describe("ChatReplyCard", () => {
     await findAllByText("寄出");
     expect(container.querySelector(".reply-composer")).not.toBeNull();
 
-    // The 等我回覆 page (or another window) answers the card — not this
+    // The 待我回覆 page (or another window) answers the card — not this
     // component. The reply_card fan-out must refetch and flip it in place.
     await api.answerReplyCard("rc-1", { optionIdxs: [0] });
 
@@ -524,10 +524,10 @@ describe("ChatReplyCard", () => {
     const { findByTestId, queryByTestId } = renderHinted("answered");
 
     const stub = await findByTestId("chat-reply-card-expand");
-    // The stub shows the 已回覆 icon + the ask summary (the message body — no
+    // The stub shows the 已回覆 icon and tag + the ask summary (the message body — no
     // card fetched), and NOTHING was fetched.
     expect(stubStatusOf()).toBe("answered 已回覆");
-    expect(stub.textContent).toBe("要幫你寄出這封信嗎？");
+    expect(stub.textContent).toBe("已回覆要幫你寄出這封信嗎？");
     expect(getSpy).not.toHaveBeenCalled();
     expect(queryByTestId("final-answer")).toBeNull();
   });
@@ -554,8 +554,8 @@ describe("ChatReplyCard", () => {
     expect(getSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("a WAITING-hinted card is COLLAPSED too, marked 待回覆 by its status icon, and fetches nothing", async () => {
-    // 🔴 THE OWNER RULING ITSELF (2026-09-04): 待回覆的卡也跟已回覆一樣先收合.
+  it("a WAITING-hinted card is COLLAPSED too, marked 待我回覆 by its status icon and tag, and fetches nothing", async () => {
+    // 🔴 THE OWNER RULING ITSELF (2026-09-04): 待我回覆的卡也跟已回覆一樣先收合.
     // Both halves are load-bearing — the row is one line high on its first
     // frame (so nothing below it moves), and it costs no read, which is what
     // turns a history of dozens of cards into zero `getReplyCard`s.
@@ -565,17 +565,17 @@ describe("ChatReplyCard", () => {
       renderHinted("waiting");
 
     const stub = await findByTestId("chat-reply-card-expand");
-    expect(stubStatusOf()).toBe("waiting 待回覆");
-    expect(within(stub).getByRole("img", { name: "待回覆" })).toHaveProperty("title", "待回覆");
-    expect(screen.getByRole("button", { name: "展開回覆卡", description: "待回覆" })).toBe(stub);
-    expect(stub.textContent, "the status is the icon, not a text tag").toBe("要幫你寄出這封信嗎？");
+    expect(stubStatusOf()).toBe("waiting 待我回覆");
+    expect(within(stub).getByRole("img", { name: "待我回覆" })).toHaveProperty("title", "待我回覆");
+    expect(screen.getByRole("button", { name: "展開回覆卡", description: "待我回覆" })).toBe(stub);
+    expect(stub.textContent, "the status in words, too").toBe("待我回覆要幫你寄出這封信嗎？");
     expect(
       getSpy,
       "a waiting card read itself on mount — the collapsed row is paying for a card nobody opened",
     ).not.toHaveBeenCalled();
     // Nothing actionable is on screen: no chips, no composer.
     expect(container.querySelectorAll(".reply-option")).toHaveLength(0);
-    expect(queryByPlaceholderText("輸入回覆…")).toBeNull();
+    expect(queryByPlaceholderText("輸入其他回覆或補充說明…")).toBeNull();
     expect(queryByTestId("final-answer")).toBeNull();
   });
 
@@ -593,16 +593,16 @@ describe("ChatReplyCard", () => {
     expect(getSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("a COLLAPSED waiting card answered elsewhere flips its icon 待回覆 → 已回覆 in place", async () => {
+  it("a COLLAPSED waiting card answered elsewhere flips its icon 待我回覆 → 已回覆 in place", async () => {
     // 🔴 DELIBERATELY KEPT WHEN THE TERMINAL CARDS' SSE IMMUNITY WAS NOT. A
     // collapsed waiting card still refetches on a reply_card delta, because the
-    // 等我回覆 page (or another window) answering it must be visible here
+    // 待我回覆 page (or another window) answering it must be visible here
     // WITHOUT the owner opening the row — the stub is the only thing on screen
-    // and a stale 待回覆 on it is a lie.
+    // and a stale 待我回覆 on it is a lie.
     __injectMockReplyCard(mkCard({}));
     const { findByTestId, container } = renderHinted("waiting");
     await findByTestId("chat-reply-card-expand");
-    expect(stubStatusOf()).toBe("waiting 待回覆");
+    expect(stubStatusOf()).toBe("waiting 待我回覆");
 
     await act(async () => {
       await api.answerReplyCard("rc-1", { optionIdxs: [0] });
@@ -630,20 +630,20 @@ describe("ChatReplyCard", () => {
       </I18nProvider>
     );
   }
-  it("a snoozed waiting card shows the 已延後 icon beside a plain waiting one's 待回覆, and shows 待回覆 again once its time is up", async () => {
+  it("a snoozed waiting card shows the 已延後 icon beside a plain waiting one's 待我回覆, and shows 待我回覆 again once its time is up", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       __injectMockReplyCard(mkCard({ id: "rc-1", snoozedUntilTs: Date.now() / 1000 + 3600 }));
       __injectMockReplyCard(mkCard({ id: "rc-2" }));
       renderThreadRows();
       await waitFor(() => expect(stubStatusOf("rc-1")).toBe("snoozed 已延後"));
-      expect(stubStatusOf("rc-2")).toBe("waiting 待回覆");
+      expect(stubStatusOf("rc-2")).toBe("waiting 待我回覆");
 
       await act(async () => {
         vi.advanceTimersByTime(3601 * 1000);
       });
-      await waitFor(() => expect(stubStatusOf("rc-1")).toBe("waiting 待回覆"));
-      expect(stubStatusOf("rc-2")).toBe("waiting 待回覆");
+      await waitFor(() => expect(stubStatusOf("rc-1")).toBe("waiting 待我回覆"));
+      expect(stubStatusOf("rc-2")).toBe("waiting 待我回覆");
     } finally {
       vi.useRealTimers();
     }
@@ -651,7 +651,7 @@ describe("ChatReplyCard", () => {
 
   it.each([
     ["answered", "answered 已回覆"],
-    ["expired", "expired 已過期"],
+    ["expired", "expired 已作廢"],
   ] as const)("a %s card whose id the provider still lists as snoozed shows %s, not 已延後", async (status, tag) => {
     __injectMockReplyCard(mkCard({ id: "rc-1", snoozedUntilTs: Date.now() / 1000 + 3600 }));
     render(
@@ -666,7 +666,7 @@ describe("ChatReplyCard", () => {
     expect(stubStatusOf("rc-1")).toBe(tag);
   });
 
-  it("a snoozed card flips to 待回覆 when unsnoozed elsewhere, and to 已回覆 when answered", async () => {
+  it("a snoozed card flips to 待我回覆 when unsnoozed elsewhere, and to 已回覆 when answered", async () => {
     __injectMockReplyCard(mkCard({ id: "rc-1", snoozedUntilTs: Date.now() / 1000 + 3600 }));
     __injectMockReplyCard(mkCard({ id: "rc-2" }));
     renderThreadRows();
@@ -675,7 +675,7 @@ describe("ChatReplyCard", () => {
     await act(async () => {
       await api.snoozeReplyCard("rc-1", null);
     });
-    await waitFor(() => expect(stubStatusOf("rc-1")).toBe("waiting 待回覆"));
+    await waitFor(() => expect(stubStatusOf("rc-1")).toBe("waiting 待我回覆"));
 
     await act(async () => {
       await api.snoozeReplyCard("rc-1", Date.now() / 1000 + 3600);
@@ -687,13 +687,13 @@ describe("ChatReplyCard", () => {
     await waitFor(() => expect(stubStatusOf("rc-1")).toBe("answered 已回覆"));
   });
 
-  it("an EXPIRED-hinted card is collapsed, marked 已過期 by its status icon, fetches nothing, and shows 處理時間 once expanded", async () => {
+  it("an EXPIRED-hinted card is collapsed, marked 已作廢 by its status icon, fetches nothing, and shows 處理時間 once expanded", async () => {
     __injectMockReplyCard(mkCard({ status: "expired", expiredTs: Date.now() / 1000 - 60 }));
     const getSpy = vi.spyOn(api, "getReplyCard");
     const { findByTestId } = renderHinted("expired");
 
     const stub = await findByTestId("chat-reply-card-expand");
-    expect(stubStatusOf()).toBe("expired 已過期");
+    expect(stubStatusOf()).toBe("expired 已作廢");
     expect(getSpy).not.toHaveBeenCalled();
 
     fireEvent.click(stub);
@@ -732,7 +732,7 @@ describe("ChatReplyCard", () => {
       container.querySelectorAll(".reply-option"),
       "chips were painted over an already-answered card — one click from POSTing to it",
     ).toHaveLength(0);
-    expect(queryByPlaceholderText("輸入回覆…")).toBeNull();
+    expect(queryByPlaceholderText("輸入其他回覆或補充說明…")).toBeNull();
 
     await act(async () => {
       release();
@@ -743,7 +743,7 @@ describe("ChatReplyCard", () => {
     expect(final.textContent).toBe("你選的AI 建議先不要");
     expect(getSpy).toHaveBeenCalledTimes(1);
     expect(container.querySelectorAll(".reply-option")).toHaveLength(0);
-    expect(queryByPlaceholderText("輸入回覆…")).toBeNull();
+    expect(queryByPlaceholderText("輸入其他回覆或補充說明…")).toBeNull();
   });
 
   it("a collapsed ANSWERED-hinted card ignores an unrelated reply_card SSE delta WITHOUT fetching (seeded statusRef — T-cdf4 extended)", async () => {

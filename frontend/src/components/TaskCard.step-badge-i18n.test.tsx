@@ -89,7 +89,7 @@ describe("TaskCard step 狀態 i18n", () => {
     expect(names).toEqual([
       "待辦",
       "進行中",
-      "等我回覆",
+      "待我回覆",
       "等待外部",
       "完成",
       "已取代",

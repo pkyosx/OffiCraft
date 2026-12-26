@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n";
 import { api } from "../api";
 import { copyPendingText, copyText } from "../lib/clipboard";
@@ -72,12 +72,15 @@ export function ChatMessageCopyButton({
   state,
   onCopy,
   idleLabel,
+  idleIcon,
   onCard = false,
 }: {
   state: CopyState;
   onCopy: () => void;
   /** Names what this button copies, in place of 複製訊息. */
   idleLabel?: string;
+  /** Replaces the copy glyph, for a copy whose action has an icon of its own. */
+  idleIcon?: ReactNode;
   /** On a card's first line it is one of the card's icon buttons. */
   onCard?: boolean;
 }) {
@@ -97,7 +100,7 @@ export function ChatMessageCopyButton({
       ) : state === "failed" ? (
         <AlertTriangleIcon size={iconSize} />
       ) : (
-        <CopyIcon size={iconSize} />
+        (idleIcon ?? <CopyIcon size={iconSize} />)
       )}
     </button>
   );

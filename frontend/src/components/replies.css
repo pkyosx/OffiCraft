@@ -1,4 +1,4 @@
-/* 等我回覆 page (M2 reply cards B2). Same design language as the monitor /
+/* 待我回覆 page (M2 reply cards B2). Same design language as the monitor /
  * office panes: grey small-caps section labels, --color-card panels, the
  * shared accent/danger tokens — nothing invented. */
 
@@ -50,7 +50,7 @@
  * buttons. ⚠️ The thresholds sit well above where the full labels just fit
  * locally: the CI runner's fonts are wider, so a threshold at the local fit
  * overflows there. */
-@media (max-width: 359px) {
+@media (max-width: 429px) {
   .replies__tabs[data-locale="zh"] .replies__tab-label-full {
     display: none;
   }
@@ -58,12 +58,41 @@
     display: inline;
   }
 }
-@media (max-width: 339px) {
+@media (max-width: 619px) {
   .replies__tabs[data-locale="en"] .replies__tab-label-full {
     display: none;
   }
   .replies__tabs[data-locale="en"] .replies__tab-label-short {
     display: inline;
+  }
+}
+
+/* Where even the short labels do not fit beside the buttons, the labels take a
+ * line of their own and the buttons join the count below it. */
+@media (max-width: 359px) {
+  .replies__tabs[data-locale="zh"] {
+    flex-basis: 100%;
+    margin-bottom: -10px;
+  }
+  .replies__tabs[data-locale="zh"] ~ .list-head__count {
+    flex: 1 1 0;
+    order: 1;
+  }
+  .replies__tabs[data-locale="zh"] ~ .list-head__tools {
+    order: 2;
+  }
+}
+@media (max-width: 449px) {
+  .replies__tabs[data-locale="en"] {
+    flex-basis: 100%;
+    margin-bottom: -10px;
+  }
+  .replies__tabs[data-locale="en"] ~ .list-head__count {
+    flex: 1 1 0;
+    order: 1;
+  }
+  .replies__tabs[data-locale="en"] ~ .list-head__tools {
+    order: 2;
   }
 }
 
@@ -91,8 +120,27 @@
   gap: 12px;
   padding: 16px 18px;
   border-radius: 14px;
-  border: 1px solid color-mix(in srgb, var(--color-overlay) 6%, transparent);
-  background: var(--color-card);
+  /* One colour for every card: never its state, nor whether it is external (owner). */
+  --reply-card-frame: color-mix(in srgb, var(--color-reply-card) 30%, transparent);
+  --reply-card-fill: color-mix(in srgb, var(--color-reply-card) 5%, var(--color-card));
+  border: 1px solid var(--reply-card-frame);
+  background: var(--reply-card-fill);
+  /* On the tint itself an id would fall under AA in office. */
+  --id-chip-under: var(--color-card);
+}
+/* A theme gives the hue; how light and how strong is set here. The rule above is for a
+ * browser that cannot do this. */
+@supports (color: light-dark(oklch(from red l c h), red)) {
+  .reply-card {
+    --reply-card-frame: light-dark(
+      color-mix(in srgb, oklch(from var(--color-reply-card) 0.6 min(0.13, c * 2) h) 36%, transparent),
+      color-mix(in srgb, oklch(from var(--color-reply-card) 0.74 min(0.13, c * 2) h) 42%, transparent)
+    );
+    --reply-card-fill: light-dark(
+      color-mix(in srgb, oklch(from var(--color-reply-card) 0.6 min(0.13, c * 2) h) 6%, var(--color-card)),
+      color-mix(in srgb, oklch(from var(--color-reply-card) 0.74 min(0.12, c * 2) h) 7%, var(--color-card))
+    );
+  }
 }
 /* The whole card is the open/close toggle (owner 2026-09-11「預設全部折疊」),
    the same mechanism .task-card uses — so it carries the same cursor and the
@@ -130,8 +178,37 @@
 .reply-card__status-icon--waiting {
   color: var(--color-step-waiting-owner);
 }
+.reply-card__status-icon--external {
+  color: var(--color-step-waiting-external);
+}
 .reply-card__status-icon--answered {
   color: var(--color-step-done);
+}
+/* A task's status tag in the hue of the icon, which stands for its dot. The words are
+ * nearer the text colour: what is clear enough for an icon is not for letters this small.
+ * Both classes, because .task-badge (tasks.css) may load after this file. */
+.task-badge.reply-card__state {
+  padding-block: 2px;
+  border-color: color-mix(in srgb, var(--reply-state-color, var(--color-text-muted)) 45%, transparent);
+  color: color-mix(in srgb, var(--reply-state-color, var(--color-text-muted)) 55%, var(--color-text));
+}
+.reply-card__state--waiting {
+  --reply-state-color: var(--color-step-waiting-owner);
+}
+.reply-card__state--external {
+  --reply-state-color: var(--color-step-waiting-external);
+}
+.reply-card__state--answered {
+  --reply-state-color: var(--color-step-done);
+}
+.task-badge.reply-card__state::before {
+  content: none;
+}
+/* On a folded row the chevron and the icon before it take 52px with their gaps. A tag too
+ * long for the rest breaks its words, so that it stays on their line. */
+:is(.reply-card__collapsed-row, .task-reply-card__collapsed-row) .reply-card__state {
+  max-width: calc(100% - 52px);
+  white-space: normal;
 }
 .reply-card__id {
   min-width: 0;
@@ -215,26 +292,24 @@
   margin-left: 4px;
 }
 @media (hover: none) {
-  /* A touch-only screen draws none of the 請示 page's head buttons: they are
-   * all in the card's long-press menu (RepliesPage `pressMenuItems`), and the
-   * name column takes the whole line. Like the chat's toolbar they stay in the
+  /* A touch-only screen draws none of a card's head buttons: they are all in
+   * the card's long-press menu, and the name column takes the whole line. Like the chat's toolbar they stay in the
    * accessibility tree and come back when the keyboard reaches one. The
-   * wrapper leaves the flow (the head's full height at its right end, the
-   * head being one line) so that a failed copy from the menu still shows its
-   * 複製失敗 there, centred on the stamp: over it for the second or two it
-   * shows, without moving the stamp or the name. */
-  .replies .reply-card__head {
+   * wrapper leaves the flow (the full height of the right end, whichever line
+   * that is on) so that a failed copy from the menu still shows its 複製失敗
+   * there, centred on the stamp: over it for the second or two it shows,
+   * without moving the stamp or the name. */
+  .reply-card__head-end {
     position: relative;
   }
-  .replies .reply-card__head .reply-card__actions:not(:has(:focus-visible)) {
+  .reply-card__head .reply-card__actions:not(:has(:focus-visible)) {
     position: absolute;
     top: 0;
     right: 0;
     bottom: 0;
     pointer-events: none;
   }
-  .replies
-    .reply-card__head
+  .reply-card__head
     .reply-card__actions:not(:has(:focus-visible))
     button.card-head__icon-btn {
     position: absolute;
@@ -246,7 +321,7 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .replies .reply-card__head .reply-card__copy .chat__msg-copy-status--failed {
+  .reply-card__head .reply-card__copy .chat__msg-copy-status--failed {
     position: absolute;
     top: 50%;
     right: 0;
@@ -535,7 +610,8 @@
   white-space: nowrap;
 }
 .reply-tag--ai {
-  background: var(--color-accent-soft);
+  /* On a reply card's tint itself the accent falls under AA in the night themes. */
+  background: linear-gradient(var(--color-accent-soft), var(--color-accent-soft)), var(--color-card);
   color: var(--color-accent);
 }
 .reply-tag--pick {
@@ -705,17 +781,18 @@
   transform: rotate(90deg);
 }
 /* Collapsed stub for a not-yet-expanded card: one low-emphasis clickable row —
- * caret + (on the chat surface) the status icon + the ask summary — that expands,
+ * caret + the status icon and its tag + the ask summary — that expands,
  * and only then fetches, the full card. Worn by BOTH surfaces: the inline chat
  * card (owner rule 已回覆卡預設不載) and, since owner 2026-09-07, every row of
- * the 等我回覆 page's two panes. */
+ * the 待我回覆 page's two panes. */
 .reply-card--collapsed {
   padding: 0;
 }
 .reply-card__collapsed-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 2px 8px;
   width: 100%;
   padding: 8px 10px;
   border: none;
@@ -730,10 +807,32 @@
   color: var(--color-text);
 }
 .reply-card__collapsed-summary {
+  flex: 1 1 8em;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* Where the longest state would leave the title less than its 8em, the title has a line
+ * of its own in every state: a card's state may change once the list of cards is read, and
+ * a row that grew or shrank then would move the messages under it. Left in English on a
+ * screen under about 355px: the longest states break inside their tag and add a line.
+ * The row is the container, not the card: a container holds the fixed dialogs inside it in
+ * Safari before 18.4, and the card has some. */
+:is(.reply-card__collapsed-row, .task-reply-card__collapsed-row) {
+  container-type: inline-size;
+}
+@container (max-width: 235px) {
+  :is(.reply-card__collapsed-summary, .task-reply-card__collapsed-summary) {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
+@container (max-width: 310px) {
+  :is(.reply-card__collapsed-summary, .task-reply-card__collapsed-summary):lang(en) {
+    flex-basis: 100%;
+    max-width: none;
+  }
 }
 .reply-card__past {
   display: flex;
@@ -759,6 +858,14 @@
 .reply-card__redecide:hover {
   color: var(--color-accent);
   border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
+}
+.reply-card__redecide--primary {
+  background: var(--color-accent-cta-bg);
+  color: var(--color-accent);
+}
+.reply-card__redecide:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 .reply-card__cancel {
   align-self: flex-start;
@@ -800,7 +907,6 @@
 .reply-card--chat {
   width: 100%;
   padding: 13px 15px;
-  border-color: color-mix(in srgb, var(--color-accent) 30%, transparent);
 }
 /* The options and the answer of a chat card: a grouping for the selection
  * mode to hide, with no box of its own. */
@@ -817,6 +923,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+}
+@media (max-width: 720px) and (hover: hover) {
   /* 複製失敗 lies over the name beside the buttons instead of widening their
    * row, which would narrow the name column (or at 320px push the buttons onto
    * the next line) while it shows. */
@@ -906,8 +1014,8 @@
   background: none;
 }
 
-/* ---- 稍後再看 ---- */
-.reply-snooze {
+/* ---- 延後 ---- */
+.reply-action-pop {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -916,7 +1024,7 @@
   color: var(--color-text);
   font-size: 13px;
 }
-.reply-snooze--pop {
+.reply-action-pop--anchored {
   position: fixed;
   z-index: 40;
   width: 300px;
@@ -926,7 +1034,7 @@
   border: 1px solid color-mix(in srgb, var(--color-overlay) 8%, transparent);
   box-shadow: 0 10px 30px color-mix(in srgb, var(--color-shadow) 45%, transparent);
 }
-.reply-snooze__backdrop {
+.reply-action-pop__backdrop {
   position: fixed;
   inset: 0;
   z-index: 60;
@@ -934,7 +1042,7 @@
   align-items: flex-end;
   background: color-mix(in srgb, var(--color-backdrop) 45%, transparent);
 }
-.reply-snooze--sheet {
+.reply-action-pop--sheet {
   width: 100%;
   max-height: 80%;
   overflow-y: auto;
@@ -942,13 +1050,13 @@
   padding-bottom: calc(12px + env(safe-area-inset-bottom));
   border-radius: 14px 14px 0 0;
 }
-.reply-snooze__head {
+.reply-action-pop__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
-.reply-snooze__title {
+.reply-action-pop__title {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--color-text-muted);
@@ -973,7 +1081,7 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.reply-snooze--sheet .reply-snooze__preset {
+.reply-action-pop--sheet .reply-snooze__preset {
   min-height: 44px;
 }
 .reply-snooze__preset:hover:not(:disabled) {

@@ -108,8 +108,12 @@ func getReplyCardSecretOn(q sqlRowQuerier, cardID string) (*ReplyCardSecret, err
 	return &c, nil
 }
 
-func insertReplyCardSecretOn(ex sqlExecer, c ReplyCardSecret) error {
-	_, err := ex.Exec(`INSERT INTO reply_card_secret (card_id, nonce, value_ct, key_version) VALUES (?, ?, ?, ?)`,
+// putReplyCardSecretOn replaces a value the card already holds: the owner may
+// provide one over the outside person's.
+func putReplyCardSecretOn(ex sqlExecer, c ReplyCardSecret) error {
+	_, err := ex.Exec(`INSERT INTO reply_card_secret (card_id, nonce, value_ct, key_version) VALUES (?, ?, ?, ?)
+		ON CONFLICT (card_id) DO UPDATE SET
+			nonce = excluded.nonce, value_ct = excluded.value_ct, key_version = excluded.key_version`,
 		c.CardID, c.Nonce, c.ValueCT, c.KeyVersion)
 	return err
 }

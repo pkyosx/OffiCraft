@@ -9,6 +9,15 @@ declare module "*.md?raw" {
   export default src;
 }
 
+/** Built by theme-colours-module.ts. */
+declare module "virtual:theme-colours" {
+  const themes: Record<
+    string,
+    { colors: Record<string, string>; hasBackground: boolean; backgroundMode?: "tile" | "sides" | "cover" }
+  >;
+  export default themes;
+}
+
 interface ImportMetaEnv {
   /** "false" swaps the api client to the real backend (httpApi); anything else
    * (unset / "true") keeps the mock adapter. See api/index.ts. */

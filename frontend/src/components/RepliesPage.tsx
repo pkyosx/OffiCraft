@@ -1,15 +1,18 @@
-// RepliesPage — the 等我回覆 page (SPEC §2, M2 reply cards B2): every member's
-// asks, one list at a time, picked by the three labels above the list:
+// RepliesPage — the 待我回覆 page (SPEC §2, M2 reply cards B2): every member's
+// asks, one list at a time, picked by the labels above the list:
 //
-//   等待回覆 — waiting cards, newest ask first unless the owner picks another
+//   待我回覆 — waiting cards, newest ask first unless the owner picks another
 //            排序依據 under 顯示方式 (remembered per browser); every card wears
 //            the SAME style — no longest-waiting highlight (owner ruled it out).
-//   稍後再看 — waiting cards the owner put aside; each returns to 等待回覆 by
+//            External answers the owner has yet to confirm are here too.
+//   待外部回覆 — cards waiting for someone outside; not counted in the nav badge.
+//   延後 — waiting cards the owner put aside; each returns to its own list by
 //            itself at its time.
-//   近期已回覆 — cards answered or expired within 24h, newest-handled first.
-//            Not fetched until this label is selected.
+//   已回覆 — cards answered or expired within 24h, newest-handled first.
+//            Not fetched until this label is selected. With 回答者 set to only
+//            外部 it lists external cards of all time instead, page by page.
 //
-// The label is not remembered: every visit opens on 等待回覆. The 篩選 dialog's
+// The label is not remembered: every visit opens on 待我回覆. The 篩選 dialog's
 // fields narrow whichever label is selected.
 //
 // 🔴 EVERY CARD STARTS COLLAPSED, AND OPENING ONE IS WHAT READS IT (owner
@@ -20,15 +23,15 @@
 //
 // 🔴 THE COLLAPSED ROW IS THE CARD'S OWN HEAD — NOT A SECOND LAYOUT (owner
 // 2026-09-11:「折疊起來那一列的內容不要另外設計」). It draws exactly what the
-// expanded card's top strip drew: avatar, name + role, 跳到原訊息, 標為過期, the
-// ticking 已等你 {t} to the RIGHT of 標為過期, and the task-title row underneath.
+// expanded card's top strip drew: avatar, name + role, 跳到原訊息, 作廢, the
+// ticking 已等你 {t} to the RIGHT of 作廢, and the task-title row underneath.
 // Every one of those comes off the light row, so a list of collapsed cards
 // fetches nothing. Opening a row reads that ONE card (`api.getReplyCard`) and adds the
 // QUESTION to what is already on screen — summary, body, attachments and the
 // SHARED ReplyCardBody — instead of re-drawing a head that never left.
 // ⚠️ NO ABSOLUTE 開卡 STAMP. owner 2026-09-11:「我不想知道絕對時間 相對時間已經
-// 夠了」. Absolute time survives only on a handled row (已回覆／已過期 <time>).
-// ⚠️ AND NOTHING OPENS BY ITSELF. The leading 待回覆 card used to open on arrival
+// 夠了」. Absolute time survives only on a handled row (已回覆／已作廢 <time>).
+// ⚠️ AND NOTHING OPENS BY ITSELF. The leading 待我回覆 card used to open on arrival
 // (rc-cd351785b83d, rc-fa7e4c9bce42); 預設全部折疊 is the opposite instruction, so
 // that exception and its `autoOpenOffRef` latch are gone. The ONE thing that
 // still opens a card unasked is a DEEP LINK to that card — an explicit request
@@ -38,7 +41,7 @@
 //
 // The card interiors live in ReplyCardBody.tsx, SHARED with B3's inline chat
 // card (ChatReplyCard) so the two surfaces can never drift. Answering is the
-// only POSITIVE way a card leaves 待回覆; 標為過期 (the owner or an admin agent here,
+// only POSITIVE way a card leaves 待我回覆; 作廢 (the owner or an admin agent here,
 // and since T-1b88 the card's own author via the API) is the sole
 // other exit (terminal, NOT an answer — the agent reopens a fresh card if the
 // question still matters). The nav badge (waiting count) and the chat unread
@@ -56,19 +59,46 @@ import {
 import { useI18n, type Locale } from "../i18n";
 import { api } from "../api";
 import { watchFailedReads } from "../lib/failedReads";
-import { secretCardMayStillChange } from "../lib/replyCardReceipt";
+import {
+  mergeReplyCardExternal,
+  secretLapsed,
+  settledCardMayStillChange,
+  withoutExternalLink,
+  withoutExternalSide,
+} from "../lib/replyCardReceipt";
 import type {
   OutsourceWorkerView,
   ReplyCard,
   ReplyCardAnswerInput,
+  ReplyCardExternalPatch,
+  ReplyCardExternalWrite,
   ReplyCardRow,
 } from "../api/adapter";
 import type { Member } from "../types";
 import { isHttpStatus } from "../api/errors";
+import { cardChangedMeanwhile, cardWithChangedAnswer } from "../lib/turnReplyCardExternal";
 import { useMembers } from "../hooks/useMembers";
 import { outsourceWorkersOf } from "../hooks/sharedRoster";
 import { MentionRosterContext, useMentionRoster } from "../hooks/useMentionComposer";
 import { useReplyCards } from "../hooks/useReplyCards";
+import { useExternalReplyHistory } from "../hooks/useExternalReplyHistory";
+import {
+  ANSWERERS,
+  answererOf,
+  awaitsExternal,
+  replyCardActionKeys,
+  rowFactsOf,
+  type Answerer,
+  type ReplyCardActionKey,
+} from "../lib/externalCard";
+import {
+  ReplyCardExternalLinkWindow,
+  ReplyCardMakeExternalWindow,
+  ReplyCardExternalSettingsRows,
+  type ExternalLinkWindow,
+  type MakeExternalWindow,
+} from "./ReplyCardExternal";
+import { ReplyCardConfirm, type ReplyCardConfirmKind } from "./ReplyCardConfirm";
 import { useDueSoonLeadMinutes } from "../hooks/useDueSoonLeadMinutes";
 import { useNowSeconds } from "../hooks/useNowSeconds";
 import {
@@ -106,15 +136,18 @@ import {
   TextCursorIcon,
 } from "./icons";
 import {
+  ShowExternalLinkActionIcon,
   ExpireActionIcon,
   JumpToMessageIcon,
+  MakeExternalActionIcon,
+  RevokeLinkActionIcon,
   SnoozeActionIcon,
+  TurnBackActionIcon,
   UnsnoozeActionIcon,
 } from "./replyCardActionIcons";
 import { FilterField, FilterPanel } from "./FilterPanel";
 import { IdFilterInput } from "./IdFilterInput";
 import { MultiSelectFilter, type MultiSelectOption } from "./MultiSelectFilter";
-import { ConfirmModal } from "./ConfirmModal";
 import { DisplayOptions } from "./DisplayOptions";
 import { ReplySnoozeMenu, type SnoozeOutcome } from "./ReplySnoozeMenu";
 import {
@@ -141,9 +174,8 @@ import {
   ReplyCardExpiredBody,
   ReplyCardLinkComments,
   ReplyCardHandledRow,
-  ReplyCardIdChip,
+  ReplyCardHead,
   ReplyCardQuestionAttachments,
-  ReplyCardStatusIcon,
   ReplyCardTaskRow,
   replyCardAskerTask,
   ReplyCardWaitingBody,
@@ -189,9 +221,9 @@ function inertAround(row: Element, root: Element): () => void {
 const NO_TASK = "notask";
 const PRIORITY_FILTER_KEYS = [...PRIORITIES, NO_TASK] as const;
 
-type StatusKey = "waiting" | "snoozed" | "answered" | "expired";
-type ListView = "waiting" | "snoozed" | "answered";
-const LIST_VIEWS: readonly ListView[] = ["waiting", "snoozed", "answered"];
+type StatusKey = "waiting" | "external" | "snoozed" | "answered" | "expired";
+type ListView = "waiting" | "external" | "snoozed" | "answered";
+const LIST_VIEWS: readonly ListView[] = ["waiting", "external", "snoozed", "answered"];
 const viewOfStatus = (status: StatusKey): ListView =>
   status === "expired" ? "answered" : status;
 
@@ -237,6 +269,12 @@ export function RepliesPage({
   const workers = outsourceWorkersOf(members);
   const {
     waiting,
+    awaitingExternal,
+    makeExternal,
+    updateExternal,
+    turnBackExternal,
+    revokeExternalLink,
+    confirmExternal,
     snoozed,
     snooze,
     handled,
@@ -279,6 +317,7 @@ export function RepliesPage({
     setAppliedId(replyCardId);
     setDraftId(replyCardId);
     setOpenerFilter(new Set());
+    setAnswererFilter(new Set());
     setPriorityFilter(new Set());
     setDueFilter(new Set());
   }, [replyCardId]);
@@ -335,7 +374,7 @@ export function RepliesPage({
   // takes a half-typed value with it.
   const lookupMayChange =
     lookup.state === "found" &&
-    (lookup.card.status === "waiting" || secretCardMayStillChange(lookup.card));
+    (lookup.card.status === "waiting" || settledCardMayStillChange(lookup.card));
   useEffect(() => {
     if (!lookupMayChange) return;
     let alive = true;
@@ -366,9 +405,10 @@ export function RepliesPage({
   const foundCard: ReplyCardRow | null =
     lookup.state === "found"
       ? (waiting.find((c) => c.id === lookup.card.id) ??
+        awaitingExternal.find((c) => c.id === lookup.card.id) ??
         snoozed.find((c) => c.id === lookup.card.id) ??
         handled.find((c) => c.id === lookup.card.id) ??
-        lookup.card)
+        { ...lookup.card, ...rowFactsOf(lookup.card) })
       : null;
 
   // 🔴 清除篩選 — REMOVED, THEN PUT BACK BY NAME (T-118). It used to sit on the
@@ -382,6 +422,7 @@ export function RepliesPage({
     setAppliedId("");
     setDraftId("");
     setOpenerFilter(new Set());
+    setAnswererFilter(new Set());
     setPriorityFilter(new Set());
     setDueFilter(new Set());
     if (replyCardId || openerId) setRoute({ page: "replies" });
@@ -414,11 +455,15 @@ export function RepliesPage({
   const [pinned, setPinned] = useState<Map<string, ListView>>(() => new Map());
   const shownInViewRef = useRef<Set<string>>(new Set());
   const ownMoveIdsRef = useRef<Set<string>>(new Set());
+  // Cards the owner just handed out or took back: they stay where he pressed, now
+  // with the other actions, until he switches label or leaves the page.
+  const convertedIdsRef = useRef<Set<string>>(new Set());
   const viewRef = useRef(view);
   viewRef.current = view;
   function setView(next: ListView) {
     setViewState(next);
     setPinned((prev) => (prev.size === 0 ? prev : new Map()));
+    convertedIdsRef.current = new Set();
     shownInViewRef.current = new Set();
   }
   // What 清除篩選 is offered for — EITHER axis, not just the id. `filtering`
@@ -427,6 +472,7 @@ export function RepliesPage({
   // those on (there is no id to have found, missed, or failed to reach).
   // 任務優先序 / 任務到期 — same empty-set convention; a card with no task
   // counts as 無任務 on the first and matches no option on the second.
+  const [answererFilter, setAnswererFilter] = useState<Set<string>>(() => new Set());
   const [priorityFilter, setPriorityFilter] = useState<Set<string>>(() => new Set());
   const [dueFilter, setDueFilter] = useState<Set<string>>(() => new Set());
   // Seeded like 任務頁's #tasks/executor/<id>: this jump is about one person's
@@ -437,6 +483,7 @@ export function RepliesPage({
     if (!openerId) return;
     setOpenerFilter(new Set([openerId]));
     setView("waiting");
+    setAnswererFilter(new Set());
     setPriorityFilter(new Set());
     setDueFilter(new Set());
     setAppliedId("");
@@ -445,12 +492,16 @@ export function RepliesPage({
   const activeFilterCount = [
     idQuery !== "",
     openerFilter.size > 0,
+    answererFilter.size > 0,
     priorityFilter.size > 0,
     dueFilter.size > 0,
   ].filter(Boolean).length;
   const narrowing = activeFilterCount > 0;
+  const onlyExternal = answererFilter.size === 1 && answererFilter.has("external");
   // An applied id is answered by the server, so it never needs these lists.
-  const wantsHandled = view === "answered" && !filtering;
+  const wantsHistory = view === "answered" && !filtering && onlyExternal;
+  const wantsHandled = view === "answered" && !filtering && !onlyExternal;
+  const history = useExternalReplyHistory(wantsHistory);
 
   const [waitingSort, setWaitingSortState] = useState<WaitingSort>(() =>
     readStoredChoice(WAITING_SORT_KEY, WAITING_SORTS, DEFAULT_WAITING_SORT)
@@ -502,7 +553,7 @@ export function RepliesPage({
   const workspaceLeadMinutes = useDueSoonLeadMinutes();
   const dueNow = useNowSeconds(
     nextDueChangeAmong(
-      [...waiting, ...snoozed, ...handled].flatMap((c) =>
+      [...waiting, ...awaitingExternal, ...snoozed, ...handled, ...history.rows].flatMap((c) =>
         c.task && !TERMINAL_TASK_STATUSES.has(c.task.status ?? "") ? [c.task] : []
       ),
       Date.now() / 1000,
@@ -514,11 +565,16 @@ export function RepliesPage({
   // typed content; the option chips can simply be clicked again.
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // 標為過期 double-confirm: expiring is terminal with no undo, so a
-  // single mis-click must never close a card — the button only OPENS this
-  // modal; the modal's confirm fires the action.
-  const [expireTarget, setExpireTarget] = useState<ReplyCardRow | null>(null);
-  const [expireBusy, setExpireBusy] = useState(false);
+  // Double-confirm of what cannot be taken back: a single mis-click must never
+  // close a card or end its link — the button only OPENS this modal; the modal's
+  // confirm fires the action.
+  const [confirming, setConfirming] = useState<{
+    kind: ReplyCardConfirmKind;
+    row: ReplyCardRow;
+  } | null>(null);
+  const [makeWindow, setMakeWindow] = useState<MakeExternalWindow | null>(null);
+  const [linkWindow, setLinkWindow] = useState<ExternalLinkWindow | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   const [unsnoozeErrors, setUnsnoozeErrors] = useState<Set<string>>(() => new Set());
   const [handledLoadError, setHandledLoadError] = useState(false);
@@ -540,7 +596,7 @@ export function RepliesPage({
     landedOnRef.current = replyCardId;
     card.scrollIntoView({ block: "center" });
     if (!card.contains(document.activeElement)) card.focus({ preventScroll: true });
-  }, [replyCardId, waiting, handled, lookup.state, view]);
+  }, [replyCardId, waiting, awaitingExternal, handled, lookup.state, view]);
 
   const loadHandledForPage = useCallback(async () => {
     setHandledLoadError(false);
@@ -553,7 +609,7 @@ export function RepliesPage({
   }, [loadHandled]);
 
   // Owner 已回覆卡預設不載: the answered/expired lists are fetched only once
-  // 近期已回覆 is selected. A failed load is retried by switching to another
+  // 已回覆 is selected. A failed load is retried by switching to another
   // label and back, not in a loop.
   useEffect(() => {
     if (wantsHandled && !handledLoaded) void loadHandledForPage();
@@ -585,6 +641,8 @@ export function RepliesPage({
   // free rather than exclusive — same convention as 任務頁's three dropdowns.
   const passesOpener = (c: ReplyCardRow) =>
     openerFilter.size === 0 || openerFilter.has(c.from);
+  const passesAnswerer = (c: ReplyCardRow) =>
+    answererFilter.size === 0 || answererFilter.has(answererOf(c));
   const priorityKeyOf = (c: ReplyCardRow) =>
     c.task ? (c.task.priority ?? "") : NO_TASK;
   const passesPriority = (c: ReplyCardRow) =>
@@ -601,9 +659,16 @@ export function RepliesPage({
   const passesDue = (c: ReplyCardRow) =>
     dueFilter.size === 0 || dueKeysOf(c).some((k) => dueFilter.has(k));
   const passesAll = (c: ReplyCardRow) =>
-    passesOpener(c) && passesPriority(c) && passesDue(c);
+    passesOpener(c) && passesAnswerer(c) && passesPriority(c) && passesDue(c);
+  /** Handing a card out or taking it back changes whose answer it waits for; that
+   * must not take it off the list it stays on. */
+  const passesAllAsShown = (c: ReplyCardRow) =>
+    convertedIdsRef.current.has(c.id)
+      ? passesOpener(c) && passesPriority(c) && passesDue(c)
+      : passesAll(c);
 
   const displayedWaiting = waiting.filter((row) => !settledRows.has(row.id));
+  const displayedExternal = awaitingExternal.filter((row) => !settledRows.has(row.id));
   const displayedSnoozed = snoozed.filter((row) => !settledRows.has(row.id));
   const handledById = new Map<string, ReplyCardRow>();
   for (const row of handled) handledById.set(row.id, row);
@@ -626,7 +691,7 @@ export function RepliesPage({
     foundCard !== null &&
     foundCard.status === "waiting" &&
     (snoozed.some((c) => c.id === foundCard.id) ||
-      (!waiting.some((c) => c.id === foundCard.id) &&
+      (![...waiting, ...awaitingExternal].some((c) => c.id === foundCard.id) &&
         (foundCard.snoozedUntilTs ?? 0) > Date.now() / 1000));
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const foundStatus: StatusKey | null =
@@ -635,7 +700,9 @@ export function RepliesPage({
       : foundCard.status === "waiting"
         ? foundSnoozed
           ? "snoozed"
-          : "waiting"
+          : awaitsExternal(foundCard)
+            ? "external"
+            : "waiting"
         : foundCard.status;
   // An id names one card, so landing on it selects that card's label — once per
   // lookup: a card that settles while the owner reads it must not drag the
@@ -655,16 +722,16 @@ export function RepliesPage({
   const visibleHandled = displayedHandled.filter(isVisibleHandled);
   const pinnedRows = (into: ListView) =>
     displayedHandled.filter((c) => pinned.get(c.id) === into);
-  // An open card that moves between 等待回覆 and 稍後再看 by itself (its snooze
-  // ran out, or another window snoozed it) stays where the owner is reading it
+  // An open card that changes lists by itself (its snooze ran out, someone outside
+  // answered it, or another window moved it) stays where the owner is reading it
   // until he closes it or switches label. His own snooze here still moves it.
   const heldOpen = (rows: ReplyCardRow[]) =>
     rows.filter(
       (c) =>
-        expandedIds.has(c.id) &&
+        (expandedIds.has(c.id) || convertedIdsRef.current.has(c.id)) &&
         shownInViewRef.current.has(c.id) &&
         !ownMoveIdsRef.current.has(c.id) &&
-        passesAll(c)
+        passesAllAsShown(c)
     );
   type ListItem = { row: ReplyCardRow; status: StatusKey };
   const asItem = (status: StatusKey) => (row: ReplyCardRow): ListItem => ({ row, status });
@@ -677,33 +744,52 @@ export function RepliesPage({
       foundCard &&
       foundStatus &&
       (foundView === view || shownInViewRef.current.has(foundCard.id)) &&
-      passesAll(foundCard)
+      passesAllAsShown(foundCard)
       ? [{ row: foundCard, status: foundStatus }]
       : []
     : view === "waiting"
       ? [
+          // An external card is held in its own place, where it was pressed.
           ...sortWaitingRows(
-            [...displayedWaiting, ...pinnedRows("waiting")].filter(passesAll),
+            [
+              ...displayedWaiting,
+              ...pinnedRows("waiting"),
+              ...heldOpen(displayedExternal),
+            ].filter(passesAllAsShown),
             waitingSort
-          ).map((row) => (row.status === "waiting" ? asItem("waiting")(row) : rowItem(row))),
+          ).map((row) =>
+            row.status !== "waiting"
+              ? rowItem(row)
+              : asItem(awaitsExternal(row) ? "external" : "waiting")(row)
+          ),
           ...heldOpen(displayedSnoozed).map(asItem("snoozed")),
         ]
-      : view === "snoozed"
+      : view === "external"
         ? [
-            ...displayedSnoozed.filter(passesAll).map(asItem("snoozed")),
-            ...heldOpen(displayedWaiting).map(asItem("waiting")),
-            ...pinnedRows("snoozed").filter(passesAll).map(rowItem),
+            ...[...displayedExternal.filter(passesAll), ...heldOpen(displayedWaiting)]
+              .sort((a, b) => b.createdTs - a.createdTs)
+              .map((row) => asItem(awaitsExternal(row) ? "external" : "waiting")(row)),
+            ...heldOpen(displayedSnoozed).map(asItem("snoozed")),
+            ...pinnedRows("external").filter(passesAll).map(rowItem),
           ]
-        : visibleHandled
-            .filter(passesAll)
-            .sort((a, b) => (handledTsOf(b) ?? 0) - (handledTsOf(a) ?? 0))
-            .map(rowItem);
+        : view === "snoozed"
+          ? [
+              ...displayedSnoozed.filter(passesAll).map(asItem("snoozed")),
+              ...heldOpen(displayedWaiting).map(asItem("waiting")),
+              ...heldOpen(displayedExternal).map(asItem("external")),
+              ...pinnedRows("snoozed").filter(passesAll).map(rowItem),
+            ]
+          : (wantsHistory ? history.rows : visibleHandled)
+              .filter(passesAll)
+              .sort((a, b) => (handledTsOf(b) ?? 0) - (handledTsOf(a) ?? 0))
+              .map(rowItem);
 
   useEffect(() => {
     shownInViewRef.current = new Set(listItems.map((item) => item.row.id));
   });
 
-  // Every card is already loaded; only the drawing is paged. A different label,
+  // Every card is already loaded (the external history aside, which also reads
+  // its next page at the same spot); only the drawing is paged. A different label,
   // filter or sort starts again from the first page. An open card, and a card
   // linked to by id, is always drawn: an open card kept or pushed past the
   // batch would otherwise unmount and lose its draft.
@@ -712,6 +798,7 @@ export function RepliesPage({
     idQuery,
     waitingSort,
     [...openerFilter],
+    [...answererFilter],
     [...priorityFilter],
     [...dueFilter],
   ]);
@@ -729,36 +816,50 @@ export function RepliesPage({
   const renderCount = Math.max(renderLimit, mustDrawCount);
   const renderedItems = listItems.slice(0, renderCount);
   const hasMoreToRender = renderCount < listItems.length;
+  const hasMoreToRead = wantsHistory && history.hasMore;
+  const { rows: historyRows, loadMore: loadMoreHistory } = history;
   const moreSentinelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const sentinel = moreSentinelRef.current;
-    if (!hasMoreToRender || !sentinel || typeof IntersectionObserver === "undefined") return;
+    if (!(hasMoreToRender || hasMoreToRead) || !sentinel || typeof IntersectionObserver === "undefined")
+      return;
     const io = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) setRenderLimit(renderCount + RENDER_PAGE);
+        if (!entries.some((e) => e.isIntersecting)) return;
+        if (hasMoreToRender) setRenderLimit(renderCount + RENDER_PAGE);
+        else loadMoreHistory();
       },
       { root: pageRef.current, rootMargin: `0px 0px ${NEAR_BOTTOM_PX}px 0px` }
     );
     io.observe(sentinel);
     return () => io.disconnect();
-  }, [hasMoreToRender, renderCount]);
+    // `historyRows` changes with every read, so a page the filters left nothing of
+    // on screen observes again and reads on.
+  }, [hasMoreToRender, hasMoreToRead, historyRows, loadMoreHistory, renderCount]);
 
   const viewCounts: Record<ListView, number | null> = filtering
     ? {
         waiting: 0,
+        external: 0,
         snoozed: 0,
         answered: 0,
         ...(foundCard && foundView && passesAll(foundCard) ? { [foundView]: 1 } : {}),
       }
     : {
         waiting: loading ? null : displayedWaiting.filter(passesAll).length,
+        external: loading ? null : displayedExternal.filter(passesAll).length,
         snoozed: loading ? null : displayedSnoozed.filter(passesAll).length,
-        // The count endpoint knows nothing of the filters.
-        answered: handledLoaded
-          ? visibleHandled.filter(passesAll).length
-          : narrowing
-            ? null
-            : handledCount,
+        // The count endpoint knows nothing of the filters, and nothing says how
+        // many older external cards there are until the last page is in.
+        answered: wantsHistory
+          ? history.loaded && !history.hasMore
+            ? listItems.length
+            : null
+          : handledLoaded
+            ? visibleHandled.filter(passesAll).length
+            : narrowing
+              ? null
+              : handledCount,
       };
   const listedCount = error ? null : viewCounts[view];
   // ── 開卡了哪一張 (owner 2026-09-07) ─────────────────────────────────────────
@@ -793,7 +894,7 @@ export function RepliesPage({
   }, [replyCardId]);
 
   /** Toggle one card open/closed. Closing is a real exit (owner 2026-09-07:
-   * answering and 標為過期 used to be the only ways out of an opened card), and
+   * answering and 作廢 used to be the only ways out of an opened card), and
    * it also DROPS the read below, so re-opening reads the card again rather
    * than showing whatever it said minutes ago. */
   function toggleCard(id: string) {
@@ -809,7 +910,7 @@ export function RepliesPage({
   }
 
   // Whole-card toggle with the same interaction filter as `TaskCard`
-  // (isCardToggleClick): 跳到原訊息 / 標為過期, the option chips, the composer and
+  // (isCardToggleClick): 跳到原訊息 / 作廢, the option chips, the composer and
   // its paperclip, an attachment thumbnail, a markdown link, a modal do their
   // own job and never flip the card.
   function onCardToggleClick(e: React.MouseEvent<HTMLElement>, id: string) {
@@ -825,16 +926,24 @@ export function RepliesPage({
   // The row's own version stamp. It is what decides that a card ALREADY READ is
   // stale — an answer from another window (or this page's own write, which
   // useReplyCards folds into the row) moves the row's status/stamps, and the
-  // fetched card must follow or an opened card would keep rendering 待回覆 chips
+  // fetched card must follow or an opened card would keep rendering 待我回覆 chips
   // for a card the server has settled.
   const rowVersion = (row: ReplyCardRow) =>
-    `${row.status}:${row.answeredTs ?? 0}:${row.expiredTs ?? 0}:${row.secret?.state ?? ""}:${row.secret?.expiresTs ?? 0}`;
+    `${row.status}:${row.answeredTs ?? 0}:${row.expiredTs ?? 0}:${row.secret?.state ?? ""}:${row.secret?.expiresTs ?? 0}:${row.external?.answeredTs ?? 0}:${row.external?.link ?? ""}:${row.external?.waitingFor ?? ""}:${row.external?.allowAttachments ?? false}`;
 
   const rowsById = new Map<string, ReplyCardRow>();
-  for (const row of [...displayedWaiting, ...displayedSnoozed, ...displayedHandled]) {
+  for (const row of [
+    ...history.rows,
+    ...displayedWaiting,
+    ...displayedExternal,
+    ...displayedSnoozed,
+    ...displayedHandled,
+  ]) {
     rowsById.set(row.id, row);
   }
   if (foundCard) rowsById.set(foundCard.id, foundCard);
+  // The row as it is now: an answer from outside changes what the question says.
+  const confirmingRow = confirming && (rowsById.get(confirming.row.id) ?? confirming.row);
 
   // Which version of each open id has been READ (or is being read). One entry
   // per open card, so a row that has not moved is never re-fetched — and a row
@@ -858,7 +967,7 @@ export function RepliesPage({
           setSettledRows((prev) =>
             new Map(prev).set(id, {
               ...row,
-              status: card.status,
+              ...rowFactsOf(card),
               answeredTs: card.answeredTs,
               expiredTs: card.expiredTs ?? null,
             })
@@ -924,14 +1033,14 @@ export function RepliesPage({
   // ── 複製・長按選單・選取模式 (the chat room's, on this page's cards) ──────
   const messageCopy = useMessageCopy();
   const [pressMenu, setPressMenu] = useState<string | null>(null);
-  const [snoozeRequestId, setSnoozeRequestId] = useState<string | null>(null);
+  const [snoozeRequest, setSnoozeRequest] = useState<string | null>(null);
   // A pulse: the card's menu opens in its own effect, which runs before this
   // one. Left set, a request whose card was not on the page (moved by an
   // update between the long press and the tap) would open the menu by itself
   // whenever that card next shows.
   useEffect(() => {
-    if (snoozeRequestId !== null) setSnoozeRequestId(null);
-  }, [snoozeRequestId]);
+    if (snoozeRequest !== null) setSnoozeRequest(null);
+  }, [snoozeRequest]);
   const [selectingId, setSelectingId] = useState<string | null>(null);
   const openBeforeSelectingRef = useRef(false);
   const focusCardOnExitRef = useRef(false);
@@ -943,6 +1052,11 @@ export function RepliesPage({
 
   function copyCard(row: ReplyCardRow) {
     void messageCopy.copy(row.id, () => replyCardQuestionText(row.id, row.summary));
+  }
+
+  function showLink(row: ReplyCardRow, fromMenu: boolean) {
+    if (!row.external?.link) return;
+    setLinkWindow({ cardId: row.id, link: row.external.link, answerable: row.status === "waiting", fromMenu });
   }
 
   const cardElementOf = (id: string) => document.getElementById(`reply-card-${id}`);
@@ -999,6 +1113,16 @@ export function RepliesPage({
     return inertAround(row, page);
   });
 
+  /** What the card offers in both its head and its menu. An opened card may have
+   * been read later than its row. */
+  function actionKeysOf(row: ReplyCardRow): ReplyCardActionKey[] {
+    const opened = openCards.get(row.id);
+    if (opened && opened.status !== row.status && opened.status !== "waiting") {
+      return replyCardActionKeys(opened);
+    }
+    return replyCardActionKeys(row);
+  }
+
   /** No 回覆這則, unlike the chat room's sheet: the owner's ruling, since the
    * card's own answer box is right there on this page. Do not add it back to
    * match the chat.
@@ -1010,43 +1134,57 @@ export function RepliesPage({
   function pressMenuItems(id: string): PressMenuItem[] {
     const row = rowsById.get(id);
     if (!row) return [];
-    const opened = openCards.get(id);
-    const waitingNow = row.status === "waiting" && (!opened || opened.status === "waiting");
-    const snoozedNow = waitingNow && listItems.some(
+    const snoozedNow = listItems.some(
       (item) => item.row.id === id && item.status === "snoozed"
     );
-    const cardActions: PressMenuItem[] = [
-      {
-        key: "jump",
+    const itemOf: Record<ReplyCardActionKey, Omit<PressMenuItem, "key">> = {
+      makeExternal: {
+        label: t.replies.makeExternal,
+        icon: <MakeExternalActionIcon size={13} />,
+        onSelect: () => setMakeWindow({ cardId: id, fromMenu: true }),
+      },
+      showLink: {
+        label: t.replies.externalLink,
+        icon: <ShowExternalLinkActionIcon size={13} />,
+        onSelect: () => showLink(row, true),
+      },
+      turnBack: {
+        label: t.replies.turnBack,
+        icon: <TurnBackActionIcon size={13} />,
+        onSelect: () => setConfirming({ kind: "turnBack", row }),
+      },
+      revokeLink: {
+        label: t.replies.revokeLink,
+        icon: <RevokeLinkActionIcon size={13} />,
+        onSelect: () => setConfirming({ kind: "revokeLink", row }),
+      },
+      jump: {
         label: t.replies.jumpToChat,
         icon: <JumpToMessageIcon size={13} />,
         onSelect: () => void jumpToChat(row),
       },
-    ];
-    if (waitingNow)
-      cardActions.push(
-        snoozedNow
+      snooze: {
+        label: t.replies.snooze,
+        icon: <SnoozeActionIcon size={13} />,
+        onSelect: () => setSnoozeRequest(id),
+      },
+      expire: {
+        label: t.replies.expire,
+        icon: <ExpireActionIcon size={13} />,
+        onSelect: () => setConfirming({ kind: "expire", row }),
+      },
+    };
+    return [
+      ...actionKeysOf(row).map((key) =>
+        key === "snooze" && snoozedNow
           ? {
               key: "unsnooze",
               label: t.replies.unsnooze,
               icon: <UnsnoozeActionIcon size={13} />,
               onSelect: () => void doUnsnooze(id),
             }
-          : {
-              key: "snooze",
-              label: t.replies.snooze,
-              icon: <SnoozeActionIcon size={13} />,
-              onSelect: () => setSnoozeRequestId(id),
-            },
-        {
-          key: "expire",
-          label: t.replies.expire,
-          icon: <ExpireActionIcon size={13} />,
-          onSelect: () => setExpireTarget(row),
-        },
-      );
-    const items: PressMenuItem[] = [
-      ...cardActions,
+          : { key, ...itemOf[key] }
+      ),
       {
         key: "copy",
         label: t.replies.copyWholeCard,
@@ -1060,7 +1198,6 @@ export function RepliesPage({
         onSelect: () => enterSelection(id),
       },
     ];
-    return items;
   }
 
   // ── 開卡人 options + counts ────────────────────────────────────────────────
@@ -1073,24 +1210,55 @@ export function RepliesPage({
   // Each axis counts the rows the OTHER axes let through, so ticking one never
   // zeroes its own siblings.
   const axisBasis =
-    view === "waiting" ? displayedWaiting : view === "snoozed" ? displayedSnoozed : visibleHandled;
-  const countBy = (keep: (c: ReplyCardRow) => boolean, keysOf: (c: ReplyCardRow) => string[]) => {
+    view === "waiting"
+      ? displayedWaiting
+      : view === "external"
+        ? displayedExternal
+        : view === "snoozed"
+          ? displayedSnoozed
+          : wantsHistory
+            ? history.rows
+            : visibleHandled;
+  const countBy = (
+    keep: (c: ReplyCardRow) => boolean,
+    keysOf: (c: ReplyCardRow) => string[],
+    rows = axisBasis
+  ) => {
     const counts = new Map<string, number>();
-    for (const c of axisBasis) {
+    for (const c of rows) {
       if (!keep(c)) continue;
       for (const k of keysOf(c)) counts.set(k, (counts.get(k) ?? 0) + 1);
     }
     return counts;
   };
   const openerCounts = countBy(
-    (c) => passesPriority(c) && passesDue(c),
+    (c) => passesAnswerer(c) && passesPriority(c) && passesDue(c),
     (c) => [c.from]
   );
   const priorityCounts = countBy(
-    (c) => passesOpener(c) && passesDue(c),
+    (c) => passesOpener(c) && passesAnswerer(c) && passesDue(c),
     (c) => [priorityKeyOf(c)]
   );
-  const dueCounts = countBy((c) => passesOpener(c) && passesPriority(c), dueKeysOf);
+  const dueCounts = countBy(
+    (c) => passesOpener(c) && passesAnswerer(c) && passesPriority(c),
+    dueKeysOf
+  );
+  const passesAllButAnswerer = (c: ReplyCardRow) =>
+    passesOpener(c) && passesPriority(c) && passesDue(c);
+  const answererCounts = countBy(passesAllButAnswerer, (c) => [answererOf(c)]);
+  // Under the external history the page holds no complete list for either choice:
+  // 我 would come from the last 24 hours, 外部 from the pages read so far.
+  const answererCountOf = (k: Answerer) => {
+    if (!wantsHistory) return answererCounts.get(k) ?? 0;
+    return k === "external" && history.loaded && !history.hasMore
+      ? (answererCounts.get(k) ?? 0)
+      : undefined;
+  };
+  const answererOptions: MultiSelectOption[] = ANSWERERS.map((k) => ({
+    value: k,
+    label: k === "me" ? t.replies.filterAnswererMe : t.replies.filterAnswererExternal,
+    count: answererCountOf(k),
+  }));
   const fixedOptions = (
     keys: readonly string[],
     counts: Map<string, number>,
@@ -1105,17 +1273,22 @@ export function RepliesPage({
   );
   const viewLabels: Record<ListView, string> = {
     waiting: t.replies.tabWaiting,
+    external: t.replies.tabExternal,
     snoozed: t.replies.tabSnoozed,
     answered: t.replies.tabAnswered,
   };
   const viewShortLabels: Record<ListView, string> = {
     waiting: t.replies.tabWaitingShort,
+    external: t.replies.tabExternalShort,
     snoozed: t.replies.tabSnoozedShort,
     answered: t.replies.tabAnsweredShort,
   };
   // 開卡人 下拉的選項在 `whoOf` 之後才建得起來（它要用 `askerNames`），見下方。
 
-  const handledLoading = wantsHandled && !handledLoaded && !handledLoadError;
+  const answeredLoadError = (wantsHandled && handledLoadError) || (wantsHistory && history.error);
+  const answeredLoading =
+    (wantsHandled && !handledLoaded && !handledLoadError) ||
+    (wantsHistory && (!history.loaded || history.hasMore));
 
   // An asker off the roster — a released worker, a staff member who has left —
   // still has a name: the per-id read serves it. Judged only once the roster has
@@ -1125,8 +1298,10 @@ export function RepliesPage({
   // card whose pane was never fetched), so its asker is named here too.
   const askerIds = [
     ...displayedWaiting,
+    ...displayedExternal,
     ...displayedSnoozed,
     ...displayedHandled,
+    ...history.rows,
     ...(foundCard ? [foundCard] : []),
   ].map(
     (c) => c.from,
@@ -1247,7 +1422,7 @@ export function RepliesPage({
   // sends them down a road that is 409 a hundred times out of a hundred. Say
   // what actually happened, and refresh the pane so the dead card leaves the
   // screen instead of sitting there looking clickable — for a card that is
-  // still listed, 標為過期 in its header is the legitimate exit.
+  // still listed, 作廢 in its header is the legitimate exit.
   async function reportAnswerFailure(e: unknown) {
     const stale = isHttpStatus(e, 409);
     setActionError(stale ? t.replies.answerStale : t.replies.answerError);
@@ -1297,21 +1472,121 @@ export function RepliesPage({
     }
   }
 
-  async function doExpire(card: ReplyCardRow) {
-    setExpireBusy(true);
-    try {
-      await expire(card.id);
-      setActionError(null);
-      setExpireTarget(null);
+  /** Fold a write into what this page itself holds of the card, beside the lists. */
+  function foldOpenCard(id: string, fold: (card: ReplyCard) => ReplyCard) {
+    setOpenCards((prev) => {
+      const card = prev.get(id);
+      return card ? new Map(prev).set(id, fold(card)) : prev;
+    });
+    setLookup((prev) =>
+      prev.state === "found" && prev.card.id === id ? { state: "found", card: fold(prev.card) } : prev
+    );
+  }
+
+  function foldSettledRow(id: string, fold: (row: ReplyCardRow) => ReplyCardRow) {
+    setSettledRows((prev) => {
+      const settled = prev.get(id);
+      return settled ? new Map(prev).set(id, fold(settled)) : prev;
+    });
+  }
+
+  function stayWhereConverted(id: string) {
+    convertedIdsRef.current.add(id);
+    // An earlier snooze here would let it move.
+    ownMoveIdsRef.current.delete(id);
+  }
+
+  /** An external write that failed, perhaps because the card has changed since it was read. */
+  async function reportExternalFailure(e: unknown, failed: string | null) {
+    if (cardChangedMeanwhile(e)) {
+      setActionError(t.replies.externalStale);
       setLookupNonce((n) => n + 1);
-    } catch (e) {
-      console.warn("RepliesPage: expire failed", e);
-      setActionError(t.replies.expireError);
-      setExpireTarget(null);
-    } finally {
-      setExpireBusy(false);
+      await refresh().catch((err) =>
+        console.warn("RepliesPage: refresh after a refused external write failed", err)
+      );
+    } else if (failed !== null) {
+      setActionError(failed);
     }
   }
+
+  async function doConfirmed(kind: ReplyCardConfirmKind, row: ReplyCardRow) {
+    setConfirmBusy(true);
+    try {
+      if (kind === "expire") {
+        await expire(row.id);
+        setLookupNonce((n) => n + 1);
+      } else if (kind === "turnBack") {
+        stayWhereConverted(row.id);
+        await turnBackExternal(row.id);
+        foldOpenCard(row.id, withoutExternalSide);
+      } else {
+        await revokeExternalLink(row.id);
+        foldOpenCard(row.id, withoutExternalLink);
+        foldSettledRow(row.id, withoutExternalLink);
+      }
+      setActionError(null);
+    } catch (e) {
+      console.warn(`RepliesPage: ${kind} failed`, e);
+      if (kind === "expire") setActionError(t.replies.expireError);
+      else
+        await reportExternalFailure(
+          e,
+          { turnBack: t.replies.turnBackError, revokeLink: t.replies.revokeLinkError }[kind]
+        );
+    } finally {
+      setConfirming(null);
+      setConfirmBusy(false);
+    }
+  }
+
+  async function doConfirmExternal(id: string, answeredTs: number) {
+    try {
+      await confirmExternal(id, answeredTs);
+      setActionError(null);
+      setLookupNonce((n) => n + 1);
+    } catch (e) {
+      console.warn("RepliesPage: confirming the external answer failed", e);
+      const changed = await cardWithChangedAnswer(e, id, answeredTs);
+      if (changed) {
+        // The answer's own place says that it has changed.
+        setActionError(null);
+        foldOpenCard(id, () => changed);
+        await refresh().catch((err) =>
+          console.warn("RepliesPage: refresh after a changed external answer failed", err)
+        );
+        return;
+      }
+      await reportExternalFailure(e, t.replies.confirmExternalError);
+      throw e;
+    }
+  }
+
+  /** A write from a control that shows any other failure itself. */
+  async function fromOwnControl(run: () => Promise<void>) {
+    try {
+      await run();
+      setActionError(null);
+    } catch (e) {
+      console.warn("RepliesPage: external write failed", e);
+      await reportExternalFailure(e, null);
+      throw e;
+    }
+  }
+
+  const doMakeExternal = ({ cardId, fromMenu }: MakeExternalWindow, write: ReplyCardExternalWrite) =>
+    fromOwnControl(async () => {
+      stayWhereConverted(cardId);
+      const receipt = await makeExternal(cardId, write);
+      foldOpenCard(cardId, (card) => mergeReplyCardExternal(card, receipt, write));
+      if (receipt.link) setLinkWindow({ cardId, link: receipt.link, answerable: true, fromMenu });
+    });
+
+  const doUpdateExternal = (id: string, change: ReplyCardExternalPatch) =>
+    fromOwnControl(async () => {
+      const receipt = await updateExternal(id, change);
+      foldOpenCard(id, (card) => mergeReplyCardExternal(card, receipt, change));
+      foldSettledRow(id, (row) => mergeReplyCardExternal(row, receipt, change));
+    });
 
   // A 409 is the server saying the card is no longer waiting (answered or
   // expired elsewhere): say so and re-read, like a stale answer.
@@ -1366,46 +1641,80 @@ export function RepliesPage({
     });
   }
 
+  function renderAction(key: ReplyCardActionKey, row: ReplyCardRow, state: ReplyCardState) {
+    const button = (testId: string, label: string, icon: ReactNode, onClick: () => void) => (
+      <button
+        key={key}
+        type="button"
+        className="card-head__icon-btn"
+        data-testid={testId}
+        aria-label={label}
+        title={label}
+        onClick={onClick}
+      >
+        {icon}
+      </button>
+    );
+    switch (key) {
+      case "makeExternal":
+        return button("make-external-card", t.replies.makeExternal, <MakeExternalActionIcon size={14} />, () =>
+          setMakeWindow({ cardId: row.id, fromMenu: false })
+        );
+      case "showLink":
+        return button("external-link-card", t.replies.externalLink, <ShowExternalLinkActionIcon size={14} />, () =>
+          showLink(row, false)
+        );
+      case "turnBack":
+        return button("turnBack-card", t.replies.turnBack, <TurnBackActionIcon size={14} />, () =>
+          setConfirming({ kind: "turnBack", row })
+        );
+      case "revokeLink":
+        return button("revokeLink-card", t.replies.revokeLink, <RevokeLinkActionIcon size={14} />, () =>
+          setConfirming({ kind: "revokeLink", row })
+        );
+      case "jump":
+        return button("jump-card", t.replies.jumpToChat, <JumpToMessageIcon size={14} />, () =>
+          void jumpToChat(row)
+        );
+      case "snooze":
+        return state === "snoozed" ? (
+          button("unsnooze-card", t.replies.unsnooze, <UnsnoozeActionIcon size={14} />, () =>
+            void doUnsnooze(row.id)
+          )
+        ) : (
+          <ReplySnoozeMenu
+            key={key}
+            cardId={row.id}
+            onSnooze={(ts) => doSnooze(row.id, ts)}
+            openRequested={snoozeRequest === row.id}
+          />
+        );
+      case "expire":
+        return button("expire-card", t.replies.expire, <ExpireActionIcon size={14} />, () =>
+          setConfirming({ kind: "expire", row })
+        );
+    }
+  }
+
   /** The card's first line, drawn from the LIGHT ROW so it costs no read:
-   * where the card stands, its own id, then at the right end 跳到原訊息,
-   * 稍後再看 (or 取消延後), 標為過期 and 複製整張卡片內容 with a mouse, the
-   * waited pill, and the chevron. */
+   * where the card stands, its own id, then at the right end what the card
+   * offers and 複製整張卡片內容 with a mouse, the waited pill, and the chevron. */
   function renderHead(
     row: ReplyCardRow,
     state: ReplyCardState,
     open: boolean,
-    stampNode?: ReactNode,
-    expirable = false,
-    actions?: ReactNode
+    stampNode?: ReactNode
   ) {
     return (
-      <header className="reply-card__head">
-        <ReplyCardStatusIcon state={state} />
-        <ReplyCardIdChip id={row.id} />
+      <ReplyCardHead
+        id={row.id}
+        external={row.external != null}
+        state={state}
+        lapsed={secretLapsed(row)}
+      >
         <div className="reply-card__head-end">
           <div className="reply-card__actions">
-            <button
-              type="button"
-              className="card-head__icon-btn"
-              aria-label={t.replies.jumpToChat}
-              title={t.replies.jumpToChat}
-              onClick={() => void jumpToChat(row)}
-            >
-              <JumpToMessageIcon size={14} />
-            </button>
-            {actions}
-            {expirable && (
-              <button
-                type="button"
-                className="card-head__icon-btn"
-                data-testid="expire-card"
-                aria-label={t.replies.expire}
-                title={t.replies.expire}
-                onClick={() => setExpireTarget(row)}
-              >
-                <ExpireActionIcon size={14} />
-              </button>
-            )}
+            {actionKeysOf(row).map((key) => renderAction(key, row, state))}
             <span className="reply-card__copy">
               <ChatMessageCopyButton
                 onCard
@@ -1421,7 +1730,7 @@ export function RepliesPage({
             <ChevronRightIcon size={14} />
           </span>
         </div>
-      </header>
+      </ReplyCardHead>
     );
   }
 
@@ -1447,11 +1756,16 @@ export function RepliesPage({
     );
   }
 
-  /** 相關任務, and on a settled card when it was answered or expired. */
-  function renderMeta(row: ReplyCardRow, handled?: ReactNode) {
-    if (!row.task && !handled) return null;
+  /** Whom an open external card waits for, 相關任務, and on a settled card when
+   * it was answered or voided. */
+  function renderMeta(row: ReplyCardRow, open: boolean, handled?: ReactNode) {
+    const external = open && row.external != null;
+    if (!row.task && !external && !handled) return null;
     return (
       <div className="card-meta">
+        {external && (
+          <ReplyCardExternalSettingsRows card={row} onChange={(change) => doUpdateExternal(row.id, change)} />
+        )}
         {renderTaskRow(row)}
         {handled}
       </div>
@@ -1484,8 +1798,6 @@ export function RepliesPage({
       state: ReplyCardState;
       stamp?: ReactNode;
       handled?: ReactNode;
-      expirable?: boolean;
-      actions?: ReactNode;
       notice?: ReactNode;
       body: (card: ReplyCard) => ReactNode;
     }
@@ -1500,7 +1812,7 @@ export function RepliesPage({
         // padding for ChatReplyCard's bare one-line stub, and this page's
         // collapsed card is a REAL card (head, title, meta) that keeps its box.
         className={
-          opts.className +
+          `reply-card ${opts.className}`.trimEnd() +
           (row.id === selectingId ? " reply-card--selecting" : "") +
           (row.id === pressMenu ? " reply-card--pressed" : "")
         }
@@ -1517,7 +1829,7 @@ export function RepliesPage({
               onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => onCardToggleKeyDown(e, row.id),
             })}
       >
-        {renderHead(row, opts.state, open, opts.stamp, opts.expirable, opts.actions)}
+        {renderHead(row, opts.state, open, opts.stamp)}
         {renderAsker(row)}
         {opts.notice}
         {/* The ask's TITLE, drawn once and in ONE place — always visible, above
@@ -1530,7 +1842,7 @@ export function RepliesPage({
           * through Markdown; the light row carries it, so this costs no read. */}
         <ReplyCardLinkComments from={row.from} recipientFor={docCommentRecipientFor}>
           <Markdown source={row.summary} className="reply-card__summary doc-md" />
-          {renderMeta(row, opts.handled)}
+          {renderMeta(row, open, opts.handled)}
           {open && <hr className="reply-card__divider" />}
           {open &&
             (card ? (
@@ -1555,22 +1867,23 @@ export function RepliesPage({
     );
   }
 
-  function renderWaitingCard(row: ReplyCardRow, asSnoozed = false) {
+  function renderWaitingCard(row: ReplyCardRow, state: "waiting" | "external" | "snoozed") {
+    const asSnoozed = state === "snoozed";
     const opened = openCards.get(row.id);
     if (opened && opened.status !== "waiting") {
       return renderHandledCard({
         ...row,
-        status: opened.status,
+        ...rowFactsOf(opened),
         answeredTs: opened.answeredTs,
         expiredTs: opened.expiredTs ?? null,
       });
     }
     const until = row.snoozedUntilTs ?? null;
     return renderCard(row, {
-      testId: asSnoozed ? "snoozed-card" : "waiting-card",
-      className: asSnoozed ? "reply-card reply-card--snoozed" : "reply-card",
-      state: asSnoozed ? "snoozed" : "waiting",
-      // ONE stamp, at the head's right edge, AFTER 標為過期 (owner 2026-09-11).
+      testId: `${state}-card`,
+      className: asSnoozed ? "reply-card--snoozed" : "",
+      state,
+      // ONE stamp, at the head's right edge, AFTER 作廢 (owner 2026-09-11).
       // 🔴 No absolute 開卡 stamp beside it — owner saw one on this very head and
       // answered「我不想知道絕對時間 相對時間已經夠了」. A snoozed card says when it
       // comes back instead.
@@ -1606,25 +1919,6 @@ export function RepliesPage({
             </span>
           </span>
         ),
-      expirable: true,
-      actions: asSnoozed ? (
-        <button
-          type="button"
-          className="card-head__icon-btn"
-          data-testid="unsnooze-card"
-          aria-label={t.replies.unsnooze}
-          title={t.replies.unsnooze}
-          onClick={() => void doUnsnooze(row.id)}
-        >
-          <UnsnoozeActionIcon size={14} />
-        </button>
-      ) : (
-        <ReplySnoozeMenu
-          cardId={row.id}
-          onSnooze={(ts) => doSnooze(row.id, ts)}
-          openRequested={snoozeRequestId === row.id}
-        />
-      ),
       notice: unsnoozeErrors.has(row.id) ? (
         <div className="reply-card__error" data-testid="unsnooze-error">
           {t.replies.unsnoozeError}
@@ -1645,6 +1939,7 @@ export function RepliesPage({
                 card={card}
                 onAnswer={(input) => doAnswer(card.id, input)}
                 onProvideSecret={(value) => doProvideSecret(card.id, value)}
+                onConfirmExternal={(answeredTs) => doConfirmExternal(card.id, answeredTs)}
                 autoFocusSecret={secretFocusPendingRef.current.has(card.id)}
                 onSecretAutoFocused={() => secretFocusPendingRef.current.delete(card.id)}
               />
@@ -1660,9 +1955,7 @@ export function RepliesPage({
     const ts = handledTsOf(row);
     return renderCard(row, {
       testId: expired ? "expired-card" : "answered-card",
-      className: `reply-card ${
-        expired ? "reply-card--expired" : "reply-card--answered"
-      }`,
+      className: expired ? "reply-card--expired" : "reply-card--answered",
       state: expired ? "expired" : "answered",
       // A secret card shows no time (owner).
       handled:
@@ -1759,6 +2052,16 @@ export function RepliesPage({
                   testId="filter-opener"
                 />
               </FilterField>
+              <FilterField label={t.replies.filterAnswererNoun}>
+                <MultiSelectFilter
+                  noun={t.replies.filterAnswererNoun}
+                  allLabel={t.replies.filterAnswererAll}
+                  options={answererOptions}
+                  selected={answererFilter}
+                  onChange={setAnswererFilter}
+                  testId="filter-answerer"
+                />
+              </FilterField>
               <FilterField label={t.replies.filterPriorityNoun}>
                 <MultiSelectFilter
                   noun={t.replies.filterPriorityNoun}
@@ -1785,8 +2088,8 @@ export function RepliesPage({
             {listedCount !== null && (
               <span data-testid="replies-count">{msg.replyListedCount(listedCount)}</span>
             )}
-            {listedCount !== null && view === "answered" && " · "}
-            {view === "answered" && (
+            {listedCount !== null && view === "answered" && !onlyExternal && " · "}
+            {view === "answered" && !onlyExternal && (
               <span data-testid="replies-answered-window">{t.replies.tabAnsweredHint}</span>
             )}
           </div>
@@ -1797,12 +2100,12 @@ export function RepliesPage({
           aria-labelledby={`${tabsId}-tab-${view}`}
           className="replies__panel"
         >
-          {handledLoadError && wantsHandled && (
+          {answeredLoadError && (
             <div className="replies__error" data-testid="handled-load-error">
               {t.replies.loadError}
             </div>
           )}
-          {!loading && !error && listItems.length === 0 && !(wantsHandled && handledLoadError) ? (
+          {!loading && !error && listItems.length === 0 && !answeredLoadError ? (
             /* THREE, and the split that survives is 「we have an answer」 vs
              * 「we do not」. An empty page and an empty RESULT stay separate —
              * saying 「目前沒有待處理的請示」 while six cards sit behind a filter
@@ -1828,7 +2131,7 @@ export function RepliesPage({
               >
                 {t.replies.lookupFailed}
               </div>
-            ) : lookup.state === "loading" || handledLoading ? (
+            ) : lookup.state === "loading" || answeredLoading ? (
               <div className="replies__empty" data-testid="replies-lookup-loading">
                 {t.replies.lookupLoading}
               </div>
@@ -1836,44 +2139,47 @@ export function RepliesPage({
               <div className="replies__empty" data-testid="replies-empty">
                 {narrowing
                   ? t.replies.emptyFiltered
-                  : view === "snoozed"
-                    ? t.replies.emptySnoozed
-                    : view === "answered"
-                      ? t.replies.emptyAnswered
-                      : t.replies.empty}
+                  : view === "external"
+                    ? t.replies.emptyExternal
+                    : view === "snoozed"
+                      ? t.replies.emptySnoozed
+                      : view === "answered"
+                        ? t.replies.emptyAnswered
+                        : t.replies.empty}
               </div>
             )
           ) : (
-            <>
-              <div className="replies__list">
-                {renderedItems.map(({ row, status }) =>
-                  status === "waiting" || status === "snoozed"
-                    ? renderWaitingCard(row, status === "snoozed")
-                    : renderHandledCard(row)
-                )}
-              </div>
-              {hasMoreToRender && (
-                <div ref={moreSentinelRef} aria-hidden="true" data-testid="replies-more-sentinel" />
+            <div className="replies__list">
+              {renderedItems.map(({ row, status }) =>
+                status === "answered" || status === "expired"
+                  ? renderHandledCard(row)
+                  : renderWaitingCard(row, status)
               )}
-            </>
+            </div>
+          )}
+          {(hasMoreToRender || hasMoreToRead) && (
+            <div ref={moreSentinelRef} aria-hidden="true" data-testid="replies-more-sentinel" />
           )}
         </div>
       </section>
 
-      {expireTarget && (
-        <ConfirmModal
-          testId="expire-confirm"
-          confirmTestId="expire-confirm-btn"
-          title={msg.replyExpireConfirmTitle(expireTarget.summary)}
-          body={t.replies.expireConfirmBody}
-          cancelLabel={t.common.cancel}
-          confirmLabel={t.replies.expire}
-          busy={expireBusy}
-          danger
-          onCancel={() => setExpireTarget(null)}
-          onConfirm={() => void doExpire(expireTarget)}
+      {confirming && confirmingRow && (
+        <ReplyCardConfirm
+          kind={confirming.kind}
+          card={confirmingRow}
+          busy={confirmBusy}
+          onCancel={() => setConfirming(null)}
+          onConfirm={() => void doConfirmed(confirming.kind, confirmingRow)}
         />
       )}
+      {makeWindow && (
+        <ReplyCardMakeExternalWindow
+          shown={makeWindow}
+          onSubmit={(write) => doMakeExternal(makeWindow, write)}
+          onClose={() => setMakeWindow(null)}
+        />
+      )}
+      {linkWindow && <ReplyCardExternalLinkWindow shown={linkWindow} onClose={() => setLinkWindow(null)} />}
 
     </div>
   );

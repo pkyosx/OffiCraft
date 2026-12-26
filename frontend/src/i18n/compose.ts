@@ -80,6 +80,12 @@ export interface Messages {
   replyOpenedAt: (time: string) => string;
   replyCopyId: (cardId: string) => string;
   replyExpireConfirmTitle: (summary: string) => string;
+  replyTurnBackTitle: (summary: string) => string;
+  replyRevokeLinkTitle: (summary: string) => string;
+  /** 「外部請示卡 · 待外部回覆」 */
+  replyExternalCardState: (state: string) => string;
+  /** 「最多 2,000 字」 */
+  askTooLong: (maxChars: number) => string;
   replySelectedCount: (n: number) => string;
   replyPickedOptions: (options: string[]) => string;
   replySnoozeIn: (amount: number, unit: "hour" | "day") => string;
@@ -280,6 +286,7 @@ export function makeMessages(t: Dict, language: Lang): Messages {
   const tasks = t.tasks;
   const login = t.login;
   const replies = t.replies;
+  const ask = t.ask;
   const chat = t.chat;
   const mp = t.mp;
   const sched = t.mp.schedmsg;
@@ -482,6 +489,12 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     replyCopyId: (cardId) => `${replies.copyIdLabel} ${cardId}`,
     replyExpireConfirmTitle: (summary) =>
       `${replies.expireConfirmTitleLead}${summary}${replies.expireConfirmTitleTail}`,
+    replyTurnBackTitle: (summary) =>
+      `${replies.turnBackTitleLead}${summary}${replies.turnBackTitleTail}`,
+    replyExternalCardState: (state) => `${t.replies.externalCardName} · ${state}`,
+    replyRevokeLinkTitle: (summary) =>
+      `${replies.revokeLinkTitleLead}${summary}${replies.revokeLinkTitleTail}`,
+    askTooLong: (maxChars) => `${ask.tooLongLead} ${num(maxChars)} ${ask.tooLongTail}`,
     // How many options are ticked on a multi-select card. LITERAL spaces on
     // both sides of the number — deliberately NOT `sp`: zh writes 「已選 2 項」
     // with the digit spaced off the han characters exactly as en writes
@@ -506,7 +519,7 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     // file uses, so a multi-select decision is punctuated like a list and not
     // like a sentence someone concatenated.
     replyPickedOptions: (options) => options.join(listSep),
-    // 「3 小時後」/「In 3 hours」 — the 稍後再看 presets.
+    // 「3 小時後」/「In 3 hours」 — the 延後 presets.
     replySnoozeIn: (amount, unit) =>
       [
         replies.snoozeInLead,

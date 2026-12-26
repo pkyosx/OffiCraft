@@ -27,10 +27,7 @@ export interface EnterSendContext {
 
 /** True while this keydown belongs to an IME composition (candidate pick or
  * confirm), which no composer shortcut may act on. */
-export function isImeComposingKey(
-  e: KeyboardEvent<HTMLTextAreaElement>,
-  composing: boolean,
-): boolean {
+export function isImeComposingKey(e: KeyboardEvent, composing: boolean): boolean {
   return e.nativeEvent.isComposing || e.keyCode === 229 || composing;
 }
 

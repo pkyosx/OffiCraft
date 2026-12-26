@@ -365,6 +365,43 @@ describe("mock reply-card api", () => {
   });
 });
 
+describe("an external card when its task closes", () => {
+  const picked = { optionIdxs: [0], text: "", attachments: [], secretProvided: false };
+  const handedOut = (id: string, over: Partial<ReplyCard> = {}) =>
+    __injectMockReplyCard(
+      mkCard({
+        id,
+        task: { id: "T-7", typeKey: "", title: "t" },
+        external: { waitingFor: "", allowAttachments: false, answeredTs: null, link: `https://s.example/ask#${id}.sig` },
+        ...over,
+      })
+    );
+  const opened = async (id: string) => (await mockApi.getExternalCard(`${id}.sig`)).state;
+
+  it("keeps the link of an answered one until it is revoked, and voids one that still waits", async () => {
+    __injectMockTask({ id: "T-7", title: "t", status: "in_progress", steps: [], deps: [] } as unknown as TaskView);
+    handedOut("rc-theirs", { status: "answered", answeredTs: 1, externalAnswer: picked });
+    handedOut("rc-owners", {
+      status: "answered",
+      answeredTs: 1,
+      answer: { optionIdxs: [0], text: "", attachments: [] },
+    });
+    handedOut("rc-lapsed", { status: "expired", answeredTs: 1, expiredTs: 2, externalAnswer: picked });
+    handedOut("rc-waits");
+    await mockApi.terminateTask("T-7");
+    expect([
+      await opened("rc-theirs"),
+      await opened("rc-owners"),
+      await opened("rc-lapsed"),
+      await opened("rc-waits"),
+    ]).toEqual(["handled", "taken", "handled", "closed"]);
+    expect((await mockApi.getReplyCard("rc-waits")).status).toBe("expired");
+    await mockApi.revokeExternalLink("rc-theirs");
+    await mockApi.revokeExternalLink("rc-lapsed");
+    expect([await opened("rc-theirs"), await opened("rc-lapsed")]).toEqual(["closed", "closed"]);
+  });
+});
+
 describe("a secret card in mock mode", () => {
   const SENTINEL = "dummy-aaaaaaaaaaaa";
   const secretCard = (over: Partial<ReplyCard> = {}) =>
@@ -389,6 +426,17 @@ describe("a secret card in mock mode", () => {
     const rows = await mockApi.listReplyCards("answered");
     expect(rows[0].secret).toEqual(card.secret);
     expect(JSON.stringify(rows)).not.toContain(SENTINEL);
+  });
+
+  it("shows a provided external secret, always the same fake one, only while it is under review", async () => {
+    const external = { waitingFor: "Amy", allowAttachments: false, answeredTs: null, link: "https://station.example/ask#t" };
+    __injectMockReplyCard(secretCard({ external }));
+    await expect(mockApi.revealExternalSecret("rc-s")).rejects.toSatisfy((e) => statusOf(e) === 409);
+    const { answeredTs } = await mockApi.provideExternalCardSecret("t", SENTINEL);
+    expect(await mockApi.revealExternalSecret("rc-s")).toBe("mock-not-a-real-secret");
+    await mockApi.confirmExternalAnswer("rc-s", answeredTs);
+    await expect(mockApi.revealExternalSecret("rc-s")).rejects.toSatisfy((e) => statusOf(e) === 409);
+    await expect(mockApi.revealExternalSecret("rc-none")).rejects.toSatisfy((e) => statusOf(e) === 404);
   });
 
   it("refuses like the server: another kind, a settled card, an empty or oversize value", async () => {

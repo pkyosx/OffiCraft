@@ -181,9 +181,9 @@ describe("TaskReplyCard", () => {
     const { findByTestId } = renderHinted("answered");
 
     const stub = await findByTestId("task-reply-card-expand");
-    // The stub WHOLE: the 已回覆 icon plus the step-name fallback — no card was
+    // The stub WHOLE: the 已回覆 icon and tag plus the step-name fallback — no card was
     // fetched, so none of the card's own wording can be in this row.
-    expect(stub.textContent).toBe("核准步驟");
+    expect(stub.textContent).toBe("已回覆核准步驟");
     const icon = within(stub).getByRole("img", { name: "已回覆" });
     expect(icon.getAttribute("data-state")).toBe("answered");
     expect(icon.getAttribute("title")).toBe("已回覆");
@@ -211,7 +211,7 @@ describe("TaskReplyCard", () => {
     );
     const { findByTestId } = renderCard();
     const stub = await findByTestId("task-reply-card-expand");
-    expect(stub.textContent).toBe("要幫你寄出這封信嗎？走海運、先擱著");
+    expect(stub.textContent).toBe("已回覆要幫你寄出這封信嗎？走海運、先擱著");
   });
 
   it("expanding an ANSWERED-hinted card fetches it once and shows the answer", async () => {
@@ -288,7 +288,10 @@ describe("TaskReplyCard", () => {
     const head = first.querySelector(".reply-card__head")!;
     expect([...head.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual([
       "複製完整請示卡 ID rc-1a2b3c4d5e6f",
+      "轉成外部請示卡",
       "跳到原訊息",
+      "作廢",
+      "複製整張卡片內容",
     ]);
     expect(head.querySelector('[data-testid="reply-card-id"]')!.textContent).toBe("#rc-1a2b3c");
     expect([...first.children].map((c) => c.className.split(" ")[0])).toEqual([

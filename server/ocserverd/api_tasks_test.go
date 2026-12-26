@@ -734,7 +734,7 @@ func TestTaskArtifactDTOs(t *testing.T) {
 	})
 }
 
-func TestReplyCardStatusesForSteps(t *testing.T) {
+func TestReplyCardsForSteps(t *testing.T) {
 	t.Run("each bound card resolves to its live status and a repeated pointer is looked up once", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		agent := apiTestAgentToken(t, api, "kip", "")
@@ -749,12 +749,12 @@ func TestReplyCardStatusesForSteps(t *testing.T) {
 			t.Fatalf("answer: %d %v", code, data)
 		}
 
-		got := api.replyCardStatusesForSteps([]TaskStep{
+		got := api.replyCardsForSteps([]TaskStep{
 			{ID: "ts-1", ReplyCardID: waitingID},
 			{ID: "ts-2", ReplyCardID: settledID},
 			{ID: "ts-3", ReplyCardID: waitingID},
 		})
-		want := map[string]string{waitingID: "waiting", settledID: "answered"}
+		want := map[string]stepReplyCard{waitingID: {Status: "waiting"}, settledID: {Status: "answered"}}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("want %#v, got %#v", want, got)
 		}
@@ -763,7 +763,7 @@ func TestReplyCardStatusesForSteps(t *testing.T) {
 	t.Run("card-less steps and a dangling pointer leave the map empty rather than inventing a status", func(t *testing.T) {
 		api, _, _, _ := newAPITestServer(t)
 
-		got := api.replyCardStatusesForSteps([]TaskStep{
+		got := api.replyCardsForSteps([]TaskStep{
 			{ID: "ts-1"},
 			{ID: "ts-2", ReplyCardID: "rc-000000000000"},
 		})

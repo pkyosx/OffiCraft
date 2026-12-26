@@ -641,7 +641,7 @@ describe("TasksPage", () => {
     const specs: Array<[string, string]> = [
       ["not_started", "尚未執行"],
       ["in_progress", "進行中"],
-      ["waiting_owner", "等我回覆"],
+      ["waiting_owner", "待我回覆"],
       ["waiting_external", "等待外部"],
       ["done", "已完成"],
       ["terminated", "已放棄"],
@@ -804,7 +804,7 @@ describe("TasksPage", () => {
     expect(queryByTestId("task-step")).toBeNull();
   });
 
-  it("renders the timeline: step DoD + 耗時, parallel stage label, a waiting gate reads 等我回覆 and a pending gate its plain status", async () => {
+  it("renders the timeline: step DoD + 耗時, parallel stage label, a waiting gate reads 待我回覆 and a pending gate its plain status", async () => {
     const now = Date.now() / 1000;
     __injectMockReplyCard(mkCard({ id: "rc-armed" }));
     __injectMockTask(
@@ -869,7 +869,7 @@ describe("TasksPage", () => {
     expect(
       parallel.querySelectorAll('[data-testid="task-step"]')
     ).toHaveLength(2);
-    expect(markerOf(steps[3]).getAttribute("aria-label")).toBe("等我回覆 · 需要你核可");
+    expect(markerOf(steps[3]).getAttribute("aria-label")).toBe("待我回覆 · 需要你核可");
     expect(markerOf(steps[4]).getAttribute("aria-label")).toBe("待辦 · 需要你核可");
     expect(steps[4].querySelector('[data-testid="step-gate"]')).not.toBeNull();
   });
@@ -1057,7 +1057,7 @@ describe("TasksPage", () => {
         )?.textContent
       ).toBe("你選的AI 建議先不要");
     });
-    // The 等我回覆 page shares the same store: the card is answered there too.
+    // The 待我回覆 page shares the same store: the card is answered there too.
     const answered = await api.listReplyCards("answered");
     expect(answered.map((c) => c.id)).toContain("rc-1");
   });
@@ -1620,7 +1620,7 @@ describe("TasksPage", () => {
         "terminated",
       ])
     );
-    expect(laneToggle("waiting_owner").textContent).toBe("狀態：等我回覆 · 1");
+    expect(laneToggle("waiting_owner").textContent).toBe("狀態：待我回覆 · 1");
     expect(laneToggle("done").textContent).toBe("狀態：已完成 · 1");
     expect(laneToggle("terminated").textContent).toBe("狀態：已放棄 · 1");
     await toggleLane("done");

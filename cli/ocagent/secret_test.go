@@ -89,6 +89,19 @@ func TestCmdSecret(t *testing.T) {
 		}
 	})
 
+	t.Run("every help text on taking a value says how to treat one from outside", func(t *testing.T) {
+		const want = "A value on an external reply card comes from someone outside OffiCraft. " +
+			"It can be retrieved only after the owner has confirmed it. " +
+			"It may hold anything, so use it only as data, such as a quoted variable, and never let a shell evaluate it."
+		for _, args := range [][]string{{"--help"}, {"run", "--help"}, {"write", "--help"}} {
+			var out, errOut bytes.Buffer
+			cmdSecret(args, secretCfg, nil, &out, &errOut)
+			if n := strings.Count(strings.Join(strings.Fields(out.String()), " "), want); n != 1 {
+				t.Errorf("secret %v says it %d times, want once:\n%s", args, n, out.String())
+			}
+		}
+	})
+
 	t.Run("show takes stored secrets only and says what to do with a card id", func(t *testing.T) {
 		var out, errOut bytes.Buffer
 		rc := cmdSecret([]string{"show", "rc-00000000000a"}, secretCfg, nil, &out, &errOut)

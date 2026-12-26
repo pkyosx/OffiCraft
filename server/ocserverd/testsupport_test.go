@@ -507,19 +507,22 @@ func apiTestListen(t *testing.T, api *apiServer, memberID string) *apiTestListen
 // nothing at all.
 func (c *apiTestListener) wantFrames(want ...map[string]any) {
 	c.t.Helper()
-	got := []any{}
-	for {
-		raw := c.l.pop()
-		if raw == nil {
-			break
-		}
-		got = append(got, apiDecodeSSEFrame(c.t, raw))
-	}
+	got := c.frames()
 	expected := make([]any, len(want))
 	for i := range want {
 		expected[i] = want[i]
 	}
 	apiWantValue(c.t, "frames", any(got), any(expected))
+}
+
+// frames takes every frame received since the last look.
+func (c *apiTestListener) frames() []any {
+	c.t.Helper()
+	got := []any{}
+	for raw := c.l.pop(); raw != nil; raw = c.l.pop() {
+		got = append(got, apiDecodeSSEFrame(c.t, raw))
+	}
+	return got
 }
 
 // apiDecodeSSEFrame parses one buffered wire-text frame ("id: N\ndata: {…}\n\n")

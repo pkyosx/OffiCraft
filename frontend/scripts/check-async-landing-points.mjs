@@ -226,9 +226,9 @@ const REGISTRY = [
   {
     file: "components/ChatReplyCard.tsx",
     kind: "await",
-    count: 8,
+    count: 7,
     verdict:
-      "refetch / doAnswer / doReanswer / doExpire / doProvideSecret and the re-read after it; local writes die with the keyed row on room switch",
+      "refetch / doAnswer / doReanswer / doProvideSecret and the re-read after it; local writes die with the keyed row on room switch",
   },
   {
     file: "components/ChatReplyCard.tsx",
@@ -244,11 +244,60 @@ const REGISTRY = [
     verdict: "card SSE; unsubscribed in the effect cleanup",
   },
   {
+    file: "components/InlineEdit.tsx",
+    kind: "await",
+    count: 1,
+    verdict:
+      "applying the typed text: writes only this field's own saving state, or closes it; what is saved is the host's",
+  },
+  {
+    file: "lib/cardToggle.ts",
+    kind: "addEventListener",
+    count: 1,
+    verdict:
+      "mousedown on the document, for as long as the page lives: remembers the pressed element, which the click that follows reads",
+  },
+  {
+    file: "components/ReplyCardExternal.tsx",
+    kind: "await",
+    count: 4,
+    verdict:
+      "submitting the external card's form: writes only the open window's own busy and error state, or closes it; changing whom the card waits for: writes only that row's own error state; pressing the switch that allows attachments: writes only that switch's own saving and error state; pressing the eye on a provided secret: writes only that value's own component, which is keyed by card and answer and mounted only under review",
+  },
+  {
+    file: "components/InlineReplyCardActions.tsx",
+    kind: "await",
+    count: 13,
+    verdict:
+      "voiding a card and handing it to someone outside, changing its settings, taking it back, confirming and revoking: each folds its receipt by card id into the one keyed card it was pressed on, and a refused one only reads that card again, or puts the card it was just read as in the place of the one with that id",
+  },
+  {
+    file: "components/ReplyCardActionPopover.tsx",
+    kind: "addEventListener",
+    count: 1,
+    verdict:
+      "pointerdown outside the open popover; removed in the effect cleanup",
+  },
+  {
+    file: "lib/turnReplyCardExternal.ts",
+    kind: ".then/.catch/.finally",
+    count: 2,
+    verdict:
+      "turns a failed read of the card into 'not refused for the address', or 'its answer has not changed'; writes nothing",
+  },
+  {
+    file: "lib/turnReplyCardExternal.ts",
+    kind: "await",
+    count: 5,
+    verdict:
+      "returns the receipt, or the card read again after a refused approval, to its caller, which folds it by card id. Writes nothing itself",
+  },
+  {
     file: "components/ReplyCardBody.tsx",
     kind: "await",
-    count: 3,
+    count: 4,
     verdict:
-      "secret send (keyed row / keyed card), the outbox's already-answered check, which reads the card by its own id and writes nothing, and the outbox's answer deliver, whose 409 only discards that message from the card's own draft key by its client id",
+      "secret send (keyed row / keyed card), the outbox's already-answered check, which reads the card by its own id and writes nothing, and the outbox's answer deliver, whose 409 only discards that message from the card's own draft key by its client id; confirming an external answer writes only its own buttons' busy state",
   },
   {
     file: "lib/outbox.ts",
@@ -413,6 +462,13 @@ const REGISTRY = [
     count: 2,
     verdict:
       "the per-slot outbox subscription and its `useOutgoing` hook; each surface subscribes to the slot it shows and unsubscribes on unmount, and a write notifies only that slot — a room's queued message cannot reach another room",
+  },
+  {
+    file: "components/ReplyCardBody.tsx",
+    kind: "setTimeout/setInterval",
+    count: 1,
+    verdict:
+      "the one-second pause of 核准送出 after an external answer on screen changed; it only sets this card's own mark of which version may be approved, to the version that armed it, and is cleared on unmount and when the version changes again, so it reaches neither another card nor another room",
   },
   {
     file: "components/ReplyCardBody.tsx",
@@ -752,16 +808,16 @@ const REGISTRY = [
   {
     file: "hooks/useReplyCards.tsx",
     kind: ".then/.catch/.finally",
-    count: 7,
+    count: 9,
     verdict:
-      "the 請示卡 waiting/handled lists; mounted once app-wide (AuthGate) and read through a provider, so a landing writes the one global snapshot, never one room's value into another. The chat surface only reads it (the inline tag's 已延後). Refetches commit only while their generation ticket is the latest (waitingGenRef/handledGenRef); the initial-load landing is gated by `alive`. Two only swallow the rejection of those same refetches when a return to the page sends them again",
+      "the 請示卡 waiting/handled lists; mounted once app-wide (AuthGate) and read through a provider, so a landing writes the one global snapshot, never one room's value into another. The chat surface only reads it (the inline tag's 已延後). Refetches commit only while their generation ticket is the latest (waitingGenRef/handledGenRef); the initial-load landing is gated by `alive`. Two only swallow the rejection of those same refetches when a return to the page sends them again, and two that of the re-read after an external card's write",
   },
   {
     file: "hooks/useReplyCards.tsx",
     kind: "await",
-    count: 9,
+    count: 14,
     verdict:
-      "the same global lists: the refetches' awaits land behind their generation tickets, and the owner-write awaits adopt the server's receipt by card id (held until a snapshot agrees), so nothing written belongs to a conversation",
+      "the same global lists: the refetches' awaits land behind their generation tickets, and the owner-write awaits adopt the server's receipt by card id (held until a snapshot agrees; those that leave the card waiting, and the end of a link, are followed by a new read instead), so nothing written belongs to a conversation",
   },
   {
     file: "hooks/useReplyCards.tsx",
@@ -961,6 +1017,12 @@ const REGISTRY = [
  * reach another. The eight rows below from `api/http.ts` are the answer to
  * that: the SSE transport is exactly where a per-room cache would be put. */
 const MODULE_STATE = [
+  {
+    file: "lib/cardToggle.ts",
+    name: "pressedOn",
+    verdict:
+      "the element the mouse last went down on, whatever the room; keyed by nothing because there is one mouse, and the next press replaces it before a click can read it",
+  },
   {
     file: "hooks/useChannelStatus.tsx",
     name: "presentedAt",

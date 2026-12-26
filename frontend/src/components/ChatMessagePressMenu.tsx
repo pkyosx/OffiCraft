@@ -56,7 +56,11 @@ export function ChatMessagePressMenu({
 
   useEffect(() => {
     itemsOf(ref.current)[0]?.focus({ preventScroll: true });
-    const onScroll = () => close.current();
+    // iOS scrolls the document itself when a keyboard closes, which it does as
+    // this menu opens after a form.
+    const onScroll = (e: Event) => {
+      if (e.target !== document) close.current();
+    };
     window.addEventListener("scroll", onScroll, true);
     return () => window.removeEventListener("scroll", onScroll, true);
   }, []);

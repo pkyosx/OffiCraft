@@ -311,23 +311,34 @@ interface I18nContextValue {
 
 const I18nContext = createContext<I18nContextValue | null>(null);
 
-export function I18nProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguageState] = useState<Language>(() =>
-    readStored<Language>(LS_LANGUAGE, ["zh", "en"], DEFAULT_LANGUAGE)
+/** `visitorLanguage` is for a page read by someone who is not this station's
+ * owner: it speaks that language whatever this browser stored, and reads and
+ * follows nothing from the station, whose settings need a sign-in. The page
+ * paints its own theme. */
+export function I18nProvider({
+  children,
+  visitorLanguage,
+}: {
+  children: ReactNode;
+  visitorLanguage?: Language;
+}) {
+  const [language, setLanguageState] = useState<Language>(
+    () => visitorLanguage ?? readStored<Language>(LS_LANGUAGE, ["zh", "en"], DEFAULT_LANGUAGE)
   );
-  const [theme, setThemeState] = useState<string>(() => readStoredTheme());
+  const isVisitorPage = visitorLanguage !== undefined;
+  const [theme, setThemeState] = useState<string>(() => (isVisitorPage ? "office" : readStoredTheme()));
   const [wide, setWideState] = useState<boolean>(() => readStoredWide());
   const [bgMotion, setBgMotionState] = useState<BgMotion>(() =>
     readStored<BgMotion>(LS_BG_MOTION, [...BG_MOTIONS], "auto")
   );
-  const [seasonalTheme, setSeasonalThemeState] = useState<boolean>(() =>
-    readStoredSeasonalTheme()
+  const [seasonalTheme, setSeasonalThemeState] = useState<boolean>(
+    () => !isVisitorPage && readStoredSeasonalTheme()
   );
   // Re-read at each window boundary (the timer below) and whenever the page is
   // shown or focused again: a timer does not count time the machine slept.
   const [clock, setClock] = useState(() => Date.now());
   const [themeSchedule, setThemeScheduleState] = useState<ThemeScheduleEntry[]>(() =>
-    readThemeSchedule()
+    isVisitorPage ? [] : readThemeSchedule()
   );
   const themeScheduleRef = useRef(themeSchedule);
   // The scheduled themes fetched so far: the current slot's, and the next one's
@@ -517,6 +528,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   // stylesheet — the security boundary). A dangling id (bundle not yet
   // reconciled / deleted) falls back to the office base.
   useEffect(() => {
+    if (isVisitorPage) return;
     const root = document.documentElement;
     for (const tok of appliedTokensRef.current) root.style.removeProperty(tok);
     appliedTokensRef.current = [];
@@ -547,7 +559,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       const cached = readValidatedPaint();
       if (cached && cached.id === theme) return paint(cached);
     }
-  }, [theme, shownTheme, shownBundle, seasonalId, scheduledTheme, themesLoaded, displayThemeExists, bgMotion]);
+  }, [isVisitorPage, theme, shownTheme, shownBundle, seasonalId, scheduledTheme, themesLoaded, displayThemeExists, bgMotion]);
 
   useEffect(() => {
     const now = new Date(clock);
@@ -709,12 +721,13 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   }, [upcomingSeasonal, seasonalBundles, seasonalLoadFailed, loadSeasonalPick]);
 
   useEffect(() => {
+    if (isVisitorPage) return;
     if (!openSeasonalWindow) {
       seasonalBundlesRef.current = {};
       setSeasonalBundles({});
       writeStored(LS_SEASONAL_PAINT, null);
     }
-  }, [openSeasonalWindow]);
+  }, [isVisitorPage, openSeasonalWindow]);
 
   // Apply the layout width (T-756f). Narrow REMOVES the attribute rather than
   // writing data-layout="narrow": the default DOM then looks exactly as it did
@@ -1014,6 +1027,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   // side's write has the room; the seasonal records are rewritten after, as an
   // earlier write of them may have been refused for want of it.
   useEffect(() => {
+    // The owner may open such a page in his own browser: its cache stays his.
+    if (isVisitorPage) return;
     const held = activeThemeBundleRef.current;
     const display = held && held.id === themeRef.current ? held : null;
     const schedule = themeScheduleRef.current;
@@ -1032,7 +1047,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     if (openSeasonalWindow) writeSeasonalRecords(openSeasonalWindow);
     retierSchedule();
     if (display && displayShownRef.current) writePaint(display);
-  }, [seasonalShown, openSeasonalWindow, adoptScheduleBundles, writePaint, writeSeasonalRecords]);
+  }, [isVisitorPage, seasonalShown, openSeasonalWindow, adoptScheduleBundles, writePaint, writeSeasonalRecords]);
 
   // display_theme on screen with its bundle not in hand (the schedule turned
   // off, a seasonal window ending, a failed fetch on resume): fetch it now.
@@ -1395,6 +1410,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     // `settings` delta (another tab or device saved, or the resync after a
     // connection gap) reads it again. The subscription is taken at the same two
     // moments because without a token it is a no-op.
+    if (isVisitorPage) return;
     let unsubscribe = () => {};
     const follow = () => {
       reconcileFromServer();
@@ -1409,7 +1425,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       window.removeEventListener(AUTH_LOGIN_EVENT, follow);
       unsubscribe();
     };
-  }, [reconcileFromServer]);
+  }, [reconcileFromServer, isVisitorPage]);
 
   const resetPreferences = useCallback(() => {
     // The honest M1 "logout": drop back to the local defaults so the next

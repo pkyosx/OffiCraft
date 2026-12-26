@@ -13,7 +13,7 @@
 //     the expand mark, right of every badge on the first line; a closed card
 //     has none;
 //   · every status icon renders at the same size, in its status colour, and
-//     each status with a workflow-step twin (進行中、未開始、等我回覆、等待外部、
+//     each status with a workflow-step twin (進行中、未開始、待我回覆、等待外部、
 //     完成、標為重複) paints whatever the theme sets as that step's colour, and
 //     可結案 and 終止 paint their own tokens;
 //   · hovering a status icon shows its status name on the next frame (an
@@ -142,7 +142,7 @@ for (const width of [320, 390, 1440]) {
       .evaluateAll((els) => els.map((el) => getComputedStyle(el).color));
     expect(
       stepPainted,
-      "進行中／未開始／等我回覆／等待外部 and 完成／標為重複 paint the theme's step colours, 可結案 and 已放棄 their own"
+      "進行中／未開始／待我回覆／等待外部 and 完成／標為重複 paint the theme's step colours, 可結案 and 已放棄 their own"
     ).toEqual([
       "rgb(201, 202, 203)",
       "rgb(11, 22, 33)",

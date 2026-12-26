@@ -28,7 +28,7 @@ const (
 	replyCardSelectModeSingle = "single"
 	replyCardSelectModeMulti  = "multi"
 
-	// Retention of the recent answered AND expired panes (SPEC: 近期已回覆保留一天).
+	// Retention of the recent answered AND expired panes (SPEC: 已回覆 keeps one day).
 	replyCardRecentWindowSecs = 24 * 60 * 60
 
 	replyCardAnswerTextPreview = 200
@@ -78,19 +78,21 @@ func (s *apiServer) replyCardPane(status string, now float64) ([]ReplyCard, erro
 	switch status {
 	case replyCardStatusAnswered:
 		cards, err := s.dal.ListReplyCardsAnsweredSince(replyCardRecentSince(now))
-		sort.SliceStable(cards, func(i, j int) bool {
-			return cards[i].AnsweredTS > cards[j].AnsweredTS
-		})
-		return cards, err
+		return newestSettledFirst(cards), err
 	case replyCardStatusExpired:
 		cards, err := s.dal.ListReplyCardsExpiredSince(replyCardRecentSince(now))
-		sort.SliceStable(cards, func(i, j int) bool {
-			return cards[i].ExpiredTS > cards[j].ExpiredTS
-		})
-		return cards, err
+		return newestSettledFirst(cards), err
 	default:
 		return s.dal.ListWaitingReplyCards()
 	}
+}
+
+// A secret card can expire after its answer, so the later time is the one that settled it.
+func newestSettledFirst(cards []ReplyCard) []ReplyCard {
+	sort.SliceStable(cards, func(i, j int) bool {
+		return max(cards[i].AnsweredTS, cards[i].ExpiredTS) > max(cards[j].AnsweredTS, cards[j].ExpiredTS)
+	})
+	return cards
 }
 
 func validateReplyCardOptions(options []ReplyCardOptionDTO, selectMode string) ([]ReplyCardOption, string) {
@@ -193,8 +195,19 @@ func (s *apiServer) openReplyCard(
 	if selectMode != replyCardSelectModeSingle && selectMode != replyCardSelectModeMulti {
 		return nil, "select_mode must be 'single' or 'multi'", nil
 	}
+	external := body.External != nil && *body.External
+	externalWaitingFor, problem := trimmedOrEmpty(body.ExternalWaitingFor), ""
+	if external {
+		externalWaitingFor, problem = externalWaitingForOf("external_waiting_for", externalWaitingFor)
+	} else if externalWaitingFor != "" {
+		problem = "external_waiting_for is only for a card with external=true"
+	} else if boolOr(body.ExternalAllowAttachments, false) {
+		problem = "external_allow_attachments is only for a card with external=true"
+	}
+	if problem != "" {
+		return nil, problem, nil
+	}
 	var options []ReplyCardOption
-	var problem string
 	if kind == replyCardKindSecret {
 		if len(body.Options) > 0 {
 			return nil, "a secret card must not carry options", nil
@@ -253,6 +266,15 @@ func (s *apiServer) openReplyCard(
 	if about != nil {
 		card.TaskID = about.ID
 	}
+	if external {
+		if err := s.externalBaseURLGate(); err != nil {
+			return nil, "", err
+		}
+		card.IsExternal = true
+		card.ExternalWaitingFor = externalWaitingFor
+		card.ExternalAllowAttachments = boolOr(body.ExternalAllowAttachments, false)
+	}
+	language := s.displayLanguageSnapshot()
 	var heldTask *Task
 	switch {
 	case about != nil:
@@ -289,7 +311,7 @@ func (s *apiServer) openReplyCard(
 			if err := cardBindingStepRefusal(st, taskID, taskStepID); err != nil {
 				return err
 			}
-			held, err := prepareStepHeldByCardOn(tx, cur, st, card.ID, now)
+			held, err := prepareStepHeldByCardOn(tx, cur, st, card, now, language)
 			if err != nil {
 				return err
 			}
@@ -307,8 +329,11 @@ func (s *apiServer) openReplyCard(
 	if heldTask != nil {
 		s.publishTask(*heldTask, trigger)
 	}
+	if !waitsOnOwner(card) {
+		return &card, "", nil
+	}
 	title, pushBody := "OffiCraft: decision needed", "You have a new reply card."
-	if s.displayLanguageSnapshot() == "zh" {
+	if language == "zh" {
 		title, pushBody = "OffiCraft：需要你決定", "你有一張新的請示卡。"
 	}
 	s.enqueueWebPush(webPushPayload{
@@ -357,23 +382,30 @@ func (s *apiServer) cardTaskRef(c ReplyCard) (*taskRefDTO, string, error) {
 	}, executor, nil
 }
 
-func (s *apiServer) writeReplyCard(w http.ResponseWriter, c ReplyCard) {
+func (s *apiServer) writeReplyCard(w http.ResponseWriter, r *http.Request, c ReplyCard) {
 	dto, err := s.replyCardDTOOf(c)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
+	reader := s.externalReaderOf(r)
+	dto.External = s.externalDTOFor(reader, c, dto.Task, dto.TaskExecutor)
+	dto.ExternalAnswer = externalAnswerDTOFor(reader, c)
 	writeJSON(w, http.StatusOK, dto)
 }
 
 func (s *apiServer) writeReplyCardCreateReceipt(w http.ResponseWriter, c ReplyCard, holdNote string) {
-	writeJSON(w, http.StatusOK, replyCardCreateReceiptDTO{
+	receipt := replyCardCreateReceiptDTO{
 		ID:            c.ID,
 		ChatMessageID: c.ChatMessageID,
 		CreatedTS:     c.CreatedTS,
 		Attachments:   attachmentDTOsFromRefs(c.Attachments),
 		HoldNote:      holdNote,
-	})
+	}
+	if c.IsExternal {
+		receipt.ExternalLink = s.externalCardLink(c)
+	}
+	writeJSON(w, http.StatusOK, receipt)
 }
 
 // The sentence is wire: create_reply_card's hold_note, read by the agent that
@@ -382,8 +414,12 @@ func (s *apiServer) unheldCardNote(c ReplyCard) string {
 	if c.TaskID == "" || c.TaskStepID != "" {
 		return ""
 	}
+	when := "When the owner answers"
+	if c.IsExternal {
+		when = "When the owner confirms its answer"
+	}
 	note := "This card is about task '" + c.TaskID + "' but holds none of its steps, so that " +
-		"task keeps running and will NOT wait for this answer. When the owner answers, whoever " +
+		"task keeps running and will NOT wait for this answer. " + when + ", whoever " +
 		"executes the task at that moment is told as well as you"
 	_, executor, err := s.cardTaskRef(c)
 	if err != nil {
@@ -567,7 +603,7 @@ func cardBindingStepRefusal(step *TaskStep, taskID, stepID string) error {
 
 // Owner ruling T-3f31 (卡只需要 title+決策): a light row, never the body or the
 // full option list.
-func (s *apiServer) replyCardListItemOf(c ReplyCard) (replyCardListItemDTO, error) {
+func (s *apiServer) replyCardListItemOf(reader externalReader, c ReplyCard) (replyCardListItemDTO, error) {
 	dto := replyCardListItemDTO{
 		ID:        c.ID,
 		From:      c.FromMember,
@@ -576,6 +612,8 @@ func (s *apiServer) replyCardListItemOf(c ReplyCard) (replyCardListItemDTO, erro
 		Status:    c.Status,
 		CreatedTS: c.CreatedTS,
 		Secret:    replyCardSecretDTOOf(c),
+
+		ExternalAnswer: externalAnswerBriefDTOFor(reader, c),
 	}
 	if c.Status == replyCardStatusExpired {
 		ts := c.ExpiredTS
@@ -584,9 +622,11 @@ func (s *apiServer) replyCardListItemOf(c ReplyCard) (replyCardListItemDTO, erro
 	if c.Status == replyCardStatusAnswered {
 		ts := c.AnsweredTS
 		dto.AnsweredTS = &ts
+	}
+	if c.Status == replyCardStatusAnswered && !answeredExternally(c) {
 		dto.Answer = &replyCardAnswerBriefDTO{
 			OptionIdxs:   c.AnswerOptionIdxs,
-			Options:      replyCardOptionWording(c),
+			Options:      replyCardOptionWording(c, c.AnswerOptionIdxs),
 			Text:         replyCardAnswerPreview(c.AnswerText),
 			ReplyExcerpt: replyCardAnswerPreview(c.AnswerReplyExcerpt),
 			Attachments:  len(c.AnswerAttachments),
@@ -595,6 +635,7 @@ func (s *apiServer) replyCardListItemOf(c ReplyCard) (replyCardListItemDTO, erro
 	dto.SnoozedUntilTS = replyCardSnoozedUntil(c, nowSecs())
 	ref, executor, err := s.cardTaskRef(c)
 	dto.Task, dto.TaskExecutor = ref, executor
+	dto.External = s.externalDTOFor(reader, c, ref, executor)
 	return dto, err
 }
 
@@ -605,9 +646,9 @@ func replyCardAnswerPreview(text string) string {
 	return text
 }
 
-func replyCardOptionWording(c ReplyCard) []string {
+func replyCardOptionWording(c ReplyCard, idxs []int) []string {
 	out := []string{}
-	for _, i := range c.AnswerOptionIdxs {
+	for _, i := range idxs {
 		if i >= 0 && i < len(c.Options) {
 			out = append(out, c.Options[i].Text)
 		}
@@ -628,7 +669,14 @@ func (s *apiServer) HandleListReplyCardsApiReplyCardsGet(w http.ResponseWriter, 
 			"status must be 'waiting', 'answered' or 'expired'")
 		return
 	}
-	pane, err := s.replyCardPane(status, nowSecs())
+	externalOnly := trimmedOrEmpty(params.External) == "true"
+	var pane []ReplyCard
+	var err error
+	if externalOnly {
+		pane, err = s.externalPane(status)
+	} else {
+		pane, err = s.replyCardPane(status, nowSecs())
+	}
 	if err != nil {
 		internalError(w, err)
 		return
@@ -642,12 +690,21 @@ func (s *apiServer) HandleListReplyCardsApiReplyCardsGet(w http.ResponseWriter, 
 		}
 		pane = kept
 	}
+	if beforeID := trimmedOrEmpty(params.BeforeId); externalOnly && beforeID != "" {
+		rest, found := replyCardsAfter(pane, beforeID)
+		if !found {
+			writeError(w, http.StatusNotFound, "before_id '"+beforeID+"' is not in this pane")
+			return
+		}
+		pane = rest
+	}
 	if params.Limit != nil && *params.Limit > 0 && *params.Limit < len(pane) {
 		pane = pane[:*params.Limit]
 	}
+	reader := s.externalReaderOf(r)
 	out := []replyCardListItemDTO{}
 	for _, c := range pane {
-		dto, err := s.replyCardListItemOf(c)
+		dto, err := s.replyCardListItemOf(reader, c)
 		if err != nil {
 			internalError(w, err)
 			return
@@ -666,12 +723,14 @@ func (s *apiServer) HandleReplyCardCountApiReplyCardsCountGet(w http.ResponseWri
 	}
 	dto := replyCardCountDTO{}
 	for _, c := range cards {
-		switch c.Status {
-		case replyCardStatusAnswered:
+		switch {
+		case c.Status == replyCardStatusAnswered:
 			dto.Answered++
 			continue
-		case replyCardStatusExpired:
+		case c.Status == replyCardStatusExpired:
 			dto.Expired++
+			continue
+		case !waitsOnOwner(c):
 			continue
 		}
 		until := replyCardSnoozedUntil(c, now)
@@ -696,7 +755,7 @@ func (s *apiServer) HandleGetReplyCardApiReplyCardsCardIdGet(w http.ResponseWrit
 		writeError(w, http.StatusNotFound, "reply card '"+cardId+"' not found")
 		return
 	}
-	s.writeReplyCard(w, *card)
+	s.writeReplyCard(w, r, *card)
 }
 
 func (s *apiServer) applyReplyCardAnswer(w http.ResponseWriter, r *http.Request, card ReplyCard, gate replyCardGate) {
@@ -768,6 +827,8 @@ func (s *apiServer) applyReplyCardAnswer(w http.ResponseWriter, r *http.Request,
 		cur.AnswerText = text
 		cur.AnswerReplyExcerpt = excerpt
 		cur.AnswerAttachments = refs
+		// Members now read the owner's answer in place of a confirmed outside one.
+		cur.ExternalConfirmedTS = 0
 		return nil
 	})
 	if err != nil {
@@ -855,9 +916,9 @@ func planCardHoldReleaseOn(q sqlReader, card ReplyCard, now float64) (cardHoldRe
 		if err != nil {
 			return rel, err
 		}
-		if step != nil && step.Status == StepStatusWaitingOwner &&
-			step.ReplyCardID == card.ID {
+		if stepWaitsOnCard(step, card) {
 			step.Status = StepStatusInProgress
+			step.WaitingReason = ""
 			rel.step = step
 		}
 	}
@@ -1036,12 +1097,16 @@ func firstAnswerGate(card ReplyCard, getTask func(string) (*Task, error)) error 
 	}
 	if card.SecretProvidedTS > 0 {
 		return refuseInTx(http.StatusConflict,
-			"reply card '"+card.ID+"' already holds the value the owner provided — it takes no answer")
+			"reply card '"+card.ID+"' already holds the value "+secretProviderOf(card)+" provided — it takes no answer")
 	}
 	if card.Status != replyCardStatusWaiting {
 		return refuseInTx(http.StatusConflict,
 			"reply card '"+card.ID+"' is already answered — revise it via PUT (Change my decision)")
 	}
+	return cardTaskOpenGate(card, getTask)
+}
+
+func cardTaskOpenGate(card ReplyCard, getTask func(string) (*Task, error)) error {
 	if card.TaskID == "" {
 		return nil
 	}
@@ -1084,7 +1149,7 @@ func reanswerGate(card ReplyCard, _ func(string) (*Task, error)) error {
 	}
 	if card.SecretProvidedTS > 0 {
 		return refuseInTx(http.StatusConflict,
-			"reply card '"+card.ID+"' holds a value the owner provided — it has no answer to re-decide")
+			"reply card '"+card.ID+"' holds a value "+secretProviderOf(card)+" provided — it has no answer to re-decide")
 	}
 	return nil
 }
