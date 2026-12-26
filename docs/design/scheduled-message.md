@@ -539,7 +539,7 @@ jq '.components.schemas.ScheduledMessageCreateDTO             | {properties: (.p
 照這個 repo 既有的形狀（`reconcile.go` / `auto_update.go`）：
 `startScheduledMessageCadence(period)` 只負責掛 goroutine，
 **一個 tick 拆成獨立可測的 `runScheduledMessageTick(now float64)`**，
-測試直接呼叫 tick、不等時鐘。間隔 60 秒（與 auto-update 同級；
+測試直接呼叫 tick、不等時鐘。同一個迴圈也送出到期的[提醒](reminder.md)（`runTimedMessageTicks`）。間隔 60 秒（與 auto-update 同級；
 最小排程粒度是「分鐘」，60 秒足夠）。
 
 與既有五支 cadence 一致：sleep-then-tick、沒有 `time.Ticker`、沒有 context cancel。
