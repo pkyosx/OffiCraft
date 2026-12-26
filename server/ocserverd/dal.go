@@ -1885,8 +1885,8 @@ type ReplyCard struct {
 	ExternalAnswerAttachments []any
 	// Also the answer's version: no two answers of a card share one.
 	ExternalAnsweredTS float64
-	// What a member reads instead before the owner confirms: a later time would
-	// tell it that the answer changed.
+	// What a member always reads instead, also after the owner settled the card: a
+	// later time would tell it that the answer changed.
 	ExternalFirstAnsweredTS float64
 	// Set only while the confirmed outside answer is the card's answer; no member
 	// reads ExternalAnswer* without it.

@@ -3,7 +3,7 @@
 -- outside answer has columns of its own: answer_* only ever holds the owner's.
 -- external_answered_ts is also the version of that answer: every change gets a
 -- later one. external_first_answered_ts keeps the first, the only one a member
--- may read before the owner confirms.
+-- ever reads.
 -- external_confirmed_ts is not 0 only while the owner's confirmation of that
 -- answer stands.
 ALTER TABLE reply_card ADD COLUMN is_external INTEGER NOT NULL DEFAULT 0;
