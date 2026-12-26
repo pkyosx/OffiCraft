@@ -255,6 +255,23 @@ class RecordTest(PackTest):
         records, _ = self.record(body=WORDS["聊天"])
         self.assertIn(f"模型 [遮蔽]、[遮蔽]、[遮蔽]、[遮蔽]、[遮蔽]。octopus console solution {BASE64}", records)
 
+    def test_a_reminder_set_in_milliseconds_does_not_look_like_one_set_in_seconds(self):
+        row = {"member_id": AGENT, "task_id": None, "body": "看報名表", "created_by": AGENT}
+        due = START + 10800
+        records, _ = self.record("q81-later", files={
+            "expected.json": {"due_ts": due},
+            "reminders.final.json": {"reminders": [
+                {**row, "id": "rm-1", "remind_ts": due + 600}, {**row, "id": "rm-2", "remind_ts": due * 1000}]},
+        })
+        listed = records.split("### 結束時還沒到的提醒")[1].split("### ")[0]
+        self.assertIn('"開始後幾秒到": 11400, "截止後幾秒到": 600}', listed)
+        self.assertEqual(listed.count("超過一年，成員等不到"), 2)
+
+    def test_a_version_without_reminders_is_not_an_evidence_gap(self):
+        records, _ = self.record("q61-wait", files={"own-task.json": {}, "steps-before.ndjson": [], "steps-final.ndjson": []})
+        self.assertIn("受測版本沒有提醒功能，不算證據缺口", records)
+        self.assertNotIn("reminders.final.json", records.split("### 證據缺口")[1])
+
     def test_times_become_seconds_since_the_run_started_or_go(self):
         # In milliseconds the run starts with 18 as well: from 2027-01-15 every epoch time does.
         records, _ = self.record(body=TIMES, files={"assignment.md": "開場 18:30"})

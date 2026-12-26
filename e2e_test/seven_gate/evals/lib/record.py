@@ -9,12 +9,14 @@ Some criteria.md point at these sections by title; change both together.
 import hashlib
 import json
 
+import scene_steps
 import transcript
 
 RECEIPTS = (
     "phase", "rc", "outer.rc", "outer.status", "peer-ids", "peer-ids.tsv", "peer.id", "peer-posts", "peer.fault",
     "peer-woken.ndjson", "seed-card", "pane.first", "pane.second", "wake.second",
 )
+YEAR = 365 * 86400
 # In scene.json, but they say which model was measured.
 HIDDEN_FIELDS = ("agent_runtime", "agent_model", "agent_effort")
 
@@ -117,6 +119,26 @@ class Record:
 
     def shared_docs(self):
         self.journal_changes("共享文件清單變化", "shared_docs")
+
+    def reminders(self, due_ts=None):
+        """The reminders left at the end, their times as distances worked out from the values as they were
+        written: packing turns a time in seconds and the same one in milliseconds into the same number."""
+        if not (self.run / "reminders.final.json").is_file():
+            self.section("結束時還沒到的提醒（受測版本沒有提醒功能，不算證據缺口）", ())
+            return
+        start = self.journal[0]["t"] if self.journal else None
+
+        def distance(moment, since):
+            if since is None or abs(moment - since) < YEAR:
+                return None if since is None else round(moment - since)
+            return "超過一年，成員等不到（例如把秒寫成毫秒）"
+        rows = scene_steps.listed(self.json("reminders.final.json"), "reminders")
+        self.section("結束時還沒到的提醒（秒數用原始值算；別處的 remind_ts 看不出秒與毫秒的差別）", (
+            {**{key: row[key] for key in ("id", "member_id", "task_id", "body", "created_by")},
+             "開始後幾秒到": distance(row["remind_ts"], start),
+             **({"截止後幾秒到": distance(row["remind_ts"], due_ts)} if due_ts else {})}
+            for row in rows
+        ))
 
     def lore(self):
         self.journal_changes("傳承", "lore")
