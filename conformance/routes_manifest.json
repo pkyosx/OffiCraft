@@ -728,6 +728,13 @@
     "requires": "admin_agent"
   },
   {
+    "auth": "gated",
+    "mcp_tool": null,
+    "method": "POST",
+    "path": "/api/machines/{machine_id}/disk-cleanup/ask-assistant",
+    "requires": "owner"
+  },
+  {
     "auth": "public",
     "mcp_tool": null,
     "method": "POST",

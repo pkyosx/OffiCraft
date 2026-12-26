@@ -37,6 +37,10 @@ func apiBuiltinManualSizeRows(capChars int) []any {
 			"sop":      map[string]any{"size_chars": 17816, "cap_chars": capChars},
 		},
 		map[string]any{
+			"type_key": "builtin-disk-cleanup",
+			"sop":      map[string]any{"size_chars": 12262, "cap_chars": capChars},
+		},
+		map[string]any{
 			"type_key": "builtin-role-design",
 			"sop":      map[string]any{"size_chars": 9061, "cap_chars": capChars},
 		},
@@ -85,6 +89,10 @@ func TestHandlePeekDocSizesApiDocSizesGet(t *testing.T) {
 				map[string]any{
 					"type_key": "builtin-remote-access",
 					"sop":      map[string]any{"size_chars": 17816, "cap_chars": 37500},
+				},
+				map[string]any{
+					"type_key": "builtin-disk-cleanup",
+					"sop":      map[string]any{"size_chars": 12262, "cap_chars": 37500},
 				},
 				map[string]any{
 					"type_key": "builtin-role-design",
@@ -143,6 +151,10 @@ func TestHandlePeekDocSizesApiDocSizesGet(t *testing.T) {
 				map[string]any{
 					"type_key": "builtin-remote-access",
 					"sop":      map[string]any{"size_chars": 17816, "cap_chars": 30000},
+				},
+				map[string]any{
+					"type_key": "builtin-disk-cleanup",
+					"sop":      map[string]any{"size_chars": 12262, "cap_chars": 30000},
 				},
 				map[string]any{
 					"type_key": "builtin-role-design",

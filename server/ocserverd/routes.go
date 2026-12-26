@@ -494,6 +494,11 @@ func (routeAuths) SubmitRuntimeLoginCodeApiMachinesMachineIdRuntimeLoginLoginIdC
 func (routeAuths) CancelRuntimeLoginApiMachinesMachineIdRuntimeLoginLoginIdCancelPost() routeAuth {
 	return Gated(principalAdminAgent)
 }
+
+// Owner only: the message it sends says the Owner asked for this.
+func (routeAuths) AskDiskCleanupApiMachinesMachineIdDiskCleanupAskAssistantPost() routeAuth {
+	return Gated(principalOwner)
+}
 func (routeAuths) StartRuntimeUpgradeApiMachinesMachineIdRuntimeUpgradePost() routeAuth {
 	return Gated(principalAdminAgent)
 }

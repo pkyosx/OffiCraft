@@ -93,6 +93,7 @@ type routeAuthTable interface {
 	UpdateMachineApiMachinesMachineIdPatch() routeAuth
 	MachineBootCommandApiMachinesMachineIdBootCommandGet() routeAuth
 	BootstrapHereApiMachinesMachineIdBootstrapHerePost() routeAuth
+	AskDiskCleanupApiMachinesMachineIdDiskCleanupAskAssistantPost() routeAuth
 	StartRuntimeLoginApiMachinesMachineIdRuntimeLoginPost() routeAuth
 	GetRuntimeLoginApiMachinesMachineIdRuntimeLoginLoginIdGet() routeAuth
 	CancelRuntimeLoginApiMachinesMachineIdRuntimeLoginLoginIdCancelPost() routeAuth
@@ -341,6 +342,7 @@ func generatedRouteSpecs(w *ServerInterfaceWrapper, auths routeAuthTable) []Rout
 		auths.UpdateMachineApiMachinesMachineIdPatch().route(routeOp{Method: "PATCH", Path: "/api/machines/{machine_id}", Handler: w.HandleUpdateMachineApiMachinesMachineIdPatch, MCPTool: "update_machine"}),
 		auths.MachineBootCommandApiMachinesMachineIdBootCommandGet().route(routeOp{Method: "GET", Path: "/api/machines/{machine_id}/boot-command", Handler: w.HandleMachineBootCommandApiMachinesMachineIdBootCommandGet, MCPExclude: true}),
 		auths.BootstrapHereApiMachinesMachineIdBootstrapHerePost().route(routeOp{Method: "POST", Path: "/api/machines/{machine_id}/bootstrap-here", Handler: w.HandleBootstrapHereApiMachinesMachineIdBootstrapHerePost, MCPTool: "install_warden_on_server_host"}),
+		auths.AskDiskCleanupApiMachinesMachineIdDiskCleanupAskAssistantPost().route(routeOp{Method: "POST", Path: "/api/machines/{machine_id}/disk-cleanup/ask-assistant", Handler: w.HandleAskDiskCleanupApiMachinesMachineIdDiskCleanupAskAssistantPost, MCPExclude: true}),
 		auths.StartRuntimeLoginApiMachinesMachineIdRuntimeLoginPost().route(routeOp{Method: "POST", Path: "/api/machines/{machine_id}/runtime-login", Handler: w.HandleStartRuntimeLoginApiMachinesMachineIdRuntimeLoginPost, MCPExclude: true}),
 		auths.GetRuntimeLoginApiMachinesMachineIdRuntimeLoginLoginIdGet().route(routeOp{Method: "GET", Path: "/api/machines/{machine_id}/runtime-login/{login_id}", Handler: w.HandleGetRuntimeLoginApiMachinesMachineIdRuntimeLoginLoginIdGet, MCPExclude: true}),
 		auths.CancelRuntimeLoginApiMachinesMachineIdRuntimeLoginLoginIdCancelPost().route(routeOp{Method: "POST", Path: "/api/machines/{machine_id}/runtime-login/{login_id}/cancel", Handler: w.HandleCancelRuntimeLoginApiMachinesMachineIdRuntimeLoginLoginIdCancelPost, MCPExclude: true}),

@@ -3961,6 +3961,22 @@
         "title": "MachineDeleteResultDTO",
         "type": "object"
       },
+      "MachineDiskCleanupAskResultDTO": {
+        "additionalProperties": false,
+        "description": "What `POST /api/machines/{machine_id}/disk-cleanup/ask-assistant` did.",
+        "properties": {
+          "outcome": {
+            "description": "`sent` or `already_sent`.",
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "title": "MachineDiskCleanupAskResultDTO",
+        "type": "object"
+      },
       "MachineDiskUsageCategoryDTO": {
         "additionalProperties": false,
         "description": "One row of a machine's disk-usage breakdown. The list is in display order: ``database``, ``backups``, ``workspaces``, ``logs``, ``old_version_backups``, ``old_database_copies``, any key the server does not know, then ``other``; a part comes right after its parent.",
@@ -20683,6 +20699,69 @@
           },
           "name": "install_warden_on_server_host",
           "order": 42
+        }
+      }
+    },
+    "/api/machines/{machine_id}/disk-cleanup/ask-assistant": {
+      "post": {
+        "description": "- Owner only, not an MCP tool.\n- Sends the assistant (`mira`) one system chat message asking it to free disk space on this machine with the built-in task manual `builtin-disk-cleanup`, naming the machine and its measured usage. Answers `outcome` `sent`.\n- While the machine's `disk_usage.measured_at` (`GET /api/monitoring`) is still the one named in the last message about this machine, it sends nothing and answers `already_sent`. That memory is this server process's: after a restart the next call sends again.\n- 404 for an unknown machine. 409, with nothing sent, when the machine is offline, when its usage has not been measured (`measured_at` or `total_bytes` is null), or when there is no assistant on the roster to ask.",
+        "operationId": "handle_ask_disk_cleanup_api_machines_machine_id_disk_cleanup_ask_assistant_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "machine_id",
+            "required": true,
+            "schema": {
+              "title": "Machine Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineDiskCleanupAskResultDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Ask the assistant to clean up a machine's disk (owner only).",
+        "x-mcp": {
+          "include": false
         }
       }
     },

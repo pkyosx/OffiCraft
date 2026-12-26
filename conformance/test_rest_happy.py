@@ -4194,6 +4194,13 @@ SKIPPED_HAPPY: dict[str, str] = {
     "POST /api/machines/{machine_id}/runtime-login/{login_id}/cancel": _RUNTIME_LOGIN_SKIP,
     "POST /api/monitoring/runtime-login": _RUNTIME_LOGIN_SKIP,
     # Runtime upgrade: one reason for all three rows.
+    "POST /api/machines/{machine_id}/disk-cleanup/ask-assistant": (
+        "the positive face needs a machine that is online on the event stream and "
+        "has reported its disk usage; this file has no SSE warden. The message, "
+        "the repeat press and each refusal are pinned in the server tests "
+        "(disk_cleanup_ask_test.go); the offline 409 and the authz faces are in "
+        "the auth matrix."
+    ),
     "POST /api/machines/{machine_id}/runtime-upgrade": _RUNTIME_UPGRADE_SKIP,
     "GET /api/machines/{machine_id}/runtime-upgrade/{upgrade_id}": _RUNTIME_UPGRADE_SKIP,
     "POST /api/monitoring/runtime-upgrade": _RUNTIME_UPGRADE_SKIP,

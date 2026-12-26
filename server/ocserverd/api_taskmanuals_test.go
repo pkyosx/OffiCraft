@@ -340,6 +340,18 @@ func apiTestBuiltinTaskManualRows(capChars int) []any {
 			"is_default":       true,
 		},
 		map[string]any{
+			"type_key":         "builtin-disk-cleanup",
+			"display_name":     "Clean up disk space",
+			"purpose":          "Free disk space that OffiCraft uses on one machine by deleting data that is no longer needed.",
+			"fields":           []any{map[string]any{"name": "machine", "required": true, "is_key": true}},
+			"assignee":         map[string]any{"kind": "staff", "member_id": "mira"},
+			"sop_md_chars":     12262,
+			"sop_md_cap_chars": capChars,
+			"updated_ts":       0,
+			"is_seed":          true,
+			"is_default":       true,
+		},
+		map[string]any{
 			"type_key":         "builtin-role-design",
 			"display_name":     "Create / edit role",
 			"purpose":          "Create a new role, or adjust an existing role's Duty and Insight.",
@@ -485,9 +497,9 @@ func TestHandleListTaskManualsApiTaskManualsGet(t *testing.T) {
 		_, h, _, owner := newAPITestServer(t)
 		apiJSON(t, h, "POST", "/api/task-manuals/builtin-role-design", owner, `{"display_name":"角色設計","sop_md":"改寫"}`)
 
-		// 角色設計 sorts after both English built-in names, so the edited row moves to the end.
+		// 角色設計 sorts after the English built-in names, so the edited row moves to the end.
 		shipped := apiTestBuiltinTaskManualRows(37500)
-		edited := []any{shipped[0], shipped[2], map[string]any{
+		edited := []any{shipped[0], shipped[1], shipped[3], map[string]any{
 			"type_key":         "builtin-role-design",
 			"display_name":     "角色設計",
 			"purpose":          "Create a new role, or adjust an existing role's Duty and Insight.",
@@ -503,7 +515,7 @@ func TestHandleListTaskManualsApiTaskManualsGet(t *testing.T) {
 
 		apiJSON(t, h, "POST", "/api/task-manuals/builtin-role-design/reset", owner, "")
 		reset := apiTestBuiltinTaskManualRows(37500)
-		reset[1].(map[string]any)["updated_ts"] = apiAnyNumber
+		reset[2].(map[string]any)["updated_ts"] = apiAnyNumber
 		apiWantValue(t, "body", any(apiTestTaskManualList(t, h, owner)), any(reset))
 	})
 

@@ -2710,6 +2710,12 @@ type MachineDeleteResultDTO struct {
 	Removed   *bool   `json:"removed,omitempty"`
 }
 
+// MachineDiskCleanupAskResultDTO What `POST /api/machines/{machine_id}/disk-cleanup/ask-assistant` did.
+type MachineDiskCleanupAskResultDTO struct {
+	// Outcome `sent` or `already_sent`.
+	Outcome string `json:"outcome"`
+}
+
 // MachineDiskUsageCategoryDTO One row of a machine's disk-usage breakdown. The list is in display order: “database“, “backups“, “workspaces“, “logs“, “old_version_backups“, “old_database_copies“, any key the server does not know, then “other“; a part comes right after its parent.
 type MachineDiskUsageCategoryDTO struct {
 	// Bytes Its size; null when it could not be measured. A row a machine has nothing to measure for is left out instead (``database`` on a machine that is not the server's).
@@ -7336,6 +7342,9 @@ type ServerInterface interface {
 	// Bootstrap on server: runs `ocwarden install --force` on the SERVER's own host. machine_id is NOT a target — this verb has no way to reach another machine, and naming one is refused (409); the server-local machine is the only value it accepts, and the install overwrites the existing one, which is how you repair this host's warden. To install a different machine, fetch that machine's own boot command with GET /api/machines/{machine_id}/boot-command and run it on that host.
 	// (POST /api/machines/{machine_id}/bootstrap-here)
 	HandleBootstrapHereApiMachinesMachineIdBootstrapHerePost(w http.ResponseWriter, r *http.Request, machineId string)
+	// Ask the assistant to clean up a machine's disk (owner only).
+	// (POST /api/machines/{machine_id}/disk-cleanup/ask-assistant)
+	HandleAskDiskCleanupApiMachinesMachineIdDiskCleanupAskAssistantPost(w http.ResponseWriter, r *http.Request, machineId string)
 	// Start a runtime login on a machine: its warden runs the CLI login and relays the sign-in URL back.
 	// (POST /api/machines/{machine_id}/runtime-login)
 	HandleStartRuntimeLoginApiMachinesMachineIdRuntimeLoginPost(w http.ResponseWriter, r *http.Request, machineId string)
@@ -10261,6 +10270,32 @@ func (siw *ServerInterfaceWrapper) HandleBootstrapHereApiMachinesMachineIdBootst
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.HandleBootstrapHereApiMachinesMachineIdBootstrapHerePost(w, r, machineId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleAskDiskCleanupApiMachinesMachineIdDiskCleanupAskAssistantPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleAskDiskCleanupApiMachinesMachineIdDiskCleanupAskAssistantPost(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "machine_id" -------------
+	var machineId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "machine_id", r.PathValue("machine_id"), &machineId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "machine_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleAskDiskCleanupApiMachinesMachineIdDiskCleanupAskAssistantPost(w, r, machineId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14520,6 +14555,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/machines/{machine_id}", wrapper.HandleUpdateMachineApiMachinesMachineIdPatch)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/machines/{machine_id}/boot-command", wrapper.HandleMachineBootCommandApiMachinesMachineIdBootCommandGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/machines/{machine_id}/bootstrap-here", wrapper.HandleBootstrapHereApiMachinesMachineIdBootstrapHerePost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/machines/{machine_id}/disk-cleanup/ask-assistant", wrapper.HandleAskDiskCleanupApiMachinesMachineIdDiskCleanupAskAssistantPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/machines/{machine_id}/runtime-login", wrapper.HandleStartRuntimeLoginApiMachinesMachineIdRuntimeLoginPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/machines/{machine_id}/runtime-login/{login_id}", wrapper.HandleGetRuntimeLoginApiMachinesMachineIdRuntimeLoginLoginIdGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/machines/{machine_id}/runtime-login/{login_id}/cancel", wrapper.HandleCancelRuntimeLoginApiMachinesMachineIdRuntimeLoginLoginIdCancelPost)

@@ -2153,6 +2153,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/machines/{machine_id}/disk-cleanup/ask-assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the assistant to clean up a machine's disk (owner only).
+         * @description - Owner only, not an MCP tool.
+         *     - Sends the assistant (`mira`) one system chat message asking it to free disk space on this machine with the built-in task manual `builtin-disk-cleanup`, naming the machine and its measured usage. Answers `outcome` `sent`.
+         *     - While the machine's `disk_usage.measured_at` (`GET /api/monitoring`) is still the one named in the last message about this machine, it sends nothing and answers `already_sent`. That memory is this server process's: after a restart the next call sends again.
+         *     - 404 for an unknown machine. 409, with nothing sent, when the machine is offline, when its usage has not been measured (`measured_at` or `total_bytes` is null), or when there is no assistant on the roster to ask.
+         */
+        post: operations["handle_ask_disk_cleanup_api_machines_machine_id_disk_cleanup_ask_assistant_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/machines/{machine_id}/runtime-login": {
         parameters: {
             query?: never;
@@ -8151,6 +8174,17 @@ export interface components {
              * @default true
              */
             removed: boolean;
+        };
+        /**
+         * MachineDiskCleanupAskResultDTO
+         * @description What `POST /api/machines/{machine_id}/disk-cleanup/ask-assistant` did.
+         */
+        MachineDiskCleanupAskResultDTO: {
+            /**
+             * Outcome
+             * @description `sent` or `already_sent`.
+             */
+            outcome: string;
         };
         /**
          * MachineDiskUsageCategoryDTO
@@ -19158,6 +19192,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BootstrapResultDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_ask_disk_cleanup_api_machines_machine_id_disk_cleanup_ask_assistant_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                machine_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineDiskCleanupAskResultDTO"];
                 };
             };
             /** @description Validation error (unified error envelope). */
