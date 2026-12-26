@@ -217,8 +217,8 @@ type apiServer struct {
 	// channelEnforce is nil when the handler was not built by buildAPIHandler
 	// (tests); readers then go to the database.
 	channelEnforce *channelEnforceState
-	// channelMigrationAsk: POST /api/channel/migration/ask-assistant.
-	channelMigrationAsk channelMigrationAsk
+	// channelMigrationAsks: POST /api/channel/migration/ask-assistant.
+	channelMigrationAsks assistantAsks
 	// channelAutoEnforceMu: two browsers joining at once turn enforce mode on
 	// once; a second turn-on would void the token the first was handed.
 	channelAutoEnforceMu txguard.Mutex

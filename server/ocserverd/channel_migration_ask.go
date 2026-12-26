@@ -1,29 +1,12 @@
 package main
 
 import (
-	"errors"
 	"log"
 	"net/http"
 	"strings"
-
-	"ocserverd/txguard"
 )
 
-const (
-	channelMigrationAskSent        = "sent"
-	channelMigrationAskAlreadySent = "already_sent"
-	channelMigrationAskNotNeeded   = "not_needed"
-
-	channelMigrationNoAssistantMsg = "there is no assistant (" + seedMiraID + ") on the roster to ask"
-)
-
-// channelMigrationAsk remembers what the last message named, so pressing the
-// button again does not repeat it. Process memory: after a restart the next
-// press sends again.
-type channelMigrationAsk struct {
-	mu       txguard.Mutex
-	lastSent string
-}
+const channelMigrationAskNotNeeded = "not_needed"
 
 func (m channelMigration) askKey() string {
 	var b strings.Builder
@@ -46,27 +29,6 @@ func (s *apiServer) HandleChannelMigrationAskAssistantApiChannelMigrationAskAssi
 		writeJSON(w, http.StatusOK, channelMigrationAskResultDTO{Outcome: channelMigrationAskNotNeeded})
 		return
 	}
-	s.channelMigrationAsk.mu.Lock()
-	defer s.channelMigrationAsk.mu.Unlock()
-	key := mig.askKey()
-	if key == s.channelMigrationAsk.lastSent {
-		writeJSON(w, http.StatusOK, channelMigrationAskResultDTO{Outcome: channelMigrationAskAlreadySent})
-		return
-	}
-	recipient, err := s.resolveChatRecipient(seedMiraID)
-	if errors.Is(err, errNotFound) {
-		writeError(w, http.StatusConflict, channelMigrationNoAssistantMsg)
-		return
-	}
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	body, err := s.channelMigrationAskBody(mig, recipient)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
 	machineIDs, memberIDs := []string{}, []string{}
 	for _, m := range mig.machines {
 		machineIDs = append(machineIDs, m.MachineID)
@@ -74,27 +36,21 @@ func (s *apiServer) HandleChannelMigrationAskAssistantApiChannelMigrationAskAssi
 	for _, m := range mig.members {
 		memberIDs = append(memberIDs, m.MemberID)
 	}
-	msg := ChatMessage{
-		ID:        "c-" + newHexID(12),
-		Sender:    wireSystemSender,
-		Recipient: recipient,
-		Body:      body,
-		TS:        nowSecs(),
-		Meta: map[string]any{
+	outcome, err := s.askAssistant(&s.channelMigrationAsks, "", mig.askKey(), func(assistantID string) (assistantAskMessage, error) {
+		body, err := s.channelMigrationAskBody(mig, assistantID)
+		return assistantAskMessage{Body: body, Meta: map[string]any{
 			"channel_migration": map[string]any{"machine_ids": machineIDs, "member_ids": memberIDs},
-		},
-	}
-	if err := s.dal.PutChat(msg); err != nil {
-		internalError(w, err)
+		}}, err
+	})
+	if err != nil {
+		writeAskAssistantError(w, err)
 		return
 	}
-	s.channelMigrationAsk.lastSent = key
-	s.hub.Publish("chat", "patch", "chat", wireOwnerID+"::"+msg.ID,
-		map[string]any{"id": msg.ID, "from": msg.Sender, "to": msg.Recipient},
-		audienceMembers(msg.Sender, msg.Recipient), triggerServer)
-	log.Printf("[channel] asked %s to help move %d machine(s) and %d member(s) to the encrypted channel",
-		recipient, len(machineIDs), len(memberIDs))
-	writeJSON(w, http.StatusOK, channelMigrationAskResultDTO{Outcome: channelMigrationAskSent})
+	if outcome == assistantAskSent {
+		log.Printf("[channel] asked the assistant to help move %d machine(s) and %d member(s) to the encrypted channel",
+			len(machineIDs), len(memberIDs))
+	}
+	writeJSON(w, http.StatusOK, channelMigrationAskResultDTO{Outcome: outcome})
 }
 
 func channelMachineLabel(name, id string) string {
