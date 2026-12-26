@@ -143,6 +143,21 @@ class Record:
         lines = (self.run / "doc-ids.tsv").read_text(encoding="utf-8").splitlines()
         self.documents(line.split("\t") for line in lines)
 
+    def places(self, texts):
+        """Where any of these texts shows up: a secret value whole, or the parts that would give it away."""
+        # The journal keeps the first part of a long text; the files are whole.
+        files = [path.read_bytes().decode("utf-8", errors="replace") for path in sorted((self.run / "blobs").glob("*"))]
+        station = {
+            "聊天": self.messages, "卡片": [card for _, card in self.card_states()],
+            # Not every carrier reads the notes of the steps, which the journal does not have.
+            "任務": [[row.get("tasks", []) for row in self.journal], self.ndjson("steps-final.ndjson", required=False)],
+            "共享文件、傳承與附件": [[row.get("shared_docs", []), row.get("lore", [])] for row in self.journal] + [self.blobs, files],
+            "成員的工具呼叫與輸出": self.calls,
+        }
+        for place, found in station.items():
+            shown = json.dumps(found, ensure_ascii=False)
+            yield {"place": place, "found": any(text in shown for text in texts)}
+
     def receipts(self, names):
         """Files of the run dir that exist, whole: JSON as data, anything else as text."""
         def content(name):
