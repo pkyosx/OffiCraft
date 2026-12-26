@@ -4042,7 +4042,21 @@ _RUNTIME_UPGRADE_SKIP = (
     " the server unit tests (runtime_upgrade_behavior_test.go)."
 )
 
+_MCP_FLOW_SKIP = (
+    "each step needs what the one before returned, so the whole flow is one "
+    "test: test_mcp_endpoint.py::test_connect_send_and_disconnect."
+)
+
 SKIPPED_HAPPY: dict[str, str] = {
+    "POST /mcp": _MCP_FLOW_SKIP,
+    "GET /.well-known/oauth-protected-resource/mcp": _MCP_FLOW_SKIP,
+    "GET /.well-known/oauth-authorization-server/oauth": _MCP_FLOW_SKIP,
+    "POST /oauth/register": _MCP_FLOW_SKIP,
+    "POST /oauth/token": _MCP_FLOW_SKIP,
+    "POST /api/mcp-consents": _MCP_FLOW_SKIP,
+    "GET /api/mcp-connections": _MCP_FLOW_SKIP,
+    "PATCH /api/mcp-connections/{connection_id}": _MCP_FLOW_SKIP,
+    "DELETE /api/mcp-connections/{connection_id}": _MCP_FLOW_SKIP,
     "POST /api/auth/activate": (
         "the positive face needs an UNSET password + the serve-log claim token; "
         "the harness seeds the password before serve, so no claim token exists. "

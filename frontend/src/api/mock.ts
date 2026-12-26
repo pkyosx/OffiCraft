@@ -77,6 +77,10 @@ import type {
   GalleryAttachment,
   MemberPatch,
   WebhookEndpoint,
+  McpConnection,
+  McpConsent,
+  McpConnectionChange,
+  McpConsentDecision,
   WebhookCreateInput,
   WebhookUpdate,
   WebhookRequestLog,
@@ -4118,6 +4122,41 @@ const mockApiImpl = {
       }
     }
     return { ...e };
+  },
+
+  async listMcpConnections(): Promise<McpConnection[]> {
+    return mockMcpConnections;
+  },
+
+  async updateMcpConnection(
+    connectionId: string,
+    change: McpConnectionChange,
+  ): Promise<McpConnection> {
+    const { memberIds, ...access } = change;
+    mockMcpConnections = mockMcpConnections.map((c) =>
+      c.id !== connectionId
+        ? c
+        : {
+            ...c,
+            ...access,
+            members: memberIds ? mockMcpMembers().filter((m) => memberIds.includes(m.id)) : c.members,
+          },
+    );
+    return mockMcpConnections.find((c) => c.id === connectionId)!;
+  },
+
+  async disconnectMcpTool(connectionId: string): Promise<McpConnection[]> {
+    mockMcpConnections = mockMcpConnections.filter((c) => c.id !== connectionId);
+    return mockMcpConnections;
+  },
+
+  async answerMcpConsent(_query: string, decision?: McpConsentDecision): Promise<McpConsent> {
+    return {
+      clientName: "Claude",
+      redirectHost: "claude.ai",
+      redirectUrl: decision ? "/" : "",
+      ...mockMcpAccess,
+    };
   },
 
   async deleteWebhook(memberId: string, endpointId: string): Promise<void> {
@@ -9362,6 +9401,28 @@ for (const write of [
     return receipt;
   };
 }
+
+const mockMcpMembers = () => wireMembers.filter((m) => m.kind === "staff").map(({ id, name }) => ({ id, name }));
+
+const mockMcpAccess: Pick<McpConnection, "readable" | "writable"> = {
+  readable: ["chat", "reply_cards", "tasks"],
+  writable: ["chat", "reply_cards"],
+};
+
+let mockMcpConnections: McpConnection[] = [
+  {
+    id: "mc-000000000001",
+    clientName: "Claude",
+    canRead: true,
+    canWrite: true,
+    allMembers: true,
+    allOutsource: false,
+    members: [{ id: "mira", name: "Mira" }],
+    createdTs: Date.now() / 1000 - 7000,
+    lastUsedTs: Date.now() / 1000 - 120,
+    ...mockMcpAccess,
+  },
+];
 
 export const mockApi: Api = mockApiImpl;
 

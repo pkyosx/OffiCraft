@@ -161,6 +161,7 @@ func apiGuideIndex() []map[string]any {
 		{"slug": "tasks", "title": "Tracking task progress"},
 		{"slug": "usage", "title": "Manage AI accounts and usage"},
 		{"slug": "mobile", "title": "Use it on your phone"},
+		{"slug": "ai-tools", "title": "Talk to members from the Claude app (Connect via MCP)"},
 		{"slug": "sop", "title": "Having AI follow an SOP for repeated work (Task manuals)"},
 		{"slug": "schedule", "title": "Doing something on a schedule (Scheduled messages)"},
 		{"slug": "webhook", "title": "Send outside events to members automatically (webhooks)"},

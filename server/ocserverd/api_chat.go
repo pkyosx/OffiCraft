@@ -18,6 +18,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"shared"
 )
 
 const (
@@ -174,11 +176,14 @@ func resolveChatRecipientOn(q sqlRowQuerier, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if m == nil || m.RosterStatus != RosterStatusActive ||
-		(m.Kind != KindStaff && m.Kind != KindOutsource) {
+	if m == nil || !ownsMailbox(*m) {
 		return "", errNotFound
 	}
 	return id, nil
+}
+
+func ownsMailbox(m Member) bool {
+	return m.RosterStatus == RosterStatusActive && (m.Kind == KindStaff || m.Kind == KindOutsource)
 }
 
 func decodeChatAttachment(dataB64, filename string) (*ChatAttachment, error) {
@@ -373,12 +378,14 @@ func (s *apiServer) HandlePostChatApiChatPost(w http.ResponseWriter, r *http.Req
 	// would bypass the checks below. Likewise a deletion mark under either the
 	// current or the legacy name: deletion lives in its own column, and a key in
 	// meta would read as one. And a webhook stamp: the recipient's notification
-	// shows its purpose as the Owner's.
+	// shows its purpose as the Owner's. And the mark of an AI tool, which only
+	// deliverMcp may set.
 	delete(meta, chatReplyToMetaKey)
 	delete(meta, chatReplyExcerptMetaKey)
 	delete(meta, chatDeletedTSKey)
 	delete(meta, "recalled_ts")
 	delete(meta, chatWebhookMetaKey)
+	delete(meta, shared.ViaMCPMetaKey)
 	replyTo := trimString(strOrEmpty(body.ReplyTo))
 	// ⚠️ Not checked against the quoted body: a selection of the rendered message
 	// need not appear verbatim in its raw markdown.

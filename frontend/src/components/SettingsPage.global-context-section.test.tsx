@@ -68,13 +68,14 @@ beforeEach(() => {
 
 describe("T-a241 · 全域情境 as its own settings section", () => {
   it.each([false, true])(
-    "landing: 情境, 系統, 外觀, 說明 headings, each over its own entries, in this order (developer mode %s)",
+    "landing: 情境, 系統, 整合, 外觀, 說明 headings, each over its own entries, in this order (developer mode %s)",
     async (developerMode) => {
       await api.patchServerSettings({ developerMode });
       const utils = renderSettings();
       expect(landingGroups(utils)).toEqual([
         ["情境", ["全域情境", "角色", "任務手冊"]],
         ["系統", ["系統更新與備份", "安全性設定", "一般設定", "進階設定"]],
+        ["整合", ["透過 MCP 連接 OffiCraft"]],
         ["外觀", ["主題"]],
         ["說明", ["使用說明"]],
       ]);
@@ -86,6 +87,7 @@ describe("T-a241 · 全域情境 as its own settings section", () => {
         expect(landingGroups(english)).toEqual([
           ["Context", ["Global context", "Roles", "Task manuals"]],
           ["System", ["System update & backup", "Security settings", "General settings", "Advanced settings"]],
+          ["Integrations", ["Connect to OffiCraft via MCP"]],
           ["Appearance", ["Theme"]],
           ["Help", ["User guide"]],
         ]);
