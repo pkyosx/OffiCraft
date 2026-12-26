@@ -28,7 +28,7 @@ for script in console-bundle-files console-file-list list-console-files sign-con
   cp "$ROOT/frontend/scripts/$script.mjs" "$REPO/frontend/scripts/"
 done
 echo '{}' > "$REPO/frontend/package-lock.json"
-export SEEN="$TMP/seen" EMBEDDED="$TMP/embedded"
+export SEEN="$TMP/seen" EMBEDDED="$TMP/embedded" STAMPS="$TMP/stamps"
 
 RECORD='#!/usr/bin/env bash
 echo "${0##*/}${1:+ $1}" >> "$SEEN"'
@@ -41,8 +41,9 @@ printf '%s\n' "$RECORD" 'if [[ "$*" == "run build" ]]; then
   printf worker > dist/sw.js
   printf app > dist/assets/app.js
 fi' > "$TMP/shims/npm"
-# Keeps what the server build would have embedded.
-printf '%s\n' "$RECORD" 'cp -R webdist "$EMBEDDED/$BUILD_NAME"' > "$TMP/shims/go"
+# Keeps what the server build would have embedded and been stamped with.
+printf '%s\n' "$RECORD" 'echo "$*" > "$STAMPS"
+cp -R webdist "$EMBEDDED/$BUILD_NAME"' > "$TMP/shims/go"
 chmod +x "$TMP/shims/npm" "$TMP/shims/go"
 
 git -C "$REPO" init -q
@@ -68,6 +69,7 @@ npm run
 $STEPS" "$RC $(cat "$SEEN")"
 check "and embeds it unsigned, talking to the real server" "./.gitkeep ./assets/app.js ./index.html ./sw.js mock=false" \
   "$(embedded plain) $(cat "$EMBEDDED/plain/index.html")"
+check "and leaves the console page's address to the server's own" 0 "$(grep -c consolePageURL "$STAMPS")"
 
 # The commands docs/dev/README.md gives a fork, in its order: the console is built
 # and listed here, and signed in another checkout that gets the list alone.
@@ -82,8 +84,10 @@ OUT="$(cd "$CLEAN" && OC_CONSOLE_FILES="$(cat "$REPO/console-files")" node front
   "$(git show -s --format=%ct HEAD)" console-bundle.signed < "$TMP/key.pem" 2>&1)"
 check "the signer signs the list in a checkout that has no console" "0 [sign-console-bundle] sequence 1767323045, 3 files, 3 needed to start" "$? $OUT"
 cp "$CLEAN/console-bundle.signed" "$REPO/frontend/dist/"
-run signed env OC_CONSOLE_DIST=frontend/dist bash bin/build
+run signed env OC_CONSOLE_DIST=frontend/dist OC_CONSOLE_PAGE_URL=https://name.github.io/console/ bash bin/build
 check "a build given that console runs no npm" "0 $STEPS" "$RC $(cat "$SEEN")"
+check "and stamps the console page's address it is given" "-X main.consolePageURL=https://name.github.io/console/" \
+  "$(grep -oE -- '-X main\.consolePageURL=[^ ]+' "$STAMPS")"
 mv "$EMBEDDED/signed/.gitkeep" "$TMP/"
 check "and embeds exactly the signed files" "3 files, sequence 1767323045, key 1 of 1" \
   "$(OC_FRAME_KEYS_JS="self.OC_FRAME_KEYS = [$PUBLIC];" node "$ROOT/frontend/scripts/verify-console-bundle.mjs" 1767323045 "$EMBEDDED/signed" 2>&1)"

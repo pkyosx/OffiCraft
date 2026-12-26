@@ -10,7 +10,7 @@ import type { ChannelStatusView, ConsolePageView } from "../types";
 import { ProfileDropdown } from "./ProfileDropdown";
 
 const URL = "https://pkyosx.github.io/OffiCraft/";
-const OFF: ConsolePageView = { enabled: false, url: URL, defaultUrl: URL };
+const OFF: ConsolePageView = { enabled: false, url: URL };
 const ON: ConsolePageView = { ...OFF, enabled: true };
 
 function station({ enforce = true, consolePage, developerMode = false }: { enforce?: boolean; consolePage: ConsolePageView | null; developerMode?: boolean }) {

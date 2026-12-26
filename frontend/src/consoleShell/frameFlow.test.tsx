@@ -188,7 +188,7 @@ it("when the station refuses this browser's key, the person joins again at the s
 
   const refused = show("key-removed", '{"error":{"code":"forbidden"}}');
   expect(refused.container.textContent).not.toContain("forbidden");
-  expect(refused.container.textContent).toContain("站台不再接受這個瀏覽器的加密通道金鑰。可能是站長關閉了從這個網頁開啟站台的功能、換了網頁的網址，或重設過金鑰。按「重新加入」，再輸入一次密碼；如果連不上，請問站長。");
+  expect(refused.container.textContent).toContain("站台不再接受這個瀏覽器的加密通道金鑰。可能是站長關閉了從這個網頁開啟站台的功能，或重設過金鑰。按「重新加入」，再輸入一次密碼；如果連不上，請問站長。");
   fireEvent.click(refused.getByRole("button", { name: "重新加入" }));
   await waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
   expect(idb.data.has("browser")).toBe(false);

@@ -36,7 +36,7 @@ export function ProfilePasskeysStory({ enforce = false }: { enforce?: boolean })
       machines: { "m-long": "not_joined" },
       legacyMemberIds: ["a-long"],
       autoEnforcePending: false,
-      consolePage: { enabled: true, url: "https://pkyosx.github.io/OffiCraft/", defaultUrl: "https://pkyosx.github.io/OffiCraft/" },
+      consolePage: { enabled: true, url: "https://pkyosx.github.io/OffiCraft/" },
     });
     setSeeded(true);
   }, [enforce]);

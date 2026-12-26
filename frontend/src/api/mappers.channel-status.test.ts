@@ -59,12 +59,11 @@ describe("toChannelStatus", () => {
     const wire: WireChannelStatus = {
       enforce: true, channel_available: true, migration_complete: true,
       unmigrated_machines: [], unmigrated_members: [], machines: [],
-      console_page: { enabled: true, url: "https://me.example.com/oc/", default_url: "https://pkyosx.github.io/OffiCraft/" },
+      console_page: { enabled: true, url: "https://pkyosx.github.io/OffiCraft/" },
     };
     expect(toChannelStatus(wire).consolePage).toEqual({
       enabled: true,
-      url: "https://me.example.com/oc/",
-      defaultUrl: "https://pkyosx.github.io/OffiCraft/",
+      url: "https://pkyosx.github.io/OffiCraft/",
     });
   });
 });
