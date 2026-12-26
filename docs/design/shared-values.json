@@ -108,6 +108,24 @@
       "read_only": false,
       "has_head": true,
       "cap_chars_default": 37500
+    },
+    {
+      "kind": "mcp_user_additions",
+      "keys": [
+        "global"
+      ],
+      "read_only": false,
+      "has_head": false,
+      "cap_chars_default": 37500
+    },
+    {
+      "kind": "mcp_system_instructions",
+      "keys": [
+        "global"
+      ],
+      "read_only": false,
+      "has_head": false,
+      "cap_chars_default": 37500
     }
   ],
   "doc_cap_chars": {

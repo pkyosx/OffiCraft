@@ -499,7 +499,7 @@ describe("SettingsPage · 參數調整", () => {
     const row = toggle.closest(".param-row") as HTMLElement;
     expect(row.querySelector(".param-row__name")?.textContent).toBe("開發者模式");
     expect(infoHintText(row)).toBe(
-      "打開後可以修改全域情境裡的開機文件，成員詳情也會顯示初始 prompt 與 Resume summary。"
+      "打開後可以修改全域情境裡的開機文件和 MCP agent 情境裡的系統說明，成員詳情也會顯示初始 prompt 與 Resume summary。"
     );
     const card = utils.getByLabelText(s.handover).closest(".param-card") as HTMLElement;
     const rows = card.querySelectorAll(":scope > .param-row");

@@ -283,6 +283,8 @@ export const CAPPED_FIELDS: Record<DocumentKind, readonly string[]> = {
   task_takeover_with_predecessor: ["text"],
   task_unblocked: ["text"],
   task_ready_for_done: ["text"],
+  mcp_user_additions: ["text"],
+  mcp_system_instructions: ["text"],
 };
 
 /**
@@ -398,6 +400,8 @@ export function capForKind(
       return caps.taskEvent;
     case "user_language":
     case "term_glossary":
+    case "mcp_user_additions":
+    case "mcp_system_instructions":
       return BOOT_DOC_CAP_CHARS_DEFAULTS.user_language;
   }
 }

@@ -2649,6 +2649,7 @@ export const zh = {
     // 全域情境 (T-a241) — 事件程序文件那一區從「角色誌」抽出來，成為〈設定〉底下
     // 自己一塊，排在「系統更新與備份」與「角色誌」之間。角色誌只剩角色定義。
     globalContext: "全域情境",
+    mcpContext: "MCP agent 情境",
     roles: "角色",
     params: "一般設定",
     advanced: "進階設定",
@@ -2792,7 +2793,7 @@ export const zh = {
     upgrade: "升級到最新版",
     catalogHash: "MCP 目錄雜湊",
     developerMode: "開發者模式",
-    developerModeSub: "打開後可以修改全域情境裡的開機文件，成員詳情也會顯示初始 prompt 與 Resume summary。",
+    developerModeSub: "打開後可以修改全域情境裡的開機文件和 MCP agent 情境裡的系統說明，成員詳情也會顯示初始 prompt 與 Resume summary。",
     // ── 角色誌 ──
     // 十份文件依 owner 的讀法分三組（定稿 2026-08-24）：上線 → 下線 → 任務事件。
     // 分組是版面上的分群，不是「能不能改」的真相來源（那是 server 的答案）。
@@ -2839,6 +2840,11 @@ export const zh = {
       "成員接手轉派過來的任務時讀到的指示；不管之前有沒有人做過，都用這份。",
     taskUnblockedName: "擋住你任務的任務已解開",
     taskReadyForDoneName: "你手上的任務可以結案了",
+    mcpUserAdditionsName: "使用者自訂",
+    mcpUserAdditionsSub: "你希望 AI 工具遵守的習慣，例如「回答簡短一點」。所有 MCP 連接共用這一份，工具下次連上時讀到。",
+    mcpUserAdditionsNote: "這裡寫的內容會送給你連接的 AI 工具，請不要寫密碼或內部資料。",
+    mcpSystemInstructionsName: "系統說明",
+    mcpSystemInstructionsSub: "AI 工具怎麼替你傳話、怎麼處理請示卡。工具下次連上時讀到。",
     bootDocSaveConfirmAcceleratedStop:
       "要儲存這份加速停止程序嗎？之後每一個被要求提前收工的 agent 都會讀到這份內容，而且是在只剩下一小段時間的情況下讀——寫得完才算數。",
     bootDocSaveConfirmTaskEvent:
@@ -2857,6 +2863,10 @@ export const zh = {
       "要儲存這份名詞對照表嗎？之後開機的每一位成員都會用它對照你說的 OffiCraft 名詞。",
     bootDocSaveConfirmOffboard:
       "要儲存這份〈停止〉嗎？之後每一位被停止的成員都會讀到它，而且當下沒有人可以問、也沒有時間限制；有時限的情況讀的是〈加速停止〉。",
+    bootDocSaveConfirmMcpUserAdditions:
+      "要儲存這份使用者自訂嗎？內容會送給你連接的每一個 AI 工具，請確認裡面沒有密碼或內部資料。",
+    bootDocSaveConfirmMcpSystemInstructions:
+      "要儲存這份系統說明嗎？之後連上的每一個 AI 工具都會照這份內容替你傳話和處理請示卡。",
     bootDocSaveConfirmAction: "確認儲存",
     // 堆疊呈現的文件，點標題才展開（T-6278）。兩份啟動步驟都預設收疊，讓一個
     // 畫面看得到兩份；標籤寫的是「按下去會怎樣」，不是目前狀態。
@@ -2876,6 +2886,8 @@ export const zh = {
     // 一樣真的會有版本紀錄。
     historyTaskUnblockedTitle: "擋住你任務的任務已解開的版本紀錄",
     historyTaskReadyForDoneTitle: "你手上的任務可以結案了的版本紀錄",
+    historyMcpUserAdditionsTitle: "MCP agent 使用者自訂的版本紀錄",
+    historyMcpSystemInstructionsTitle: "MCP agent 系統說明的版本紀錄",
     // Keep the legacy key in the theme whitelist for saved packs; current cards
     // use the explicit factory-status keys below.
     defaultBadge: "預設",

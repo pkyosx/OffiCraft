@@ -235,10 +235,13 @@ import {
  *
  * `user` is not one of the three: its rows sit under 使用者偏好 at the top beside
  * 使用者自訂, outside the developer-mode lock (owner: 「可以改的放使用者自訂」), and
- * carry no 可編輯 tag because they are always editable. */
-type BootDocGroup = "user" | "launch" | "stop" | "task";
+ * carry no 可編輯 tag because they are always editable.
+ *
+ * `mcp` rows sit on their own page, MCP agent 情境: connected AI tools read
+ * them, members never do. */
+type BootDocGroup = "user" | "launch" | "stop" | "task" | "mcp";
 
-type BootDocLockedGroup = Exclude<BootDocGroup, "user">;
+type BootDocLockedGroup = Exclude<BootDocGroup, "user" | "mcp">;
 
 const BOOT_DOC_GROUP_ORDER: BootDocLockedGroup[] = ["launch", "stop", "task"];
 
@@ -273,6 +276,8 @@ type IndexRowWords = BootDocRowIcon & {
 type DocumentRowWords = IndexRowWords & {
   historyKey: SettingsTextKey;
   confirmKey: SettingsTextKey;
+  noteKey?: SettingsTextKey;
+  emptyDefault?: true;
 };
 
 /** The kinds the generated registry serves under more than one key. Their row
@@ -407,6 +412,26 @@ const BOOT_DOC_UI: { [K in BootDocKind]: BootDocRowUi<K> } = {
     tone: "neutral",
     historyKey: "historyTaskReadyForDoneTitle",
     confirmKey: "bootDocSaveConfirmTaskEvent",
+  },
+  mcp_user_additions: {
+    group: "mcp",
+    nameKey: "mcpUserAdditionsName",
+    subKey: "mcpUserAdditionsSub",
+    Icon: PencilIcon,
+    tone: "violet",
+    historyKey: "historyMcpUserAdditionsTitle",
+    confirmKey: "bootDocSaveConfirmMcpUserAdditions",
+    noteKey: "mcpUserAdditionsNote",
+    emptyDefault: true,
+  },
+  mcp_system_instructions: {
+    group: "mcp",
+    nameKey: "mcpSystemInstructionsName",
+    subKey: "mcpSystemInstructionsSub",
+    Icon: GlobeIcon,
+    tone: "blue",
+    historyKey: "historyMcpSystemInstructionsTitle",
+    confirmKey: "bootDocSaveConfirmMcpSystemInstructions",
   },
 };
 
@@ -552,6 +577,7 @@ type View =
   // the list of them was printed there. This view is that list's own page, and
   // 角色誌 is left with roles.
   | { kind: "globalContext" }
+  | { kind: "mcpContext" }
   | { kind: "params" }
   | { kind: "advanced" }
   | { kind: "theme" }
@@ -669,6 +695,11 @@ export function SettingsPage({
     onClick: goGlobalContext,
   };
 
+  const crumbMcpContext: Crumb = {
+    label: t.settings.mcpContext,
+    onClick: () => setView({ kind: "mcpContext" }),
+  };
+
   if (route.page === "settings" && route.settingsGuide) {
     return <GuidePage crumbRoot={crumbRoot} />;
   }
@@ -744,6 +775,18 @@ export function SettingsPage({
         crumbs={[crumbRoot, { label: t.settings.globalContext }]}
         onOpenCustom={() => setView({ kind: "custom" })}
         onOpenBootIndex={() => setView({ kind: "boot" })}
+        onOpenBootDoc={(docKind, docKey) =>
+          setView({ kind: "bootDoc", docKind, docKey })
+        }
+        developerMode={params.settings?.developerMode}
+      />
+    );
+  }
+
+  if (view.kind === "mcpContext") {
+    return (
+      <McpContextSection
+        crumbs={[crumbRoot, { label: t.settings.mcpContext }]}
         onOpenBootDoc={(docKind, docKey) =>
           setView({ kind: "bootDoc", docKind, docKey })
         }
@@ -938,9 +981,11 @@ export function SettingsPage({
         title={t.settings[row.nameKey]}
         historyTitle={row.readOnly ? "" : t.settings[row.historyKey]}
         confirmSaveBody={row.readOnly ? "" : t.settings[row.confirmKey]}
+        note={row.noteKey && t.settings[row.noteKey]}
+        emptyDefault={row.emptyDefault}
         crumbs={[
           crumbRoot,
-          crumbGlobalContext,
+          row.group === "mcp" ? crumbMcpContext : crumbGlobalContext,
           { label: t.settings[row.nameKey] },
         ]}
       />
@@ -1291,6 +1336,18 @@ export function SettingsPage({
             <GlobeIcon size={18} />
           </span>
           <span className="set-entry__name">{t.settings.globalContext}</span>
+          <ChevronRightIcon size={18} className="set-entry__chev" />
+        </button>
+        <button
+          type="button"
+          className="set-entry"
+          data-testid="settings-mcp-context-entry"
+          onClick={() => setView({ kind: "mcpContext" })}
+        >
+          <span className="set-entry__icon set-entry__icon--violet">
+            <LinkIcon size={18} />
+          </span>
+          <span className="set-entry__name">{t.settings.mcpContext}</span>
           <ChevronRightIcon size={18} className="set-entry__chev" />
         </button>
         <button
@@ -3378,6 +3435,39 @@ function GlobalContextSection({
           ))}
         </SetEntryGroup>
       ))}
+    </div>
+  );
+}
+
+/** MCP agent 情境: what a connected AI tool reads when it connects. */
+function McpContextSection({
+  crumbs,
+  onOpenBootDoc,
+  developerMode,
+}: {
+  crumbs: Crumb[];
+  onOpenBootDoc: (kind: BootDocKind, docKey: string) => void;
+  /** `undefined` while settings are loading or failed to load. */
+  developerMode: boolean | undefined;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="settings">
+      <Breadcrumbs items={crumbs} />
+      <h1 className="settings__title settings__title--doc">
+        {t.settings.mcpContext}
+      </h1>
+      <div className="set-entries">
+        {bootDocRowsIn("mcp").map(([kind, row]) => (
+          <BootDocEntry
+            key={kind}
+            kind={kind}
+            row={row}
+            editableTag={developerMode === true && kind !== "mcp_user_additions"}
+            onOpen={() => !row.index && onOpenBootDoc(kind, row.docKey)}
+          />
+        ))}
+      </div>
     </div>
   );
 }

@@ -73,7 +73,7 @@ describe("T-a241 · 全域情境 as its own settings section", () => {
       await api.patchServerSettings({ developerMode });
       const utils = renderSettings();
       expect(landingGroups(utils)).toEqual([
-        ["情境", ["全域情境", "角色", "任務手冊"]],
+        ["情境", ["全域情境", "MCP agent 情境", "角色", "任務手冊"]],
         ["系統", ["系統更新與備份", "安全性設定", "一般設定", "進階設定"]],
         ["整合", ["透過 MCP 連接 OffiCraft"]],
         ["外觀", ["主題"]],
@@ -85,7 +85,7 @@ describe("T-a241 · 全域情境 as its own settings section", () => {
       try {
         const english = renderSettings();
         expect(landingGroups(english)).toEqual([
-          ["Context", ["Global context", "Roles", "Task manuals"]],
+          ["Context", ["Global context", "MCP agent context", "Roles", "Task manuals"]],
           ["System", ["System update & backup", "Security settings", "General settings", "Advanced settings"]],
           ["Integrations", ["Connect to OffiCraft via MCP"]],
           ["Appearance", ["Theme"]],

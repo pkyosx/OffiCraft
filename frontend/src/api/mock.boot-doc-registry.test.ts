@@ -26,6 +26,8 @@ const SHIPPED: Record<string, boolean> = {
   "task_takeover_with_predecessor/global": true,
   "task_unblocked/global": true,
   "task_ready_for_done/global": true,
+  "mcp_user_additions/global": false,
+  "mcp_system_instructions/global": false,
 };
 
 beforeEach(() => {
@@ -33,7 +35,7 @@ beforeEach(() => {
 });
 
 describe("__mockBootDocAddresses", () => {
-  it("serves the twelve shipped documents", () => {
+  it("serves every shipped document", () => {
     const served = __mockBootDocAddresses().map((d) => `${d.kind}/${d.key}`);
     expect(served.sort()).toEqual(Object.keys(SHIPPED).sort());
   });
@@ -77,6 +79,8 @@ describe("BOOT_DOC_ROWS", () => {
       task_takeover_with_predecessor: "global",
       task_unblocked: "global",
       task_ready_for_done: "global",
+      mcp_user_additions: "global",
+      mcp_system_instructions: "global",
     });
   });
 });

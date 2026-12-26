@@ -1128,6 +1128,8 @@ func TestDocumentHistoryKeepFor(t *testing.T) {
 		{docKindSystemInteraction, 10},
 		{docKindBootSequence, 10},
 		{docKindOffboard, 10},
+		{docKindMcpUserAdditions, 10},
+		{docKindMcpSystemInstructions, 10},
 		{"role_definition", 3},
 		{"", 3},
 	} {

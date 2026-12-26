@@ -146,6 +146,8 @@ func TestRaisedDocumentCapsBindWrites(t *testing.T) {
 		{"task reassignment (to the successor)", "task_takeover_with_predecessor", "global"},
 		{"dependency released", "task_unblocked", "global"},
 		{"ready for done", "task_ready_for_done", "global"},
+		{"MCP user additions", "mcp_user_additions", "global"},
+		{"MCP system instructions", "mcp_system_instructions", "global"},
 	} {
 		t.Run(tc.name+": a document of 37500 characters saves, 37501 is refused", func(t *testing.T) {
 			_, h, _, owner := newAPITestServerInDeveloperMode(t)

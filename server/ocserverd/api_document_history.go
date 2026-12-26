@@ -164,7 +164,7 @@ func (s *apiServer) documentHistoryAllowed(w http.ResponseWriter, r *http.Reques
 	case docKindSystemInteraction, docKindUserLanguage, docKindTermGlossary, docKindBootSequence, docKindOffboard,
 		docKindAcceleratedStop, docKindTaskCloseout, docKindTaskReassignPredecessor,
 		docKindTaskTakeoverWithPredecessor, docKindTaskUnblocked,
-		docKindTaskReadyForDone:
+		docKindTaskReadyForDone, docKindMcpUserAdditions, docKindMcpSystemInstructions:
 		// Restoring one of these puts text into every agent's boot context — a
 		// governance write, gated like the edit route. A key this server does not
 		// serve is refused first, never answered as "no versions yet".
@@ -307,7 +307,7 @@ func (s *apiServer) documentSeedContent(kind, key string) (map[string]string, bo
 	case docKindSystemInteraction, docKindUserLanguage, docKindTermGlossary, docKindBootSequence, docKindOffboard,
 		docKindAcceleratedStop, docKindTaskCloseout, docKindTaskReassignPredecessor,
 		docKindTaskTakeoverWithPredecessor, docKindTaskUnblocked,
-		docKindTaskReadyForDone:
+		docKindTaskReadyForDone, docKindMcpUserAdditions, docKindMcpSystemInstructions:
 		// Same resolver the reset uses, so compare and 還原 cannot show two texts.
 		spec, ok := s.bootDocSpecFor(kind, key)
 		if !ok {
@@ -408,7 +408,7 @@ func (s *apiServer) publishDocumentHistoryRestore(r *http.Request, kind, key str
 	case docKindSystemInteraction, docKindUserLanguage, docKindTermGlossary, docKindBootSequence, docKindOffboard,
 		docKindAcceleratedStop, docKindTaskCloseout, docKindTaskReassignPredecessor,
 		docKindTaskTakeoverWithPredecessor, docKindTaskUnblocked,
-		docKindTaskReadyForDone:
+		docKindTaskReadyForDone, docKindMcpUserAdditions, docKindMcpSystemInstructions:
 		s.publishBootDoc(r)
 	case docKindTaskManualSop:
 		s.publishTaskManual(key, requestTrigger(r))
@@ -514,7 +514,7 @@ func (s *apiServer) restoreDocumentHistory(r *http.Request, kind, key string, co
 	case docKindSystemInteraction, docKindUserLanguage, docKindTermGlossary, docKindBootSequence, docKindOffboard,
 		docKindAcceleratedStop, docKindTaskCloseout, docKindTaskReassignPredecessor,
 		docKindTaskTakeoverWithPredecessor, docKindTaskUnblocked,
-		docKindTaskReadyForDone:
+		docKindTaskReadyForDone, docKindMcpUserAdditions, docKindMcpSystemInstructions:
 		// The cap applies here; the RESET path deliberately skips it (see resetBootDoc).
 		//
 		// 🔴 Restore goes through bootDocBodyOf + bootDocStoredText, the same join

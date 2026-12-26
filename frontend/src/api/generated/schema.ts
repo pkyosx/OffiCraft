@@ -611,7 +611,7 @@ export interface paths {
         get: operations["handle_get_boot_doc_api_boot_docs__kind___key__get"];
         put?: never;
         /**
-         * Replace the EDITABLE HALF of one boot-context block ({kind, key, body}) — text every agent reads at boot, or is sent when a lifecycle event happens to it. body is REQUIRED and unknown keys are rejected; emptying a body that had content needs allow_shrink=true. The stored result is judged against that block's own cap. A read-only block refuses with 405 for every caller. The read-only head is NOT sent and cannot be: the server joins the shipped head back on, so no caller has any way to write it. Owner or admin assistant only. Answers with a bounded receipt (``kind``, ``key``, ``is_default``, ``size_chars``, ``cap_chars``, ``sha256``), not the document — call ``get_boot_doc`` when you need the rest.
+         * Replace the EDITABLE HALF of one boot-context block ({kind, key, body}) — text every agent reads at boot, or is sent when a lifecycle event happens to it; the ``mcp_`` blocks go only to the AI tools the owner connected over MCP. body is REQUIRED and unknown keys are rejected; emptying a body that had content needs allow_shrink=true. The stored result is judged against that block's own cap. A read-only block refuses with 405 for every caller. The read-only head is NOT sent and cannot be: the server joins the shipped head back on, so no caller has any way to write it. Owner or admin assistant only. Answers with a bounded receipt (``kind``, ``key``, ``is_default``, ``size_chars``, ``cap_chars``, ``sha256``), not the document — call ``get_boot_doc`` when you need the rest.
          * @description - Replaces one block's editable `body` wholesale; emptying it needs `allow_shrink=true`.
          *     - Get `body` from get_boot_doc, edit, send it back; the read-only head has no field.
          *     - A read-only block is 405 for anyone; a write over the cap is refused.
@@ -1344,7 +1344,7 @@ export interface paths {
         put?: never;
         /**
          * Restore a retained document version as a new write: the version's text is written back as an edit, so the document is no longer default (``is_default`` false). An id that list_document_history does not list, including a tombstone version retained by an older server, answers 404. For ``kind`` ``lore_entry`` (key = the lore entry id) a restore needs the same reach as edit_lore_entry — the entry's author or an admin, and admin-only while the entry is pinned — and the restored title and body follow the same shrink-only cap rule as an edit: a changed field over the current cap that does not come out shorter than what is stored is a 400 that changes nothing.
-         * @description While developer mode is off, restoring a version of a boot document is a 409 for every caller allowed to restore it; User additions (global_context) and User Language (user_language) versions are never locked.
+         * @description While developer mode is off, restoring a version of a boot document is a 409 for every caller allowed to restore it; User additions (global_context), User Language (user_language) and the MCP User additions (mcp_user_additions) versions are never locked.
          */
         post: operations["handle_restore_document_history_api_document_history__kind___key___id__restore_post"];
         delete?: never;
@@ -6383,7 +6383,7 @@ export interface components {
          *     IT IS AN ENUM SO THAT ADDING ONE COSTS A VISIBLE EDIT EVERYWHERE IT IS SHOWN (owner's ruling, 2026-08-23: 「加上 enum 並且前端自己寫死，我接受新增 enum 的人要去改前端的 code 找到他對應顯示的位置」). This list replaced a listing endpoint that answered the same question at runtime: the endpoint could not go stale, but it also could not make a cockpit that had never heard of a new document fail — it just showed nothing. A closed set does: the cockpit indexes its own row table BY this enum, so a value added here without a place to show it does not compile.
          * @enum {string}
          */
-        BootDocKind: "system_interaction" | "user_language" | "term_glossary" | "boot_sequence" | "offboard" | "accelerated_stop" | "task_closeout" | "task_reassign_predecessor" | "task_takeover_with_predecessor" | "task_unblocked" | "task_ready_for_done";
+        BootDocKind: "system_interaction" | "user_language" | "term_glossary" | "boot_sequence" | "offboard" | "accelerated_stop" | "task_closeout" | "task_reassign_predecessor" | "task_takeover_with_predecessor" | "task_unblocked" | "task_ready_for_done" | "mcp_user_additions" | "mcp_system_instructions";
         /**
          * BootDocumentDTO
          * @description ONE editable block of the boot context, addressed by ``kind``/``key``.
@@ -6413,7 +6413,7 @@ export interface components {
             cap_chars: number;
             /**
              * Developer Mode Required
-             * @description True when this block is locked because developer mode is off: every write face (replace, reset, restoring a retained version) refuses it with 409 for every caller, the owner included, until developer mode is turned on in system settings. Reading is unaffected. Never true for ``user_language``, which the owner edits like User additions, nor for a read_only block, whose writes answer 405 whatever the setting.
+             * @description True when this block is locked because developer mode is off: every write face (replace, reset, restoring a retained version) refuses it with 409 for every caller, the owner included, until developer mode is turned on in system settings. Reading is unaffected. Never true for ``user_language`` and ``mcp_user_additions``, which the owner edits like User additions, nor for a read_only block, whose writes answer 405 whatever the setting.
              * @default false
              */
             developer_mode_required: boolean;
@@ -11622,7 +11622,7 @@ export interface components {
             codex_notice_round: number;
             /**
              * Developer Mode
-             * @description Developer mode. Off (the default) locks every boot-context block served by the boot-doc routes — edits, resets and restores of them are refused with 409 — while the User additions block (global context) stays editable.
+             * @description Developer mode. Off (the default) locks every boot-context block served by the boot-doc routes — edits, resets and restores of them are refused with 409 — while User additions (global context), ``user_language`` and ``mcp_user_additions`` stay editable.
              * @default false
              */
             developer_mode: boolean;

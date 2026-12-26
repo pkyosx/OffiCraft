@@ -287,6 +287,8 @@ import {
   SEED_USER_LANGUAGE_ZH_MD,
   SEED_USER_LANGUAGE_EN_MD,
   SEED_TERM_GLOSSARY_MD,
+  SEED_MCP_USER_ADDITIONS_MD,
+  SEED_MCP_SYSTEM_INSTRUCTIONS_MD,
 } from "./seeds";
 import { mockApiError } from "./errorCodes";
 import { CHAT_SEARCH_PAGE_SIZE } from "./adapter";
@@ -876,6 +878,8 @@ const BOOT_DOC_SEEDS: Record<string, string> = {
     SEED_TASK_TAKEOVER_WITH_PREDECESSOR_MD.trim(),
   "task_unblocked/global": SEED_TASK_UNBLOCKED_MD.trim(),
   "task_ready_for_done/global": SEED_TASK_READY_FOR_DONE_MD.trim(),
+  "mcp_user_additions/global": SEED_MCP_USER_ADDITIONS_MD.trim(),
+  "mcp_system_instructions/global": SEED_MCP_SYSTEM_INSTRUCTIONS_MD.trim(),
 };
 
 /** The documents the server serves, as "<kind>/<key>", in its registry order
@@ -896,7 +900,10 @@ let BOOT_DOC_READ_ONLY: ReadonlySet<string> = SHIPPED_BOOT_DOC_READ_ONLY;
 
 /** Writable with developer mode off, like 使用者自訂 (bootDocRegistry's
  * NoDeveloperModeLock). */
-const BOOT_DOC_UNLOCKED: ReadonlySet<string> = new Set(["user_language/global"]);
+const BOOT_DOC_UNLOCKED: ReadonlySet<string> = new Set([
+  "user_language/global",
+  "mcp_user_additions/global",
+]);
 
 /** TEST-ONLY: replace the read-only set for one test, so a test can drive the
  * read-only rendering on a document of its choosing. Reset to the shipped set
@@ -924,6 +931,8 @@ const BOOT_DOC_NAMES: Record<string, string> = {
     "task reassignment document (to the successor)",
   "task_unblocked/global": "dependency-released notice",
   "task_ready_for_done/global": "ready-for-done notice",
+  "mcp_user_additions/global": "MCP User additions document",
+  "mcp_system_instructions/global": "MCP System instructions document",
 };
 const bootDocOverlays = new Map<string, string>();
 
@@ -1026,6 +1035,8 @@ function bootDocCap(kind: BootDocKind): number {
       return TASK_EVENT_CAP_CHARS_DEFAULT;
     case "user_language":
     case "term_glossary":
+    case "mcp_user_additions":
+    case "mcp_system_instructions":
       return BOOT_DOC_CAP_CHARS_DEFAULTS.user_language;
   }
 }
@@ -2536,7 +2547,9 @@ function snapshotDocument(
     case "task_reassign_predecessor":
     case "task_takeover_with_predecessor":
     case "task_unblocked":
-    case "task_ready_for_done": {
+    case "task_ready_for_done":
+    case "mcp_user_additions":
+    case "mcp_system_instructions": {
       if (bootDocSeed(kind, key) === null) return null;
       const overlay = bootDocOverlays.get(`${kind}/${key}`);
       if (overlay === undefined) return null;
@@ -2676,7 +2689,9 @@ function applyDocumentHistory(
     case "system_interaction":
     case "user_language":
     case "boot_sequence":
-    case "offboard": {
+    case "offboard":
+    case "mcp_user_additions":
+    case "mcp_system_instructions": {
       if (bootDocSeed(kind, key) === null) return;
       if (isUserLanguageDefaultText(kind, key, content.text ?? "")) {
         bootDocOverlays.delete(`${kind}/${key}`);

@@ -858,6 +858,8 @@ export type DocumentKind =
   | "task_takeover_with_predecessor"
   | "task_unblocked"
   | "task_ready_for_done"
+  | "mcp_user_additions"
+  | "mcp_system_instructions"
   // One 傳承 entry's title and body, keyed by the entry id ("L-7").
   | "lore_entry";
 
@@ -889,7 +891,9 @@ export type BootDocKind =
   | "task_reassign_predecessor"
   | "task_takeover_with_predecessor"
   | "task_unblocked"
-  | "task_ready_for_done";
+  | "task_ready_for_done"
+  | "mcp_user_additions"
+  | "mcp_system_instructions";
 
 /**
  * One seeded boot-context block as the cockpit reads it (T-791e) — the folded

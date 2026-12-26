@@ -4,7 +4,7 @@ After reading this page, you will know what each settings subpage covers, the ra
 
 ## Opening settings
 
-Settings opens from the gear in the top bar. The settings home page lists its entries in groups, each under a small heading: **Context** (Global context, Roles, Task manuals), **System** (System update & backup, Security settings, General settings, Advanced settings), **Appearance** (Theme), and **Help** (User guide). The last one, "User guide", opens these guide pages; the others are the settings subpages. The path at the top of a subpage links back up one level.
+Settings opens from the gear in the top bar. The settings home page lists its entries in groups, each under a small heading: **Context** (Global context, MCP agent context, Roles, Task manuals), **System** (System update & backup, Security settings, General settings, Advanced settings), **Appearance** (Theme), and **Help** (User guide). The last one, "User guide", opens these guide pages; the others are the settings subpages. The path at the top of a subpage links back up one level.
 
 ## Settings outside the settings page
 
@@ -57,6 +57,15 @@ The other documents come in these groups:
 - You are asked to confirm before saving. Take extra care with the boot steps: a broken version keeps members from coming online the next time they start, with no error message at all. "Default content" in the version history can sync the boot steps back to the factory content.
 
 **User additions** are the long-term instructions you write for all members. For how to write them, see [Making members remember what you taught them (Lore)](lore.md).
+
+## MCP agent context
+
+What the AI tools you connected under "Connect to OffiCraft via MCP" read. Members never read these two documents, and the tools never read the documents in Global context. A tool reads the current text each time it connects, so a change takes effect the next time it connects.
+
+- **User additions** — Your own habits for AI tools, for example "keep answers short". It is empty until you write something, all MCP connections share it, and you can edit it at any time, developer mode or not. What you write is sent to the connected AI tools, so do not include passwords or internal data. Saving it empty brings back the empty default.
+- **System instructions** — How a tool relays your messages and handles reply cards. You can always read it; editing it needs developer mode. "Default content" in the version history syncs it back to the text that shipped with this release.
+
+Each document can hold up to 37500 characters. The language rule (which language the tool speaks and writes) follows your display language and is not part of either document.
 
 ## Roles
 
@@ -127,9 +136,9 @@ For how to write a manual and choose identity keys and gates, see [Having AI fol
 
 ## Version history
 
-Every Global context document, Duty, Insight, and task manual SOP has a version history:
+Every Global context and MCP agent context document, Duty, Insight, and task manual SOP has a version history:
 
-- System interaction, User language, Boot steps, Stop, Accelerated stop, and the 5 task event documents each keep the last 10 changes; other documents (User additions, Duty, Insight, SOPs, and so on) keep the last 3. This counts saves, not time: a few small edits in a row push out the older versions, and versions pushed out cannot be recovered.
+- System interaction, User language, Boot steps, Stop, Accelerated stop, the 5 task event documents, and the 2 MCP agent context documents each keep the last 10 changes; other documents (User additions in Global context, Duty, Insight, SOPs, and so on) keep the last 3. This counts saves, not time: a few small edits in a row push out the older versions, and versions pushed out cannot be recovered.
 - It opens from the clock-on-a-page icon ("Version history") right after the pencil ("Edit") on the document's first line; you do not need to start editing first. While you are editing, the two icons are replaced by "Cancel" and "Done editing", so the history cannot be opened until you finish or cancel: a restore can never be overwritten by saving an older draft afterwards. In a task manual's 任務定義, only "What should be done?" (the SOP) has the history icon; the other two sections and the assigned-executor card have only the pencil.
 - Each row in the list shows when that version was replaced and who changed it. Click a row to open that version, and switch between "Version content" and "Changes vs current"; the comparison uses what is stored on the server and does not include unsaved changes in the editor.
 - "Restore this version" asks you to confirm first, then overwrites the current content; the current content is saved as a new version, so you can go back again after restoring.
@@ -200,7 +209,7 @@ Each field on the screen, from top to bottom:
 | Lore body size cap | The most characters a lore entry's body can have | 10–10000 | 1250 |
 | Backups kept | How many database backups are kept | 1–20 | 2 |
 | Backup interval | How often the database is backed up automatically. A shorter interval means more disk writes, and the backups kept reach less far back. If no scheduled backup lands for twice the interval, Backup health shows a problem. A change takes effect within 15 minutes | 1 hour–7 days | 1 day |
-| Developer mode | While off, every document in Global context except User language and User additions is locked and nobody can change it; once on, you can edit them, sync them back to their default content, or restore earlier versions. User language and User additions are always editable. The member details show the Initial prompt and Resume summary cards only while it is on. The switch "Open the console from a GitHub page" in Account security › Encrypted channel appears while it is on, and stays while the switch itself is on | On / Off | Off |
+| Developer mode | While off, every document in Global context except User language and User additions is locked and nobody can change it; once on, you can edit them, sync them back to their default content, or restore earlier versions. User language and User additions are always editable. In MCP agent context, System instructions follow the same lock and User additions are always editable. The member details show the Initial prompt and Resume summary cards only while it is on. The switch "Open the console from a GitHub page" in Account security › Encrypted channel appears while it is on, and stays while the switch itself is on | On / Off | Off |
 
 **Handover thresholds**: when a member's memory reaches the threshold, it first wraps up and leaves a handover, then the server starts a new session to carry on. Lower thresholds mean more frequent handovers; higher ones let each round run longer. Claude members only look at the two percentage fields, and Codex members only look at the two memory-compaction fields; setting the wrong pair gives no warning at all. "Refocus" in member details makes the member hand over once immediately.
 

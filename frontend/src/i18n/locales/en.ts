@@ -2606,6 +2606,7 @@ export const en: Dict = {
     // Global context (T-a241): the boot / lifecycle documents are their own
     // Settings section now, no longer inside the role journal.
     globalContext: "Global context",
+    mcpContext: "MCP agent context",
     roles: "Roles",
     params: "General settings",
     advanced: "Advanced settings",
@@ -2753,7 +2754,7 @@ export const en: Dict = {
     catalogHash: "MCP catalog hash",
     developerMode: "Developer mode",
     developerModeSub:
-      "When on, the boot documents in Global context can be edited and the member details show Initial prompt and Resume summary.",
+      "When on, the boot documents in Global context and the System instructions in MCP agent context can be edited, and the member details show Initial prompt and Resume summary.",
     userPrefsSection: "User preferences",
     globalSection: "Boot",
     systemName: "System interaction",
@@ -2785,6 +2786,14 @@ export const en: Dict = {
       "What a member is told when it takes over a reassigned task, whether or not someone worked on it before.",
     taskUnblockedName: "The task blocking yours is released",
     taskReadyForDoneName: "Your task is ready to be closed",
+    mcpUserAdditionsName: "User additions",
+    mcpUserAdditionsSub:
+      'Habits you want AI tools to follow, for example "keep answers short". All MCP connections share this text; a tool reads it the next time it connects.',
+    mcpUserAdditionsNote:
+      "What you write here is sent to the AI tools you connect. Do not include passwords or internal data.",
+    mcpSystemInstructionsName: "System instructions",
+    mcpSystemInstructionsSub:
+      "How an AI tool relays your messages and handles reply cards. A tool reads it the next time it connects.",
     bootDocSaveConfirmAcceleratedStop:
       "Save this accelerated-stop procedure? Every member asked to wrap up early reads this content, and reads it with only a short window left — it has to be finishable in that time.",
     bootDocSaveConfirmTaskEvent:
@@ -2802,6 +2811,10 @@ export const en: Dict = {
       "Save this term glossary? Every member that boots after the save uses it to read the OffiCraft terms you write.",
     bootDocSaveConfirmOffboard:
       "Save this Stop document? Every member stopped after this reads it, with nobody to ask and no time limit; the time-limited case reads the Accelerated stop document instead.",
+    bootDocSaveConfirmMcpUserAdditions:
+      "Save these User additions? They are sent to every AI tool you connect, so check that they hold no passwords or internal data.",
+    bootDocSaveConfirmMcpSystemInstructions:
+      "Save these System instructions? Every AI tool that connects after the save follows them when it relays your messages and handles reply cards.",
     bootDocSaveConfirmAction: "Save",
     // The click-to-open heading of a stacked document (T-6278). Both boot
     // sequences start closed so the page shows both at once; the label is on
@@ -2824,6 +2837,9 @@ export const en: Dict = {
       "The task blocking yours is released · version history",
     historyTaskReadyForDoneTitle:
       "Your task is ready to be closed · version history",
+    historyMcpUserAdditionsTitle: "MCP agent User additions · version history",
+    historyMcpSystemInstructionsTitle:
+      "MCP agent System instructions · version history",
     defaultBadge: "Default",
     docStatusSyncedBadge: "In sync with default",
     docStatusModifiedBadge: "Modified",

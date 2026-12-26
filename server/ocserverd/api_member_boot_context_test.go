@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -163,12 +164,13 @@ func TestHandleGetMemberBootContextApiMembersMemberIdBootContextGet(t *testing.T
 		}
 	})
 
-	t.Run("without owner additions the User Language block sits directly before the role", func(t *testing.T) {
+	t.Run("without owner additions the User Language block sits directly before the role, and the documents an AI tool reads over MCP are not there", func(t *testing.T) {
 		_, h, d, owner := newAPITestServerInDeveloperMode(t)
 		memberPreviewSeed(t, d, Member{ID: "m-writer", Name: "Writer", RoleKey: memberPreviewRoleKey, Runtime: RuntimeClaude})
 		if status, data := apiJSON(t, h, "POST", "/api/system-interaction", owner, `{"body":"# SYSTEM INTERACTION"}`); status != 200 {
 			t.Fatalf("replace system interaction: %d %v", status, data)
 		}
+		apiTestWriteMcpDocs(t, h, owner)
 		if status, data := apiJSON(t, h, "PATCH", "/api/settings", owner, `{"display_language":"en"}`); status != 200 {
 			t.Fatalf("PATCH display_language: %d %v", status, data)
 		}
@@ -279,4 +281,17 @@ func TestHandleGetMemberBootContextApiMembersMemberIdBootContextGet(t *testing.T
 		}
 		apiWantError(t, data, "unauthorized", "missing credentials")
 	})
+}
+
+// apiTestWriteMcpDocs stores a text in both documents an AI tool reads over MCP.
+func apiTestWriteMcpDocs(t *testing.T, h http.Handler, owner string) {
+	t.Helper()
+	for path, body := range map[string]string{
+		"/api/boot-docs/mcp_user_additions/global":      `{"body":"MCP USER ADDITIONS"}`,
+		"/api/boot-docs/mcp_system_instructions/global": `{"body":"MCP SYSTEM INSTRUCTIONS"}`,
+	} {
+		if status, data := apiJSON(t, h, "POST", path, owner, body); status != 200 {
+			t.Fatalf("POST %s: %d %v", path, status, data)
+		}
+	}
 }

@@ -89,6 +89,7 @@ This page lists what each term in the console and the user guide means, and whic
 - **Pinned / Active / Retired**: the states of a lore entry. Entries collapsed to one line and tagged "Not read" on the Lore tab cannot be read by members.
 - **Global context**: documents every member reads, in the groups User preferences, Boot, Stop, and Task events, under Settings › Global context. See [Settings](settings.md).
 - **User additions**: the document in the User preferences group at the top of Global context, after User language, kept for you to write to all members; developer mode does not affect it.
+- **MCP agent context**: the two documents the AI tools connected over MCP read, under Settings › MCP agent context: User additions (your habits for AI tools) and System instructions. Members do not read them. See [Settings](settings.md).
 - **Default content / Sync to default**: the factory content of a document; Sync to default changes the document back to its factory content.
 - **Version history**: documents in Settings keep their last few edits, which you can compare or restore. See [Settings](settings.md).
 - **Secret**: a secret value handed to a member, such as an account password or API key; also the main tab that holds them. Values are stored encrypted, and members fetch them from the server when they need them. See [Give members your account keys (secrets)](secrets.md).
@@ -123,7 +124,7 @@ This page lists what each term in the console and the user guide means, and whic
 - **Advanced settings**: the other system parameters in Settings (thresholds, size caps, intervals, number of backups kept, developer mode, and so on). See [Settings](settings.md).
 - **System update & backup**: the Settings page for checking for updates, upgrading, automatic updates, the update check interval, and backup health.
 - **Security settings**: the Settings page for Your login lifetime, Member login lifetime and Machine login lifetime; it also shows Signing keys while Developer mode is on. See [Settings](settings.md).
-- **Developer mode**: the switch at the bottom of Settings › Advanced settings, off by default. While it is off, every document in Global context except User language and User additions is locked and nobody can change it, and the member details hide the Initial prompt and Resume summary cards. While it is on, the switch for opening the console from a GitHub page is also shown; that switch stays visible as long as it is on itself. See [Settings](settings.md).
+- **Developer mode**: the switch at the bottom of Settings › Advanced settings, off by default. While it is off, every document in Global context except User language and User additions is locked and nobody can change it, as are the System instructions in MCP agent context, and the member details hide the Initial prompt and Resume summary cards. While it is on, the switch for opening the console from a GitHub page is also shown; that switch stays visible as long as it is on itself. See [Settings](settings.md).
 - **Receive beta versions**: also includes pre-release versions when checking for updates.
 - **Backup health**: shows whether scheduled backups are working (Backups are healthy, Backups are failing, Cannot tell). See [Troubleshooting and FAQ](troubleshooting.md).
 

@@ -440,13 +440,14 @@ func TestHandleGetWorkerBootContextApiOutsourceWorkersIdBootContextGet(t *testin
 		}
 	})
 
-	t.Run("without owner additions the User Language block sits directly before the lore", func(t *testing.T) {
+	t.Run("without owner additions the User Language block sits directly before the lore, and the documents an AI tool reads over MCP are not there", func(t *testing.T) {
 		api, h, d, owner := newAPITestServerInDeveloperMode(t)
 		api.noOutsource = true
 		memberPreviewSeed(t, d)
 		if status, data := apiJSON(t, h, "POST", "/api/system-interaction", owner, `{"body":"# SYSTEM INTERACTION"}`); status != 200 {
 			t.Fatalf("replace system interaction: %d %v", status, data)
 		}
+		apiTestWriteMcpDocs(t, h, owner)
 		if status, data := apiJSON(t, h, "PATCH", "/api/settings", owner, `{"display_language":"en"}`); status != 200 {
 			t.Fatalf("PATCH display_language: %d %v", status, data)
 		}

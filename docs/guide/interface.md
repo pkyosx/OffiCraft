@@ -604,6 +604,7 @@ For installing machines and signing in to Claude and Codex, see [Install, upgrad
 Open it with the gear in the top bar. It opens over the current tab; click any tab to go back to that tab. The home page itself has no path at the top; its entries are grouped under the small headings Context, System, Appearance and Help, in the order listed below. After you go into an entry, use the path at the top to go back up a level:
 
 - **Global context** — Documents sent to members: "User language" and "User additions" at the top under "User preferences", and the rest in the groups Boot, Stop and Task events. While "Developer mode" (in Advanced settings) is off, every document except "User language" and "User additions" is locked.
+- **MCP agent context** — What the AI tools connected over MCP read: "User additions", always editable, and "System instructions", editable while "Developer mode" is on.
 - **Roles** — Each role's Duty and Insight.
 - **Task manuals** — The manual for each kind of task, split into built-in and custom.
 - **System update & backup** — Current version, "Check for updates", update settings ("Receive beta versions", "Automatic updates", "Update check interval"), "Backup health".

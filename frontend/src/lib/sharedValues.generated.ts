@@ -132,4 +132,18 @@ export const BOOT_DOCS = [
     hasHead: true,
     capCharsDefault: 37500,
   },
+  {
+    kind: "mcp_user_additions",
+    keys: ["global"],
+    readOnly: false,
+    hasHead: false,
+    capCharsDefault: 37500,
+  },
+  {
+    kind: "mcp_system_instructions",
+    keys: ["global"],
+    readOnly: false,
+    hasHead: false,
+    capCharsDefault: 37500,
+  },
 ] as const;

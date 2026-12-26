@@ -590,12 +590,11 @@ const (
 func (s *apiServer) userLanguageBlock() (string, error) {
 	parts := []string{}
 	for _, kind := range []string{docKindUserLanguage, docKindTermGlossary} {
-		spec := s.mustBootDocSpec(kind, bootDocSingletonKey)
-		dto, err := s.foldBootDocDTO(spec)
+		text, err := s.bootDocPlainText(kind)
 		if err != nil {
 			return "", err
 		}
-		if text := strings.TrimSpace(DocRendered(dto.Text, spec.Join)); text != "" {
+		if text != "" {
 			parts = append(parts, text)
 		}
 	}
@@ -604,6 +603,26 @@ func (s *apiServer) userLanguageBlock() (string, error) {
 	}
 	return userLanguageBlockTitle + "\n\n" + strings.Join(parts, "\n\n"), nil
 }
+
+func (s *apiServer) bootDocPlainText(kind string) (string, error) {
+	spec := s.mustBootDocSpec(kind, bootDocSingletonKey)
+	dto, err := s.foldBootDocDTO(spec)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(DocRendered(dto.Text, spec.Join)), nil
+}
+
+// Read by a connected MCP client, never by a member.
+//
+// mcpUserAdditionsSeedMD ships empty on purpose: an empty file is a default to
+// reset to, a missing one is a 404.
+const (
+	docKindMcpUserAdditions      = "mcp_user_additions"
+	mcpUserAdditionsSeedMD       = "mcp_user_additions.md"
+	docKindMcpSystemInstructions = "mcp_system_instructions"
+	mcpSystemInstructionsSeedMD  = "mcp_system_instructions.md"
+)
 
 // Named so "the one document of this kind" is not a magic "global" that reads
 // like the 全域脈絡 document it is not.

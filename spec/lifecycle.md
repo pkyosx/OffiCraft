@@ -848,6 +848,9 @@ The boot context is these blocks, in this order, joined into one document:
    section. It is LAST — the recency-authoritative tail — and nothing may be appended
    after it.
 
+The `mcp_user_additions/global` and `mcp_system_instructions/global` boot documents are
+never part of this assembly: a connected AI tool reads them when it initializes at `/mcp`.
+
 Blocks 4-5 are the persona. Three blocks are dropped entirely when they fold blank —
 使用者自訂, 判準 and 傳承 — so a role that has never written a 判準 simply has no such section,
 rather than an empty heading.

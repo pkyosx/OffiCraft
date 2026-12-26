@@ -176,7 +176,7 @@ func (s *apiServer) currentDocumentContent(kind, key string) (map[string]string,
 	case docKindSystemInteraction, docKindUserLanguage, docKindTermGlossary, docKindBootSequence, docKindOffboard,
 		docKindAcceleratedStop, docKindTaskCloseout, docKindTaskReassignPredecessor,
 		docKindTaskTakeoverWithPredecessor, docKindTaskUnblocked,
-		docKindTaskReadyForDone:
+		docKindTaskReadyForDone, docKindMcpUserAdditions, docKindMcpSystemInstructions:
 		spec, ok := s.bootDocSpecFor(kind, key)
 		if !ok {
 			return nil, false, nil

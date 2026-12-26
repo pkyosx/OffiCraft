@@ -75,6 +75,8 @@ func (e BackupPoolInventoryDTOPool) Valid() bool {
 const (
 	AcceleratedStop             BootDocKind = "accelerated_stop"
 	BootSequence                BootDocKind = "boot_sequence"
+	McpSystemInstructions       BootDocKind = "mcp_system_instructions"
+	McpUserAdditions            BootDocKind = "mcp_user_additions"
 	Offboard                    BootDocKind = "offboard"
 	SystemInteraction           BootDocKind = "system_interaction"
 	TaskCloseout                BootDocKind = "task_closeout"
@@ -92,6 +94,10 @@ func (e BootDocKind) Valid() bool {
 	case AcceleratedStop:
 		return true
 	case BootSequence:
+		return true
+	case McpSystemInstructions:
+		return true
+	case McpUserAdditions:
 		return true
 	case Offboard:
 		return true
@@ -1315,7 +1321,7 @@ type BootDocumentDTO struct {
 	// CapChars The size cap now in force on THIS document, in CHARACTERS. Blocks may share a cap with a sibling; this is the number that will judge THIS write. Served on the read face so an edit can be sized BEFORE it is written — the settings surface holding the cap is admin-only, so otherwise being refused is the only way to learn it.
 	CapChars *int `json:"cap_chars,omitempty"`
 
-	// DeveloperModeRequired True when this block is locked because developer mode is off: every write face (replace, reset, restoring a retained version) refuses it with 409 for every caller, the owner included, until developer mode is turned on in system settings. Reading is unaffected. Never true for ``user_language``, which the owner edits like User additions, nor for a read_only block, whose writes answer 405 whatever the setting.
+	// DeveloperModeRequired True when this block is locked because developer mode is off: every write face (replace, reset, restoring a retained version) refuses it with 409 for every caller, the owner included, until developer mode is turned on in system settings. Reading is unaffected. Never true for ``user_language`` and ``mcp_user_additions``, which the owner edits like User additions, nor for a read_only block, whose writes answer 405 whatever the setting.
 	DeveloperModeRequired *bool `json:"developer_mode_required,omitempty"`
 
 	// HasSeed True when a FACTORY version of this block ships in this binary, i.e. there is something for the reset route to restore. It says nothing about whether what you are holding IS that factory text — is_default answers that. True in every shipped build; served rather than assumed so a build whose seeds were not staged cannot be offered a 還原 button that 404s.
@@ -4732,7 +4738,7 @@ type SettingsDTO struct {
 	// CodexNoticeRound The codex twin of notice_pct (T-a9d6): the compaction round at which the SOFT notice fires. A codex session hands over on compaction count, not on a percentage, so its pair is a pair of ROUNDS. Must be 1..10 and strictly below codex_compaction_threshold.
 	CodexNoticeRound int `json:"codex_notice_round"`
 
-	// DeveloperMode Developer mode. Off (the default) locks every boot-context block served by the boot-doc routes — edits, resets and restores of them are refused with 409 — while the User additions block (global context) stays editable.
+	// DeveloperMode Developer mode. Off (the default) locks every boot-context block served by the boot-doc routes — edits, resets and restores of them are refused with 409 — while User additions (global context), ``user_language`` and ``mcp_user_additions`` stay editable.
 	DeveloperMode *bool `json:"developer_mode,omitempty"`
 
 	// DiskUsageIntervalSecs How often, in seconds (600 through 86400), each warden measures how much disk OffiCraft uses on its machine, and the server measures its database, backups and old database copies. One measurement walks the whole OffiCraft directory and takes tens of seconds of disk reads, hence the 10-minute floor. Wardens learn the value from their heartbeat reply.
@@ -7177,7 +7183,7 @@ type ServerInterface interface {
 	// Read one block of the boot context by kind/key, folded (the owner's edit ⊕ the shipped seed). Carries size_chars/cap_chars so an edit can be sized before it is made, is_default/has_seed to tell an edited block from the shipped one, and read_only for the blocks that are shown but may never be edited. An unknown kind or key is a 404 that names the keys that exist.
 	// (GET /api/boot-docs/{kind}/{key})
 	HandleGetBootDocApiBootDocsKindKeyGet(w http.ResponseWriter, r *http.Request, kind BootDocKind, key string)
-	// Replace the EDITABLE HALF of one boot-context block ({kind, key, body}) — text every agent reads at boot, or is sent when a lifecycle event happens to it. body is REQUIRED and unknown keys are rejected; emptying a body that had content needs allow_shrink=true. The stored result is judged against that block's own cap. A read-only block refuses with 405 for every caller. The read-only head is NOT sent and cannot be: the server joins the shipped head back on, so no caller has any way to write it. Owner or admin assistant only. Answers with a bounded receipt (“kind“, “key“, “is_default“, “size_chars“, “cap_chars“, “sha256“), not the document — call “get_boot_doc“ when you need the rest.
+	// Replace the EDITABLE HALF of one boot-context block ({kind, key, body}) — text every agent reads at boot, or is sent when a lifecycle event happens to it; the “mcp_“ blocks go only to the AI tools the owner connected over MCP. body is REQUIRED and unknown keys are rejected; emptying a body that had content needs allow_shrink=true. The stored result is judged against that block's own cap. A read-only block refuses with 405 for every caller. The read-only head is NOT sent and cannot be: the server joins the shipped head back on, so no caller has any way to write it. Owner or admin assistant only. Answers with a bounded receipt (“kind“, “key“, “is_default“, “size_chars“, “cap_chars“, “sha256“), not the document — call “get_boot_doc“ when you need the rest.
 	// (POST /api/boot-docs/{kind}/{key})
 	HandleReplaceBootDocApiBootDocsKindKeyPost(w http.ResponseWriter, r *http.Request, kind BootDocKind, key string)
 	// Restore one boot-context block to the FACTORY text shipped with this build (idempotent tombstone of the overlay). No length-cap setting blocks this path, so once developer mode is on it is the recovery route after an edit that stopped agents from booting. The discarded overlay is retained in the document history. Owner or admin assistant only. While developer mode (a system setting) is off, every caller gets a 409, except on “user_language“. Answers with a bounded receipt (“kind“, “key“, “is_default“, “size_chars“, “cap_chars“, “sha256“), not the document — call “get_boot_doc“ when you need the rest.

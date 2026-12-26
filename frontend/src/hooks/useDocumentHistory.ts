@@ -75,6 +75,8 @@ const TOPIC_OF: Record<DocumentKind, string> = {
   task_takeover_with_predecessor: "global_context",
   task_unblocked: "global_context",
   task_ready_for_done: "global_context",
+  mcp_user_additions: "global_context",
+  mcp_system_instructions: "global_context",
 };
 
 interface UseDocumentHistory {

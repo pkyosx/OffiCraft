@@ -74,6 +74,8 @@ export function BootDocPage({
   confirmSaveBody,
   crumbs,
   collapsible,
+  note,
+  emptyDefault = false,
 }: {
   kind: BootDocKind;
   /** "global" for every kind but boot_sequence, whose key is the RUNTIME
@@ -96,6 +98,11 @@ export function BootDocPage({
    * page, in the present tense. See DocCard's `collapsible` for why the prop
    * outlived its only caller and what has to happen together if it is retired. */
   collapsible?: boolean;
+  /** One line under the card head; see DocCard's `note`. */
+  note?: string;
+  /** The shipped default is the empty document, so saving an empty editor is
+   * going back to it. The server refuses an emptied body as a plain write. */
+  emptyDefault?: boolean;
 }) {
   const { t, msg } = useI18n();
   const { doc, error, refetch, save, reset } = useBootDoc(kind, docKey);
@@ -110,12 +117,15 @@ export function BootDocPage({
   // page it looks the same: no editor, so no reset or history either.
   const locked = doc?.developerModeRequired ?? false;
   const readOnly = (doc?.readOnly ?? false) || locked;
+  const saveOrClear = (text: string) =>
+    emptyDefault && text.trim() === "" ? reset() : save(text);
 
   return (
     <DocCard
       title={title}
       crumbs={crumbs}
       collapsible={collapsible}
+      note={note}
       hasSeed={doc?.hasSeed ?? false}
       // 🔴 THE EDITOR HOLDS THE BODY, THE HEAD IS SHOWN BESIDE IT (T-3201).
       // `text` here is the EDITABLE half — the wire's `body`, which is byte for
@@ -136,7 +146,7 @@ export function BootDocPage({
       // A read-only document has no editor, no factory restore and no versions
       // — passing the handlers anyway would leave DocCard holding gestures it
       // must never offer for it.
-      onSave={readOnly ? undefined : save}
+      onSave={readOnly ? undefined : saveOrClear}
       onReset={readOnly ? undefined : reset}
       // The STORED size — the WHOLE document, head included, because that is
       // what the server measures against the cap. DocCard follows the draft

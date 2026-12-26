@@ -179,6 +179,22 @@ var bootDocRegistry = []bootDocReg{{
 	// done, so without the count a repeat notice reads as a duplicate delivery. It
 	// counts ARRIVALS (task.ready_for_done_visits), so it survives restarts.
 	Vars: []string{"task_no", "visit_no"},
+}, {
+	// Both MCP documents share the User Language cap: short texts of the same
+	// kind, and no setting of their own.
+	Kind:    docKindMcpUserAdditions,
+	Keys:    []string{bootDocSingletonKey},
+	SeedFor: func(string) string { return mcpUserAdditionsSeedMD },
+	DocName: func(string) string { return "MCP User additions document" },
+	Cap:     func(s *apiServer) int { return s.userLanguageCap() },
+
+	NoDeveloperModeLock: true,
+}, {
+	Kind:    docKindMcpSystemInstructions,
+	Keys:    []string{bootDocSingletonKey},
+	SeedFor: func(string) string { return mcpSystemInstructionsSeedMD },
+	DocName: func(string) string { return "MCP System instructions document" },
+	Cap:     func(s *apiServer) int { return s.userLanguageCap() },
 }}
 
 func bootDocRegFor(kind string) (bootDocReg, bool) {

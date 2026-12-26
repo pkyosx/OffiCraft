@@ -125,6 +125,15 @@ var apiTestBootDocRows = []apiTestBootDocRow{
 		seeds: []string{"task_ready_for_done.md"}, docNames: []string{"ready-for-done notice"},
 		capChars: 37500, vars: []string{"task_no", "visit_no"}, split: true, join: "\n\n", readOnly: false,
 		developerModeRequiredWhileOff: true,
+	}, {
+		kind: "mcp_user_additions", keys: []string{"global"},
+		seeds: []string{"mcp_user_additions.md"}, docNames: []string{"MCP User additions document"},
+		capChars: 37500, vars: nil, split: false, join: "", readOnly: false,
+	}, {
+		kind: "mcp_system_instructions", keys: []string{"global"},
+		seeds: []string{"mcp_system_instructions.md"}, docNames: []string{"MCP System instructions document"},
+		capChars: 37500, vars: nil, split: false, join: "", readOnly: false,
+		developerModeRequiredWhileOff: true,
 	},
 }
 
@@ -244,7 +253,7 @@ func TestMustBootDocSpec(t *testing.T) {
 }
 
 func TestBootDocSpecFor(t *testing.T) {
-	t.Run("every (kind, key) pair the registry serves resolves to the seed, cap, name and split rules that pair declares, locked until the owner turns developer mode on unless it is User Language or read-only", func(t *testing.T) {
+	t.Run("every (kind, key) pair the registry serves resolves to the seed, cap, name and split rules that pair declares, locked until the owner turns developer mode on unless it is User Language, the MCP User additions or read-only", func(t *testing.T) {
 		locked, _, _, _ := newAPITestServer(t)
 		unlocked, _, _, _ := newAPITestServerInDeveloperMode(t)
 
@@ -2403,7 +2412,7 @@ func TestHandleReplaceBootDocApiBootDocsKindKeyPost(t *testing.T) {
 		bystander.wantFrames()
 	})
 
-	t.Run("while developer mode is off every editable document but User Language answers 409 to the owner and to an admin agent, and writes and fans nothing", func(t *testing.T) {
+	t.Run("while developer mode is off every editable document but User Language and the MCP User additions answers 409 to the owner and to an admin agent, and writes and fans nothing", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		admin := apiTestAgentToken(t, api, "mira", "")
 		dashboard := apiTestListen(t, api, "")
@@ -2449,6 +2458,42 @@ func TestHandleReplaceBootDocApiBootDocsKindKeyPost(t *testing.T) {
 				"sha256":     "c57c95e458c58341f81685b12c0491c985a1010a81da3996f6634b82ec6211d8",
 			})
 		}
+	})
+
+	t.Run("with developer mode off the MCP User additions start empty, take a write and go back to empty on a reset", func(t *testing.T) {
+		_, h, _, owner := newAPITestServer(t)
+		const path = "/api/boot-docs/mcp_user_additions/global"
+		want := func(text string, isDefault bool) {
+			t.Helper()
+			status, data := apiJSON(t, h, "GET", path, owner, "")
+			if status != 200 {
+				t.Fatalf("want 200, got %d (%v)", status, data)
+			}
+			apiWantBody(t, data, map[string]any{
+				"size_chars":              len(text),
+				"cap_chars":               37500,
+				"kind":                    "mcp_user_additions",
+				"key":                     "global",
+				"text":                    text,
+				"read_only_head":          "",
+				"body":                    text,
+				"owner_id":                "owner",
+				"schema_version":          3,
+				"is_default":              isDefault,
+				"has_seed":                true,
+				"read_only":               false,
+				"developer_mode_required": false,
+			})
+		}
+		want("", true)
+		if status, data := apiJSON(t, h, "POST", path, owner, `{"body":"Keep answers short."}`); status != 200 {
+			t.Fatalf("write: want 200, got %d (%v)", status, data)
+		}
+		want("Keep answers short.", false)
+		if status, data := apiJSON(t, h, "POST", path+"/reset", owner, ""); status != 200 {
+			t.Fatalf("reset: want 200, got %d (%v)", status, data)
+		}
+		want("", true)
 	})
 
 	t.Run("a write of a shipped User Language default answers the receipt of the default for the display language", func(t *testing.T) {

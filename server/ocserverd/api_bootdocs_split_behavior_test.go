@@ -1325,7 +1325,7 @@ func TestBootDoc_TheBodyItReadsBackIsTheBodyItTakes(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if before.Body == "" {
+				if before.Body == "" && reg.Kind != docKindMcpUserAdditions {
 					t.Fatal("the document reads back an empty body — every assertion below would be vacuous")
 				}
 				// The three keys describe ONE document: the whole is the head

@@ -52,6 +52,8 @@ export const DOC_FIELD_ORDER: Record<DocumentKind, readonly string[]> = {
   task_takeover_with_predecessor: ["text"],
   task_unblocked: ["text"],
   task_ready_for_done: ["text"],
+  mcp_user_additions: ["text"],
+  mcp_system_instructions: ["text"],
 };
 
 /** Keys a revision may CARRY but that are not content of the document.

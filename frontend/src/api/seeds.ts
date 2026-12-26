@@ -32,6 +32,8 @@ import SEED_TASK_READY_FOR_DONE_RAW from "../../../seeds/task_ready_for_done.md?
 import SEED_USER_LANGUAGE_ZH_RAW from "../../../seeds/user_language_zh.md?raw";
 import SEED_USER_LANGUAGE_EN_RAW from "../../../seeds/user_language_en.md?raw";
 import SEED_TERM_GLOSSARY_RAW from "../../../seeds/term_glossary.md?raw";
+import SEED_MCP_USER_ADDITIONS_RAW from "../../../seeds/mcp_user_additions.md?raw";
+import SEED_MCP_SYSTEM_INSTRUCTIONS_RAW from "../../../seeds/mcp_system_instructions.md?raw";
 
 /** The out-of-box owner id (mirrors the server seed). */
 export const MOCK_OWNER_ID = "owner";
@@ -99,3 +101,7 @@ export const SEED_TERM_GLOSSARY_MD = foldOwnerId(SEED_TERM_GLOSSARY_RAW);
  * writes. is_default=true → the folded GET returns exactly this, and the card
  * labels it 「與預設內容同步」 rather than 「已修改」. */
 export const SEED_INSIGHT_ASSISTANT_MD = foldOwnerId(SEED_INSIGHT_ASSISTANT_RAW);
+
+/** What an AI tool connected over MCP reads; the user additions ship empty. */
+export const SEED_MCP_USER_ADDITIONS_MD = foldOwnerId(SEED_MCP_USER_ADDITIONS_RAW);
+export const SEED_MCP_SYSTEM_INSTRUCTIONS_MD = foldOwnerId(SEED_MCP_SYSTEM_INSTRUCTIONS_RAW);

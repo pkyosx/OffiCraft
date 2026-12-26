@@ -778,6 +778,8 @@ var documentHistoryKeepByKind = map[string]int{
 	docKindTaskTakeoverWithPredecessor: 10,
 	docKindTaskUnblocked:               10,
 	docKindTaskReadyForDone:            10,
+	docKindMcpUserAdditions:            10,
+	docKindMcpSystemInstructions:       10,
 }
 
 func documentHistoryKeepFor(kind string) int {
