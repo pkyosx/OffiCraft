@@ -451,6 +451,13 @@ const REGISTRY = [
   },
   {
     file: "components/ReplyCardBody.tsx",
+    kind: "setTimeout/setInterval",
+    count: 1,
+    verdict:
+      "the one-second pause of 核准送出 after an external answer on screen changed; it only sets this card's own mark of which version may be approved, to the version that armed it, and is cleared on unmount and when the version changes again, so it reaches neither another card nor another room",
+  },
+  {
+    file: "components/ReplyCardBody.tsx",
     kind: "subscribe",
     count: 1,
     verdict:
