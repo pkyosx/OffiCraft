@@ -1270,6 +1270,17 @@ export const zh = {
     builtinGroup: "內建",
     customGroup: "自訂",
   },
+  // 按下請特助做事的按鈕後的視窗，每個按鈕共用。
+  assistantAsk: {
+    sentLead: "已交由 ",
+    sentMid: " 處理：",
+    sentEnd: "。",
+    alreadySentLead: "已經交由 ",
+    alreadySentMid: " 處理了。",
+    alreadySentTail: "，沒有再送一次。",
+    failedLead: "沒有送出：",
+    close: "知道了",
+  },
   channel: {
     menuTitle: "加密通道",
     askAssistantLead: "請 ",

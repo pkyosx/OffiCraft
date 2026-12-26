@@ -242,6 +242,12 @@ export interface Messages {
   deleteManualConfirm: (key: string) => string;
   manualEditSection: (section: string) => string;
   // ── account security › encrypted channel ──
+  // ── a button that hands work to the assistant ──
+  /** `next` is a full sentence: what the assistant does next. */
+  assistantAskSent: (assistant: string, action: string, next: string) => string;
+  /** `reason` is why it was not sent again, without its final punctuation. */
+  assistantAskAlreadySent: (assistant: string, action: string, reason: string) => string;
+  assistantAskFailed: (reason: string) => string;
   channelAskAssistant: (assistant: string) => string;
   channelAskSent: (assistant: string) => string;
   channelAskAlreadySent: (assistant: string) => string;
@@ -871,6 +877,16 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     // Reports the longer side's line count, the only number the refused diff
     // still knows (lib/lineDiff returns the counts even when it declines).
     diffTooLarge: (lines) => `${diff.tooLargeLead}${lines}${diff.tooLargeTail}`,
+    assistantAskSent: (assistant, action, next) =>
+      `${t.assistantAsk.sentLead}${assistant}${t.assistantAsk.sentMid}${action}${t.assistantAsk.sentEnd}${next}`,
+    assistantAskAlreadySent: (assistant, action, reason) => {
+      const a = t.assistantAsk;
+      const tail = `${a.alreadySentMid}${reason}${a.alreadySentTail}`;
+      if (language !== "zh") return `${assistant}${a.alreadySentLead}${action}${tail}`;
+      const gap = /[A-Za-z0-9]$/.test(action) ? " " : "";
+      return `${action}${gap}${a.alreadySentLead}${assistant}${tail}`;
+    },
+    assistantAskFailed: (reason) => `${t.assistantAsk.failedLead}${reason}`,
     channelAskAssistant: (assistant) => `${ch.askAssistantLead}${assistant}${ch.askAssistantTail}`,
     channelAskSent: (assistant) => `${ch.askSentLead}${assistant}${ch.askSentMid}${assistant}${ch.askSentTail}`,
     channelAskAlreadySent: (assistant) => `${ch.askAlreadySentLead}${assistant}${ch.askAlreadySentTail}`,

@@ -1172,6 +1172,16 @@ export const en: Dict = {
     builtinGroup: "Built-in",
     customGroup: "Custom",
   },
+  assistantAsk: {
+    sentLead: "Handed over to ",
+    sentMid: ": ",
+    sentEnd: ". ",
+    alreadySentLead: " is already handling this: ",
+    alreadySentMid: ". ",
+    alreadySentTail: ", so nothing more was sent.",
+    failedLead: "Not sent: ",
+    close: "Got it",
+  },
   channel: {
     menuTitle: "Encrypted channel",
     askAssistantLead: "Ask ",
