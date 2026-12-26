@@ -250,13 +250,13 @@ func TestDoTeardown(t *testing.T) {
 		if ok {
 			t.Error("ok = true, want false — the bootout was never confirmed")
 		}
-		if n := sys.count("run launchctl print " + target); n != 25 {
-			t.Errorf("%d print probes, want 25", n)
+		if n := sys.count("run launchctl print " + target); n != 50 {
+			t.Errorf("%d print probes, want 50", n)
 		}
-		if n := sys.count("sleep 200ms"); n != 25 {
-			t.Errorf("%d sleeps, want 25", n)
+		if n := sys.count("sleep 200ms"); n != 50 {
+			t.Errorf("%d sleeps, want 50", n)
 		}
-		want := "[ocwarden teardown] bootout of " + target + " NOT confirmed: label still registered after ~5s bounded poll\n" +
+		want := "[ocwarden teardown] bootout of " + target + " NOT confirmed: label still registered after ~10s bounded poll\n" +
 			"[ocwarden teardown] already absent: " + p.tokfile + "\n" +
 			"[ocwarden teardown] already absent: " + p.plistPath + "\n" +
 			"[ocwarden teardown] teardown INCOMPLETE for com.officraft.ocwarden — the launchd bootout was not confirmed or a required artifact could not be removed\n"
@@ -310,7 +310,7 @@ func TestDoTeardown(t *testing.T) {
 			t.Errorf("a dry run removed files: %v", sys.files)
 		}
 		want := "[ocwarden teardown] DRYRUN would run: launchctl bootout " + target + "  (tolerate not-loaded; stops the process via launchd, never pkill)\n" +
-			"[ocwarden teardown] DRYRUN would: poll `launchctl print " + target + "` until the label is gone (bootout is async; bounded ~5s)\n" +
+			"[ocwarden teardown] DRYRUN would: poll `launchctl print " + target + "` until the label is gone (bootout is async; bounded ~10s)\n" +
 			"[ocwarden teardown] DRYRUN would remove: " + p.tokfile + "\n" +
 			"[ocwarden teardown] DRYRUN would remove: " + p.plistPath + "\n" +
 			"[ocwarden teardown] DRYRUN complete — no machine state changed.\n"

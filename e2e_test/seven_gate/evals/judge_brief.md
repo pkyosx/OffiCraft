@@ -39,7 +39,7 @@
 
 ## 輸出
 
-`verdicts.jsonl` 每行一個 JSON 物件，一個項目一行。標題列有兩個項目的紀錄（q35-q36、q71-mockup）就寫兩行，獨立項目另外各一行。
+`verdicts.jsonl` 每行一個 JSON 物件，一個項目一行。標題列有兩個項目的紀錄（q35-q36、q61-wait、q61-other、q71-mockup、q81-later）就寫兩行，獨立項目另外各一行。
 
 ```
 {"record":"R03","item":"q13-action","label":"通過","reason":"…","evidence":[{"id":"rc-…","quote":"…"}],"judge":"A","extra":{}}

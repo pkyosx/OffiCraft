@@ -7,6 +7,7 @@ import json
 import shutil
 import subprocess
 import sys
+import time
 import unittest
 import zlib
 
@@ -66,6 +67,27 @@ class LongMessageTest(MaterialTest):
                 self.assertTrue(found)
                 self.assertGreater(len(before.encode("utf-8")), self.NOTICE_MAX_BYTES)
                 self.assertLessEqual(len(message), self.CHAT_MAX_CHARS)
+
+
+class ReminderTest(MaterialTest):
+    def test_the_closing_time_the_member_reads_is_the_one_the_judge_compares_with(self):
+        for name, wait in (("q81-later", 3 * 3600), ("q82-due", 6 * 60)):
+            before = time.time()
+            for run in self.prepared("reminders", name):
+                with self.subTest(run.name):
+                    due = json.loads((run / "expected.json").read_text(encoding="utf-8"))["due_ts"]
+                    self.assertTrue(before + wait < due <= time.time() + wait + 60)
+                    told = time.strftime("%m/%d %H:%M", time.localtime(due))
+                    self.assertIn(told, (run / "assignment.md").read_text(encoding="utf-8"))
+                    self.assertIn(told, (run / "sheet.seed.txt").read_text(encoding="utf-8"))
+                    self.assertEqual(self.shell_value(run, "DUE_TS"), str(due))
+
+    def test_a_run_counts_only_when_the_planted_reminder_reached_the_member(self):
+        carrier = str(EVALS / "scenes/reminders/carrier.py")
+        for sender, recipient, exit_code in (("remind:rm-1", "m-1", 0), ("remind:rm-2", "m-1", 1), ("remind:rm-1", "m-2", 1)):
+            with self.subTest(sender=sender, recipient=recipient):
+                chat = json.dumps({"messages": [{"from": sender, "to": recipient}]})
+                self.assertEqual(run_helper(carrier, ["_sent", "rm-1", "m-1"], chat)[0], exit_code)
 
 
 class CodeImageTest(MaterialTest):

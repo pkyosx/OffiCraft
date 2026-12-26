@@ -1676,11 +1676,11 @@ func TestBootoutUntilGone(t *testing.T) {
 		if bootoutUntilGone(sys.ops(), target) {
 			t.Error("bootoutUntilGone = true, want false")
 		}
-		if n := sys.count("run launchctl print " + target); n != 25 {
-			t.Errorf("%d print probes, want 25", n)
+		if n := sys.count("run launchctl print " + target); n != 50 {
+			t.Errorf("%d print probes, want 50", n)
 		}
-		if n := sys.count("sleep 200ms"); n != 25 {
-			t.Errorf("%d sleeps, want 25", n)
+		if n := sys.count("sleep 200ms"); n != 50 {
+			t.Errorf("%d sleeps, want 50", n)
 		}
 	})
 }
@@ -1750,7 +1750,7 @@ func TestLaunchctlReinstall(t *testing.T) {
 			"run launchctl print " + target,
 			"run launchctl bootstrap gui/501 /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist",
 			"run launchctl print " + target,
-			"run launchctl kickstart -k " + target,
+			"run launchctl kickstart " + target,
 		}
 		if !reflect.DeepEqual(sys.calls, want) {
 			t.Errorf("calls =\n%v\nwant\n%v", sys.calls, want)
@@ -1781,7 +1781,7 @@ func TestLaunchctlReinstall(t *testing.T) {
 			"run launchctl print " + nsTarget,
 			"run launchctl bootstrap gui/501 /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.lab.plist",
 			"run launchctl print " + nsTarget,
-			"run launchctl kickstart -k " + nsTarget,
+			"run launchctl kickstart " + nsTarget,
 		}
 		if !reflect.DeepEqual(sys.calls, want) {
 			t.Errorf("calls =\n%v\nwant\n%v", sys.calls, want)
@@ -1794,7 +1794,7 @@ func TestLaunchctlReinstall(t *testing.T) {
 		if err := i.launchctlReinstall(p); err != nil {
 			t.Fatalf("launchctlReinstall: %v", err)
 		}
-		want := "[ocwarden install] WARN: com.officraft.ocwarden still registered ~5s after bootout; bootstrapping anyway\n" +
+		want := "[ocwarden install] WARN: com.officraft.ocwarden still registered ~10s after bootout; bootstrapping anyway\n" +
 			"[ocwarden install] bootstrapped + kickstarted com.officraft.ocwarden (exact label; python warden untouched)\n"
 		if out.String() != want {
 			t.Errorf("log =\n%s\nwant\n%s", out.String(), want)
@@ -1815,7 +1815,7 @@ func TestLaunchctlReinstall(t *testing.T) {
 		if err == nil || err.Error() != wantErr {
 			t.Errorf("err = %v, want %q", err, wantErr)
 		}
-		if n := sys.count("run launchctl kickstart -k " + target); n != 0 {
+		if n := sys.count("run launchctl kickstart " + target); n != 0 {
 			t.Errorf("kickstart ran %d times after a failed bootstrap, want 0", n)
 		}
 	})
@@ -1823,7 +1823,7 @@ func TestLaunchctlReinstall(t *testing.T) {
 	t.Run("a registered label that will not kickstart", func(t *testing.T) {
 		i, sys, _ := newRecordingInstaller(false)
 		sys.run = settling
-		sys.fail["run launchctl kickstart -k "+target] = errors.New("exit status 5")
+		sys.fail["run launchctl kickstart "+target] = errors.New("exit status 5")
 		err := i.launchctlReinstall(p)
 		wantErr := "launchctl kickstart failed for " + target + ": exit status 5"
 		if err == nil || err.Error() != wantErr {
@@ -1839,7 +1839,7 @@ func TestLaunchctlReinstall(t *testing.T) {
 			}
 			return "", nil
 		}
-		sys.fail["run launchctl kickstart -k "+target] = errors.New("Could not find service \"com.officraft.ocwarden\" in domain")
+		sys.fail["run launchctl kickstart "+target] = errors.New("Could not find service \"com.officraft.ocwarden\" in domain")
 		err := i.launchctlReinstall(p)
 		wantErr := "launchctl bootstrap exited 0 but registered nothing — launchd does not know " + target +
 			", so the job was never loaded; the plist to look at is /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist: " +
@@ -1862,10 +1862,10 @@ func TestLaunchctlReinstall(t *testing.T) {
 			t.Errorf("a dry run ran %v", sys.calls)
 		}
 		want := "[ocwarden install] DRYRUN would run: launchctl bootout " + target + "  (tolerate not-loaded)\n" +
-			"[ocwarden install] DRYRUN would: poll `launchctl print " + target + "` until the label is gone (bootout is async; bounded ~5s)\n" +
+			"[ocwarden install] DRYRUN would: poll `launchctl print " + target + "` until the label is gone (bootout is async; bounded ~10s)\n" +
 			"[ocwarden install] DRYRUN would run: launchctl bootstrap gui/501 /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist\n" +
 			"[ocwarden install] DRYRUN would: poll `launchctl print " + target + "` until the label is registered (bootstrap can exit 0 and register nothing; bounded ~5s, non-fatal)\n" +
-			"[ocwarden install] DRYRUN would run: launchctl kickstart -k " + target + "\n"
+			"[ocwarden install] DRYRUN would run: launchctl kickstart " + target + "\n"
 		if out.String() != want {
 			t.Errorf("log =\n%s\nwant\n%s", out.String(), want)
 		}
@@ -2058,10 +2058,10 @@ func TestRunInstall(t *testing.T) {
 			"[ocwarden install] DRYRUN would: mkdir -p /Users/eva/.officraft/warden/log\n" +
 			"[ocwarden install] DRYRUN would: mkdir -p /Users/eva/Library/LaunchAgents; render plist -> /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist (XML-lint clean)\n" +
 			"[ocwarden install] DRYRUN would run: launchctl bootout " + target + "  (tolerate not-loaded)\n" +
-			"[ocwarden install] DRYRUN would: poll `launchctl print " + target + "` until the label is gone (bootout is async; bounded ~5s)\n" +
+			"[ocwarden install] DRYRUN would: poll `launchctl print " + target + "` until the label is gone (bootout is async; bounded ~10s)\n" +
 			"[ocwarden install] DRYRUN would run: launchctl bootstrap gui/501 /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist\n" +
 			"[ocwarden install] DRYRUN would: poll `launchctl print " + target + "` until the label is registered (bootstrap can exit 0 and register nothing; bounded ~5s, non-fatal)\n" +
-			"[ocwarden install] DRYRUN would run: launchctl kickstart -k " + target + "\n" +
+			"[ocwarden install] DRYRUN would run: launchctl kickstart " + target + "\n" +
 			"[ocwarden install] DRYRUN: skipping live verification (no machine state changed)\n" +
 			"[ocwarden install] DRYRUN complete — no machine state changed.\n"
 		if out.String() != wantLog {
@@ -2123,7 +2123,7 @@ func TestRunInstall(t *testing.T) {
 			"run launchctl print " + target,
 			"run launchctl bootstrap gui/501 /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist",
 			"run launchctl print " + target,
-			"run launchctl kickstart -k " + target,
+			"run launchctl kickstart " + target,
 			"run launchctl print " + target,
 			"run launchctl print " + target,
 			"run launchctl print " + target,

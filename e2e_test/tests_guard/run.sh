@@ -6971,8 +6971,9 @@ fi
 # and that tree holds agents/<member>/.oc-env (a copy of secret env vars) and
 # .oc-token. run.sh's cleanup removes it through lib/ochome.sh, which refuses
 # unless the path is directly under $HOME/.officraft-sg-, the warden's launchd
-# label is gone, no ledger pid lives and lsof names nothing under it. Hermetic:
-# a fake $HOME under $SHIMDIR, a fake launchctl and lsof first on PATH, the lib
+# label or systemd unit is gone, no ledger pid lives and lsof names nothing under
+# it. Hermetic: a fake $HOME under $SHIMDIR, a fake uname (Darwin unless SG30_OS
+# says otherwise), launchctl, systemctl and lsof first on PATH, the lib
 # COPIED for the mutants. Runs under the stock /bin/bash (CI's 3.2).
 SG30="$SHIMDIR/sg-ochome"; mkdir -p "$SG30/bin" "$SG30/home" "$SG30/e2e" "$SG30/run"
 SG30_BASH="$SG_STOCK_BASH"; [[ -x "$SG30_BASH" ]] || SG30_BASH=bash
@@ -6981,6 +6982,13 @@ cat > "$SG30/bin/launchctl" <<'SH'
 [ "$1" = print ] || exit 0
 case "$2" in */"${SG30_LOADED:-<none>}") exit 0 ;; esac
 exit 1
+SH
+printf '#!/bin/bash\necho "${SG30_OS:-Darwin}"\n' > "$SG30/bin/uname"
+cat > "$SG30/bin/systemctl" <<'SH'
+#!/bin/bash
+[ "${SG30_NO_USER_MANAGER:-0}" = 1 ] && exit 1
+unit="${!#}"
+[ "$unit" = "${SG30_LOADED:-<none>}.service" ] && echo active || echo inactive
 SH
 cat > "$SG30/bin/lsof" <<'SH'
 #!/bin/bash
@@ -6991,7 +6999,7 @@ echo "lsof 1 u cwd DIR 1,4 0 2 /"
 exit 0
 SH
 printf '#!/bin/bash\nexit 0\n' > "$SG30/e2e/teardown.sh"
-chmod +x "$SG30/bin/launchctl" "$SG30/bin/lsof"
+chmod +x "$SG30/bin/"*
 cp "$SG_DIR/lib/ochome.sh" "$SG30/ochome.sh"
 
 _sg30_mk() { # _sg30_mk NS — a member home shaped like the warden's
@@ -7071,6 +7079,14 @@ _sg30_mk sg-lbl
 check "seven_gate: ochome: the warden's launchd label still loaded → left in place" "1|yes" \
   "$(_sg30 "$SG30/ochome.sh" sg-lbl "" SG30_LOADED=com.officraft.ocwarden.sg-lbl)"
 check "seven_gate: ochome: …and the WARN names the label" "1" "$(grep -c 'com.officraft.ocwarden.sg-lbl' "$SG30/err")"
+_sg30_mk sg-unit
+check "seven_gate: ochome: on Linux the warden's systemd unit still active → left in place" "1|yes" \
+  "$(_sg30 "$SG30/ochome.sh" sg-unit "" SG30_OS=Linux SG30_LOADED=com.officraft.ocwarden.sg-unit)"
+check "seven_gate: ochome: …and the WARN names the unit" "1" "$(grep -c 'com.officraft.ocwarden.sg-unit.service' "$SG30/err")"
+check "seven_gate: ochome: on Linux without an answer from systemctl → left in place" "1|yes" \
+  "$(_sg30 "$SG30/ochome.sh" sg-unit "" SG30_OS=Linux SG30_NO_USER_MANAGER=1)"
+check "seven_gate: ochome: on Linux with the unit stopped and nothing open → removed" "0|no" \
+  "$(_sg30 "$SG30/ochome.sh" sg-unit "" SG30_OS=Linux)"
 _sg30_mk sg-pid; printf '%s\n' "$$" > "$SG30/ledger"
 check "seven_gate: ochome: a ledger pid still alive → left in place" "1|yes" "$(_sg30 "$SG30/ochome.sh" sg-pid "$SG30/ledger")"
 _sg30_mk sg-busy
@@ -7105,6 +7121,13 @@ else
   _sg30_mk sg-lbl
   check "seven_gate: MUT-nolabel (launchd label not checked) deletes under a loaded warden label, so the label cell catches it" "0|no" \
     "$(_sg30 "$_sg30_m" sg-lbl "" SG30_LOADED=com.officraft.ocwarden.sg-lbl)"
+fi
+_sg30_m="$(_sg30_mut nounit 's/^      inactive|failed) ;;$/      *) ;;/')"
+if [[ -z "$_sg30_m" ]]; then bad "seven_gate: MUT-nounit did not apply to lib/ochome.sh — the systemctl check moved (fix the sed)"
+else
+  _sg30_mk sg-unit
+  check "seven_gate: MUT-nounit (systemd unit state ignored) deletes under an active unit, so the unit cell catches it" "0|no" \
+    "$(_sg30 "$_sg30_m" sg-unit "" SG30_OS=Linux SG30_LOADED=com.officraft.ocwarden.sg-unit)"
 fi
 _sg30_m="$(_sg30_mut nolsof 's|if \[ "${n:-0}" -gt 0 \]; then|if false; then|')"
 if [[ -z "$_sg30_m" ]]; then bad "seven_gate: MUT-nolsof did not apply to lib/ochome.sh — the open-file check moved (fix the sed)"
