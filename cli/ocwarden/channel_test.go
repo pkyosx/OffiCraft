@@ -426,9 +426,9 @@ func (l *logLines) get() []string {
 	return append([]string(nil), l.lines...)
 }
 
-// startWarden runs setupChannel the way a freshly started warden does, and
-// puts the test binary's transports back afterwards.
-func startWarden(t *testing.T, base, home string, logs *logLines) *channelSetup {
+// useFreshTransports gives the test the transports a newly started warden has,
+// and puts the test binary's own back afterwards.
+func useFreshTransports(t *testing.T) {
 	t.Helper()
 	def, sut, rc, dc := http.DefaultTransport, selfUpdateTransport, selfUpdateRequestClient, selfUpdateDownloadClient
 	sse, wrap, mc := sseTransportRoute, wardenRoundTripWrap, memberChannel
@@ -441,6 +441,12 @@ func startWarden(t *testing.T, base, home string, logs *logLines) *channelSetup 
 	selfUpdateRequestClient = &http.Client{Timeout: selfUpdateRequestBudget, Transport: selfUpdateTransport}
 	selfUpdateDownloadClient = &http.Client{Transport: selfUpdateTransport}
 	sseTransportRoute, wardenRoundTripWrap, memberChannel = nil, nil, nil
+}
+
+// startWarden runs setupChannel the way a freshly started warden does.
+func startWarden(t *testing.T, base, home string, logs *logLines) *channelSetup {
+	t.Helper()
+	useFreshTransports(t)
 	ch := setupChannel(Config{Base: base, Token: testWardenToken, ID: "m-1"}, homeEnv(home), logs.logf)
 	if ch != nil && ch.entry != nil {
 		t.Cleanup(ch.entry.close)
