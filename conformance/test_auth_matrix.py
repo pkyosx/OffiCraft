@@ -2734,6 +2734,9 @@ PUBLIC_EXPECT: dict[str, tuple[str, int]] = {
         "/.well-known/oauth-authorization-server/oauth", 200),
     "POST /oauth/register": ("/oauth/register", 400),
     "POST /oauth/token": ("/oauth/token", 400),
+    # the token in the path is the proof; whatever is wrong with it, or with what
+    # it stands for, is this one 404 (server unit tests: api_mcp_file_test.go).
+    "GET /mcp/file/{token}": ("/mcp/file/conf-bogus-token", 404),
     # the channel entry is a WebSocket upgrade; a plain GET is refused 426.
     # The TLS-inside-WebSocket behaviour is pinned in the Go tests
     # (channel_gateway_test.go): a black-box client would need WebSocket

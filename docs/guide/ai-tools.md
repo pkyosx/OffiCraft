@@ -18,7 +18,7 @@ The URL holds no key, so there is nothing secret to copy. The connection then ap
 
 After you press "Allow", the tool may read and write, and may talk to every member. You can change this at any time on the tool's card, and it takes effect at once:
 
-- **Read**: your conversations with the members it may talk to, the reply cards from them that wait for you, and their unfinished tasks (title, status, current step). What members write to each other cannot be read.
+- **Read**: your conversations with the members it may talk to, the files those members sent you in them, the reply cards from them that wait for you, and their unfinished tasks (title, status, current step). What members write to each other cannot be read.
 - **Write**: send messages to those members, and answer their reply cards.
 - **May talk to**: all members, or the staff members you tick. "All members" includes outsource members and anyone who joins later. Outsource members come and go, so they are one choice, "All outsource members".
 
@@ -32,7 +32,7 @@ It cannot do anything else: it cannot change settings or tasks itself, and it ca
 - **Nothing asks you to confirm before sending.** Claude is told to send at once and then say what it sent and to whom, and to ask only when your words were unclear. Claude itself may ask whether it may use the connector; that question comes from Claude, not from OffiCraft.
 - **An answer to a reply card cannot be changed from Claude.** Change it in OffiCraft.
 - **A reply can take a while.** Claude waits up to 90 seconds at a time. If the member needs longer, ask Claude later whether they replied.
-- **Members' files are only named.** Open them in OffiCraft.
+- **Files a member sent you in chat**: ask Claude to show one, and it gives you a link that opens without signing in. A small image is also passed to Claude itself, so it can show it in the conversation and tell you what is in it. To play a video, open its link; Claude does not always manage to show a video in the conversation. The link works for one hour, for anyone who has it, and stops at once when you turn off Read, stop letting the tool talk to that member, or disconnect the tool. Files on reply cards and tasks open only in OffiCraft.
 
 ## Where your words travel
 

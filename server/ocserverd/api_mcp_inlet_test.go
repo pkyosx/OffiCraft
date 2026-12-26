@@ -473,6 +473,7 @@ func TestMcpToolList(t *testing.T) {
 		"connect_member":    []any{[]any{"member"}, true},
 		"read_replies":      []any{[]any{"member"}, true},
 		"list_tasks":        []any{[]any{"member"}, true},
+		"show_file":         []any{[]any{"member", "file"}, true},
 		"send_message":      []any{[]any{"member", "message"}, false},
 		"answer_reply_card": []any{[]any{"card_id", "version"}, false},
 	}
@@ -1081,7 +1082,7 @@ func TestMcpAttachments(t *testing.T) {
 	}
 	_, said, _ := st.call(t, access, "read_replies", map[string]any{"member": "Mira"})
 	for _, want := range []string{
-		"] Mira: [1 image attached: plan.png — the user can see it in OffiCraft]\n",
+		"] Mira: [1 image attached: plan.png (file att-secret1) — show_file gives a link; the user can see it in OffiCraft]\n",
 		"] The user: 看這兩個 [1 image and 1 file attached: plan.png, 租約 .pdf — the user can see them in OffiCraft]\n",
 		"] Mira: 沒有附件\n",
 	} {
@@ -1089,8 +1090,8 @@ func TestMcpAttachments(t *testing.T) {
 			t.Errorf("%q is not in %q", want, said)
 		}
 	}
-	if strings.Contains(said, "att-secret") || strings.Contains(said, "/api/") {
-		t.Errorf("an id or link leaked: %q", said)
+	if strings.Contains(said, "att-secret2") || strings.Contains(said, "/api/") {
+		t.Errorf("the id of the owner's own file, or a link, leaked: %q", said)
 	}
 }
 
@@ -1232,7 +1233,7 @@ func TestMcpConsent(t *testing.T) {
 	t.Run("reading it says who is asking and answers nothing", func(t *testing.T) {
 		status, out := st.consent(t, good, "", owner)
 		want := map[string]any{"client_name": "Claude", "redirect_host": "claude.ai", "redirect_url": "",
-			"readable": []any{"chat", "reply_cards", "tasks"}, "writable": []any{"chat", "reply_cards"}}
+			"readable": []any{"chat", "reply_cards", "files", "tasks"}, "writable": []any{"chat", "reply_cards"}}
 		if status != 200 || !reflect.DeepEqual(out, want) {
 			t.Errorf("%d %v, want %v", status, out, want)
 		}
@@ -1416,5 +1417,13 @@ func TestMcpUnderChannelEnforce(t *testing.T) {
 	}
 	if got := st.send(t, tokens["access_token"].(string)); got != 200 {
 		t.Errorf("direct message answered %d", got)
+	}
+	st.sendsFile(t, "mira", wireOwnerID, "att-1", "text/plain", "a.txt", []byte("file"))
+	link := st.link(t, tokens["access_token"].(string), "att-1")
+	if got := st.open(t, "GET", link, ""); got.status != 200 || got.body != "file" {
+		t.Errorf("a file link opened directly: %+v", got)
+	}
+	if got := st.open(t, "HEAD", link, ""); got.status != 200 {
+		t.Errorf("HEAD of a file link: %+v", got)
 	}
 }

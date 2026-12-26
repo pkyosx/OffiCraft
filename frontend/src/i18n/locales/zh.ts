@@ -23,7 +23,7 @@ export const zh = {
     group: "整合",
     connected: "已連接的工具",
     read: "讀取",
-    kinds: { chat: "對話", reply_cards: "請示卡", tasks: "任務進度" },
+    kinds: { chat: "對話", reply_cards: "請示卡", files: "附件", tasks: "任務進度" },
     write: "寫入",
     covers: (things: string[]) => things.join("、"),
     canTalkTo: "可以跟誰說話",

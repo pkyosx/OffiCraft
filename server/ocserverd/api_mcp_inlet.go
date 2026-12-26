@@ -141,14 +141,15 @@ func (s *apiServer) answerMcp(conn *McpConnection, r *http.Request, method strin
 			Arguments json.RawMessage `json:"arguments"`
 		}
 		_ = json.Unmarshal(params, &p)
-		said, ok, known := s.callMcpTool(conn, r, p.Name, p.Arguments)
+		said, image, ok, known := s.callMcpTool(conn, r, p.Name, p.Arguments)
 		if !known {
 			return nil, map[string]any{"code": -32602, "message": "Unknown tool"}
 		}
-		return map[string]any{
-			"content": []any{map[string]any{"type": "text", "text": said}},
-			"isError": !ok,
-		}, nil
+		content := []any{map[string]any{"type": "text", "text": said}}
+		if image != nil {
+			content = append(content, image)
+		}
+		return map[string]any{"content": content, "isError": !ok}, nil
 	}
 	return nil, map[string]any{"code": -32601, "message": "Method not found"}
 }
@@ -185,6 +186,8 @@ type mcpCall struct {
 	r       *http.Request
 	covered []Member
 	args    mcpToolArgs
+	// An image content block the tool answers with besides its text, or nil.
+	image map[string]any
 }
 
 func (c *mcpCall) mayRead(what McpReadable) bool {
@@ -285,6 +288,15 @@ func mcpTools(names, language string) []mcpTool {
 			run:        withMcpMember((*apiServer).readMcp),
 		},
 		{
+			name: "show_file", title: "Show a file a member sent",
+			description: "Get a link to an image, video or other file that a member sent the user, and see the image itself when it is small. " +
+				"Call it when the user asks to see or open a file listed in the conversation, then give the user the link.",
+			reads:      []McpReadable{McpReadableFiles},
+			required:   []string{"member", "file"},
+			properties: map[string]any{"member": member, "file": text("The file id listed with the member's message.")},
+			run:        withMcpMember((*apiServer).showMcpFile),
+		},
+		{
 			name: "list_tasks", title: "List a member's tasks",
 			description: "List the unfinished tasks a member works on: title, status, current step and how many steps are done.",
 			reads:       []McpReadable{McpReadableTasks},
@@ -381,28 +393,29 @@ type mcpToolArgs struct {
 	Version string `json:"version"`
 	Options []int  `json:"options"`
 	Text    string `json:"text"`
+	File    string `json:"file"`
 }
 
-func (s *apiServer) callMcpTool(conn *McpConnection, r *http.Request, name string, raw json.RawMessage) (said string, ok, known bool) {
+func (s *apiServer) callMcpTool(conn *McpConnection, r *http.Request, name string, raw json.RawMessage) (said string, image map[string]any, ok, known bool) {
 	tool, known := mcpToolNamed(name)
 	if !known {
-		return "", false, false
+		return "", nil, false, false
 	}
 	c := &mcpCall{tool: tool, conn: conn, r: r}
 	dec := json.NewDecoder(strings.NewReader(string(raw)))
 	dec.DisallowUnknownFields()
 	if dec.Decode(&c.args) != nil {
-		return "The arguments do not match the tool's schema; nothing was done.", false, true
+		return "The arguments do not match the tool's schema; nothing was done.", nil, false, true
 	}
 	if err := s.dal.TouchMcpConnection(conn.ID, nowSecs()); err != nil {
-		return mcpBroken, false, true
+		return mcpBroken, nil, false, true
 	}
 	var err error
 	if c.covered, err = s.dal.McpCoveredMembers(*conn); err != nil {
-		return mcpBroken, false, true
+		return mcpBroken, nil, false, true
 	}
 	said, ok = c.tool.run(s, c)
-	return said, ok, true
+	return said, c.image, ok, true
 }
 
 func (s *apiServer) connectMcp(c *mcpCall, m *Member) (string, bool) {
@@ -606,6 +619,7 @@ func (s *apiServer) mcpConversation(c *mcpCall, m *Member, after *ChatMessage) (
 }
 
 // mcpAttachments names a message's files; what is in them is never read here.
+// Only a file the member sent gets its id: show_file refuses the owner's own.
 func mcpAttachments(msg ChatMessage) string {
 	refs, _ := msg.Meta["attachments"].([]any)
 	files := attachmentDTOsFromRefs(refs)
@@ -614,10 +628,14 @@ func mcpAttachments(msg ChatMessage) string {
 	}
 	names := make([]string, len(files))
 	images := 0
+	fromMember := msg.Sender != wireOwnerID
 	for i, f := range files {
 		names[i] = resumeOneLine(f.Filename)
 		if names[i] == "" {
 			names[i] = "no name"
+		}
+		if fromMember {
+			names[i] += " (file " + f.ID + ")"
 		}
 		if f.IsImage {
 			images++
@@ -640,7 +658,11 @@ func mcpAttachments(msg ChatMessage) string {
 	if len(files) > 1 {
 		them = "them"
 	}
-	return "[" + strings.Join(kinds, " and ") + " attached: " + strings.Join(names, ", ") + " — the user can see " + them + " in OffiCraft]"
+	how := ""
+	if fromMember {
+		how = "show_file gives a link; "
+	}
+	return "[" + strings.Join(kinds, " and ") + " attached: " + strings.Join(names, ", ") + " — " + how + "the user can see " + them + " in OffiCraft]"
 }
 
 func writeMcpCard(b *strings.Builder, c ReplyCard, mayAnswer bool) {

@@ -45,6 +45,7 @@ export const MESSAGE_KEYS: readonly string[] = [
   "aiTools.empty",
   "aiTools.group",
   "aiTools.kinds.chat",
+  "aiTools.kinds.files",
   "aiTools.kinds.reply_cards",
   "aiTools.kinds.tasks",
   "aiTools.loadError",

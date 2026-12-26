@@ -1052,6 +1052,29 @@ func isPreviewableAttachment(mime string) bool {
 		base == "application/pdf" || base == "application/json"
 }
 
+func attachmentFilename(att ChatAttachment) string {
+	if att.Filename == nil {
+		return ""
+	}
+	return *att.Filename
+}
+
+// dispositionFilename is the name part of Content-Disposition; id stands in for
+// a name without one ASCII character.
+func dispositionFilename(name, id string) string {
+	asciiName := strings.Map(func(r rune) rune {
+		if r > 127 {
+			return -1
+		}
+		return r
+	}, name)
+	if asciiName == "" {
+		asciiName = id
+	}
+	safe := strings.ReplaceAll(asciiName, `"`, `\"`)
+	return `filename="` + safe + `"; filename*=UTF-8''` + url.QueryEscape(name)
+}
+
 // Every response carries CSP sandbox: an inline HTML or SVG blob must never
 // script on this origin, and on an image the header does not affect <img>.
 // The one exception is HTML opened by its share sig alone, which may script —
@@ -1066,10 +1089,7 @@ func (s *apiServer) HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(w ht
 		writeError(w, http.StatusNotFound, "attachment '"+attachmentId+"' not found")
 		return
 	}
-	filename := ""
-	if att.Filename != nil {
-		filename = *att.Filename
-	}
+	filename := attachmentFilename(*att)
 	mediaType := effectiveAttachmentMime(att.Mime, filename)
 	if base, params, err := mime.ParseMediaType(mediaType); err != nil {
 		mediaType = attachmentOctetStream
@@ -1109,18 +1129,7 @@ func (s *apiServer) HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(w ht
 	if name == "" {
 		name = attachmentId
 	}
-	asciiName := strings.Map(func(r rune) rune {
-		if r > 127 {
-			return -1
-		}
-		return r
-	}, name)
-	if asciiName == "" {
-		asciiName = attachmentId
-	}
-	safe := strings.ReplaceAll(asciiName, `"`, `\"`)
-	dispSuffix := `filename="` + safe + `"; filename*=UTF-8''` +
-		url.QueryEscape(name)
+	dispSuffix := dispositionFilename(name, attachmentId)
 	// Images get a filename too: `ocagent download` names the saved file from
 	// it, and a file saved without its extension re-uploads as a download.
 	if isPreviewableAttachment(mediaType) {

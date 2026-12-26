@@ -194,6 +194,7 @@ func (e McpConsentRequestDTODecision) Valid() bool {
 // Defines values for McpReadable.
 const (
 	McpReadableChat       McpReadable = "chat"
+	McpReadableFiles      McpReadable = "files"
 	McpReadableReplyCards McpReadable = "reply_cards"
 	McpReadableTasks      McpReadable = "tasks"
 )
@@ -202,6 +203,8 @@ const (
 func (e McpReadable) Valid() bool {
 	switch e {
 	case McpReadableChat:
+		return true
+	case McpReadableFiles:
 		return true
 	case McpReadableReplyCards:
 		return true
@@ -8035,6 +8038,9 @@ type ServerInterface interface {
 	// MCP server for AI tools the owner allowed (Streamable HTTP, stateless).
 	// (POST /mcp)
 	HandleMcpInletMcpPost(w http.ResponseWriter, r *http.Request)
+	// Serve one file a member sent the owner, by a one-hour link from an AI tool.
+	// (GET /mcp/file/{token})
+	HandleMcpFileMcpFileTokenGet(w http.ResponseWriter, r *http.Request, token string)
 	// Register an AI tool as an OAuth client (RFC 7591).
 	// (POST /oauth/register)
 	HandleMcpRegisterOauthRegisterPost(w http.ResponseWriter, r *http.Request)
@@ -14602,6 +14608,32 @@ func (siw *ServerInterfaceWrapper) HandleMcpInletMcpPost(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// HandleMcpFileMcpFileTokenGet operation middleware
+func (siw *ServerInterfaceWrapper) HandleMcpFileMcpFileTokenGet(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "token" -------------
+	var token string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", r.PathValue("token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleMcpFileMcpFileTokenGet(w, r, token)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // HandleMcpRegisterOauthRegisterPost operation middleware
 func (siw *ServerInterfaceWrapper) HandleMcpRegisterOauthRegisterPost(w http.ResponseWriter, r *http.Request) {
 
@@ -15014,6 +15046,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/install-machine.sh", wrapper.HandleInstallMachineScriptInstallMachineShGet)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/install.sh", wrapper.HandleInstallScriptInstallShGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/mcp", wrapper.HandleMcpInletMcpPost)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/mcp/file/{token}", wrapper.HandleMcpFileMcpFileTokenGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/oauth/register", wrapper.HandleMcpRegisterOauthRegisterPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/oauth/token", wrapper.HandleMcpTokenOauthTokenPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/version", wrapper.HandleProbeVersionVersionGet)

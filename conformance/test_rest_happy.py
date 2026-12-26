@@ -4057,6 +4057,10 @@ SKIPPED_HAPPY: dict[str, str] = {
     "GET /api/mcp-connections": _MCP_FLOW_SKIP,
     "PATCH /api/mcp-connections/{connection_id}": _MCP_FLOW_SKIP,
     "DELETE /api/mcp-connections/{connection_id}": _MCP_FLOW_SKIP,
+    "GET /mcp/file/{token}": (
+        "the positive face needs a link from a connected AI tool; it is driven "
+        "over HTTP in test_mcp_endpoint.py::test_connect_send_and_disconnect."
+    ),
     "POST /api/auth/activate": (
         "the positive face needs an UNSET password + the serve-log claim token; "
         "the harness seeds the password before serve, so no claim token exists. "

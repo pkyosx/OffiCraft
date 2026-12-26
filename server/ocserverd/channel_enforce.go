@@ -300,9 +300,11 @@ func (e *channelEnforceState) set(on bool) {
 // through the channel) request may still reach while enforce mode is on:
 // public reads (probes, binaries, console files, the channel entry itself),
 // or requests that carry their own proof (share sig, webhook secret, an AI
-// tool's code or token, first-run claim code, the password join's OPAQUE messages).
+// tool's code or token, the token of its one-hour file link, first-run claim
+// code, the password join's OPAQUE messages).
 // ⚠️ Every GET outside /api/ passes: a credentialed route added outside /api/
-// would be reachable directly under enforce mode.
+// would be reachable directly under enforce mode. GET /mcp/file/{token} is, on
+// purpose: the Owner opens it wherever the AI tool runs.
 func directAllowedUnderEnforce(r *http.Request) bool {
 	p := r.URL.Path
 	switch r.Method + " " + p {

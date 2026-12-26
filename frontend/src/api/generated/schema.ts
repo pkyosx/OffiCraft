@@ -5068,15 +5068,39 @@ export interface paths {
         /**
          * MCP server for AI tools the owner allowed (Streamable HTTP, stateless).
          * @description - For AI tools such as Claude, not for the console or members (those use `/api/mcp`). The body is ONE JSON-RPC 2.0 message of at most 256 KiB; a notification answers 202 with no body.
-         *     - Methods: `initialize`, `ping`, `tools/list`, `tools/call`. Tools: `connect_member`, `read_replies`, `list_tasks` (these need `can_read`), `send_message`, `answer_reply_card` (these need `can_write`); `connect_member` also answers without `can_read`, but reads nothing. They reach only the members the connection covers; a call the owner has not turned on says so.
+         *     - Methods: `initialize`, `ping`, `tools/list`, `tools/call`. Tools: `connect_member`, `read_replies`, `list_tasks`, `show_file` (these need `can_read`), `send_message`, `answer_reply_card` (these need `can_write`); `connect_member` also answers without `can_read`, but reads nothing. They reach only the members the connection covers; a call the owner has not turned on says so.
          *     - A message sent here is stored as the owner's own, with the tool's name in `meta.via_mcp`; no other route accepts that key. An answered card carries the name in `answer.answered_via`.
          *     - `answer_reply_card` takes `decision` cards only and needs the `version` the card was read with: a card that changed since is refused.
          *     - `send_message` and `read_replies` can hold the answer until the member replies, for at most 90 seconds; a tool that is cut off meanwhile gets nothing.
+         *     - `show_file` takes the id of a file the member sent to the owner in chat, as listed with the message. It returns a link to `GET /mcp/file/{token}` that works for one hour, and for a PNG, JPEG, GIF or WebP image of at most 96 KiB also the image itself.
          *     - Needs an access token from `/oauth/token` as `Authorization: Bearer`. Without a valid one: 401, with a `WWW-Authenticate` header that names the protected-resource document.
          *     - The connection is read again for every call, so a disconnected tool is refused at once.
          *     - Reachable directly while enforce mode is on.
          */
         post: operations["handle_mcp_inlet_mcp_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mcp/file/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Serve one file a member sent the owner, by a one-hour link from an AI tool.
+         * @description - Public: the token is the proof, and anyone who has the link can open the file without logging in. It is made by the `show_file` tool of `POST /mcp`, works for one hour, and opens nothing else.
+         *     - Every request, a `Range` request included, checks again that the AI tool is still connected with `can_read` and still covers the member, and that the member's message to the owner still exists. Whatever fails, the answer is the same 404.
+         *     - Images and videos are shown by the browser; every other type, SVG and HTML included, is a download. Only the stored type decides, never the file name. Sent with `Cache-Control: private, no-store`, `Referrer-Policy: no-referrer` and a CSP `sandbox` without scripts.
+         *     - Reachable directly while enforce mode is on.
+         */
+        get: operations["handle_mcp_file_mcp_file__token__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -15215,7 +15239,7 @@ export interface components {
          * @description A kind of thing the read permission of an AI tool covers.
          * @enum {string}
          */
-        McpReadable: "chat" | "reply_cards" | "tasks";
+        McpReadable: "chat" | "reply_cards" | "files" | "tasks";
         /**
          * McpWritable
          * @description A kind of thing the write permission of an AI tool covers.
@@ -26537,6 +26561,60 @@ export interface operations {
             };
             /** @description A notification was accepted; no body. */
             202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_mcp_file_mcp_file__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The bytes, with the stored type as `Content-Type`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Partial Content: the bytes a Range request asked for. */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Range Not Satisfiable: the Range starts past the end of the file or does not parse. */
+            416: {
                 headers: {
                     [name: string]: unknown;
                 };

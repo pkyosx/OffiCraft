@@ -59,6 +59,21 @@ func testsOnStack(stack []byte) string {
 	return strings.Join(names, ", ")
 }
 
+func TestAnswerLockInTxLog(t *testing.T) {
+	for path, want := range map[string]string{
+		"/mcp/file/the-token": "[lock] ERROR: GET /mcp/file/… gave up: a lock was taken while holding the write transaction (at x.go:1)\n",
+		"/api/members":        "[lock] ERROR: GET /api/members gave up: a lock was taken while holding the write transaction (at x.go:1)\n",
+	} {
+		logs := apiCaptureStandardLog(t)
+		h := answerLockInTx(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+			panic(&txguard.LockInTxError{At: "x.go:1"})
+		}))
+		if rec := apiRequest(t, h, "GET", path, "", ""); rec.Code != 500 || logs.String() != want {
+			t.Errorf("%s: %d, logged %q, want %q", path, rec.Code, logs.String(), want)
+		}
+	}
+}
+
 // A real deadlock never answers; these tests fail by name instead of hanging
 // the suite until its -timeout.
 const reentryAnswerWithin = 10 * time.Second

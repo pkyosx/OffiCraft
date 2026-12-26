@@ -46,6 +46,7 @@ var messageKeys = map[string]bool{
 	"aiTools.empty":                                    true,
 	"aiTools.group":                                    true,
 	"aiTools.kinds.chat":                               true,
+	"aiTools.kinds.files":                              true,
 	"aiTools.kinds.reply_cards":                        true,
 	"aiTools.kinds.tasks":                              true,
 	"aiTools.loadError":                                true,

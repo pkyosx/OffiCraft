@@ -232,6 +232,7 @@ type routeAuthTable interface {
 	HealthHealthGet() routeAuth
 	ReceiveWebhookInPost() routeAuth
 	McpInletMcpPost() routeAuth
+	McpFileMcpFileTokenGet() routeAuth
 	McpResourceMetadataWellKnownOauthProtectedResourceMcpGet() routeAuth
 	McpIssuerMetadataWellKnownOauthAuthorizationServerOauthGet() routeAuth
 	McpRegisterOauthRegisterPost() routeAuth
@@ -489,6 +490,7 @@ func generatedRouteSpecs(w *ServerInterfaceWrapper, auths routeAuthTable) []Rout
 		auths.HealthHealthGet().route(routeOp{Method: "GET", Path: "/health", Handler: w.HandleHealthHealthGet, MCPExclude: true}),
 		auths.ReceiveWebhookInPost().route(routeOp{Method: "POST", Path: "/in", Handler: w.HandleReceiveWebhookInPost, MCPExclude: true}),
 		auths.McpInletMcpPost().route(routeOp{Method: "POST", Path: "/mcp", Handler: w.HandleMcpInletMcpPost, MCPExclude: true}),
+		auths.McpFileMcpFileTokenGet().route(routeOp{Method: "GET", Path: "/mcp/file/{token}", Handler: w.HandleMcpFileMcpFileTokenGet, MCPExclude: true}),
 		auths.McpResourceMetadataWellKnownOauthProtectedResourceMcpGet().route(routeOp{Method: "GET", Path: "/.well-known/oauth-protected-resource/mcp", Handler: w.HandleMcpResourceMetadataWellKnownOauthProtectedResourceMcpGet, MCPExclude: true}),
 		auths.McpIssuerMetadataWellKnownOauthAuthorizationServerOauthGet().route(routeOp{Method: "GET", Path: "/.well-known/oauth-authorization-server/oauth", Handler: w.HandleMcpIssuerMetadataWellKnownOauthAuthorizationServerOauthGet, MCPExclude: true}),
 		auths.McpRegisterOauthRegisterPost().route(routeOp{Method: "POST", Path: "/oauth/register", Handler: w.HandleMcpRegisterOauthRegisterPost, MCPExclude: true}),
