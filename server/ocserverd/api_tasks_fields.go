@@ -147,7 +147,11 @@ func (s *apiServer) updateTaskText(w http.ResponseWriter, r *http.Request, taskI
 		writeError(w, http.StatusNotFound, "task '"+taskID+"' not found")
 		return
 	}
-	s.publishTask(*t, requestTrigger(r))
+	if edit.setTitle {
+		s.publishTaskAndReminders(*t, requestTrigger(r))
+	} else {
+		s.publishTask(*t, requestTrigger(r))
+	}
 	s.writeTaskWriteReceipt(w, *t)
 }
 

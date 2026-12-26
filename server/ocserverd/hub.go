@@ -343,6 +343,7 @@ var sseTopics = map[string]bool{
 	"settings":                    true,
 	"reply_card":                  true,
 	"task":                        true,
+	"reminder":                    true,
 	"task_manual":                 true,
 	"task_manual_suggested_reply": true,
 	"shared_doc":                  true,

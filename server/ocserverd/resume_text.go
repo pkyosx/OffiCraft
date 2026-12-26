@@ -71,10 +71,15 @@ func renderResumeText(actor string, snap resumeWakeSnapshot) string {
 	sections := []string{
 		resumeTextHeader(resumeNamed(names[actor], actor), snap),
 		resumeTextTasks(snap),
+	}
+	if len(snap.Reminders) > 0 {
+		sections = append(sections, resumeTextReminders(actor, snap))
+	}
+	sections = append(sections,
 		resumeTextChat(actor, snap),
 		resumeTextRoster(snap.Roster, machines),
 		resumeTextMachines(snap.Machines, machines),
-	}
+	)
 	return strings.Join(sections, "\n\n") + "\n"
 }
 
@@ -135,6 +140,26 @@ func resumeTextTasks(snap resumeWakeSnapshot) string {
 			lines.row("!! The owner already answered " + a.CardID + " for step " + a.StepID + " " +
 				resumeQuote(a.StepName) + ". Read the answer with get_reply_card before you continue.")
 		}
+	}
+	return lines.String()
+}
+
+func resumeTextReminders(reader string, snap resumeWakeSnapshot) string {
+	lines := resumeLines{
+		fmt.Sprintf("## Your pending reminders (%d of %d, soonest first)", len(snap.Reminders), snap.RemindersTotal),
+		"The server sends each one to you at its time. Change or cancel them with update_reminder and delete_reminder.",
+	}
+	for _, m := range snap.Reminders {
+		row := m.ID + " at " + resumeShortTime(m.AtDisplay) + ", " + m.TimeLeft
+		if m.TaskID != "" {
+			row += " | task " + m.TaskID
+		}
+		row += " | set by " + resumeTextPerson(reader, m.SetBy, m.SetByName)
+		if m.BodyOmittedChars > 0 {
+			row += fmt.Sprintf(" (+%d chars not shown: list_reminders)", m.BodyOmittedChars)
+		}
+		lines.row(row)
+		lines.words(m.Body)
 	}
 	return lines.String()
 }
