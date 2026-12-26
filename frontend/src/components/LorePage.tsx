@@ -82,6 +82,8 @@ import {
 } from "../lib/hashRoute";
 import { Avatar } from "./Avatar";
 import { MemberChatChip, MemberChip } from "./MemberChip";
+import { ASSISTANT_ID } from "../lib/assistant";
+import { AssistantNotice } from "./AssistantNotice";
 import { OWNER_ID } from "../lib/ownerUnread";
 import {
   discardOutgoing,
@@ -115,6 +117,7 @@ import {
   PinIcon,
   RotateCcwIcon,
   SendIcon,
+  SparkleIcon,
   UsersIcon,
 } from "./icons";
 import { CopyIdChip } from "./IdChips";
@@ -428,6 +431,49 @@ export function LorePage({ canSetScope }: { canSetScope?: boolean } = {}) {
       dirCollapsed={dirCollapsed}
       onDirCollapsedChange={changeDirCollapsed}
     />
+  );
+}
+
+/** 整理傳承: the directory's button that has the system ask the assistant to
+ * tidy up the lore. When it cannot be pressed, hovering or tapping says why. */
+function CleanupButton({
+  assistantName,
+  disabledReason,
+  onAsk,
+}: {
+  assistantName: string | undefined;
+  disabledReason: string | undefined;
+  onAsk: () => void;
+}) {
+  const { t, msg } = useI18n();
+  const body = (
+    <>
+      <SparkleIcon size={14} />
+      <span className="lore__cleanup-label">{t.lore.cleanup}</span>
+    </>
+  );
+  if (disabledReason !== undefined) {
+    return (
+      <InstantHint
+        hint={disabledReason}
+        role="button"
+        aria-disabled="true"
+        className="filter-panel__trigger lore__cleanup lore__cleanup--disabled"
+        data-testid="lore-cleanup"
+      >
+        {body}
+      </InstantHint>
+    );
+  }
+  return (
+    <InstantHint
+      hint={msg.loreCleanupAbout(assistantName || ASSISTANT_ID)}
+      onActivate={onAsk}
+      className="filter-panel__trigger lore__cleanup"
+      data-testid="lore-cleanup"
+    >
+      {body}
+    </InstantHint>
   );
 }
 
@@ -968,6 +1014,29 @@ function LoreView({
     const timer = window.setTimeout(() => setToast([]), TOAST_MS);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  // ── 整理傳承 ──────────────────────────────────────────────────────────
+  const [cleanupNotice, setCleanupNotice] = useState<string | null>(null);
+  const assistant = members.find((m) => m.id === ASSISTANT_ID);
+  // A double click would otherwise replace 已交由 with 已經交由.
+  const askingCleanupRef = useRef(false);
+  async function askCleanup() {
+    if (askingCleanupRef.current) return;
+    askingCleanupRef.current = true;
+    const name = assistant?.name || ASSISTANT_ID;
+    let text: string;
+    try {
+      const outcome = await api.askLoreCleanupAssistant();
+      if (outcome === "sent") text = msg.assistantAskSent(name, t.lore.cleanupAction, msg.loreCleanupNext(name));
+      else if (outcome === "already_sent") text = msg.assistantAskAlreadySent(name, t.lore.cleanupAction, t.lore.cleanupUnchanged);
+      else text = msg.assistantAskFailed(outcome);
+    } catch (err) {
+      text = msg.assistantAskFailed(serverMessageOf(err));
+    } finally {
+      askingCleanupRef.current = false;
+    }
+    setCleanupNotice(text);
+  }
 
   /** A write landed but its re-read failed: the cards show what was sent. */
   const showSentAfterFailedReread = useCallback(
@@ -1546,6 +1615,19 @@ function LoreView({
               : undefined
           }
           collapse={{ title: t.lore.filterDialogTitle, activeCount: dirApplied !== "" ? 1 : 0 }}
+          leadingActions={
+            <CleanupButton
+              assistantName={assistant?.name}
+              disabledReason={
+                !membersLoading && !membersError && !assistant
+                  ? t.lore.cleanupNoAssistant
+                  : budgets?.every((b) => b.entryCount === 0)
+                    ? t.lore.cleanupNoLore
+                    : undefined
+              }
+              onAsk={() => void askCleanup()}
+            />
+          }
           actions={
             <button
               type="button"
@@ -1631,6 +1713,7 @@ function LoreView({
             </div>
           );
         })}
+        {cleanupNotice !== null && <AssistantNotice text={cleanupNotice} onClose={() => setCleanupNotice(null)} />}
       </div>
     );
   }

@@ -62,6 +62,7 @@ export function FilterPanel({
   onClear,
   children,
   actions,
+  leadingActions,
   summary,
   collapse,
 }: {
@@ -77,6 +78,8 @@ export function FilterPanel({
   /** Controls that are not filters (顯示方式), held at the row's right end,
    * outside what 清除篩選 clears. */
   actions?: ReactNode;
+  /** Controls at the funnel's left. */
+  leadingActions?: ReactNode;
   /** Muted text at the row's left end (「5 個任務」). */
   summary?: ReactNode;
   /** `activeCount` is the number of fields holding a condition, as the host
@@ -89,6 +92,7 @@ export function FilterPanel({
       clearLabel={clearLabel}
       onClear={onClear}
       actions={actions}
+      leadingActions={leadingActions}
       summary={summary}
       title={collapse.title}
       activeCount={collapse.activeCount}
@@ -103,6 +107,7 @@ function CollapsedFilterPanel({
   clearLabel,
   onClear,
   actions,
+  leadingActions,
   summary,
   title,
   activeCount,
@@ -112,6 +117,7 @@ function CollapsedFilterPanel({
   clearLabel: string;
   onClear?: () => void;
   actions?: ReactNode;
+  leadingActions?: ReactNode;
   summary?: ReactNode;
   title: string;
   activeCount: number;
@@ -131,6 +137,7 @@ function CollapsedFilterPanel({
         </span>
       )}
       <div className="filter-panel__bar">
+        {leadingActions}
         <button
           ref={triggerRef}
           type="button"

@@ -159,6 +159,15 @@ export const zh = {
     stagedReasonOpen: "（",
     stagedReasonClose: "）",
     stagedSavedRereadFailed: "已儲存，但重新讀取失敗，請重新整理頁面",
+    // 目錄頁請特助整理傳承的按鈕
+    cleanup: "整理傳承",
+    cleanupAboutLead: "把累積的傳承整理進大家固定會讀的文件，並停用不再需要的。",
+    cleanupAboutTail: " 會先請你核可，才會修改。",
+    cleanupNoLore: "還沒有傳承，無法整理",
+    cleanupNoAssistant: "名冊上沒有特助，無法整理",
+    cleanupAction: "整理傳承",
+    cleanupNextTail: " 會先請你決定範圍，修改前也會再請你核可。",
+    cleanupUnchanged: "傳承沒有變動",
     // 篩選列
     clearFilters: "清除篩選",
     filterDialogTitle: "篩選傳承",
@@ -348,6 +357,7 @@ export const zh = {
       roleDesign: "建立／修改角色",
       taskManualDesign: "建立／修改任務手冊",
       remoteAccess: "開放遠端連線",
+      loreCleanup: "整理傳承",
     },
     // 卡頭 label column(T-705e):欄名等寬對齊,值以 chip 呈現。☑ #任務編號
     // 徽章移居徽章列(v2),不再帶欄名。

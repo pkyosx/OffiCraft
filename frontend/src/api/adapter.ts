@@ -28,6 +28,7 @@ import type {
   ChannelStatusView,
   ConsolePageView,
   ChannelMigrationAskOutcome,
+  LoreCleanupAskOutcome,
   BrowserChannelKeyView,
   SecretView,
   PasskeyView,
@@ -2990,6 +2991,10 @@ export interface Api {
   editLoreEntry(entryId: string, patch: LoreEntryEdit): Promise<void>;
   /** Every boot-document target's budget in one read (`GET /api/lore/budgets`). */
   listLoreBudgets(): Promise<LoreBudgetTargetView[]>;
+  /** POST /api/lore/cleanup/ask-assistant — have the system ask the assistant
+   * to tidy up the lore (owner only). Rejects with the 409 ApiError when there
+   * is no pinned or active entry, or the roster has no assistant. */
+  askLoreCleanupAssistant(): Promise<LoreCleanupAskOutcome>;
   // ── Product guide (設定 › 使用說明) ──────────────────────────────────
   /** List the product-guide docs (`GET /api/docs`) — the 使用說明 landing
    * (slug + title cards). The same embed Mira reads via get_doc. */

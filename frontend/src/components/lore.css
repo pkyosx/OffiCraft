@@ -78,6 +78,40 @@ a.lore__back:focus-visible {
   overflow-wrap: anywhere;
   min-width: 0;
 }
+/* 整理傳承, at the funnel's left. The fixed line height keeps the row the
+ * same height whether it is a button or, while it cannot be pressed, a span. */
+.lore__cleanup {
+  box-sizing: border-box;
+  gap: 6px;
+  min-width: 0;
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 16px;
+}
+.lore__cleanup > svg {
+  flex: none;
+}
+.lore__cleanup-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lore__cleanup--disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+.lore__cleanup--disabled:hover {
+  color: var(--color-text-muted);
+  background: transparent;
+}
+@media (max-width: 720px), (hover: none) {
+  .lore__cleanup::after {
+    content: "";
+    position: absolute;
+    inset: -8px 0 -8px -8px;
+  }
+}
 /* 全部收合 wears the funnel's look beside it. */
 .lore__collapse-all:disabled {
   cursor: default;

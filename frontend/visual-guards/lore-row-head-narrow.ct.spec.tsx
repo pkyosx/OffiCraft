@@ -2,7 +2,7 @@
 // the directory's group headings read on one line with their chevron and
 // 全部收合 leaves no sideways scroll (its touch box included), the directory's
 // toolbar row holds the count left (on the row's lower edge, nearer the first
-// group than the row's top) with 篩選 and 全部收合 right and the 條目編號 field in
+// group than the row's top) with 整理傳承, 篩選 and 全部收合 right and the 條目編號 field in
 // the funnel's panel,
 // the head (狀態 icon → id → type → scope, then 讀不到 on an unread entry) wraps
 // as whole pills, the head's actions (an open card's borderless 編輯 icon, and
@@ -308,11 +308,52 @@ function assertNoHScroll(width: number, g: { pageOver: number; loreOver: number 
 }
 
 for (const width of [320, 390, 1440]) {
+  for (const [state, props] of [
+    ["on", {}],
+    ["off", { noLore: true }],
+  ] as const) {
+    test(`整理傳承 ${state} is one line at the funnel's left, as high as the funnel, inside the row @${width}px`, async ({ mount, page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const cmp = await mount(<LoreRowHeadStory {...props} />);
+      const cleanup = cmp.getByTestId("lore-cleanup");
+      await expect(cmp.locator('[data-testid^="lore-group-heading-"]').first()).toBeVisible();
+      await expect(cleanup).toHaveText("整理傳承");
+      if (state === "off") await expect(cleanup).toHaveAttribute("aria-disabled", "true");
+      const g = await cleanup.evaluate((el) => {
+        const box = (e: Element) => {
+          const b = e.getBoundingClientRect();
+          return { left: b.left, right: b.right, top: b.top, bottom: b.bottom };
+        };
+        const se = document.scrollingElement!;
+        const lore = document.querySelector(".lore")!;
+        const label = el.querySelector(".lore__cleanup-label")!;
+        return {
+          pageOver: se.scrollWidth - se.clientWidth,
+          loreOver: lore.scrollWidth - lore.clientWidth,
+          button: box(el),
+          funnel: box(document.querySelector('[data-testid="lore-directory-filter-toggle"]')!),
+          row: box(document.querySelector('[data-testid="lore-directory-filter"]')!),
+          icon: el.querySelector("svg")!.getBoundingClientRect().width,
+          label: box(label),
+          cut: label.scrollWidth - label.clientWidth,
+        };
+      });
+      assertNoHScroll(width, g);
+      expect.soft(g.button.left, "inside the row").toBeGreaterThanOrEqual(g.row.left - 0.5);
+      expect.soft(g.button.right, "left of the funnel").toBeLessThanOrEqual(g.funnel.left);
+      expect.soft(Math.abs(g.button.top - g.funnel.top), "top in line with the funnel").toBeLessThanOrEqual(0.5);
+      expect.soft(Math.abs(g.button.bottom - g.funnel.bottom), "bottom in line with the funnel").toBeLessThanOrEqual(0.5);
+      expect.soft(g.funnel.bottom - g.funnel.top, "row height").toBeLessThanOrEqual(32);
+      expect.soft(g.icon, "icon width").toBe(14);
+      expect.soft(g.label.right, "label inside the button").toBeLessThanOrEqual(g.button.right);
+      expect.soft(g.cut, "label cut").toBeLessThanOrEqual(0);
+    });
+  }
   for (const [visit, dirCollapsed] of [
     ["a first visit", null],
     ["every group open", []],
   ] as const) {
-    test(`on ${visit} the directory's group headings read on one line, its toolbar row holds only 篩選 and 全部收合 at the right end above the groups, the 條目編號 field in ${width > 720 ? "the panel" : "the sheet"}, no sideways scroll @${width}px`, async ({ mount, page }) => {
+    test(`on ${visit} the directory's group headings read on one line, its toolbar row holds 篩選 and 全部收合 at the right end above the groups, the 條目編號 field in ${width > 720 ? "the panel" : "the sheet"}, no sideways scroll @${width}px`, async ({ mount, page }) => {
       await page.setViewportSize({ width, height: 900 });
       const cmp = await mount(<LoreRowHeadStory dirCollapsed={dirCollapsed === null ? null : [...dirCollapsed]} />);
       await expect(cmp.locator('[data-testid="lore-collapse-all"]')).toBeVisible();

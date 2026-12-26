@@ -147,6 +147,22 @@ describe("setConsolePage", () => {
   });
 });
 
+describe("askLoreCleanupAssistant", () => {
+  it.each(["sent", "already_sent", "something_new"])("answers the outcome the server named: %s", async (outcome) => {
+    answer = () => json(200, { outcome });
+    expect(await httpApi.askLoreCleanupAssistant()).toBe(outcome);
+    expect(await lastRequest()).toMatchObject({ path: "/api/lore/cleanup/ask-assistant", method: "POST" });
+  });
+
+  it("a refusal (409) rejects with the server's reason", async () => {
+    answer = () => conflict("there is no lore to tidy up");
+    const err = await httpApi.askLoreCleanupAssistant().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(409);
+    expect((err as ApiError).serverMessage).toBe("there is no lore to tidy up");
+  });
+});
+
 describe("askChannelMigrationAssistant", () => {
   it.each(["sent", "already_sent", "not_needed", "something_new"])("answers the outcome the server named: %s", async (outcome) => {
     answer = () => json(200, { outcome });

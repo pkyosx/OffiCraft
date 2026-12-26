@@ -16,7 +16,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { render, fireEvent, waitFor, screen, within } from "@testing-library/react";
+import { act, render, fireEvent, waitFor, screen, within } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { __resetHashRouteForTests } from "../lib/hashRoute";
 import { LorePage } from "./LorePage";
@@ -2200,7 +2200,7 @@ function miraPage(entries: LoreEntryView[], over: Partial<LoreEntryPageView> = {
 }
 
 describe("LorePage — 目錄與段落頁", () => {
-  it("lands on the directory: every target with its count, usage and how many cannot be read, a toolbar with only the funnel and collapse-all, and no entries asked for", async () => {
+  it("lands on the directory: every target with its count, usage and how many cannot be read, a toolbar with the tidy-up button, the funnel and collapse-all, and no entries asked for", async () => {
     stubTargets();
     const list = stubList(page([]));
     const { container } = renderPage();
@@ -2236,6 +2236,7 @@ describe("LorePage — 目錄與段落頁", () => {
     expect(container.querySelector('[data-testid="lore-filter"]')).toBeNull();
     const bar = screen.getByTestId("lore-directory-filter-toggle").parentElement!;
     expect(Array.from(bar.children).map((el) => el.getAttribute("data-testid"))).toEqual([
+      "lore-cleanup",
       "lore-directory-filter-toggle",
       "lore-collapse-all",
     ]);
@@ -3612,5 +3613,75 @@ describe("LorePage — 晚到的回應", () => {
     await new Promise((r) => setTimeout(r, 20));
 
     expect(renderedIds(container)).toEqual(first.slice(1).map((e) => e.id));
+  });
+});
+
+describe("LorePage — 整理傳承", () => {
+  async function renderDirectory(name = "小助") {
+    const members = await mockApi.listMembers();
+    vi.spyOn(api, "listMembers").mockResolvedValue(
+      members.filter((m) => name !== "" || m.id !== "mira").map((m) => (m.id === "mira" ? { ...m, name } : m)),
+    );
+    if (!vi.isMockFunction(api.listLoreBudgets)) {
+      vi.spyOn(api, "listLoreBudgets").mockResolvedValue([{ ...MIRA_TARGET, entryCount: 1 }]);
+    }
+    renderPage();
+    await screen.findByTestId("lore-target");
+  }
+  const button = () => screen.getByTestId("lore-cleanup");
+  async function press() {
+    fireEvent.click(button());
+    await act(async () => {});
+    return screen.getByTestId("assistant-notice-text").textContent;
+  }
+
+  it("names the action, explains on hover with the assistant's current name, and is not on a section page", async () => {
+    await renderDirectory();
+    await waitFor(() => expect(button().textContent).toBe("整理傳承"));
+    fireEvent.mouseEnter(button());
+    expect(screen.getByRole("tooltip").textContent).toBe(
+      "把累積的傳承整理進大家固定會讀的文件，並停用不再需要的。小助 會先請你核可，才會修改。",
+    );
+    fireEvent.click(screen.getByTestId("lore-target"));
+    await screen.findByTestId("lore-section-head");
+    expect(screen.queryByTestId("lore-cleanup")).toBeNull();
+  });
+
+  it("asks once per press, says what happened, and the dialog stays until it is closed", async () => {
+    const ask = vi.spyOn(api, "askLoreCleanupAssistant").mockResolvedValue("sent");
+    await renderDirectory();
+    await waitFor(() => expect(button().textContent).toBe("整理傳承"));
+    fireEvent.click(button());
+    expect(await press()).toBe("已交由 小助 處理：整理傳承。小助 會先請你決定範圍，修改前也會再請你核可。");
+    expect(ask).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId("assistant-notice-close"));
+    expect(screen.queryByTestId("assistant-notice")).toBeNull();
+    ask.mockResolvedValue("already_sent");
+    expect(await press()).toBe("整理傳承已經交由 小助 處理了。傳承沒有變動，沒有再送一次。");
+  });
+
+  it("says nothing was sent, with the server's reason or an outcome it does not know", async () => {
+    const ask = vi
+      .spyOn(api, "askLoreCleanupAssistant")
+      .mockRejectedValue(new ApiError("http 409", 409, codeForStatus(409), "there is no lore to tidy up"));
+    await renderDirectory();
+    expect(await press()).toBe("沒有送出：there is no lore to tidy up");
+    ask.mockResolvedValue("something_new");
+    expect(await press()).toBe("沒有送出：something_new");
+  });
+
+  it.each([
+    ["no assistant on the roster", "", 1, "名冊上沒有特助，無法整理"],
+    ["no lore", "小助", 0, "還沒有傳承，無法整理"],
+  ])("with %s it is off, a click shows why, and nothing is asked", async (_case, name, entryCount, reason) => {
+    const ask = vi.spyOn(api, "askLoreCleanupAssistant");
+    vi.spyOn(api, "listLoreBudgets").mockResolvedValue([{ ...MIRA_TARGET, entryCount }]);
+    await renderDirectory(name);
+    await waitFor(() => expect(button().getAttribute("aria-disabled")).toBe("true"));
+    await waitFor(() => expect(button().textContent).toBe("整理傳承"));
+    fireEvent.click(button());
+    expect(screen.getByRole("tooltip").textContent).toBe(reason);
+    expect(ask).not.toHaveBeenCalled();
   });
 });

@@ -23,6 +23,7 @@ export function LoreRowHeadStory({
   hash = "",
   roleCap,
   dirCollapsed = ALL_OPEN,
+  noLore = false,
 }: {
   longManual?: boolean;
   hash?: string;
@@ -31,6 +32,8 @@ export function LoreRowHeadStory({
   /** The directory groups saved as folded; null is a first visit. Every group
    * open by default, so a spec can reach every card. */
   dirCollapsed?: string[] | null;
+  /** Retire every entry, so 整理傳承 cannot be pressed. */
+  noLore?: boolean;
 }) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -70,12 +73,16 @@ export function LoreRowHeadStory({
         loreType: "other",
       });
       if (roleCap !== undefined) await mockApi.patchServerSettings({ loreCapCharsRole: roleCap });
+      if (noLore) {
+        const { entries } = await mockApi.listLoreEntries({ states: ["pinned", "active"], limit: 200 });
+        for (const e of entries) await mockApi.setLoreEntryState(e.id, "retired");
+      }
       if (dirCollapsed === null) localStorage.removeItem("oc_lore_dir_collapsed");
       else localStorage.setItem("oc_lore_dir_collapsed", JSON.stringify(dirCollapsed));
       history.replaceState(null, "", window.location.pathname + hash);
       setReady(true);
     })();
-  }, [longManual, hash, roleCap, dirCollapsed]);
+  }, [longManual, hash, roleCap, dirCollapsed, noLore]);
   if (!ready) return null;
   return (
     <I18nProvider>

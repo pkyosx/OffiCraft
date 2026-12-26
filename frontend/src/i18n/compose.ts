@@ -101,6 +101,9 @@ export interface Messages {
   loreHighlightLoadFailed: (id: string) => string;
   loreLegendFit: (fitted: number, count: number) => string;
   loreScopeChanged: (entryId: string, scope: string) => string;
+  loreCleanupAbout: (assistant: string) => string;
+  /** assistantAskSent's last sentence. */
+  loreCleanupNext: (assistant: string) => string;
   loreStagedChanges: (n: number) => string;
   loreStagedFailed: (failed: { id: string; reason: string }[]) => string;
   loreStagedRevertTo: (stored: string) => string;
@@ -547,6 +550,8 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     loreHighlightMissing: (id) => `${t.lore.highlightMissingLead}${id}${t.lore.highlightMissingTail}`,
     loreHighlightLoadFailed: (id) => `${t.lore.highlightFailedLead}${id}${t.lore.highlightFailedTail}`,
     loreLegendFit: (fitted, count) => `${num(fitted)}/${num(count)}`,
+    loreCleanupAbout: (assistant) => `${t.lore.cleanupAboutLead}${assistant}${t.lore.cleanupAboutTail}`,
+    loreCleanupNext: (assistant) => `${assistant}${t.lore.cleanupNextTail}`,
     loreScopeChanged: (entryId, scope) =>
       `${entryId}${t.lore.scopeChangedMid}${scope}${t.lore.scopeChangedTail}`,
     loreStagedChanges: (n) =>

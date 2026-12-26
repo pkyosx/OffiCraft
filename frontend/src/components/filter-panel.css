@@ -49,6 +49,7 @@
 /* ── the bar: funnel + the page's actions ── */
 .filter-panel__bar {
   margin-left: auto;
+  max-width: 100%;
   display: flex;
   /* stretch: the funnel takes the 顯示方式 button's height beside it. */
   align-items: stretch;
