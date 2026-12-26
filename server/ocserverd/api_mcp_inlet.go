@@ -418,6 +418,7 @@ func mcpPurpose(displayLanguage string) string {
 // the member.
 func (s *apiServer) deliverMcp(conn *McpConnection, m *Member, text string) (*ChatMessage, error) {
 	var sent *ChatMessage
+	purpose := mcpPurpose(s.displayLanguageSnapshot())
 	err := s.dal.inTx(func(tx *writeTx) error {
 		ts := nowSecs()
 		allowed, err := touchMcpConnectionOn(tx, conn.ID, m.ID, ts)
@@ -428,7 +429,7 @@ func (s *apiServer) deliverMcp(conn *McpConnection, m *Member, text string) (*Ch
 			ID: "c-" + newHexID(12), Sender: mcpSender(conn.ClientName), Recipient: m.ID, Body: text, TS: ts,
 			Meta: map[string]any{chatWebhookMetaKey: map[string]any{
 				"endpoint_id": strings.TrimPrefix(mcpSender(conn.ClientName), "hook:"),
-				"purpose":     mcpPurpose(s.displayLanguageSnapshot()),
+				"purpose":     purpose,
 			}},
 		}
 		if err := putChatOn(tx, msg); err != nil {
