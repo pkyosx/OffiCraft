@@ -1109,8 +1109,8 @@ func TestHandlePostChatApiChatPost(t *testing.T) {
 			_, uploaded := apiJSON(t, h, "POST", "/api/chat/attachments", owner,
 				`{"filename":"report.txt","data_b64":"aGVsbG8="}`)
 			attachmentID, _ := uploaded["id"].(string)
-			hook.execAfterRead(t, path, "FROM chat_attachment WHERE id",
-				`DELETE FROM chat_attachment WHERE id = ?`, attachmentID)
+			hook.execAfterRead(t, attachmentStorePathFor(path), "FROM attachment WHERE id",
+				`UPDATE attachment SET deleted_ts = 1 WHERE id = ?`, attachmentID)
 
 			status, data := windowJSON(t, h, "POST", "/api/chat", owner,
 				`{"to":"mira","body":"see this","attachments":[{"id":"`+attachmentID+`"}]}`)
@@ -4526,7 +4526,7 @@ func apiWantHeaders(t *testing.T, rec *httptest.ResponseRecorder, want map[strin
 // refused one.
 func apiWantStoredBlobs(t *testing.T, d *DAL, want ...string) {
 	t.Helper()
-	rows, err := d.rdb.Query(`SELECT id FROM chat_attachment ORDER BY id`)
+	rows, err := d.attachments.r.Query(`SELECT id FROM attachment WHERE deleted_ts IS NULL ORDER BY id`)
 	if err != nil {
 		t.Fatalf("read the attachment store: %v", err)
 	}

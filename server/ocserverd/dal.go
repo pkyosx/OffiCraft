@@ -18,6 +18,20 @@ import (
 type DAL struct {
 	wdb *writePool
 	rdb *readPool
+	// attachments is unavailable until useAttachments: the host subcommands
+	// never open that file.
+	attachments *attachmentStore
+}
+
+func newDAL(w *writePool, r *readPool) *DAL {
+	d := &DAL{wdb: w, rdb: r}
+	d.useAttachments(&attachmentStore{unavailable: errAttachmentStoreUnavailable})
+	return d
+}
+
+func (d *DAL) useAttachments(s *attachmentStore) {
+	d.attachments = s
+	d.wdb.attachments = s
 }
 
 type PushSubscription struct {
@@ -33,12 +47,12 @@ type PushSubscription struct {
 // sees its uncommitted writes (readPool).
 func NewDAL(db *sql.DB) *DAL {
 	w := newWritePool(db)
-	return &DAL{wdb: w, rdb: &readPool{shared: w}}
+	return newDAL(w, &readPool{shared: w})
 }
 
 func NewDALPools(w, r *sql.DB) *DAL {
 	wp := newWritePool(w)
-	return &DAL{wdb: wp, rdb: &readPool{raw: r, write: wp}}
+	return newDAL(wp, &readPool{raw: r, write: wp})
 }
 
 type Member struct {
@@ -936,26 +950,24 @@ func collectOrphanBlobs(tx *writeTx, candidates map[string]bool) (int, error) {
 	if err := collectSurvivingBlobRefs(tx, surviving); err != nil {
 		return 0, err
 	}
-	var deleted int64
+	deleted := 0
 	for id := range candidates {
 		if surviving[id] {
 			continue
 		}
-		res, err := tx.Exec(`DELETE FROM chat_attachment WHERE id = ?`, id)
+		marked, err := deleteChatAttachmentOn(tx, id)
 		if err != nil {
 			return 0, err
 		}
-		n, err := res.RowsAffected()
-		if err != nil {
-			return 0, err
+		if marked {
+			deleted++
 		}
-		deleted += n
 	}
-	return int(deleted), nil
+	return deleted, nil
 }
 
-// collectSurvivingBlobRefs is the only liveness verdict for chat_attachment
-// blobs (collectOrphanBlobs, dal_task_artifacts.go). A NEW
+// collectSurvivingBlobRefs is the only liveness verdict for attachments
+// (collectOrphanBlobs, dal_task_artifacts.go, settleDeletedAttachments). A NEW
 // non-derived column holding blob ids MUST be added here: a blob whose referrer
 // this scan does not know is deleted under it, silently.
 // chat_attachment_ref.attachment_id deliberately does NOT vote — it is a
@@ -1178,62 +1190,6 @@ func (d *DAL) PutChatAttachment(a ChatAttachment) error {
 	return putChatAttachmentOn(d.wdb, a)
 }
 
-func putChatAttachmentOn(ex sqlExecer, a ChatAttachment) error {
-	var filename any
-	if a.Filename != nil {
-		filename = *a.Filename
-	}
-	_, err := ex.Exec(`
-		INSERT INTO chat_attachment (id, mime, data, filename)
-		VALUES (?, ?, ?, ?)
-		ON CONFLICT (id) DO UPDATE SET
-			mime = excluded.mime, data = excluded.data,
-			filename = excluded.filename`,
-		a.ID, a.Mime, a.Data, filename)
-	return err
-}
-
-func (d *DAL) GetChatAttachment(id string) (*ChatAttachment, error) {
-	var a ChatAttachment
-	var filename sql.NullString
-	err := d.rdb.QueryRow(
-		`SELECT id, mime, data, filename FROM chat_attachment WHERE id = ?`, id,
-	).Scan(&a.ID, &a.Mime, &a.Data, &filename)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if filename.Valid {
-		a.Filename = &filename.String
-	}
-	return &a, nil
-}
-
-var ErrChatAttachmentTooLarge = errors.New("chat attachment is larger than the caller's limit")
-
-// 🔴 Not GetChatAttachment on purpose: that one SELECTs `data` unconditionally,
-// and an attachment can be far larger than maxBytes. The CASE is what keeps an
-// oversized blob out of memory.
-func (d *DAL) GetChatAttachmentDataWithin(id string, maxBytes int64) (data []byte, found bool, err error) {
-	var size int64
-	err = d.rdb.QueryRow(`
-		SELECT length(data), CASE WHEN length(data) <= ? THEN data ELSE NULL END
-		  FROM chat_attachment WHERE id = ?`, maxBytes, id,
-	).Scan(&size, &data)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, false, nil
-	}
-	if err != nil {
-		return nil, false, err
-	}
-	if size > maxBytes {
-		return nil, true, ErrChatAttachmentTooLarge
-	}
-	return data, true, nil
-}
-
 func (d *DAL) ReplaceMemberAvatar(memberID string, avatar ChatAttachment) error {
 	tx, err := d.wdb.Begin()
 	if err != nil {
@@ -1258,7 +1214,7 @@ func (d *DAL) ReplaceMemberAvatar(memberID string, avatar ChatAttachment) error 
 		return err
 	}
 	if previous != "" && previous != avatar.ID {
-		if _, err := tx.Exec(`DELETE FROM chat_attachment WHERE id = ?`, previous); err != nil {
+		if _, err := deleteChatAttachmentOn(tx, previous); err != nil {
 			return err
 		}
 	}
@@ -1285,7 +1241,7 @@ func (d *DAL) DeleteMemberAvatar(memberID string) error {
 		return err
 	}
 	if previous != "" {
-		if _, err := tx.Exec(`DELETE FROM chat_attachment WHERE id = ?`, previous); err != nil {
+		if _, err := deleteChatAttachmentOn(tx, previous); err != nil {
 			return err
 		}
 	}
@@ -1307,7 +1263,7 @@ func (d *DAL) ReplaceOwnerAvatar(avatar ChatAttachment) error {
 			return err
 		}
 		if previous != nil && *previous != "" && *previous != avatar.ID {
-			if _, err := tx.Exec(`DELETE FROM chat_attachment WHERE id = ?`, *previous); err != nil {
+			if _, err := deleteChatAttachmentOn(tx, *previous); err != nil {
 				return err
 			}
 		}
@@ -1326,7 +1282,7 @@ func (d *DAL) DeleteOwnerAvatar() (removed bool, err error) {
 			return err
 		}
 		if *previous != "" {
-			if _, err := tx.Exec(`DELETE FROM chat_attachment WHERE id = ?`, *previous); err != nil {
+			if _, err := deleteChatAttachmentOn(tx, *previous); err != nil {
 				return err
 			}
 		}
@@ -1359,7 +1315,7 @@ func (d *DAL) ReplaceMemberAvatarState(memberID, state string, avatar ChatAttach
 			return err
 		}
 		if previous != "" && previous != avatar.ID {
-			if _, err := tx.Exec(`DELETE FROM chat_attachment WHERE id = ?`, previous); err != nil {
+			if _, err := deleteChatAttachmentOn(tx, previous); err != nil {
 				return err
 			}
 		}
@@ -1381,7 +1337,7 @@ func (d *DAL) DeleteMemberAvatarState(memberID, state string) error {
 		); err != nil {
 			return err
 		}
-		_, err = tx.Exec(`DELETE FROM chat_attachment WHERE id = ?`, previous)
+		_, err = deleteChatAttachmentOn(tx, previous)
 		return err
 	})
 }
@@ -2006,7 +1962,7 @@ func (d *DAL) PutReplyCardWithChat(c ReplyCard, m ChatMessage, atts []ChatAttach
 	})
 }
 
-func putReplyCardWithChatOn(ex sqlExecer, c ReplyCard, m ChatMessage, atts []ChatAttachment) error {
+func putReplyCardWithChatOn(ex attachmentWriter, c ReplyCard, m ChatMessage, atts []ChatAttachment) error {
 	for _, a := range atts {
 		if err := putChatAttachmentOn(ex, a); err != nil {
 			return err
@@ -2022,7 +1978,7 @@ func putReplyCardWithChatOn(ex sqlExecer, c ReplyCard, m ChatMessage, atts []Cha
 // in_progress|waiting_owner|waiting_external. Relax that 409 and this writes the
 // step while leaving the task row untouched.
 func putReplyCardWithChatStepAndTaskOn(
-	ex sqlExecer, c ReplyCard, m ChatMessage, atts []ChatAttachment, st TaskStep, t *Task,
+	ex attachmentWriter, c ReplyCard, m ChatMessage, atts []ChatAttachment, st TaskStep, t *Task,
 ) error {
 	if err := putReplyCardWithChatOn(ex, c, m, atts); err != nil {
 		return err
@@ -2054,7 +2010,7 @@ func (d *DAL) PutReplyCardWithAttachments(c ReplyCard, atts []ChatAttachment) er
 
 // Publish only after the transaction commits: a delta fanned out for a
 // transaction that then rolls back announces something that did not happen.
-func putReplyCardWithStepAndTaskOn(ex sqlExecer, c ReplyCard, atts []ChatAttachment, step *TaskStep, task *Task) error {
+func putReplyCardWithStepAndTaskOn(ex attachmentWriter, c ReplyCard, atts []ChatAttachment, step *TaskStep, task *Task) error {
 	for _, a := range atts {
 		if err := putChatAttachmentOn(ex, a); err != nil {
 			return err

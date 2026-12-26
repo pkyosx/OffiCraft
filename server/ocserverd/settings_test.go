@@ -569,6 +569,7 @@ func TestAdminCommandsNeedACurrentSchema(t *testing.T) {
 		{"channel-enforce", "off"},
 		{"channel-browser-reset"},
 		{"channel-browser-reset", "--all"},
+		{"attachments-reset"},
 	}
 	oldPath := filepath.Join(t.TempDir(), "old.db")
 	oldDB, err := openSQLite(oldPath)

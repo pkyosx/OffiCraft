@@ -4659,7 +4659,7 @@ func dalPutBlobs(t *testing.T, d *DAL, ids ...string) {
 
 func dalStoredBlobIDs(t *testing.T, d *DAL) []string {
 	t.Helper()
-	rows, err := d.rdb.Query(`SELECT id FROM chat_attachment ORDER BY id`)
+	rows, err := d.attachments.r.Query(`SELECT id FROM attachment WHERE deleted_ts IS NULL ORDER BY id`)
 	if err != nil {
 		t.Fatalf("list blobs: %v", err)
 	}

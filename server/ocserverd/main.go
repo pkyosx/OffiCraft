@@ -20,6 +20,7 @@ var subcommands = []struct{ name, help string }{
 	{"login-link", "[--base-url URL] | enable | disable: mint a one-time 10-minute owner login link (exit 3 while disabled)"},
 	{"channel-enforce", "[on | off]: show, turn on, or turn off encrypted-channel enforce mode (on and off both work here; the console can only turn it on)"},
 	{"channel-browser-reset", "[--all]: revoke every browser's encrypted-channel key (lost device); --all revokes every machine's too"},
+	{"attachments-reset", "use the attachment file that is there now, or a new empty one when the old one is lost"},
 	{"migration-lock", "--write / --check server/ocserverd/migration.lock (run from that directory)"},
 	{"theme-name-verdicts", "<cases.json> <verdicts.json>: this side of the Go/TS theme-name parity check"},
 	{"sse-topics", "<out.json>: render hub.go's closed SSE topic vocabulary (spec/sse-topics.json)"},
@@ -120,6 +121,13 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 
 	case "channel-browser-reset":
 		return cmdChannelBrowserReset(rest, env, out)
+
+	case "attachments-reset":
+		if len(rest) != 0 {
+			fmt.Fprintln(out, "[ocserverd] attachments-reset takes no arguments (the database comes from the resolved DSN)")
+			return 2
+		}
+		return cmdAttachmentsReset(env, out)
 
 	// Development subcommands: they touch no database or config, and live
 	// here because they need package-main-only code (the go:embed migration

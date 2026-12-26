@@ -77,7 +77,8 @@ func pathWithin(path, root string) bool {
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// measureServerDisk reads sizes only; it never removes anything. A missing
+// measureServerDisk reads sizes only; it never removes anything. The database
+// is both files, the attachments' own included. A missing attachment file,
 // -wal/-shm or backups directory counts as 0; a database file that cannot be
 // read leaves the database size null.
 func measureServerDisk(dbPath, stationRoot string, now time.Time) serverDiskSample {
@@ -90,8 +91,9 @@ func measureServerDisk(dbPath, stationRoot string, now time.Time) serverDiskSamp
 	if db, err := fileAllocatedBytes(dbPath); err == nil {
 		total := db
 		ok := true
-		for _, suffix := range []string{"-wal", "-shm"} {
-			n, err := fileAllocatedBytes(dbPath + suffix)
+		store := attachmentStorePathFor(dbPath)
+		for _, path := range []string{dbPath + "-wal", dbPath + "-shm", store, store + "-wal", store + "-shm"} {
+			n, err := fileAllocatedBytes(path)
 			if err != nil && !os.IsNotExist(err) {
 				ok = false
 				break

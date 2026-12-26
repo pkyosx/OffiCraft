@@ -82,7 +82,7 @@ systemctl --user restart com.officraft.serve.service
 - **Turn off two-factor authentication**: `~/.officraft/bin/ocserverd mfa-disable`. Until the server restarts, signing in still asks for a code.
 - **Delete all passkeys**: `~/.officraft/bin/ocserverd passkey-reset`. All passkeys are deleted immediately, without restarting the server; afterwards, sign in with your password. While encryption is enforced, a browser that has not joined then joins only with the password.
 
-These commands, and `claim-token`, `channel-enforce` and `channel-browser-reset`, need a database that is ready for the installed version. If there is no database yet, or its format is older than the installed version, the command fails without changing anything and says why. Start the server first: it creates the database, or backs it up and upgrades it. Then run the command again. If the server cannot start because the upgrade fails, solve that first or go back to the previous version. A script of your own that sets the password before the server has ever started must run `~/.officraft/bin/ocserverd migrate` first.
+These commands, and `claim-token`, `channel-enforce`, `channel-browser-reset` and `attachments-reset`, need a database that is ready for the installed version. If there is no database yet, or its format is older than the installed version, the command fails without changing anything and says why. Start the server first: it creates the database, or backs it up and upgrades it. Then run the command again. If the server cannot start because the upgrade fails, solve that first or go back to the previous version. A script of your own that sets the password before the server has ever started must run `~/.officraft/bin/ocserverd migrate` first.
 
 What to keep in mind about two-factor authentication and passkeys is in [Protect your studio](security.md).
 
@@ -394,7 +394,7 @@ Browsers that have joined show "The console did not load", saying the encrypted 
 
 ### Where to see backup health
 
-The studio backs up its database automatically, once a day unless you change "Backup interval" (Settings › Advanced settings; 1 hour to 7 days). The backup status is in "Backup health" under Settings › System update & backup:
+The studio backs up its database (without attachments) automatically, once a day unless you change "Backup interval" (Settings › Advanced settings; 1 hour to 7 days). The backup status is in "Backup health" under Settings › System update & backup:
 
 | Status | Meaning |
 | --- | --- |
@@ -408,10 +408,12 @@ Only a scheduled backup returns the status to healthy. Running `ocserverd backup
 
 The database is in `~/.officraft/server/data/` and consists of three files: `officraft.db`, `officraft.db-wal`, and `officraft.db-shm`. **Copying only `officraft.db` while the server is running loses data**: recently written data is in the `-wal` file, so a backup of only the main file looks fine but is missing the latest data after a restore.
 
-Ways to make a complete backup:
+Attachments (files in chats, reply cards, tasks and Collection, and avatar images) are in a file of their own beside it, `officraft-attachments.db`, with its own `-wal` and `-shm` files. **Automatic backups, `ocserverd backup` and pre-upgrade backups do not include attachments.** If that file is lost or damaged, its attachments are gone; to keep a copy, copy the whole `data` folder while the server is stopped.
 
-- **Without stopping**: `~/.officraft/bin/ocserverd backup` produces a restorable `.db` file in `~/.officraft/server/data/backups/`. A separate `.git-sha` sidecar may record the build version for display; restore the `.db` file only. Before running, it prints the config file and database path it uses; `database` is the database actually being backed up.
-- **Copy after stopping**: after the server stops, copy all three files together, or copy the whole `data` folder.
+Ways to back up:
+
+- **Without stopping**: `~/.officraft/bin/ocserverd backup` produces a restorable `.db` file, without attachments, in `~/.officraft/server/data/backups/`. A separate `.git-sha` sidecar may record the build version for display; restore the `.db` file only. Before running, it prints the config file and database path it uses; `database` is the database actually being backed up.
+- **Copy after stopping**: after the server stops, copy the whole `data` folder. This is the only way that includes attachments.
 
 Automatic backups go into the same `backups/` folder, named `officraft-<UTC time>-<kind>.db`, where the kind is `scheduled`, `premigration` (before an upgrade that changes the database format), or `manual`. An upgrade that does not change the format makes no backup, so the server is back sooner; the newest restore point is then the latest scheduled or manual backup. Scheduled and manual backups share one pool; pre-upgrade backups use the other. Each pool keeps up to "Backups kept" copies (Settings › Advanced settings; default 2, range 1–20), and any beyond that are permanently deleted when the next backup finishes. A backup that was cut off partway (for example by a restart while it ran) leaves files with the same name followed by `.partial` or `.partial-journal` (or `.git-sha.partial` for its version metadata); they cannot be restored and are deleted at the next server start or backup. Files you put in `backups/` yourself are left alone.
 
@@ -419,9 +421,18 @@ Automatic backups go into the same `backups/` folder, named `officraft-<UTC time
 
 Database backups (automatic or manual) never include `vault.key`, and the secret values and the not-yet-deleted content of Secret reply cards are encrypted with `vault.key`. When restoring on the same computer, `vault.key` is still in its original folder and needs no attention. When moving a backup to another computer to restore it, take `vault.key` along; otherwise the secrets cannot be read after the restore. For details, see "Secrets and vault.key" in [Protect your studio](security.md).
 
+### Take the attachment file with you when you change computers
+
+Copy both databases: `officraft.db` and `officraft-attachments.db`. If the second one is missing, the server still starts, and conversations and tasks work, but opening or uploading an attachment fails and the server log says which file is missing.
+
+- **You still have the file**: stop the server, put the file (with its `-wal` file, if there is one) back into `~/.officraft/server/data/`, and start the server. All attachments work again.
+- **The file is lost for good**: run `~/.officraft/bin/ocserverd attachments-reset` on the server's computer and restart the server. It starts a new, empty attachment file. The old attachments stay unavailable; new ones work. If the old file turns up later: stop the server, move the new `officraft-attachments.db` and its `-wal` and `-shm` files somewhere else, put the old file back, run the same command, and start the server. Attachments added in between are then unavailable.
+
 ### Restoring from a backup
 
 Restoring means replacing the database in `~/.officraft/server/data/` with a backup file while the server is stopped: move the existing `officraft.db`, `officraft.db-wal`, and `officraft.db-shm` somewhere else, then copy the backup file to `officraft.db` (for example `cp backups/officraft-20261020-060000-scheduled.db officraft.db`). The same folder must contain the `vault.key` from that time; without it, the secrets cannot be read after the restore. When restoring on another computer, also take `channel-identity.key` and `channel-opaque.key` from the same folder along.
+
+Leave `officraft-attachments.db` where it is: it is not part of the backup. A deleted attachment is kept for seven days, so after restoring a backup from the last seven days its attachments open again (allow a minute after the start). After restoring an older one, for example a pre-upgrade backup from three weeks ago, attachments that were deleted since then and more than seven days ago do not open.
 
 Commands to stop and start the server on macOS:
 
@@ -438,6 +449,14 @@ systemctl --user start com.officraft.serve.service
 ```
 
 ## Upgrading
+
+### The first upgrade that moves attachments to their own file
+
+Older versions kept attachments inside `officraft.db`. About five minutes after the first start of a version that keeps them in `officraft-attachments.db`, the server copies them over, compares every copy with the original, removes the originals and compacts `officraft.db`. You can keep working meanwhile, and a restart in between does no harm: it continues where it stopped.
+
+- It needs free disk space for one more copy of all attachments. If there is not enough, nothing is moved, the server log says so, and the server tries again every 15 minutes.
+- Compacting makes new messages wait for a few seconds. An `ocserverd` command run at that moment can fail because the database is locked; run it again.
+- **Going back to an older version afterwards**: conversations and tasks work, but attachments do not open there, because the older version does not know the new file. Nothing is lost: they open again after you upgrade.
 
 ### An upgrade did not take effect, or checking for updates failed
 

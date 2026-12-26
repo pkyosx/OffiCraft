@@ -995,7 +995,7 @@ func dalArtifactIDs(t *testing.T, d *DAL) []string {
 
 func dalBlobIDs(t *testing.T, d *DAL) []string {
 	t.Helper()
-	return dalScanStrings(t, d, `SELECT id FROM chat_attachment ORDER BY id`)
+	return dalStoredBlobIDs(t, d)
 }
 
 func dalScanStrings(t *testing.T, d *DAL, query string) []string {

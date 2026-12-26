@@ -96,33 +96,6 @@ func (d *DAL) CountTaskArtifacts(taskID string) (int, error) {
 	return n, err
 }
 
-// 🔴 Not GetChatAttachment on purpose: that one SELECTs `data` unconditionally,
-// and the CASE below is what keeps an artifact listing from reading every
-// file's bytes. Only a link target's (tiny) bytes are returned.
-func (d *DAL) GetTaskArtifactBlob(id string) (*ChatAttachment, error) {
-	var a ChatAttachment
-	var filename sql.NullString
-	var data []byte
-	err := d.rdb.QueryRow(`
-		SELECT id, mime, filename,
-		       CASE WHEN mime = ? THEN data ELSE NULL END
-		  FROM chat_attachment WHERE id = ?`, linkTargetMime, id,
-	).Scan(&a.ID, &a.Mime, &filename, &data)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	a.Data = data
-	if filename.Valid {
-		a.Filename = &filename.String
-	}
-	return &a, nil
-}
-
-const linkTargetMime = "text/uri-list"
-
 func (d *DAL) PutTaskArtifact(a TaskArtifact) error {
 	_, err := d.wdb.Exec(`
 		INSERT INTO task_artifact (`+taskArtifactColumns+`)

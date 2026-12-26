@@ -2489,7 +2489,7 @@ export const en: Dict = {
     retentionSummary: (count: number) => `Up to ${count} backups per pool`,
     retentionUnavailable: "Retention setting could not be read",
     retentionCleanupHint:
-      "Backups above the limit are permanently deleted when the next backup finishes.",
+      "Backups above the limit are permanently deleted when the next backup finishes. Backups do not include attachments. When you move the server to another computer, copy officraft.db and officraft-attachments.db.",
     routinePoolLabel: "Scheduled and manual backups",
     preMigrationPoolLabel: "Pre-upgrade backups",
     poolInventoryUnavailable: "The backup list is not available",
@@ -2916,11 +2916,11 @@ export const en: Dict = {
     // person who needs them is the one turning the knob.
     backupRetain: "Backups kept",
     backupRetainSub:
-      "How many data backups to keep (1–20, counted in backups, not days). Scheduled and manual backups share one pool; pre-upgrade backups use the other. Each pool keeps up to this number, and backups over the limit are permanently deleted when the next backup finishes.",
+      "How many data backups to keep (1–20, counted in backups, not days). Backups do not include attachments. Scheduled and manual backups share one pool; pre-upgrade backups use the other. Each pool keeps up to this number, and backups over the limit are permanently deleted when the next backup finishes.",
     backupRetainUnit: "backups",
     backupInterval: "Backup interval",
     backupIntervalSub:
-      "How often the database is backed up automatically (1 hour – 7 days). A shorter interval means more disk writes, and the backups kept reach less far back in time. If no scheduled backup lands for twice the interval, backup health shows a problem. Changes take effect within 15 minutes.",
+      "How often the database, without attachments, is backed up automatically (1 hour – 7 days). A shorter interval means more disk writes, and the backups kept reach less far back in time. If no scheduled backup lands for twice the interval, backup health shows a problem. Changes take effect within 15 minutes.",
     backupIntervalRange: "Backup interval must be a whole number between 1 hour and 7 days",
     // T-122 (+ the lore list, T-33): the three suggested-reply lists. One row
     // per box and not one shared row, deliberately — answering a reply card,

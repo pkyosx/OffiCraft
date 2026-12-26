@@ -4514,8 +4514,8 @@ func TestHandlePostTaskMessageApiTasksTaskIdMessagePost(t *testing.T) {
 			_, uploaded := apiJSON(t, h, "POST", "/api/chat/attachments", owner,
 				`{"filename":"report.txt","data_b64":"aGVsbG8="}`)
 			attachmentID, _ := uploaded["id"].(string)
-			hook.execAfterRead(t, path, "FROM chat_attachment WHERE id",
-				`DELETE FROM chat_attachment WHERE id = ?`, attachmentID)
+			hook.execAfterRead(t, attachmentStorePathFor(path), "FROM attachment WHERE id",
+				`UPDATE attachment SET deleted_ts = 1 WHERE id = ?`, attachmentID)
 
 			status, data := windowJSON(t, h, "POST", "/api/tasks/T-1/message", owner,
 				`{"body":"see this","attachments":[{"id":"`+attachmentID+`"}]}`)

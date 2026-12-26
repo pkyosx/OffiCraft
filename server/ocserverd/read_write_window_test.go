@@ -219,12 +219,24 @@ func windowDAL(t *testing.T, shape string) (*DAL, *windowHook, string) {
 		rdb := sql.OpenDB(windowConnector{dsn: sqliteReadDSN(path), drv: drv, hook: hook})
 		rdb.SetMaxOpenConns(sqliteMaxReadConns)
 		t.Cleanup(func() { rdb.Close() })
-		return NewDALPools(wdb, rdb), hook, path
+		return windowAttachments(t, NewDALPools(wdb, rdb), drv, hook, path), hook, path
 	case "one connection":
-		return NewDAL(wdb), hook, path
+		return windowAttachments(t, NewDAL(wdb), drv, hook, path), hook, path
 	}
 	t.Fatalf("unknown DAL shape %q", shape)
 	return nil, nil, ""
+}
+
+// windowAttachments puts the seam on the attachment file's reads too, so a test
+// can delete an attachment between the read and the main database's write.
+func windowAttachments(t *testing.T, d *DAL, drv driver.Driver, hook *windowHook, path string) *DAL {
+	t.Helper()
+	withTestAttachments(t, d, path)
+	rdb := sql.OpenDB(windowConnector{dsn: sqliteReadDSN(attachmentStorePathFor(path)), drv: drv, hook: hook})
+	t.Cleanup(func() { rdb.Close() })
+	d.attachments.r.Close()
+	d.attachments.r.raw = rdb
+	return d
 }
 
 var windowDALShapes = []string{"split pools", "one connection"}

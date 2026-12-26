@@ -635,7 +635,7 @@ func TestPostChatRecipientKinds(t *testing.T) {
 		if err := s.dal.rdb.QueryRow(`SELECT COUNT(*) FROM chat_message`).Scan(&messages); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.dal.rdb.QueryRow(`SELECT COUNT(*) FROM chat_attachment`).Scan(&attachments); err != nil {
+		if err := s.dal.attachments.r.QueryRow(`SELECT COUNT(*) FROM attachment`).Scan(&attachments); err != nil {
 			t.Fatal(err)
 		}
 		return messages, attachments

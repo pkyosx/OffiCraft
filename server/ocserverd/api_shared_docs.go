@@ -106,7 +106,7 @@ func (s *apiServer) sharedDocBlob(attachmentID string) (*ChatAttachment, error) 
 	if attachmentID == "" {
 		return nil, nil
 	}
-	return s.dal.GetTaskArtifactBlob(attachmentID)
+	return s.dal.listedArtifactBlob(attachmentID)
 }
 
 func (s *apiServer) sharedDocDTOOf(doc SharedDoc) (sharedDocDTO, error) {
