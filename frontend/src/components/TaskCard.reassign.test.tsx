@@ -223,7 +223,7 @@ describe("TaskCard 轉派 commit", () => {
   });
 
   it("reassigns to 外包: a fresh worker is minted and shown on the card", async () => {
-    __injectMockTask(mkTask({ title: "轉外包" }));
+    __injectMockTask(mkTask({ id: "T-1002", title: "轉外包" }));
     const { findByTestId } = renderPage();
     const dialog = await openDialog(findByTestId);
 
@@ -255,7 +255,7 @@ describe("TaskCard 轉派 commit", () => {
     await waitFor(() => {
       expect(
         document.querySelector('[data-testid="task-executor"]')?.textContent
-      ).toBe("O-1");
+      ).toBe("T-1002");
     });
   });
 

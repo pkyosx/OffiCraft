@@ -126,6 +126,22 @@ describe("ChatArea @mention picker", () => {
     expect(options()).toEqual(["Family Money Eva財務"]);
   });
 
+  it("a worker named after its task → its number once, then the title, and the number or its digits still find it", () => {
+    const second: OutsourceWorkerView = { ...o7, id: "ow-8", codename: "T-492-2" };
+    const { container } = render(
+      <I18nProvider>
+        <ChatArea member={mira} members={[mira]} workers={[second]} rosterSettled />
+      </I18nProvider>,
+    );
+    const input = container.querySelector("textarea.chat__input") as HTMLTextAreaElement;
+    for (const query of ["@T-492", "@492"]) {
+      fireEvent.change(input, { target: { value: query } });
+      expect(
+        Array.from(container.querySelectorAll('[role="option"]'), (o) => o.textContent),
+      ).toEqual(["T-492-2Fix chat mention list"]);
+    }
+  });
+
   it("no row matches → no list, while a matching query shows one", () => {
     const { list, type } = renderChat();
     type("@zzz");

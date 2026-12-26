@@ -82,7 +82,7 @@ async function measure(page: any) {
     const rows = Array.from(document.querySelectorAll(".member-card, .outsource-row")).map(
       (row) => {
         const label = row.querySelector(
-          ".member-card__name, .outsource-row__type"
+          ".member-card__name, .outsource-row__codename"
         ) as HTMLElement | null;
         const pill = row.querySelector(".member-card__unread") as HTMLElement | null;
         const r = (el: HTMLElement | null) => (el ? el.getBoundingClientRect().right : null);

@@ -41,7 +41,7 @@ vi.mock("../hooks/useWorkerCodenames", () => ({
     new Map(
       ids
         .filter((id) => id.startsWith("ow-"))
-        .map((id) => [id, id === "ow-a" ? "O-9" : "O-8"]),
+        .map((id) => [id, workerRows.find((w) => w.id === id)?.codename ?? "O-9"]),
     ),
   useWorkerAvatarUrls: () => new Map(),
   useWorkerCurrentTasks: (ids: readonly string[]) =>
@@ -142,6 +142,25 @@ describe("RepliesPage — the asking outsource worker's current task", () => {
     expect(block.querySelector(".person-block__sub")!.textContent).toBe(
       "#T-42OffiCraft · 開發把請示卡列表補上外包正在做的任務",
     );
+  });
+
+  it("a worker named after its task shows the open-task icon in place of the number, and the icon jumps without opening the card", async () => {
+    workerRows = [mkWorker({ codename: "T-42-2" })];
+    __injectMockReplyCard(mkCard({}));
+
+    const { findByTestId } = renderPage();
+
+    const open = await findByTestId("reply-card-rc-1-task-ow-a");
+    const card = await findCard();
+    expect(card.querySelector('[data-testid="reply-card-asker-name"]')!.textContent).toBe("T-42-2");
+    expect(card.querySelector(".person-block__sub")!.textContent).toBe(
+      "OffiCraft · 開發把請示卡列表補上外包正在做的任務",
+    );
+    expect(open.getAttribute("aria-label")).toBe("開啟任務詳情");
+    expect(open.querySelector("svg")).not.toBeNull();
+    fireEvent.click(open);
+    expect(window.location.hash).toBe("#tasks/T-42");
+    expect(card.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("shows only the task's type under the name when the worker's task is the card's own 相關任務", async () => {

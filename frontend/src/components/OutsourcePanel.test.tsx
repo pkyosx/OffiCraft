@@ -1,9 +1,9 @@
 // 外包 panel (M3 SPEC §4). Locked here — the acceptance behaviors:
-//   1. Rows render the two-line shape (owner 2026-07-16, folding the
-//      2026-07-14 report's lines 2+3 into one; second ruling the same day
-//      puts the dot at the line start): 代號 / [presence 點 at 行首, THEN the
-//      clickable task-id chip, THEN task type — one line] — NO model name
-//      (the codename implies it), NO task title, NO 識別鍵, NO status word.
+//   1. A row is three lines: the name with the unread badge at the right end /
+//      the warning marks and the task type / the task title. A worker named
+//      after its task has the open-task icon beside its name; an O- 代號 has the
+//      clickable task-id chip before the type. NO model name, NO 識別鍵, NO
+//      status word.
 //   2. Ordering 依任務建立時間新→舊 (the bound TASK's created_ts, not the
 //      worker's own mint stamp).
 //   3. T-66a8: the 外包 content lives behind the top 外包 tab (the sidebar
@@ -12,10 +12,8 @@
 //   4. Clicking a row opens a CHAT CHANNEL with that worker: the worker id
 //      rides the SAME chatId hash slot (#office/chat/<ow-id>) and the chat
 //      header shows the codename (the member ChatArea, reused) over the
-//      SAME task line as the rail row ([task-id chip → type], shared
-//      OutsourceTaskLine, no dot — owner 2026-07-16: 兩邊顯示一樣的東西);
-//      a task-id chip (row or header) instead jumps to the task card
-//      (#tasks/<taskId>).
+//      shared OutsourceTaskLine (no dot); the task-id chip or the open-task
+//      icon (row or header) instead jumps to the task card (#tasks/<taskId>).
 //   5. The 招攬新成員 button (sidebar bottom) opens the cap popover on the
 //      外包 tab (PATCH /api/settings); 0 annotates 已暫停指派. (No gear on the
 //      task line — the 任務類型 ⚙ was deleted 2026-07-17.)
@@ -181,6 +179,74 @@ describe("OutsourcePanel", () => {
     __injectMockOutsourceWorker(mkWorker({ id: "ow-b", taskId: "t-b" }));
     renderOutsource();
     expect((await screen.findByTestId("outsource-type-ow-b")).textContent).toBe("Create / edit role");
+  });
+
+  it.each([
+    ["the task's first worker", "T-1002"],
+    ["the task's second worker", "T-1002-2"],
+  ])("%s: name, open-task icon and 99+ on line 1, warning mark and type on line 2, title on line 3; the icon opens the task, the row the chat", async (_case, codename) => {
+    __injectMockTaskType({ typeKey: "tm-dev", displayName: "OffiCraft · 開發", purpose: "" });
+    __injectMockTask(mkTask({ id: "T-1002", taskNo: "T-1002", title: "新增外部請示卡", typeKey: "tm-dev" }));
+    __injectMockOutsourceWorker(
+      mkWorker({
+        id: "ow-named",
+        codename,
+        taskId: "T-1002",
+        taskTitle: "新增外部請示卡",
+        presence: "online",
+        runtimeLoginWarnings: [
+          { machineId: "mac-1", machineName: "Mac Studio", runtime: "codex", pending: false },
+        ],
+      }),
+    );
+    for (let i = 0; i < 100; i += 1) {
+      __injectMockChat({
+        id: `named-${i}`,
+        from: "ow-named",
+        to: "owner",
+        body: "回報",
+        ts: Date.now() / 1000 - 30,
+        attachments: [],
+        replyCardId: null,
+      });
+    }
+
+    const { findByTestId } = renderOutsource();
+    const row = await findByTestId("outsource-row-ow-named");
+    await findByTestId("outsource-unread-ow-named");
+    const lines = Array.from(row.querySelector(".outsource-row__body")!.children);
+    expect(lines.map((line) => line.textContent)).toEqual([
+      `${codename}99+`,
+      "OffiCraft · 開發",
+      "新增外部請示卡",
+    ]);
+    const open = within(lines[0] as HTMLElement).getByTestId("outsource-task-ow-named");
+    expect(open.previousElementSibling!.textContent).toBe(codename);
+    expect(open.nextElementSibling!.textContent).toBe("99+");
+    expect(open.getAttribute("aria-label")).toBe("開啟任務詳情");
+    expect(open.querySelector("svg")).not.toBeNull();
+    expect(within(lines[1] as HTMLElement).queryAllByRole("button")).toEqual([]);
+    expect(lines[1].firstElementChild).toBe(within(row).getByTestId("runtime-login-warning"));
+
+    fireEvent.click(open);
+    expect(window.location.hash).toBe("#tasks/T-1002");
+    fireEvent.click(row);
+    expect(window.location.hash).toBe("#office/chat/ow-named");
+  });
+
+  it("the chat header of a worker named after its task shows the open-task icon in place of the number, and it opens the task", async () => {
+    __injectMockTask(mkTask({ id: "T-1002", taskNo: "T-1002", typeKey: "review-pr" }));
+    __injectMockOutsourceWorker(mkWorker({ id: "ow-named", codename: "T-1002", taskId: "T-1002" }));
+
+    const { findByTestId } = renderOutsource();
+    fireEvent.click(await findByTestId("outsource-row-ow-named"));
+    const sub = await findByTestId("outsource-chat-sub");
+    expect(sub.textContent).toBe("review-pr");
+    const open = within(sub).getByTestId("outsource-chat-task-ow-named");
+    expect(open.getAttribute("aria-label")).toBe("開啟任務詳情");
+    expect(open.querySelector("svg")).not.toBeNull();
+    fireEvent.click(open);
+    expect(window.location.hash).toBe("#tasks/T-1002");
   });
 
   // ── presence dot (T-59d6) ────────────────────────────────────────────────

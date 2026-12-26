@@ -309,7 +309,7 @@ const workerRow = () => {
   const row = document.querySelector('[data-testid="outsource-row-ow-7"]');
   return {
     task: row?.querySelector('[data-testid="outsource-task-title-ow-7"]')?.textContent,
-    unread: row?.querySelector(".member-card__unread-slot")?.textContent,
+    unread: row && (row.querySelector(".member-card__unread")?.textContent ?? ""),
   };
 };
 const panelText = (testId: string) => screen.getByTestId(testId).textContent;

@@ -35,6 +35,17 @@ describe("linkMentions", () => {
     expect(linkMentions("@Familyish", ALL)).toBe("@Familyish");
   });
 
+  it("outsource names of one task → each links to its own member, and a -<n> not on the roster links to nobody", () => {
+    const first: NamedMentionTarget = { kind: "worker", id: "ow-1", name: "T-1002" };
+    const second: NamedMentionTarget = { kind: "worker", id: "ow-2", name: "T-1002-2" };
+    expect(linkMentions("@T-1002 @T-1002-2 @T-1002-23", [first, second])).toBe(
+      "[@T-1002](/#office/worker/ow-1) [@T-1002-2](/#office/worker/ow-2) @T-1002-23",
+    );
+    expect(linkMentions("@T-1002-2 請看 @T-1002 - 2 與 @T-1002-做完", [first])).toBe(
+      "@T-1002-2 請看 [@T-1002](/#office/worker/ow-1) - 2 與 [@T-1002](/#office/worker/ow-1)-做完",
+    );
+  });
+
   it("CJK text running straight after a name → still a mention", () => {
     const xm: NamedMentionTarget = { kind: "member", id: "m-xm", name: "小明" };
     expect(linkMentions("@小明你好", [xm])).toBe("[@小明](/#office/member/m-xm)你好");

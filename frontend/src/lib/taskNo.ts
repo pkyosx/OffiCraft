@@ -25,3 +25,12 @@
 export function deriveTaskNo(taskId: string): string {
   return taskId;
 }
+
+/** Whether an outsource member's name already says which task it is on: the
+ * task's number, or that number plus "-<n>" for the nth member on the task
+ * (OutsourceCodename in server/ocserverd/domain.go). A screen that shows the
+ * name then leaves the number out. */
+export function nameShowsTaskNo(name: string, taskNo: string): boolean {
+  if (taskNo === "" || !name.startsWith(taskNo)) return false;
+  return /^(-\d+)?$/.test(name.slice(taskNo.length));
+}

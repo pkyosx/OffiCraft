@@ -2182,15 +2182,9 @@ function withWorkerTaskJoin(w: OutsourceWorkerView): OutsourceWorkerView {
  * reassign rewinds every OTHER step to pending, mirroring the server. */
 const TERMINAL_STEP_STATUSES = new Set(["done", "superseded"]);
 
-/** Mirrors the server's DeriveCodename: `O-<MAX+1>`, never reused. */
-function deriveCodename(existing: string[]): string {
-  let max = 0;
-  for (const c of existing) {
-    if (!c.startsWith("O-")) continue;
-    const n = Number(c.slice(2));
-    if (Number.isInteger(n) && n > max) max = n;
-  }
-  return `O-${max + 1}`;
+/** Mirrors the server's OutsourceCodename. */
+function outsourceCodename(taskId: string, earlierWorkers: number): string {
+  return earlierWorkers === 0 ? taskId : `${taskId}-${earlierWorkers + 1}`;
 }
 
 function findTaskManual(typeKey: string): StoredTaskManual {
@@ -5878,7 +5872,10 @@ const mockApiImpl = {
       // scheduler here) — validated by the server, dropped honestly here.
       newWorker = {
         id: `ow-mock-${Date.now().toString(16)}`,
-        codename: deriveCodename(outsourceWorkers.map((w) => w.codename)),
+        codename: outsourceCodename(
+          t.id,
+          outsourceWorkers.filter((w) => w.taskId === t.id).length,
+        ),
         model: target.model.trim(),
         effort,
         status: "assigned",

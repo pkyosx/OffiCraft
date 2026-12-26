@@ -911,8 +911,7 @@ export const zh = {
     chatUnavailableTitle: "對話對象已不在名單",
     chatUnavailableSub: "此成員已不在辦公室,以下為歷史對話(唯讀)",
     // ── 外包面板（SPEC §4：左欄成員列下方的可摺疊區塊）──
-    // 每列只顯示「代號 · 任務狀態」＋任務標題（代號已隱含模型，不另寫模型;
-    // 不顯示識別鍵與任務 ID）；點列＝開聊天頻道（標題為代號）。
+    // 每列的三行見 OutsourcePanel.tsx 檔頭；點列＝開聊天頻道（標題為名字）。
     outsource: {
       title: "外包",
       // tab 下小字計數:外包「N 人」+「· 上限 M」後綴(cap 未載到則省略後綴)。
@@ -932,7 +931,7 @@ export const zh = {
       loadError: "載入外包清單失敗，請稍後重試",
       // 每列頭像＝開外包詳情面板（列身＝開聊天），照成員卡的雙擊區慣例。
       viewDetail: "外包詳情",
-      // 第三行任務代號 chip 的 aria/title：點了跳 #tasks/<id> 任務頁定位。
+      // 開任務的圖示與任務編號 chip 的 aria/title：點了跳 #tasks/<id> 任務頁定位。
       openTask: "開啟任務詳情",
       // 外包 worker 已結案釋出、掉出 LIVE 名單(拿不到代號)時的誠實身分。
       // 🔴 這兩片葉子是「已結案」這個事實的**唯一一份文案**(owner 2026-07-31:

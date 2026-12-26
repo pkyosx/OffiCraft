@@ -1,7 +1,7 @@
 // The outsource-worker detail panel. Since T-f190 it MIRRORS the member detail
 // panel: the SAME machine / Claude account / context% / est.$ / 最近操作 cards,
 // fed by the worker DTO's runtime fold, PLUS the worker-specific bits — the
-// anonymous codename, the ONE bound task on the identity card (the chat
+// codename, the ONE bound task on the identity card (the chat
 // header's task line and the two-line clamped title), the owner 改機器 operation, and the
 // worker-<id> tmux command.
 //
@@ -912,6 +912,22 @@ describe("WorkerDetailPanel — identity card matches the worker chat header", (
     expect(untitledLine.nextElementSibling).toBeNull();
     expect(untitled.queryByTestId("worker-detail-header-task-title")).toBeNull();
     expect(untitled.container.textContent).not.toContain("無當前任務");
+  });
+
+  it("a worker named after its task shows the open-task icon in place of the number, and it opens the task", async () => {
+    __injectMockTaskType({ typeKey: "tm-officraft-dev", displayName: "OffiCraft 開發", purpose: "" });
+    __injectMockTask(mkTask({ id: "T-1002", taskNo: "T-1002", title: "查帳單", typeKey: "tm-officraft-dev" }));
+    __injectMockOutsourceWorker(
+      mkWorker({ id: "ow-1", codename: "T-1002", taskId: "T-1002", taskTitle: "查帳單", presence: "online" }),
+    );
+    const { findByTestId } = renderOfficeAt("#office/worker/ow-1");
+    const line = await findByTestId("worker-detail-task-line-ow-1");
+    expect(line.closest(".mp-identity__body")!.textContent).toBe("T-1002OffiCraft 開發查帳單");
+    const open = within(line).getByTestId("worker-detail-task-ow-1");
+    expect(open.getAttribute("aria-label")).toBe("開啟任務詳情");
+    expect(open.querySelector("svg")).not.toBeNull();
+    fireEvent.click(open);
+    await waitFor(() => expect(window.location.hash).toBe("#tasks/T-1002"));
   });
 
   it("under a runtime login warning, the header's task line leads with one exclamation whose hover hint names the pending pair's machine like a current one", async () => {

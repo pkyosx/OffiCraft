@@ -8,7 +8,7 @@
 // it there too.
 
 import { describe, it, expect } from "vitest";
-import { deriveTaskNo } from "./taskNo";
+import { deriveTaskNo, nameShowsTaskNo } from "./taskNo";
 
 describe("deriveTaskNo", () => {
   it("is the id itself — no prefix swap, no case change, no truncation", () => {
@@ -25,5 +25,19 @@ describe("deriveTaskNo", () => {
 
   it("passes a prefixless id through untouched", () => {
     expect(deriveTaskNo("abc123")).toBe("abc123");
+  });
+});
+
+describe("nameShowsTaskNo", () => {
+  it.each([
+    ["the task's first member", "T-1002", "T-1002", true],
+    ["the task's second member", "T-1002-2", "T-1002", true],
+    ["a member on an old-format task", "t-bcd87ef68a3e", "t-bcd87ef68a3e", true],
+    ["a member hired under an O- name", "O-691", "T-1002", false],
+    ["a longer number that starts with the task's", "T-10021", "T-1002", false],
+    ["a suffix that is not a number", "T-1002-a", "T-1002", false],
+    ["a task that did not resolve", "T-1002", "", false],
+  ])("%s: %s on %s → %s", (_case, name, taskNo, expected) => {
+    expect(nameShowsTaskNo(name, taskNo)).toBe(expected);
   });
 });

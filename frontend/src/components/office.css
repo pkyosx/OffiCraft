@@ -2827,10 +2827,8 @@ button.chat__msg-file {
   }
 }
 
-/* ---- 外包 worker list (M3 SPEC §4; T-66a8: list-only — the head/toggle/gear
- * moved out to the tab switcher + recruit button). Row line = 代號 / [綠點 +
- * task-id chip + task type] — NO model name (the codename implies it), NO
- * 識別鍵 / task id. ---- */
+/* ---- 外包 worker list. A row's three lines are listed in the header of
+ * OutsourcePanel.tsx. ---- */
 .outsource-panel {
   min-height: 0;
   display: flex;
@@ -2971,10 +2969,53 @@ button.chat__msg-file {
   font-weight: 600;
   color: var(--color-text-strong);
 }
-/* line 2's type half — the bound task's TYPE where the member card's role
- * sits (owner 2026-07-14; since 2026-07-16 it sits AFTER the task-id chip on
- * the same line, and the presence 點 moved out to the LINE START — a direct
- * task-line child, member-row parity). */
+/* The name gives way to the icon and the badge on its line, never the other
+ * way round: only a 14-character name from an old-format task is that long. */
+.outsource-row__line > .outsource-row__codename {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.outsource-row__line > .member-card__unread {
+  align-self: center;
+  margin-left: auto;
+}
+.outsource-row__task-open {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  padding: 2px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--color-dot-waking);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.outsource-row__task-open:hover,
+.outsource-row__task-open:focus-visible {
+  background: color-mix(in srgb, var(--color-dot-waking) 12%, transparent);
+}
+.outsource-row__line > .outsource-row__task-open {
+  align-self: center;
+  margin: 0 -3px 0 -2px;
+}
+/* Touch area of 32px. It never grows left: the browser's tap adjustment would
+ * pull taps on the name beside it, which open the chat, onto this icon; on the
+ * task line, left is the warning mark's own tap area. There it does not grow
+ * up either, because up is the name's line. */
+@media (hover: none) {
+  .outsource-row__task-open::after {
+    content: "";
+    position: absolute;
+    inset: 0 -15px -15px 0;
+  }
+  .outsource-row__line > .outsource-row__task-open::after {
+    inset: -9px -15px -6px 0;
+  }
+}
+/* line 2 — the bound task's TYPE where the member card's role sits. */
 .outsource-row__type {
   /* T-959d: a BLOCK box, not inline-flex. `text-overflow: ellipsis` only applies
    * to inline content in a block container, so as a flex container this label
@@ -2990,9 +3031,9 @@ button.chat__msg-file {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* line 2's single-row container (owner 2026-07-16: ● dot, chip, then type) —
- * shared by the rail row AND the worker chat header's subtitle (the shared
- * OutsourceTaskLine component renders both, so they can't drift). */
+/* line 2's single-row container — shared by the rail row, the worker chat
+ * header's subtitle, the detail panel and the reply card (OutsourceTaskLine
+ * renders them all, so they can't drift). */
 .outsource-row__task-line {
   display: flex;
   align-items: center;
@@ -3034,9 +3075,8 @@ button.chat__msg-file {
   background: color-mix(in srgb, var(--color-dot-waking) 12%, transparent);
 }
 
-/* Outsource chat header subtitle — the SAME task line as the rail row
- * ([task-id chip → type], shared OutsourceTaskLine; owner 2026-07-16:
- * 兩邊顯示一樣的東西), minus the dot. REPLACES the member PresenceBadge —
+/* Outsource chat header subtitle — the shared OutsourceTaskLine. REPLACES the
+ * member PresenceBadge —
  * a worker has no presence to project (and the released-peer subtitle still
  * renders plain text here). */
 .chat__header-outsource {

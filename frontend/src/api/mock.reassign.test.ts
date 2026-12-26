@@ -262,7 +262,7 @@ describe("mock reassign — member target", () => {
 
 describe("mock reassign — outsource target", () => {
   it("keeps the old worker live (deferred handover dismiss), stamps the predecessor, mints a fresh one, and notifies only the predecessor", async () => {
-    const task = mkTask({ title: "轉外包" });
+    const task = mkTask({ id: "T-1002", title: "轉外包" });
     __injectMockTask(task);
     __injectMockOutsourceWorker(mkWorker({ taskId: task.id }));
 
@@ -287,9 +287,8 @@ describe("mock reassign — outsource target", () => {
     expect(minted.model).toBe("opus");
     expect(minted.effort).toBe("high");
     expect(minted.status).toBe("assigned");
-    // Codename: the O family's MAX+1 over every codename ISSUED, the still-live
-    // O-3 included — a codename is never reused.
-    expect(minted.codename).toBe("O-4");
+    // The task's second worker, whatever the first one is called.
+    expect(minted.codename).toBe("T-1002-2");
 
     // The OLD outsource worker (now kept live) is told to hand over — a system
     // message, not an owner DM.
@@ -314,7 +313,7 @@ describe("mock reassign — outsource target", () => {
   });
 
   it("defaults a blank effort to medium and rejects an out-of-vocabulary one", async () => {
-    const task = mkTask({});
+    const task = mkTask({ id: "T-1003" });
     __injectMockTask(task);
 
     await mockApi.reassignTask(task.id, {
@@ -323,7 +322,7 @@ describe("mock reassign — outsource target", () => {
     const after = await mockApi.getTask(task.id);
     const workers = (await mockApi.listMembers()).flatMap((m) => m.outsource ?? []);
     expect(workers.find((w) => w.id === after.executorId)?.effort).toBe("medium");
-    expect(workers.find((w) => w.id === after.executorId)?.codename).toBe("O-1");
+    expect(workers.find((w) => w.id === after.executorId)?.codename).toBe("T-1003");
 
     await expect(
       mockApi.reassignTask(task.id, {

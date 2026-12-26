@@ -15,13 +15,15 @@
 //   avatar  with the presence dot on its corner (PresenceAvatar). The dot is
 //           PRESENCE, not "is this row alive": an assigned worker may not have
 //           started yet and must never look live.
-//   line 1  代號 (O-7 式 — the worker's name; an outsource has no other) and
-//           the activity status icon
-//   line 2  the runtime warning mark, the 任務編號 chip — CLICKABLE, routes to
-//           #tasks/<taskId> — then 接到的 task type (外包沒有角色名 — the bound
-//           task's type IS its role line).
-// plus the member-card unread badge at the row's flex end (wire unread_count).
-// NO model name (the codename already implies it), no task title, no 識別鍵.
+//   line 1  the activity status icon, the name (the task's number, "-n" for the
+//           nth worker on it; workers hired earlier keep an O- 代號), the icon
+//           that opens the task when the name is its number, and at the right
+//           end the member-card unread badge (wire unread_count)
+//   line 2  the runtime warning marks, then the task type (外包沒有角色名 — the
+//           bound task's type IS its role line). An O- 代號 does not say which
+//           task it is, so its 任務編號 chip (→ #tasks/<taskId>) leads the type.
+//   line 3  the task title.
+// NO model name, no 識別鍵.
 // Rows come 依任務建立時間新→舊 (the hook sorts + joins taskNo/taskTypeKey).
 //
 // Interactions (§4.2): clicking a row opens a CHAT CHANNEL with that worker
@@ -31,11 +33,12 @@
 import { useI18n } from "../i18n";
 import { taskTypeLabel } from "../lib/taskTypeLabel";
 import { memberAvatar } from "../lib/avatarKind";
+import { nameShowsTaskNo } from "../lib/taskNo";
 import { useWindowActive } from "../hooks/useWindowActive";
 import type { OutsourceWorkerView } from "../api/adapter";
 import { Avatar } from "./Avatar";
 import { CurrentTaskTitle } from "./CurrentTaskTitle";
-import { TaskIdChip } from "./TaskChips";
+import { TaskIdChip, TaskOpenIcon } from "./TaskChips";
 import { RuntimeLoginWarningMark } from "./RuntimeLoginWarningMark";
 import { ChannelLegacyMemberMark } from "./ChannelMarks";
 import { PresenceAvatar } from "./PresenceAvatar";
@@ -44,21 +47,21 @@ import { ChatGroupPanel } from "./ChatGroupPanel";
 import type { ChatGrouping } from "./ChatGroupPanel";
 import type { ChatGroupRow } from "./ChatGroupList";
 
-/** The worker's ONE-LINE task line — [task-id chip → task type], optionally
- * led by the runtime warning mark. SHARED between the rail's outsource row, the
- * worker chat header's subtitle and the reply-card header (owner's ruling: the
- * places show the same thing). Presence is not on this line: it is the
- * avatar-corner dot.
+/** The worker's ONE-LINE task line — [the way to the task → task type],
+ * optionally led by the runtime warning mark. SHARED between the rail's
+ * outsource row, the worker chat header's subtitle, the detail panel and the
+ * reply-card header (owner's ruling: the places show the same thing). Presence
+ * is not on this line: it is the avatar-corner dot.
  *
- *   · The task-id chip stays CLICKABLE → #tasks/<taskId> (owner 2026-07-14:
- *     點 task id 連到該任務頁); stopPropagation so the jump never also
- *     fires the enclosing row/header click. Honest: rendered only when the
+ *   · The way to the task is the task-id chip, or the open-task icon alone when
+ *     the worker's name already is that number. Honest: rendered only when the
  *     bound task resolved (taskNo joined by useOutsourceWorkers).
  *   · "" typeKey = ad-hoc task → the tasks page's 自由代辦 word. */
 export function OutsourceTaskLine({
   worker: w,
   onOpenTask,
   mark,
+  iconBesideName,
   idPrefix,
 }: {
   worker: OutsourceWorkerView;
@@ -66,12 +69,16 @@ export function OutsourceTaskLine({
   /** Lead the line with the runtime warning mark (where the avatar carries the
    * presence dot: the rail row and the chat header). */
   mark?: boolean;
+  /** The caller draws the open-task icon beside the name itself (the rail
+   * row), so this line leaves it out. */
+  iconBesideName?: boolean;
   /** data-testid namespace: `${idPrefix}-task-line-<id>` / `-task-<id>` /
    * `-type-<id>` — "outsource" (rail) keeps its historical testids. */
   idPrefix: string;
 }) {
   const { t } = useI18n();
   const typeLabel = taskTypeLabel(t, w.taskTypeKey ?? "", w.taskTypeName ?? "") || t.tasks.adhoc;
+  const nameIsTask = nameShowsTaskNo(w.codename, w.taskNo ?? "");
   return (
     <span
       className="outsource-row__task-line"
@@ -84,14 +91,16 @@ export function OutsourceTaskLine({
         />
       )}
       {mark && <ChannelLegacyMemberMark memberId={w.id} machineId={w.desiredMachineId} />}
-      {w.taskNo && (
-        <TaskIdChip
-          taskNo={w.taskNo}
-          label={t.office.outsource.openTask}
-          onOpen={() => onOpenTask(w.taskId)}
-          testId={`${idPrefix}-task-${w.id}`}
-        />
-      )}
+      {nameIsTask
+        ? !iconBesideName && <OpenTaskIcon worker={w} onOpenTask={onOpenTask} idPrefix={idPrefix} />
+        : w.taskNo && (
+            <TaskIdChip
+              taskNo={w.taskNo}
+              label={t.office.outsource.openTask}
+              onOpen={() => onOpenTask(w.taskId)}
+              testId={`${idPrefix}-task-${w.id}`}
+            />
+          )}
       <span
         className="outsource-row__type"
         data-testid={`${idPrefix}-type-${w.id}`}
@@ -100,6 +109,25 @@ export function OutsourceTaskLine({
         {typeLabel}
       </span>
     </span>
+  );
+}
+
+function OpenTaskIcon({
+  worker: w,
+  onOpenTask,
+  idPrefix,
+}: {
+  worker: OutsourceWorkerView;
+  onOpenTask: (taskId: string) => void;
+  idPrefix: string;
+}) {
+  const { t } = useI18n();
+  return (
+    <TaskOpenIcon
+      label={t.office.outsource.openTask}
+      onOpen={() => onOpenTask(w.taskId)}
+      testId={`${idPrefix}-task-${w.id}`}
+    />
   );
 }
 
@@ -128,8 +156,8 @@ export function OutsourcePanel({
   /** Open the worker's lean detail panel (avatar target, mirroring MemberCard:
    * the row body opens the chat, the avatar opens the detail). */
   onOpenDetail: (workerId: string) => void;
-  /** Jump to the bound task's card (#tasks/<taskId>) — the row's task-id chip
-   * (owner report 2026-07-14: 點 task id 連到該任務頁). */
+  /** Jump to the bound task's card (#tasks/<taskId>) — the row's open-task
+   * icon, or its task-id chip. */
   onOpenTask: (taskId: string) => void;
   /** The owner's groups for this tab; without it the list is plain rows. */
   grouping?: ChatGrouping;
@@ -259,8 +287,23 @@ function OutsourceRow({
               testId={`activity-icon-${w.id}`}
               layout="list"
             >
-              <span className="outsource-row__codename">{w.codename}</span>
+              <span className="outsource-row__codename" title={w.codename}>
+                {w.codename}
+              </span>
             </NameWithActivity>
+            {nameShowsTaskNo(w.codename, w.taskNo ?? "") && (
+              <OpenTaskIcon worker={w} onOpenTask={onOpenTask} idPrefix="outsource" />
+            )}
+            {/* The member card's unread signal and suppression: the open,
+             * watched chat never accumulates (owner: 外包有未讀也要有紅點). */}
+            {(w.unreadCount ?? 0) > 0 && !(selected && windowActive) && (
+              <span
+                className="member-card__unread"
+                data-testid={`outsource-unread-${w.id}`}
+              >
+                {(w.unreadCount ?? 0) > 99 ? "99+" : w.unreadCount}
+              </span>
+            )}
           </span>
           {/* line 2 — the shared OutsourceTaskLine (the worker chat
            * header renders the same line). */}
@@ -268,6 +311,7 @@ function OutsourceRow({
             worker={w}
             onOpenTask={onOpenTask}
             mark
+            iconBesideName
             idPrefix="outsource"
           />
           {/* line 3 (T-3451) — the bound task's real TITLE (not its type,
@@ -279,21 +323,6 @@ function OutsourceRow({
             clamp
             testid={`outsource-task-title-${w.id}`}
           />
-        </span>
-        {/* Unread badge — the EXACT member-card signal (wire
-         * unread_count, same watermark inverse), same flex-end slot,
-         * same suppression: the open, watched chat never accumulates
-         * (owner report 2026-07-14: 外包有未讀也要有紅點). */}
-        <span className="member-card__unread-slot">
-          {(w.unreadCount ?? 0) > 0 &&
-            !(selected && windowActive) && (
-              <span
-                className="member-card__unread"
-                data-testid={`outsource-unread-${w.id}`}
-              >
-                {(w.unreadCount ?? 0) > 99 ? "99+" : w.unreadCount}
-              </span>
-            )}
         </span>
       </div>
   );
