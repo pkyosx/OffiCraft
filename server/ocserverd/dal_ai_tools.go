@@ -5,12 +5,18 @@ import (
 	"errors"
 )
 
+// McpPermissions is what the owner turned on for one connection. Every call
+// reads it again, so a change counts from the next one.
+type McpPermissions struct {
+	Send, ReadMessages, ReadCards bool
+}
+
 // McpConnection is one AI tool the owner allowed (api_mcp_inlet.go).
 type McpConnection struct {
 	ID         string
 	ClientHash string
 	ClientName string
-	CanRead    bool
+	McpPermissions
 	// AccessSecret signs this connection's access tokens; it is on no wire.
 	AccessSecret string
 	RefreshHash  string
@@ -18,11 +24,11 @@ type McpConnection struct {
 	LastUsedTS   float64
 }
 
-const mcpConnectionColumns = `id, client_hash, client_name, can_read, access_secret, refresh_hash, created_ts, last_used_ts`
+const mcpConnectionColumns = `id, client_hash, client_name, can_send, can_read_messages, can_read_cards, access_secret, refresh_hash, created_ts, last_used_ts`
 
 func scanMcpConnection(row interface{ Scan(...any) error }) (*McpConnection, error) {
 	var c McpConnection
-	err := row.Scan(&c.ID, &c.ClientHash, &c.ClientName, &c.CanRead, &c.AccessSecret, &c.RefreshHash, &c.CreatedTS, &c.LastUsedTS)
+	err := row.Scan(&c.ID, &c.ClientHash, &c.ClientName, &c.Send, &c.ReadMessages, &c.ReadCards, &c.AccessSecret, &c.RefreshHash, &c.CreatedTS, &c.LastUsedTS)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -55,18 +61,39 @@ func (d *DAL) ListMcpConnections() ([]McpConnection, error) {
 
 func (d *DAL) InsertMcpConnection(c McpConnection, memberIDs []string) error {
 	return d.inTx(func(tx *writeTx) error {
-		if _, err := tx.Exec(`INSERT INTO ai_tool_connection (`+mcpConnectionColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			c.ID, c.ClientHash, c.ClientName, c.CanRead, c.AccessSecret, c.RefreshHash, c.CreatedTS, c.LastUsedTS); err != nil {
+		if _, err := tx.Exec(`INSERT INTO ai_tool_connection (`+mcpConnectionColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			c.ID, c.ClientHash, c.ClientName, c.Send, c.ReadMessages, c.ReadCards, c.AccessSecret, c.RefreshHash, c.CreatedTS, c.LastUsedTS); err != nil {
 			return err
 		}
-		for _, id := range memberIDs {
-			if _, err := tx.Exec(`INSERT INTO ai_tool_connection_member (connection_id, member_id)
-				SELECT ?, id FROM member WHERE id = ? AND roster_status != 'removed'`, c.ID, id); err != nil {
-				return err
-			}
-		}
-		return nil
+		return putMcpConnectionMembersOn(tx, c.ID, memberIDs)
 	})
+}
+
+func putMcpConnectionMembersOn(tx *writeTx, connectionID string, memberIDs []string) error {
+	for _, id := range memberIDs {
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO ai_tool_connection_member (connection_id, member_id)
+			SELECT ?, id FROM member WHERE id = ? AND roster_status != 'removed'`, connectionID, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// UpdateMcpConnection answers false when the connection is gone. A nil
+// memberIDs keeps the members.
+func (d *DAL) UpdateMcpConnection(id string, p McpPermissions, memberIDs *[]string) (found bool, err error) {
+	err = d.inTx(func(tx *writeTx) error {
+		found, err = mcpRowHit(tx.Exec(`UPDATE ai_tool_connection SET can_send = ?, can_read_messages = ?, can_read_cards = ? WHERE id = ?`,
+			p.Send, p.ReadMessages, p.ReadCards, id))
+		if err != nil || !found || memberIDs == nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM ai_tool_connection_member WHERE connection_id = ?`, id); err != nil {
+			return err
+		}
+		return putMcpConnectionMembersOn(tx, id, *memberIDs)
+	})
+	return found, err
 }
 
 // McpConnectionMembers are the members the owner chose for this tool.
@@ -120,9 +147,9 @@ func (d *DAL) RotateMcpRefresh(id, givenHash, nextHash string, now float64) erro
 }
 
 // touchMcpConnectionOn answers false when the connection is gone or may not
-// talk to that member.
+// send to that member.
 func touchMcpConnectionOn(ex sqlExecer, id, memberID string, ts float64) (bool, error) {
-	return mcpRowHit(ex.Exec(`UPDATE ai_tool_connection SET last_used_ts = ? WHERE id = ?
+	return mcpRowHit(ex.Exec(`UPDATE ai_tool_connection SET last_used_ts = ? WHERE id = ? AND can_send = 1
 		AND EXISTS (SELECT 1 FROM ai_tool_connection_member WHERE connection_id = ? AND member_id = ?)`, ts, id, id, memberID))
 }
 

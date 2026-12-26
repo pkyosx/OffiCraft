@@ -2656,12 +2656,14 @@ type mcpMemberDTO struct {
 }
 
 type mcpConnectionDTO struct {
-	ID         string         `json:"id"`
-	ClientName string         `json:"client_name"`
-	CanRead    bool           `json:"can_read"`
-	Members    []mcpMemberDTO `json:"members"`
-	CreatedTS  float64        `json:"created_ts"`
-	LastUsedTS float64        `json:"last_used_ts"`
+	ID              string         `json:"id"`
+	ClientName      string         `json:"client_name"`
+	CanSend         bool           `json:"can_send"`
+	CanReadMessages bool           `json:"can_read_messages"`
+	CanReadCards    bool           `json:"can_read_cards"`
+	Members         []mcpMemberDTO `json:"members"`
+	CreatedTS       float64        `json:"created_ts"`
+	LastUsedTS      float64        `json:"last_used_ts"`
 }
 
 type mcpConsentDTO struct {

@@ -94,6 +94,7 @@ import type {
   McpConnection,
   McpConsent,
   McpConsentAnswer,
+  McpPermissions,
   WebhookCreateInput,
   WebhookUpdate,
   WebhookRequestLog,
@@ -1147,7 +1148,11 @@ function mcpConnectionFromWire(c: components["schemas"]["McpConnectionDTO"]): Mc
   return {
     id: c.id,
     clientName: c.client_name,
-    canRead: c.can_read,
+    permissions: {
+      canSend: c.can_send,
+      canReadMessages: c.can_read_messages,
+      canReadCards: c.can_read_cards,
+    },
     members: c.members,
     createdTs: c.created_ts,
     lastUsedTs: c.last_used_ts ?? 0,
@@ -1487,6 +1492,25 @@ export const httpApi: Api = {
     return unwrap(await client.GET("/api/mcp-connections")).map(mcpConnectionFromWire);
   },
 
+  async updateMcpConnection(
+    connectionId: string,
+    change: Partial<McpPermissions> & { memberIds?: string[] },
+  ): Promise<McpConnection> {
+    return mcpConnectionFromWire(
+      unwrap(
+        await client.PATCH("/api/mcp-connections/{connection_id}", {
+          params: { path: { connection_id: connectionId } },
+          body: {
+            can_send: change.canSend,
+            can_read_messages: change.canReadMessages,
+            can_read_cards: change.canReadCards,
+            member_ids: change.memberIds,
+          },
+        }),
+      ),
+    );
+  },
+
   async disconnectMcpTool(connectionId: string): Promise<McpConnection[]> {
     return unwrap(
       await client.DELETE("/api/mcp-connections/{connection_id}", {
@@ -1496,13 +1520,16 @@ export const httpApi: Api = {
   },
 
   async answerMcpConsent(query: string, answer?: McpConsentAnswer): Promise<McpConsent> {
+    const allow = answer?.decision === "allow" ? answer : undefined;
     const wire = unwrap(
       await client.POST("/api/mcp-consents", {
         body: {
           query,
-          member_ids: answer?.decision === "allow" ? answer.memberIds : [],
-          can_read: answer?.decision === "allow" && answer.canRead,
           ...(answer ? { decision: answer.decision } : {}),
+          member_ids: allow?.memberIds ?? [],
+          can_send: allow?.permissions.canSend ?? false,
+          can_read_messages: allow?.permissions.canReadMessages ?? false,
+          can_read_cards: allow?.permissions.canReadCards ?? false,
         },
       }),
     );

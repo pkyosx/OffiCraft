@@ -5068,7 +5068,7 @@ export interface paths {
         /**
          * MCP server for AI tools the owner allowed (Streamable HTTP, stateless).
          * @description - For AI tools such as Claude, not for the console or members (those use `/api/mcp`). The body is ONE JSON-RPC 2.0 message of at most 256 KiB; a notification answers 202 with no body.
-         *     - Methods: `initialize`, `ping`, `tools/list`, `tools/call`. Tools: `connect_member`, `send_message` and, when the owner allowed reading, `read_replies`. They reach only the members the owner chose, and read only what those members wrote to the owner and the reply cards they are waiting on.
+         *     - Methods: `initialize`, `ping`, `tools/list`, `tools/call`. Tools: `connect_member`, `send_message`, `read_replies`. They reach only the members the owner chose; a call the owner has not turned on says so.
          *     - `send_message` and `read_replies` can hold the answer until the member replies, for at most 90 seconds.
          *     - Needs an access token from `/oauth/token` as `Authorization: Bearer`. Without a valid one: 401, with a `WWW-Authenticate` header that names the protected-resource document.
          *     - The connection is read again for every call, so a disconnected tool is refused at once.
@@ -5225,7 +5225,12 @@ export interface paths {
         delete: operations["handle_disconnect_mcp_tool_api_mcp_connections__connection_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change what one AI tool may do.
+         * @description - Owner only. Applies from the tool's next call: every call reads the connection again.
+         *     - 404 if the connection is absent; 422 when a member does not exist.
+         */
+        patch: operations["handle_update_mcp_connection_api_mcp_connections__connection_id__patch"];
         trace?: never;
     };
     "/install.sh": {
@@ -15077,10 +15082,20 @@ export interface components {
          */
         McpConnectionDTO: {
             /**
-             * Can Read
-             * @description Whether it may read what its members wrote to the owner, and their waiting reply cards.
+             * Can Read Cards
+             * @description May read its members' reply cards that wait for the owner's answer.
              */
-            can_read: boolean;
+            can_read_cards: boolean;
+            /**
+             * Can Read Messages
+             * @description May read what its members wrote to the owner.
+             */
+            can_read_messages: boolean;
+            /**
+             * Can Send
+             * @description May send messages to its members.
+             */
+            can_send: boolean;
             /**
              * Client Name
              * @description The name the tool gave itself; may be empty.
@@ -15141,11 +15156,23 @@ export interface components {
          */
         McpConsentRequestDTO: {
             /**
-             * Can Read
-             * @description Let it read those members' messages to the owner and their waiting reply cards; read only with `allow`.
+             * Can Read Cards
+             * @description May read its members' reply cards that wait for the owner's answer. Read only with `allow`.
              * @default false
              */
-            can_read: boolean;
+            can_read_cards: boolean;
+            /**
+             * Can Read Messages
+             * @description May read what its members wrote to the owner. Read only with `allow`.
+             * @default false
+             */
+            can_read_messages: boolean;
+            /**
+             * Can Send
+             * @description May send messages to its members. Read only with `allow`.
+             * @default false
+             */
+            can_send: boolean;
             /**
              * Decision
              * @description Omit to read the request without answering it.
@@ -15172,6 +15199,32 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /**
+         * McpConnectionUpdateDTO
+         * @description What the owner changes about one connection; a field left out stays.
+         */
+        McpConnectionUpdateDTO: {
+            /**
+             * Can Read Cards
+             * @description May read its members' reply cards that wait for the owner's answer.
+             */
+            can_read_cards?: boolean | null;
+            /**
+             * Can Read Messages
+             * @description May read what its members wrote to the owner.
+             */
+            can_read_messages?: boolean | null;
+            /**
+             * Can Send
+             * @description May send messages to its members.
+             */
+            can_send?: boolean | null;
+            /**
+             * Member Ids
+             * @description Replaces the members it may talk to; may be empty.
+             */
+            member_ids?: string[] | null;
         };
     };
     responses: never;
@@ -26741,6 +26794,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["McpConnectionDTO"][];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_update_mcp_connection_api_mcp_connections__connection_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpConnectionUpdateDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpConnectionDTO"];
                 };
             };
             /** @description Client error (unified error envelope). */

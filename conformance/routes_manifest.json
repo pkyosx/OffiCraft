@@ -512,6 +512,13 @@
   },
   {
     "auth": "gated",
+    "mcp_tool": null,
+    "method": "PATCH",
+    "path": "/api/mcp-connections/{connection_id}",
+    "requires": "owner"
+  },
+  {
+    "auth": "gated",
     "mcp_tool": "post_chat",
     "method": "POST",
     "path": "/api/chat",

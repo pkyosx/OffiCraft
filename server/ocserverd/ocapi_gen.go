@@ -2919,8 +2919,14 @@ type MarkChatReadDTO struct {
 
 // McpConnectionDTO One AI tool the owner allowed. Its credentials are on no wire.
 type McpConnectionDTO struct {
-	// CanRead Whether it may read what its members wrote to the owner, and their waiting reply cards.
-	CanRead bool `json:"can_read"`
+	// CanReadCards May read its members' reply cards that wait for the owner's answer.
+	CanReadCards bool `json:"can_read_cards"`
+
+	// CanReadMessages May read what its members wrote to the owner.
+	CanReadMessages bool `json:"can_read_messages"`
+
+	// CanSend May send messages to its members.
+	CanSend bool `json:"can_send"`
 
 	// ClientName The name the tool gave itself; may be empty.
 	ClientName string `json:"client_name"`
@@ -2936,6 +2942,21 @@ type McpConnectionDTO struct {
 
 	// Members The members it may talk to.
 	Members []McpMemberDTO `json:"members"`
+}
+
+// McpConnectionUpdateDTO What the owner changes about one connection; a field left out stays.
+type McpConnectionUpdateDTO struct {
+	// CanReadCards May read its members' reply cards that wait for the owner's answer.
+	CanReadCards *bool `json:"can_read_cards,omitempty"`
+
+	// CanReadMessages May read what its members wrote to the owner.
+	CanReadMessages *bool `json:"can_read_messages,omitempty"`
+
+	// CanSend May send messages to its members.
+	CanSend *bool `json:"can_send,omitempty"`
+
+	// MemberIds Replaces the members it may talk to; may be empty.
+	MemberIds *[]string `json:"member_ids,omitempty"`
 }
 
 // McpConsentDTO What the Allow page shows, and after an answer where the browser goes.
@@ -2955,8 +2976,14 @@ type McpConsentDTO struct {
 
 // McpConsentRequestDTO A tool's request to connect, as the Allow page received it, and the owner's answer.
 type McpConsentRequestDTO struct {
-	// CanRead Let it read those members' messages to the owner and their waiting reply cards; read only with `allow`.
-	CanRead *bool `json:"can_read,omitempty"`
+	// CanReadCards May read its members' reply cards that wait for the owner's answer. Read only with `allow`.
+	CanReadCards *bool `json:"can_read_cards,omitempty"`
+
+	// CanReadMessages May read what its members wrote to the owner. Read only with `allow`.
+	CanReadMessages *bool `json:"can_read_messages,omitempty"`
+
+	// CanSend May send messages to its members. Read only with `allow`.
+	CanSend *bool `json:"can_send,omitempty"`
 
 	// Decision Omit to read the request without answering it.
 	Decision *McpConsentRequestDTODecision `json:"decision,omitempty"`
@@ -6701,6 +6728,9 @@ type HandleSubmitRuntimeLoginCodeApiMachinesMachineIdRuntimeLoginLoginIdCodePost
 // HandleStartRuntimeUpgradeApiMachinesMachineIdRuntimeUpgradePostJSONRequestBody defines body for HandleStartRuntimeUpgradeApiMachinesMachineIdRuntimeUpgradePost for application/json ContentType.
 type HandleStartRuntimeUpgradeApiMachinesMachineIdRuntimeUpgradePostJSONRequestBody = RuntimeUpgradeStartDTO
 
+// HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatchJSONRequestBody defines body for HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch for application/json ContentType.
+type HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatchJSONRequestBody = McpConnectionUpdateDTO
+
 // HandleAnswerMcpConsentApiMcpConsentsPostJSONRequestBody defines body for HandleAnswerMcpConsentApiMcpConsentsPost for application/json ContentType.
 type HandleAnswerMcpConsentApiMcpConsentsPostJSONRequestBody = McpConsentRequestDTO
 
@@ -7462,6 +7492,9 @@ type ServerInterface interface {
 	// Disconnect one AI tool.
 	// (DELETE /api/mcp-connections/{connection_id})
 	HandleDisconnectMcpToolApiMcpConnectionsConnectionIdDelete(w http.ResponseWriter, r *http.Request, connectionId string)
+	// Change what one AI tool may do.
+	// (PATCH /api/mcp-connections/{connection_id})
+	HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch(w http.ResponseWriter, r *http.Request, connectionId string)
 	// Read or answer an AI tool's request to connect.
 	// (POST /api/mcp-consents)
 	HandleAnswerMcpConsentApiMcpConsentsPost(w http.ResponseWriter, r *http.Request)
@@ -10744,6 +10777,32 @@ func (siw *ServerInterfaceWrapper) HandleDisconnectMcpToolApiMcpConnectionsConne
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.HandleDisconnectMcpToolApiMcpConnectionsConnectionIdDelete(w, r, connectionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch operation middleware
+func (siw *ServerInterfaceWrapper) HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "connection_id" -------------
+	var connectionId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "connection_id", r.PathValue("connection_id"), &connectionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connection_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch(w, r, connectionId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14764,6 +14823,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mcp", wrapper.HandleMcpApiMcpPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mcp-connections", wrapper.HandleListMcpConnectionsApiMcpConnectionsGet)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/mcp-connections/{connection_id}", wrapper.HandleDisconnectMcpToolApiMcpConnectionsConnectionIdDelete)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/mcp-connections/{connection_id}", wrapper.HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mcp-consents", wrapper.HandleAnswerMcpConsentApiMcpConsentsPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/members", wrapper.HandleListMembersApiMembersGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/members", wrapper.HandleHireMemberApiMembersPost)

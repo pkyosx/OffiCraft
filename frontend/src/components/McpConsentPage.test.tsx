@@ -40,12 +40,12 @@ describe("McpConsentPage", () => {
     renderPage();
     const page = await screen.findByTestId("mcp-consent");
     expect(page.textContent).toBe(
-      "允許「Claude」跟你的成員說話？可以跟誰說話Mira家庭事務" +
-        "可以讀什麼讀這些成員給你的訊息，以及等你回答的請示卡" +
-        "要用語音來回對話就要勾選。讀到的內容會經過這個工具的伺服器，你用同一個帳號登入的其他裝置也讀得到。" +
+      "允許「Claude」跟你的成員說話？可以做什麼送訊息給成員看成員傳給你的訊息看等你回答的請示卡" +
+        "可以跟誰說話Mira家庭事務" +
+        "要像講電話一樣來回，就勾選「看成員傳給你的訊息」。這個工具看到的內容會經過它的伺服器，你在它那邊的同一個帳號，在其他裝置也用得到。" +
         "它不能操作任務、回答請示卡，也看不到成員之間的對話。" +
         "按「允許」後會回到 claude.ai。如果不是你剛才開始的連接，請按「不允許」。" +
-        "之後可以在「帳號安全 → AI 工具連接」中斷。不允許允許",
+        "之後可以在「設定 → 整合 → MCP」修改或中斷。不允許允許",
     );
     expect(answer.mock.calls).toEqual([[query]]);
     expect(goTo).not.toHaveBeenCalled();
@@ -60,8 +60,8 @@ describe("McpConsentPage", () => {
   });
 
   it.each([
-    ["允許", { decision: "allow", memberIds: ["m-1"], canRead: false }, false],
-    ["允許", { decision: "allow", memberIds: ["m-1"], canRead: true }, true],
+    ["允許", { decision: "allow", memberIds: ["m-1"], permissions: { canSend: true, canReadMessages: false, canReadCards: false } }, false],
+    ["允許", { decision: "allow", memberIds: ["m-1"], permissions: { canSend: true, canReadMessages: true, canReadCards: false } }, true],
     ["不允許", { decision: "deny" }, false],
   ])("%s sends %o and goes back to the tool", async (label, said, read) => {
     answer.mockResolvedValueOnce(asked);
@@ -69,7 +69,7 @@ describe("McpConsentPage", () => {
     const button = await screen.findByRole("button", { name: label });
     expect((screen.getByRole("button", { name: "允許" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByLabelText("家庭事務"));
-    if (read) fireEvent.click(screen.getByLabelText(/^讀這些成員/));
+    if (read) fireEvent.click(screen.getByLabelText("看成員傳給你的訊息"));
     answer.mockResolvedValueOnce({ ...asked, redirectUrl: "https://claude.ai/cb?x=1" });
     fireEvent.click(button);
     await waitFor(() => expect(goTo).toHaveBeenCalledWith("https://claude.ai/cb?x=1"));

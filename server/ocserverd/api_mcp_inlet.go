@@ -101,7 +101,7 @@ func (s *apiServer) answerMcp(conn *McpConnection, r *http.Request, method strin
 		if err != nil {
 			return nil, map[string]any{"code": -32603, "message": "Internal error"}
 		}
-		return map[string]any{"tools": mcpInletTools(conn.CanRead, mcpMemberNames(members))}, nil
+		return map[string]any{"tools": mcpInletTools(mcpMemberNames(members))}, nil
 	case "tools/call":
 		var p struct {
 			Name      string          `json:"name"`
@@ -120,7 +120,7 @@ func (s *apiServer) answerMcp(conn *McpConnection, r *http.Request, method strin
 	return nil, map[string]any{"code": -32601, "message": "Method not found"}
 }
 
-func mcpInletTools(canRead bool, names string) []any {
+func mcpInletTools(names string) []any {
 	text := func(d string) map[string]any { return map[string]any{"type": "string", "description": d} }
 	member := text("Name of the member. One of: " + names + ".")
 	tool := func(name, title, description string, readOnly bool, required []string, properties map[string]any) any {
@@ -135,38 +135,26 @@ func mcpInletTools(canRead bool, names string) []any {
 		}
 	}
 	wait := map[string]any{"type": "boolean", "description": "Hold until the member replies, for up to 90 seconds. Default true."}
-	send := "Say something to an OffiCraft member for the user. Pass on what the user said, in the user's own words and " +
-		"language, without adding to it; write Chinese in Traditional Chinese as used in Taiwan (繁體中文). "
-	if canRead {
-		send += "It waits for the reply and returns it: tell the user what the member said. If there is no reply yet, say so " +
-			"and call read_replies when the user wants to know."
-	} else {
-		send += "This connection may not read replies: the user reads them in OffiCraft."
-	}
-	sendArgs := map[string]any{"member": member, "message": text("What the user said.")}
-	if canRead {
-		sendArgs["wait"] = wait
-	}
-	tools := []any{
+	after := text("The last_message_id you got last for this member. Everything newer comes back, so nothing the member added meanwhile is missed.")
+	return []any{
 		tool("connect_member", "Connect to a member",
-			"Put the user through to an OffiCraft member. Call it when the user says something like 「請幫我接上 OffiCraft Mira」, "+
-				"\"connect me to Mira\", or 「改接…」 to switch. It returns the member's latest messages to the user, when this "+
-				"connection may read them: tell the user briefly who they are connected to and what is new. Then pass on "+
-				"everything the user says to this member with send_message, without asking each time.",
+			"Put the user through to an OffiCraft member, like a phone call. Call it when the user says something like "+
+				"「請幫我接上 OffiCraft Mira」, \"connect me to Mira\", or 「改接…」 to switch. It returns the member's latest messages "+
+				"to the user: say in a sentence who is on the line and what is new. Then pass on everything the user says to this "+
+				"member with send_message, without asking each time.",
 			true, []string{"member"}, map[string]any{"member": member}),
-		tool("send_message", "Send to a member", send, false, []string{"member", "message"}, sendArgs),
+		tool("send_message", "Send to a member",
+			"Say something to an OffiCraft member for the user, and wait for the reply. Pass on what the user said, in the user's "+
+				"own words and language, without adding to it; write Chinese in Traditional Chinese as used in Taiwan (繁體中文). "+
+				"Tell the user the reply. When the member says they will look something up, tell the user, then call read_replies "+
+				"with after to wait for the rest.",
+			false, []string{"member", "message"}, map[string]any{"member": member, "message": text("What the user said."), "after": after, "wait": wait}),
+		tool("read_replies", "Read a member's replies",
+			"Read what a member wrote to the user, and the questions (reply cards) that wait for the user's answer. Call it to wait "+
+				"for the rest of an answer, or when the user asks whether the member replied. A reply card can only be answered in "+
+				"OffiCraft, not here.",
+			true, []string{"member"}, map[string]any{"member": member, "after": after, "wait": wait}),
 	}
-	if canRead {
-		tools = append(tools, tool("read_replies", "Read a member's replies",
-			"Read what a member wrote to the user, and the questions (reply cards) that wait for the user's answer. Call it when "+
-				"the user asks whether the member replied. A reply card can only be answered in OffiCraft, not here.",
-			true, []string{"member"}, map[string]any{
-				"member": member,
-				"after":  text("The last_message_id of the previous result: only newer messages are returned. Leave out for the latest ones."),
-				"wait":   wait,
-			}))
-	}
-	return tools
 }
 
 func mcpMemberNames(members []Member) string {
@@ -205,7 +193,7 @@ func pickMcpMember(members []Member, asked string) *Member {
 }
 
 func (s *apiServer) callMcpTool(conn *McpConnection, r *http.Request, name string, raw json.RawMessage) (said string, ok, known bool) {
-	if name != "connect_member" && name != "send_message" && (name != "read_replies" || !conn.CanRead) {
+	if name != "connect_member" && name != "send_message" && name != "read_replies" {
 		return "", false, false
 	}
 	var a struct {
@@ -229,19 +217,26 @@ func (s *apiServer) callMcpTool(conn *McpConnection, r *http.Request, name strin
 		return "The user has not allowed this connection to talk to \"" + a.Member + "\", or the name is not clear. It can talk to: " +
 			mcpMemberNames(members) + ". To add a member, the user connects again in the AI tool and chooses more members.", false, true
 	}
+	var after *ChatMessage
+	if a.After != "" {
+		found, err := s.dal.ListChatByIDs([]string{a.After})
+		if err != nil || len(found) != 1 {
+			return "after is not a message id from an earlier result; nothing was sent.", false, true
+		}
+		after = &found[0]
+	}
 	wait := a.Wait == nil || *a.Wait
 	switch name {
 	case "connect_member":
-		said = "Connected to " + m.Name + s.mcpPresence(m) + "."
-		if !conn.CanRead {
-			return said + " This connection may not read replies.", true, true
-		}
-		read, err := s.mcpReplies(m, nil)
+		read, err := s.mcpReplies(conn, m, nil)
 		if err != nil {
 			return broken, false, true
 		}
-		return said + "\n\n" + read, true, true
+		return "Connected to " + m.Name + s.mcpPresence(m) + ".\n\n" + read, true, true
 	case "send_message":
+		if !conn.Send {
+			return mcpNotAllowed("send messages") + " Nothing was sent.", false, true
+		}
 		message := trimString(a.Message)
 		if message == "" {
 			return "message is required; nothing was sent.", false, true
@@ -254,27 +249,31 @@ func (s *apiServer) callMcpTool(conn *McpConnection, r *http.Request, name strin
 			return "This connection no longer reaches " + m.Name + "; nothing was sent.", false, true
 		}
 		said = "Sent to " + m.Name + s.mcpPresence(m) + "."
-		if !conn.CanRead {
-			return said, true, true
+		if !conn.ReadMessages {
+			return said + " " + mcpNotAllowed("read the members' messages") + " The user reads the reply in OffiCraft.", true, true
 		}
-		return said + "\n\n" + s.awaitMcpReplies(conn, r, m, sent, wait), true, true
-	}
-	var after *ChatMessage
-	if a.After != "" {
-		found, err := s.dal.ListChatByIDs([]string{a.After})
-		if err != nil || len(found) != 1 {
-			return "after is not a message id from an earlier result.", false, true
+		if after == nil {
+			after = sent
 		}
-		after = &found[0]
+		return said + "\n\n" + s.awaitMcpReplies(conn, r, m, sent, after, wait), true, true
 	}
-	if after == nil {
-		read, err := s.mcpReplies(m, nil)
+	if !conn.ReadMessages && !conn.ReadCards {
+		return mcpNotAllowed("read the members' messages or reply cards"), false, true
+	}
+	if after == nil || !conn.ReadMessages {
+		read, err := s.mcpReplies(conn, m, nil)
 		if err != nil {
 			return broken, false, true
 		}
 		return read, true, true
 	}
-	return s.awaitMcpReplies(conn, r, m, after, wait), true, true
+	return s.awaitMcpReplies(conn, r, m, after, after, wait), true, true
+}
+
+// mcpNotAllowed is what a tool passes on when the owner has not turned
+// something on for its connection.
+func mcpNotAllowed(what string) string {
+	return "The user has not let this connection " + what + ". They can turn it on in OffiCraft under Settings > Integrations > MCP (設定 → 整合 → MCP)."
 }
 
 func (s *apiServer) mcpPresence(m *Member) string {
@@ -284,13 +283,13 @@ func (s *apiServer) mcpPresence(m *Member) string {
 	return " (offline: they see messages when they are back, so no reply comes now)"
 }
 
-// awaitMcpReplies holds the call until the member wrote to the owner after a
-// message. The connection is read again when a reply is there: a tool cut off
-// meanwhile gets nothing.
-func (s *apiServer) awaitMcpReplies(conn *McpConnection, r *http.Request, m *Member, after *ChatMessage, wait bool) string {
+// awaitMcpReplies holds the call until the member wrote to the owner after
+// since, then answers everything after seen. The connection is read again when a
+// reply is there: a tool cut off meanwhile gets nothing.
+func (s *apiServer) awaitMcpReplies(conn *McpConnection, r *http.Request, m *Member, since, seen *ChatMessage, wait bool) string {
 	deadline := time.Now().Add(mcpReplyWait)
 	for {
-		got, err := s.dal.ListChatToOwnerAfter(m.ID, after.TS, after.ID, 1)
+		got, err := s.dal.ListChatToOwnerAfter(m.ID, since.TS, since.ID, 1)
 		if err != nil {
 			return "The reply could not be read."
 		}
@@ -298,7 +297,7 @@ func (s *apiServer) awaitMcpReplies(conn *McpConnection, r *http.Request, m *Mem
 			break
 		}
 		if !wait || !s.hub.IsOnline(m.ID) || time.Now().Add(mcpReplyPoll).After(deadline) {
-			return "No reply yet. Call read_replies later with after=\"" + after.ID + "\".\nlast_message_id: " + after.ID
+			return "No reply yet. Tell the user, and call read_replies with after=\"" + seen.ID + "\" to keep waiting.\nlast_message_id: " + seen.ID
 		}
 		select {
 		case <-r.Context().Done():
@@ -306,11 +305,15 @@ func (s *apiServer) awaitMcpReplies(conn *McpConnection, r *http.Request, m *Mem
 		case <-time.After(mcpReplyPoll):
 		}
 	}
+	conn, err := s.dal.GetMcpConnection(conn.ID)
+	if err != nil || conn == nil || !conn.ReadMessages {
+		return "This connection may no longer read."
+	}
 	members, err := s.dal.McpConnectionMembers(conn.ID)
 	if err != nil || pickMcpMember(members, m.ID) == nil {
-		return "This connection was cut off."
+		return "This connection no longer reaches " + m.Name + "."
 	}
-	read, err := s.mcpReplies(m, after)
+	read, err := s.mcpReplies(conn, m, seen)
 	if err != nil {
 		return "The reply could not be read."
 	}
@@ -325,56 +328,66 @@ func mcpCut(text string) string {
 }
 
 // mcpReplies is what the member wrote to the owner after a message (nil: the
-// latest few) and the cards that wait for the owner.
-func (s *apiServer) mcpReplies(m *Member, after *ChatMessage) (string, error) {
-	var ts float64
-	id := ""
-	if after != nil {
-		ts, id = after.TS, after.ID
-	}
-	messages, err := s.dal.ListChatToOwnerAfter(m.ID, ts, id, mcpRecentReplies)
-	if err != nil {
-		return "", err
-	}
-	cards, err := s.dal.ListWaitingReplyCards()
-	if err != nil {
-		return "", err
-	}
+// latest few) and the cards that wait for the owner, as far as the owner let the
+// connection read them.
+func (s *apiServer) mcpReplies(conn *McpConnection, m *Member, after *ChatMessage) (string, error) {
 	b := strings.Builder{}
-	if after != nil {
-		b.WriteString("Reply from " + m.Name + ":\n")
+	last := ""
+	if conn.ReadMessages {
+		var ts float64
+		if after != nil {
+			ts, last = after.TS, after.ID
+			b.WriteString("Reply from " + m.Name + ":\n")
+		} else {
+			b.WriteString("Latest messages from " + m.Name + " to the user, oldest first:\n")
+		}
+		messages, err := s.dal.ListChatToOwnerAfter(m.ID, ts, last, mcpRecentReplies)
+		if err != nil {
+			return "", err
+		}
+		if len(messages) == 0 {
+			b.WriteString("(none)\n")
+		}
+		for _, msg := range messages {
+			last = msg.ID
+			kind := ""
+			if _, card := msg.Meta["reply_card_id"]; card {
+				kind = ", a reply card"
+			}
+			fmt.Fprintf(&b, "- [%s ago%s] %s\n", time.Since(time.Unix(int64(msg.TS), 0)).Round(time.Second), kind, mcpCut(msg.Body))
+		}
 	} else {
-		b.WriteString("Latest messages from " + m.Name + " to the user, oldest first:\n")
+		b.WriteString(mcpNotAllowed("read the members' messages") + "\n")
 	}
-	if len(messages) == 0 {
-		b.WriteString("(none)\n")
+	if conn.ReadCards {
+		cards, err := s.dal.ListWaitingReplyCards()
+		if err != nil {
+			return "", err
+		}
+		n := 0
+		for _, c := range cards {
+			if c.FromMember != m.ID {
+				continue
+			}
+			if n++; n == 1 {
+				b.WriteString("\nReply cards that wait for the user's answer (answered in OffiCraft only):\n")
+			}
+			b.WriteString("- " + c.Summary + "\n")
+			if body := trimString(c.Body); body != "" {
+				b.WriteString("  " + strings.ReplaceAll(mcpCut(body), "\n", "\n  ") + "\n")
+			}
+			for _, o := range c.Options {
+				b.WriteString("  * option: " + o.Text + "\n")
+			}
+		}
+		if n == 0 && after == nil {
+			b.WriteString("\nNo reply card waits for the user's answer.\n")
+		}
+	} else if after == nil {
+		b.WriteString("\n" + mcpNotAllowed("read the members' reply cards") + "\n")
 	}
-	for _, msg := range messages {
-		id = msg.ID
-		kind := ""
-		if _, card := msg.Meta["reply_card_id"]; card {
-			kind = ", a reply card"
-		}
-		fmt.Fprintf(&b, "- [%s ago%s] %s\n", time.Since(time.Unix(int64(msg.TS), 0)).Round(time.Second), kind, mcpCut(msg.Body))
-	}
-	n := 0
-	for _, c := range cards {
-		if c.FromMember != m.ID {
-			continue
-		}
-		if n++; n == 1 {
-			b.WriteString("\nReply cards that wait for the user's answer (answered in OffiCraft only):\n")
-		}
-		b.WriteString("- " + c.Summary + "\n")
-		if body := trimString(c.Body); body != "" {
-			b.WriteString("  " + strings.ReplaceAll(mcpCut(body), "\n", "\n  ") + "\n")
-		}
-		for _, o := range c.Options {
-			b.WriteString("  * option: " + o.Text + "\n")
-		}
-	}
-	if id != "" {
-		b.WriteString("\nlast_message_id: " + id)
+	if last != "" {
+		b.WriteString("\nlast_message_id: " + last)
 	}
 	return b.String(), nil
 }
@@ -394,11 +407,11 @@ func mcpSender(clientName string) string {
 // of a webhook endpoint's purpose. ocagent shows its first 200 characters.
 func mcpPurpose(displayLanguage string) string {
 	if displayLanguage == "zh" {
-		return "Owner 透過 AI 工具（例如語音）說的話，由工具轉述，對方正在等。馬上用 post_chat 回給 owner，口語、簡短，會被唸出來。" +
-			"可以回答問題與回報狀況；要動手做事先開請示卡。"
+		return "Owner 正在用語音透過 AI 工具跟你講電話，這句由工具轉述，對方在線上等。馬上用 post_chat 回 owner 一兩句口語，會被唸出來。" +
+			"要查比較久就先說一聲，查完再傳結果。可以回答問題與回報狀況；要動手做事先開請示卡。"
 	}
-	return "What the owner said through an AI tool (by voice, for example), passed on by the tool; they are waiting. Reply to " +
-		"owner with post_chat at once, short and spoken. You may answer and report; to act, open a reply card first."
+	return "The owner is on a voice call through an AI tool and waits. Reply to owner with post_chat now: one or" +
+		" two spoken sentences. If it takes long, say so first, then send. To act, open a reply card first."
 }
 
 // deliverMcp stores one message; nil when the connection may no longer reach

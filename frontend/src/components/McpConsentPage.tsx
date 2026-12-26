@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
-import type { McpConsent } from "../api/adapter";
+import type { McpConsent, McpPermissions } from "../api/adapter";
+import { McpPermissionFields } from "./McpPermissionFields";
 import { isHttpStatus } from "../api/errors";
 import { useI18n } from "../i18n";
 import { LoginBrand } from "./BrandLogo";
@@ -28,7 +29,11 @@ export function McpConsentPage({
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
   const [chosen, setChosen] = useState<string[]>([]);
-  const [canRead, setCanRead] = useState(false);
+  const [permissions, setPermissions] = useState<McpPermissions>({
+    canSend: true,
+    canReadMessages: false,
+    canReadCards: false,
+  });
 
   useEffect(() => {
     document.title = c.pageTitle;
@@ -56,7 +61,7 @@ export function McpConsentPage({
     try {
       const said =
         decision === "allow"
-          ? ({ decision, memberIds: chosen, canRead } as const)
+          ? ({ decision, memberIds: chosen, permissions } as const)
           : ({ decision } as const);
       goTo((await api.answerMcpConsent(query, said)).redirectUrl);
     } catch (err) {
@@ -94,29 +99,14 @@ export function McpConsentPage({
         <h1 className="mcp-consent__title">
           {c.title(consent.clientName || c.unnamedTool)}
         </h1>
-        <fieldset className="mcp-consent__choices">
-          <legend>{c.membersLabel}</legend>
-          {consent.members.map((m) => (
-            <label key={m.id}>
-              <input
-                type="checkbox"
-                checked={chosen.includes(m.id)}
-                onChange={(e) =>
-                  setChosen(e.target.checked ? [...chosen, m.id] : chosen.filter((id) => id !== m.id))
-                }
-              />
-              {m.name}
-            </label>
-          ))}
-        </fieldset>
-        <fieldset className="mcp-consent__choices">
-          <legend>{c.readLabel}</legend>
-          <label>
-            <input type="checkbox" checked={canRead} onChange={(e) => setCanRead(e.target.checked)} />
-            {c.read}
-          </label>
-          <p>{c.readNote}</p>
-        </fieldset>
+        <McpPermissionFields
+          permissions={permissions}
+          onPermissions={(change) => setPermissions({ ...permissions, ...change })}
+          members={consent.members}
+          chosen={chosen}
+          onChosen={setChosen}
+        />
+        <p>{c.readNote}</p>
         <p>{c.cannot}</p>
         <p>
           {c.returnLead}

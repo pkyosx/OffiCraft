@@ -234,15 +234,9 @@ func (s *apiServer) HandleAnswerMcpConsentApiMcpConsentsPost(w http.ResponseWrit
 		chosen = *body.MemberIds
 	}
 	if decision == "allow" {
-		choosable := map[string]bool{}
-		for _, m := range members {
-			choosable[m.ID] = true
-		}
-		for _, id := range chosen {
-			if !choosable[id] {
-				writeError(w, http.StatusUnprocessableEntity, "member_ids: no member '"+id+"'")
-				return
-			}
+		if unknown := unknownMcpMember(members, chosen); unknown != "" {
+			writeError(w, http.StatusUnprocessableEntity, "member_ids: no member '"+unknown+"'")
+			return
 		}
 		if len(chosen) == 0 {
 			writeError(w, http.StatusUnprocessableEntity, "member_ids: choose at least one member")
@@ -256,8 +250,9 @@ func (s *apiServer) HandleAnswerMcpConsentApiMcpConsentsPost(w http.ResponseWrit
 		}
 		if decision == "allow" {
 			v.Set("code", s.mcpCodes.put(mcpCode{
-				memberIDs: chosen, canRead: body.CanRead != nil && *body.CanRead, clientID: clientID, clientName: client.Name,
+				memberIDs: chosen, clientID: clientID, clientName: client.Name,
 				redirectURI: redirect, challenge: q.Get("code_challenge"),
+				permissions: McpPermissions{Send: isTrue(body.CanSend), ReadMessages: isTrue(body.CanReadMessages), ReadCards: isTrue(body.CanReadCards)},
 			}, time.Now()))
 		} else {
 			v.Set("error", "access_denied")
@@ -281,7 +276,7 @@ func mcpResourceMatches(resource string) bool {
 type mcpCode struct {
 	clientID, clientName, redirectURI, challenge string
 	memberIDs                                    []string
-	canRead                                      bool
+	permissions                                  McpPermissions
 	expires                                      time.Time
 }
 
@@ -337,7 +332,7 @@ func (s *apiServer) HandleMcpTokenOauthTokenPost(w http.ResponseWriter, r *http.
 		}
 		refresh := mcpRandom(32)
 		conn := McpConnection{
-			ID: "mc-" + newHexID(12), CanRead: c.canRead, ClientHash: mcpHash(c.clientID), ClientName: c.clientName,
+			ID: "mc-" + newHexID(12), McpPermissions: c.permissions, ClientHash: mcpHash(c.clientID), ClientName: c.clientName,
 			AccessSecret: mcpRandom(32), RefreshHash: mcpHash(refresh), CreatedTS: nowSecs(),
 		}
 		if err := s.dal.InsertMcpConnection(conn, c.memberIDs); err != nil {
@@ -434,15 +429,79 @@ func (s *apiServer) HandleListMcpConnectionsApiMcpConnectionsGet(w http.Response
 	}
 	out := []mcpConnectionDTO{}
 	for _, c := range list {
-		members, err := s.dal.McpConnectionMembers(c.ID)
+		dto, err := s.mcpConnectionDTO(c)
 		if err != nil {
 			internalError(w, err)
 			return
 		}
-		out = append(out, mcpConnectionDTO{ID: c.ID, ClientName: c.ClientName, CanRead: c.CanRead,
-			Members: mcpMemberDTOs(members), CreatedTS: c.CreatedTS, LastUsedTS: c.LastUsedTS})
+		out = append(out, dto)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *apiServer) mcpConnectionDTO(c McpConnection) (mcpConnectionDTO, error) {
+	members, err := s.dal.McpConnectionMembers(c.ID)
+	return mcpConnectionDTO{ID: c.ID, ClientName: c.ClientName, CanSend: c.Send, CanReadMessages: c.ReadMessages,
+		CanReadCards: c.ReadCards, Members: mcpMemberDTOs(members), CreatedTS: c.CreatedTS, LastUsedTS: c.LastUsedTS}, err
+}
+
+func isTrue(b *bool) bool { return b != nil && *b }
+
+func unknownMcpMember(members []Member, ids []string) string {
+	known := map[string]bool{}
+	for _, m := range members {
+		known[m.ID] = true
+	}
+	for _, id := range ids {
+		if !known[id] {
+			return id
+		}
+	}
+	return ""
+}
+
+func (s *apiServer) HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch(w http.ResponseWriter, r *http.Request, connectionId string) {
+	var body McpConnectionUpdateDTO
+	if !decodeJSONBodyRequired(w, r, &body) {
+		return
+	}
+	conn, err := s.dal.GetMcpConnection(connectionId)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	if conn == nil {
+		writeResolveError(w, errNotFound, "connection", connectionId)
+		return
+	}
+	if body.MemberIds != nil {
+		members, err := s.mcpChoosableMembers()
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		if unknown := unknownMcpMember(members, *body.MemberIds); unknown != "" {
+			writeError(w, http.StatusUnprocessableEntity, "member_ids: no member '"+unknown+"'")
+			return
+		}
+	}
+	p := conn.McpPermissions
+	for to, from := range map[*bool]*bool{&p.Send: body.CanSend, &p.ReadMessages: body.CanReadMessages, &p.ReadCards: body.CanReadCards} {
+		if from != nil {
+			*to = *from
+		}
+	}
+	if _, err := s.dal.UpdateMcpConnection(connectionId, p, body.MemberIds); err != nil {
+		internalError(w, err)
+		return
+	}
+	conn.McpPermissions = p
+	dto, err := s.mcpConnectionDTO(*conn)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, dto)
 }
 
 func (s *apiServer) HandleDisconnectMcpToolApiMcpConnectionsConnectionIdDelete(w http.ResponseWriter, r *http.Request, connectionId string) {

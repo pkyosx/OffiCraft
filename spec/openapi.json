@@ -14942,10 +14942,20 @@
         "additionalProperties": false,
         "description": "One AI tool the owner allowed. Its credentials are on no wire.",
         "properties": {
-          "can_read": {
-            "title": "Can Read",
+          "can_read_cards": {
+            "title": "Can Read Cards",
             "type": "boolean",
-            "description": "Whether it may read what its members wrote to the owner, and their waiting reply cards."
+            "description": "May read its members' reply cards that wait for the owner's answer."
+          },
+          "can_read_messages": {
+            "title": "Can Read Messages",
+            "type": "boolean",
+            "description": "May read what its members wrote to the owner."
+          },
+          "can_send": {
+            "title": "Can Send",
+            "type": "boolean",
+            "description": "May send messages to its members."
           },
           "client_name": {
             "title": "Client Name",
@@ -14981,8 +14991,10 @@
           "client_name",
           "created_ts",
           "id",
-          "can_read",
-          "members"
+          "members",
+          "can_send",
+          "can_read_messages",
+          "can_read_cards"
         ],
         "title": "McpConnectionDTO",
         "type": "object"
@@ -15028,11 +15040,23 @@
         "additionalProperties": false,
         "description": "A tool's request to connect, as the Allow page received it, and the owner's answer.",
         "properties": {
-          "can_read": {
-            "title": "Can Read",
+          "can_read_cards": {
+            "title": "Can Read Cards",
             "type": "boolean",
             "default": false,
-            "description": "Let it read those members' messages to the owner and their waiting reply cards; read only with `allow`."
+            "description": "May read its members' reply cards that wait for the owner's answer. Read only with `allow`."
+          },
+          "can_read_messages": {
+            "title": "Can Read Messages",
+            "type": "boolean",
+            "default": false,
+            "description": "May read what its members wrote to the owner. Read only with `allow`."
+          },
+          "can_send": {
+            "title": "Can Send",
+            "type": "boolean",
+            "default": false,
+            "description": "May send messages to its members. Read only with `allow`."
           },
           "decision": {
             "anyOf": [
@@ -15089,6 +15113,65 @@
           "name"
         ],
         "title": "McpMemberDTO",
+        "type": "object"
+      },
+      "McpConnectionUpdateDTO": {
+        "additionalProperties": false,
+        "description": "What the owner changes about one connection; a field left out stays.",
+        "properties": {
+          "can_read_cards": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can Read Cards",
+            "description": "May read its members' reply cards that wait for the owner's answer."
+          },
+          "can_read_messages": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can Read Messages",
+            "description": "May read what its members wrote to the owner."
+          },
+          "can_send": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can Send",
+            "description": "May send messages to its members."
+          },
+          "member_ids": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Ids",
+            "description": "Replaces the members it may talk to; may be empty."
+          }
+        },
+        "title": "McpConnectionUpdateDTO",
         "type": "object"
       }
     }
@@ -31064,7 +31147,7 @@
     "/mcp": {
       "post": {
         "summary": "MCP server for AI tools the owner allowed (Streamable HTTP, stateless).",
-        "description": "- For AI tools such as Claude, not for the console or members (those use `/api/mcp`). The body is ONE JSON-RPC 2.0 message of at most 256 KiB; a notification answers 202 with no body.\n- Methods: `initialize`, `ping`, `tools/list`, `tools/call`. Tools: `connect_member`, `send_message` and, when the owner allowed reading, `read_replies`. They reach only the members the owner chose, and read only what those members wrote to the owner and the reply cards they are waiting on.\n- `send_message` and `read_replies` can hold the answer until the member replies, for at most 90 seconds.\n- Needs an access token from `/oauth/token` as `Authorization: Bearer`. Without a valid one: 401, with a `WWW-Authenticate` header that names the protected-resource document.\n- The connection is read again for every call, so a disconnected tool is refused at once.\n- Reachable directly while enforce mode is on.",
+        "description": "- For AI tools such as Claude, not for the console or members (those use `/api/mcp`). The body is ONE JSON-RPC 2.0 message of at most 256 KiB; a notification answers 202 with no body.\n- Methods: `initialize`, `ping`, `tools/list`, `tools/call`. Tools: `connect_member`, `send_message`, `read_replies`. They reach only the members the owner chose; a call the owner has not turned on says so.\n- `send_message` and `read_replies` can hold the answer until the member replies, for at most 90 seconds.\n- Needs an access token from `/oauth/token` as `Authorization: Bearer`. Without a valid one: 401, with a `WWW-Authenticate` header that names the protected-resource document.\n- The connection is read again for every call, so a disconnected tool is refused at once.\n- Reachable directly while enforce mode is on.",
         "operationId": "handle_mcp_inlet_mcp_post",
         "responses": {
           "200": {
@@ -31408,6 +31491,67 @@
                   },
                   "type": "array",
                   "title": "Response Disconnect Mcp Tool"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "x-mcp": {
+          "include": false
+        }
+      },
+      "patch": {
+        "summary": "Change what one AI tool may do.",
+        "description": "- Owner only. Applies from the tool's next call: every call reads the connection again.\n- 404 if the connection is absent; 422 when a member does not exist.",
+        "operationId": "handle_update_mcp_connection_api_mcp_connections__connection_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "title": "Connection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpConnectionUpdateDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpConnectionDTO"
                 }
               }
             },

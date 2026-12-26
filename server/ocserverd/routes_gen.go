@@ -238,6 +238,7 @@ type routeAuthTable interface {
 	McpTokenOauthTokenPost() routeAuth
 	AnswerMcpConsentApiMcpConsentsPost() routeAuth
 	ListMcpConnectionsApiMcpConnectionsGet() routeAuth
+	UpdateMcpConnectionApiMcpConnectionsConnectionIdPatch() routeAuth
 	DisconnectMcpToolApiMcpConnectionsConnectionIdDelete() routeAuth
 	InstallScriptInstallShGet() routeAuth
 	InstallMachineScriptInstallMachineShGet() routeAuth
@@ -494,6 +495,7 @@ func generatedRouteSpecs(w *ServerInterfaceWrapper, auths routeAuthTable) []Rout
 		auths.McpTokenOauthTokenPost().route(routeOp{Method: "POST", Path: "/oauth/token", Handler: w.HandleMcpTokenOauthTokenPost, MCPExclude: true}),
 		auths.AnswerMcpConsentApiMcpConsentsPost().route(routeOp{Method: "POST", Path: "/api/mcp-consents", Handler: w.HandleAnswerMcpConsentApiMcpConsentsPost, MCPExclude: true}),
 		auths.ListMcpConnectionsApiMcpConnectionsGet().route(routeOp{Method: "GET", Path: "/api/mcp-connections", Handler: w.HandleListMcpConnectionsApiMcpConnectionsGet, MCPExclude: true}),
+		auths.UpdateMcpConnectionApiMcpConnectionsConnectionIdPatch().route(routeOp{Method: "PATCH", Path: "/api/mcp-connections/{connection_id}", Handler: w.HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch, MCPExclude: true}),
 		auths.DisconnectMcpToolApiMcpConnectionsConnectionIdDelete().route(routeOp{Method: "DELETE", Path: "/api/mcp-connections/{connection_id}", Handler: w.HandleDisconnectMcpToolApiMcpConnectionsConnectionIdDelete, MCPExclude: true}),
 		auths.InstallScriptInstallShGet().route(routeOp{Method: "GET", Path: "/install.sh", Handler: w.HandleInstallScriptInstallShGet, MCPExclude: true}),
 		auths.InstallMachineScriptInstallMachineShGet().route(routeOp{Method: "GET", Path: "/install-machine.sh", Handler: w.HandleInstallMachineScriptInstallMachineShGet, MCPExclude: true}),

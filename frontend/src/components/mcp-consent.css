@@ -33,27 +33,64 @@
   color: var(--color-on-accent);
   background: var(--color-accent);
 }
-.mcp-consent__choices {
+.mcp-choices {
   margin: 0;
   padding: 0;
   border: 0;
   display: flex;
   flex-direction: column;
 }
-.mcp-consent__choices legend {
+.mcp-choices legend {
   padding: 0;
   font-weight: 600;
   color: var(--color-text-strong);
 }
-.mcp-consent__choices label {
+.mcp-choices label {
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 44px;
   color: var(--color-text-strong);
 }
-.mcp-consent__choices input {
+.mcp-choices input {
   width: 18px;
   height: 18px;
   flex: none;
+}
+.mcp-tool {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.mcp-tool + .mcp-tool {
+  margin-top: 14px;
+}
+.mcp-tool__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mcp-tool__name {
+  font-weight: 600;
+  color: var(--color-text-strong);
+  overflow-wrap: anywhere;
+}
+.mcp-tool__used,
+.mcp-tool__note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.mcp-tool__address {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mcp-tool__address code {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-strong);
 }

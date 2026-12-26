@@ -18,6 +18,8 @@ const (
 	mcpCallback = "https://claude.ai/api/mcp/auth_callback"
 )
 
+var mcpAll = McpPermissions{Send: true, ReadMessages: true, ReadCards: true}
+
 type mcpStack struct{ enforceStack }
 
 // newMcpStack is a station with the members Mira and Kip and no tool connected.
@@ -154,12 +156,12 @@ func (st mcpStack) query(clientID, redirect string) string {
 
 func (st mcpStack) consent(t *testing.T, query, decision, bearer string) (int, map[string]any) {
 	t.Helper()
-	return st.choose(t, query, decision, bearer, []string{"mira"}, true)
+	return st.choose(t, query, decision, bearer, []string{"mira"}, mcpAll)
 }
 
-func (st mcpStack) choose(t *testing.T, query, decision, bearer string, members []string, canRead bool) (int, map[string]any) {
+func (st mcpStack) choose(t *testing.T, query, decision, bearer string, members []string, p McpPermissions) (int, map[string]any) {
 	t.Helper()
-	in := map[string]any{"query": query, "member_ids": members, "can_read": canRead}
+	in := map[string]any{"query": query, "member_ids": members, "can_send": p.Send, "can_read_messages": p.ReadMessages, "can_read_cards": p.ReadCards}
 	if decision != "" {
 		in["decision"] = decision
 	}
@@ -177,12 +179,12 @@ func (st mcpStack) token(t *testing.T, form url.Values) (int, map[string]any) {
 // allow is the token request a tool makes after the owner pressed Allow.
 func (st mcpStack) allow(t *testing.T, clientID string) url.Values {
 	t.Helper()
-	return st.allowed(t, clientID, []string{"mira"}, true)
+	return st.allowed(t, clientID, []string{"mira"}, mcpAll)
 }
 
-func (st mcpStack) allowed(t *testing.T, clientID string, members []string, canRead bool) url.Values {
+func (st mcpStack) allowed(t *testing.T, clientID string, members []string, p McpPermissions) url.Values {
 	t.Helper()
-	status, out := st.choose(t, st.query(clientID, mcpCallback), "allow", st.ownerToken(t), members, canRead)
+	status, out := st.choose(t, st.query(clientID, mcpCallback), "allow", st.ownerToken(t), members, p)
 	if status != 200 {
 		t.Fatalf("allow answered %d %v", status, out)
 	}
@@ -196,13 +198,13 @@ func (st mcpStack) allowed(t *testing.T, clientID string, members []string, canR
 
 func (st mcpStack) connect(t *testing.T, name string) (access string, refresh url.Values) {
 	t.Helper()
-	return st.connectTo(t, name, []string{"mira"}, true)
+	return st.connectTo(t, name, []string{"mira"}, mcpAll)
 }
 
-func (st mcpStack) connectTo(t *testing.T, name string, members []string, canRead bool) (access string, refresh url.Values) {
+func (st mcpStack) connectTo(t *testing.T, name string, members []string, p McpPermissions) (access string, refresh url.Values) {
 	t.Helper()
 	client := st.register(t, name)
-	status, out := st.token(t, st.allowed(t, client, members, canRead))
+	status, out := st.token(t, st.allowed(t, client, members, p))
 	if status != 200 || out["token_type"] != "Bearer" || out["expires_in"] != 3600.0 {
 		t.Fatalf("token answered %d %v", status, out)
 	}
@@ -276,9 +278,8 @@ func TestMcpWait(t *testing.T) {
 
 func TestMcpReach(t *testing.T) {
 	st := newMcpStack(t)
-	access, _ := st.connectTo(t, "Claude", []string{"mira"}, false)
-	st.says(t, "mira", wireOwnerID, "給 Owner 的話")
-	for _, tool := range []string{"connect_member", "send_message"} {
+	access, _ := st.connect(t, "Claude")
+	for _, tool := range []string{"connect_member", "send_message", "read_replies"} {
 		args := map[string]any{"member": "Kip"}
 		if tool == "send_message" {
 			args["message"] = "hi"
@@ -290,20 +291,8 @@ func TestMcpReach(t *testing.T) {
 	if got := st.messages(t, "m-kip"); len(got) != 0 {
 		t.Errorf("Kip got %+v", got)
 	}
-	if _, said, _ := st.call(t, access, "connect_member", map[string]any{"member": "Mira"}); strings.Contains(said, "給 Owner 的話") {
-		t.Errorf("without reading, connect_member says %q", said)
-	}
-	if _, said, _ := st.call(t, access, "send_message", map[string]any{"member": "Mira", "message": "hi"}); said != "Sent to Mira (offline: they see messages when they are back, so no reply comes now)." {
-		t.Errorf("without reading, send_message says %q", said)
-	}
-	if _, out := st.rpc(t, access, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_replies","arguments":{"member":"Mira"}}}`); out["error"] == nil {
-		t.Errorf("without reading, read_replies answered %v", out)
-	}
-	if _, out := st.rpc(t, access, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`); len(out["result"].(map[string]any)["tools"].([]any)) != 2 {
-		t.Errorf("without reading, tools = %v", out)
-	}
 
-	both, _ := st.connectTo(t, "Claude", []string{"mira", "m-kip"}, true)
+	both, _ := st.connectTo(t, "Claude", []string{"mira", "m-kip"}, mcpAll)
 	if _, said, isError := st.call(t, both, "connect_member", map[string]any{"member": "Kip"}); isError || !strings.HasPrefix(said, "Connected to Kip 產品") {
 		t.Errorf("a part of the name: %v %q", isError, said)
 	}
@@ -333,12 +322,86 @@ func TestMcpWaitingCards(t *testing.T) {
 	}
 }
 
+// The owner changes a connection in Settings; the tool keeps its token.
+func TestMcpPermissions(t *testing.T) {
+	st := newMcpStack(t)
+	access, _ := st.connect(t, "Claude")
+	st.says(t, "mira", wireOwnerID, "給 Owner 的話")
+	card := ReplyCard{ID: "rc-m", FromMember: "mira", Kind: "decision", Summary: "要不要", SelectMode: "single", Status: replyCardStatusWaiting, CreatedTS: nowSecs()}
+	if err := st.dal.PutReplyCard(card); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/mcp-connections/" + st.connections(t)[0].ID
+	set := func(body string) {
+		t.Helper()
+		if status, out := st.owner(t, "PATCH", path, body); status != 200 {
+			t.Fatalf("PATCH %s answered %d %v", body, status, out)
+		}
+	}
+	send := map[string]any{"member": "Mira", "message": "hi", "wait": false}
+	read := map[string]any{"member": "Mira"}
+
+	set(`{"can_send":false}`)
+	if _, said, isError := st.call(t, access, "send_message", send); !isError || !strings.Contains(said, "has not let this connection send messages") || len(st.messages(t, "mira")) != 0 {
+		t.Errorf("sending off: %v %q", isError, said)
+	}
+	set(`{"can_send":true,"can_read_messages":false}`)
+	if _, said, isError := st.call(t, access, "send_message", send); isError || !strings.Contains(said, "has not let this connection read") {
+		t.Errorf("sending on, reading off: %v %q", isError, said)
+	}
+	if _, said, _ := st.call(t, access, "read_replies", read); strings.Contains(said, "給 Owner 的話") || !strings.Contains(said, "要不要") {
+		t.Errorf("cards only: %q", said)
+	}
+	set(`{"can_read_messages":true,"can_read_cards":false}`)
+	if _, said, _ := st.call(t, access, "read_replies", read); !strings.Contains(said, "給 Owner 的話") || strings.Contains(said, "要不要") {
+		t.Errorf("messages only: %q", said)
+	}
+	set(`{"can_read_messages":false}`)
+	if _, said, isError := st.call(t, access, "read_replies", read); !isError || strings.Contains(said, "給 Owner 的話") || strings.Contains(said, "要不要") {
+		t.Errorf("reading off: %v %q", isError, said)
+	}
+	set(`{"member_ids":["m-kip"]}`)
+	if _, said, isError := st.call(t, access, "send_message", send); !isError || !strings.Contains(said, "It can talk to: Kip 產品.") {
+		t.Errorf("another member: %v %q", isError, said)
+	}
+	if status, _ := st.owner(t, "PATCH", path, `{"member_ids":["m-none"]}`); status != 422 {
+		t.Errorf("an unknown member answered %d, want 422", status)
+	}
+	if status, _ := st.owner(t, "PATCH", "/api/mcp-connections/mc-none", `{}`); status != 404 {
+		t.Errorf("no such connection answered %d, want 404", status)
+	}
+}
+
+// What the member adds before the owner's next words must not be lost.
+func TestMcpLateAnswer(t *testing.T) {
+	st := newMcpStack(t)
+	access, _ := st.connect(t, "Claude")
+	first := st.says(t, "mira", wireOwnerID, "我查一下")
+	st.says(t, "mira", wireOwnerID, "查到了：三點")
+	st.online(t, "mira")
+	go func() {
+		for range 200 {
+			if len(st.messages(t, "mira")) == 1 {
+				_ = st.dal.inTx(func(tx *writeTx) error {
+					return putChatOn(tx, ChatMessage{ID: "c-late", Sender: "mira", Recipient: wireOwnerID, Body: "好的", TS: nowSecs()})
+				})
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+	_, said, _ := st.call(t, access, "send_message", map[string]any{"member": "Mira", "message": "那就三點", "after": first})
+	if !strings.Contains(said, "查到了：三點") || !strings.Contains(said, "好的") || strings.Contains(said, "我查一下") {
+		t.Errorf("send_message with after = %q", said)
+	}
+}
+
 func TestMcpDisconnect(t *testing.T) {
 	st := newMcpStack(t)
 	claude, claudeRefresh := st.connect(t, "Claude")
 	other, _ := st.connect(t, "ChatGPT")
 	list := st.connections(t)
-	if len(list) != 2 || list[0].ClientName != "Claude" || !list[0].CanRead || !reflect.DeepEqual(list[0].Members, []mcpMemberDTO{{ID: "mira", Name: "Mira"}}) {
+	if len(list) != 2 || list[0].ClientName != "Claude" || !list[0].CanSend || !list[0].CanReadCards || !reflect.DeepEqual(list[0].Members, []mcpMemberDTO{{ID: "mira", Name: "Mira"}}) {
 		t.Fatalf("connections = %+v", list)
 	}
 	path := "/api/mcp-connections/" + list[0].ID
@@ -372,7 +435,7 @@ func TestMcpDisconnect(t *testing.T) {
 
 func TestMcpMemberLeaves(t *testing.T) {
 	st := newMcpStack(t)
-	access, _ := st.connectTo(t, "Claude", []string{"mira", "m-kip"}, true)
+	access, _ := st.connectTo(t, "Claude", []string{"mira", "m-kip"}, mcpAll)
 	if _, err := st.dal.wdb.Exec(`UPDATE member SET roster_status = 'removed' WHERE id = 'm-kip'`); err != nil {
 		t.Fatal(err)
 	}
@@ -483,7 +546,7 @@ func TestMcpConsent(t *testing.T) {
 			}
 		}
 		for name, members := range map[string][]string{"nobody chosen": {}, "an unknown member": {"mira", "m-none"}} {
-			if status, out := st.choose(t, good, "allow", owner, members, true); status != 422 {
+			if status, out := st.choose(t, good, "allow", owner, members, mcpAll); status != 422 {
 				t.Errorf("%s: %d %v, want 422", name, status, out)
 			}
 		}

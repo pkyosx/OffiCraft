@@ -80,6 +80,7 @@ import type {
   McpConnection,
   McpConsent,
   McpConsentAnswer,
+  McpPermissions,
   WebhookCreateInput,
   WebhookUpdate,
   WebhookRequestLog,
@@ -4127,6 +4128,23 @@ const mockApiImpl = {
     return mockMcpConnections;
   },
 
+  async updateMcpConnection(
+    connectionId: string,
+    change: Partial<McpPermissions> & { memberIds?: string[] },
+  ): Promise<McpConnection> {
+    const { memberIds, ...permissions } = change;
+    mockMcpConnections = mockMcpConnections.map((c) =>
+      c.id !== connectionId
+        ? c
+        : {
+            ...c,
+            permissions: { ...c.permissions, ...permissions },
+            members: memberIds ? mockMcpMembers().filter((m) => memberIds.includes(m.id)) : c.members,
+          },
+    );
+    return mockMcpConnections.find((c) => c.id === connectionId)!;
+  },
+
   async disconnectMcpTool(connectionId: string): Promise<McpConnection[]> {
     mockMcpConnections = mockMcpConnections.filter((c) => c.id !== connectionId);
     return mockMcpConnections;
@@ -4135,10 +4153,7 @@ const mockApiImpl = {
   async answerMcpConsent(_query: string, answer?: McpConsentAnswer): Promise<McpConsent> {
     return {
       clientName: "Claude",
-      members: [
-        { id: "mira", name: "Mira" },
-        { id: "m-1", name: "產品規劃" },
-      ],
+      members: mockMcpMembers(),
       redirectHost: "claude.ai",
       redirectUrl: answer ? "/" : "",
     };
@@ -9387,11 +9402,13 @@ for (const write of [
   };
 }
 
+const mockMcpMembers = () => wireMembers.map(({ id, name }) => ({ id, name }));
+
 let mockMcpConnections: McpConnection[] = [
   {
     id: "mc-000000000001",
     clientName: "Claude",
-    canRead: true,
+    permissions: { canSend: true, canReadMessages: true, canReadCards: false },
     members: [{ id: "mira", name: "Mira" }],
     createdTs: Date.now() / 1000 - 7000,
     lastUsedTs: Date.now() / 1000 - 120,

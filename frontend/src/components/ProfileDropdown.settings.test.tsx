@@ -507,7 +507,7 @@ describe("ProfileDropdown · menu levels", () => {
     }
   });
 
-  it("account security opens a sub-list of password, two-step verification, passkeys, the encrypted channel and AI tools", () => {
+  it("account security opens a sub-list of password, two-step verification, passkeys and the encrypted channel", () => {
     const utils = renderMenu();
     fireEvent.click(utils.getByText("帳號安全"));
     expect(backText(utils.container)).toBe("帳號安全");
@@ -516,14 +516,13 @@ describe("ProfileDropdown · menu levels", () => {
       ["兩步驟驗證", ""],
       ["通行密鑰", ""],
       ["加密通道", ""],
-      ["AI 工具連接", ""],
     ]);
   });
 
   it("each security screen's Back returns to the sub-list, and the sub-list's Back to the first level", async () => {
     const utils = renderMenu();
     fireEvent.click(utils.getByText("帳號安全"));
-    for (const entry of ["修改密碼", "兩步驟驗證", "通行密鑰", "加密通道", "AI 工具連接"]) {
+    for (const entry of ["修改密碼", "兩步驟驗證", "通行密鑰", "加密通道"]) {
       fireEvent.click(utils.getByText(entry));
       expect(backText(utils.container)).toBe(entry);
       fireEvent.click(utils.container.querySelector(".profile-dd__back")!);

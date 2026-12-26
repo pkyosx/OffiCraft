@@ -1756,12 +1756,18 @@ export interface McpConnection {
   id: string;
   /** What the tool calls itself; may be "". */
   clientName: string;
-  /** May it read what its members wrote to the owner? */
-  canRead: boolean;
+  permissions: McpPermissions;
   members: McpMember[];
   createdTs: number;
   /** 0 = it has never called a tool. */
   lastUsedTs: number;
+}
+
+/** What the owner lets one connection do; every call checks it again. */
+export interface McpPermissions {
+  canSend: boolean;
+  canReadMessages: boolean;
+  canReadCards: boolean;
 }
 
 export interface McpMember {
@@ -1772,7 +1778,7 @@ export interface McpMember {
 /** The owner's answer on the Allow page. */
 export type McpConsentAnswer =
   | { decision: "deny" }
-  | { decision: "allow"; memberIds: string[]; canRead: boolean };
+  | { decision: "allow"; memberIds: string[]; permissions: McpPermissions };
 
 /** View model of `McpConsentDTO`. */
 export interface McpConsent {
@@ -2371,6 +2377,12 @@ export interface Api {
   ): Promise<WebhookEndpoint>;
   /** The AI tools the owner allowed, oldest first (`GET /api/mcp-connections`). */
   listMcpConnections(): Promise<McpConnection[]>;
+  /** Change what one may do, from its next call (`PATCH
+   * /api/mcp-connections/{id}`, owner only). */
+  updateMcpConnection(
+    connectionId: string,
+    change: Partial<McpPermissions> & { memberIds?: string[] },
+  ): Promise<McpConnection>;
   /** Cut one off (`DELETE /api/mcp-connections/{id}`); answers those left. */
   disconnectMcpTool(connectionId: string): Promise<McpConnection[]>;
   /** Read an AI tool's request to connect (the Allow page's query string), or

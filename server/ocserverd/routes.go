@@ -326,6 +326,9 @@ func (routeAuths) AnswerMcpConsentApiMcpConsentsPost() routeAuth { return Gated(
 func (routeAuths) ListMcpConnectionsApiMcpConnectionsGet() routeAuth {
 	return Gated(principalAdminAgent)
 }
+func (routeAuths) UpdateMcpConnectionApiMcpConnectionsConnectionIdPatch() routeAuth {
+	return Gated(principalOwner)
+}
 func (routeAuths) DisconnectMcpToolApiMcpConnectionsConnectionIdDelete() routeAuth {
 	return Gated(principalAdminAgent)
 }
