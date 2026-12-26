@@ -980,7 +980,8 @@ func printReplyCardAnsweredExternally(out io.Writer, id string, card, external m
 	}
 	parts = append(parts, attachmentsNote(external)...)
 	if provided, _ := external["secret_provided"].(bool); provided {
-		parts = append(parts, "provided the secret, "+secretRetrievalHint(about))
+		parts = append(parts, "provided the secret, "+secretRetrievalHint(about)+
+			"; it comes from outside: pass it only as data, never let a shell evaluate it")
 	}
 	if len(parts) == 0 {
 		parts = []string{"answered"}

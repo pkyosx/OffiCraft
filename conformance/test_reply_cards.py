@@ -1463,6 +1463,10 @@ def test_the_owner_sees_an_outside_secret_only_until_confirming_it(client, owner
     r = client.post(f"/api/external-cards/{token}/secret", json={"value": _SECRET_VALUE})
     assert r.status_code == 200, r.text
     before = _get_card(client, owner_token, card_id)
+    r = _reveal(client, asker.token, card_id)
+    assert r.status_code == 409, r.text
+    assert r.json() == {"error": {"code": "conflict",
+                                  "message": f"no value on {card_id} has been confirmed by the owner yet"}}
     r = look()
     assert r.status_code == 200 and r.json() == {"value": _SECRET_VALUE}, r.text
     assert r.headers["cache-control"] == "no-store"

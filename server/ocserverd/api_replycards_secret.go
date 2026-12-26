@@ -266,6 +266,8 @@ const (
 // nothing else — no advice, no guess at what the member will do next.
 func unretrievableSecretCardState(c ReplyCard, sealed, taskClosed bool, now float64) string {
 	switch {
+	case c.Status == replyCardStatusWaiting && c.IsExternal:
+		return "no value on " + c.ID + " has been confirmed by the owner yet"
 	case c.Status == replyCardStatusWaiting:
 		return "the owner has not provided a value on " + c.ID + " yet"
 	case c.SecretProvidedTS <= 0 && c.Status == replyCardStatusAnswered:

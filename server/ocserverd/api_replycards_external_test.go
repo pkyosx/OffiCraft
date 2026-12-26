@@ -1894,12 +1894,20 @@ func TestUnconfirmedExternalAnswerReachesNoMember(t *testing.T) {
 		}
 	})
 
-	t.Run("retrieving the secret", func(t *testing.T) {
-		status, data := f.reveal(t, f.kip, secret)
-		if status != http.StatusConflict {
-			t.Fatalf("want 409, got %d %v", status, data)
+	t.Run("retrieving the secret reads the same as when nobody has answered", func(t *testing.T) {
+		unanswered := newAPITestExternalFixture(t)
+		empty := apiTestOpenReplyCard(t, unanswered.h, unanswered.kip,
+			`{"kind":"secret","summary":"k","options":[],"external":true,"external_waiting_for":"Amy","linked_task":null}`)
+		for _, c := range []struct {
+			f    apiTestExternalFixture
+			card string
+		}{{f, secret}, {unanswered, empty}} {
+			status, data := c.f.reveal(t, c.f.kip, c.card)
+			if status != http.StatusConflict {
+				t.Fatalf("want 409, got %d %v", status, data)
+			}
+			apiWantError(t, data, "conflict", "no value on "+c.card+" has been confirmed by the owner yet")
 		}
-		apiWantError(t, data, "conflict", "the owner has not provided a value on "+secret+" yet")
 	})
 
 	t.Run("log", func(t *testing.T) {
