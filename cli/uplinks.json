@@ -1131,7 +1131,7 @@
     {
       "id": "warden-installcmd-hop",
       "source": "cli/ocwarden/main.go",
-      "callsite": "return installCmd(env, out, force)",
+      "callsite": "return installCmd(env, out, args.force)",
       "kind": "seam",
       "seam_reason": "hop: the `install` verb, reaching warden-install-runinstall; its own requests are declared on their own callsites."
     },

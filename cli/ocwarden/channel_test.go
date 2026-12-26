@@ -446,8 +446,13 @@ func useFreshTransports(t *testing.T) {
 // startWarden runs setupChannel the way a freshly started warden does.
 func startWarden(t *testing.T, base, home string, logs *logLines) *channelSetup {
 	t.Helper()
+	return startWardenWithEnv(t, base, homeEnv(home), logs)
+}
+
+func startWardenWithEnv(t *testing.T, base string, env func(string) string, logs *logLines) *channelSetup {
+	t.Helper()
 	useFreshTransports(t)
-	ch := setupChannel(Config{Base: base, Token: testWardenToken, ID: "m-1"}, homeEnv(home), logs.logf)
+	ch := setupChannel(Config{Base: base, Token: testWardenToken, ID: "m-1"}, env, logs.logf)
 	if ch != nil && ch.entry != nil {
 		t.Cleanup(ch.entry.close)
 	}
