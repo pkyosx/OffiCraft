@@ -409,11 +409,7 @@ func (s *apiServer) HandleChannelJoinStartApiChannelJoinStartPost(w http.Respons
 		writeError(w, http.StatusServiceUnavailable, channelUnavailableMsg)
 		return
 	}
-	from, err := s.passwordJoinSourceOf(r)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
+	from := s.passwordJoinSourceOf(r)
 	if from.consolePageOrigin != "" {
 		allowed, err := consolePageAllowsOn(s.dal.rdb, from.consolePageOrigin)
 		if err != nil {
@@ -552,11 +548,7 @@ func (s *apiServer) HandleChannelJoinFinishApiChannelJoinFinishPost(w http.Respo
 		writeError(w, http.StatusUnprocessableEntity, refusal)
 		return
 	}
-	from, err := s.passwordJoinSourceOf(r)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
+	from := s.passwordJoinSourceOf(r)
 	label := "browser"
 	if l := strings.TrimSpace(p.Label); l != "" {
 		label = truncateRunes(l, channelKeyLabelMaxRunes)

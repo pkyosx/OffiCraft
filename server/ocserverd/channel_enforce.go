@@ -763,7 +763,7 @@ func cmdChannelEnforce(args []string, env func(string) string, out io.Writer) in
 
 func printConsolePageTurnedOff(off consolePageTurnedOff, out io.Writer) {
 	if off.pageUnreadable {
-		fmt.Fprintln(out, "[ocserverd] WARN: the console page setting ("+settingConsolePage+") was damaged; the page is now off and its address is the default one again")
+		fmt.Fprintln(out, "[ocserverd] WARN: the console page setting ("+settingConsolePage+") was damaged; the page is now off")
 	}
 	switch {
 	case off.page.Enabled:

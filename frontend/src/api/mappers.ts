@@ -1815,7 +1815,7 @@ export function toChannelStatus(w: WireChannelStatus): ChannelStatusView {
 }
 
 export function toConsolePage(w: WireConsolePage): ConsolePageView {
-  return { enabled: w.enabled, url: w.url, defaultUrl: w.default_url };
+  return { enabled: w.enabled, url: w.url };
 }
 
 export function toPasskey(w: WirePasskey): PasskeyView {

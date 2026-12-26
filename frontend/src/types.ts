@@ -1192,7 +1192,6 @@ export interface ChannelStatusView {
 export interface ConsolePageView {
   enabled: boolean;
   url: string;
-  defaultUrl: string;
 }
 
 /** What POST /api/channel/migration/ask-assistant did; an outcome this build
