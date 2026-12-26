@@ -1847,9 +1847,11 @@ type ReplyCard struct {
 	AnswerText         string
 	AnswerReplyExcerpt string
 	AnswerAttachments  []any
-	Attachments        []any
-	TaskID             string
-	TaskStepID         string
+	// The AI tool the answer came through; "" for one given in OffiCraft.
+	AnsweredVia string
+	Attachments []any
+	TaskID      string
+	TaskStepID  string
 	// 0 = not snoozed. A stamp the clock has passed stays stored; readers
 	// compare it with now (replyCardSnoozedUntil).
 	SnoozedUntilTS float64
@@ -1869,7 +1871,7 @@ const replyCardColumns = `id, from_member, kind, summary, body, options,
 	answer_option_idxs, answer_text, answer_attachments, attachments,
 	task_id, task_step_id, answer_reply_excerpt, snoozed_until_ts,
 	secret_provided_ts, secret_retrieved_ts, secret_destroy_after_ts,
-	secret_destroyed_ts, secret_destroyed_reason`
+	secret_destroyed_ts, secret_destroyed_reason, answered_via`
 
 func scanReplyCard(row interface{ Scan(...any) error }) (ReplyCard, error) {
 	var c ReplyCard
@@ -1882,7 +1884,7 @@ func scanReplyCard(row interface{ Scan(...any) error }) (ReplyCard, error) {
 		&optionIdxs, &c.AnswerText, &answerAttachments, &attachments,
 		&c.TaskID, &c.TaskStepID, &c.AnswerReplyExcerpt, &c.SnoozedUntilTS,
 		&c.SecretProvidedTS, &c.SecretRetrievedTS, &c.SecretDestroyAfterTS,
-		&c.SecretDestroyedTS, &c.SecretDestroyedReason,
+		&c.SecretDestroyedTS, &c.SecretDestroyedReason, &c.AnsweredVia,
 	)
 	if err != nil {
 		return ReplyCard{}, err
@@ -2144,7 +2146,7 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 	}
 	_, err = ex.Exec(`
 		INSERT INTO reply_card (`+replyCardColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET
 			from_member = excluded.from_member, kind = excluded.kind,
 			summary = excluded.summary, body = excluded.body,
@@ -2164,14 +2166,15 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 			secret_retrieved_ts = excluded.secret_retrieved_ts,
 			secret_destroy_after_ts = excluded.secret_destroy_after_ts,
 			secret_destroyed_ts = excluded.secret_destroyed_ts,
-			secret_destroyed_reason = excluded.secret_destroyed_reason`,
+			secret_destroyed_reason = excluded.secret_destroyed_reason,
+			answered_via = excluded.answered_via`,
 		c.ID, c.FromMember, c.Kind, c.Summary, c.Body, string(optionsBlob),
 		selectMode, c.Status, c.CreatedTS, c.AnsweredTS, c.ExpiredTS,
 		c.ChatMessageID,
 		optionIdxs, c.AnswerText, string(answerAttachmentsBlob),
 		string(attachmentsBlob), c.TaskID, c.TaskStepID, c.AnswerReplyExcerpt,
 		snoozedUntil, c.SecretProvidedTS, c.SecretRetrievedTS, c.SecretDestroyAfterTS,
-		c.SecretDestroyedTS, c.SecretDestroyedReason,
+		c.SecretDestroyedTS, c.SecretDestroyedReason, c.AnsweredVia,
 	)
 	return err
 }

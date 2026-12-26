@@ -1,4 +1,4 @@
-"""An `mcp_oauth` webhook endpoint from the tool's first call to its disconnect.
+"""An AI tool at `/mcp` from its first call to its disconnect.
 
 The routes only make sense in this order (each step needs what the one before
 returned), so they are pinned as one flow instead of one happy row each.
@@ -27,21 +27,15 @@ def test_connect_send_and_disconnect(
     client: httpx.Client, owner_token: str, agent_a: AgentIdentity
 ) -> None:
     owner = _auth(owner_token)
-    member, endpoint = agent_a.member_id, f"conf-mcp-{uuid.uuid4().hex[:8]}"
-    r = client.post(
-        f"/api/members/{member}/webhooks",
-        json={"endpoint_id": endpoint, "platform": "mcp_oauth"},
-        headers=owner,
-    )
-    assert r.status_code == 200 and r.json()["connections"] == [], r.text
-    address = f"/mcp/{member}/{endpoint}"
+    member, text = agent_a.member_id, f"hello {uuid.uuid4().hex[:8]}"
+    address = "/mcp"
     call = {
         "jsonrpc": "2.0",
         "id": 1,
         "method": "tools/call",
         "params": {
             "name": "send_message",
-            "arguments": {"topic": "conf", "message": f"hello {endpoint}"},
+            "arguments": {"member": member, "message": text, "wait": False},
         },
     }
 
@@ -68,8 +62,6 @@ def test_connect_send_and_disconnect(
 
     challenge = hashlib.sha256(VERIFIER.encode()).digest()
     consent = {
-        "member_id": member,
-        "endpoint_id": endpoint,
         "query": "?"
         + urlencode(
             {
@@ -124,19 +116,38 @@ def test_connect_send_and_disconnect(
     assert r.status_code == 200 and r.json()["result"]["isError"] is False, r.text
     r = client.get("/api/chat", params={"with": member}, headers=owner)
     assert r.status_code == 200, r.text
-    got = [m for m in r.json()["messages"] if m["from"] == f"hook:{endpoint}"]
-    assert len(got) == 1 and f"hello {endpoint}" in got[0]["body"], got
-    assert "Conf tool" in got[0]["body"], got
+    got = [m for m in r.json()["messages"] if m["body"] == text]
+    assert len(got) == 1 and got[0]["from"] == "owner", got
+    assert got[0]["meta"] == {"via_mcp": "Conf tool"}, got
+
+    # No other route writes the mark.
+    r = client.post(
+        "/api/chat",
+        json={"to": member, "body": f"{text} typed", "meta": {"via_mcp": "Conf tool"}},
+        headers=owner,
+    )
+    assert r.status_code == 200, r.text
+    r = client.get("/api/chat", params={"ids": r.json()["id"]}, headers=owner)
+    assert r.json()["messages"][0]["meta"] == {}, r.text
 
     # The tool's token is no OffiCraft credential.
     assert client.get("/api/members", headers=access).status_code == 401
 
-    r = client.get(f"/api/members/{member}/webhooks", headers=owner)
-    listed = next(e for e in r.json() if e["endpoint_id"] == endpoint)["connections"]
-    assert len(listed) == 1 and listed[0]["client_name"] == "Conf tool", listed
-    r = client.delete(
-        f"/api/members/{member}/webhooks/{endpoint}/connections/{listed[0]['id']}",
-        headers=owner,
-    )
-    assert r.status_code == 200 and r.json()["connections"] == [], r.text
+    r = client.get("/api/mcp-connections", headers=owner)
+    assert r.status_code == 200, r.text
+    listed = [c for c in r.json() if c["client_name"] == "Conf tool"]
+    assert len(listed) == 1, r.text
+    connection = listed[0]
+    assert (connection["can_read"], connection["can_write"]) == (True, True), connection
+    assert connection["all_members"] is True, connection
+    path = f"/api/mcp-connections/{connection['id']}"
+
+    r = client.patch(path, json={"can_write": False}, headers=owner)
+    assert r.status_code == 200 and r.json()["can_write"] is False, r.text
+    r = client.post(address, json=call, headers=access)
+    assert r.status_code == 200 and r.json()["result"]["isError"] is True, r.text
+
+    r = client.delete(path, headers=owner)
+    assert r.status_code == 200, r.text
+    assert connection["id"] not in [c["id"] for c in r.json()], r.text
     assert client.post(address, json=call, headers=access).status_code == 401

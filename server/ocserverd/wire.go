@@ -640,6 +640,7 @@ func replyCardAnswerDTOOf(c ReplyCard) *replyCardAnswerDTO {
 		Text:         c.AnswerText,
 		ReplyExcerpt: c.AnswerReplyExcerpt,
 		Attachments:  attachmentDTOsFromRefs(c.AnswerAttachments),
+		AnsweredVia:  c.AnsweredVia,
 	}
 }
 
@@ -1059,6 +1060,7 @@ type replyCardAnswerDTO struct {
 	Text         string              `json:"text"`
 	ReplyExcerpt string              `json:"reply_excerpt,omitempty"`
 	Attachments  []chatAttachmentDTO `json:"attachments"`
+	AnsweredVia  string              `json:"answered_via,omitempty"`
 }
 
 type replyCardDTO struct {
@@ -1119,6 +1121,7 @@ type replyCardAnswerBriefDTO struct {
 	Text         string   `json:"text"`
 	ReplyExcerpt string   `json:"reply_excerpt,omitempty"`
 	Attachments  int      `json:"attachments"`
+	AnsweredVia  string   `json:"answered_via,omitempty"`
 }
 
 type replyCardCountDTO struct {
@@ -2656,21 +2659,21 @@ type mcpMemberDTO struct {
 }
 
 type mcpConnectionDTO struct {
-	ID              string         `json:"id"`
-	ClientName      string         `json:"client_name"`
-	CanSend         bool           `json:"can_send"`
-	CanReadMessages bool           `json:"can_read_messages"`
-	CanReadCards    bool           `json:"can_read_cards"`
-	Members         []mcpMemberDTO `json:"members"`
-	CreatedTS       float64        `json:"created_ts"`
-	LastUsedTS      float64        `json:"last_used_ts"`
+	ID           string         `json:"id"`
+	ClientName   string         `json:"client_name"`
+	CanRead      bool           `json:"can_read"`
+	CanWrite     bool           `json:"can_write"`
+	AllMembers   bool           `json:"all_members"`
+	AllOutsource bool           `json:"all_outsource"`
+	Members      []mcpMemberDTO `json:"members"`
+	CreatedTS    float64        `json:"created_ts"`
+	LastUsedTS   float64        `json:"last_used_ts"`
 }
 
 type mcpConsentDTO struct {
-	ClientName   string         `json:"client_name"`
-	Members      []mcpMemberDTO `json:"members"`
-	RedirectHost string         `json:"redirect_host"`
-	RedirectURL  string         `json:"redirect_url"`
+	ClientName   string `json:"client_name"`
+	RedirectHost string `json:"redirect_host"`
+	RedirectURL  string `json:"redirect_url"`
 }
 
 type scheduledMessageDTO struct {

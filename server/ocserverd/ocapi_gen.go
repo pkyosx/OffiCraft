@@ -2919,14 +2919,17 @@ type MarkChatReadDTO struct {
 
 // McpConnectionDTO One AI tool the owner allowed. Its credentials are on no wire.
 type McpConnectionDTO struct {
-	// CanReadCards May read its members' reply cards that wait for the owner's answer.
-	CanReadCards bool `json:"can_read_cards"`
+	// AllMembers Covers every staff and outsource member on the roster at the moment of each call, later ones included. `members` and `all_outsource` are kept but do not count meanwhile.
+	AllMembers bool `json:"all_members"`
 
-	// CanReadMessages May read what its members wrote to the owner.
-	CanReadMessages bool `json:"can_read_messages"`
+	// AllOutsource Covers every outsource member on the roster at the moment of each call, later ones included. Outsource members cannot be picked singly. Kept, but does not count, while `all_members` is on.
+	AllOutsource bool `json:"all_outsource"`
 
-	// CanSend May send messages to its members.
-	CanSend bool `json:"can_send"`
+	// CanRead May read, with each member it covers: the conversation between the member and the owner, the member's reply cards that wait for the owner, and the tasks the member executes.
+	CanRead bool `json:"can_read"`
+
+	// CanWrite May send messages to the members it covers and answer their reply cards, as the owner.
+	CanWrite bool `json:"can_write"`
 
 	// ClientName The name the tool gave itself; may be empty.
 	ClientName string `json:"client_name"`
@@ -2940,22 +2943,25 @@ type McpConnectionDTO struct {
 	// LastUsedTs When it last called a tool; 0.0 when it never has.
 	LastUsedTs *float64 `json:"last_used_ts,omitempty"`
 
-	// Members The members it may talk to.
+	// Members The staff members picked one by one; it reaches them while `all_members` is off. May be empty.
 	Members []McpMemberDTO `json:"members"`
 }
 
 // McpConnectionUpdateDTO What the owner changes about one connection; a field left out stays.
 type McpConnectionUpdateDTO struct {
-	// CanReadCards May read its members' reply cards that wait for the owner's answer.
-	CanReadCards *bool `json:"can_read_cards,omitempty"`
+	// AllMembers Covers every staff and outsource member on the roster at the moment of each call, later ones included. `members` and `all_outsource` are kept but do not count meanwhile.
+	AllMembers *bool `json:"all_members,omitempty"`
 
-	// CanReadMessages May read what its members wrote to the owner.
-	CanReadMessages *bool `json:"can_read_messages,omitempty"`
+	// AllOutsource Covers every outsource member on the roster at the moment of each call, later ones included. Outsource members cannot be picked singly. Kept, but does not count, while `all_members` is on.
+	AllOutsource *bool `json:"all_outsource,omitempty"`
 
-	// CanSend May send messages to its members.
-	CanSend *bool `json:"can_send,omitempty"`
+	// CanRead May read, with each member it covers: the conversation between the member and the owner, the member's reply cards that wait for the owner, and the tasks the member executes.
+	CanRead *bool `json:"can_read,omitempty"`
 
-	// MemberIds Replaces the members it may talk to; may be empty.
+	// CanWrite May send messages to the members it covers and answer their reply cards, as the owner.
+	CanWrite *bool `json:"can_write,omitempty"`
+
+	// MemberIds Replaces the staff members picked one by one; may be empty. An outsource member's id is refused like an unknown one.
 	MemberIds *[]string `json:"member_ids,omitempty"`
 }
 
@@ -2963,9 +2969,6 @@ type McpConnectionUpdateDTO struct {
 type McpConsentDTO struct {
 	// ClientName The name the tool gave itself; not verified, may be empty.
 	ClientName string `json:"client_name"`
-
-	// Members Every member that can be chosen.
-	Members []McpMemberDTO `json:"members"`
 
 	// RedirectHost The site the browser returns to.
 	RedirectHost string `json:"redirect_host"`
@@ -2976,20 +2979,8 @@ type McpConsentDTO struct {
 
 // McpConsentRequestDTO A tool's request to connect, as the Allow page received it, and the owner's answer.
 type McpConsentRequestDTO struct {
-	// CanReadCards May read its members' reply cards that wait for the owner's answer. Read only with `allow`.
-	CanReadCards *bool `json:"can_read_cards,omitempty"`
-
-	// CanReadMessages May read what its members wrote to the owner. Read only with `allow`.
-	CanReadMessages *bool `json:"can_read_messages,omitempty"`
-
-	// CanSend May send messages to its members. Read only with `allow`.
-	CanSend *bool `json:"can_send,omitempty"`
-
 	// Decision Omit to read the request without answering it.
 	Decision *McpConsentRequestDTODecision `json:"decision,omitempty"`
-
-	// MemberIds The members the tool may talk to; read only with `allow`.
-	MemberIds *[]string `json:"member_ids,omitempty"`
 
 	// Query The Allow page's query string, unchanged.
 	Query string `json:"query"`
@@ -2998,7 +2989,7 @@ type McpConsentRequestDTO struct {
 // McpConsentRequestDTODecision Omit to read the request without answering it.
 type McpConsentRequestDTODecision string
 
-// McpMemberDTO A member an AI tool may talk to.
+// McpMemberDTO A staff member picked for an AI tool.
 type McpMemberDTO struct {
 	Id   string `json:"id"`
 	Name string `json:"name"`
@@ -3639,7 +3630,9 @@ type ReleaseCheckDTO struct {
 
 // ReplyCardAnswerBriefDTO The decision DIGEST on a light answered list row (“list_reply_cards“): “option_idxs“ (null = free text only) plus “options“ — the ORIGINAL wording of EVERY circled option, one entry per “option_idxs“ entry and in the same order, “text“ truncated to a preview, and “attachments“ as a COUNT. The full answer (the untruncated text, the attachment refs) rides “get_reply_card“.
 type ReplyCardAnswerBriefDTO struct {
-	Attachments *int `json:"attachments,omitempty"`
+	// AnsweredVia The name of the AI tool this answer came through (`/mcp`). Absent for an answer given in OffiCraft, a revision included. Set by the server only.
+	AnsweredVia *string `json:"answered_via,omitempty"`
+	Attachments *int    `json:"attachments,omitempty"`
 
 	// OptionIdxs Indices into ``options`` of every option that was circled; ``null`` when the card was answered with free text / attachments only, or is not answered yet. The server stores it DEDUPED and ASCENDING, so ``[2,0]`` and ``[0,2]`` are indistinguishable once stored. A ``single`` card accepts at most one index (two is a 400).
 	OptionIdxs *[]int `json:"option_idxs"`
@@ -3654,6 +3647,8 @@ type ReplyCardAnswerBriefDTO struct {
 
 // ReplyCardAnswerDTO The stored answer on an answered reply card. “option_idxs“ is null for a pure free-text answer, otherwise the deduped, ascending list of every circled option's index; “attachments“ are served refs into the shared chat-attachment store.
 type ReplyCardAnswerDTO struct {
+	// AnsweredVia The name of the AI tool this answer came through (`/mcp`). Absent for an answer given in OffiCraft, a revision included. Set by the server only.
+	AnsweredVia *string              `json:"answered_via,omitempty"`
 	Attachments *[]ChatAttachmentDTO `json:"attachments,omitempty"`
 
 	// OptionIdxs Indices into ``options`` of every option that was circled; ``null`` when the card was answered with free text / attachments only, or is not answered yet. The server stores it DEDUPED and ASCENDING, so ``[2,0]`` and ``[0,2]`` are indistinguishable once stored. A ``single`` card accepts at most one index (two is a 400).

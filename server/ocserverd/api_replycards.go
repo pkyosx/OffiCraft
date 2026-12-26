@@ -590,6 +590,7 @@ func (s *apiServer) replyCardListItemOf(c ReplyCard) (replyCardListItemDTO, erro
 			Text:         replyCardAnswerPreview(c.AnswerText),
 			ReplyExcerpt: replyCardAnswerPreview(c.AnswerReplyExcerpt),
 			Attachments:  len(c.AnswerAttachments),
+			AnsweredVia:  c.AnsweredVia,
 		}
 	}
 	dto.SnoozedUntilTS = replyCardSnoozedUntil(c, nowSecs())
@@ -704,54 +705,59 @@ func (s *apiServer) applyReplyCardAnswer(w http.ResponseWriter, r *http.Request,
 	if !decodeJSONBody(w, r, &body) {
 		return
 	}
+	settled, err := s.answerReplyCard(card, body, "", gate, requestTrigger(r))
+	if err != nil {
+		writeTxError(w, err)
+		return
+	}
+	s.writeReplyCardTransitionReceipt(w, settled)
+}
+
+// answerReplyCard judges, stores and announces the owner's answer. via names the
+// AI tool it came through, "" for one given in OffiCraft.
+func (s *apiServer) answerReplyCard(
+	card ReplyCard, body ReplyCardAnswerPostDTO, via string, gate replyCardGate, trigger string,
+) (ReplyCard, error) {
+	refuse := func(msg string) (ReplyCard, error) {
+		return ReplyCard{}, refuseInTx(http.StatusBadRequest, msg)
+	}
 	var optionIdxs []int
 	if body.OptionIdxs != nil {
 		optionIdxs = normalizeAnswerOptionIdxs(*body.OptionIdxs)
 	}
 	for _, idx := range optionIdxs {
 		if idx < 0 || idx >= len(card.Options) {
-			writeError(w, http.StatusBadRequest, "option_idxs out of range")
-			return
+			return refuse("option_idxs out of range")
 		}
 	}
 	if card.SelectMode != replyCardSelectModeMulti && len(optionIdxs) > 1 {
-		writeError(w, http.StatusBadRequest,
-			"this card is single-select: option_idxs may carry at most one index")
-		return
+		return refuse("this card is single-select: option_idxs may carry at most one index")
 	}
 	var inputs []ChatAttachmentInputDTO
 	if body.Attachments != nil {
 		inputs = *body.Attachments
 	}
 	if len(inputs) > chatAttachmentsMaxCount {
-		writeError(w, http.StatusBadRequest,
-			"an answer may carry at most 10 attachments")
-		return
+		return refuse("an answer may carry at most 10 attachments")
 	}
 	for _, a := range inputs {
 		if strOrEmpty(a.DataB64) != "" {
-			writeError(w, http.StatusBadRequest, replyCardAnswerInlineAttachmentMsg)
-			return
+			return refuse(replyCardAnswerInlineAttachmentMsg)
 		}
 	}
 	resolved, status, problem := s.resolveChatAttachmentInputs(inputs)
 	if problem != "" {
-		writeError(w, status, problem)
-		return
+		return ReplyCard{}, refuseInTx(status, problem)
 	}
 	text := trimmedOrEmpty(body.Text)
 	// ⚠️ Not checked against the card's text: a selection of the rendered card
 	// need not appear verbatim in its raw markdown.
 	excerpt := trimmedOrEmpty(body.ReplyExcerpt)
 	if n := utf8.RuneCountInString(excerpt); n > chatReplyExcerptMaxChars {
-		writeError(w, http.StatusBadRequest,
-			fmt.Sprintf(replyCardExcerptTooLongMsg, n, chatReplyExcerptMaxChars))
-		return
+		return refuse(fmt.Sprintf(replyCardExcerptTooLongMsg, n, chatReplyExcerptMaxChars))
 	}
 	if len(optionIdxs) == 0 && text == "" && len(resolved) == 0 {
-		writeError(w, http.StatusBadRequest,
-			"answer must carry an option, text, or an attachment")
-		return
+		return refuse("answer must carry an option, text, or an attachment")
 	}
 	refs, fresh := pendingAttachments(resolved)
 	now := nowSecs()
@@ -768,15 +774,15 @@ func (s *apiServer) applyReplyCardAnswer(w http.ResponseWriter, r *http.Request,
 		cur.AnswerText = text
 		cur.AnswerReplyExcerpt = excerpt
 		cur.AnswerAttachments = refs
+		cur.AnsweredVia = via
 		return nil
 	})
 	if err != nil {
-		writeTxError(w, err)
-		return
+		return ReplyCard{}, err
 	}
-	s.publishReplyCard(settled, requestTrigger(r))
-	s.announceCardHoldRelease(rel, requestTrigger(r))
-	s.writeReplyCardTransitionReceipt(w, settled)
+	s.publishReplyCard(settled, trigger)
+	s.announceCardHoldRelease(rel, trigger)
+	return settled, nil
 }
 
 // replyCardGate refuses a transition from the card (and, through getTask, its

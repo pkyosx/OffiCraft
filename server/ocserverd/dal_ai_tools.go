@@ -8,7 +8,7 @@ import (
 // McpPermissions is what the owner turned on for one connection. Every call
 // reads it again, so a change counts from the next one.
 type McpPermissions struct {
-	Send, ReadMessages, ReadCards bool
+	Read, Write bool
 }
 
 // McpConnection is one AI tool the owner allowed (api_mcp_inlet.go).
@@ -17,6 +17,9 @@ type McpConnection struct {
 	ClientHash string
 	ClientName string
 	McpPermissions
+	// Both cover whoever is on the roster at the moment of the call. While
+	// AllMembers is on, AllOutsource and the picked staff stay stored but do not count.
+	AllMembers, AllOutsource bool
 	// AccessSecret signs this connection's access tokens; it is on no wire.
 	AccessSecret string
 	RefreshHash  string
@@ -24,11 +27,11 @@ type McpConnection struct {
 	LastUsedTS   float64
 }
 
-const mcpConnectionColumns = `id, client_hash, client_name, can_send, can_read_messages, can_read_cards, access_secret, refresh_hash, created_ts, last_used_ts`
+const mcpConnectionColumns = `id, client_hash, client_name, can_read, can_write, all_members, all_outsource, access_secret, refresh_hash, created_ts, last_used_ts`
 
 func scanMcpConnection(row interface{ Scan(...any) error }) (*McpConnection, error) {
 	var c McpConnection
-	err := row.Scan(&c.ID, &c.ClientHash, &c.ClientName, &c.Send, &c.ReadMessages, &c.ReadCards, &c.AccessSecret, &c.RefreshHash, &c.CreatedTS, &c.LastUsedTS)
+	err := row.Scan(&c.ID, &c.ClientHash, &c.ClientName, &c.Read, &c.Write, &c.AllMembers, &c.AllOutsource, &c.AccessSecret, &c.RefreshHash, &c.CreatedTS, &c.LastUsedTS)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -39,7 +42,11 @@ func scanMcpConnection(row interface{ Scan(...any) error }) (*McpConnection, err
 }
 
 func (d *DAL) GetMcpConnection(id string) (*McpConnection, error) {
-	return scanMcpConnection(d.rdb.QueryRow(`SELECT `+mcpConnectionColumns+` FROM ai_tool_connection WHERE id = ?`, id))
+	return getMcpConnectionOn(d.rdb, id)
+}
+
+func getMcpConnectionOn(q sqlRowQuerier, id string) (*McpConnection, error) {
+	return scanMcpConnection(q.QueryRow(`SELECT `+mcpConnectionColumns+` FROM ai_tool_connection WHERE id = ?`, id))
 }
 
 func (d *DAL) ListMcpConnections() ([]McpConnection, error) {
@@ -59,73 +66,112 @@ func (d *DAL) ListMcpConnections() ([]McpConnection, error) {
 	return out, rows.Err()
 }
 
-func (d *DAL) InsertMcpConnection(c McpConnection, memberIDs []string) error {
-	return d.inTx(func(tx *writeTx) error {
-		if _, err := tx.Exec(`INSERT INTO ai_tool_connection (`+mcpConnectionColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			c.ID, c.ClientHash, c.ClientName, c.Send, c.ReadMessages, c.ReadCards, c.AccessSecret, c.RefreshHash, c.CreatedTS, c.LastUsedTS); err != nil {
-			return err
-		}
-		return putMcpConnectionMembersOn(tx, c.ID, memberIDs)
-	})
+func (d *DAL) InsertMcpConnection(c McpConnection) error {
+	_, err := d.wdb.Exec(`INSERT INTO ai_tool_connection (`+mcpConnectionColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.ID, c.ClientHash, c.ClientName, c.Read, c.Write, c.AllMembers, c.AllOutsource, c.AccessSecret, c.RefreshHash, c.CreatedTS, c.LastUsedTS)
+	return err
 }
 
-func putMcpConnectionMembersOn(tx *writeTx, connectionID string, memberIDs []string) error {
-	for _, id := range memberIDs {
-		if _, err := tx.Exec(`INSERT OR IGNORE INTO ai_tool_connection_member (connection_id, member_id)
-			SELECT ?, id FROM member WHERE id = ? AND roster_status != 'removed'`, connectionID, id); err != nil {
-			return err
-		}
-	}
-	return nil
+// McpConnectionChange is what the owner changes; nil keeps what is stored.
+type McpConnectionChange struct {
+	Read, Write, AllMembers, AllOutsource *bool
+	PickedStaff                           *[]string
 }
 
-// UpdateMcpConnection answers false when the connection is gone. A nil
-// memberIDs keeps the members.
-func (d *DAL) UpdateMcpConnection(id string, p McpPermissions, memberIDs *[]string) (found bool, err error) {
+// UpdateMcpConnection answers nil when the connection is gone.
+func (d *DAL) UpdateMcpConnection(id string, change McpConnectionChange) (saved *McpConnection, err error) {
 	err = d.inTx(func(tx *writeTx) error {
-		found, err = mcpRowHit(tx.Exec(`UPDATE ai_tool_connection SET can_send = ?, can_read_messages = ?, can_read_cards = ? WHERE id = ?`,
-			p.Send, p.ReadMessages, p.ReadCards, id))
-		if err != nil || !found || memberIDs == nil {
+		c, err := getMcpConnectionOn(tx, id)
+		if err != nil || c == nil {
 			return err
 		}
-		if _, err := tx.Exec(`DELETE FROM ai_tool_connection_member WHERE connection_id = ?`, id); err != nil {
+		for to, from := range map[*bool]*bool{&c.Read: change.Read, &c.Write: change.Write,
+			&c.AllMembers: change.AllMembers, &c.AllOutsource: change.AllOutsource} {
+			if from != nil {
+				*to = *from
+			}
+		}
+		if _, err := tx.Exec(`UPDATE ai_tool_connection SET can_read = ?, can_write = ?, all_members = ?, all_outsource = ? WHERE id = ?`,
+			c.Read, c.Write, c.AllMembers, c.AllOutsource, id); err != nil {
 			return err
 		}
-		return putMcpConnectionMembersOn(tx, id, *memberIDs)
+		if change.PickedStaff != nil {
+			if _, err := tx.Exec(`DELETE FROM ai_tool_connection_member WHERE connection_id = ?`, id); err != nil {
+				return err
+			}
+			for _, member := range *change.PickedStaff {
+				if _, err := tx.Exec(`INSERT OR IGNORE INTO ai_tool_connection_member (connection_id, member_id)
+					SELECT ?, id FROM member WHERE id = ? AND roster_status != 'removed'`, id, member); err != nil {
+					return err
+				}
+			}
+		}
+		saved = c
+		return nil
 	})
-	return found, err
+	return saved, err
 }
 
-// McpConnectionMembers are the members the owner chose for this tool.
-func (d *DAL) McpConnectionMembers(connectionID string) ([]Member, error) {
-	return mcpConnectionMembersOn(d.rdb, connectionID)
+// McpPickedStaff are the members the owner picked one by one.
+func (d *DAL) McpPickedStaff(connectionID string) ([]Member, error) {
+	return d.mcpMembers(McpConnection{ID: connectionID})
 }
 
-func mcpConnectionMembersOn(q sqlQuerier, connectionID string) ([]Member, error) {
-	all, err := listMembersOn(q)
+// McpCoveredMembers are the members the connection reaches now.
+func (d *DAL) McpCoveredMembers(c McpConnection) ([]Member, error) { return d.mcpMembers(c) }
+
+func (d *DAL) mcpMembers(c McpConnection) ([]Member, error) {
+	all, err := d.ListMembers()
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.Query(`SELECT member_id FROM ai_tool_connection_member WHERE connection_id = ?`, connectionID)
+	rows, err := d.rdb.Query(`SELECT member_id FROM ai_tool_connection_member WHERE connection_id = ?`, c.ID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	chosen := map[string]bool{}
+	picked := map[string]bool{}
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		chosen[id] = true
+		picked[id] = true
 	}
 	var out []Member
 	for _, m := range all {
-		if chosen[m.ID] {
+		if c.covers(m, picked[m.ID]) {
 			out = append(out, m)
 		}
 	}
 	return out, rows.Err()
+}
+
+func (c McpConnection) covers(m Member, picked bool) bool {
+	if !ownsMailbox(m) || c.AllMembers {
+		return ownsMailbox(m)
+	}
+	if m.Kind == KindOutsource {
+		return c.AllOutsource
+	}
+	return picked
+}
+
+// McpReach is the connection as it stands now, nil once it is cut off, and
+// whether it covers that member. Called inside inTx it reads that transaction.
+func (d *DAL) McpReach(connectionID, memberID string) (c *McpConnection, covered bool, err error) {
+	c, err = d.GetMcpConnection(connectionID)
+	if err != nil || c == nil {
+		return nil, false, err
+	}
+	m, err := d.GetMember(memberID)
+	if err != nil || m == nil {
+		return c, false, err
+	}
+	var picked bool
+	err = d.rdb.QueryRow(`SELECT EXISTS (SELECT 1 FROM ai_tool_connection_member WHERE connection_id = ? AND member_id = ?)`,
+		connectionID, memberID).Scan(&picked)
+	return c, c.covers(*m, picked), err
 }
 
 // McpConnectionOfRefresh is the connection that takes the refresh token
@@ -146,11 +192,9 @@ func (d *DAL) RotateMcpRefresh(id, givenHash, nextHash string, now float64) erro
 	return err
 }
 
-// touchMcpConnectionOn answers false when the connection is gone or may not
-// send to that member.
-func touchMcpConnectionOn(ex sqlExecer, id, memberID string, ts float64) (bool, error) {
-	return mcpRowHit(ex.Exec(`UPDATE ai_tool_connection SET last_used_ts = ? WHERE id = ? AND can_send = 1
-		AND EXISTS (SELECT 1 FROM ai_tool_connection_member WHERE connection_id = ? AND member_id = ?)`, ts, id, id, memberID))
+func (d *DAL) TouchMcpConnection(id string, ts float64) error {
+	_, err := d.wdb.Exec(`UPDATE ai_tool_connection SET last_used_ts = ? WHERE id = ?`, ts, id)
+	return err
 }
 
 // DeleteMcpConnection answers false when there was none.
@@ -166,11 +210,26 @@ func mcpRowHit(res sql.Result, err error) (bool, error) {
 	return n > 0, err
 }
 
-// ListChatToOwnerAfter are the messages one member sent the owner after a
-// message, oldest first; afterTS 0 with afterID "" is all of them. limit keeps
-// the newest.
-func (d *DAL) ListChatToOwnerAfter(memberID string, afterTS float64, afterID string, limit int) ([]ChatMessage, error) {
-	return d.queryChats(`SELECT id, sender, recipient, body, ts, meta, deleted_ts FROM chat_message
-		WHERE sender = ? AND recipient = ? AND deleted_ts = 0 AND (ts, id) > (?, ?) ORDER BY ts DESC, id DESC LIMIT ?`,
-		[]any{memberID, wireOwnerID, afterTS, afterID, limit}, true)
+// HasChatToOwnerAfter: has the member written to the owner since that message?
+func (d *DAL) HasChatToOwnerAfter(memberID string, after ChatMessage) (found bool, err error) {
+	err = d.rdb.QueryRow(`SELECT EXISTS (SELECT 1 FROM chat_message
+		WHERE sender = ? AND recipient = ? AND deleted_ts = 0 AND (ts, id) > (?, ?))`,
+		memberID, wireOwnerID, after.TS, after.ID).Scan(&found)
+	return found, err
+}
+
+const ownerConversationSQL = `SELECT id, sender, recipient, body, ts, meta, deleted_ts FROM chat_message
+	WHERE ((sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?)) AND deleted_ts = 0`
+
+// ListOwnerConversationLatest is the end of what the owner and one member wrote
+// to each other, oldest first.
+func (d *DAL) ListOwnerConversationLatest(memberID string, limit int) ([]ChatMessage, error) {
+	return d.queryChats(ownerConversationSQL+` ORDER BY ts DESC, id DESC LIMIT ?`,
+		[]any{memberID, wireOwnerID, wireOwnerID, memberID, limit}, true)
+}
+
+// ListOwnerConversationAfter is what they wrote after a message, oldest first.
+func (d *DAL) ListOwnerConversationAfter(memberID string, after ChatMessage, limit int) ([]ChatMessage, error) {
+	return d.queryChats(ownerConversationSQL+` AND (ts, id) > (?, ?) ORDER BY ts, id LIMIT ?`,
+		[]any{memberID, wireOwnerID, wireOwnerID, memberID, after.TS, after.ID, limit}, false)
 }

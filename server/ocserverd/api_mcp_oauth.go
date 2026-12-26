@@ -1,7 +1,7 @@
 package main
 
-// The OAuth server for AI tools (api_mcp_inlet.go). The Allow page, where the
-// owner also chooses the members, is the console's (frontend/src/components/McpConsentPage.tsx).
+// The OAuth server for AI tools (api_mcp_inlet.go). The Allow page is the
+// console's (frontend/src/components/McpConsentPage.tsx).
 
 import (
 	"crypto/hmac"
@@ -203,11 +203,6 @@ func (s *apiServer) HandleAnswerMcpConsentApiMcpConsentsPost(w http.ResponseWrit
 		writeError(w, http.StatusUnprocessableEntity, "decision must be one of ['allow' 'deny']; got '"+decision+"'")
 		return
 	}
-	members, err := s.mcpChoosableMembers()
-	if err != nil {
-		internalError(w, err)
-		return
-	}
 	q, err := url.ParseQuery(strings.TrimPrefix(body.Query, "?"))
 	clientID, redirect := q.Get("client_id"), q.Get("redirect_uri")
 	client := s.openMcpClient(clientID)
@@ -228,21 +223,7 @@ func (s *apiServer) HandleAnswerMcpConsentApiMcpConsentsPost(w http.ResponseWrit
 		writeError(w, http.StatusBadRequest, "the tool asked for a way to sign in that is not supported")
 		return
 	}
-	out := mcpConsentDTO{ClientName: client.Name, Members: mcpMemberDTOs(members), RedirectHost: back.Host}
-	chosen := []string{}
-	if body.MemberIds != nil {
-		chosen = *body.MemberIds
-	}
-	if decision == "allow" {
-		if unknown := unknownMcpMember(members, chosen); unknown != "" {
-			writeError(w, http.StatusUnprocessableEntity, "member_ids: no member '"+unknown+"'")
-			return
-		}
-		if len(chosen) == 0 {
-			writeError(w, http.StatusUnprocessableEntity, "member_ids: choose at least one member")
-			return
-		}
-	}
+	out := mcpConsentDTO{ClientName: client.Name, RedirectHost: back.Host}
 	if decision != "" {
 		v := back.Query()
 		if state := q.Get("state"); state != "" {
@@ -250,9 +231,8 @@ func (s *apiServer) HandleAnswerMcpConsentApiMcpConsentsPost(w http.ResponseWrit
 		}
 		if decision == "allow" {
 			v.Set("code", s.mcpCodes.put(mcpCode{
-				memberIDs: chosen, clientID: clientID, clientName: client.Name,
+				clientID: clientID, clientName: client.Name,
 				redirectURI: redirect, challenge: q.Get("code_challenge"),
-				permissions: McpPermissions{Send: isTrue(body.CanSend), ReadMessages: isTrue(body.CanReadMessages), ReadCards: isTrue(body.CanReadCards)},
 			}, time.Now()))
 		} else {
 			v.Set("error", "access_denied")
@@ -275,8 +255,6 @@ func mcpResourceMatches(resource string) bool {
 
 type mcpCode struct {
 	clientID, clientName, redirectURI, challenge string
-	memberIDs                                    []string
-	permissions                                  McpPermissions
 	expires                                      time.Time
 }
 
@@ -331,11 +309,12 @@ func (s *apiServer) HandleMcpTokenOauthTokenPost(w http.ResponseWriter, r *http.
 			return
 		}
 		refresh := mcpRandom(32)
+		// What the Allow page says the owner allows; a change to either belongs in both.
 		conn := McpConnection{
-			ID: "mc-" + newHexID(12), McpPermissions: c.permissions, ClientHash: mcpHash(c.clientID), ClientName: c.clientName,
+			ID: "mc-" + newHexID(12), McpPermissions: McpPermissions{Read: true, Write: true}, AllMembers: true, ClientHash: mcpHash(c.clientID), ClientName: c.clientName,
 			AccessSecret: mcpRandom(32), RefreshHash: mcpHash(refresh), CreatedTS: nowSecs(),
 		}
-		if err := s.dal.InsertMcpConnection(conn, c.memberIDs); err != nil {
+		if err := s.dal.InsertMcpConnection(conn); err != nil {
 			writeWebhookInternalError(w, err)
 			return
 		}
@@ -398,16 +377,15 @@ func (s *apiServer) mcpConnectionOfRequest(r *http.Request) (*McpConnection, err
 
 // ---- the owner's list ----
 
-// mcpChoosableMembers leaves out machines, and outsource members, who are gone
-// when their task is.
-func (s *apiServer) mcpChoosableMembers() ([]Member, error) {
+// Outsource members come and go, so the owner picks all of them or none.
+func (s *apiServer) mcpPickableStaff() ([]Member, error) {
 	all, err := s.dal.ListMembers()
 	if err != nil {
 		return nil, err
 	}
 	out := []Member{}
 	for _, m := range all {
-		if m.RosterStatus == RosterStatusActive && m.Kind == KindStaff {
+		if ownsMailbox(m) && m.Kind == KindStaff {
 			out = append(out, m)
 		}
 	}
@@ -441,12 +419,10 @@ func (s *apiServer) HandleListMcpConnectionsApiMcpConnectionsGet(w http.Response
 }
 
 func (s *apiServer) mcpConnectionDTO(c McpConnection) (mcpConnectionDTO, error) {
-	members, err := s.dal.McpConnectionMembers(c.ID)
-	return mcpConnectionDTO{ID: c.ID, ClientName: c.ClientName, CanSend: c.Send, CanReadMessages: c.ReadMessages,
-		CanReadCards: c.ReadCards, Members: mcpMemberDTOs(members), CreatedTS: c.CreatedTS, LastUsedTS: c.LastUsedTS}, err
+	picked, err := s.dal.McpPickedStaff(c.ID)
+	return mcpConnectionDTO{ID: c.ID, ClientName: c.ClientName, CanRead: c.Read, CanWrite: c.Write,
+		AllMembers: c.AllMembers, AllOutsource: c.AllOutsource, Members: mcpMemberDTOs(picked), CreatedTS: c.CreatedTS, LastUsedTS: c.LastUsedTS}, err
 }
-
-func isTrue(b *bool) bool { return b != nil && *b }
 
 func unknownMcpMember(members []Member, ids []string) string {
 	known := map[string]bool{}
@@ -466,17 +442,8 @@ func (s *apiServer) HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch(
 	if !decodeJSONBodyRequired(w, r, &body) {
 		return
 	}
-	conn, err := s.dal.GetMcpConnection(connectionId)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	if conn == nil {
-		writeResolveError(w, errNotFound, "connection", connectionId)
-		return
-	}
 	if body.MemberIds != nil {
-		members, err := s.mcpChoosableMembers()
+		members, err := s.mcpPickableStaff()
 		if err != nil {
 			internalError(w, err)
 			return
@@ -486,17 +453,17 @@ func (s *apiServer) HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch(
 			return
 		}
 	}
-	p := conn.McpPermissions
-	for to, from := range map[*bool]*bool{&p.Send: body.CanSend, &p.ReadMessages: body.CanReadMessages, &p.ReadCards: body.CanReadCards} {
-		if from != nil {
-			*to = *from
-		}
-	}
-	if _, err := s.dal.UpdateMcpConnection(connectionId, p, body.MemberIds); err != nil {
+	conn, err := s.dal.UpdateMcpConnection(connectionId, McpConnectionChange{
+		Read: body.CanRead, Write: body.CanWrite, AllMembers: body.AllMembers, AllOutsource: body.AllOutsource, PickedStaff: body.MemberIds,
+	})
+	if err != nil {
 		internalError(w, err)
 		return
 	}
-	conn.McpPermissions = p
+	if conn == nil {
+		writeResolveError(w, errNotFound, "connection", connectionId)
+		return
+	}
 	dto, err := s.mcpConnectionDTO(*conn)
 	if err != nil {
 		internalError(w, err)
