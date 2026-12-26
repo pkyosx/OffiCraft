@@ -670,7 +670,7 @@ func TestMcpUnderChannelEnforce(t *testing.T) {
 	if status, out := st.consent(t, query, "allow", owner); status != 403 || out["error"].(map[string]any)["code"] != "channel_required" {
 		t.Errorf("a direct Allow: %d %v, want 403 channel_required", status, out)
 	}
-	body, _ := json.Marshal(map[string]any{"member_ids": []string{"mira"}, "query": query, "decision": "allow"})
+	body, _ := json.Marshal(map[string]any{"member_ids": []string{"mira"}, "can_send": true, "query": query, "decision": "allow"})
 	code, out := viaChannel("POST", "/api/mcp-consents", string(body))
 	if code != 200 {
 		t.Fatalf("Allow through the channel: %d %v", code, out)
