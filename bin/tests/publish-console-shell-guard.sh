@@ -31,7 +31,7 @@ mkdir -p "$ORIGIN" "$REPO/bin/lib" "$FRAME" "$REPO/frontend/public" "$TMP/shims"
 git init -q --bare "$ORIGIN"
 git init -q "$REPO"
 cp "$ROOT/bin/publish-console-shell" "$REPO/bin/"
-cp "$ROOT/bin/lib/toolchain.sh" "$REPO/bin/lib/"
+cp "$ROOT/bin/lib/toolchain.sh" "$ROOT/bin/lib/console-page.sh" "$REPO/bin/lib/"
 printf '*.local\n' > "$REPO/.gitignore"
 printf 'page' > "$FRAME/index.html"
 printf 'script' > "$FRAME/frame.js"
@@ -91,7 +91,25 @@ check "the source checkout is untouched" " edited" "$(git -C "$REPO" status --po
 
 FIRST="$(branch)"
 OUT="$(run --push)"
-check "the same page is not published twice" "$FIRST" "$(branch)"
+check "the same page is not published twice" "$FIRST 1" \
+  "$(branch) $(grep -c '^\[publish-console-shell\] gh-pages already holds this page; nothing to publish$' <<<"$OUT")"
+
+# republishes <what> <message> <named>: the same files under a commit with that message
+republishes() {
+  local forged
+  forged="$(git -C "$ORIGIN" commit-tree "$FIRST^{tree}" -p "$FIRST" -m "$2")"
+  git -C "$ORIGIN" update-ref refs/heads/gh-pages "$forged"
+  OUT="$(run)"; RC=$?
+  check "a dry run over $1 says why it would publish, and pushes nothing" "0 1 1 $forged" \
+    "$RC $(grep -cF "gh-pages already holds this page, but its newest commit ($forged) names $3, not $SOURCE" <<<"$OUT") $(grep -c 'dry run: nothing was pushed$' <<<"$OUT") $(branch)"
+  OUT="$(run --push)"; RC=$?
+  check "--push over $1 adds a commit that names the source and has the same files" \
+    "0 Publish the console page of $SOURCE $forged $(git -C "$ORIGIN" rev-parse "$FIRST^{tree}")" \
+    "$RC $(git -C "$ORIGIN" log -1 --format='%s %P %T' gh-pages)"
+}
+republishes "a commit that names no source" "Rebuild" "no source"
+republishes "a commit whose source does not exist" "Publish the console page of 0123456789012345678901234567890123456789" 0123456789012345678901234567890123456789
+git -C "$ORIGIN" update-ref refs/heads/gh-pages "$FIRST"
 
 OUT="$(OC_CONSOLE_SHELL_BASE=/MyCraft/console/ run --push)"
 check "a path below the repository goes in its folder, and what was there before is gone" \
@@ -137,6 +155,12 @@ OUT="$(OC_CONSOLE_SHELL_BASE=/MyCraft/next/ run --push)"; RC=$?
 check "a main behind origin's is not published" \
   "1 $BEFORE FAIL — only origin/main ($UNPUSHED) is published; this checkout is at $SOURCE." "$RC $(branch) $OUT"
 git -C "$REPO" merge -q --ff-only not-merged
+git -C "$ORIGIN" update-ref refs/heads/gh-pages "$FIRST"
+OUT="$(run --push)"; RC=$?
+check "a page with the same files from an older commit of main is published again, naming this one" \
+  "0 Publish the console page of $UNPUSHED $FIRST $(git -C "$ORIGIN" rev-parse "$FIRST^{tree}")" \
+  "$RC $(git -C "$ORIGIN" log -1 --format='%s %P %T' gh-pages)"
+git -C "$ORIGIN" update-ref refs/heads/gh-pages "$BEFORE"
 OUT="$(OC_CONSOLE_SHELL_BASE=/MyCraft/next/ run --push)"; RC=$?
 check "once it is up to date, it is" "0 Publish the console page of $UNPUSHED" "$RC $(git -C "$ORIGIN" log -1 --format=%s gh-pages)"
 

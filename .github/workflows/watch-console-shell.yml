@@ -1,0 +1,38 @@
+# Every day: is the console page on GitHub Pages still alone on its address, and
+# still a page that came from main? A failed run is the notification: GitHub
+# mails it to whoever last changed the cron line below.
+#
+# ⚠️ This workflow's triggers are pinned by bin/tests/auto-beta-guard.sh (W4c/W4f).
+# A push or pull_request trigger here would add checks auto-beta cannot wait for.
+name: watch-console-shell
+
+on:
+  schedule:
+    - cron: '43 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: watch-console-shell
+  cancel-in-progress: false
+
+jobs:
+  watch-console-shell:
+    # A fork has its own page, or none.
+    if: github.repository == 'pkyosx/OffiCraft'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The page may come from any commit of main; without the history an
+          # honest page would be reported as not from main.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the published console page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash bin/watch-console-shell

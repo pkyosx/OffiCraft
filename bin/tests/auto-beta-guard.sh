@@ -2041,8 +2041,8 @@ check "W4dtpc the W4dt grep is alive (it finds the planted single-line local ref
 # fold the job into ci.yml, or rework W1 to read every file — NOT a matter of
 # adding a key to the allowlist below.
 WF_FILES="$(cd "$WF_DIR" && ls -1 2>/dev/null | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
-check "W4c the workflow directory holds exactly ci.yml, the one actor-gated GA workflow and the Go security bump" \
-  "ci.yml ga-promote.yml go-security-bump.yml" "$WF_FILES"
+check "W4c the workflow directory holds exactly ci.yml, the one actor-gated GA workflow, the Go security bump and the daily watch on the console page" \
+  "ci.yml ga-promote.yml go-security-bump.yml watch-console-shell.yml" "$WF_FILES"
 
 # W4f: …and everything that is NOT ci.yml fires on manual dispatch or a schedule
 # and nothing else. Read from the PARSED document, per file, so a trigger written in any legal
@@ -2073,7 +2073,7 @@ PY
   WF_TRIGGERS+="$b=$t "
 done
 check "W4f every workflow other than ci.yml fires only on workflow_dispatch or schedule (that is what keeps it out of every push/PR run, and therefore out of the job universe W1 reasons about)" \
-  "ga-promote.yml=workflow_dispatch go-security-bump.yml=schedule,workflow_dispatch " "$WF_TRIGGERS"
+  "ga-promote.yml=workflow_dispatch go-security-bump.yml=schedule,workflow_dispatch watch-console-shell.yml=schedule,workflow_dispatch " "$WF_TRIGGERS"
 
 # ── W5: the publish invocation's shape ─────────────────────────────────────
 check "W5 exactly one step invokes bin/release publish" "1" "$(q publish-call-count)"
