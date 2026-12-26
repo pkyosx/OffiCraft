@@ -651,7 +651,7 @@ const resumeTasksN = 5
 // resumeTasksFor serves light rows (owner ruling T-3f31: 任務不該包含細節 — no
 // step text); detail_chars is the rune size of the omitted plan text, which
 // agents read to decide whether to get_task.
-func (s *apiServer) resumeTasksFor(actor string, cards map[string]ReplyCard) ([]resumeTaskDTO, int, error) {
+func (s *apiServer) resumeTasksFor(actor string) ([]resumeTaskDTO, int, error) {
 	out := []resumeTaskDTO{}
 	if actor == "" {
 		return out, 0, nil
@@ -676,7 +676,11 @@ func (s *apiServer) resumeTasksFor(actor string, cards map[string]ReplyCard) ([]
 			// The card-hold release puts an answered step back to in_progress, so only the
 			// card status tells "answer arrived, not yet acted on" from active work.
 			if st.Status == StepStatusInProgress && st.ReplyCardID != "" {
-				if c, ok := cards[st.ReplyCardID]; ok && c.Status == replyCardStatusAnswered {
+				c, err := s.dal.GetReplyCard(st.ReplyCardID)
+				if err != nil {
+					return nil, 0, err
+				}
+				if c != nil && c.Status == replyCardStatusAnswered {
 					answered = append(answered, resumeAnsweredCardStepDTO{
 						StepID:   st.ID,
 						StepName: st.Name,

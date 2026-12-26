@@ -2455,7 +2455,7 @@ func TestResumeTasksFor(t *testing.T) {
 		apiJSON(t, h, "POST", "/api/tasks/T-1/steps/"+steps[0].ID+"/status", agent, `{"status":"in_progress"}`)
 		apiJSON(t, h, "POST", "/api/tasks/T-1/steps/"+steps[0].ID+"/status", agent, `{"status":"done"}`)
 
-		rows, total, err := api.resumeTasksFor("kip", nil)
+		rows, total, err := api.resumeTasksFor("kip")
 		if err != nil {
 			t.Fatalf("resumeTasksFor: %v", err)
 		}
@@ -2511,11 +2511,7 @@ func TestResumeTasksFor(t *testing.T) {
 		}
 		cardID, _ := card["id"].(string)
 
-		waiting, err := d.GetReplyCard(cardID)
-		if err != nil || waiting == nil {
-			t.Fatalf("GetReplyCard: %v %#v", err, waiting)
-		}
-		held, _, err := api.resumeTasksFor("kip", map[string]ReplyCard{cardID: *waiting})
+		held, _, err := api.resumeTasksFor("kip")
 		if err != nil {
 			t.Fatalf("resumeTasksFor: %v", err)
 		}
@@ -2527,11 +2523,7 @@ func TestResumeTasksFor(t *testing.T) {
 			`{"option_idxs":[0]}`); code != 200 {
 			t.Fatalf("answer: %d %v", code, data)
 		}
-		answered, err := d.GetReplyCard(cardID)
-		if err != nil || answered == nil {
-			t.Fatalf("GetReplyCard: %v %#v", err, answered)
-		}
-		released, _, err := api.resumeTasksFor("kip", map[string]ReplyCard{cardID: *answered})
+		released, _, err := api.resumeTasksFor("kip")
 		if err != nil {
 			t.Fatalf("resumeTasksFor: %v", err)
 		}
@@ -2544,6 +2536,34 @@ func TestResumeTasksFor(t *testing.T) {
 		}
 	})
 
+	t.Run("a working step is pointed at only when the card it names is answered", func(t *testing.T) {
+		api, _, d, _ := newAPITestServer(t)
+		task := dalTestTask("T-1")
+		task.Status, task.ExecutorID = "in_progress", "kip"
+		if err := d.PutTask(task); err != nil {
+			t.Fatalf("PutTask: %v", err)
+		}
+		for i, status := range []string{"waiting", "expired", "answered"} {
+			cardID := "rc-" + status
+			if err := d.PutReplyCard(ReplyCard{ID: cardID, FromMember: "kip", Kind: "decision", Status: status}); err != nil {
+				t.Fatalf("PutReplyCard(%q): %v", cardID, err)
+			}
+			if err := d.PutTaskStep(TaskStep{ID: "ts-" + status, TaskID: "T-1", OrderIdx: i, Name: status,
+				DoD: "done", Status: "in_progress", ReplyCardID: cardID}); err != nil {
+				t.Fatalf("PutTaskStep(%q): %v", status, err)
+			}
+		}
+
+		rows, _, err := api.resumeTasksFor("kip")
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("resumeTasksFor: %v %#v", err, rows)
+		}
+		want := []resumeAnsweredCardStepDTO{{StepID: "ts-answered", StepName: "answered", CardID: "rc-answered"}}
+		if !reflect.DeepEqual(rows[0].AnsweredCardSteps, want) {
+			t.Fatalf("want %#v, got %#v", want, rows[0].AnsweredCardSteps)
+		}
+	})
+
 	t.Run("the block is capped at five rows while the total counts every open task", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		for i := 0; i < 7; i++ {
@@ -2551,7 +2571,7 @@ func TestResumeTasksFor(t *testing.T) {
 		}
 		apiJSON(t, h, "POST", "/api/tasks/T-1/mark-terminated", owner, "")
 
-		rows, total, err := api.resumeTasksFor("kip", nil)
+		rows, total, err := api.resumeTasksFor("kip")
 		if err != nil {
 			t.Fatalf("resumeTasksFor: %v", err)
 		}
@@ -2567,7 +2587,7 @@ func TestResumeTasksFor(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		apiJSON(t, h, "POST", "/api/tasks", owner, `{"title":"Ship it","executor_member_id":"kip"}`)
 
-		rows, total, err := api.resumeTasksFor("", nil)
+		rows, total, err := api.resumeTasksFor("")
 		if err != nil {
 			t.Fatalf("resumeTasksFor: %v", err)
 		}

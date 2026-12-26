@@ -69,45 +69,28 @@ func replyCardSnoozedUntil(c ReplyCard, now float64) *float64 {
 	return &ts
 }
 
-func waitingReplyCards(cards []ReplyCard) []ReplyCard {
-	out := []ReplyCard{}
-	for _, c := range cards {
-		if c.Status == replyCardStatusWaiting {
-			out = append(out, c)
-		}
-	}
-	sort.SliceStable(out, func(i, j int) bool {
-		return out[i].CreatedTS < out[j].CreatedTS
-	})
-	return out
+func replyCardRecentSince(now float64) float64 {
+	return now - replyCardRecentWindowSecs
 }
 
-func recentAnsweredReplyCards(cards []ReplyCard, now float64) []ReplyCard {
-	out := []ReplyCard{}
-	for _, c := range cards {
-		if c.Status == replyCardStatusAnswered &&
-			now-c.AnsweredTS <= replyCardRecentWindowSecs {
-			out = append(out, c)
-		}
+// Waiting cards read oldest first, settled ones newest first.
+func (s *apiServer) replyCardPane(status string, now float64) ([]ReplyCard, error) {
+	switch status {
+	case replyCardStatusAnswered:
+		cards, err := s.dal.ListReplyCardsAnsweredSince(replyCardRecentSince(now))
+		sort.SliceStable(cards, func(i, j int) bool {
+			return cards[i].AnsweredTS > cards[j].AnsweredTS
+		})
+		return cards, err
+	case replyCardStatusExpired:
+		cards, err := s.dal.ListReplyCardsExpiredSince(replyCardRecentSince(now))
+		sort.SliceStable(cards, func(i, j int) bool {
+			return cards[i].ExpiredTS > cards[j].ExpiredTS
+		})
+		return cards, err
+	default:
+		return s.dal.ListWaitingReplyCards()
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		return out[i].AnsweredTS > out[j].AnsweredTS
-	})
-	return out
-}
-
-func recentExpiredReplyCards(cards []ReplyCard, now float64) []ReplyCard {
-	out := []ReplyCard{}
-	for _, c := range cards {
-		if c.Status == replyCardStatusExpired &&
-			now-c.ExpiredTS <= replyCardRecentWindowSecs {
-			out = append(out, c)
-		}
-	}
-	sort.SliceStable(out, func(i, j int) bool {
-		return out[i].ExpiredTS > out[j].ExpiredTS
-	})
-	return out
 }
 
 func validateReplyCardOptions(options []ReplyCardOptionDTO, selectMode string) ([]ReplyCardOption, string) {
@@ -645,19 +628,10 @@ func (s *apiServer) HandleListReplyCardsApiReplyCardsGet(w http.ResponseWriter, 
 			"status must be 'waiting', 'answered' or 'expired'")
 		return
 	}
-	cards, err := s.dal.ListReplyCards()
+	pane, err := s.replyCardPane(status, nowSecs())
 	if err != nil {
 		internalError(w, err)
 		return
-	}
-	var pane []ReplyCard
-	switch status {
-	case replyCardStatusWaiting:
-		pane = waitingReplyCards(cards)
-	case replyCardStatusExpired:
-		pane = recentExpiredReplyCards(cards, nowSecs())
-	default:
-		pane = recentAnsweredReplyCards(cards, nowSecs())
 	}
 	if openedBy := trimmedOrEmpty(params.OpenedBy); openedBy != "" {
 		kept := []ReplyCard{}
@@ -684,17 +658,22 @@ func (s *apiServer) HandleListReplyCardsApiReplyCardsGet(w http.ResponseWriter, 
 }
 
 func (s *apiServer) HandleReplyCardCountApiReplyCardsCountGet(w http.ResponseWriter, r *http.Request) {
-	cards, err := s.dal.ListReplyCards()
+	now := nowSecs()
+	cards, err := s.dal.ListReplyCardsWaitingOrSettledSince(replyCardRecentSince(now))
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	now := nowSecs()
-	dto := replyCardCountDTO{
-		Answered: len(recentAnsweredReplyCards(cards, now)),
-		Expired:  len(recentExpiredReplyCards(cards, now)),
-	}
-	for _, c := range waitingReplyCards(cards) {
+	dto := replyCardCountDTO{}
+	for _, c := range cards {
+		switch c.Status {
+		case replyCardStatusAnswered:
+			dto.Answered++
+			continue
+		case replyCardStatusExpired:
+			dto.Expired++
+			continue
+		}
 		until := replyCardSnoozedUntil(c, now)
 		if until == nil {
 			dto.Waiting++
@@ -916,13 +895,13 @@ func (s *apiServer) announceCardHoldRelease(rel cardHoldRelease, trigger string)
 
 // The one implementation behind every server-side expiry.
 func (s *apiServer) expireWaitingCards(pick func(ReplyCard) bool, now float64, trigger string) (int, error) {
-	cards, err := s.dal.ListReplyCards()
+	cards, err := s.dal.ListWaitingReplyCards()
 	if err != nil {
 		return 0, err
 	}
 	n := 0
 	for _, c := range cards {
-		if c.Status != replyCardStatusWaiting || !pick(c) {
+		if !pick(c) {
 			continue
 		}
 		settled, rel, err := s.settleReplyCard(c.ID, now, nil, func(cur *ReplyCard, _ func(string) (*Task, error)) error {
@@ -1011,13 +990,13 @@ func (s *apiServer) expireWaitingCardsByAuthor(memberID string, now float64, tri
 // Retires waiting cards whose task is already terminal or gone: orphans
 // minted before the lifecycle sweeps existed.
 func (s *apiServer) reconcileOrphanReplyCardsOnBoot() (int, error) {
-	cards, err := s.dal.ListReplyCards()
+	cards, err := s.dal.ListWaitingReplyCards()
 	if err != nil {
 		return 0, err
 	}
 	orphanTaskIDs := map[string]bool{}
 	for _, c := range cards {
-		if c.Status != replyCardStatusWaiting || c.TaskID == "" || orphanTaskIDs[c.TaskID] {
+		if c.TaskID == "" || orphanTaskIDs[c.TaskID] {
 			continue
 		}
 		t, err := s.dal.GetTask(c.TaskID)

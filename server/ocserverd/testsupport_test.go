@@ -61,6 +61,12 @@ func newAPITestDALAt(t testing.TB, path string) *DAL {
 	return NewDALPools(wdb, rdb)
 }
 
+// ListReplyCards is every card, oldest first, for a test that checks what a write
+// left behind.
+func (d *DAL) ListReplyCards() ([]ReplyCard, error) {
+	return listReplyCardsWhere(d.rdb, `TRUE`)
+}
+
 // migratedTemplate is the fully migrated database image, built once per test
 // binary.
 var migratedTemplate = sync.OnceValues(func() ([]byte, error) {
