@@ -632,16 +632,17 @@ describe("changing the answer while it is under review", () => {
     await waitFor(() => expect(statusText()).toBe("已更新，審核中"));
   });
 
-  const KEEP_SECRET = "不改的話按「取消」就好，原本的密鑰還在。從最下面寫文字送出，會取代密鑰。";
-  const KEEP_SECRET_OR_FILES = "不改的話按「取消」就好，原本的密鑰還在。從最下面寫文字或附檔案送出，會取代密鑰。";
+  const KEEP_SECRET = "不改的話按「取消」就好，原本的密鑰還在。在最下面的框寫文字送出，會取代密鑰。";
+  const KEEP_SECRET_OR_FILES = "不改的話按「取消」就好，原本的密鑰還在。在最下面的框寫文字或附檔案送出，會取代密鑰。";
   const NO_FILES = { ...SECRET, external: { waitingFor: "Amy", allowAttachments: false, answeredTs: ANSWERED, link: `https://station.example/ask#${TOKEN}` } };
   const REDECIDE = "重新選一個，或直接打字改寫回覆";
+  const TEXT_ONLY = "直接打字改寫回覆";
   const NEW_SECRET = "送出密鑰會取代原本的回覆。不改的話按「取消」就好。";
   const NEW_SECRET_FOR_FILES = "送出密鑰會取代原本的回覆，包含附件。不改的話按「取消」就好。";
   it.each([
     ["a single card", {}, {}, REDECIDE],
     ["a multi card", {}, { selectMode: "multi" }, REDECIDE],
-    ["a card without options", { optionIdxs: null, text: "一" }, { options: [] }, REDECIDE],
+    ["a card without options", { optionIdxs: null, text: "一" }, { options: [] }, TEXT_ONLY],
     ["a secret", { optionIdxs: null, secretProvided: true }, SECRET, KEEP_SECRET_OR_FILES],
     ["a secret on a card without attachments", { optionIdxs: null, secretProvided: true }, NO_FILES, KEEP_SECRET],
     ["a message on a secret card", { optionIdxs: null, text: "請問 Bo" }, SECRET, NEW_SECRET],
@@ -667,6 +668,35 @@ describe("changing the answer while it is under review", () => {
     vi.advanceTimersByTime(50);
     fireEvent.click(option(0));
     await waitFor(() => expect(answerText()).toBe("你的回覆保留欄位原本的"));
+  });
+
+  it.each([
+    ["an option", () => option(0), "你的回覆保留欄位原本的"],
+    ["取消", () => button("取消"), "你的回覆拿掉欄位原本的"],
+  ])("a press on %s begun while the form opens does not count, however late it is let go; the next one does", async (_, target, after) => {
+    await showReview({ text: "原本的" });
+    const post = vi.spyOn(mockApi, "answerExternalCard");
+    redecide();
+    vi.advanceTimersByTime(300);
+    fireEvent.pointerDown(target());
+    vi.advanceTimersByTime(300);
+    fireEvent.click(target());
+    expect(post).not.toHaveBeenCalled();
+    expect(changeBox().value, "the form is still open").toBe("原本的");
+    // From the keyboard: no pointer goes down again.
+    fireEvent.click(target());
+    await waitFor(() => expect(answerText()).toBe(after));
+  });
+
+  it("a form that has just opened stays open on 取消", async () => {
+    await showReview({ optionIdxs: null, text: "原本的" }, { options: [] });
+    redecide();
+    vi.advanceTimersByTime(450);
+    fireEvent.click(button("取消"));
+    expect(changeBox().value).toBe("原本的");
+    vi.advanceTimersByTime(50);
+    fireEvent.click(button("取消"));
+    expect(answerText()).toBe("你的回覆原本的");
   });
 
   it("a form of a multi card that has just opened keeps its ticks", async () => {

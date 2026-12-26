@@ -119,8 +119,9 @@ export function ExternalAskStory() {
   );
 }
 
-/** An answer that can still be changed: the second of three options. */
-export function ExternalAskChangeStory() {
+/** An answer that can still be changed: the second of three options, or a text when
+ * the card has none. */
+export function ExternalAskChangeStory({ withOptions = true }: { withOptions?: boolean }) {
   const now = Date.now() / 1000;
   __injectMockReplyCard({
     id: "rc-change",
@@ -128,7 +129,7 @@ export function ExternalAskChangeStory() {
     kind: "decision",
     summary: "Keep the field?",
     body: "Why",
-    options: ["Keep", "Remove", "Later"].map((text) => ({ text, aiPick: false })),
+    options: (withOptions ? ["Keep", "Remove", "Later"] : []).map((text) => ({ text, aiPick: false })),
     selectMode: "single",
     status: "waiting",
     attachments: [],
@@ -137,7 +138,7 @@ export function ExternalAskChangeStory() {
     chatMessageId: "msg-change",
     answer: null,
     external: { waitingFor: "Amy", allowAttachments: false, answeredTs: now - 90, link: "https://station.example/ask#change" },
-    externalAnswer: { optionIdxs: [1], text: "", attachments: [], secretProvided: false },
+    externalAnswer: { optionIdxs: withOptions ? [1] : null, text: withOptions ? "" : "Remove", attachments: [], secretProvided: false },
   });
   window.history.replaceState({}, "", "/ask#change");
   return (

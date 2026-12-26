@@ -627,7 +627,21 @@ function AskForm({
   const hintRef = useRef<HTMLDivElement>(null);
   useEffect(() => hintRef.current?.focus(), []);
   const [openedAt] = useState(() => performance.now());
-  const justOpened = () => changing !== null && performance.now() - openedAt < OPENING_PRESS_MS;
+  const opening = () => performance.now() - openedAt < OPENING_PRESS_MS;
+  // A press begun that early stays too early however late it is let go.
+  const earlyPress = useRef(false);
+  useEffect(() => {
+    const press = () => void (earlyPress.current = opening());
+    const pressDone = () => void (earlyPress.current = false);
+    document.addEventListener("pointerdown", press, true);
+    document.addEventListener("click", pressDone);
+    return () => {
+      document.removeEventListener("pointerdown", press, true);
+      document.removeEventListener("click", pressDone);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reads only when the form opened
+  }, []);
+  const tooEarly = () => changing !== null && (opening() || earlyPress.current);
 
   // The owner turned attachments off: a card read again after a failed try says so.
   const { clearAttachments } = staging;
@@ -679,7 +693,7 @@ function AskForm({
   }
 
   function sendAnswer(optionIdxs: number[], words: string) {
-    if (busy || tooLong || justOpened()) return;
+    if (busy || tooLong || tooEarly()) return;
     const input: ExternalCardAnswerInput = {
       ...(optionIdxs.length > 0 ? { optionIdxs } : {}),
       ...(words ? { text: words } : {}),
@@ -706,13 +720,14 @@ function AskForm({
     : changing?.attachments.length
       ? t.ask.secretReplacesFilesHint
       : t.ask.secretReplacesHint;
+  const answerHint = card.options.length > 0 ? t.replies.redecideHint : t.ask.redecideTextHint;
   const canSend =
     !busy && !tooLong && (typed !== "" || kept.length + staged.length > 0 || selected.length > 0);
   return (
     <>
       {changing && (
         <div className="reply-card__hint" tabIndex={-1} ref={hintRef}>
-          {card.kind === "secret" ? secretHint : t.replies.redecideHint}
+          {card.kind === "secret" ? secretHint : answerHint}
         </div>
       )}
       {card.kind === "secret" ? (
@@ -738,14 +753,14 @@ function AskForm({
             tagCurrent={false}
             onToggle={(i) => {
               if (!multi) sendAnswer([i], typed);
-              else if (!justOpened()) setSelected((prev) => toggleSelection(prev, i));
+              else if (!tooEarly()) setSelected((prev) => toggleSelection(prev, i));
             }}
           />
           <ReplySelectionBar
             card={card}
             selected={selected}
             onChange={(next) => {
-              if (!justOpened()) setSelected(next);
+              if (!tooEarly()) setSelected(next);
             }}
           />
         </>
@@ -793,7 +808,9 @@ function AskForm({
           type="button"
           className="reply-card__cancel"
           disabled={busy}
-          onClick={() => onCancel(mayHaveLanded.current)}
+          onClick={() => {
+            if (!tooEarly()) onCancel(mayHaveLanded.current);
+          }}
         >
           {t.common.cancel}
         </button>

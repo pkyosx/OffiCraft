@@ -818,6 +818,7 @@ export const en: Dict = {
     attachments: "Attachments",
     inputPlaceholder: "Something else? Write it here…",
     yourAnswer: "Your answer",
+    redecideTextHint: "Type a new reply",
     secretRedecideHint:
       "To keep the original secret, just press \"Cancel\". Text you send from the box at the very bottom replaces the secret.",
     secretRedecideFilesHint:

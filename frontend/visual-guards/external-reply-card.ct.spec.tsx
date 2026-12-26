@@ -160,6 +160,9 @@ for (const width of [320, 390, 1280]) {
 }
 
 /** Longer than the page refuses presses for after the form opened. */
+const PAST_OPENING_MS = 700;
+
+/** Longer than that too. */
 async function holdEnter(page: Page) {
   for (let i = 0; i < 12; i++) {
     await page.keyboard.down("Enter");
@@ -173,6 +176,7 @@ for (const engine of ["chromium", "@webkit"]) {
     /** The form is open and nothing was sent. */
     async function expectOnlyTheForm(cmp: Locator) {
       await expect(cmp.getByTestId("ask-status")).toHaveText("審核中");
+      await cmp.page().waitForTimeout(PAST_OPENING_MS);
       await cmp.getByRole("button", { name: "取消" }).click();
       await expect(cmp.getByTestId("ask-your-answer")).toHaveText("你的回覆Remove");
     }
@@ -204,6 +208,25 @@ for (const engine of ["chromium", "@webkit"]) {
         expect(under, "the press did land on an option").toBe("3Later");
         await expectOnlyTheForm(cmp);
       });
+
+      for (const [card, withOptions, under] of [
+        ["the option", true, "3Later"],
+        ["取消 on a card without options", false, "取消"],
+      ] as const) {
+        test(`width ${width}: a double click on 重新決定 whose second press is let go late does not take ${card}`, async ({ mount, page }) => {
+          await page.setViewportSize({ width, height: 900 });
+          const cmp = await mount(<ExternalAskChangeStory withOptions={withOptions} />);
+          const at = (await cmp.getByRole("button", { name: "重新決定" }).boundingBox())!;
+          const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+          await page.mouse.click(x, y);
+          await page.mouse.down({ clickCount: 2 });
+          await page.waitForTimeout(PAST_OPENING_MS);
+          await page.mouse.up({ clickCount: 2 });
+          const landed = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("button")?.textContent, [x, y]);
+          expect(landed, "where the press landed").toBe(under);
+          await expectOnlyTheForm(cmp);
+        });
+      }
     }
   });
 }
