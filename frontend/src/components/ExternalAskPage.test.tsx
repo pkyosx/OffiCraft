@@ -776,6 +776,26 @@ describe("changing the answer while it is under review", () => {
     expect(document.activeElement).toBe(button("重新決定"));
   });
 
+  it("after an earlier 取消 that read the card again, what was not sent still takes the focus", async () => {
+    await startChanging();
+    vi.spyOn(mockApi, "answerExternalCard")
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockRejectedValueOnce(new ApiError("x", 409, "", ""));
+    fireEvent.click(send());
+    await screen.findByTestId("ask-send-error");
+    fireEvent.click(button("取消"));
+    await waitFor(() => expect(document.activeElement).toBe(button("重新決定")));
+    openForm();
+    retype("改過的");
+    vi.spyOn(mockApi, "getExternalCard").mockRejectedValueOnce(new TypeError("offline"));
+    fireEvent.click(send());
+    await screen.findByTestId("ask-failed");
+    fireEvent.click(button("再試一次"));
+    await shown("review");
+    expect(await unsent()).toBe("你的回覆沒有送出。你填的內容：拿掉欄位改過的");
+    expect(document.activeElement).toBe(screen.getByTestId("ask-unsent"));
+  });
+
   it("the card cannot be read after a refusal: the words stay, also when the retry finds the earlier answer", async () => {
     await startChanging();
     retype("改過的");

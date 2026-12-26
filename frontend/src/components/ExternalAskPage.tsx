@@ -369,7 +369,7 @@ function AskCard({
   const redecideRef = useRef<HTMLButtonElement>(null);
   const focusRedecide = () => (redecideRef.current ?? answerRef.current)?.focus();
   useEffect(() => {
-    if (focusOnMount) focusRedecide();
+    if (focusOnMount && !unsent) focusRedecide();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only as it mounts
   }, []);
 
