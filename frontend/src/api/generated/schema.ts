@@ -13942,7 +13942,7 @@ export interface components {
              * Platform
              * @description Verification preset for the public `/in` inlet. Omit or `generic` = current behaviour (URL token only). `slack`/`github` = the server applies that platform's preset: the Slack url_verification challenge handshake and X-Slack-Signature HMAC, or the GitHub X-Hub-Signature-256 HMAC. Immutable after creation.
              */
-            platform?: ("generic" | "slack" | "github") | null;
+            platform?: ("generic" | "slack" | "github" | "mcp_key" | "mcp_oauth") | null;
             /** Purpose */
             purpose?: string | null;
             /**
@@ -13999,7 +13999,7 @@ export interface components {
              * @default generic
              * @enum {string}
              */
-            platform: "generic" | "slack" | "github";
+            platform: "generic" | "slack" | "github" | "mcp_key" | "mcp_oauth";
             /**
              * Purpose
              * @default

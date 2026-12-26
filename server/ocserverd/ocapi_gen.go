@@ -775,9 +775,11 @@ func (e SelfReportReceiptDTOStopEffect) Valid() bool {
 
 // Defines values for WebhookCreateDTOPlatform.
 const (
-	WebhookCreateDTOPlatformGeneric WebhookCreateDTOPlatform = "generic"
-	WebhookCreateDTOPlatformGithub  WebhookCreateDTOPlatform = "github"
-	WebhookCreateDTOPlatformSlack   WebhookCreateDTOPlatform = "slack"
+	WebhookCreateDTOPlatformGeneric  WebhookCreateDTOPlatform = "generic"
+	WebhookCreateDTOPlatformGithub   WebhookCreateDTOPlatform = "github"
+	WebhookCreateDTOPlatformMcpKey   WebhookCreateDTOPlatform = "mcp_key"
+	WebhookCreateDTOPlatformMcpOauth WebhookCreateDTOPlatform = "mcp_oauth"
+	WebhookCreateDTOPlatformSlack    WebhookCreateDTOPlatform = "slack"
 )
 
 // Valid indicates whether the value is a known member of the WebhookCreateDTOPlatform enum.
@@ -786,6 +788,10 @@ func (e WebhookCreateDTOPlatform) Valid() bool {
 	case WebhookCreateDTOPlatformGeneric:
 		return true
 	case WebhookCreateDTOPlatformGithub:
+		return true
+	case WebhookCreateDTOPlatformMcpKey:
+		return true
+	case WebhookCreateDTOPlatformMcpOauth:
 		return true
 	case WebhookCreateDTOPlatformSlack:
 		return true
@@ -796,9 +802,11 @@ func (e WebhookCreateDTOPlatform) Valid() bool {
 
 // Defines values for WebhookEndpointDTOPlatform.
 const (
-	WebhookEndpointDTOPlatformGeneric WebhookEndpointDTOPlatform = "generic"
-	WebhookEndpointDTOPlatformGithub  WebhookEndpointDTOPlatform = "github"
-	WebhookEndpointDTOPlatformSlack   WebhookEndpointDTOPlatform = "slack"
+	WebhookEndpointDTOPlatformGeneric  WebhookEndpointDTOPlatform = "generic"
+	WebhookEndpointDTOPlatformGithub   WebhookEndpointDTOPlatform = "github"
+	WebhookEndpointDTOPlatformMcpKey   WebhookEndpointDTOPlatform = "mcp_key"
+	WebhookEndpointDTOPlatformMcpOauth WebhookEndpointDTOPlatform = "mcp_oauth"
+	WebhookEndpointDTOPlatformSlack    WebhookEndpointDTOPlatform = "slack"
 )
 
 // Valid indicates whether the value is a known member of the WebhookEndpointDTOPlatform enum.
@@ -807,6 +815,10 @@ func (e WebhookEndpointDTOPlatform) Valid() bool {
 	case WebhookEndpointDTOPlatformGeneric:
 		return true
 	case WebhookEndpointDTOPlatformGithub:
+		return true
+	case WebhookEndpointDTOPlatformMcpKey:
+		return true
+	case WebhookEndpointDTOPlatformMcpOauth:
 		return true
 	case WebhookEndpointDTOPlatformSlack:
 		return true

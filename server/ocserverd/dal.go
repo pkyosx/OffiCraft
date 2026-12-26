@@ -2154,6 +2154,9 @@ const (
 	WebhookPlatformGeneric = "generic"
 	WebhookPlatformSlack   = "slack"
 	WebhookPlatformGithub  = "github"
+	// The MCP platforms are served by mcp_inlet.go, not by /in.
+	WebhookPlatformMcpKey   = "mcp_key"
+	WebhookPlatformMcpOauth = "mcp_oauth"
 )
 
 const (

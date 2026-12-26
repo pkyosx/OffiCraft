@@ -1412,7 +1412,7 @@ export const httpApi: Api = {
     const body: {
       endpoint_id: string;
       purpose?: string;
-      platform?: "generic" | "slack" | "github";
+      platform?: WebhookCreateInput["platform"];
       signing_secret?: string;
     } = {
       endpoint_id: input.endpointId,

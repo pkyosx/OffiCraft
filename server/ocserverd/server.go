@@ -304,7 +304,8 @@ func buildAPIHandler(api *apiServer, lookup func(id string) (*Member, error)) (h
 	if err != nil {
 		return nil, err
 	}
-	return channelEnforceGate(api.channelEnforce, h), nil
+	enforce := func(next http.Handler) http.Handler { return channelEnforceGate(api.channelEnforce, next) }
+	return strictTransportSecurity(newMcpInlet(api, lookup).wrap(enforce, enforce(h))), nil
 }
 
 func buildHandler(specs []RouteSpec, keys *keyring, lookup func(id string) (*Member, error), ownerIatFloor func() int64) (http.Handler, error) {

@@ -1899,6 +1899,15 @@ export const zh = {
       platformGeneric: "通用（僅 URL token）",
       platformSlack: "Slack",
       platformGithub: "GitHub",
+      platformMcpKey: "MCP（API key）",
+      platformMcpOauth: "MCP（OAuth）",
+      helperMcpKey:
+        "給支援 MCP 的 AI 工具（例如 Claude）送訊息給這位成員。網址和 API key 都要貼到那個工具。",
+      helperMcpOauth:
+        "給支援 MCP 的 AI 工具（例如 Claude）送訊息給這位成員。只要貼網址，連接時在 OffiCraft 按「允許」。",
+      apiKeyLabel: "API key",
+      copyUrl: "複製網址",
+      copyApiKey: "複製 API key",
       signingSecretLabel: "簽章密鑰",
       signingSecretPlaceholder: "用於 HMAC 驗證的共享密鑰",
       signingSecretRequired: "Slack／GitHub 需填簽章密鑰",

@@ -1845,6 +1845,15 @@ export const en: Dict = {
       platformGeneric: "Generic (URL token only)",
       platformSlack: "Slack",
       platformGithub: "GitHub",
+      platformMcpKey: "MCP (API key)",
+      platformMcpOauth: "MCP (OAuth)",
+      helperMcpKey:
+        "Lets an AI tool that supports MCP (such as Claude) send messages to this member. Paste both the URL and the API key into that tool.",
+      helperMcpOauth:
+        "Lets an AI tool that supports MCP (such as Claude) send messages to this member. Paste only the URL, then press Allow in OffiCraft when it connects.",
+      apiKeyLabel: "API key",
+      copyUrl: "Copy URL",
+      copyApiKey: "Copy API key",
       signingSecretLabel: "Signing Secret",
       signingSecretPlaceholder: "Shared secret for HMAC verification",
       signingSecretRequired: "A signing secret is required for Slack / GitHub",

@@ -238,7 +238,7 @@ func TestHandleCreateWebhookApiMembersMemberIdWebhooksPost(t *testing.T) {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
 		apiWantError(t, data, "validation_error",
-			"platform must be one of ['generic' 'slack' 'github']; got 'telegram'")
+			"platform must be one of ['generic' 'slack' 'github' 'mcp_key' 'mcp_oauth']; got 'telegram'")
 		apiWantWebhookList(t, h, owner, "kip")
 	})
 

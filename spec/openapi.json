@@ -13505,7 +13505,9 @@
                 "enum": [
                   "generic",
                   "slack",
-                  "github"
+                  "github",
+                  "mcp_key",
+                  "mcp_oauth"
                 ],
                 "type": "string"
               },
@@ -13596,7 +13598,9 @@
             "enum": [
               "generic",
               "slack",
-              "github"
+              "github",
+              "mcp_key",
+              "mcp_oauth"
             ],
             "title": "Platform",
             "type": "string"

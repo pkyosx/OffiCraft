@@ -21,6 +21,11 @@ import {
 } from "./icons";
 import "./member-detail.css";
 
+/** The platforms an agent connects to over MCP: their address holds no key. */
+function isMcp(platform: WebhookPlatform): boolean {
+  return platform === "mcp_key" || platform === "mcp_oauth";
+}
+
 /** 回呼端點 — the external inlets bound to one member, staff or
  * outsource alike: list, enable/disable, signing-secret rotation, add, delete,
  * and the per-endpoint 事件統計 window. */
@@ -42,7 +47,7 @@ export function WebhooksCard({ memberId }: { memberId: string }) {
   const [newSigningSecret, setNewSigningSecret] = useState("");
   const [createWebhookBusy, setCreateWebhookBusy] = useState(false);
   const [createWebhookError, setCreateWebhookError] = useState(false);
-  const [copiedToken, setCopiedToken] = useState<string | null>(null);
+  const [copiedText, setCopiedText] = useState<string | null>(null);
   const [toggleBusyId, setToggleBusyId] = useState<string | null>(null);
   // Signing-secret rotation, scoped to one endpoint at a time.
   const [rotateSecretId, setRotateSecretId] = useState<string | null>(null);
@@ -95,8 +100,10 @@ export function WebhooksCard({ memberId }: { memberId: string }) {
 
   // The full callback URL the copy button yields (masked visually in the row).
   // Composed from the page origin so it stays portable across the tunnel host.
-  function webhookUrl(token: string): string {
-    return `${window.location.origin}/in?t=${token}`;
+  function webhookUrl(wh: WebhookEndpoint): string {
+    return isMcp(wh.platform)
+      ? `${window.location.origin}/mcp/${memberId}/${wh.endpointId}`
+      : `${window.location.origin}/in?t=${wh.token}`;
   }
   // The 事件統計 window (M4 可觀測性) helpers: an endpoint that has never seen
   // a request reads a friendly empty face; otherwise the top half renders
@@ -165,17 +172,31 @@ export function WebhooksCard({ memberId }: { memberId: string }) {
     }
   }
 
-  async function copyWebhook(token: string) {
+  async function copyWebhook(text: string) {
     try {
-      await navigator.clipboard.writeText(webhookUrl(token));
-      setCopiedToken(token);
+      await navigator.clipboard.writeText(text);
+      setCopiedText(text);
       window.setTimeout(
-        () => setCopiedToken((cur) => (cur === token ? null : cur)),
+        () => setCopiedText((cur) => (cur === text ? null : cur)),
         1600
       );
     } catch {
       // clipboard unavailable — no fake success
     }
+  }
+
+  function copyButton(text: string, label: string) {
+    const copied = copiedText === text;
+    return (
+      <button
+        type="button"
+        className="btn mp-webhook__copy"
+        onClick={() => copyWebhook(text)}
+      >
+        {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+        <span>{copied ? t.mp.webhook.copied : label}</span>
+      </button>
+    );
   }
 
   function resetWebhookForm() {
@@ -339,29 +360,43 @@ export function WebhooksCard({ memberId }: { memberId: string }) {
                       {wh.purpose && (
                         <div className="mp-webhook__purpose">{wh.purpose}</div>
                       )}
+                      {isMcp(wh.platform) && (
+                        <div className="mp-webhook__helper">
+                          {wh.platform === "mcp_key"
+                            ? t.mp.webhook.helperMcpKey
+                            : t.mp.webhook.helperMcpOauth}
+                        </div>
+                      )}
+                      {wh.platform === "mcp_key" && (
+                        <div className="mp-webhook__urlrow">
+                          <code className="mp-webhook__url">
+                            {t.mp.webhook.apiKeyLabel}{" "}
+                            <span className="mp-webhook__mask">
+                              {"•".repeat(12)}
+                            </span>
+                          </code>
+                          {copyButton(wh.token, t.mp.webhook.copyApiKey)}
+                        </div>
+                      )}
                       <div className="mp-webhook__urlrow">
                         <code className="mp-webhook__url" title={t.mp.webhook.copy}>
-                          {webhookHostPath()}
-                          <span className="mp-webhook__mask">
-                            {"•".repeat(12)}
-                          </span>
-                        </code>
-                        <button
-                          type="button"
-                          className="btn mp-webhook__copy"
-                          onClick={() => copyWebhook(wh.token)}
-                        >
-                          {copiedToken === wh.token ? (
-                            <CheckIcon size={14} />
+                          {isMcp(wh.platform) ? (
+                            webhookUrl(wh).replace(/^https?:\/\//, "")
                           ) : (
-                            <CopyIcon size={14} />
+                            <>
+                              {webhookHostPath()}
+                              <span className="mp-webhook__mask">
+                                {"•".repeat(12)}
+                              </span>
+                            </>
                           )}
-                          <span>
-                            {copiedToken === wh.token
-                              ? t.mp.webhook.copied
-                              : t.mp.webhook.copy}
-                          </span>
-                        </button>
+                        </code>
+                        {copyButton(
+                          webhookUrl(wh),
+                          isMcp(wh.platform)
+                            ? t.mp.webhook.copyUrl
+                            : t.mp.webhook.copy,
+                        )}
                         <button
                           type="button"
                           className="mp-webhook__delete"
@@ -373,7 +408,7 @@ export function WebhooksCard({ memberId }: { memberId: string }) {
                         </button>
                       </div>
                       {/* signing-secret rotation — only for platforms that use it */}
-                      {wh.platform !== "generic" &&
+                      {(wh.platform === "slack" || wh.platform === "github") &&
                         (rotateSecretId === wh.endpointId ? (
                           <div className="mp-webhook__rotate">
                             <label className="mp-webhook__field">
@@ -479,8 +514,21 @@ export function WebhooksCard({ memberId }: { memberId: string }) {
                         <option value="github">
                           {t.mp.webhook.platformGithub}
                         </option>
+                        <option value="mcp_key">
+                          {t.mp.webhook.platformMcpKey}
+                        </option>
+                        <option value="mcp_oauth">
+                          {t.mp.webhook.platformMcpOauth}
+                        </option>
                       </select>
                     </label>
+                    {isMcp(newPlatform) && (
+                      <div className="mp-webhook__helper">
+                        {newPlatform === "mcp_key"
+                          ? t.mp.webhook.helperMcpKey
+                          : t.mp.webhook.helperMcpOauth}
+                      </div>
+                    )}
                     {newPlatformNeedsSecret && (
                       <>
                         <label className="mp-webhook__field">

@@ -1727,7 +1727,7 @@ export interface WebhookEndpoint {
   token: string;
   /** Verification preset fixed at creation (M4 §2). `generic` = URL-token only;
    * `slack`/`github` add the platform's challenge/HMAC verification. */
-  platform: "generic" | "slack" | "github";
+  platform: WebhookPlatform;
   /** Whether a signing secret is configured. The secret itself is NEVER echoed
    * on any wire — only this boolean (stricter than `token`). */
   hasSigningSecret: boolean;
@@ -1745,7 +1745,12 @@ export interface WebhookEndpoint {
 }
 
 /** The verification presets a webhook endpoint may bind to (M4 §2). */
-export type WebhookPlatform = "generic" | "slack" | "github";
+export type WebhookPlatform =
+  | "generic"
+  | "slack"
+  | "github"
+  | "mcp_key"
+  | "mcp_oauth";
 
 /** One row of a webhook endpoint's /in debug ring buffer (view model of
  * `WebhookRequestLogDTO`; last 5 raw requests, newest first). `outcome` is

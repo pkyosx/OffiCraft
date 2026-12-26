@@ -4016,7 +4016,8 @@ const mockApiImpl = {
         `signing_secret is required when platform is '${platform}'`
       );
     }
-    const hasSecret = platform !== "generic" && secret !== "";
+    const hasSecret =
+      (platform === "slack" || platform === "github") && secret !== "";
     if (hasSecret) {
       mockWebhookSecrets.set(secretKey(memberId, endpointId), secret);
     }

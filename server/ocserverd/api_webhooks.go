@@ -134,11 +134,14 @@ func (s *apiServer) HandleCreateWebhookApiMembersMemberIdWebhooksPost(w http.Res
 	}
 	if !ValidWebhookPlatform(platform) {
 		writeError(w, http.StatusUnprocessableEntity,
-			"platform must be one of ['generic' 'slack' 'github']; got '"+platform+"'")
+			"platform must be one of ['generic' 'slack' 'github' 'mcp_key' 'mcp_oauth']; got '"+platform+"'")
 		return
 	}
 	signingSecret := strOrEmpty(body.SigningSecret)
-	if platform != WebhookPlatformGeneric && signingSecret == "" {
+	if isMcpPlatform(platform) {
+		signingSecret = ""
+	}
+	if (platform == WebhookPlatformSlack || platform == WebhookPlatformGithub) && signingSecret == "" {
 		writeError(w, http.StatusUnprocessableEntity,
 			"signing_secret is required when platform is '"+platform+"'")
 		return
@@ -335,16 +338,20 @@ func (s *apiServer) HandleReceiveWebhookInPost(w http.ResponseWriter, r *http.Re
 		answer = fallback
 	}
 	if msg := answer.delivered; msg != nil {
-		// The payload every chat delta carries (spec/sse.md §2.2).
-		s.hub.Publish("chat", "patch", "chat", wireOwnerID+"::"+msg.ID,
-			map[string]any{"id": msg.ID, "from": msg.Sender, "to": msg.Recipient},
-			audienceMembers(msg.Sender, msg.Recipient), triggerServer)
+		s.publishWebhookChat(msg)
 	}
 	if answer.challenge != "" {
 		writeJSON(w, http.StatusOK, map[string]any{"challenge": answer.challenge})
 		return
 	}
 	s.writeWebhookAccepted(w)
+}
+
+func (s *apiServer) publishWebhookChat(msg *ChatMessage) {
+	// The payload every chat delta carries (spec/sse.md §2.2).
+	s.hub.Publish("chat", "patch", "chat", wireOwnerID+"::"+msg.ID,
+		map[string]any{"id": msg.ID, "from": msg.Sender, "to": msg.Recipient},
+		audienceMembers(msg.Sender, msg.Recipient), triggerServer)
 }
 
 type webhookInletAnswer struct {
@@ -385,6 +392,8 @@ func judgeWebhookGate(e *WebhookEndpoint, r *http.Request, payload []byte, verif
 		return webhookGate{drop: WebhookDropReasonDisabled}
 	}
 	switch e.Platform {
+	case WebhookPlatformMcpKey, WebhookPlatformMcpOauth:
+		return webhookGate{drop: WebhookDropReasonSigFailed}
 	case WebhookPlatformSlack:
 		if challenge, ok := slackURLVerificationChallenge(payload); ok {
 			return webhookGate{challenge: challenge}
@@ -457,12 +466,19 @@ func receiveWebhookOn(tx *writeTx, e *WebhookEndpoint, r *http.Request, payload 
 		logWebhookRequestOn(tx, e.Token, r, payload, webhookOutcomePing, receivedTS)
 		return webhookInletAnswer{decided: true}, nil
 	}
+	return deliverWebhookOn(tx, e, r, payload, receivedTS)
+}
+
+// deliverWebhookOn turns an accepted payload into the member's chat message.
+func deliverWebhookOn(tx *writeTx, e *WebhookEndpoint, r *http.Request, payload []byte, receivedTS float64) (webhookInletAnswer, error) {
 	recipientID, gone, err := webhookRecipientOn(tx, e)
 	if err != nil {
 		return webhookInletAnswer{}, err
 	}
 	if gone {
-		return drop(WebhookDropReasonMemberGone)
+		_ = markWebhookDroppedOn(tx, e.Token, WebhookDropReasonMemberGone, receivedTS)
+		logWebhookRequestOn(tx, e.Token, r, payload, webhookOutcomeDroppedPrefix+WebhookDropReasonMemberGone, receivedTS)
+		return webhookInletAnswer{decided: true}, nil
 	}
 	msg := ChatMessage{
 		ID:        "c-" + newHexID(12),
