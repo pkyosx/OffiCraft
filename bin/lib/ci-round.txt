@@ -73,6 +73,7 @@ drift-checks        drift-mcp-catalog
 drift-checks        drift-routes
 drift-checks        drift-sse-topics
 drift-checks        drift-shared-values
+drift-checks        drift-release-keys
 drift-checks        drift-migration-lock
 conformance         lint-conformance-blackbox
 tcc-anchor          scan-tcc-anchor

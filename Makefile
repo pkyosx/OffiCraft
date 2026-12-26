@@ -122,7 +122,7 @@ REGEN_PAIR_GATE = $(P) \
   drift-ocapi drift-schema-ts drift-builtin-themes drift-theme-tokens drift-message-keys drift-term-aliases drift-fonts \
   drift-mcp-catalog \
   drift-routes \
-  drift-sse-topics drift-shared-values \
+  drift-sse-topics drift-shared-values drift-release-keys \
   drift-migration-lock check-released-migrations
 
 # ===========================================================================
@@ -1024,6 +1024,17 @@ drift-term-aliases: build-frontend-deps
 drift-fonts: build-frontend-deps
 	@echo "[drift-fonts] regenerate from themeFonts.source.json + diff committed (T-16a1 P4)"
 	@$(call REGEN_PAIR_GATE,font whitelist,gen:fonts,frontend/src/styles/themeFonts.generated.ts,server/ocserverd/theme_fonts_gen.go); \
+	$(DONE)
+
+# The keys the station and ocwarden check a release with come from the page's
+# frontend/frame/keys.js. Stale, a new key would sign releases nobody installs.
+drift-release-keys:
+	@echo "[drift-release-keys] regenerate shared/release_keys_gen.go from frontend/frame/keys.js + diff committed"
+	@if ! node frontend/scripts/gen-release-keys.mjs /dev/stdout | diff -u shared/release_keys_gen.go -; then \
+	  echo "FAIL — shared/release_keys_gen.go is STALE vs frontend/frame/keys.js."; \
+	  echo "regenerate + commit: node frontend/scripts/gen-release-keys.mjs && git add shared/release_keys_gen.go"; \
+	  exit 1; \
+	fi; \
 	$(DONE)
 
 # server/ocserverd/migration.lock is a COMMITTED GENERATED artifact, and it is
