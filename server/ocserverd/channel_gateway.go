@@ -459,8 +459,8 @@ func (s *apiServer) HandleChannelApiChannelGet(w http.ResponseWriter, r *http.Re
 	ctx, cancel := context.WithCancel(context.Background())
 	hangUp := func() { _ = c.Close(websocket.StatusNormalClosure, "") }
 	nc := pipedConn(websocket.NetConn(ctx, c, websocket.MessageBinary), hangUp, cancel)
-	if origin := r.Header.Get("Origin"); origin != "" && originIsOwn(origin, r.Host) {
-		nc = stationOriginConn{Conn: nc, origin: origin}
+	if origin := r.Header.Get("Origin"); origin != "" {
+		nc = browserOriginConn{Conn: nc, origin: origin, own: originIsOwn(origin, r.Host)}
 	}
 	go pingUntilDead(ctx, c, cancel)
 	g.ln.Push(tls.Server(nc, g.conf))

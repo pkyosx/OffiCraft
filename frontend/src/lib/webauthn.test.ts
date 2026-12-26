@@ -5,6 +5,7 @@ import {
   CredentialWithoutToJSONError,
   isIpHost,
   passkeysSupported,
+  relatedOriginsSupported,
   toCreationOptions,
   toRequestOptions,
 } from "./webauthn";
@@ -32,6 +33,20 @@ describe("passkeysSupported", () => {
       parseRequestOptionsFromJSON: vi.fn(),
     }));
     expect(passkeysSupported()).toBe(true);
+  });
+});
+
+describe("relatedOriginsSupported", () => {
+  it.each([
+    ["the browser reports true", { getClientCapabilities: async () => ({ relatedOrigins: true }) }, true],
+    ["the browser reports false", { getClientCapabilities: async () => ({ relatedOrigins: false }) }, false],
+    ["the browser does not name it", { getClientCapabilities: async () => ({}) }, false],
+    ["asking fails", { getClientCapabilities: () => Promise.reject(new Error("no")) }, false],
+    ["the browser cannot be asked", {}, false],
+    ["the browser has no WebAuthn", undefined, false],
+  ])("when %s", async (_when, credential, want) => {
+    vi.stubGlobal("PublicKeyCredential", credential);
+    expect(await relatedOriginsSupported()).toBe(want);
   });
 });
 

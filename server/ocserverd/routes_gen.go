@@ -232,6 +232,7 @@ type routeAuthTable interface {
 	HealthHealthGet() routeAuth
 	ReceiveWebhookInPost() routeAuth
 	InstallScriptInstallShGet() routeAuth
+	WebauthnRelatedOriginsWellKnownWebauthnGet() routeAuth
 	InstallMachineScriptInstallMachineShGet() routeAuth
 	ProbeVersionVersionGet() routeAuth
 	ListLoreEntriesApiLoreGet() routeAuth
@@ -480,6 +481,7 @@ func generatedRouteSpecs(w *ServerInterfaceWrapper, auths routeAuthTable) []Rout
 		auths.HealthHealthGet().route(routeOp{Method: "GET", Path: "/health", Handler: w.HandleHealthHealthGet, MCPExclude: true}),
 		auths.ReceiveWebhookInPost().route(routeOp{Method: "POST", Path: "/in", Handler: w.HandleReceiveWebhookInPost, MCPExclude: true}),
 		auths.InstallScriptInstallShGet().route(routeOp{Method: "GET", Path: "/install.sh", Handler: w.HandleInstallScriptInstallShGet, MCPExclude: true}),
+		auths.WebauthnRelatedOriginsWellKnownWebauthnGet().route(routeOp{Method: "GET", Path: "/.well-known/webauthn", Handler: w.HandleWebauthnRelatedOriginsWellKnownWebauthnGet, MCPExclude: true}),
 		auths.InstallMachineScriptInstallMachineShGet().route(routeOp{Method: "GET", Path: "/install-machine.sh", Handler: w.HandleInstallMachineScriptInstallMachineShGet, MCPExclude: true}),
 		auths.ProbeVersionVersionGet().route(routeOp{Method: "GET", Path: "/version", Handler: w.HandleProbeVersionVersionGet, MCPExclude: true}),
 		auths.ListLoreEntriesApiLoreGet().route(routeOp{Method: "GET", Path: "/api/lore", Handler: w.HandleListLoreEntriesApiLoreGet, MCPTool: "list_lore_entries"}),

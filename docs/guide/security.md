@@ -54,7 +54,7 @@ To add one: click the avatar in the top-right corner › Account security › Pa
 
 After that, the sign-in page shows "Sign in with a passkey".
 
-**Each passkey only works on the address it was added on.** If you open the console at different addresses (for example the forwarded HTTPS address and `http://localhost:7755`), add a passkey on each address separately. Passkeys cannot be used when you open the console through an IP address such as `http://127.0.0.1:7755`; open it through the `localhost` address instead. Both addresses open the same studio.
+**Each passkey only works on the address it was added on.** If you open the console at different addresses (for example the forwarded HTTPS address and `http://localhost:7755`), add a passkey on each address separately. Passkeys cannot be used when you open the console through an IP address such as `http://127.0.0.1:7755`; open it through the `localhost` address instead. Both addresses open the same studio. A console opened from a GitHub page can use the passkey of the station's address too: see "Signing in with a passkey from the page".
 
 While encryption is enforced, a passkey also joins a new browser to the encrypted channel and signs it in (see "Joining a new browser while encryption is enforced"), so a passkey counts for as much as your password and two-factor code together there.
 
@@ -275,15 +275,26 @@ It does not protect against:
 5. Check that the browser's address bar shows `pkyosx.github.io/OffiCraft` and that the station address is yours, then press "Connect". The page downloads the console and checks it, and your station's sign-in page opens.
 
    If the station is on this computer (`http://localhost…`), on your home or office network, or on a private network such as Tailscale, the browser may ask whether this page may connect to your local network or to apps on this device. Allow it: without it the page cannot reach the station. The permission counts for every page at the same web address (everything under `pkyosx.github.io`), and you can take it back in the browser's settings for the page. If you miss the question or refuse it, see "Can't reach this station" in [Troubleshooting](troubleshooting.md).
-6. Enter your password, and the two-factor code if you use one, and press "Sign in". The browser joins the encrypted channel and opens the console.
+6. Enter your password, and the two-factor code if you use one, and press "Sign in"; or press "Sign in with a passkey" if the page shows it (see "Signing in with a passkey from the page" below). The browser joins the encrypted channel and opens the console.
 
 From then on, open the page's address (bookmark it), not the station's. It opens the station you connected to last, in the version the station runs now. A link in the console that only the station's own address can open is not opened from here, and a message says so.
+
+**Signing in with a passkey from the page**
+
+The page uses the passkey you added at the station's own address; you do not add another one. While the setting is on, the station tells the browser that `pkyosx.github.io` may use its passkeys.
+
+- **The browser** has to support using a passkey from a related address, and say so. With the other functions the console uses from the page, that means Chrome or Edge 137 or later, Firefox 152 or later, or a recent Safari. Signing in this way has been tried in Chrome only so far, not in Firefox, Safari or on a real iPhone. If your browser does not support it, the page shows no passkey button; sign in with the password.
+- **The station's address** has to be `https://` without a port number, because the browser asks the station at that address whether the page may use its passkeys. At `http://localhost:7755`, or at an address with a port, the button can be shown but the sign-in fails; use the password.
+- **Other sites under the same web domain can ask for it too.** What the station allows is a domain, not one page: while the setting is on, any site under `pkyosx.github.io` can ask your browser for this passkey, and the browser's dialog names your station's address. Confirm the dialog only when you pressed the button yourself on `pkyosx.github.io/OffiCraft`.
+- **For the first sign-in in a browser, the password protects better.** Joining with a passkey does not confirm the server (see "Joining a new browser while encryption is enforced"). If you use the page because you do not want to trust your tunnel, join with the password; after that, signing in with the passkey goes through the encrypted channel to the server the browser remembers.
+
+"Passkeys" is not in Account security in a console opened from the page: add and delete passkeys at the station's own address.
 
 **Using another station**
 
 In a console opened from the page, open the avatar menu › End-to-end protection › Website signature and press "Change station". On the sign-in page, press "Change" beside the station's address. After you confirm, the page with the address field opens; the old address stays in it until you enter another one.
 
-This deletes, in this browser only, the encrypted-channel key for that station, your sign-in, document comments you have not sent, and what the browser remembered about how you used that station: the last chat, folded groups in the member list, and the theme. Send your comments first; they cannot be brought back. Nothing on the station itself is deleted. To use it again, enter its address and your password again.
+This deletes, in this browser only, the encrypted-channel key for that station, your sign-in, document comments you have not sent, and what the browser remembered about how you used that station: the last chat, folded groups in the member list, and the theme. Send your comments first; they cannot be brought back. Nothing on the station itself is deleted. To use it again, enter its address and sign in again.
 
 Entering another station's address on the page itself, without "Change station", does not ask first. It deletes the unsent comments and what the browser remembered about the last station too, but keeps that station's encrypted-channel key and your sign-in there.
 
@@ -291,7 +302,7 @@ Entering another station's address on the page itself, without "Change station",
 
 This disconnects every browser that joined from the page, and the console asks you to confirm first. If the browser you are using is one of them, the confirmation says so. Browsers that opened the station's own address are not affected.
 
-- After you turn it off, the page can still show your station's sign-in page, but nobody can sign in there. Turn it on again from the station's own address (with "Developer mode" on, or the switch is not shown); every browser then has to join again with the password.
+- After you turn it off, the page can still show your station's sign-in page, but nobody can sign in there. Turn it on again from the station's own address (with "Developer mode" on, or the switch is not shown); every browser then has to join again by signing in.
 - `ocserverd channel-enforce off` on the server host turns this off as well. Enforcing encryption again does not turn it back on.
 
 **What still works after you turn it off**
@@ -315,9 +326,9 @@ What you did in the console while using the page stays:
 - **A station that goes back to an earlier version is refused.** A browser that has used a newer version of this station from the page does not open an older one, because an older version can have security problems that were already fixed. The page has no way to skip this. Open the station's own address, or update the station again.
 - **The station has to run a version with a signed console.** Official releases have one. A station installed from source does not, and opens only at its own address.
 - **All sites under the same web domain share the browser's storage.** Another site under `pkyosx.github.io` could read this console's sign-in from your browser; the OffiCraft page is meant to be the only one there.
-- **The station recognizes only the domain, not the path.** Another page on the same domain can also join a browser, but it still needs your password.
+- **The station recognizes only the domain, not the path.** Another page on the same domain can also join a browser, but it still needs your password or your passkey.
 - **A new version of the page itself waits until all its tabs are closed.** Until then, the browser keeps using the earlier one. This is about the page only: a new version of your station opens the next time the page loads.
-- **Passkeys do not work from this page.** Joining needs the password, and "Passkeys" is not in Account security there.
+- **Passkeys work from this page only in some browsers, and cannot be added there.** See "Signing in with a passkey from the page" above.
 - **There are no push notifications.** The bell is not shown there. To get them, turn them on in a console opened at the station's own address.
 - **HTML and PDF files are not shown.** Download the file to open it.
 

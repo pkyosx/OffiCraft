@@ -10,6 +10,7 @@ import {
   localhostAlternative,
   passkeysSupported,
 } from "../lib/webauthn";
+import { usePageMayUsePasskeys } from "../hooks/usePageMayUsePasskeys";
 import { LoginBrand } from "./BrandLogo";
 import { ChannelUnsupportedNotice } from "./ChannelUnsupportedNotice";
 import { SignInError } from "./ConsoleShellNotice";
@@ -73,8 +74,7 @@ export function LoginPage({
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const [passkeyOutcome, setPasskeyOutcome] = useState<"" | "cancelled" | "noToJSON" | "failed">("");
   const browserSupportsPasskeys = passkeysSupported();
-  // A passkey belongs to the station's own address, never to the shell's.
-  const passkeyLoginAvailable = passkeyOfferedByStation && !CONSOLE_SHELL;
+  const passkeyLoginAvailable = usePageMayUsePasskeys() && passkeyOfferedByStation;
   const showPasskey = passkeyLoginAvailable && browserSupportsPasskeys;
   const showUnsupportedHint = passkeyLoginAvailable && !browserSupportsPasskeys;
   const showLocalhostHint =

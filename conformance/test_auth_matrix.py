@@ -2667,6 +2667,9 @@ PUBLIC_EXPECT: dict[str, tuple[str, int]] = {
     "GET /version": ("/version", 200),
     "GET /install.sh": ("/install.sh?token=conf-boot-token", 200),
     "GET /install-machine.sh": ("/install-machine.sh", 200),
+    # the harness never turns the console page on, so no other origin is named;
+    # the 200 is pinned in console_page_test.go.
+    "GET /.well-known/webauthn": ("/.well-known/webauthn", 404),
     "GET /api/warden/binary": ("/api/warden/binary", 200),
     "GET /api/agent/binary": ("/api/agent/binary", 200),
     "GET /api/auth/status": ("/api/auth/status", 200),

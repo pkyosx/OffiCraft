@@ -19,6 +19,16 @@ export function passkeysSupported(): boolean {
   );
 }
 
+/** Whether this browser lets a page use the passkeys of another address that
+ * names the page in its /.well-known/webauthn (Related Origin Requests). */
+export async function relatedOriginsSupported(): Promise<boolean> {
+  try {
+    return (await PublicKeyCredential.getClientCapabilities()).relatedOrigins === true;
+  } catch {
+    return false;
+  }
+}
+
 /** WebAuthn refuses IP-address origins, so an IP host never offers passkeys. */
 export function isIpHost(hostname: string): boolean {
   return /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname) || hostname.includes(":") || hostname.startsWith("[");

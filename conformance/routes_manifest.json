@@ -707,6 +707,13 @@
     "requires": "public"
   },
   {
+    "auth": "public",
+    "mcp_tool": null,
+    "method": "GET",
+    "path": "/.well-known/webauthn",
+    "requires": "public"
+  },
+  {
     "auth": "gated",
     "mcp_tool": "list_machines",
     "method": "GET",

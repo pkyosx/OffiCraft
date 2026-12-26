@@ -206,7 +206,10 @@ ceiling of the warden lifetime setting (§1.6).
   `userVerification: required`, so possession of the device plus its biometric/PIN is
   already two factors. Owner only; no agent, member or warden passkeys.
   - The RP ID is the request `Host` without port and is fixed per ceremony: a passkey signs
-    in only on the host it was registered on. An IP host (e.g. `127.0.0.1`) can never be an
+    in only to the host it was registered on. Through a channel connection the console page
+    (`POST /api/channel/console-page`) opened, the assertion MUST be signed at that page's
+    origin instead of this host's, and only while the page is on: off, `…/begin` is a 403
+    and `…/finish` the flat 401. An IP host (e.g. `127.0.0.1`) can never be an
     RP ID, so both begins answer 400 there and `GET /api/auth/status` reports
     `passkey_login_available: false`; that field is a fact about the HOST and MUST NOT
     disclose whether any passkey is registered (`allowCredentials` is always empty).
@@ -300,8 +303,9 @@ ceiling of the warden lifetime setting (§1.6).
   credential work and takes no slot, as `/api/auth/passkey-login/begin`. Its `…/finish`
   takes a slot in the password join's pool before anything but a malformed body (422),
   a request outside a join connection (409), enforce mode off (409) or no channel (503).
-  At the console page's address `…/start` is refused at once (403) and `…/finish` with the 401;
-  every 401 refusal is held to the floor, and a key revoked earlier or registered to a
+  From the console page both work only while that page is on: off, `…/start` is refused at
+  once (403) and `…/finish` with the 401. A key that joins from there MUST be revoked with
+  the page's other keys. Every 401 refusal is held to the floor, and a key revoked earlier or registered to a
   machine (409) and the success answer at once. A passkey cannot be guessed, so nothing
   about it is counted as an unfinished join, and a refusal never raises the sign-in alert.
 

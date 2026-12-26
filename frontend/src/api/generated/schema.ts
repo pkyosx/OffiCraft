@@ -318,6 +318,7 @@ export interface paths {
          *     - The options never list credentials (`allowCredentials` is empty: a discoverable login), so the response is the same whether or not any passkey is registered.
          *     - The RP ID is the HOST of this request, without its port, read from the Host header, never X-Forwarded-*. An IP-address host (`127.0.0.1`) cannot carry a passkey under the WebAuthn rules, so it is a 400 naming `localhost` as the alternative.
          *     - On `localhost` only the port this server listens on is accepted: every local port shares the RP ID `localhost`, so another port is another service and is a 400 naming the right port.
+         *     - Through a channel connection that the console page (`POST /api/channel/console-page`) opened, the assertion has to be signed at the page's origin; the RP ID stays this host. 403 while that page is off.
          *     - Takes no request body and no throttle slot: it does no credential work. Ceremonies in flight are capped server-wide; the oldest is dropped first.
          *     - 401 `auth not configured` while the server has no signing secret, as `/api/login`.
          */
@@ -341,7 +342,7 @@ export interface paths {
          * Finish an owner passkey sign-in: exchange the assertion for an owner token.
          * @description - PUBLIC. Exchanges a passkey assertion for the same owner token `/api/login` returns.
          *     - No password and no TOTP code: a passkey with user verification is itself the stronger factor.
-         *     - An unknown, expired or used ceremony, a ceremony begun on another host or port, a `localhost` host on a port this server does not listen on, a user handle that is not the owner's, an unknown or deleted passkey, a bad signature and a sign counter that went backwards are the same flat 401, after the same fixed delay as a failed `/api/login`.
+         *     - An unknown, expired or used ceremony, a ceremony begun on another host or port or from another page, a console page turned off since `begin`, a `localhost` host on a port this server does not listen on, a user handle that is not the owner's, an unknown or deleted passkey, a bad signature and a sign counter that went backwards are the same flat 401, after the same fixed delay as a failed `/api/login`.
          *     - A refusal here never raises the password-exposed alert: it says nothing about the password.
          *     - 429 with `Retry-After` when the server-wide verify cap shared with `/api/login` is full.
          */
@@ -1907,7 +1908,7 @@ export interface paths {
          *     - Every owner token issued to a browser that joined from the page, a changed password's included, is tied to that browser's key: once the key is revoked the token is a 401 on every route, whether the request comes directly or through another channel key, and an event stream opened with it ends within seconds.
          *     - 403, and nothing is changed, when the key the call came through, or the key its owner token is tied to, was revoked while the call was waiting.
          *     - A stored setting that cannot be read counts as off, and any valid call replaces it.
-         *     - A browser that joined from the page cannot add a passkey (403 on `/api/auth/passkeys/register/*`), and no passkey can join at the page's address, also while the page is off. Passkeys already registered there stay listed until they are deleted.
+         *     - While the page is on, a passkey of the station's own address signs in and joins from the page too (`GET /.well-known/webauthn` names the page's origin to the browser); a browser that joins that way joined from the page like any other. While the page is off, no passkey signs in or joins from it. A browser that joined from the page cannot add a passkey (403 on `/api/auth/passkeys/register/*`).
          *     - `ocserverd channel-enforce off` on the server host turns the page off too and revokes the same keys; a running server closes their open connections within seconds. Every other sign-in goes on.
          */
         post: operations["handle_channel_console_page_api_channel_console_page_post"];
@@ -1978,7 +1979,7 @@ export interface paths {
         /**
          * Passkey join, step 1: WebAuthn request options bound to this browser's key and the server key.
          * @description - Public, but reachable ONLY inside a join connection of the encrypted channel (TLS 1.3 inside the `/api/channel` WebSocket, the client offering nothing but ALPN `officraft-join/1`, as `POST /api/machines/channel-join`). The browser key is the one that TLS handshake proved, never a body field. A request on any other connection is a 409 (while enforce mode is on, a direct one is the gate's 403 `channel_required` first).
-         *     - Step 1 of the passkey join for a browser that has not joined. Only while enforce mode is on: with it off the console signs in and registers its key instead, and both steps answer 409 at once. 503 while the channel identity key is not loaded. 400 when the request's host cannot carry a passkey (same rules and messages as `/api/auth/passkey-login/begin`). 401 `auth not configured` while the server has no signing secret. 403 at the address of the console page (`POST /api/channel/console-page`), whether that page is on or off, unless it is an address of this station itself. 422 when the handshake key cannot be a browser key (Ed25519 or ECDSA). Takes no request body.
+         *     - Step 1 of the passkey join for a browser that has not joined. Only while enforce mode is on: with it off the console signs in and registers its key instead, and both steps answer 409 at once. 503 while the channel identity key is not loaded. 400 when the request's host cannot carry a passkey (same rules and messages as `/api/auth/passkey-login/begin`). 401 `auth not configured` while the server has no signing secret. From the console page (`POST /api/channel/console-page`) the assertion has to be signed at that page's origin, and it is a 403 while that page is off. 422 when the handshake key cannot be a browser key (Ed25519 or ECDSA). Takes no request body.
          *     - Answers `join_id` (single use, `expires_in` seconds, 300), `nonce`, `server_public_key` and `options`. `options.challenge` is SHA-256("officraft-passkey-join-v1" || len(nonce) || nonce || len(server key) || server key || len(browser key) || browser key), each length a 4-byte big-endian count and each key its DER SubjectPublicKeyInfo. The browser recomputes it from the key it holds and the server key the handshake presented, and refuses the join on a mismatch: an authenticator signs whatever challenge it is handed.
          *     - The answer is the same whether or not a passkey is registered (`allowCredentials` is empty). It takes no throttle slot: it does no credential work. Passkey join ceremonies in flight are capped server-wide on their own, the oldest dropped first, so they never push out a passkey sign-in ceremony.
          *     - The passkey join does not need the OPAQUE record that the password join needs.
@@ -2005,7 +2006,7 @@ export interface paths {
          *     - Body: `join_id`, `credential` (the `PublicKeyCredential` `.toJSON()` from `navigator.credentials.get()` for the start answer's `options`) and an optional `label`.
          *     - No password and no TOTP code: a registered owner passkey for this host, with user verification, is the whole gate, as for `/api/auth/passkey-login/finish`.
          *     - On success the handshake key is stored as an `active` browser key and the answer carries `key_id`, `status`, `server_public_key`, `token` (a fresh owner token, lifetime `auth.owner_token_ttl`) and `expires_in`. It travels only inside the join connection's TLS. A browser key that is already registered and active is accepted again (200, same key id). Then the assistant gets one system chat message saying a browser joined by passkey, with the time, the key's label and id, and what to do if it was not the Owner; with no assistant on the roster nothing is sent, and a failure to send never fails the join.
-         *     - Every refusal (unknown, expired, used or other-purpose `join_id`, a handshake key other than the one `start` bound, the server key changed since `start`, another host or port, the console page's address, not the owner's user handle, unknown passkey, bad signature, signature counter gone backwards) is the same 401 after the refusal floor, in the join throttle pool (2, shared with the password join; 429 while it is full). A key that was revoked (for example by `ocserverd channel-browser-reset`) or that is registered for a machine is a 409. A refusal never raises the password-exposed alert and is not counted as an unfinished password join.
+         *     - Every refusal (unknown, expired, used or other-purpose `join_id`, a handshake key other than the one `start` bound, the server key changed since `start`, another host or port, begun on another page, a console page turned off since `start`, not the owner's user handle, unknown passkey, bad signature, signature counter gone backwards) is the same 401 after the refusal floor, in the join throttle pool (2, shared with the password join; 429 while it is full). A key that was revoked (for example by `ocserverd channel-browser-reset`) or that is registered for a machine is a 409, and so is a join from the console page when that page is turned off while the answer is being stored. A refusal never raises the password-exposed alert and is not counted as an unfinished password join.
          */
         post: operations["handle_channel_passkey_join_finish_api_channel_join_passkey_finish_post"];
         delete?: never;
@@ -5078,6 +5079,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/.well-known/webauthn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The other origins that may use this host's passkeys.
+         * @description - PUBLIC, read by browsers (WebAuthn Related Origin Requests): the other web origins whose pages may use this host's passkeys. The browser asks with a plain GET over https on the default port, without cookies or `Origin`, when a page elsewhere names this host as its RP ID.
+         *     - 200 with the origin of the console page (`POST /api/channel/console-page`), and nothing else, while that page and enforce mode are on. 404 otherwise.
+         *     - Answered from the stored setting on every request, never cached, so turning the page on or off counts at once.
+         *     - Reachable directly while enforce mode is on.
+         */
+        get: operations["handle_webauthn_related_origins_well_known_webauthn_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/install-machine.sh": {
         parameters: {
             query?: never;
@@ -6006,7 +6030,7 @@ export interface components {
             passkey_login_available: boolean;
             /**
              * Passkey Join Available
-             * @description Whether a browser that has not joined the encrypted channel can be offered a passkey join here (`POST /api/channel/join/passkey/start`): enforce mode is on, the channel identity key is loaded, this host can carry a passkey (as `passkey_login_available`), and the request does not come from the console page (`POST /api/channel/console-page`), from which a passkey cannot join. It says NOTHING about whether any passkey is registered, and it does not depend on the OPAQUE record or key material behind `password_join_available` / `password_join_disabled`. Optional for compatibility, like `mfa_required`.
+             * @description Whether a browser that has not joined the encrypted channel can be offered a passkey join here (`POST /api/channel/join/passkey/start`): enforce mode is on, the channel identity key is loaded, and this host can carry a passkey (as `passkey_login_available`). It says NOTHING about whether any passkey is registered, and it does not depend on the OPAQUE record or key material behind `password_join_available` / `password_join_disabled`. Optional for compatibility, like `mfa_required`.
              * @default false
              */
             passkey_join_available: boolean;
@@ -14008,6 +14032,17 @@ export interface components {
             update_checked_ok_at?: string | null;
             /** Version */
             version: string;
+        };
+        /**
+         * WebauthnRelatedOriginsDTO
+         * @description The WebAuthn related-origins document (`GET /.well-known/webauthn`).
+         */
+        WebauthnRelatedOriginsDTO: {
+            /**
+             * Origins
+             * @description Web origins, as the browser spells them in `Origin`.
+             */
+            origins: string[];
         };
         /**
          * WebhookCreateDTO
@@ -26180,6 +26215,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_webauthn_related_origins_well_known_webauthn_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebauthnRelatedOriginsDTO"];
                 };
             };
             /** @description Client error (unified error envelope). */

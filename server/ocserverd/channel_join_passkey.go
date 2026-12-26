@@ -20,6 +20,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"log"
 	"net/http"
 	"shared"
@@ -52,7 +53,7 @@ func passkeyJoinChallenge(nonce, serverSPKI, browserSPKI []byte) []byte {
 
 // passkeyJoinAvailable says nothing about whether a passkey is registered.
 func (s *apiServer) passkeyJoinAvailable(r *http.Request) bool {
-	if !s.channelEnforceOn() || s.channelID == nil || consolePageOriginOf(r) != "" {
+	if !s.channelEnforceOn() || s.channelID == nil {
 		return false
 	}
 	_, refusal := s.passkeyRPIDOf(r.Host)
@@ -91,8 +92,9 @@ func (s *apiServer) HandleChannelPasskeyJoinStartApiChannelJoinPasskeyStartPost(
 		writeError(w, http.StatusBadRequest, refusal)
 		return
 	}
-	if passkeyJoinFromConsolePage(r) {
-		writeError(w, http.StatusForbidden, consolePagePasskeyJoinMsg)
+	origin, err := s.passkeyOriginOf(r)
+	if err != nil {
+		writePasskeyOriginError(w, err)
 		return
 	}
 	if _, refusal := parseChannelPublicKey(base64.StdEncoding.EncodeToString(peer.SPKI)); refusal != "" {
@@ -105,7 +107,6 @@ func (s *apiServer) HandleChannelPasskeyJoinStartApiChannelJoinPasskeyStartPost(
 		return
 	}
 	serverSPKI := s.channelID.spki
-	origin := baseURLForHost(r.Host)
 	rp, err := s.passkeyRP(rpID, origin)
 	if err != nil {
 		internalError(w, err)
@@ -156,12 +157,19 @@ func (s *apiServer) HandleChannelPasskeyJoinFinishApiChannelJoinPasskeyFinishPos
 	}
 	defer release()
 	c, ok := s.passkeyCeremonies.take(body.JoinID, passkeyPurposeJoin, time.Now())
+	// Asked again: the console page may have been turned off since the start, and
+	// this can be another connection than the start's.
+	origin, err := s.passkeyOriginOf(r)
+	pageOff := errors.Is(err, errConsolePagePasskeyOff)
+	if err != nil && !pageOff {
+		internalError(w, err)
+		return
+	}
 	var signer *Passkey
-	// The page is checked again: this can be another connection than the start's.
 	// The server key is compared too although it is fixed for the life of the
 	// process: a ceremony must never outlive the identity it was made under.
-	if ok && !passkeyJoinFromConsolePage(r) && bytes.Equal(c.browserSPKI, peer.SPKI) && bytes.Equal(c.serverSPKI, s.channelID.spki) {
-		signer = s.verifyPasskeyAssertion(r, c, body.Credential)
+	if ok && !pageOff && bytes.Equal(c.browserSPKI, peer.SPKI) && bytes.Equal(c.serverSPKI, s.channelID.spki) {
+		signer = s.verifyPasskeyAssertion(r.Host, origin, c, body.Credential)
 	}
 	if signer == nil {
 		s.holdFailureFloor(started)
@@ -174,7 +182,11 @@ func (s *apiServer) HandleChannelPasskeyJoinFinishApiChannelJoinPasskeyFinishPos
 			label = truncateRunes(l, channelKeyLabelMaxRunes)
 		}
 	}
-	key, token, ttl, err := s.joinBrowser(peer.SPKI, label, s.browserKeySourceOf(r))
+	from := s.browserKeySourceOf(r)
+	if passkeyFromConsolePage(r) {
+		from.consolePageOrigin = origin
+	}
+	key, token, ttl, err := s.joinBrowser(peer.SPKI, label, from)
 	if err != nil {
 		writeBrowserKeyError(w, err)
 		return
