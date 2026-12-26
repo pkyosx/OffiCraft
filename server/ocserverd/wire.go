@@ -189,6 +189,8 @@ type settingsDTO struct {
 	// Never null on the wire: [] is "no schedule".
 	DisplayThemeSchedule []ThemeScheduleEntryDTO `json:"display_theme_schedule"`
 	DisplayThemeSet      string                  `json:"display_theme_set"`
+
+	ExternalCardLook string `json:"external_card_look"`
 	// 🔴 SuggestedReplies* are never null on the wire (the spec types them as
 	// array); settingsView normalizes them to [].
 	SuggestedRepliesReplyCard   []string `json:"suggested_replies_reply_card"`
@@ -566,10 +568,24 @@ type chatInlineReplyCardDTO struct {
 
 	AnsweredAtDisplay string `json:"answered_at_display"`
 
+	ExternalAnswer *chatInlineExternalAnswerDTO `json:"external_answer,omitempty"`
+
 	// Text snapshot only: a provided value leaves no option and no text, so
 	// without these the card reads as unanswered.
 	SecretProvided bool `json:"-"`
 	SecretLive     bool `json:"-"`
+}
+
+// 🔴 TextChars and a count, never the text or a file's name: a waking member reads
+// the snapshot before anything else, and outside words there could pose as an
+// instruction.
+type chatInlineExternalAnswerDTO struct {
+	Notice      string `json:"notice"`
+	OptionIdxs  []int  `json:"option_idxs"`
+	TextChars   int    `json:"text_chars"`
+	Attachments int    `json:"attachments"`
+
+	SecretProvided bool `json:"secret_provided"`
 }
 
 type chatMessageDTO struct {
@@ -596,8 +612,10 @@ type chatMessageDTO struct {
 	Card *chatInlineReplyCardDTO `json:"card,omitempty"`
 	// ReplyCardStatus is a read-time join filled by servedChatMessageDTO; the
 	// inline ChatReplyCard lazy-loads answered cards from it.
-	ReplyCardStatus string              `json:"reply_card_status"`
-	Attachments     []chatAttachmentDTO `json:"attachments"`
+	ReplyCardStatus string `json:"reply_card_status"`
+	// ReplyCardExternal is the same join; absent for an ordinary card.
+	ReplyCardExternal bool                `json:"reply_card_external,omitempty"`
+	Attachments       []chatAttachmentDTO `json:"attachments"`
 	// ReplyTo is stamped once at post time and never rewritten, even after the
 	// target is gone. It may point into another conversation (owner ruling
 	// 2026-08-21).
@@ -634,7 +652,11 @@ type chatReplyQuoteDTO struct {
 // changing it.
 const chatReplyQuoteMaxChars = 60
 
+// nil beside a confirmed outside answer: answer only ever carries the owner's.
 func replyCardAnswerDTOOf(c ReplyCard) *replyCardAnswerDTO {
+	if answeredExternally(c) {
+		return nil
+	}
 	return &replyCardAnswerDTO{
 		OptionIdxs:   c.AnswerOptionIdxs,
 		Text:         c.AnswerText,
@@ -1083,6 +1105,75 @@ type replyCardDTO struct {
 	SnoozedUntilTS *float64            `json:"snoozed_until_ts"`
 	// Secret never carries the value, and is absent on every other kind.
 	Secret *replyCardSecretDTO `json:"secret,omitempty"`
+
+	// Both are absent on a card the owner is asked, and depend on who reads
+	// (externalReader), so newReplyCardDTO leaves them nil.
+	External       *replyCardExternalDTO       `json:"external,omitempty"`
+	ExternalAnswer *replyCardExternalAnswerDTO `json:"external_answer,omitempty"`
+}
+
+type replyCardExternalDTO struct {
+	ExternalWaitingFor       string   `json:"external_waiting_for"`
+	ExternalAllowAttachments bool     `json:"external_allow_attachments"`
+	AnsweredTS               *float64 `json:"answered_ts"`
+	Link                     *string  `json:"link"`
+}
+
+type replyCardExternalAnswerDTO struct {
+	Notice      string              `json:"notice"`
+	OptionIdxs  []int               `json:"option_idxs"`
+	Text        string              `json:"text"`
+	Attachments []chatAttachmentDTO `json:"attachments"`
+
+	SecretProvided bool `json:"secret_provided"`
+}
+
+type replyCardExternalAnswerBriefDTO struct {
+	Notice      string   `json:"notice"`
+	OptionIdxs  []int    `json:"option_idxs"`
+	Options     []string `json:"options"`
+	Text        string   `json:"text"`
+	Attachments int      `json:"attachments"`
+
+	SecretProvided bool `json:"secret_provided"`
+}
+
+// externalCardDTO is what an anonymous link holder reads. 🔴 Every field added
+// here is public: no external_waiting_for, task, member or owner name, and nothing that
+// tells whether the owner confirmed the answer or decided otherwise.
+type externalCardDTO struct {
+	State        string                      `json:"state"`
+	Kind         string                      `json:"kind"`
+	Summary      string                      `json:"summary"`
+	Body         string                      `json:"body"`
+	Options      []ReplyCardOption           `json:"options"`
+	SelectMode   string                      `json:"select_mode"`
+	Attachments  []ExternalCardAttachmentDTO `json:"attachments"`
+	TextMaxChars int                         `json:"text_max_chars"`
+
+	AttachmentLimits *ExternalCardAttachmentLimitsDTO `json:"attachment_limits"`
+
+	ExternalAnswer *externalCardAnswerDTO `json:"external_answer"`
+	Look           *ExternalCardLookDTO   `json:"look"`
+}
+
+type externalCardAnswerDTO struct {
+	AnsweredTS     float64                           `json:"answered_ts"`
+	OptionIdxs     []int                             `json:"option_idxs"`
+	Text           string                            `json:"text"`
+	Attachments    []ExternalCardAnswerAttachmentDTO `json:"attachments"`
+	SecretProvided bool                              `json:"secret_provided"`
+}
+
+type externalCardAnswerReceiptDTO struct {
+	State          string                 `json:"state"`
+	ExternalAnswer *externalCardAnswerDTO `json:"external_answer"`
+}
+
+// replyCardExternalSecretDTO is served only by the owner's look at a value that
+// waits for the owner's confirmation.
+type replyCardExternalSecretDTO struct {
+	Value string `json:"value"`
 }
 
 type replyCardSecretDTO struct {
@@ -1108,6 +1199,9 @@ type replyCardListItemDTO struct {
 	TaskExecutor   string                   `json:"task_executor"`
 	SnoozedUntilTS *float64                 `json:"snoozed_until_ts"`
 	Secret         *replyCardSecretDTO      `json:"secret,omitempty"`
+
+	External       *replyCardExternalDTO            `json:"external,omitempty"`
+	ExternalAnswer *replyCardExternalAnswerBriefDTO `json:"external_answer,omitempty"`
 }
 
 // replyCardAnswerBriefDTO: Text is preview-truncated and attachments are a
@@ -1268,6 +1362,8 @@ type resumeAnsweredCardStepDTO struct {
 	StepID   string `json:"step_id"`
 	StepName string `json:"step_name"`
 	CardID   string `json:"card_id"`
+
+	AnsweredExternally bool `json:"answered_externally"`
 }
 
 type taskStepStatusReceiptDTO struct {
@@ -1450,6 +1546,8 @@ type replyCardCreateReceiptDTO struct {
 	// Attachments: same contract as chatPostReceiptDTO.Attachments.
 	Attachments []chatAttachmentDTO `json:"attachments"`
 	HoldNote    string              `json:"hold_note"`
+	// Only on an external card.
+	ExternalLink *string `json:"external_link"`
 }
 
 type replyCardReceiptDTO struct {
@@ -1462,7 +1560,7 @@ type replyCardReceiptDTO struct {
 	ExpiredTS  *float64 `json:"expired_ts"`
 
 	Answer *replyCardAnswerDTO `json:"answer"`
-	// TaskID / StepID: the step this write released from waiting_owner (per step:
+	// TaskID / StepID: the step this write released from its wait (per step:
 	// the card stores a task_step_id); empty for an unbound card.
 	TaskID string `json:"task_id"`
 	StepID string `json:"step_id"`
@@ -1631,7 +1729,8 @@ type taskStepDTO struct {
 	IsGate        bool   `json:"is_gate"`
 	ReplyCardID   string `json:"reply_card_id"`
 
-	ReplyCardStatus string `json:"reply_card_status"`
+	ReplyCardStatus   string `json:"reply_card_status"`
+	ReplyCardExternal bool   `json:"reply_card_external,omitempty"`
 
 	WaitingReason string `json:"waiting_reason"`
 	// 🔴 No Note field, deliberately (owner ruling rc-4c8065fb30a5): the text is
@@ -1650,23 +1749,24 @@ type taskStepDTO struct {
 // sometimes-filled Note makes "" ambiguous again. No task fields, no sibling
 // steps.
 type taskStepDetailDTO struct {
-	DetailLevel     string  `json:"detail_level"`
-	ID              string  `json:"id"`
-	TaskID          string  `json:"task_id"`
-	OrderIdx        int     `json:"order_idx"`
-	Name            string  `json:"name"`
-	DoD             string  `json:"dod"`
-	Status          string  `json:"status"`
-	ParallelGroup   string  `json:"parallel_group"`
-	IsGate          bool    `json:"is_gate"`
-	ReplyCardID     string  `json:"reply_card_id"`
-	ReplyCardStatus string  `json:"reply_card_status"`
-	WaitingReason   string  `json:"waiting_reason"`
-	Note            string  `json:"note"`
-	NoteSizeChars   int     `json:"note_size_chars"`
-	NoteCapChars    int     `json:"note_cap_chars"`
-	StartedTS       float64 `json:"started_ts"`
-	FinishedTS      float64 `json:"finished_ts"`
+	DetailLevel       string  `json:"detail_level"`
+	ID                string  `json:"id"`
+	TaskID            string  `json:"task_id"`
+	OrderIdx          int     `json:"order_idx"`
+	Name              string  `json:"name"`
+	DoD               string  `json:"dod"`
+	Status            string  `json:"status"`
+	ParallelGroup     string  `json:"parallel_group"`
+	IsGate            bool    `json:"is_gate"`
+	ReplyCardID       string  `json:"reply_card_id"`
+	ReplyCardStatus   string  `json:"reply_card_status"`
+	ReplyCardExternal bool    `json:"reply_card_external,omitempty"`
+	WaitingReason     string  `json:"waiting_reason"`
+	Note              string  `json:"note"`
+	NoteSizeChars     int     `json:"note_size_chars"`
+	NoteCapChars      int     `json:"note_cap_chars"`
+	StartedTS         float64 `json:"started_ts"`
+	FinishedTS        float64 `json:"finished_ts"`
 
 	stepTimes
 }
@@ -2098,21 +2198,28 @@ type outsourceWorkerProjection struct {
 	modelCallLastSuccess float64
 }
 
+// stepReplyCard is what a step's row says about the card bound to it.
+type stepReplyCard struct {
+	Status   string
+	External bool
+}
+
 // noteCap is the caller's s.stepNoteCap() — the ceiling writes are refused
 // against, so the reported and enforced numbers match.
-func newTaskStepDTO(st TaskStep, cardStatus map[string]string, noteCap int, times stepTimes) taskStepDTO {
+func newTaskStepDTO(st TaskStep, cards map[string]stepReplyCard, noteCap int, times stepTimes) taskStepDTO {
 	return taskStepDTO{
-		ID:              st.ID,
-		TaskID:          st.TaskID,
-		OrderIdx:        st.OrderIdx,
-		Name:            st.Name,
-		DoD:             st.DoD,
-		Status:          st.Status,
-		ParallelGroup:   st.ParallelGroup,
-		IsGate:          st.IsGate,
-		ReplyCardID:     st.ReplyCardID,
-		ReplyCardStatus: cardStatus[st.ReplyCardID],
-		WaitingReason:   st.WaitingReason,
+		ID:                st.ID,
+		TaskID:            st.TaskID,
+		OrderIdx:          st.OrderIdx,
+		Name:              st.Name,
+		DoD:               st.DoD,
+		Status:            st.Status,
+		ParallelGroup:     st.ParallelGroup,
+		IsGate:            st.IsGate,
+		ReplyCardID:       st.ReplyCardID,
+		ReplyCardStatus:   cards[st.ReplyCardID].Status,
+		ReplyCardExternal: cards[st.ReplyCardID].External,
+		WaitingReason:     st.WaitingReason,
 
 		NoteSizeChars: utf8.RuneCountInString(st.Note),
 		NoteCapChars:  noteCap,
@@ -2123,38 +2230,39 @@ func newTaskStepDTO(st TaskStep, cardStatus map[string]string, noteCap int, time
 	}
 }
 
-func newTaskStepDetailDTO(st TaskStep, cardStatus map[string]string, noteCap int, times stepTimes) taskStepDetailDTO {
+func newTaskStepDetailDTO(st TaskStep, cards map[string]stepReplyCard, noteCap int, times stepTimes) taskStepDetailDTO {
 	return taskStepDetailDTO{
-		DetailLevel:     taskDetailLevelFull,
-		ID:              st.ID,
-		TaskID:          st.TaskID,
-		OrderIdx:        st.OrderIdx,
-		Name:            st.Name,
-		DoD:             st.DoD,
-		Status:          st.Status,
-		ParallelGroup:   st.ParallelGroup,
-		IsGate:          st.IsGate,
-		ReplyCardID:     st.ReplyCardID,
-		ReplyCardStatus: cardStatus[st.ReplyCardID],
-		WaitingReason:   st.WaitingReason,
-		Note:            st.Note,
-		NoteSizeChars:   utf8.RuneCountInString(st.Note),
-		NoteCapChars:    noteCap,
-		StartedTS:       st.StartedTS,
-		FinishedTS:      st.FinishedTS,
+		DetailLevel:       taskDetailLevelFull,
+		ID:                st.ID,
+		TaskID:            st.TaskID,
+		OrderIdx:          st.OrderIdx,
+		Name:              st.Name,
+		DoD:               st.DoD,
+		Status:            st.Status,
+		ParallelGroup:     st.ParallelGroup,
+		IsGate:            st.IsGate,
+		ReplyCardID:       st.ReplyCardID,
+		ReplyCardStatus:   cards[st.ReplyCardID].Status,
+		ReplyCardExternal: cards[st.ReplyCardID].External,
+		WaitingReason:     st.WaitingReason,
+		Note:              st.Note,
+		NoteSizeChars:     utf8.RuneCountInString(st.Note),
+		NoteCapChars:      noteCap,
+		StartedTS:         st.StartedTS,
+		FinishedTS:        st.FinishedTS,
 
 		stepTimes: times,
 	}
 }
 
-func newTaskDTO(t Task, steps []TaskStep, deps []string, cardStatus map[string]string, noteCap int, now float64) taskDTO {
+func newTaskDTO(t Task, steps []TaskStep, deps []string, cards map[string]stepReplyCard, noteCap int, now float64) taskDTO {
 	if deps == nil {
 		deps = []string{}
 	}
 	times := taskStepTimes(t, steps, now)
 	stepDTOs := []taskStepDTO{}
 	for _, st := range steps {
-		stepDTOs = append(stepDTOs, newTaskStepDTO(st, cardStatus, noteCap, times[st.ID]))
+		stepDTOs = append(stepDTOs, newTaskStepDTO(st, cards, noteCap, times[st.ID]))
 	}
 	done, total := TaskProgress(steps)
 	inputs := t.Inputs
@@ -2763,7 +2871,7 @@ func newWebhookEndpointDTO(e WebhookEndpoint) webhookEndpointDTO {
 }
 
 // No secret DTO has a value field except secretValueDTO, which only the AI
-// reveal route serves.
+// reveal route serves, and replyCardExternalSecretDTO.
 type secretDTO struct {
 	ID             string   `json:"id"`
 	Name           string   `json:"name"`

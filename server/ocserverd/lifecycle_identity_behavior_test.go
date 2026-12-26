@@ -1268,6 +1268,18 @@ var identityGateLedger = map[string]string{
 		"other), copied from the report onto the stored failure.",
 	"model_call.go :: modelCallWarningOf :: Kind: f.Kind": "" +
 		"NOT an identity gate — the same model-call failure kind, copied onto the warning DTO.",
+	"api_replycards_external.go :: HandleGetExternalCardApiExternalCardsTokenGet :: Kind: card.Kind": "" +
+		"the reply card's own kind vocabulary (decision/action/secret), not a member kind: " +
+		"whoever opened the card, staff or outsource, gets the same behaviour.",
+	"api_replycards_external.go :: externalSecretGateOn :: card.Kind != replyCardKindSecret": "" +
+		"the reply card's own kind vocabulary (decision/action/secret), not a member kind: " +
+		"whoever opened the card, staff or outsource, gets the same behaviour.",
+	"api_replycards_external.go :: externalSecretProvided :: c.Kind == replyCardKindSecret": "" +
+		"the reply card's own kind vocabulary (decision/action/secret), not a member kind: " +
+		"whoever opened the card, staff or outsource, gets the same behaviour.",
+	"dal.go :: putReplyCardOn :: c.Kind == replyCardKindSecret": "" +
+		"the reply card's own kind vocabulary (decision/action/secret), not a member kind: " +
+		"whoever opened the card, staff or outsource, gets the same behaviour.",
 	"api_replycards_secret.go :: provideSecretGate :: card.Kind != replyCardKindSecret": "" +
 		"the reply card's own kind vocabulary (decision/action/secret), not a member kind: " +
 		"whoever opened the card, staff or outsource, gets the same behaviour.",

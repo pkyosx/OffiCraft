@@ -1533,8 +1533,9 @@ func TestCollectSurvivingBlobRefs(t *testing.T) {
 	}
 	if err := d.PutReplyCard(ReplyCard{
 		ID: "rc-1", FromMember: "ann", Kind: "decision", SelectMode: "single", Status: "answered",
-		AnswerAttachments: []any{dalAttRef("att-answer", "image/png", "b.png")},
-		Attachments:       []any{dalAttRef("att-question", "image/png", "c.png")},
+		AnswerAttachments:         []any{dalAttRef("att-answer", "image/png", "b.png")},
+		Attachments:               []any{dalAttRef("att-question", "image/png", "c.png")},
+		ExternalAnswerAttachments: []any{dalAttRef("att-outside", "image/png", "d.png")},
 	}); err != nil {
 		t.Fatalf("PutReplyCard: %v", err)
 	}
@@ -1575,7 +1576,7 @@ func TestCollectSurvivingBlobRefs(t *testing.T) {
 	}
 	want := []string{
 		"already-there", "att-answer", "att-artifact", "att-avatar",
-		"att-chat", "att-question", "att-retired", "att-shared", "att-shared-retired", "ava-busy",
+		"att-chat", "att-outside", "att-question", "att-retired", "att-shared", "att-shared-retired", "ava-busy",
 		"ava-owner",
 	}
 	if !reflect.DeepEqual(got, want) {

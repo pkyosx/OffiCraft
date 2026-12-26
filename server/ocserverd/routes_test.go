@@ -110,6 +110,7 @@ func TestRouteSpecs(t *testing.T) {
 		{method: http.MethodDelete, path: "/api/secrets/{secret_id}", auth: authGated, requires: principalOwner, exclude: true},
 		{method: http.MethodGet, path: "/api/self/secrets", auth: authGated, requires: principalAgent, exclude: true},
 		{method: http.MethodPost, path: "/api/self/secrets/reveal", auth: authGated, requires: principalAgent, exclude: true},
+		{method: http.MethodPost, path: "/api/reply-cards/{card_id}/external-answer/secret/reveal", auth: authGated, requires: principalOwner, exclude: true},
 	} {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			var got *RouteSpec

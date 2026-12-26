@@ -966,18 +966,19 @@ func collectSurvivingBlobRefs(tx *writeTx, into map[string]bool) error {
 		return err
 	}
 
-	rows, err := tx.Query(`SELECT answer_attachments, attachments FROM reply_card`)
+	rows, err := tx.Query(`SELECT answer_attachments, attachments, external_answer_attachments FROM reply_card`)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
-		var answerBlob, questionBlob string
-		if err := rows.Scan(&answerBlob, &questionBlob); err != nil {
+		var answerBlob, questionBlob, externalBlob string
+		if err := rows.Scan(&answerBlob, &questionBlob, &externalBlob); err != nil {
 			rows.Close()
 			return err
 		}
 		refIDsFromJSON(answerBlob, into)
 		refIDsFromJSON(questionBlob, into)
+		refIDsFromJSON(externalBlob, into)
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
@@ -1209,6 +1210,17 @@ func (d *DAL) GetChatAttachment(id string) (*ChatAttachment, error) {
 		a.Filename = &filename.String
 	}
 	return &a, nil
+}
+
+// GetChatAttachmentSize answers the bytes a file holds without reading them; 0
+// when it is gone.
+func (d *DAL) GetChatAttachmentSize(id string) (int, error) {
+	var size int
+	err := d.rdb.QueryRow(`SELECT length(data) FROM chat_attachment WHERE id = ?`, id).Scan(&size)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return size, err
 }
 
 var ErrChatAttachmentTooLarge = errors.New("chat attachment is larger than the caller's limit")
@@ -1862,6 +1874,23 @@ type ReplyCard struct {
 	// destroyed before they were recorded.
 	SecretDestroyedTS     float64
 	SecretDestroyedReason string
+	// Someone outside OffiCraft answers the card through a link. That person
+	// never reads ExternalWaitingFor.
+	IsExternal                bool
+	ExternalWaitingFor        string
+	ExternalAllowAttachments  bool
+	ExternalLinkRevoked       bool
+	ExternalAnswerOptionIdxs  []int
+	ExternalAnswerText        string
+	ExternalAnswerAttachments []any
+	// Also the answer's version: no two answers of a card share one.
+	ExternalAnsweredTS float64
+	// What a member always reads instead, also after the owner settled the card: a
+	// later time would tell it that the answer changed.
+	ExternalFirstAnsweredTS float64
+	// Set only while the confirmed outside answer is the card's answer; no member
+	// reads ExternalAnswer* without it.
+	ExternalConfirmedTS float64
 }
 
 const replyCardColumns = `id, from_member, kind, summary, body, options,
@@ -1869,11 +1898,14 @@ const replyCardColumns = `id, from_member, kind, summary, body, options,
 	answer_option_idxs, answer_text, answer_attachments, attachments,
 	task_id, task_step_id, answer_reply_excerpt, snoozed_until_ts,
 	secret_provided_ts, secret_retrieved_ts, secret_destroy_after_ts,
-	secret_destroyed_ts, secret_destroyed_reason`
+	secret_destroyed_ts, secret_destroyed_reason,
+	is_external, external_waiting_for, external_allow_attachments, external_link_revoked,
+	external_answer_option_idxs, external_answer_text, external_answer_attachments, external_answered_ts,
+	external_first_answered_ts, external_confirmed_ts`
 
 func scanReplyCard(row interface{ Scan(...any) error }) (ReplyCard, error) {
 	var c ReplyCard
-	var options, answerAttachments, attachments string
+	var options, answerAttachments, attachments, externalOptionIdxs, externalAttachments string
 	var optionIdxs sql.NullString
 	err := row.Scan(
 		&c.ID, &c.FromMember, &c.Kind, &c.Summary, &c.Body, &options,
@@ -1883,6 +1915,9 @@ func scanReplyCard(row interface{ Scan(...any) error }) (ReplyCard, error) {
 		&c.TaskID, &c.TaskStepID, &c.AnswerReplyExcerpt, &c.SnoozedUntilTS,
 		&c.SecretProvidedTS, &c.SecretRetrievedTS, &c.SecretDestroyAfterTS,
 		&c.SecretDestroyedTS, &c.SecretDestroyedReason,
+		&c.IsExternal, &c.ExternalWaitingFor, &c.ExternalAllowAttachments, &c.ExternalLinkRevoked,
+		&externalOptionIdxs, &c.ExternalAnswerText, &externalAttachments, &c.ExternalAnsweredTS,
+		&c.ExternalFirstAnsweredTS, &c.ExternalConfirmedTS,
 	)
 	if err != nil {
 		return ReplyCard{}, err
@@ -1900,6 +1935,16 @@ func scanReplyCard(row interface{ Scan(...any) error }) (ReplyCard, error) {
 		if err := json.Unmarshal([]byte(optionIdxs.String), &c.AnswerOptionIdxs); err != nil {
 			return ReplyCard{}, fmt.Errorf("reply_card %s: bad answer_option_idxs JSON: %w", c.ID, err)
 		}
+	}
+	if err := json.Unmarshal([]byte(externalOptionIdxs), &c.ExternalAnswerOptionIdxs); err != nil {
+		return ReplyCard{}, fmt.Errorf("reply_card %s: bad external_answer_option_idxs JSON: %w", c.ID, err)
+	}
+	c.ExternalAnswerOptionIdxs = normalizeAnswerOptionIdxs(c.ExternalAnswerOptionIdxs)
+	if err := json.Unmarshal([]byte(externalAttachments), &c.ExternalAnswerAttachments); err != nil {
+		return ReplyCard{}, fmt.Errorf("reply_card %s: bad external_answer_attachments JSON: %w", c.ID, err)
+	}
+	if len(c.ExternalAnswerAttachments) == 0 {
+		c.ExternalAnswerAttachments = nil
 	}
 	return c, nil
 }
@@ -1924,6 +1969,10 @@ func listReplyCardsWhere(q sqlQuerier, where string, args ...any) ([]ReplyCard, 
 
 func (d *DAL) ListWaitingReplyCards() ([]ReplyCard, error) {
 	return listReplyCardsWhere(d.rdb, `status = ?`, replyCardStatusWaiting)
+}
+
+func (d *DAL) ListExternalReplyCards(status string) ([]ReplyCard, error) {
+	return listReplyCardsWhere(d.rdb, `is_external = 1 AND status = ?`, status)
 }
 
 const (
@@ -2136,15 +2185,41 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 		}
 		optionIdxs = string(blob)
 	}
+	externalOptionIdxs := c.ExternalAnswerOptionIdxs
+	if externalOptionIdxs == nil {
+		externalOptionIdxs = []int{}
+	}
+	externalOptionIdxsBlob, err := json.Marshal(externalOptionIdxs)
+	if err != nil {
+		return err
+	}
+	externalAttachments := c.ExternalAnswerAttachments
+	if externalAttachments == nil {
+		externalAttachments = []any{}
+	}
+	externalAttachmentsBlob, err := json.Marshal(externalAttachments)
+	if err != nil {
+		return err
+	}
 	// Every write that answers or expires a card lands here, so this is the one
 	// place a snooze is dropped with the waiting state it belongs to.
 	snoozedUntil := c.SnoozedUntilTS
 	if c.Status != replyCardStatusWaiting {
 		snoozedUntil = 0
 	}
+	// The same holds for a value from outside that the owner never confirmed: it
+	// goes with the review it waited in, or with the answer it was, when that
+	// person sends a message instead.
+	valueInReview := c.Status == replyCardStatusWaiting && externalSecretProvided(c)
+	if c.Kind == replyCardKindSecret && c.SecretProvidedTS <= 0 && !valueInReview {
+		if err := deleteReplyCardSecretOn(ex, c.ID); err != nil {
+			return err
+		}
+	}
 	_, err = ex.Exec(`
 		INSERT INTO reply_card (`+replyCardColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+			?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET
 			from_member = excluded.from_member, kind = excluded.kind,
 			summary = excluded.summary, body = excluded.body,
@@ -2164,7 +2239,17 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 			secret_retrieved_ts = excluded.secret_retrieved_ts,
 			secret_destroy_after_ts = excluded.secret_destroy_after_ts,
 			secret_destroyed_ts = excluded.secret_destroyed_ts,
-			secret_destroyed_reason = excluded.secret_destroyed_reason`,
+			secret_destroyed_reason = excluded.secret_destroyed_reason,
+			is_external = excluded.is_external,
+			external_waiting_for = excluded.external_waiting_for,
+			external_allow_attachments = excluded.external_allow_attachments,
+			external_link_revoked = excluded.external_link_revoked,
+			external_answer_option_idxs = excluded.external_answer_option_idxs,
+			external_answer_text = excluded.external_answer_text,
+			external_answer_attachments = excluded.external_answer_attachments,
+			external_answered_ts = excluded.external_answered_ts,
+			external_first_answered_ts = excluded.external_first_answered_ts,
+			external_confirmed_ts = excluded.external_confirmed_ts`,
 		c.ID, c.FromMember, c.Kind, c.Summary, c.Body, string(optionsBlob),
 		selectMode, c.Status, c.CreatedTS, c.AnsweredTS, c.ExpiredTS,
 		c.ChatMessageID,
@@ -2172,6 +2257,9 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 		string(attachmentsBlob), c.TaskID, c.TaskStepID, c.AnswerReplyExcerpt,
 		snoozedUntil, c.SecretProvidedTS, c.SecretRetrievedTS, c.SecretDestroyAfterTS,
 		c.SecretDestroyedTS, c.SecretDestroyedReason,
+		c.IsExternal, c.ExternalWaitingFor, c.ExternalAllowAttachments, c.ExternalLinkRevoked,
+		string(externalOptionIdxsBlob), c.ExternalAnswerText, string(externalAttachmentsBlob), c.ExternalAnsweredTS,
+		c.ExternalFirstAnsweredTS, c.ExternalConfirmedTS,
 	)
 	return err
 }
