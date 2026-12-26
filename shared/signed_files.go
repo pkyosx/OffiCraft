@@ -22,13 +22,16 @@ import (
 //     The station checks it before it installs a version.
 //   - members.signed, inside ocserverd and served at BinariesSignaturePath: the
 //     programs a machine runs, by <os>-<arch>/<name>. ocwarden checks it before
-//     it replaces itself or ocagent.
+//     it replaces itself or ocagent; names it does not know it ignores.
 //
 // The first line is the base64 signature (ECDSA P-256, SHA-256, r||s) of every
 // byte after that line, which is JSON. frontend/scripts/sign-file-list.mjs signs.
 //
 // 🔴 Installed programs check the lists of every later release, so the format
 // cannot change: a station that cannot read one stays on its version for good.
+// The names in them are part of it. A machine needs <os>-<arch>/ocwarden and
+// <os>-<arch>/ocagent, a station officraft-<version>-<os>-<arch>.tar.gz; after a
+// rename or removal none of them updates again.
 // 🔴 kind is what keeps one list from passing for another under the same key.
 const (
 	ReleaseSignatureFile  = "release.signed"

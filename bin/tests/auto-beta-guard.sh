@@ -2552,8 +2552,8 @@ for p in darwin-arm64 linux-amd64 linux-arm64; do
 done
 run_step build-members "list the member programs" "$SIGNDIR/signer"
 MEMBERS_LINE="$(cat "$SIGNDIR/outputs")"; MEMBERS_LISTED="${MEMBERS_LINE#files=}"
-check "W8r build-members hands on one line with ocwarden and ocagent of every platform, and no anchor" \
-  "0 files= /darwin-arm64/ocwarden /darwin-arm64/ocagent /linux-amd64/ocwarden /linux-amd64/ocagent /linux-arm64/ocwarden /linux-arm64/ocagent" \
+check "W8r build-members hands on one line with ocwarden, ocagent and officraft of every platform" \
+  "0 files= /darwin-arm64/ocwarden /darwin-arm64/ocagent /darwin-arm64/officraft /linux-amd64/ocwarden /linux-amd64/ocagent /linux-amd64/officraft /linux-arm64/ocwarden /linux-arm64/ocagent /linux-arm64/officraft" \
   "$RC $(sed -E 's/files=/files= /; s/[0-9a-f]{64}=//g' <<<"$MEMBERS_LINE")"
 sign_step "" "$LISTED" "$MEMBERS_LISTED"
 check "W8r without the secret the sign step fails, names the environment and signs nothing" "1 1 " \
@@ -2576,7 +2576,7 @@ cp -R "$DIST" "$SIGNDIR/beta/console"
 mkdir "$SIGNDIR/beta/members"
 run_step build-release "put the signed lists beside the files they list" "$SIGNDIR/beta" \
   "OC_SIGNED_CONSOLE=$SIGNED_CONSOLE" "OC_SIGNED_MEMBERS=$SIGNED_MEMBERS"
-check "W8r build-release then holds the signed list of exactly the member programs" "6 files, key 1 of 1" \
+check "W8r build-release then holds the signed list of exactly the member programs" "9 files, key 1 of 1" \
   "$(WANT_FILES="$MEMBERS_LISTED" signed_by members < "$SIGNDIR/beta/members/members.signed")"
 check "W8r …and the console with its signature, the commit's time as the sequence" \
   "0 4 files, sequence 1767323045, key 1 of 1" \
