@@ -70,6 +70,8 @@ Each lore entry has one of these states:
 
 In the directory of the "Lore" tab, each section has a card showing the characters used, the cap (with a usage bar), and how many entries are not read; the "Everyone" card has no usage line. Inside a section, the section title shows the characters used and the cap at its right end; below the title, a segmented usage bar shows how many characters the "Everyone" lore and the section's own lore each take up, followed by how many entries are read from each source (for example "Everyone 7/12 · Nova 0/3"). The "Everyone" section has no usage bar; below its title it shows only the characters used and "read by every member", because the "Everyone" lore counts toward each member's own cap. Every entry starts collapsed, pinned and in-force ones included, with its body cut to two lines; click the card to expand it. Entries members do not read are also marked with a red "Not read". The same applies to entries found with filters or search. Retiring, pinning, shortening, or lengthening an entry, a member bumping an entry to the newest, and changing the character cap in **Settings › Advanced settings** can all change which entries are not read.
 
+**When lore piles up, have the Assistant tidy it up.** Lore is a holding area: what many members need belongs in User additions, what one kind of task needs in that task manual, and what one role needs in its Insight. Press "Tidy up lore" at the top of the "Lore" tab. The Assistant works through the built-in task manual "Tidy up lore": it asks you which lore to cover, prepares where each entry goes, and moves or retires entries only after you approve.
+
 For the full description of the Lore tab, see "Lore" in [Interface reference](interface.md).
 
 ## Version history

@@ -369,6 +369,7 @@ describe("mock listLoreBudgets", () => {
       target("manual", "builtin-disk-cleanup", 0, 0),
       target("manual", "builtin-role-design", 0, 0),
       target("manual", "builtin-task-manual-design", 0, 0),
+      target("manual", "builtin-lore-cleanup", 0, 0),
     ]);
   });
 

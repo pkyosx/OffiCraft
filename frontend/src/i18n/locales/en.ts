@@ -183,6 +183,14 @@ export const en: Dict = {
     scopeEveryone: "Everyone",
     scopeTagDefault: "Default",
     scopeTagCurrent: "Current",
+    cleanup: "Tidy up lore",
+    cleanupAboutLead: "Moves the lore that has piled up into the documents members always read, and retires what is no longer needed. ",
+    cleanupAboutTail: " asks for your approval before changing anything.",
+    cleanupNoLore: "There is no lore yet, so there is nothing to tidy up",
+    cleanupNoAssistant: "There is no assistant on the roster, so the lore cannot be tidied up",
+    cleanupAction: "tidy up the lore",
+    cleanupNextTail: " will first ask you which lore to cover, and will ask for your approval before changing anything.",
+    cleanupUnchanged: "The lore has not changed since",
     stagedBarLabel: "Unsaved changes",
     stagedChangesTailOne: " unsaved change",
     stagedChangesTailMany: " unsaved changes",
@@ -369,6 +377,7 @@ export const en: Dict = {
       taskManualDesign: "Create / edit task manual",
       remoteAccess: "Allow remote connections",
       diskCleanup: "Clean up disk space",
+      loreCleanup: "Tidy up lore",
     },
     // Card-head label column (T-705e): equal-width labels, chip values. The
     // ☑ #<task id> badge sits on the badge row (v2) — no field label.
