@@ -10,7 +10,7 @@ import { isSameConsolePage } from "../lib/consolePageUrl";
 import type { ChannelStatusView, ConsolePageView } from "../types";
 import { ConfirmModal } from "./ConfirmModal";
 import { ExternalLinkIcon } from "./icons";
-import { InfoHint, TitleWithInfo } from "./InfoHint";
+import { InfoHint } from "./InfoHint";
 import "./member-detail.css";
 import "./profile-dropdown.css";
 
@@ -31,8 +31,8 @@ function isStored(asked: SaveRequest, page: ConsolePageView): boolean {
   return asked.enabled === page.enabled && (!asked.enabled || isSameConsolePage(asked.url, page.url));
 }
 
-/** 頭像選單 › 帳號安全 › 加密通道, its last section: the one page on a static
- * host from which browsers may join this station. */
+/** On 頭像選單 › 端到端防護 › 網站簽章: the one page on a static host from which
+ * browsers may join this station. */
 export function ConsolePageSection({
   page,
   enforce,
@@ -119,9 +119,7 @@ export function ConsolePageSection({
   return (
     <section className="profile-dd__console-page" data-testid="console-page">
       <div className="profile-dd__console-page-head">
-        <span className="profile-dd__console-page-title">
-          <TitleWithInfo title={c.consolePageTitle} hint={c.consolePageSummary} />
-        </span>
+        <span className="profile-dd__console-page-title">{c.consolePageTitle}</span>
         <button
           type="button"
           role="switch"
@@ -159,7 +157,7 @@ export function ConsolePageSection({
                 onChange={(e) => edit(e.target.value)}
               />
               {/* It opens the stored address, so not beside another one being typed. */}
-              {!changed && (
+              {!changed && !CONSOLE_SHELL && (
                 <a
                   className="profile-dd__console-page-open"
                   href={page.url + stationFragment(stationPublicOrigin())}
@@ -200,14 +198,17 @@ export function ConsolePageSection({
           cancelLabel={c.cancel}
           confirmLabel={confirming === "off" ? c.consolePageOff : c.consolePageChange}
           body={
-            <>
-              <div>{confirming === "off" ? c.consolePageOffConfirm : c.consolePageChangeConfirm}</div>
-              {CONSOLE_SHELL && (
-                <strong className="profile-dd__console-page-self">
-                  {confirming === "off" ? c.consolePageOffThisBrowser : c.consolePageChangeThisBrowser}
-                </strong>
-              )}
-            </>
+            confirming === "off" ? (
+              <>
+                {CONSOLE_SHELL && <strong className="profile-dd__console-page-self">{c.consolePageOffThisBrowser}</strong>}
+                <div>{c.consolePageOffConfirm}</div>
+              </>
+            ) : (
+              <>
+                <div>{c.consolePageChangeConfirm}</div>
+                {CONSOLE_SHELL && <strong className="profile-dd__console-page-self">{c.consolePageChangeThisBrowser}</strong>}
+              </>
+            )
           }
           onCancel={() => setConfirming(null)}
           onConfirm={() => void (confirming === "off" ? save(false, page.url) : changeAddress())}

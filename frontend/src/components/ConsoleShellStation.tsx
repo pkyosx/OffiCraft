@@ -13,7 +13,7 @@ import "./console-shell.css";
 
 /** The host of the station this console is connected to. Null on a console the
  * station serves itself: the address bar says it. */
-export function shellStationHost(): string | null {
+function shellStationHost(): string | null {
   const station = CONSOLE_SHELL ? currentStation() : null;
   return station === null ? null : new URL(station).host;
 }
@@ -40,6 +40,26 @@ export function ConsoleShellStation(): JSX.Element | null {
   );
 }
 
+/** On 頭像選單 › 端到端防護 › 網站簽章: the station, with the way to another one. */
+export function ConsoleShellStationRow(): JSX.Element | null {
+  const { t } = useI18n();
+  const [asking, setAsking] = useState(false);
+  const host = shellStationHost();
+  if (host === null) return null;
+  return (
+    <>
+      <button type="button" className="profile-dd__row profile-dd__row--in-form" onClick={() => setAsking(true)}>
+        <span className="profile-dd__row-icon"><GlobeIcon size={16} /></span>
+        <span className="profile-dd__row-body">
+          <span className="profile-dd__row-title">{t.consoleShell.changeStation}</span>
+          <span className="profile-dd__row-sub profile-dd__row-sub--address">{host}</span>
+        </span>
+      </button>
+      {asking && <ConsoleShellChangeStation onClose={() => setAsking(false)} />}
+    </>
+  );
+}
+
 /** Asks when a link named another station than the one this browser uses. */
 export function ConsoleShellLinkedStation(): JSX.Element | null {
   const linked = useSyncExternalStore(subscribeLinkedStation, linkedOtherStation);
@@ -47,7 +67,7 @@ export function ConsoleShellLinkedStation(): JSX.Element | null {
 }
 
 /** `to`: the station whose address the first page is then filled in with. */
-export function ConsoleShellChangeStation({ to, onClose }: { to?: string; onClose: () => void }): JSX.Element {
+function ConsoleShellChangeStation({ to, onClose }: { to?: string; onClose: () => void }): JSX.Element {
   const { t } = useI18n();
   const c = t.consoleShell;
   const [busy, setBusy] = useState(false);

@@ -241,7 +241,7 @@ export interface Messages {
   docSize: (size: number) => string;
   deleteManualConfirm: (key: string) => string;
   manualEditSection: (section: string) => string;
-  // ── account security › encrypted channel ──
+  // ── profile menu › end-to-end protection › channel encryption ──
   channelAskAssistant: (assistant: string) => string;
   channelAskSent: (assistant: string) => string;
   channelAskAlreadySent: (assistant: string) => string;
