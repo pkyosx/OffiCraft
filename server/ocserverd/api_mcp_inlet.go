@@ -215,7 +215,7 @@ func (s *apiServer) callMcpTool(conn *McpConnection, r *http.Request, name strin
 	m := pickMcpMember(members, a.Member)
 	if m == nil {
 		return "The user has not allowed this connection to talk to \"" + a.Member + "\", or the name is not clear. It can talk to: " +
-			mcpMemberNames(members) + ". To add a member, the user connects again in the AI tool and chooses more members.", false, true
+			mcpMemberNames(members) + ". The user can add members in OffiCraft under Settings > Integrations > MCP (設定 → 整合 → MCP).", false, true
 	}
 	var after *ChatMessage
 	if a.After != "" {
@@ -328,8 +328,9 @@ func mcpCut(text string) string {
 }
 
 // mcpReplies is what the member wrote to the owner after a message (nil: the
-// latest few) and the cards that wait for the owner, as far as the owner let the
-// connection read them.
+// latest few) and the cards since then that wait for the owner (nil: all), as
+// far as the owner let the connection read them. A card repeated with every
+// reply would be read out again in every turn of a voice call.
 func (s *apiServer) mcpReplies(conn *McpConnection, m *Member, after *ChatMessage) (string, error) {
 	b := strings.Builder{}
 	last := ""
@@ -366,7 +367,7 @@ func (s *apiServer) mcpReplies(conn *McpConnection, m *Member, after *ChatMessag
 		}
 		n := 0
 		for _, c := range cards {
-			if c.FromMember != m.ID {
+			if c.FromMember != m.ID || (after != nil && c.CreatedTS <= after.TS) {
 				continue
 			}
 			if n++; n == 1 {

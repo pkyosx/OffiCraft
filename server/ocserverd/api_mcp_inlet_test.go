@@ -320,6 +320,19 @@ func TestMcpWaitingCards(t *testing.T) {
 	if !strings.Contains(said, "問題 rc-m") || !strings.Contains(said, "內容 rc-m") || !strings.Contains(said, "選項 rc-m") || strings.Contains(said, "rc-k") {
 		t.Errorf("read_replies = %q", said)
 	}
+
+	// In a conversation only a new card is news.
+	seen := st.says(t, "mira", wireOwnerID, "先前的話")
+	card := ReplyCard{ID: "rc-new", FromMember: "mira", Kind: "decision", Summary: "問題 rc-new", SelectMode: "single",
+		Status: replyCardStatusWaiting, CreatedTS: nowSecs() + 1}
+	if err := st.dal.PutReplyCard(card); err != nil {
+		t.Fatal(err)
+	}
+	st.says(t, "mira", wireOwnerID, "接著的話")
+	_, said, _ = st.call(t, access, "read_replies", map[string]any{"member": "Mira", "after": seen})
+	if !strings.Contains(said, "接著的話") || !strings.Contains(said, "問題 rc-new") || strings.Contains(said, "問題 rc-m") {
+		t.Errorf("read_replies with after = %q", said)
+	}
 }
 
 // The owner changes a connection in Settings; the tool keeps its token.
