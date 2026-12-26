@@ -9402,7 +9402,7 @@ for (const write of [
   };
 }
 
-const mockMcpMembers = () => wireMembers.map(({ id, name }) => ({ id, name }));
+const mockMcpMembers = () => wireMembers.filter((m) => m.kind === "staff").map(({ id, name }) => ({ id, name }));
 
 let mockMcpConnections: McpConnection[] = [
   {

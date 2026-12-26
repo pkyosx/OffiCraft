@@ -398,7 +398,8 @@ func (s *apiServer) mcpConnectionOfRequest(r *http.Request) (*McpConnection, err
 
 // ---- the owner's list ----
 
-// mcpChoosableMembers are the members the console shows as such.
+// mcpChoosableMembers leaves out machines, and outsource members, who are gone
+// when their task is.
 func (s *apiServer) mcpChoosableMembers() ([]Member, error) {
 	all, err := s.dal.ListMembers()
 	if err != nil {
@@ -406,7 +407,7 @@ func (s *apiServer) mcpChoosableMembers() ([]Member, error) {
 	}
 	out := []Member{}
 	for _, m := range all {
-		if m.RosterStatus == RosterStatusActive {
+		if m.RosterStatus == RosterStatusActive && m.Kind == KindStaff {
 			out = append(out, m)
 		}
 	}

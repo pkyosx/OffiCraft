@@ -57,12 +57,13 @@
   height: 18px;
   flex: none;
 }
-.mcp-tool {
+.param-card.mcp-tool {
+  padding: 18px 20px;
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
-.mcp-tool + .mcp-tool {
+.param-card.mcp-tool + .param-card.mcp-tool {
   margin-top: 14px;
 }
 .mcp-tool__head {
@@ -82,6 +83,10 @@
   color: var(--color-text-muted);
   font-size: 14px;
   line-height: 1.6;
+}
+.mcp-tool .btn {
+  flex: none;
+  min-height: 36px;
 }
 .mcp-tool__address {
   display: flex;

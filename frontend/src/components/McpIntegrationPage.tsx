@@ -67,7 +67,7 @@ export function McpIntegrationPage({ crumbs }: { crumbs: Crumb[] }) {
     );
 
   const now = Math.floor(Date.now() / 1000);
-  const choosable = members.map((m) => ({ id: m.id, name: m.name }));
+  const choosable = members.filter((m) => m.kind === "staff").map((m) => ({ id: m.id, name: m.name }));
   return (
     <div className="settings">
       <Breadcrumbs items={crumbs} />
@@ -76,7 +76,7 @@ export function McpIntegrationPage({ crumbs }: { crumbs: Crumb[] }) {
         <p className="mcp-tool__note">{a.intro}</p>
         <div className="mcp-tool__address">
           <code>{address}</code>
-          <button type="button" className="btn" onClick={() => void copy()}>
+          <button type="button" className="btn btn--accent-ghost" onClick={() => void copy()}>
             {copied ? a.copied : a.copy}
           </button>
         </div>
@@ -95,7 +95,7 @@ export function McpIntegrationPage({ crumbs }: { crumbs: Crumb[] }) {
             </div>
             <button
               type="button"
-              className="btn"
+              className="btn btn--danger-ghost"
               disabled={busy === c.id}
               onClick={() => void act(c.id, () => api.disconnectMcpTool(c.id), a.disconnectError)}
             >
