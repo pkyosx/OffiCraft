@@ -3390,6 +3390,9 @@ func apiTestWantBinaryDownload(t *testing.T, rec *httptest.ResponseRecorder, fil
 	if got := rec.Header().Get("Content-Type"); got != "application/octet-stream" {
 		t.Fatalf("content-type: %q", got)
 	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("cache-control: %q", got)
+	}
 	if got, want := rec.Header().Get("Content-Disposition"), `attachment; filename="`+filename+`"`; got != want {
 		t.Fatalf("content-disposition: want %q, got %q", want, got)
 	}

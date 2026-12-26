@@ -603,7 +603,7 @@ export interface paths {
         };
         /**
          * Download the signed list of the member programs this server serves (octet-stream).
-         * @description - Streams the signed list of the member programs built into this server (`members.signed`), byte for byte: the first line is the base64 signature, the rest is JSON with the sha256 of each `<os>-<arch>/<ocwarden|ocagent>`.
+         * @description - Streams the signed list of the member programs built into this server (`members.signed`), byte for byte: the first line is the base64 signature, the rest is JSON with the sha256 of each `<os>-<arch>/<ocwarden|ocagent|officraft>`.
          *     - An official ocwarden checks it before it replaces itself or ocagent.
          *     - PUBLIC: no Authorization header, like the program downloads it goes with.
          *     - 404 when this server was built without one, as every build from source is.

@@ -77,10 +77,10 @@ cd e2e_test && bash run_all.sh
 | 清單 | 列什麼 | 誰驗 |
 |---|---|---|
 | `console-bundle.signed`（建進 `ocserverd`） | 控制台的每個檔案 | 靜態主機上的外框 |
-| `members.signed`（建進 `ocserverd`） | 每個平台的 `ocwarden`、`ocagent` | 發版流程建的 `ocwarden`，換上新程式之前 |
+| `members.signed`（建進 `ocserverd`） | 每個平台的 `ocwarden`、`ocagent`、`officraft` | 發版流程建的 `ocwarden`，換上新程式之前 |
 | `release.signed`（發佈頁） | 版本號、每個平台的壓縮檔、`install.sh` | 站台，更新之前 |
 
-後兩份的格式與驗證在 `shared/signed_files.go`。🔴 格式是凍結的：已安裝的站台和機器要驗之後的每一版，讀不懂就再也不能更新。
+後兩份的格式與驗證在 `shared/signed_files.go`。🔴 格式與清單裡的檔名是凍結的：已安裝的站台和機器要驗之後的每一版，讀不懂，或找不到自己要的檔名，就再也不能更新。
 
 私鑰外洩就收不回來，而建置會執行每個 npm 套件的程式，它們改得到同一個 job 裡的任何檔案、也讀得到其他程式的記憶體。所以 `ci.yml` 把建置、簽名、上傳分開，每個 job 都等全部檢查通過才開始：
 

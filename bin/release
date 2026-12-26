@@ -308,10 +308,13 @@ asset_names() { # asset_names <tag>
   printf '%s\n' "checksums.txt" "release.signed"
 }
 
+# Every program a machine gets from us. officraft is in it although ocwarden never
+# updates it: a package that got into the build could otherwise replace the Linux one
+# on its way here, and nothing would tell.
 member_names() { # the programs members.signed lists
   local p
   for p in $RELEASE_PLATFORMS; do
-    printf '%s\n' "$p/ocwarden" "$p/ocagent"
+    printf '%s\n' "$p/ocwarden" "$p/ocagent" "$p/officraft"
   done
 }
 
@@ -1443,7 +1446,7 @@ verify_packaged_members() {
   for p in $RELEASE_PLATFORMS; do
     name="officraft-$TAG-$p"
     mkdir "$dir/$p"
-    tar -xzf "$OUT/$name.tar.gz" -C "$dir/$p" --strip-components 1 "$name/ocserverd" "$name/ocwarden" "$name/ocagent"
+    tar -xzf "$OUT/$name.tar.gz" -C "$dir/$p" --strip-components 1 "$name/ocserverd" "$name/ocwarden" "$name/ocagent" "$name/officraft"
     flags="$(go version -m "$dir/$p/ocwarden" 2>/dev/null | grep -F -- '-ldflags' || true)"
     [[ " ${flags//\"/ } " == *" -X main.signedRelease=1 "* ]] \
       || fail_item warden-mark "$name: ocwarden was not built with -X main.signedRelease=1 (its -ldflags: ${flags:-<none>}), so it would take unsigned updates."

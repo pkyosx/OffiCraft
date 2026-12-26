@@ -490,7 +490,7 @@ func binHashPrefix(data []byte) string {
 	return full
 }
 
-// memberProgramNames are the programs a machine takes from its station.
+// memberProgramNames are the programs a machine updates from its station.
 var memberProgramNames = []string{"ocwarden", "ocagent"}
 
 // bindistPlatforms are the platforms root has a directory for, by name.

@@ -19,6 +19,9 @@ import (
 
 const releaseInstallScript = "install.sh"
 
+// signedMemberPrograms are the programs members.signed names for each platform.
+var signedMemberPrograms = append(slices.Clone(memberProgramNames), "officraft")
+
 func cmdCheckRelease(args []string, keys shared.SignatureKeys, bindist fs.FS, out, errOut io.Writer) int {
 	if len(args) != 2 {
 		fmt.Fprintln(errOut, "usage: ocserverd check-release <version> <folder>")
@@ -119,7 +122,7 @@ func exportMembers(bindist fs.FS, folder string) ([]string, error) {
 		if err := os.MkdirAll(filepath.Join(folder, platform.dir()), 0o755); err != nil {
 			return nil, err
 		}
-		for _, name := range memberProgramNames {
+		for _, name := range signedMemberPrograms {
 			program := shared.MemberProgram(platform.os, platform.arch, name)
 			data, err := fs.ReadFile(bindist, program)
 			if err != nil {

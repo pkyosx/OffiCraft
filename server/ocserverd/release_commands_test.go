@@ -19,8 +19,8 @@ import (
 // releaseTestPlatforms is what an ocserverd built for a release carries.
 var releaseTestPlatforms = fstest.MapFS{
 	"mcp-catalog.json":      {Data: []byte("{}")},
-	"darwin-arm64/ocwarden": {Data: []byte("mac warden")}, "darwin-arm64/ocagent": {Data: []byte("mac agent")},
-	"linux-amd64/ocwarden": {Data: []byte("amd warden")}, "linux-amd64/ocagent": {Data: []byte("amd agent")},
+	"darwin-arm64/ocwarden": {Data: []byte("mac warden")}, "darwin-arm64/ocagent": {Data: []byte("mac agent")}, "darwin-arm64/officraft": {Data: []byte("mac anchor")},
+	"linux-amd64/ocwarden": {Data: []byte("amd warden")}, "linux-amd64/ocagent": {Data: []byte("amd agent")}, "linux-amd64/officraft": {Data: []byte("amd anchor")},
 	"linux-arm64/ocwarden": {Data: []byte("arm warden")}, "linux-arm64/ocagent": {Data: []byte("arm agent")},
 	"linux-arm64/officraft": {Data: []byte("arm anchor")},
 }
@@ -121,13 +121,13 @@ func TestCmdExportMembers(t *testing.T) {
 	signed := maps.Clone(releaseTestPlatforms)
 	signed["members.signed"] = &fstest.MapFile{Data: []byte("the signed list")}
 
-	t.Run("writes the list and both programs of every platform, executable", func(t *testing.T) {
+	t.Run("writes the list and every program of every platform, executable", func(t *testing.T) {
 		folder := filepath.Join(t.TempDir(), "members")
 		var out, errOut bytes.Buffer
 		code := cmdExportMembers([]string{folder}, signed, &out, &errOut)
 		if code != 0 || errOut.String() != "" ||
-			out.String() != "[export-members] members.signed and 6 programs written: darwin-arm64/ocwarden darwin-arm64/ocagent "+
-				"linux-amd64/ocwarden linux-amd64/ocagent linux-arm64/ocwarden linux-arm64/ocagent\n" {
+			out.String() != "[export-members] members.signed and 9 programs written: darwin-arm64/ocwarden darwin-arm64/ocagent darwin-arm64/officraft "+
+				"linux-amd64/ocwarden linux-amd64/ocagent linux-amd64/officraft linux-arm64/ocwarden linux-arm64/ocagent linux-arm64/officraft\n" {
 			t.Fatalf("rc %d out %q err %q", code, out.String(), errOut.String())
 		}
 		got := map[string]string{}
@@ -146,9 +146,9 @@ func TestCmdExportMembers(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := map[string]string{"members.signed": "the signed list",
-			"darwin-arm64/ocwarden": "mac warden", "darwin-arm64/ocagent": "mac agent",
-			"linux-amd64/ocwarden": "amd warden", "linux-amd64/ocagent": "amd agent",
-			"linux-arm64/ocwarden": "arm warden", "linux-arm64/ocagent": "arm agent"}
+			"darwin-arm64/ocwarden": "mac warden", "darwin-arm64/ocagent": "mac agent", "darwin-arm64/officraft": "mac anchor",
+			"linux-amd64/ocwarden": "amd warden", "linux-amd64/ocagent": "amd agent", "linux-amd64/officraft": "amd anchor",
+			"linux-arm64/ocwarden": "arm warden", "linux-arm64/ocagent": "arm agent", "linux-arm64/officraft": "arm anchor"}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("wrote %v, want %v", got, want)
 		}

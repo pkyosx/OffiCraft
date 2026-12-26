@@ -1165,14 +1165,14 @@ check "K1 the given console and every platform's packaged server were checked ag
 [release]   officraft-$E_TAG-linux-arm64: signed console OK (3 files, sequence $E_SEQUENCE, key 1 of 2)" "$(signed_lines)"
 list_lines() { grep -E 'signed (members|release) list OK' <<<"$OUT"; }
 check "K1 so were the given programs, the list in every server and, before the upload, the list of the release's files" \
-  "[release]   --members: signed members list OK (6 files, key 1 of 2)
-[release]   officraft-$E_TAG-darwin-arm64: signed members list OK (6 files, key 1 of 2)
-[release]   officraft-$E_TAG-linux-amd64: signed members list OK (6 files, key 1 of 2)
-[release]   officraft-$E_TAG-linux-arm64: signed members list OK (6 files, key 1 of 2)
+  "[release]   --members: signed members list OK (9 files, key 1 of 2)
+[release]   officraft-$E_TAG-darwin-arm64: signed members list OK (9 files, key 1 of 2)
+[release]   officraft-$E_TAG-linux-amd64: signed members list OK (9 files, key 1 of 2)
+[release]   officraft-$E_TAG-linux-arm64: signed members list OK (9 files, key 1 of 2)
 [release]   release.signed: signed release list OK (4 files, $E_TAG, key 1 of 2)
-[release]   officraft-$E_TAG-darwin-arm64: signed members list OK (6 files, key 1 of 2)
-[release]   officraft-$E_TAG-linux-amd64: signed members list OK (6 files, key 1 of 2)
-[release]   officraft-$E_TAG-linux-arm64: signed members list OK (6 files, key 1 of 2)" "$(list_lines)"
+[release]   officraft-$E_TAG-darwin-arm64: signed members list OK (9 files, key 1 of 2)
+[release]   officraft-$E_TAG-linux-amd64: signed members list OK (9 files, key 1 of 2)
+[release]   officraft-$E_TAG-linux-arm64: signed members list OK (9 files, key 1 of 2)" "$(list_lines)"
 
 signed_console by-spare spare
 cp -R "$WORK/members" "$WORK/members-by-spare"; sign_members members-by-spare spare
@@ -1238,6 +1238,7 @@ echo "── M: the member programs' signature"
 changed_members() { rm -rf "$WORK/$1"; cp -R "$WORK/members" "$WORK/$1"; }
 changed_members m-other;    sign_members m-other other
 changed_members m-changed;  echo x >> "$WORK/m-changed/linux-amd64/ocagent"
+changed_members m-anchor;   echo x >> "$WORK/m-anchor/linux-amd64/officraft"
 changed_members m-unsigned; mv "$WORK/m-unsigned/members.signed" "$WORK/m-unsigned-list"
 changed_members m-console;  cp "$WORK/console/console-bundle.signed" "$WORK/m-console/members.signed"
 changed_members m-release
@@ -1254,10 +1255,11 @@ while IFS='|' read -r members what said; do
 done <<EOF
 m-other|a key whose public half the commit does not list|--members: none of the 2 public keys in frontend/frame/keys.js made this signature
 m-changed|a program that was changed after signing|--members: these files are not the signed ones: linux-amd64/ocagent (changed)
+m-anchor|a Linux officraft that was replaced after signing|--members: these files are not the signed ones: linux-amd64/officraft (changed)
 m-unsigned|programs without a signature|--members: the folder has no members.signed
 m-console|the console's list instead|--members: found 0 signed members lists instead of one
 m-release|a release's list instead|--members: found 0 signed members lists instead of one
-m-fewer|a program nobody signed|--members: these files are not the signed ones: linux-arm64/ocagent (not signed)
+m-fewer|a program nobody signed|--members: these files are not the signed ones: linux-arm64/officraft (not signed)
 EOF
 changed_members m-missing; mv "$WORK/m-missing/linux-arm64/ocwarden" "$WORK/m-missing-ocwarden"
 E2E_MEMBERS="$WORK/m-missing" e2e --no-settle
@@ -1271,6 +1273,9 @@ check "M2 …names that platform, and nothing is uploaded" "1 " \
 FIXTURE_REBUILT=linux-amd64/ocwarden e2e --no-settle
 named_failure "M3 a tarball with another ocwarden than the signed one" signed-members "$RC" "$OUT"
 check "M3 …names the program" "1" "$(grep -cF 'these files are not the signed ones: linux-amd64/ocwarden (changed)' <<<"$OUT")"
+FIXTURE_REBUILT=linux-arm64/officraft e2e --no-settle
+named_failure "M3 …or with another officraft" signed-members "$RC" "$OUT"
+check "M3 …names it too" "1" "$(grep -cF 'these files are not the signed ones: linux-arm64/officraft (changed)' <<<"$OUT")"
 
 member_programs m-unmarked "-X main.buildSHA=$E_SHORT"; sign_members m-unmarked main
 E2E_MEMBERS="$WORK/m-unmarked" e2e --no-settle
@@ -1337,10 +1342,13 @@ ocserverd export-members accepted: fine
 ocwarden check-members accepted: fine
 ocwarden check-members refused a changed darwin-arm64/ocwarden: bad file darwin-arm64/ocwarden
 ocwarden check-members refused a changed darwin-arm64/ocagent: bad file darwin-arm64/ocagent
+ocwarden check-members refused a changed darwin-arm64/officraft: bad file darwin-arm64/officraft
 ocwarden check-members refused a changed linux-amd64/ocwarden: bad file linux-amd64/ocwarden
 ocwarden check-members refused a changed linux-amd64/ocagent: bad file linux-amd64/ocagent
+ocwarden check-members refused a changed linux-amd64/officraft: bad file linux-amd64/officraft
 ocwarden check-members refused a changed linux-arm64/ocwarden: bad file linux-arm64/ocwarden
 ocwarden check-members refused a changed linux-arm64/ocagent: bad file linux-arm64/ocagent
+ocwarden check-members refused a changed linux-arm64/officraft: bad file linux-arm64/officraft
 ocwarden check-members refused a changed members.signed: bad signature
 ocwarden check-members accepted: fine" "$(sed -nE 's/^\[release\]   (oc(serverd|warden) (check|export)-)/\1/p' <<<"$OUT")"
 check "V0 the output dir is as it was" "" "$(diff -r "$WORK/v-out" "$EOUT")"

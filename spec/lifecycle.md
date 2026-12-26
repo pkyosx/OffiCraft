@@ -1617,7 +1617,7 @@ binary at all (503) exits with a plain-language error and the single-use code su
 a retry. The legacy `?token=` variant names no platform, so it gets the server's own. The
 binary routes (`/api/warden/binary`, `/api/agent/binary`) and the MCP catalog serve the
 release-built assets embedded in the server binary, one build per supported platform;
-CWD files never shadow those bytes. `GET /api/binaries/signature` (PUBLIC, `no-store`, reachable
+CWD files never shadow those bytes. The two binary routes answer `no-store`. `GET /api/binaries/signature` (PUBLIC, `no-store`, reachable
 directly while enforce mode is on) answers the signed list of those programs' sha256 embedded beside
 them, byte for byte, or 404 when the server was built without one; an official warden takes no program
 that list does not cover. This keeps a repo-less single-file

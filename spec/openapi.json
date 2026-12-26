@@ -16444,7 +16444,7 @@
     },
     "/api/binaries/signature": {
       "get": {
-        "description": "- Streams the signed list of the member programs built into this server (`members.signed`), byte for byte: the first line is the base64 signature, the rest is JSON with the sha256 of each `<os>-<arch>/<ocwarden|ocagent>`.\n- An official ocwarden checks it before it replaces itself or ocagent.\n- PUBLIC: no Authorization header, like the program downloads it goes with.\n- 404 when this server was built without one, as every build from source is.\n- Never cached (`Cache-Control: no-store`): an old list kept on the way would make every machine refuse the next update.",
+        "description": "- Streams the signed list of the member programs built into this server (`members.signed`), byte for byte: the first line is the base64 signature, the rest is JSON with the sha256 of each `<os>-<arch>/<ocwarden|ocagent|officraft>`.\n- An official ocwarden checks it before it replaces itself or ocagent.\n- PUBLIC: no Authorization header, like the program downloads it goes with.\n- 404 when this server was built without one, as every build from source is.\n- Never cached (`Cache-Control: no-store`): an old list kept on the way would make every machine refuse the next update.",
         "operationId": "handle_binaries_signature_api_binaries_signature_get",
         "responses": {
           "200": {

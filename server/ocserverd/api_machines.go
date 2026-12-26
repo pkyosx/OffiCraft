@@ -1223,6 +1223,9 @@ func (s *apiServer) HandleInstallScriptInstallShGet(w http.ResponseWriter, r *ht
 }
 
 func serveBinary(w http.ResponseWriter, r *http.Request, filename string, embedded fs.FS) {
+	// An old program kept on the way does not match the station's signed list, so
+	// the machine would refuse it and tell the Owner it may have been replaced.
+	w.Header().Set("Cache-Control", "no-store")
 	data, err := fs.ReadFile(embedded, filename)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable,
