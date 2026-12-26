@@ -127,7 +127,8 @@ func newFallbackHandlerWithShell(specs []RouteSpec, dist fs.FS, channelOnly func
 			}
 		}
 
-		if strings.HasPrefix(path, "/api/") {
+		// An AI tool would read the console page as a broken discovery document.
+		if strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/.well-known/") {
 			writeError(w, http.StatusNotFound, "not found")
 			return
 		}
@@ -166,6 +167,11 @@ func newFallbackHandlerWithShell(specs []RouteSpec, dist fs.FS, channelOnly func
 		}
 
 		if hasIndex {
+			if strings.HasPrefix(path, "/oauth/") {
+				// The Allow page: a site that framed it could get the owner to press
+				// Allow without seeing what for.
+				w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
+			}
 			serveShell(w, r, dist, channelOnly)
 			return
 		}

@@ -88,6 +88,7 @@ func TestHandleListWebhooksApiMembersMemberIdWebhooksGet(t *testing.T) {
 			"delivered_count":    0,
 			"dropped_count":      0,
 			"last_drop_reason":   "",
+			"connections":        []any{},
 		})
 		dashboard.wantFrames()
 	})
@@ -170,6 +171,7 @@ func TestHandleCreateWebhookApiMembersMemberIdWebhooksPost(t *testing.T) {
 			"delivered_count":    0,
 			"dropped_count":      0,
 			"last_drop_reason":   "",
+			"connections":        []any{},
 		}
 		apiWantBody(t, data, want)
 		want["token"] = minted
@@ -238,7 +240,7 @@ func TestHandleCreateWebhookApiMembersMemberIdWebhooksPost(t *testing.T) {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
 		apiWantError(t, data, "validation_error",
-			"platform must be one of ['generic' 'slack' 'github']; got 'telegram'")
+			"platform must be one of ['generic' 'slack' 'github' 'mcp_oauth']; got 'telegram'")
 		apiWantWebhookList(t, h, owner, "kip")
 	})
 
@@ -392,6 +394,7 @@ func TestHandleUpdateWebhookApiMembersMemberIdWebhooksEndpointIdPatch(t *testing
 			"delivered_count":    0,
 			"dropped_count":      0,
 			"last_drop_reason":   "",
+			"connections":        []any{},
 		}
 		apiWantBody(t, data, want)
 		apiWantWebhookList(t, h, owner, "kip", want)
@@ -420,6 +423,7 @@ func TestHandleUpdateWebhookApiMembersMemberIdWebhooksEndpointIdPatch(t *testing
 			"delivered_count":    0,
 			"dropped_count":      0,
 			"last_drop_reason":   "",
+			"connections":        []any{},
 		}
 		apiWantBody(t, data, want)
 		apiWantWebhookList(t, h, owner, "kip", want)
@@ -594,6 +598,7 @@ func TestHandleDeleteWebhookApiMembersMemberIdWebhooksEndpointIdDelete(t *testin
 			"delivered_count":    0,
 			"dropped_count":      0,
 			"last_drop_reason":   "",
+			"connections":        []any{},
 		})
 		apiWantWebhookList(t, h, owner, "kip", apiWebhookAlertsRow(minted))
 	})
@@ -865,6 +870,7 @@ func TestHandleReceiveWebhookInPost(t *testing.T) {
 			"delivered_count":    1,
 			"dropped_count":      0,
 			"last_drop_reason":   "",
+			"connections":        []any{},
 		})
 		apiWantWebhookRequests(t, h, owner, "alerts", map[string]any{
 			"ts":        apiAnyNumber,
@@ -948,6 +954,7 @@ func TestHandleReceiveWebhookInPost(t *testing.T) {
 			"delivered_count":    1,
 			"dropped_count":      0,
 			"last_drop_reason":   "",
+			"connections":        []any{},
 		})
 	})
 
@@ -976,6 +983,7 @@ func TestHandleReceiveWebhookInPost(t *testing.T) {
 			"delivered_count":    0,
 			"dropped_count":      0,
 			"last_drop_reason":   "",
+			"connections":        []any{},
 		})
 	})
 
@@ -1020,6 +1028,7 @@ func TestHandleReceiveWebhookInPost(t *testing.T) {
 			"delivered_count":    0,
 			"dropped_count":      1,
 			"last_drop_reason":   "disabled",
+			"connections":        []any{},
 		})
 	})
 
@@ -1049,6 +1058,7 @@ func TestHandleReceiveWebhookInPost(t *testing.T) {
 			"delivered_count":    0,
 			"dropped_count":      1,
 			"last_drop_reason":   "sig_failed",
+			"connections":        []any{},
 		})
 	})
 
@@ -1080,6 +1090,7 @@ func TestHandleReceiveWebhookInPost(t *testing.T) {
 			"delivered_count":    0,
 			"dropped_count":      1,
 			"last_drop_reason":   "oversize",
+			"connections":        []any{},
 		})
 		apiWantWebhookRequests(t, h, owner, "alerts", map[string]any{
 			"ts":        apiAnyNumber,
@@ -1117,6 +1128,7 @@ func TestHandleReceiveWebhookInPost(t *testing.T) {
 			"delivered_count":    0,
 			"dropped_count":      0,
 			"last_drop_reason":   "",
+			"connections":        []any{},
 		})
 		apiWantWebhookRequests(t, h, owner, "alerts")
 	})
@@ -1165,6 +1177,7 @@ func TestHandleReceiveWebhookInPost(t *testing.T) {
 			"delivered_count":    1,
 			"dropped_count":      0,
 			"last_drop_reason":   "",
+			"connections":        []any{},
 		})
 	})
 
@@ -1200,6 +1213,7 @@ func TestHandleReceiveWebhookInPost(t *testing.T) {
 			"delivered_count":    0,
 			"dropped_count":      1,
 			"last_drop_reason":   "oversize",
+			"connections":        []any{},
 		})
 	})
 
@@ -1267,6 +1281,7 @@ func TestHandleReceiveWebhookInPost(t *testing.T) {
 			"delivered_count":    0,
 			"dropped_count":      1,
 			"last_drop_reason":   "oversize",
+			"connections":        []any{},
 		})
 	})
 
@@ -1478,6 +1493,7 @@ func apiWebhookAlertsRow(minted string) map[string]any {
 		"delivered_count":    0,
 		"dropped_count":      0,
 		"last_drop_reason":   "",
+		"connections":        []any{},
 	}
 }
 

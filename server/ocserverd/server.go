@@ -455,6 +455,7 @@ func newAPIServerWithBuild(dal *DAL, hub *Hub, keys *keyring, tokenTTL int64, ro
 		machineClaims:                    newMachineClaimStore(),
 		channelJoinCodes:                 newMachineClaimStore(),
 		passkeyCeremonies:                newPasskeyCeremonyStore(),
+		mcpCodes:                         newMcpCodeStore(),
 		runtimeLogins:                    newRuntimeLoginStore(),
 		runtimeUpgrades:                  newRuntimeUpgradeStore(),
 		keys:                             keys,

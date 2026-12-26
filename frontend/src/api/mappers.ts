@@ -2282,6 +2282,12 @@ export function toWebhookEndpoint(w: WireWebhookEndpoint): WebhookEndpoint {
     deliveredCount: w.delivered_count ?? 0,
     droppedCount: w.dropped_count ?? 0,
     lastDropReason: w.last_drop_reason ?? "",
+    connections: (w.connections ?? []).map((c) => ({
+      id: c.id,
+      clientName: c.client_name,
+      createdTs: c.created_ts,
+      lastUsedTs: c.last_used_ts ?? 0,
+    })),
   };
 }
 

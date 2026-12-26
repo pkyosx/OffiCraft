@@ -280,6 +280,10 @@ func (routeAuths) ListWebhookRequestsApiMembersMemberIdWebhooksEndpointIdRequest
 	return Gated(principalAdminAgent)
 }
 
+func (routeAuths) DisconnectMcpToolApiMembersMemberIdWebhooksEndpointIdConnectionsConnectionIdDelete() routeAuth {
+	return Gated(principalAdminAgent)
+}
+
 // On the MCP surface by owner ruling (2026-08-19), unlike the webhook
 // rows: a scheduled message exists to WAKE an AI member, so the admin
 // assistant must be able to set one up. The floor stays
@@ -304,8 +308,27 @@ func (routeAuths) GetMemberResumeSummaryApiMembersMemberIdResumeSummaryGet() rou
 // and ignored calls answer the same silent 200 so existence never
 // leaks.
 func (routeAuths) ReceiveWebhookInPost() routeAuth { return Public() }
-func (routeAuths) PostChatApiChatPost() routeAuth  { return Gated(principalMachine) }
-func (routeAuths) ListChatApiChatGet() routeAuth   { return Gated(principalMachine) }
+
+// Public to the token gate only: the handler checks the endpoint's own access
+// token, which is not an OffiCraft credential.
+func (routeAuths) McpInletMcpMemberIdEndpointIdPost() routeAuth { return Public() }
+
+// What an AI tool needs before it has a token. None of it helps without the
+// one-time code that only the owner's Allow produces.
+func (routeAuths) McpResourceMetadataWellKnownOauthProtectedResourceMcpMemberIdEndpointIdGet() routeAuth {
+	return Public()
+}
+func (routeAuths) McpIssuerMetadataWellKnownOauthAuthorizationServerOauthMemberIdEndpointIdGet() routeAuth {
+	return Public()
+}
+func (routeAuths) McpRegisterOauthMemberIdEndpointIdRegisterPost() routeAuth { return Public() }
+func (routeAuths) McpTokenOauthMemberIdEndpointIdTokenPost() routeAuth       { return Public() }
+
+// Owner ruling: only the owner lets an outside tool in; the assistant can
+// disconnect one but not allow one.
+func (routeAuths) AnswerMcpConsentApiMcpConsentsPost() routeAuth { return Gated(principalOwner) }
+func (routeAuths) PostChatApiChatPost() routeAuth                { return Gated(principalMachine) }
+func (routeAuths) ListChatApiChatGet() routeAuth                 { return Gated(principalMachine) }
 func (routeAuths) GetChatAttachmentApiChatAttachmentAttachmentIdGet() routeAuth {
 	return Gated(principalMachine).withShareSig(verifyAttachmentShareSig)
 }

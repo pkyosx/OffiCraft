@@ -1,0 +1,35 @@
+.login__card.mcp-consent {
+  max-width: 440px;
+  color: var(--color-text-muted);
+  font-size: 15px;
+  line-height: 1.65;
+}
+.mcp-consent .login__logo {
+  align-self: flex-start;
+  height: 26px;
+}
+.mcp-consent p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.mcp-consent__title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.45;
+  color: var(--color-text-strong);
+  overflow-wrap: anywhere;
+}
+.mcp-consent__actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 8px;
+}
+.mcp-consent__actions .btn {
+  flex: 1 1 0;
+  min-height: 46px;
+  justify-content: center;
+}
+.mcp-consent__allow {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+}

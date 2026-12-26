@@ -25,6 +25,29 @@ export const en: Dict = {
     infoAboutTail: "",
     textShowLess: "Show less",
   },
+  mcpConsent: {
+    pageTitle: "Allow a connection",
+    unnamedTool: "Unnamed tool",
+    title: (tool: string, member: string) =>
+      `Allow "${tool}" to send messages to "${member}"?`,
+    canLabel: "It can",
+    can: ": send messages to this member.",
+    cannotLabel: "It cannot",
+    cannot: ": read data, work on tasks, or answer reply cards.",
+    returnLead: "After you press Allow, you go back to ",
+    returnTail: ". If you did not start this connection just now, press Don't allow.",
+    disconnectHint:
+      "You can disconnect it later under this member's Webhook endpoints.",
+    allow: "Allow",
+    deny: "Don't allow",
+    failedTitle: "Not connected",
+    endpointGone:
+      "This endpoint does not exist or is disabled. Check the URL, or enable the endpoint and connect again.",
+    badRequest:
+      "This request is incomplete or no longer valid. Go back to the tool and connect again.",
+    failed: "Something went wrong. Try again.",
+    retry: "Try again",
+  },
   diff: {
     ariaLabel: "Line-by-line comparison",
     beforeLabel: "Previous version",
@@ -1869,6 +1892,18 @@ export const en: Dict = {
       platformGeneric: "Generic (URL token only)",
       platformSlack: "Slack",
       platformGithub: "GitHub",
+      platformMcpOauth: "MCP (OAuth)",
+      helperMcpOauth:
+        "Lets AI tools such as Claude and ChatGPT send messages to this member. After creating it, paste the URL into the tool, choose OAuth as the sign-in method, then press Allow in OffiCraft.",
+      mcpRowHelper:
+        "MCP (OAuth): paste the URL into the AI tool, choose OAuth as the sign-in method, then press Allow in OffiCraft. The URL holds no key.",
+      copyUrl: "Copy URL",
+      connectedTools: "Connected tools",
+      toolConnectedAt: (at: string) => `Connected ${at}`,
+      toolLastSent: (ago: string) => `last message ${ago} ago`,
+      toolNeverSent: "no messages yet",
+      disconnect: "Disconnect",
+      disconnectError: "Could not disconnect. Try again.",
       signingSecretLabel: "Signing Secret",
       signingSecretPlaceholder: "Shared secret for HMAC verification",
       signingSecretRequired: "A signing secret is required for Slack / GitHub",

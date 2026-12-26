@@ -254,6 +254,7 @@ Both "Member details" and "Outsource details" have a "Webhook endpoints" card. T
 - **Generic (URL token only)**: identified only by the token in the URL; no signature is checked. Anyone who has the URL can send content in.
 - **Slack**: the system checks Slack's signature and automatically answers the verification request Slack sends when you set the URL.
 - **GitHub**: the system checks GitHub's signature.
+- **MCP (OAuth)**: AI tools such as Claude connect to the URL, and you allow each one in OffiCraft.
 
 If creating an endpoint fails, the screen shows "Failed to create webhook (endpoint ID must be alphanumeric / _ / - and unique)". Usually the endpoint ID contains a character that is not allowed, or it is the same as an endpoint ID this member already has.
 
@@ -265,6 +266,12 @@ Each endpoint row shows the first part of the URL, with the token hidden behind 
 https://<address you opened the console at>/in?t=<token>
 ```
 
+An MCP (OAuth) endpoint shows its whole URL, because it holds no token. "Copy URL" copies it, in this format:
+
+```text
+https://<address you opened the console at>/mcp/<member ID>/<endpoint ID>
+```
+
 The URL uses the address you opened the console at when you copied it. The token in the URL is the only credential for the generic type.
 
 - The first time you set the URL in Slack, Slack sends a verification request. The system answers it automatically, and it is recorded in recent requests as "Challenge".
@@ -274,14 +281,18 @@ The URL uses the address you opened the console at when you copied it. The token
 
 **Signing Secret**
 
-Once a Signing Secret is saved, it is not shown again. "Rotate secret" saves a new secret and it takes effect immediately; after that, requests signed with the old secret are dropped with the reason "signature failed". The generic type has no Signing Secret and no "Rotate secret".
+Once a Signing Secret is saved, it is not shown again. "Rotate secret" saves a new secret and it takes effect immediately; after that, requests signed with the old secret are dropped with the reason "signature failed". The generic and MCP (OAuth) types have no Signing Secret and no "Rotate secret".
+
+**Connected tools**
+
+An MCP (OAuth) endpoint lists the AI tools you allowed: the name the tool gave itself, when it connected, and when it last sent a message ("no messages yet" when it never has). "Disconnect" cuts off that tool immediately. The same tool can be listed more than once, because connecting it again makes a new connection.
 
 **Event stats**
 
 - Before any request has been received, it shows "No calls received yet".
 - **Last received**: how long ago the most recent request was received.
 - **Dropped**: the number of dropped requests, and the reason the most recent one was dropped:
-  - **signature failed**: the signature does not match, usually because the two sides have different Signing Secrets.
+  - **signature failed**: the signature does not match, usually because the two sides have different Signing Secrets. An MCP (OAuth) endpoint also shows this for anything sent to `/in` with its token.
   - **hit while disabled**: a request received while the endpoint was disabled.
   - **member gone**: the member this endpoint belongs to no longer exists.
   - **oversize**: the request body is over 1 MiB. This reason is shown on screen as the raw code `oversize`.

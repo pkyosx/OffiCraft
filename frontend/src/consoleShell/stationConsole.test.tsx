@@ -109,18 +109,21 @@ it("a comparison's share link names the station, for people outside this page", 
   expect(await diffShareLinkUrl({ before: "a", after: "b" })).toBe(`${STATION}/diff?before=a&after=b&sig=s`);
 });
 
-it("a webhook's address names the station", async () => {
+it.each([
+  { platform: "generic", copy: zh.mp.webhook.copy, shown: /^office\.example\.com\/in\?t=•+$/, copied: "/in?t=token-0123456789" },
+  { platform: "mcp_oauth", copy: zh.mp.webhook.copyUrl, shown: /^office\.example\.com\/mcp\/m-1\/ci$/, copied: "/mcp/m-1/ci" },
+] as const)("a webhook's address names the station ($platform)", async ({ platform, copy, shown, copied }) => {
   vi.spyOn(api, "listWebhooks").mockResolvedValue([{
-    endpointId: "ci", purpose: "", status: "enabled", createdTs: 0, token: "token-0123456789", platform: "generic",
-    hasSigningSecret: false, lastReceivedTs: 0, deliveredCount: 0, droppedCount: 0, lastDropReason: "",
+    endpointId: "ci", purpose: "", status: "enabled", createdTs: 0, token: "token-0123456789", platform,
+    hasSigningSecret: false, lastReceivedTs: 0, deliveredCount: 0, droppedCount: 0, lastDropReason: "", connections: [],
   }]);
   const writeText = vi.fn(async () => undefined);
   vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText } }));
   const view = show(<WebhooksCard memberId="m-1" />);
   fireEvent.click(view.getByTestId("mp-webhook-toggle"));
-  fireEvent.click(await view.findByRole("button", { name: zh.mp.webhook.copy }));
-  expect(view.container.querySelector(".mp-webhook__url")?.textContent).toMatch(/^office\.example\.com\/in\?t=•+$/);
-  await waitFor(() => expect(writeText.mock.calls).toEqual([[`${STATION}/in?t=token-0123456789`]]));
+  fireEvent.click(await view.findByRole("button", { name: copy }));
+  expect(view.container.querySelector(".mp-webhook__url")?.textContent).toMatch(shown);
+  await waitFor(() => expect(writeText.mock.calls).toEqual([[`${STATION}${copied}`]]));
 });
 
 it.each(["html", "pdf"] as const)("does not frame %s, which the page's policy refuses", (kind) => {

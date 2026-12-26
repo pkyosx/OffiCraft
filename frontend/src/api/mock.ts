@@ -80,6 +80,8 @@ import type {
   WebhookCreateInput,
   WebhookUpdate,
   WebhookRequestLog,
+  McpConsent,
+  McpConsentRequest,
   ScheduledMessage,
   ScheduleCadence,
   ScheduledMessageCreateInput,
@@ -3025,6 +3027,34 @@ const mockWebhooks = new Map<string, WebhookEndpoint[]>([
         deliveredCount: 12,
         droppedCount: 2,
         lastDropReason: "sig_failed",
+        connections: [],
+      },
+      {
+        endpointId: "claude",
+        purpose: "我用語音討論後的結論，先整理重點與下一步給我看",
+        status: "enabled",
+        createdTs: Date.now() / 1000 - 7200,
+        token: "mock-webhook-token-claude-00000000000000",
+        platform: "mcp_oauth",
+        hasSigningSecret: false,
+        lastReceivedTs: Date.now() / 1000 - 120,
+        deliveredCount: 3,
+        droppedCount: 0,
+        lastDropReason: "",
+        connections: [
+          {
+            id: "mc-000000000001",
+            clientName: "Claude",
+            createdTs: Date.now() / 1000 - 7000,
+            lastUsedTs: Date.now() / 1000 - 120,
+          },
+          {
+            id: "mc-000000000002",
+            clientName: "ChatGPT",
+            createdTs: Date.now() / 1000 - 600,
+            lastUsedTs: 0,
+          },
+        ],
       },
     ],
   ],
@@ -4066,7 +4096,8 @@ const mockApiImpl = {
         `signing_secret is required when platform is '${platform}'`
       );
     }
-    const hasSecret = platform !== "generic" && secret !== "";
+    const hasSecret =
+      (platform === "slack" || platform === "github") && secret !== "";
     if (hasSecret) {
       mockWebhookSecrets.set(secretKey(memberId, endpointId), secret);
     }
@@ -4083,6 +4114,7 @@ const mockApiImpl = {
       deliveredCount: 0,
       droppedCount: 0,
       lastDropReason: "",
+      connections: [],
     };
     mockWebhooks.set(memberId, [...list, created]);
     // Never echo the secret — return the view model only (has_signing_secret).
@@ -4134,6 +4166,42 @@ const mockApiImpl = {
       list.filter((x) => x.endpointId !== endpointId)
     );
     mockWebhookSecrets.delete(secretKey(memberId, endpointId));
+  },
+
+  async disconnectMcpTool(
+    memberId: string,
+    endpointId: string,
+    connectionId: string
+  ): Promise<void> {
+    const e = (mockWebhooks.get(memberId) ?? []).find(
+      (x) => x.endpointId === endpointId
+    );
+    if (!e?.connections.some((c) => c.id === connectionId)) {
+      throw mockApiError(
+        `http 404 for DELETE /api/members/${memberId}/webhooks/${endpointId}/connections/${connectionId}`,
+        404,
+        `connection '${connectionId}' not found`
+      );
+    }
+    e.connections = e.connections.filter((c) => c.id !== connectionId);
+  },
+
+  async answerMcpConsent(
+    request: McpConsentRequest,
+    decision?: "allow" | "deny"
+  ): Promise<McpConsent> {
+    const e = (mockWebhooks.get(request.memberId) ?? []).find(
+      (x) => x.endpointId === request.endpointId
+    );
+    if (e?.platform !== "mcp_oauth" || e.status !== "enabled") {
+      throw mockApiError("http 404 for POST /api/mcp-consents", 404, "not found");
+    }
+    return {
+      clientName: "Claude",
+      memberName: "Mira",
+      redirectHost: "claude.ai",
+      redirectUrl: decision ? "/" : "",
+    };
   },
 
   async listWebhookRequests(

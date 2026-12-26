@@ -4043,6 +4043,27 @@ _RUNTIME_UPGRADE_SKIP = (
 )
 
 SKIPPED_HAPPY: dict[str, str] = {
+    "POST /mcp/{member_id}/{endpoint_id}": (
+        "one step of the connect flow pinned in test_mcp_endpoint.py."
+    ),
+    "GET /.well-known/oauth-protected-resource/mcp/{member_id}/{endpoint_id}": (
+        "one step of the connect flow pinned in test_mcp_endpoint.py."
+    ),
+    "GET /.well-known/oauth-authorization-server/oauth/{member_id}/{endpoint_id}": (
+        "one step of the connect flow pinned in test_mcp_endpoint.py."
+    ),
+    "POST /oauth/{member_id}/{endpoint_id}/register": (
+        "one step of the connect flow pinned in test_mcp_endpoint.py."
+    ),
+    "POST /oauth/{member_id}/{endpoint_id}/token": (
+        "one step of the connect flow pinned in test_mcp_endpoint.py."
+    ),
+    "POST /api/mcp-consents": (
+        "one step of the connect flow pinned in test_mcp_endpoint.py."
+    ),
+    "DELETE /api/members/{member_id}/webhooks/{endpoint_id}/connections/{connection_id}": (
+        "one step of the connect flow pinned in test_mcp_endpoint.py."
+    ),
     "POST /api/auth/activate": (
         "the positive face needs an UNSET password + the serve-log claim token; "
         "the harness seeds the password before serve, so no claim token exists. "

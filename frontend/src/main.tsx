@@ -3,7 +3,9 @@ import { createRoot } from "react-dom/client";
 import { I18nProvider } from "./i18n";
 import { AuthGate } from "./AuthGate";
 import { DiffPage } from "./components/DiffPage";
+import { McpConsentPage } from "./components/McpConsentPage";
 import { diffRouteFromLocation } from "./lib/diffLink";
+import { mcpConsentFromLocation } from "./lib/mcpConsentLink";
 import { httpsRedirectTarget } from "./lib/httpsRedirect";
 import { ChannelBlockedPage } from "./components/ChannelBlockedPage";
 import {
@@ -24,7 +26,7 @@ import { watchStationLinks } from "./consoleShell/stationLink";
 import "./styles/theme.css";
 import "./styles/global.css";
 
-// THE ONE PATH-LEVEL ROUTE (T-59). Everything else the cockpit navigates to
+// PATH-LEVEL ROUTES. Everything else the cockpit navigates to
 // lives in the URL HASH (lib/hashRoute.ts) — which is exactly why a comparison
 // could not: a hash never reaches the server, so it can carry no signature and
 // no unauthenticated page could be built on one. `/diff?before=…&after=…` is a
@@ -41,6 +43,10 @@ import "./styles/global.css";
 // so it goes through the wall like everything else and the comparison becomes
 // the authenticated view instead of the studio.
 const diffRoute = diffRouteFromLocation();
+
+// An AI tool opens this path to ask for access (server/ocserverd/api_mcp_oauth.go
+// names it), so it is a real path too. Only the owner may answer: inside the wall.
+const mcpConsent = mcpConsentFromLocation();
 
 if (CONSOLE_SHELL) {
   installRequestGuard();
@@ -73,6 +79,8 @@ if (httpsTarget !== null) {
             <DiffPage params={diffRoute} />
           ) : guard.kind === "blocked" ? (
             <ChannelBlockedPage reason={guard.reason} detail={guard.detail} />
+          ) : mcpConsent !== null ? (
+            <AuthGate authed={<McpConsentPage request={mcpConsent} />} />
           ) : diffRoute === null ? (
             <AuthGate />
           ) : diffRoute.sig !== undefined ? (

@@ -24,6 +24,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ReactNode } from "react";
 import { act, screen, waitFor } from "@testing-library/react";
+import type { McpConsentRequest } from "./api/adapter";
 import type { DiffParams } from "./lib/diffLink";
 
 vi.mock("./AuthGate", () => ({
@@ -35,6 +36,12 @@ vi.mock("./AuthGate", () => ({
 vi.mock("./components/DiffPage", () => ({
   DiffPage: ({ params }: { params: DiffParams }) => (
     <div data-testid="diff-page">{params.before}</div>
+  ),
+}));
+
+vi.mock("./components/McpConsentPage", () => ({
+  McpConsentPage: ({ request }: { request: McpConsentRequest }) => (
+    <div data-testid="consent-page">{JSON.stringify(request)}</div>
   ),
 }));
 
@@ -88,6 +95,20 @@ describe("the app root's compare route", () => {
 
     await waitFor(() => expect(screen.getByTestId("wall")).toBeTruthy());
     expect(screen.queryByTestId("diff-page")).toBeNull();
+  });
+});
+
+describe("the app root's Allow page", () => {
+  it("is behind the wall, so only a signed-in owner sees the request", async () => {
+    await boot("/oauth/m-1/claude/authorize?client_id=x");
+
+    const page = await screen.findByTestId("consent-page");
+    expect(screen.getByTestId("wall").contains(page)).toBe(true);
+    expect(JSON.parse(page.textContent!)).toEqual({
+      memberId: "m-1",
+      endpointId: "claude",
+      query: "?client_id=x",
+    });
   });
 });
 

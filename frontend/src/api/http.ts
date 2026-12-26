@@ -92,7 +92,10 @@ import type {
   WebhookEndpoint,
   WebhookCreateInput,
   WebhookUpdate,
+  WebhookPlatform,
   WebhookRequestLog,
+  McpConsent,
+  McpConsentRequest,
   ScheduledMessage,
   ScheduledMessageCreateInput,
   ScheduledMessageUpdate,
@@ -1424,7 +1427,7 @@ export const httpApi: Api = {
     const body: {
       endpoint_id: string;
       purpose?: string;
-      platform?: "generic" | "slack" | "github";
+      platform?: WebhookPlatform;
       signing_secret?: string;
     } = {
       endpoint_id: input.endpointId,
@@ -1474,6 +1477,47 @@ export const httpApi: Api = {
     await client.DELETE("/api/members/{member_id}/webhooks/{endpoint_id}", {
       params: { path: { member_id: memberId, endpoint_id: endpointId } },
     });
+  },
+
+  async disconnectMcpTool(
+    memberId: string,
+    endpointId: string,
+    connectionId: string,
+  ): Promise<void> {
+    await client.DELETE(
+      "/api/members/{member_id}/webhooks/{endpoint_id}/connections/{connection_id}",
+      {
+        params: {
+          path: {
+            member_id: memberId,
+            endpoint_id: endpointId,
+            connection_id: connectionId,
+          },
+        },
+      },
+    );
+  },
+
+  async answerMcpConsent(
+    request: McpConsentRequest,
+    decision?: "allow" | "deny",
+  ): Promise<McpConsent> {
+    const wire = unwrap(
+      await client.POST("/api/mcp-consents", {
+        body: {
+          member_id: request.memberId,
+          endpoint_id: request.endpointId,
+          query: request.query,
+          ...(decision ? { decision } : {}),
+        },
+      }),
+    );
+    return {
+      clientName: wire.client_name,
+      memberName: wire.member_name,
+      redirectHost: wire.redirect_host,
+      redirectUrl: wire.redirect_url ?? "",
+    };
   },
 
   async listWebhookRequests(

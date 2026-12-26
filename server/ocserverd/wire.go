@@ -2648,6 +2648,22 @@ type webhookEndpointDTO struct {
 	DeliveredCount   int64   `json:"delivered_count"`
 	DroppedCount     int64   `json:"dropped_count"`
 	LastDropReason   string  `json:"last_drop_reason"`
+	// [] for every platform but mcp_oauth.
+	Connections []mcpConnectionDTO `json:"connections"`
+}
+
+type mcpConnectionDTO struct {
+	ID         string  `json:"id"`
+	ClientName string  `json:"client_name"`
+	CreatedTS  float64 `json:"created_ts"`
+	LastUsedTS float64 `json:"last_used_ts"`
+}
+
+type mcpConsentDTO struct {
+	ClientName   string `json:"client_name"`
+	MemberName   string `json:"member_name"`
+	RedirectHost string `json:"redirect_host"`
+	RedirectURL  string `json:"redirect_url"`
 }
 
 type scheduledMessageDTO struct {
@@ -2742,7 +2758,12 @@ func newWebhookRequestLogDTO(l WebhookRequestLog) webhookRequestLogDTO {
 	}
 }
 
-func newWebhookEndpointDTO(e WebhookEndpoint) webhookEndpointDTO {
+func newWebhookEndpointDTO(e WebhookEndpoint, connections []McpConnection) webhookEndpointDTO {
+	connected := []mcpConnectionDTO{}
+	for _, c := range connections {
+		connected = append(connected, mcpConnectionDTO{
+			ID: c.ID, ClientName: c.ClientName, CreatedTS: c.CreatedTS, LastUsedTS: c.LastUsedTS})
+	}
 	platform := e.Platform
 	if platform == "" {
 		platform = WebhookPlatformGeneric
@@ -2759,6 +2780,7 @@ func newWebhookEndpointDTO(e WebhookEndpoint) webhookEndpointDTO {
 		DeliveredCount:   e.DeliveredCount,
 		DroppedCount:     e.DroppedCount,
 		LastDropReason:   e.LastDropReason,
+		Connections:      connected,
 	}
 }
 

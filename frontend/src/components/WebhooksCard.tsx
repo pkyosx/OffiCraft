@@ -4,7 +4,9 @@ import { useEscapeLayer } from "../lib/useEscapeLayer";
 import { api } from "../api";
 import { stationPublicOrigin } from "../consoleShell/station";
 import { formatDuration } from "../lib/duration";
+import { formatAbsolute } from "../lib/dateFormat";
 import { useWebhooks } from "../hooks/useWebhooks";
+import { useWindowActive } from "../hooks/useWindowActive";
 import type {
   WebhookEndpoint,
   WebhookPlatform,
@@ -33,6 +35,8 @@ export function WebhooksCard({ memberId }: { memberId: string }) {
     create: createWebhook,
     update: updateWebhook,
     remove: removeWebhook,
+    disconnect: disconnectTool,
+    refetch: refetchWebhooks,
   } = useWebhooks(memberId);
   const [showWebhooks, setShowWebhooks] = useState(false);
   const [addingWebhook, setAddingWebhook] = useState(false);
@@ -45,6 +49,10 @@ export function WebhooksCard({ memberId }: { memberId: string }) {
   const [createWebhookError, setCreateWebhookError] = useState(false);
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
   const [toggleBusyId, setToggleBusyId] = useState<string | null>(null);
+  const [disconnectBusyId, setDisconnectBusyId] = useState<string | null>(null);
+  const [disconnectFailedId, setDisconnectFailedId] = useState<string | null>(
+    null
+  );
   // Signing-secret rotation, scoped to one endpoint at a time.
   const [rotateSecretId, setRotateSecretId] = useState<string | null>(null);
   const [rotateSecretValue, setRotateSecretValue] = useState("");
@@ -94,10 +102,21 @@ export function WebhooksCard({ memberId }: { memberId: string }) {
     };
   }, [statsEndpointId, memberId]);
 
+  // Allow is pressed in another tab, so the list is out of date when the owner
+  // comes back to this one.
+  const windowActive = useWindowActive();
+  const hasMcp = webhooks.some((wh) => wh.platform === "mcp_oauth");
+  useEffect(() => {
+    if (windowActive && showWebhooks && hasMcp)
+      refetchWebhooks().catch(() => undefined);
+  }, [windowActive, showWebhooks, hasMcp, refetchWebhooks]);
+
   // The full callback URL the copy button yields (masked visually in the row).
   // Composed from the page origin so it stays portable across the tunnel host.
-  function webhookUrl(token: string): string {
-    return `${stationPublicOrigin()}/in?t=${token}`;
+  function webhookUrl(wh: WebhookEndpoint): string {
+    return wh.platform === "mcp_oauth"
+      ? `${stationPublicOrigin()}/mcp/${memberId}/${wh.endpointId}`
+      : `${stationPublicOrigin()}/in?t=${wh.token}`;
   }
   // The 事件統計 window (M4 可觀測性) helpers: an endpoint that has never seen
   // a request reads a friendly empty face; otherwise the top half renders
@@ -166,9 +185,10 @@ export function WebhooksCard({ memberId }: { memberId: string }) {
     }
   }
 
-  async function copyWebhook(token: string) {
+  async function copyWebhook(wh: WebhookEndpoint) {
+    const { token } = wh;
     try {
-      await navigator.clipboard.writeText(webhookUrl(token));
+      await navigator.clipboard.writeText(webhookUrl(wh));
       setCopiedToken(token);
       window.setTimeout(
         () => setCopiedToken((cur) => (cur === token ? null : cur)),
@@ -258,6 +278,19 @@ export function WebhooksCard({ memberId }: { memberId: string }) {
     }
   }
 
+  async function disconnect(endpointId: string, connectionId: string) {
+    if (disconnectBusyId) return;
+    setDisconnectBusyId(connectionId);
+    setDisconnectFailedId(null);
+    try {
+      await disconnectTool(endpointId, connectionId);
+    } catch {
+      setDisconnectFailedId(connectionId);
+    } finally {
+      setDisconnectBusyId(null);
+    }
+  }
+
   async function confirmDeleteWebhook() {
     if (!deleteWebhookTarget) return;
     setDeleteWebhookBusy(true);
@@ -340,17 +373,28 @@ export function WebhooksCard({ memberId }: { memberId: string }) {
                       {wh.purpose && (
                         <div className="mp-webhook__purpose">{wh.purpose}</div>
                       )}
+                      {wh.platform === "mcp_oauth" && (
+                        <div className="mp-webhook__helper">
+                          {t.mp.webhook.mcpRowHelper}
+                        </div>
+                      )}
                       <div className="mp-webhook__urlrow">
                         <code className="mp-webhook__url" title={t.mp.webhook.copy}>
-                          {webhookHostPath()}
-                          <span className="mp-webhook__mask">
-                            {"•".repeat(12)}
-                          </span>
+                          {wh.platform === "mcp_oauth" ? (
+                            webhookUrl(wh).replace(/^https?:\/\//, "")
+                          ) : (
+                            <>
+                              {webhookHostPath()}
+                              <span className="mp-webhook__mask">
+                                {"•".repeat(12)}
+                              </span>
+                            </>
+                          )}
                         </code>
                         <button
                           type="button"
                           className="btn mp-webhook__copy"
-                          onClick={() => copyWebhook(wh.token)}
+                          onClick={() => copyWebhook(wh)}
                         >
                           {copiedToken === wh.token ? (
                             <CheckIcon size={14} />
@@ -360,7 +404,9 @@ export function WebhooksCard({ memberId }: { memberId: string }) {
                           <span>
                             {copiedToken === wh.token
                               ? t.mp.webhook.copied
-                              : t.mp.webhook.copy}
+                              : wh.platform === "mcp_oauth"
+                                ? t.mp.webhook.copyUrl
+                                : t.mp.webhook.copy}
                           </span>
                         </button>
                         <button
@@ -373,8 +419,57 @@ export function WebhooksCard({ memberId }: { memberId: string }) {
                           <TrashIcon size={15} />
                         </button>
                       </div>
+                      {wh.connections.length > 0 && (
+                        <div className="mp-webhook__tools">
+                          <div className="mp-webhook__fieldlabel">
+                            {t.mp.webhook.connectedTools}
+                          </div>
+                          {wh.connections.map((c) => (
+                            <div
+                              className="mp-webhook__tool"
+                              key={c.id}
+                              data-testid={`mp-webhook-tool-${c.id}`}
+                            >
+                              <div className="mp-webhook__toolinfo">
+                                <div className="mp-webhook__toolname">
+                                  {c.clientName || t.mcpConsent.unnamedTool}
+                                </div>
+                                <div className="mp-webhook__helper">
+                                  {t.mp.webhook.toolConnectedAt(
+                                    formatAbsolute(
+                                      c.createdTs,
+                                      Date.now() / 1000
+                                    )
+                                  )}
+                                  {" · "}
+                                  {c.lastUsedTs > 0
+                                    ? t.mp.webhook.toolLastSent(
+                                        formatDuration(
+                                          Date.now() / 1000 - c.lastUsedTs
+                                        )
+                                      )
+                                    : t.mp.webhook.toolNeverSent}
+                                </div>
+                                {disconnectFailedId === c.id && (
+                                  <div className="mp-webhook__error">
+                                    {t.mp.webhook.disconnectError}
+                                  </div>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                className="btn mp-webhook__copy"
+                                disabled={disconnectBusyId !== null}
+                                onClick={() => disconnect(wh.endpointId, c.id)}
+                              >
+                                {t.mp.webhook.disconnect}
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                       {/* signing-secret rotation — only for platforms that use it */}
-                      {wh.platform !== "generic" &&
+                      {(wh.platform === "slack" || wh.platform === "github") &&
                         (rotateSecretId === wh.endpointId ? (
                           <div className="mp-webhook__rotate">
                             <label className="mp-webhook__field">
@@ -480,8 +575,16 @@ export function WebhooksCard({ memberId }: { memberId: string }) {
                         <option value="github">
                           {t.mp.webhook.platformGithub}
                         </option>
+                        <option value="mcp_oauth">
+                          {t.mp.webhook.platformMcpOauth}
+                        </option>
                       </select>
                     </label>
+                    {newPlatform === "mcp_oauth" && (
+                      <div className="mp-webhook__helper">
+                        {t.mp.webhook.helperMcpOauth}
+                      </div>
+                    )}
                     {newPlatformNeedsSecret && (
                       <>
                         <label className="mp-webhook__field">

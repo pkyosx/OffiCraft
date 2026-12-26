@@ -196,6 +196,8 @@ The outside service showing success does not mean the member received it: whethe
 - **member gone**: the member the endpoint belonged to has left; recreate the endpoint on another member.
 - **oversize**: the request body was larger than 1 MiB, and the system rejected it entirely.
 
+An AI tool on an MCP (OAuth) endpoint is told whether its message was delivered. If it says it is no longer connected, look at the endpoint's "Connected tools" in the same card: when the tool is not listed, connect it again from the tool.
+
 If the member is offline or stopped, delivered events wait until the member next comes online. For a full description of each reason, see "Webhook endpoints" in [Interface reference](interface.md).
 
 ## A member is online but doing nothing
@@ -294,7 +296,7 @@ The server could not use `channel-identity.key` from the folder of the database 
 - Account security › Encrypted channel says "The encrypted channel is disabled on this server (no identity key)."
 - While encryption is enforced, a browser that has not joined shows, on the sign-in page it sees, "This station cannot join a browser by password right now, and signing in does not change that" instead of the password field.
 - While encryption is not enforced, a browser that cannot use the encrypted channel (see "A browser's stored data was cleared") signs in again, on the direct connection.
-- If encryption is enforced, nothing else reaches the server either: no browser, machine, or member gets in, only health checks, the console page itself, share links, and webhooks. The server log has a second line saying so.
+- If encryption is enforced, nothing else reaches the server either: no browser, machine, or member gets in, only health checks, the console page itself, share links, webhooks, and AI tools on an MCP (OAuth) endpoint. The server log has a second line saying so.
 
 **If you still have the file** (on the computer or in the backup it came from), put it back into `~/.officraft/server/data/` and restart the server. Every machine and browser that had joined works again as before.
 

@@ -108,9 +108,31 @@ func (s *apiServer) HandleListWebhooksApiMembersMemberIdWebhooksGet(w http.Respo
 	}
 	out := []webhookEndpointDTO{}
 	for _, e := range rows {
-		out = append(out, newWebhookEndpointDTO(e))
+		dto, err := s.webhookEndpointWire(e)
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		out = append(out, dto)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *apiServer) webhookEndpointWire(e WebhookEndpoint) (webhookEndpointDTO, error) {
+	if e.Platform != WebhookPlatformMcpOauth {
+		return newWebhookEndpointDTO(e, nil), nil
+	}
+	connections, err := s.dal.ListMcpConnections(e.Token)
+	return newWebhookEndpointDTO(e, connections), err
+}
+
+func (s *apiServer) writeWebhookEndpoint(w http.ResponseWriter, e WebhookEndpoint) {
+	dto, err := s.webhookEndpointWire(e)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, dto)
 }
 
 func (s *apiServer) HandleCreateWebhookApiMembersMemberIdWebhooksPost(w http.ResponseWriter, r *http.Request, memberId string) {
@@ -134,11 +156,14 @@ func (s *apiServer) HandleCreateWebhookApiMembersMemberIdWebhooksPost(w http.Res
 	}
 	if !ValidWebhookPlatform(platform) {
 		writeError(w, http.StatusUnprocessableEntity,
-			"platform must be one of ['generic' 'slack' 'github']; got '"+platform+"'")
+			"platform must be one of ['generic' 'slack' 'github' 'mcp_oauth']; got '"+platform+"'")
 		return
 	}
 	signingSecret := strOrEmpty(body.SigningSecret)
-	if platform != WebhookPlatformGeneric && signingSecret == "" {
+	if platform == WebhookPlatformMcpOauth {
+		signingSecret = ""
+	}
+	if (platform == WebhookPlatformSlack || platform == WebhookPlatformGithub) && signingSecret == "" {
 		writeError(w, http.StatusUnprocessableEntity,
 			"signing_secret is required when platform is '"+platform+"'")
 		return
@@ -178,7 +203,7 @@ func (s *apiServer) HandleCreateWebhookApiMembersMemberIdWebhooksPost(w http.Res
 		writeResolveTxError(w, err, "member", memberId)
 		return
 	}
-	writeJSON(w, http.StatusOK, newWebhookEndpointDTO(e))
+	s.writeWebhookEndpoint(w, e)
 }
 
 func (s *apiServer) HandleUpdateWebhookApiMembersMemberIdWebhooksEndpointIdPatch(w http.ResponseWriter, r *http.Request, memberId, endpointId string) {
@@ -219,7 +244,7 @@ func (s *apiServer) HandleUpdateWebhookApiMembersMemberIdWebhooksEndpointIdPatch
 		writeResolveTxError(w, err, "webhook endpoint", endpointId)
 		return
 	}
-	writeJSON(w, http.StatusOK, newWebhookEndpointDTO(*e))
+	s.writeWebhookEndpoint(w, *e)
 }
 
 func (s *apiServer) HandleDeleteWebhookApiMembersMemberIdWebhooksEndpointIdDelete(w http.ResponseWriter, r *http.Request, memberId, endpointId string) {
@@ -240,7 +265,7 @@ func (s *apiServer) HandleDeleteWebhookApiMembersMemberIdWebhooksEndpointIdDelet
 		writeResolveTxError(w, err, "webhook endpoint", endpointId)
 		return
 	}
-	writeJSON(w, http.StatusOK, newWebhookEndpointDTO(gone))
+	s.writeWebhookEndpoint(w, gone)
 }
 
 // 🔴 The member lookup scope is a PARAMETER: this serves PATCH, DELETE and the
@@ -335,16 +360,20 @@ func (s *apiServer) HandleReceiveWebhookInPost(w http.ResponseWriter, r *http.Re
 		answer = fallback
 	}
 	if msg := answer.delivered; msg != nil {
-		// The payload every chat delta carries (spec/sse.md §2.2).
-		s.hub.Publish("chat", "patch", "chat", wireOwnerID+"::"+msg.ID,
-			map[string]any{"id": msg.ID, "from": msg.Sender, "to": msg.Recipient},
-			audienceMembers(msg.Sender, msg.Recipient), triggerServer)
+		s.publishWebhookChat(msg)
 	}
 	if answer.challenge != "" {
 		writeJSON(w, http.StatusOK, map[string]any{"challenge": answer.challenge})
 		return
 	}
 	s.writeWebhookAccepted(w)
+}
+
+func (s *apiServer) publishWebhookChat(msg *ChatMessage) {
+	// The payload every chat delta carries (spec/sse.md §2.2).
+	s.hub.Publish("chat", "patch", "chat", wireOwnerID+"::"+msg.ID,
+		map[string]any{"id": msg.ID, "from": msg.Sender, "to": msg.Recipient},
+		audienceMembers(msg.Sender, msg.Recipient), triggerServer)
 }
 
 type webhookInletAnswer struct {
@@ -385,6 +414,9 @@ func judgeWebhookGate(e *WebhookEndpoint, r *http.Request, payload []byte, verif
 		return webhookGate{drop: WebhookDropReasonDisabled}
 	}
 	switch e.Platform {
+	case WebhookPlatformMcpOauth:
+		// This inlet cannot tell which connected tool is calling.
+		return webhookGate{drop: WebhookDropReasonSigFailed}
 	case WebhookPlatformSlack:
 		if challenge, ok := slackURLVerificationChallenge(payload); ok {
 			return webhookGate{challenge: challenge}
@@ -439,15 +471,10 @@ func receiveWebhookOn(tx *writeTx, e *WebhookEndpoint, r *http.Request, payload 
 	if e == nil {
 		return webhookInletAnswer{decided: true}, nil
 	}
-	drop := func(reason string) (webhookInletAnswer, error) {
-		_ = markWebhookDroppedOn(tx, e.Token, reason, receivedTS)
-		logWebhookRequestOn(tx, e.Token, r, payload, webhookOutcomeDroppedPrefix+reason, receivedTS)
-		return webhookInletAnswer{decided: true}, nil
-	}
 	gate := judgeWebhookGate(e, r, payload, verified)
 	switch {
 	case gate.drop != "":
-		return drop(gate.drop)
+		return dropWebhookOn(tx, e, r, payload, gate.drop, receivedTS), nil
 	case gate.challenge != "":
 		_ = touchWebhookReceivedOn(tx, e.Token, receivedTS)
 		logWebhookRequestOn(tx, e.Token, r, payload, webhookOutcomeChallenge, receivedTS)
@@ -457,12 +484,23 @@ func receiveWebhookOn(tx *writeTx, e *WebhookEndpoint, r *http.Request, payload 
 		logWebhookRequestOn(tx, e.Token, r, payload, webhookOutcomePing, receivedTS)
 		return webhookInletAnswer{decided: true}, nil
 	}
+	return deliverWebhookOn(tx, e, r, payload, receivedTS)
+}
+
+func dropWebhookOn(tx *writeTx, e *WebhookEndpoint, r *http.Request, payload []byte, reason string, receivedTS float64) webhookInletAnswer {
+	_ = markWebhookDroppedOn(tx, e.Token, reason, receivedTS)
+	logWebhookRequestOn(tx, e.Token, r, payload, webhookOutcomeDroppedPrefix+reason, receivedTS)
+	return webhookInletAnswer{decided: true}
+}
+
+// deliverWebhookOn turns an accepted payload into the member's chat message.
+func deliverWebhookOn(tx *writeTx, e *WebhookEndpoint, r *http.Request, payload []byte, receivedTS float64) (webhookInletAnswer, error) {
 	recipientID, gone, err := webhookRecipientOn(tx, e)
 	if err != nil {
 		return webhookInletAnswer{}, err
 	}
 	if gone {
-		return drop(WebhookDropReasonMemberGone)
+		return dropWebhookOn(tx, e, r, payload, WebhookDropReasonMemberGone, receivedTS), nil
 	}
 	msg := ChatMessage{
 		ID:        "c-" + newHexID(12),

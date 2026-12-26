@@ -1082,6 +1082,24 @@ MATRIX: dict[str, Route] = {
             f"/api/members/{ctx.agent_a.member_id}/webhooks/ep-conf-missing"
         ),
     ),
+    "DELETE /api/members/{member_id}/webhooks/{endpoint_id}/connections/{connection_id}": Route(
+        requires="admin_agent",
+        overrides={i: 404 for i in _ADMIN_FACES},
+        path=lambda ctx, _i: (
+            f"/api/members/{ctx.agent_a.member_id}/webhooks/ep-conf-missing"
+            "/connections/mc-missing"
+        ),
+    ),
+    # Only the owner lets an outside AI tool in; the admin agent is refused.
+    "POST /api/mcp-consents": Route(
+        requires="owner",
+        overrides={"owner": 404},
+        body=lambda ctx, _i: {
+            "member_id": ctx.agent_a.member_id,
+            "endpoint_id": "ep-conf-missing",
+            "query": "",
+        },
+    ),
     # The /in debug ring buffer is OWNER-ONLY (raw unverified external
     # payloads): every below-owner identity — admin agent included — is a
     # derived flat 403. The owner face reads a freshly seeded real endpoint.
@@ -2403,6 +2421,14 @@ DEGRADED: dict[str, str] = {
         "below-floor identities stay a derived 403 since T-5336); the full "
         "revoke round-trip is pinned in test_rest_happy.py."
     ),
+    "DELETE /api/members/{member_id}/webhooks/{endpoint_id}/connections/{connection_id}": (
+        "probed with a missing endpoint id (404 for the admin/owner faces only); "
+        "the real disconnect is pinned in test_mcp_endpoint.py."
+    ),
+    "POST /api/mcp-consents": (
+        "probed with a missing endpoint id (404 for the owner face only); the "
+        "real Allow is pinned in test_mcp_endpoint.py."
+    ),
     "PATCH /api/members/{member_id}/scheduled-messages/{schedule_id}": (
         "probed with a missing schedule id (404 for the admin/owner faces only): "
         "the admin_agent authz face passes, the schedule lookup 404s. Below-floor "
@@ -2696,6 +2722,22 @@ PUBLIC_EXPECT: dict[str, tuple[str, int]] = {
     # unknown/absent token, disabled endpoint — answers the same 200 so it never
     # leaks endpoint existence. The anonymous face (no ?t=) is that silent 200.
     "POST /in": ("/in", 200),
+    # An MCP endpoint's own routes for AI tools: no such endpoint is a 404 for
+    # everyone. The faces of a real one are pinned in test_mcp_endpoint.py.
+    "POST /mcp/{member_id}/{endpoint_id}": ("/mcp/m-none/none", 404),
+    "GET /.well-known/oauth-protected-resource/mcp/{member_id}/{endpoint_id}": (
+        "/.well-known/oauth-protected-resource/mcp/m-none/none",
+        404,
+    ),
+    "GET /.well-known/oauth-authorization-server/oauth/{member_id}/{endpoint_id}": (
+        "/.well-known/oauth-authorization-server/oauth/m-none/none",
+        404,
+    ),
+    "POST /oauth/{member_id}/{endpoint_id}/register": (
+        "/oauth/m-none/none/register",
+        404,
+    ),
+    "POST /oauth/{member_id}/{endpoint_id}/token": ("/oauth/m-none/none/token", 404),
     # the channel entry is a WebSocket upgrade; a plain GET is refused 426.
     # The TLS-inside-WebSocket behaviour is pinned in the Go tests
     # (channel_gateway_test.go): a black-box client would need WebSocket

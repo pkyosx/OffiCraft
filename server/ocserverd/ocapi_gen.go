@@ -173,6 +173,24 @@ func (e MachineDiskUsageMemberDTORosterStatus) Valid() bool {
 	}
 }
 
+// Defines values for McpConsentRequestDTODecision.
+const (
+	Allow McpConsentRequestDTODecision = "allow"
+	Deny  McpConsentRequestDTODecision = "deny"
+)
+
+// Valid indicates whether the value is a known member of the McpConsentRequestDTODecision enum.
+func (e McpConsentRequestDTODecision) Valid() bool {
+	switch e {
+	case Allow:
+		return true
+	case Deny:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MemberActivityDTOState.
 const (
 	MemberActivityDTOStateBusy    MemberActivityDTOState = "busy"
@@ -775,9 +793,10 @@ func (e SelfReportReceiptDTOStopEffect) Valid() bool {
 
 // Defines values for WebhookCreateDTOPlatform.
 const (
-	WebhookCreateDTOPlatformGeneric WebhookCreateDTOPlatform = "generic"
-	WebhookCreateDTOPlatformGithub  WebhookCreateDTOPlatform = "github"
-	WebhookCreateDTOPlatformSlack   WebhookCreateDTOPlatform = "slack"
+	WebhookCreateDTOPlatformGeneric  WebhookCreateDTOPlatform = "generic"
+	WebhookCreateDTOPlatformGithub   WebhookCreateDTOPlatform = "github"
+	WebhookCreateDTOPlatformMcpOauth WebhookCreateDTOPlatform = "mcp_oauth"
+	WebhookCreateDTOPlatformSlack    WebhookCreateDTOPlatform = "slack"
 )
 
 // Valid indicates whether the value is a known member of the WebhookCreateDTOPlatform enum.
@@ -786,6 +805,8 @@ func (e WebhookCreateDTOPlatform) Valid() bool {
 	case WebhookCreateDTOPlatformGeneric:
 		return true
 	case WebhookCreateDTOPlatformGithub:
+		return true
+	case WebhookCreateDTOPlatformMcpOauth:
 		return true
 	case WebhookCreateDTOPlatformSlack:
 		return true
@@ -796,9 +817,10 @@ func (e WebhookCreateDTOPlatform) Valid() bool {
 
 // Defines values for WebhookEndpointDTOPlatform.
 const (
-	WebhookEndpointDTOPlatformGeneric WebhookEndpointDTOPlatform = "generic"
-	WebhookEndpointDTOPlatformGithub  WebhookEndpointDTOPlatform = "github"
-	WebhookEndpointDTOPlatformSlack   WebhookEndpointDTOPlatform = "slack"
+	WebhookEndpointDTOPlatformGeneric  WebhookEndpointDTOPlatform = "generic"
+	WebhookEndpointDTOPlatformGithub   WebhookEndpointDTOPlatform = "github"
+	WebhookEndpointDTOPlatformMcpOauth WebhookEndpointDTOPlatform = "mcp_oauth"
+	WebhookEndpointDTOPlatformSlack    WebhookEndpointDTOPlatform = "slack"
 )
 
 // Valid indicates whether the value is a known member of the WebhookEndpointDTOPlatform enum.
@@ -807,6 +829,8 @@ func (e WebhookEndpointDTOPlatform) Valid() bool {
 	case WebhookEndpointDTOPlatformGeneric:
 		return true
 	case WebhookEndpointDTOPlatformGithub:
+		return true
+	case WebhookEndpointDTOPlatformMcpOauth:
 		return true
 	case WebhookEndpointDTOPlatformSlack:
 		return true
@@ -2898,6 +2922,50 @@ type MarkChatReadDTO struct {
 	LastReadTs *float64 `json:"last_read_ts,omitempty"`
 	Peer       string   `json:"peer"`
 }
+
+// McpConnectionDTO One AI tool the owner allowed to send messages through an `mcp_oauth` webhook endpoint. Its credentials are on no wire.
+type McpConnectionDTO struct {
+	// ClientName The name the tool gave itself; may be empty.
+	ClientName string `json:"client_name"`
+
+	// CreatedTs When the owner's Allow was turned into a connection.
+	CreatedTs float64 `json:"created_ts"`
+
+	// Id Address of the disconnect route.
+	Id string `json:"id"`
+
+	// LastUsedTs When it last sent a message; 0.0 when it never has.
+	LastUsedTs *float64 `json:"last_used_ts,omitempty"`
+}
+
+// McpConsentDTO What the Allow page shows, and after an answer where the browser goes.
+type McpConsentDTO struct {
+	// ClientName The name the tool gave itself; not verified, may be empty.
+	ClientName string `json:"client_name"`
+
+	// MemberName Who the tool's messages would go to.
+	MemberName string `json:"member_name"`
+
+	// RedirectHost The site the browser returns to.
+	RedirectHost string `json:"redirect_host"`
+
+	// RedirectUrl Set only when a `decision` was sent.
+	RedirectUrl *string `json:"redirect_url,omitempty"`
+}
+
+// McpConsentRequestDTO A tool's request to connect, as the Allow page received it, and the owner's answer.
+type McpConsentRequestDTO struct {
+	// Decision Omit to read the request without answering it.
+	Decision   *McpConsentRequestDTODecision `json:"decision,omitempty"`
+	EndpointId string                        `json:"endpoint_id"`
+	MemberId   string                        `json:"member_id"`
+
+	// Query The Allow page's query string, unchanged.
+	Query string `json:"query"`
+}
+
+// McpConsentRequestDTODecision Omit to read the request without answering it.
+type McpConsentRequestDTODecision string
 
 // MemberActivateDTO Activate a member (§3.4 #12): write the owner's intent “desired_state="online"“
 // under desired-state reconciliation. “machine_id“ optionally binds the member to
@@ -6136,20 +6204,22 @@ type VersionDTO struct {
 type WebhookCreateDTO struct {
 	EndpointId string `json:"endpoint_id"`
 
-	// Platform Verification preset for the public `/in` inlet. Omit or `generic` = current behaviour (URL token only). `slack`/`github` = the server applies that platform's preset: the Slack url_verification challenge handshake and X-Slack-Signature HMAC, or the GitHub X-Hub-Signature-256 HMAC. Immutable after creation.
+	// Platform Verification preset for the public `/in` inlet. Omit or `generic` = current behaviour (URL token only). `slack`/`github` = the server applies that platform's preset: the Slack url_verification challenge handshake and X-Slack-Signature HMAC, or the GitHub X-Hub-Signature-256 HMAC. Immutable after creation. `mcp_oauth` = the endpoint takes nothing on `/in`; AI tools connect to `/mcp/{member_id}/{endpoint_id}` instead, after the owner allows each one.
 	Platform *WebhookCreateDTOPlatform `json:"platform,omitempty"`
 	Purpose  *string                   `json:"purpose,omitempty"`
 
-	// SigningSecret Write-only shared secret for HMAC verification (accepted on create, NEVER echoed back). Slack: the Signing Secret from the app's Basic Information page. GitHub: the secret set when creating the webhook. REQUIRED when `platform` is `slack` or `github`; ignored for `generic`.
+	// SigningSecret Write-only shared secret for HMAC verification (accepted on create, NEVER echoed back). Slack: the Signing Secret from the app's Basic Information page. GitHub: the secret set when creating the webhook. REQUIRED when `platform` is `slack` or `github`; ignored for `generic` and `mcp_oauth`.
 	SigningSecret *string `json:"signing_secret,omitempty"`
 }
 
-// WebhookCreateDTOPlatform Verification preset for the public `/in` inlet. Omit or `generic` = current behaviour (URL token only). `slack`/`github` = the server applies that platform's preset: the Slack url_verification challenge handshake and X-Slack-Signature HMAC, or the GitHub X-Hub-Signature-256 HMAC. Immutable after creation.
+// WebhookCreateDTOPlatform Verification preset for the public `/in` inlet. Omit or `generic` = current behaviour (URL token only). `slack`/`github` = the server applies that platform's preset: the Slack url_verification challenge handshake and X-Slack-Signature HMAC, or the GitHub X-Hub-Signature-256 HMAC. Immutable after creation. `mcp_oauth` = the endpoint takes nothing on `/in`; AI tools connect to `/mcp/{member_id}/{endpoint_id}` instead, after the owner allows each one.
 type WebhookCreateDTOPlatform string
 
 // WebhookEndpointDTO API representation of one webhook_endpoint (M4 回呼端點, §1). Carries the durable fields the member-detail panel renders. The `token` is the opaque secret the public `/in` inlet identifies (member · endpoint · purpose) by; it rides THIS authenticated wire so the panel can compose + copy the callback URL (the UI masks it visually; copy yields the full URL). It is NEVER on any PUBLIC wire, and since T-5336 this operation requires the admin_agent floor, so a plain agent token cannot read it either. `endpoint_id` is the user-chosen, per-member-unique, immutable address key; `purpose` is editable free text; `status` is the enabled/disabled revocation toggle.
 type WebhookEndpointDTO struct {
-	CreatedTs float64 `json:"created_ts"`
+	// Connections The AI tools connected to an `mcp_oauth` endpoint, oldest first; empty for every other platform.
+	Connections *[]McpConnectionDTO `json:"connections,omitempty"`
+	CreatedTs   float64             `json:"created_ts"`
 
 	// DeliveredCount How many `/in` payloads passed verification AND were delivered to the member as a chat event. Owner-facing observability only — the public `/in` response never reflects any counter.
 	DeliveredCount *int `json:"delivered_count,omitempty"`
@@ -6167,14 +6237,14 @@ type WebhookEndpointDTO struct {
 	// LastReceivedTs Epoch seconds of the LAST `/in` request that resolved to this token — delivered, dropped, or challenge/ping alike. 0.0 when the endpoint has never been called.
 	LastReceivedTs *float64 `json:"last_received_ts,omitempty"`
 
-	// Platform The endpoint's verification preset (`generic`, `slack`, or `github`), fixed at creation.
+	// Platform The endpoint's verification preset (`generic`, `slack`, `github` or `mcp_oauth`), fixed at creation.
 	Platform *WebhookEndpointDTOPlatform `json:"platform,omitempty"`
 	Purpose  string                      `json:"purpose"`
 	Status   string                      `json:"status"`
 	Token    string                      `json:"token"`
 }
 
-// WebhookEndpointDTOPlatform The endpoint's verification preset (`generic`, `slack`, or `github`), fixed at creation.
+// WebhookEndpointDTOPlatform The endpoint's verification preset (`generic`, `slack`, `github` or `mcp_oauth`), fixed at creation.
 type WebhookEndpointDTOPlatform string
 
 // WebhookRequestLogDTO One row of a webhook endpoint's /in debug ring buffer (GET /api/members/{member_id}/webhooks/{endpoint_id}/requests, newest first, at most 5 rows kept per endpoint). Records EVERY request /in resolved to the endpoint's token, whatever the outcome: `delivered` (verified payload landed as a chat), `dropped:sig_failed` / `dropped:disabled` / `dropped:member_gone` (silent drops with their coarse reason), `dropped:oversize` (a body over the 1 MiB cap, refused 413 rather than truncated), `challenge` (the Slack url_verification handshake), `ping` (a verified GitHub ping). An unknown token has no endpoint to log against, by construction. `headers` is the JSON-serialised request header map (truncated at 4 KiB); `body` is the raw payload text (truncated at 16 KiB); `truncated` marks that either was cut. Governance-gated debug wire (requires=admin_agent since T-6020) - raw external payloads never ride any public or PLAIN-agent-facing surface, and the public /in response stays byte-identical regardless of logging.
@@ -6623,6 +6693,9 @@ type HandleSubmitRuntimeLoginCodeApiMachinesMachineIdRuntimeLoginLoginIdCodePost
 // HandleStartRuntimeUpgradeApiMachinesMachineIdRuntimeUpgradePostJSONRequestBody defines body for HandleStartRuntimeUpgradeApiMachinesMachineIdRuntimeUpgradePost for application/json ContentType.
 type HandleStartRuntimeUpgradeApiMachinesMachineIdRuntimeUpgradePostJSONRequestBody = RuntimeUpgradeStartDTO
 
+// HandleAnswerMcpConsentApiMcpConsentsPostJSONRequestBody defines body for HandleAnswerMcpConsentApiMcpConsentsPost for application/json ContentType.
+type HandleAnswerMcpConsentApiMcpConsentsPostJSONRequestBody = McpConsentRequestDTO
+
 // HandleHireMemberApiMembersPostJSONRequestBody defines body for HandleHireMemberApiMembersPost for application/json ContentType.
 type HandleHireMemberApiMembersPostJSONRequestBody = MemberHireDTO
 
@@ -6987,6 +7060,12 @@ func (a DiskUsageMemberReportDTO) MarshalJSON() ([]byte, error) {
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// OAuth authorization-server metadata of one MCP endpoint (RFC 8414).
+	// (GET /.well-known/oauth-authorization-server/oauth/{member_id}/{endpoint_id})
+	HandleMcpIssuerMetadataWellKnownOauthAuthorizationServerOauthMemberIdEndpointIdGet(w http.ResponseWriter, r *http.Request, memberId string, endpointId string)
+	// OAuth protected-resource metadata of one MCP endpoint (RFC 9728).
+	// (GET /.well-known/oauth-protected-resource/mcp/{member_id}/{endpoint_id})
+	HandleMcpResourceMetadataWellKnownOauthProtectedResourceMcpMemberIdEndpointIdGet(w http.ResponseWriter, r *http.Request, memberId string, endpointId string)
 	// Reset one account's own accumulated spend to zero (owner-only, irreversible). Touches no member or worker figure.
 	// (POST /api/accounts/cost/reset)
 	HandleResetAccountCostApiAccountsCostResetPost(w http.ResponseWriter, r *http.Request)
@@ -7369,6 +7448,9 @@ type ServerInterface interface {
 	// MCP JSON-RPC transport (tools/list + tools/call over the routes).
 	// (POST /api/mcp)
 	HandleMcpApiMcpPost(w http.ResponseWriter, r *http.Request)
+	// Read or answer an AI tool's request to connect to an MCP endpoint.
+	// (POST /api/mcp-consents)
+	HandleAnswerMcpConsentApiMcpConsentsPost(w http.ResponseWriter, r *http.Request)
 	// List every member that has not been removed, including outsource members and warden rows (kind=warden, one per machine) by default (presence-derived MemberDTO[]). A warden row is not a chat address: post_chat to its id is a 404. fields=light returns an identity-only projection that preserves kind.
 	// (GET /api/members)
 	HandleListMembersApiMembersGet(w http.ResponseWriter, r *http.Request, params HandleListMembersApiMembersGetParams)
@@ -7454,6 +7536,9 @@ type ServerInterface interface {
 	// Toggle status / edit purpose of a webhook endpoint.
 	// (PATCH /api/members/{member_id}/webhooks/{endpoint_id})
 	HandleUpdateWebhookApiMembersMemberIdWebhooksEndpointIdPatch(w http.ResponseWriter, r *http.Request, memberId string, endpointId string)
+	// Disconnect one AI tool from an MCP endpoint.
+	// (DELETE /api/members/{member_id}/webhooks/{endpoint_id}/connections/{connection_id})
+	HandleDisconnectMcpToolApiMembersMemberIdWebhooksEndpointIdConnectionsConnectionIdDelete(w http.ResponseWriter, r *http.Request, memberId string, endpointId string, connectionId string)
 	// Last 5 raw /in requests of one webhook endpoint, newest first (debug; owner or admin only). /in answers 200 {"status":"ok"} whether or not anything was delivered, except that a Slack URL-verification handshake gets its challenge echoed, a payload over the size limit is a 413 that states the limit, a request that repeats the “t“ query parameter is a 422 that moves no counter on the endpoint row and is never logged, and a body that could not be read to the end, or a database failure while looking up the endpoint, resolving its member or storing the message, is a 500 (a failure to update the endpoint row's counters is ignored and the answer stays 200), so the caller of /in cannot see the outcome. The endpoint row keeps only counts, the last drop reason and when a request last reached it; this log shows the outcome of each request it records: “delivered“, “challenge“, “ping“ (a verified GitHub ping, not delivered), or “dropped:<reason>“ carrying the same reason the endpoint row records as its last drop reason. A request with a missing or unknown token matches no endpoint and is logged nowhere, whatever its size. A request that ends in that 500 is not logged either, and a log write that fails is skipped without an error, so a request can be missing from this log.
 	// (GET /api/members/{member_id}/webhooks/{endpoint_id}/requests)
 	HandleListWebhookRequestsApiMembersMemberIdWebhooksEndpointIdRequestsGet(w http.ResponseWriter, r *http.Request, memberId string, endpointId string)
@@ -7851,6 +7936,15 @@ type ServerInterface interface {
 	// One-line remote warden installer (curl|bash; one-time code or legacy token in URL query).
 	// (GET /install.sh)
 	HandleInstallScriptInstallShGet(w http.ResponseWriter, r *http.Request, params HandleInstallScriptInstallShGetParams)
+	// MCP server of one `mcp_oauth` webhook endpoint (Streamable HTTP, stateless).
+	// (POST /mcp/{member_id}/{endpoint_id})
+	HandleMcpInletMcpMemberIdEndpointIdPost(w http.ResponseWriter, r *http.Request, memberId string, endpointId string)
+	// Register an AI tool as an OAuth client of one MCP endpoint (RFC 7591).
+	// (POST /oauth/{member_id}/{endpoint_id}/register)
+	HandleMcpRegisterOauthMemberIdEndpointIdRegisterPost(w http.ResponseWriter, r *http.Request, memberId string, endpointId string)
+	// Exchange a one-time code or a refresh token for an access token (RFC 6749).
+	// (POST /oauth/{member_id}/{endpoint_id}/token)
+	HandleMcpTokenOauthMemberIdEndpointIdTokenPost(w http.ResponseWriter, r *http.Request, memberId string, endpointId string)
 	// Deploy probe: version + git sha (autodeploy sha compare).
 	// (GET /version)
 	HandleProbeVersionVersionGet(w http.ResponseWriter, r *http.Request)
@@ -7864,6 +7958,76 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// HandleMcpIssuerMetadataWellKnownOauthAuthorizationServerOauthMemberIdEndpointIdGet operation middleware
+func (siw *ServerInterfaceWrapper) HandleMcpIssuerMetadataWellKnownOauthAuthorizationServerOauthMemberIdEndpointIdGet(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "member_id" -------------
+	var memberId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "member_id", r.PathValue("member_id"), &memberId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "member_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "endpoint_id" -------------
+	var endpointId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "endpoint_id", r.PathValue("endpoint_id"), &endpointId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "endpoint_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleMcpIssuerMetadataWellKnownOauthAuthorizationServerOauthMemberIdEndpointIdGet(w, r, memberId, endpointId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleMcpResourceMetadataWellKnownOauthProtectedResourceMcpMemberIdEndpointIdGet operation middleware
+func (siw *ServerInterfaceWrapper) HandleMcpResourceMetadataWellKnownOauthProtectedResourceMcpMemberIdEndpointIdGet(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "member_id" -------------
+	var memberId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "member_id", r.PathValue("member_id"), &memberId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "member_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "endpoint_id" -------------
+	var endpointId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "endpoint_id", r.PathValue("endpoint_id"), &endpointId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "endpoint_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleMcpResourceMetadataWellKnownOauthProtectedResourceMcpMemberIdEndpointIdGet(w, r, memberId, endpointId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // HandleResetAccountCostApiAccountsCostResetPost operation middleware
 func (siw *ServerInterfaceWrapper) HandleResetAccountCostApiAccountsCostResetPost(w http.ResponseWriter, r *http.Request) {
@@ -10580,6 +10744,20 @@ func (siw *ServerInterfaceWrapper) HandleMcpApiMcpPost(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// HandleAnswerMcpConsentApiMcpConsentsPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleAnswerMcpConsentApiMcpConsentsPost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleAnswerMcpConsentApiMcpConsentsPost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // HandleListMembersApiMembersGet operation middleware
 func (siw *ServerInterfaceWrapper) HandleListMembersApiMembersGet(w http.ResponseWriter, r *http.Request) {
 
@@ -11300,6 +11478,50 @@ func (siw *ServerInterfaceWrapper) HandleUpdateWebhookApiMembersMemberIdWebhooks
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.HandleUpdateWebhookApiMembersMemberIdWebhooksEndpointIdPatch(w, r, memberId, endpointId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleDisconnectMcpToolApiMembersMemberIdWebhooksEndpointIdConnectionsConnectionIdDelete operation middleware
+func (siw *ServerInterfaceWrapper) HandleDisconnectMcpToolApiMembersMemberIdWebhooksEndpointIdConnectionsConnectionIdDelete(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "member_id" -------------
+	var memberId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "member_id", r.PathValue("member_id"), &memberId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "member_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "endpoint_id" -------------
+	var endpointId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "endpoint_id", r.PathValue("endpoint_id"), &endpointId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "endpoint_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "connection_id" -------------
+	var connectionId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "connection_id", r.PathValue("connection_id"), &connectionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connection_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleDisconnectMcpToolApiMembersMemberIdWebhooksEndpointIdConnectionsConnectionIdDelete(w, r, memberId, endpointId, connectionId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14290,6 +14512,111 @@ func (siw *ServerInterfaceWrapper) HandleInstallScriptInstallShGet(w http.Respon
 	handler.ServeHTTP(w, r)
 }
 
+// HandleMcpInletMcpMemberIdEndpointIdPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleMcpInletMcpMemberIdEndpointIdPost(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "member_id" -------------
+	var memberId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "member_id", r.PathValue("member_id"), &memberId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "member_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "endpoint_id" -------------
+	var endpointId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "endpoint_id", r.PathValue("endpoint_id"), &endpointId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "endpoint_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleMcpInletMcpMemberIdEndpointIdPost(w, r, memberId, endpointId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleMcpRegisterOauthMemberIdEndpointIdRegisterPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleMcpRegisterOauthMemberIdEndpointIdRegisterPost(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "member_id" -------------
+	var memberId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "member_id", r.PathValue("member_id"), &memberId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "member_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "endpoint_id" -------------
+	var endpointId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "endpoint_id", r.PathValue("endpoint_id"), &endpointId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "endpoint_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleMcpRegisterOauthMemberIdEndpointIdRegisterPost(w, r, memberId, endpointId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleMcpTokenOauthMemberIdEndpointIdTokenPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleMcpTokenOauthMemberIdEndpointIdTokenPost(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "member_id" -------------
+	var memberId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "member_id", r.PathValue("member_id"), &memberId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "member_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "endpoint_id" -------------
+	var endpointId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "endpoint_id", r.PathValue("endpoint_id"), &endpointId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "endpoint_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleMcpTokenOauthMemberIdEndpointIdTokenPost(w, r, memberId, endpointId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // HandleProbeVersionVersionGet operation middleware
 func (siw *ServerInterfaceWrapper) HandleProbeVersionVersionGet(w http.ResponseWriter, r *http.Request) {
 
@@ -14424,6 +14751,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/.well-known/oauth-authorization-server/oauth/{member_id}/{endpoint_id}", wrapper.HandleMcpIssuerMetadataWellKnownOauthAuthorizationServerOauthMemberIdEndpointIdGet)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/.well-known/oauth-protected-resource/mcp/{member_id}/{endpoint_id}", wrapper.HandleMcpResourceMetadataWellKnownOauthProtectedResourceMcpMemberIdEndpointIdGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/accounts/cost/reset", wrapper.HandleResetAccountCostApiAccountsCostResetPost)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/accounts/{account_id}", wrapper.HandleUpdateAccountApiAccountsAccountIdPatch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/agent/activity", wrapper.HandleIngestAgentActivityApiAgentActivityPost)
@@ -14531,6 +14860,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/machines/{member_id}/uninstall", wrapper.HandleUninstallMachineApiMachinesMemberIdUninstallPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/machines/{member_id}/upgrade", wrapper.HandleUpgradeMachineApiMachinesMemberIdUpgradePost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mcp", wrapper.HandleMcpApiMcpPost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mcp-consents", wrapper.HandleAnswerMcpConsentApiMcpConsentsPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/members", wrapper.HandleListMembersApiMembersGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/members", wrapper.HandleHireMemberApiMembersPost)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/members/{member_id}", wrapper.HandleDismissMemberApiMembersMemberIdDelete)
@@ -14555,6 +14885,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/members/{member_id}/webhooks", wrapper.HandleCreateWebhookApiMembersMemberIdWebhooksPost)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/members/{member_id}/webhooks/{endpoint_id}", wrapper.HandleDeleteWebhookApiMembersMemberIdWebhooksEndpointIdDelete)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/members/{member_id}/webhooks/{endpoint_id}", wrapper.HandleUpdateWebhookApiMembersMemberIdWebhooksEndpointIdPatch)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/members/{member_id}/webhooks/{endpoint_id}/connections/{connection_id}", wrapper.HandleDisconnectMcpToolApiMembersMemberIdWebhooksEndpointIdConnectionsConnectionIdDelete)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/members/{member_id}/webhooks/{endpoint_id}/requests", wrapper.HandleListWebhookRequestsApiMembersMemberIdWebhooksEndpointIdRequestsGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mint", wrapper.HandleMintApiMintPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/monitoring", wrapper.HandleGetMonitoringApiMonitoringGet)
@@ -14667,6 +14998,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/in", wrapper.HandleReceiveWebhookInPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/install-machine.sh", wrapper.HandleInstallMachineScriptInstallMachineShGet)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/install.sh", wrapper.HandleInstallScriptInstallShGet)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/mcp/{member_id}/{endpoint_id}", wrapper.HandleMcpInletMcpMemberIdEndpointIdPost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/oauth/{member_id}/{endpoint_id}/register", wrapper.HandleMcpRegisterOauthMemberIdEndpointIdRegisterPost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/oauth/{member_id}/{endpoint_id}/token", wrapper.HandleMcpTokenOauthMemberIdEndpointIdTokenPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/version", wrapper.HandleProbeVersionVersionGet)
 
 	return m
