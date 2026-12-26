@@ -69,6 +69,12 @@ LDFLAGS="-s -w -X main.buildSHA=$BUILD_SHA -X main.buildTime=$BUILD_TIME"
 if [[ -n "${OC_APP_VERSION:-}" ]]; then
   LDFLAGS="$LDFLAGS -X main.appVersion=$OC_APP_VERSION"
 fi
+# The one page on a static host that may open this station, for a build whose
+# console is not signed with the official keys. The server does not start with an
+# address it cannot use.
+if [[ -n "${OC_CONSOLE_PAGE_URL:-}" ]]; then
+  LDFLAGS="$LDFLAGS -X main.consolePageURL=$OC_CONSOLE_PAGE_URL"
+fi
 (cd "$ROOT/server/ocserverd" && go build \
   -ldflags="$LDFLAGS" \
   -o "$ROOT/.deploy/ocserverd" .)

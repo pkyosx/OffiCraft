@@ -763,7 +763,7 @@ func cmdChannelEnforce(args []string, env func(string) string, out io.Writer) in
 
 func printConsolePageTurnedOff(off consolePageTurnedOff, out io.Writer) {
 	if off.pageUnreadable {
-		fmt.Fprintln(out, "[ocserverd] WARN: the console page setting ("+settingConsolePage+") was damaged; the page is now off and its address is the default one again")
+		fmt.Fprintln(out, "[ocserverd] WARN: the console page setting ("+settingConsolePage+") was damaged; the page is now off")
 	}
 	switch {
 	case off.page.Enabled:
@@ -875,6 +875,6 @@ func printChannelCutOff(d *DAL, out io.Writer) error {
 		fmt.Fprintln(out, "[ocserverd] channel-enforce: these members run on them and are cut off with them:")
 		fmt.Fprintln(out, strings.Join(memberLines, "\n"))
 	}
-	fmt.Fprintln(out, "[ocserverd] channel-enforce: any other member still connected the old direct way is cut off too (the console lists them under Account security › Encrypted channel before it is turned on); one whose machine has joined is started again through the encrypted channel by the server within a few minutes, and one whose machine has not joined stays offline until that machine is installed again")
+	fmt.Fprintln(out, "[ocserverd] channel-enforce: any other member still connected the old direct way is cut off too (the console lists them under the avatar menu › End-to-end protection › Channel encryption before it is turned on); one whose machine has joined is started again through the encrypted channel by the server within a few minutes, and one whose machine has not joined stays offline until that machine is installed again")
 	return nil
 }

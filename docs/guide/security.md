@@ -146,11 +146,16 @@ In both cases, the server creates `channel-identity.key` when it starts and find
 - **After an upgrade**, each machine joins by itself the first time its upgraded warden starts, without anything for you to do. A browser that is signed in joins the first time it loads the upgraded console, and a browser that signs in later joins right after signing in. Members that were already running keep their direct connection and show a yellow exclamation mark until they restart; a Refocus, a handover, or any later start moves them to the channel. Encryption is not enforced until you enforce it. Joining a new browser with your password while encryption is enforced needs a record the server makes from your password: entering your password to enforce encryption in the console makes it, and so does signing in with your password after the upgrade (a passkey sign-in does not). Joining with a passkey does not need that record: it works as soon as encryption is enforced, at an address where a passkey was added.
 - **On a new installation**, the server's own machine joins as its warden is installed, the browser you set the password in joins as soon as you are signed in, and each machine you add joins as it installs, when you copy its install command from a browser that has joined. Encryption is enforced automatically a moment after the browser you set the password in joins, if by then nothing else is left on a direct connection: as soon as that browser sends its requests through the encrypted channel, it asks the server through the channel to enforce encryption, and it stays signed in. The new sign-in the server hands back then never crosses an unencrypted connection. A browser that cannot join does not enforce it. If something is still on a direct connection, or if the server started less than 2 minutes earlier and has not yet seen a member that should be online, encryption is enforced automatically later: a browser that has joined, with the console open, asks the server again once every machine and member is on the encrypted channel (at most once a minute), and so does any browser that joins later. Enforcing it automatically asks for no password. You can also enforce it yourself (see "Enforce encryption"). After `ocserverd channel-enforce off` it is no longer enforced automatically, whether or not it had been enforced before: it stays not enforced until you enforce it. A machine installed with the classic install command (the one a browser that has not joined is given) joins too, while encryption is not enforced: by itself, the first time its warden starts, the same way as after an upgrade. Joining a new browser with your password works from the moment you set the password.
 
-### Account security › Encrypted channel
+### End-to-end protection
 
-Open it from the avatar menu › Account security › Encrypted channel; the menu row already says "Encryption enforced" or "Not enforced". Only you can change anything here.
+Open it from the avatar menu › End-to-end protection. It has these rows:
 
-The page title "Encrypted channel" is also the back button. The ⓘ beside it says: "Your connection may pass through a relay service such as Cloudflare or Tailscale. Data sent through the encrypted channel is encrypted between your devices and the OffiCraft server, so the relay service can't read it. Machines join by themselves once they're online and up to date; members join when you refocus them. When all have joined, press Enforce encryption." When this browser's requests go through the encrypted channel, a green shield sits beside the title ("This browser uses the encrypted channel"). Below the title, one line says "Data sent through the encrypted channel is encrypted between your devices and the OffiCraft server. Relay services such as Cloudflare and Tailscale can't read it."
+- **Channel encryption**, which says "Encryption enforced" or "Not enforced". Its page is described below.
+- **Website signature**, which says "On" or "Off". It is where you turn on opening the console from a GitHub page (see "Opening the console from a GitHub page"). It is shown only while "Developer mode" (in Settings › Advanced settings) is on, while the switch on its page is on, or in a console opened from the GitHub page.
+
+Only you can change anything here.
+
+On "Channel encryption", the page title is also the back button. The ⓘ beside it says: "Your connection may pass through a relay service such as Cloudflare or Tailscale. Data sent through the encrypted channel is encrypted between your devices and the OffiCraft server, so the relay service can't read it. Machines join by themselves once they're online and up to date; members join when you refocus them. When all have joined, press Enforce encryption." When this browser's requests go through the encrypted channel, a green shield sits beside the title ("This browser uses the encrypted channel"). Below the title, one line says "Data sent through the encrypted channel is encrypted between your devices and the OffiCraft server. Relay services such as Cloudflare and Tailscale can't read it."
 
 When this page needs a reload to use the channel (this browser has not joined yet, its join failed, the channel did not start, the page is not handled by the console's background worker, or the page stopped going through the channel), there is no green shield; instead a row "This browser  Needs reload" with a yellow triangle and a "Reload" button appears.
 
@@ -162,11 +167,9 @@ Below that, the page shows exactly one of:
 - **"New browsers can't join with the password right now, so encryption can't be enforced yet. Fix it on the server host; the server's startup log says why."**, with no field and no button, in the same case when the server cannot use `channel-opaque.key` (see "The server log mentions channel-opaque.key" in [Troubleshooting and FAQ](troubleshooting.md)).
 - **"Enforce encryption from a browser that uses the encrypted channel."**, with no button, in the same case when this browser's requests do not go through the channel: it needs a reload, or it is a browser that cannot join at all.
 
-Below a dividing line, the switch "Open the console from a GitHub page" follows (see "Opening the console from a GitHub page"). It is shown only while "Developer mode" (in Settings › Advanced settings) is on, or while the switch itself is on. It cannot be pressed until encryption is enforced.
-
 On a server that cannot use its `channel-identity.key`, the page says "The encrypted channel is disabled on this server (no identity key)." while encryption is not enforced.
 
-The server key fingerprint (a string computed from the server's public key, used to compare keys) is not shown in Account security. A browser shows the fingerprint it remembers in one place only: on "The console did not load", when the server presents a key different from the one the browser remembers (see the section on "The console did not load" in [Troubleshooting and FAQ](troubleshooting.md)). The install command a joined browser gives you also carries the server's key fingerprint (see [Install, upgrade, and uninstall](install.md)). On the server host, `~/.officraft/bin/ocserverd channel-enforce` prints it, together with whether encryption is enforced.
+The server key fingerprint (a string computed from the server's public key, used to compare keys) is not shown under End-to-end protection. A browser shows the fingerprint it remembers in one place only: on "The console did not load", when the server presents a key different from the one the browser remembers (see the section on "The console did not load" in [Troubleshooting and FAQ](troubleshooting.md)). The install command a joined browser gives you also carries the server's key fingerprint (see [Install, upgrade, and uninstall](install.md)). On the server host, `~/.officraft/bin/ocserverd channel-enforce` prints it, together with whether encryption is enforced.
 
 **Deleting a machine** (Monitor › Machines › the machine name menu › "Delete") makes its sign-in credential stop working, revokes its encrypted-channel keys in the same step, and closes the connections it has open at once, including its warden's live event connection. It is refused while a member is online on that machine, and the server's own machine cannot be deleted. If the warden on that computer is still running, the server refuses its key the next time it connects; it then stays offline, also after a restart, and does not fall back to the direct connection. A deleted machine does not come back under its old record: to use that computer again, add it as a new machine and run that machine's install command; it joins with a new key.
 
@@ -174,13 +177,13 @@ The server key fingerprint (a string computed from the server's public key, used
 
 - **Yellow, on a member**: it is still on the old direct connection. It moves to the channel the next time it restarts, for example after a Refocus. While its machine has joined, the hint says "Refocus this member to move it to the encrypted channel"; while it has not, the hint says "Wait for the machine to join the encrypted channel".
 - **Yellow, on a machine** in Monitor › Machines: its warden has not joined. While encryption is not enforced, it joins by itself once its warden runs the current version and reaches the server: an online machine once its warden has updated ("Wait for this machine's warden to upgrade and join the encrypted channel"), a machine that is switched off when it is switched on ("It joins the encrypted channel automatically once it is switched on"). While encryption is enforced, it cannot join by itself, and the hint says "Encryption is enforced, so this machine cannot join by itself; install it with a new install command (Install in its menu, Reinstall while it is online)".
-- **Red, on a machine, with "This machine's keys were revoked; reinstall it with a new install command"**: the machine had joined, and every key it had was revoked, for example with `ocserverd channel-browser-reset --all`. Its warden stays offline and does not join by itself, and the server does not let it register a new key with its old credential. Account security › Encrypted channel lists it under "Waiting for:" and does not offer "Enforce encryption". Reinstall it with a new install command from a browser that has joined.
-- **Red, on a machine, with "Reinstall this machine with the install command"**: a second, different key, or a key that belongs to another machine or a browser (also one revoked there), tried to register for it. A machine whose own keys were revoked keeps the "revoked" mark when its warden tries again. If that key did not come from your machine, someone else holds the machine's credential. While the mark is there, Account security › Encrypted channel lists the machine under "Waiting for:" and does not offer "Enforce encryption". Reinstalling the machine with a new install command from a browser that has joined replaces every earlier key of the machine with a new one and clears the mark.
+- **Red, on a machine, with "This machine's keys were revoked; reinstall it with a new install command"**: the machine had joined, and every key it had was revoked, for example with `ocserverd channel-browser-reset --all`. Its warden stays offline and does not join by itself, and the server does not let it register a new key with its old credential. Avatar menu › End-to-end protection › Channel encryption lists it under "Waiting for:" and does not offer "Enforce encryption". Reinstall it with a new install command from a browser that has joined.
+- **Red, on a machine, with "Reinstall this machine with the install command"**: a second, different key, or a key that belongs to another machine or a browser (also one revoked there), tried to register for it. A machine whose own keys were revoked keeps the "revoked" mark when its warden tries again. If that key did not come from your machine, someone else holds the machine's credential. While the mark is there, the avatar menu › End-to-end protection › Channel encryption lists the machine under "Waiting for:" and does not offer "Enforce encryption". Reinstalling the machine with a new install command from a browser that has joined replaces every earlier key of the machine with a new one and clears the mark.
 - **A shield, on a machine**: the machine has joined the encrypted channel ("This machine has joined the encrypted channel").
 
 ### Enforce encryption
 
-**In the console**: the button "Enforce encryption" appears in Account security › Encrypted channel once every machine and member is on the encrypted channel. Above it is a field for your current password; the button cannot be pressed while the field is empty. The password is asked for every time, also if you have just signed in with it or otherwise only use passkeys; a two-factor code is not. With the right password, encryption is enforced at once, you stay signed in, and from then on a new browser, or another address such as `http://localhost:7755`, can join with that password. With a wrong one, nothing is enforced and the page says "That current password is wrong". If the server cannot store what joining with the password needs, encryption stays not enforced and the reason shows under the button. The button is offered only in a browser whose requests go through the encrypted channel, because enforcing encryption from a browser that has not joined would lock that browser out. If something has left the encrypted channel since the page was loaded, encryption stays not enforced and the page shows "Waiting for:" again. For two minutes after the server starts, until the members that were online have reconnected, the server cannot yet tell whether they are on the encrypted channel: "Enforce encryption" is then refused, and the server's reason shows under the button; it starts with "the server has just started and has not seen these members reconnect yet" and names the members. Try again once they are online, or after the time it names. Pressing "Enforce encryption" while encryption is already enforced changes nothing.
+**In the console**: the button "Enforce encryption" appears in the avatar menu › End-to-end protection › Channel encryption once every machine and member is on the encrypted channel. Above it is a field for your current password; the button cannot be pressed while the field is empty. The password is asked for every time, also if you have just signed in with it or otherwise only use passkeys; a two-factor code is not. With the right password, encryption is enforced at once, you stay signed in, and from then on a new browser, or another address such as `http://localhost:7755`, can join with that password. With a wrong one, nothing is enforced and the page says "That current password is wrong". If the server cannot store what joining with the password needs, encryption stays not enforced and the reason shows under the button. The button is offered only in a browser whose requests go through the encrypted channel, because enforcing encryption from a browser that has not joined would lock that browser out. If something has left the encrypted channel since the page was loaded, encryption stays not enforced and the page shows "Waiting for:" again. For two minutes after the server starts, until the members that were online have reconnected, the server cannot yet tell whether they are on the encrypted channel: "Enforce encryption" is then refused, and the server's reason shows under the button; it starts with "the server has just started and has not seen these members reconnect yet" and names the members. Try again once they are online, or after the time it names. Pressing "Enforce encryption" while encryption is already enforced changes nothing.
 
 **On the server host**:
 
@@ -250,7 +253,7 @@ The console's files still pass through the tunnel, and whoever controls it can r
 
 It does not protect against:
 
-- **Whoever can publish to that page.** They can change the page that does the checking. With the default page, that is the OffiCraft project; with your own page, it is anyone who can push to your repository.
+- **Whoever can publish to that page.** They can change the page that does the checking. That is the OffiCraft project, whose releases your server already runs.
 - **Whoever makes the releases.** The signature proves that OffiCraft released this console, not that the release has no faults.
 - **The server itself.** It holds your studio's data. Whoever controls it can read and change that data, and so what the console shows.
 - **Something in between that holds back updates.** It can keep a browser on the version it already has. To a browser that has never opened this station from the page, it can hand an older version that OffiCraft really released.
@@ -262,34 +265,33 @@ It does not protect against:
 
 1. Enforce encryption first (see "Enforce encryption"). Until then the switch cannot be pressed.
 2. Turn on "Developer mode" at the bottom of **Settings › Advanced settings**. You can turn it off again afterwards: the switch in the next step stays visible while it is on.
-3. Open the avatar menu › Account security › Encrypted channel and turn on "Open the console from a GitHub page". It asks no question: turning it on disconnects nobody.
-4. Press the icon to the right of "Page address" ("Open this page"). The page opens in a new tab. What it shows depends on this browser:
+3. Open the avatar menu › End-to-end protection › Website signature and turn on "Open the console from a GitHub page". It asks no question: turning it on disconnects nobody.
+4. Press "Open the GitHub page" under the switch. The page opens in a new tab. What it shows depends on this browser:
    - If it has not used the page before, the address you are using for the console now is filled in. Go on with step 5.
    - If it already uses this station from the page, the console or its sign-in page opens. Skip step 5.
    - If it uses another station from the page, you are asked whether to change. "Change station" removes what the browser kept for the other station (see "Using another station" below) and fills in this one's address; go on with step 5. "Cancel" keeps the other station.
 
    If you turned the setting on at `http://localhost:7755`, that address works only on that computer; on another device, open the page and enter the address you use from outside.
-5. Check that the browser's address bar shows the page address you chose and that the station address is yours, then press "Connect". The page downloads the console and checks it, and your station's sign-in page opens.
+5. Check that the browser's address bar shows `pkyosx.github.io/OffiCraft` and that the station address is yours, then press "Connect". The page downloads the console and checks it, and your station's sign-in page opens.
 
-   If the station is on this computer (`http://localhost…`), on your home or office network, or on a private network such as Tailscale, the browser may ask whether this page may connect to your local network or to apps on this device. Allow it: without it the page cannot reach the station. The permission counts for every page at the same web address (for the default page, everything under `pkyosx.github.io`), and you can take it back in the browser's settings for the page. If you miss the question or refuse it, see "Can't reach this station" in [Troubleshooting](troubleshooting.md).
+   If the station is on this computer (`http://localhost…`), on your home or office network, or on a private network such as Tailscale, the browser may ask whether this page may connect to your local network or to apps on this device. Allow it: without it the page cannot reach the station. The permission counts for every page at the same web address (everything under `pkyosx.github.io`), and you can take it back in the browser's settings for the page. If you miss the question or refuse it, see "Can't reach this station" in [Troubleshooting](troubleshooting.md).
 6. Enter your password, and the two-factor code if you use one, and press "Sign in". The browser joins the encrypted channel and opens the console.
 
 From then on, open the page's address (bookmark it), not the station's. It opens the station you connected to last, in the version the station runs now. A link in the console that only the station's own address can open is not opened from here, and a message says so.
 
 **Using another station**
 
-In a console opened from the page, open the avatar menu and press "Change station". On the sign-in page, press "Change" beside the station's address. After you confirm, the page with the address field opens; the old address stays in it until you enter another one.
+In a console opened from the page, open the avatar menu › End-to-end protection › Website signature and press "Change station". On the sign-in page, press "Change" beside the station's address. After you confirm, the page with the address field opens; the old address stays in it until you enter another one.
 
 This deletes, in this browser only, the encrypted-channel key for that station, your sign-in, document comments you have not sent, and what the browser remembered about how you used that station: the last chat, folded groups in the member list, and the theme. Send your comments first; they cannot be brought back. Nothing on the station itself is deleted. To use it again, enter its address and your password again.
 
 Entering another station's address on the page itself, without "Change station", does not ask first. It deletes the unsent comments and what the browser remembered about the last station too, but keeps that station's encrypted-channel key and your sign-in there.
 
-**Turning it off, or changing the address**
+**Turning it off**
 
-Both disconnect every browser that joined from the page, and the console asks you to confirm first. If the browser you are using is one of them, the confirmation says so. Browsers that opened the station's own address are not affected.
+This disconnects every browser that joined from the page, and the console asks you to confirm first. If the browser you are using is one of them, the confirmation says so. Browsers that opened the station's own address are not affected.
 
 - After you turn it off, the page can still show your station's sign-in page, but nobody can sign in there. Turn it on again from the station's own address (with "Developer mode" on, or the switch is not shown); every browser then has to join again with the password.
-- After you change "Page address" and press "Save", browsers join again with the password on the new page. "Restore default" fills in the official OffiCraft page; press "Save" to use it.
 - `ocserverd channel-enforce off` on the server host turns this off as well. Enforcing encryption again does not turn it back on.
 
 **What still works after you turn it off**
@@ -312,55 +314,16 @@ What you did in the console while using the page stays:
 
 - **A station that goes back to an earlier version is refused.** A browser that has used a newer version of this station from the page does not open an older one, because an older version can have security problems that were already fixed. The page has no way to skip this. Open the station's own address, or update the station again.
 - **The station has to run a version with a signed console.** Official releases have one. A station installed from source does not, and opens only at its own address.
-- **All sites under the same web domain share the browser's storage.** The default page is under `pkyosx.github.io`, together with the sites `newsletter` and `veincraft` of the same owner. Those sites could read this console's sign-in from your browser. If you mind this, use a page on a domain of its own, for example from a GitHub account that publishes no other site.
+- **All sites under the same web domain share the browser's storage.** Another site under `pkyosx.github.io` could read this console's sign-in from your browser; the OffiCraft page is meant to be the only one there.
 - **The station recognizes only the domain, not the path.** Another page on the same domain can also join a browser, but it still needs your password.
 - **A new version of the page itself waits until all its tabs are closed.** Until then, the browser keeps using the earlier one. This is about the page only: a new version of your station opens the next time the page loads.
 - **Passkeys do not work from this page.** Joining needs the password, and "Passkeys" is not in Account security there.
 - **There are no push notifications.** The bell is not shown there. To get them, turn them on in a console opened at the station's own address.
 - **HTML and PDF files are not shown.** Download the file to open it.
 
-**Hosting your own page for official releases**
-
-Your own page can open stations that run official OffiCraft releases. You publish the page exactly as it is in OffiCraft's repository; nothing is built. You need a computer with git and node (the version is in "Advanced: installing from source" in [Install, upgrade, and uninstall](install.md)).
-
-1. Fork the OffiCraft repository on GitHub, leave its files unchanged, and clone your fork. The script publishes to the remote named `origin`, so `origin` has to be your fork.
-2. In the clone, on an up-to-date `main` with no uncommitted changes, run a rehearsal. It lists what would change, without pushing anything:
-
-   ```bash
-   bash bin/publish-console-shell
-   ```
-
-   The whole `gh-pages` branch becomes this page: anything else on that branch is deleted, and the rehearsal lists it.
-3. Publish it to the `gh-pages` branch of your fork:
-
-   ```bash
-   bash bin/publish-console-shell --push
-   ```
-
-4. In your fork's Pages settings on GitHub, choose the `gh-pages` branch and its root folder. The page's address is `https://<owner>.github.io/<repository>/`.
-5. Wait a few minutes, then check that the published page is the same as the one in your clone:
-
-   ```bash
-   bash bin/publish-console-shell --check
-   ```
-
-6. In the console, set "Page address" to your page's address and press "Save".
-
-Updating your station does not require publishing the page again. It is needed only when OffiCraft changes the page itself, for example the keys it holds. If your page refuses an up-to-date station that the default page opens, bring your fork's `main` up to date with OffiCraft's and repeat steps 2, 3, and 5.
-
-**If the repository is named `<owner>.github.io`**, GitHub publishes it at the top of the domain, where the page opens no station: it has to be in a folder. Name the folder yourself by putting these two settings in front of each of the three commands, with your account name in lowercase for `<owner>`:
-
-```bash
-OC_CONSOLE_SHELL_BASE=/<owner>.github.io/OffiCraft/ OC_CONSOLE_SHELL_URL=https://<owner>.github.io/OffiCraft/ bash bin/publish-console-shell
-```
-
-The page's address is then `https://<owner>.github.io/OffiCraft/`.
-
-**If the repository is named `api`**, the page cannot be published from it: the console uses addresses that begin with `/api/` for its own requests. Give the fork another name.
-
 **If you change OffiCraft itself**
 
-The default page, and any unchanged copy of it, refuses a console you changed, because OffiCraft did not sign it. To open your version from a page, you need signing keys of your own, a page that holds their public halves, and a station built with your private key. The [developer guide](https://github.com/pkyosx/OffiCraft/blob/main/docs/dev/README.md) says how. Without them, your station works as usual at its own address.
+The page refuses a console you changed, because OffiCraft did not sign it. To open your version from a page, you need signing keys of your own, a page that holds their public halves, and a station built with your private key and your page's address. The [developer guide](https://github.com/pkyosx/OffiCraft/blob/main/docs/dev/README.md) says how. Without them, your station works as usual at its own address.
 
 For the messages the page can show, see "The console opened from a GitHub page shows a message" in [Troubleshooting and FAQ](troubleshooting.md).
 

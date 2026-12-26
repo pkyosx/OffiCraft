@@ -1432,7 +1432,7 @@ MATRIX: dict[str, Route] = {
     # Saving it off is allowed while enforce mode is off, as it is here.
     "POST /api/channel/console-page": Route(
         requires="owner",
-        body={"enabled": False, "url": "https://pkyosx.github.io/OffiCraft/"},
+        body={"enabled": False},
     ),
     "POST /api/channel/migration/ask-assistant": Route(requires="owner"),
     "POST /api/machines/{machine_id}/bootstrap-here": Route(

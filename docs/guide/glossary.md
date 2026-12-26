@@ -105,7 +105,8 @@ This page lists what each term in the console and the user guide means, and whic
 
 ## Account, security, and settings
 
-- **Account security**: the place in the avatar menu for changing your password, two-factor authentication, and passkeys, for enforcing encryption on the encrypted channel, and for opening the console from a GitHub page. See [Protect your studio](security.md).
+- **Account security**: the place in the avatar menu for changing your password, two-factor authentication, and passkeys. See [Protect your studio](security.md).
+- **End-to-end protection**: the place in the avatar menu for enforcing encryption on the encrypted channel ("Channel encryption") and for opening the console from a GitHub page ("Website signature"). See [Protect your studio](security.md).
 - **Two-factor authentication**: at sign-in, besides the password, you also enter a 6-digit code from an authenticator app.
 - **Passkeys**: sign in with your device's biometrics or screen lock, without typing a password.
 - **Claim code**: the one-time code needed the first time you set the admin password.

@@ -83,10 +83,10 @@ func cmdChannelBrowserReset(args []string, env func(string) string, out io.Write
 	case !enforce:
 		fmt.Fprintln(out, p+`each browser joins again with a new key: on its "The console did not load" page press "Join again" (or clear this site's data), then sign in`)
 	case passwordJoinReadyOnHost(d, auth.passwordHash):
-		fmt.Fprintln(out, p+`each browser joins again with a new key: on its "The console did not load" page press "Join again" (or clear this site's data), then enter the password (and the two-step code, if set) on the sign-in page, or press "Sign in with a passkey" there if a passkey is registered at that address; either also signs it in. If that join fails, run `+"`ocserverd channel-enforce off`"+`, sign in from a browser so it joins, then turn enforce mode on again from that browser (Account security › Encrypted channel)`)
+		fmt.Fprintln(out, p+`each browser joins again with a new key: on its "The console did not load" page press "Join again" (or clear this site's data), then enter the password (and the two-step code, if set) on the sign-in page, or press "Sign in with a passkey" there if a passkey is registered at that address; either also signs it in. If that join fails, run `+"`ocserverd channel-enforce off`"+`, sign in from a browser so it joins, then turn enforce mode on again from that browser (avatar menu › End-to-end protection › Channel encryption)`)
 	default:
 		fmt.Fprintln(out, p+"enforce mode is on and this station cannot join a browser by password yet (the password has not been used to sign in since this version was installed, or the key material it needs is missing or unreadable), so a browser can join now only with a passkey registered at its address (\"Sign in with a passkey\" on the sign-in page). Without one, "+
-			"run `ocserverd channel-enforce off`, sign in from a browser so it joins, then turn enforce mode on again from that browser (Account security › Encrypted channel)")
+			"run `ocserverd channel-enforce off`, sign in from a browser so it joins, then turn enforce mode on again from that browser (avatar menu › End-to-end protection › Channel encryption)")
 	}
 	return 0
 }

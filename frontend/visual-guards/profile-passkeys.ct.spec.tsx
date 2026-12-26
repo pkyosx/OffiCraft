@@ -1,4 +1,4 @@
-// The profile dropdown's levels (first level, 帳號安全, 通行密鑰, 加密通道) must
+// The profile dropdown's levels (first level, 帳號安全, 通行密鑰, 端到端防護, 通道加密, 網站簽章) must
 // stay inside the viewport and not spill sideways on a phone. jsdom has no
 // layout, so only a browser can say whether a long tunnel host in a passkey row
 // wraps or pushes the 288px menu past the screen edge.
@@ -69,13 +69,34 @@ for (const width of [390, 1280]) {
     }
   });
 
-  test(`width ${width}: 加密通道 with long names waiting stays on screen`, async ({ mount, page }) => {
+  test(`width ${width}: 通道加密 with long names waiting stays on screen`, async ({ mount, page }) => {
     await page.setViewportSize({ width, height: 900 });
     const cmp = await mount(<ProfilePasskeysStory />);
-    await cmp.getByText("帳號安全").click();
-    await cmp.getByText("加密通道", { exact: true }).click();
+    await cmp.getByText("端到端防護", { exact: true }).click();
+    await expect(cmp.getByText("網站簽章", { exact: true })).toBeVisible();
+    expectContained(await measure(page));
+    await cmp.getByText("通道加密", { exact: true }).click();
     await expect(cmp.getByText("StudioMacMiniInTheBackRoomUnderTheStairs")).toBeVisible();
     await expect(cmp.getByText("這個瀏覽器", { exact: true })).toBeVisible();
     expectContained(await measure(page));
+  });
+
+  test(`width ${width}: 網站簽章 stays on screen, and turning it off asks in a dialog that shows all its text`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const cmp = await mount(<ProfilePasskeysStory enforce />);
+    await cmp.getByText("端到端防護", { exact: true }).click();
+    await cmp.getByText("網站簽章", { exact: true }).click();
+    await expect(cmp.getByRole("link", { name: "打開 GitHub 頁面" })).toBeVisible();
+    expectContained(await measure(page));
+    await cmp.getByRole("switch").click();
+    const dialog = page.getByTestId("console-page-confirm");
+    await expect(dialog).toBeInViewport({ ratio: 1 });
+    const cut = await dialog.evaluate((el) =>
+      [el, ...el.querySelectorAll("*")]
+        .filter((e) => getComputedStyle(e).display !== "inline")
+        .filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)
+        .map((e) => e.className),
+    );
+    expect(cut).toEqual([]);
   });
 }

@@ -287,7 +287,7 @@ const loginProtectionPath = "/api/auth/login-protection"
 const (
 	cliOnOutput = "[ocserverd] channel-enforce: on — only the encrypted channel is accepted; every credential issued before now has stopped working (share links keep working)\n" +
 		cliOnOthersLine
-	cliOnOthersLine = "[ocserverd] channel-enforce: any other member still connected the old direct way is cut off too (the console lists them under Account security › Encrypted channel before it is turned on); one whose machine has joined is started again through the encrypted channel by the server within a few minutes, and one whose machine has not joined stays offline until that machine is installed again\n"
+	cliOnOthersLine = "[ocserverd] channel-enforce: any other member still connected the old direct way is cut off too (the console lists them under the avatar menu › End-to-end protection › Channel encryption before it is turned on); one whose machine has joined is started again through the encrypted channel by the server within a few minutes, and one whose machine has not joined stays offline until that machine is installed again\n"
 	// The status lines also name the station's key: the fixed test identity.
 	hostCLIFingerprintLine = "[ocserverd] channel-enforce: server key fingerprint (SHA-256): " + testServerFingerprint + "\n"
 	cliStatusOff           = "[ocserverd] channel-enforce: off\n" + hostCLIFingerprintLine
@@ -1165,7 +1165,7 @@ var keyIDPattern = regexp.MustCompile(`^ck-[0-9a-f]{12}$`)
 // outside this code.
 const testServerFingerprint = "76805a63a6980c18075424a13f32772d02d7c71b4965754c1ce84f5841220327"
 
-const consolePageNeverSet = `"console_page":{"default_url":"https://pkyosx.github.io/OffiCraft/","enabled":false,"url":"https://pkyosx.github.io/OffiCraft/"}`
+const consolePageNeverSet = `"console_page":{"enabled":false,"url":"https://pkyosx.github.io/OffiCraft/"}`
 
 // statusOf is GET /api/channel/status on a station whose migration is
 // complete.
@@ -1394,7 +1394,7 @@ const migrationAskBody = "[OffiCraft system notice]\n\n" +
 	"(Reinstall while the machine is online), and run the command shown there on that machine. If the Owner no longer uses a machine, ask them to delete it " +
 	"instead (Delete in the machine name's menu). Call list_machines to see when a machine is online again.\n\n" +
 	"When everything listed here is done, tell the Owner that encryption can now be enforced: " +
-	"Account security › Encrypted channel › Enforce encryption. The Owner types their current password there to turn it on."
+	"avatar menu › End-to-end protection › Channel encryption › Enforce encryption. The Owner types their current password there to turn it on."
 
 const migrationAskNotYet = "A machine that has not joined yet joins by itself once its warden runs the current version and " +
 	"reaches the station. Call list_machines: for such a machine that is offline, ask the Owner to switch it on; for one " +
@@ -1472,7 +1472,7 @@ func TestAskTheAssistantToFinishTheMigration(t *testing.T) {
 			"You (mira) are still connected the old way too: once the rest is done, call restart_self, and your new session " +
 			"connects through the encrypted channel.\n\n" +
 			"When everything listed here is done, tell the Owner that encryption can now be enforced: " +
-			"Account security › Encrypted channel › Enforce encryption. The Owner types their current password there to turn it on."
+			"avatar menu › End-to-end protection › Channel encryption › Enforce encryption. The Owner types their current password there to turn it on."
 		got := systemMessagesToAssistant(t, js, owner)
 		if len(got) != 1 || got[0].Body != want {
 			t.Errorf("system message to the assistant:\n got %#v\nwant body %q", got, want)

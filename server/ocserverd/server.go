@@ -558,6 +558,11 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 	if rc != 0 {
 		return rc
 	}
+	if consolePageOrigin() == "" {
+		fmt.Fprintf(out, "[ocserverd] FATAL: this server was built with OC_CONSOLE_PAGE_URL=%q, which cannot be the console page's address: "+
+			"it must be https (http for localhost and 127.0.0.1), with the host in lowercase and no default port, query or fragment, and end in /\n", consolePageURL)
+		return 1
+	}
 	dbPath, ok := sqliteFilePath(dsn)
 	if !ok {
 		fmt.Fprintf(out, "[ocserverd] FATAL: serve supports sqlite DSNs only for now (got %q)\n", dsn)
@@ -604,6 +609,14 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 	if err != nil {
 		fmt.Fprintf(out, "[ocserverd] FATAL: load settings: %v\n", err)
 		return 1
+	}
+	// Not in loadAuthSettings: the host commands run that too, and
+	// `channel-enforce off` counts the keys it revokes itself.
+	if earlier, revoked, err := dal.adoptConsolePageURL(); err != nil {
+		fmt.Fprintf(out, "[ocserverd] FATAL: change the console page from an earlier address: %v\n", err)
+		return 1
+	} else if earlier != "" {
+		fmt.Fprintf(out, "[ocserverd] the console page is now %s instead of %s: the %d browser key(s) that joined from the earlier page are revoked, which signs those browsers out\n", consolePageURL, earlier, revoked)
 	}
 	keys, err := loadKeyring(dal, auth.secret)
 	if err != nil {
