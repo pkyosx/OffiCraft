@@ -3410,7 +3410,8 @@ export interface paths {
          * @description - Owner only. Until this call only the owner reads ``external_answer``; members see ``external.answered_ts`` and no more.
          *     - The card becomes ``answered``, the author and the task's acting executor are notified, and a step that waited on the card goes back to ``in_progress``.
          *     - The external person's answer goes on whole and unchanged, attachments included; on a ``secret`` card the author can retrieve the value from this call on. To answer differently instead, use the ordinary answer route: members then read the owner's answer only.
-         *     - 403 not the owner; 404 unknown; 409 not an external card, not answered by the external person yet, already answered or expired, or its task is closed.
+         *     - The external person can change the answer until this call. ``answered_ts`` says which version the owner read: when the answer has changed since, nothing is confirmed (409) and the card has to be read again.
+         *     - 403 not the owner; 404 unknown; 409 not an external card, not answered by the external person yet, the answer changed since it was read, already answered or expired, or its task is closed.
          */
         post: operations["handle_confirm_external_answer_api_reply_cards__card_id__external_answer_confirm_post"];
         delete?: never;
@@ -3577,11 +3578,13 @@ export interface paths {
         put?: never;
         /**
          * Answer the card an external link is for (public, by token).
-         * @description - Only the first answer counts; a second, simultaneous ones included, is a 409. It cannot be changed afterwards.
+         * @description - The first answer takes an ``open`` card to ``review``. Until the owner settles the card, whoever holds the link can change the answer: send the whole new one with ``replaces``. It takes the place of the old one, whose files that are not kept are deleted, and nothing says that there was an earlier one. The earlier answer stands until then and the owner can confirm it.
+         *     - Of simultaneous answers one lands and the others are a 409, so nobody overwrites an answer they have not seen.
+         *     - Only the first answer notifies the owner. Members learn nothing of it or of a change before the owner confirms.
          *     - The answer is stored in ``external_answer``, never in ``answer``. The card stays ``waiting`` and comes back to the owner's count, and a step that waited on it turns to ``waiting_owner``: the owner reads the answer first and passes it on with ``POST /api/reply-cards/{card_id}/external-answer/confirm``.
          *     - To send files, send ``multipart/form-data``: the same JSON in the part ``answer``, first, then each file in a part ``files``. Only a card whose ``attachment_limits`` is not ``null`` takes files (409 otherwise, before the files are read). They are stored only together with an answer that is accepted.
          *     - One upload per card at a time (429 for another). An upload that stands still for 30 seconds or takes over 30 minutes is a 408.
-         *     - 400 an empty answer, an option that does not exist, several options on a ``single`` card, a text over the limit, too many files, or a file that is empty, too large or whose name is over the limit; 409 the card is no longer ``open``.
+         *     - 400 an empty answer, an option that does not exist, several options on a ``single`` card, a text over the limit, a kept file that the answer does not have, too many files, or a file that is empty, too large or whose name is over the limit; 409 the card is settled, ``replaces`` is not the answer the card has, or files are not allowed.
          *     - Counts towards the link's 60 requests a minute.
          *     - An unknown token is a 404, answered only after 3 seconds, and only a few such refusals are held at a time (429 beyond that). A token that opens a card never waits on them.
          */
@@ -3604,8 +3607,8 @@ export interface paths {
         /**
          * Provide the value of a secret card through its link (no login).
          * @description - Provides the value of a ``secret`` card. It is sealed on the server and never read back through the link; the owner can look at it only while it waits for the owner's confirmation.
-         *     - Everything else is as for ``/answer``: only the first answer counts, the card waits for the owner's confirmation, and the author can retrieve the value only after it.
-         *     - 400 a value that is empty or over the limit; 409 the card is not a ``secret`` card or is no longer ``open``.
+         *     - Everything else is as for ``/answer``: ``replaces`` changes an answer that is still in ``review``, the card waits for the owner's confirmation, and the author can retrieve the value only after it. A value and a message can replace each other; a value that was replaced is destroyed.
+         *     - 400 a value that is empty or over the limit; 409 the card is not a ``secret`` card, or any 409 of ``/answer``.
          *     - Counts towards the link's 60 requests a minute. An unknown token answers as on ``GET``.
          */
         post: operations["handle_provide_external_secret_api_external_cards__token__secret_post"];
@@ -10231,6 +10234,17 @@ export interface components {
             value: string;
         };
         /**
+         * ReplyCardExternalConfirmDTO
+         * @description Which answer the owner confirms.
+         */
+        ReplyCardExternalConfirmDTO: {
+            /**
+             * Answered Ts
+             * @description The ``external.answered_ts`` of the card as the owner read it.
+             */
+            answered_ts: number;
+        };
+        /**
          * ReplyCardExternalSecretDTO
          * @description The value the external person provided on a ``secret`` card. ``value`` is the plaintext; the caller must not store it.
          */
@@ -15186,7 +15200,7 @@ export interface components {
             external_allow_attachments: boolean;
             /**
              * Answered Ts
-             * @description When the external person answered; ``null`` before that. While the card is still ``waiting``, the answer waits for the owner, who alone reads it.
+             * @description When the external person answered; ``null`` before that. While the card is still ``waiting``, the answer waits for the owner, who alone reads it. Whoever may read the answer sees when it was last changed, everyone else when the first one arrived.
              */
             answered_ts: number | null;
             /**
@@ -15284,11 +15298,11 @@ export interface components {
         };
         /**
          * ExternalCardDTO
-         * @description What the holder of a link sees. ``state``: ``open`` (can be answered), ``review`` (answered by the holder, not settled yet), ``handled`` (answered by the holder and settled), ``taken`` (the owner answered first; the content without any answer), ``closed`` (voided before it was answered, as a card still waiting is when its task closes; no content). The holder reads only what was answered through the link: nothing here says whether the owner confirmed that answer or decided otherwise, or when. It never carries the member's name, whom the card waits for, the task or the owner's answer.
+         * @description What the holder of a link sees. ``state``: ``open`` (can be answered), ``review`` (answered through the link, not settled yet; the answer can still be changed), ``handled`` (answered through the link and settled), ``taken`` (the owner answered first; the content without any answer), ``closed`` (voided before it was answered, as a card still waiting is when its task closes; no content). The holder reads only what was answered through the link: nothing here says whether the owner confirmed that answer or decided otherwise, or when. It never carries the member's name, whom the card waits for, the task or the owner's answer.
          */
         ExternalCardDTO: {
             /**
-             * @description How much may be attached to the answer; ``null`` when nothing may be, or when the card is not ``open``.
+             * @description How much may be attached to the answer; ``null`` when nothing may be, or when the card is neither ``open`` nor in ``review``.
              * @default null
              */
             attachment_limits: components["schemas"]["ExternalCardAttachmentLimitsDTO"] | null;
@@ -15352,7 +15366,7 @@ export interface components {
         };
         /**
          * ExternalCardAnswerPostDTO
-         * @description An external answer. A ``single`` card takes at most one option, a ``multi`` card any number, and either may add a text; a ``secret`` card takes a text here and its value on ``/secret``. An answer with no option, no visible text and no file is a 400.
+         * @description An external answer. A ``single`` card takes at most one option, a ``multi`` card any number, and either may add a text; a ``secret`` card takes a text here and its value on ``/secret``. An answer with no option, no visible text and no file, kept or new, is a 400. An answer that replaces another replaces all of it.
          */
         ExternalCardAnswerPostDTO: {
             /**
@@ -15366,6 +15380,32 @@ export interface components {
              * @default
              */
             text: string;
+            /**
+             * Replaces
+             * @description The ``external_answer.answered_ts`` of the answer this one replaces; left out or ``null`` for the first answer. 409 when it is not the current one, or when there is none yet.
+             * @default null
+             */
+            replaces: number | null;
+            /**
+             * Keep Attachment Ids
+             * @description Which files of the replaced answer this one keeps, by the ids in ``external_answer.attachments``. They come before the new files and count towards ``max_count``; the others are deleted. An id that is not there is a 400.
+             * @default null
+             */
+            keep_attachment_ids: string[] | null;
+        };
+        /**
+         * ExternalCardSecretPostDTO
+         * @description The value of a ``secret`` card, provided through its link.
+         */
+        ExternalCardSecretPostDTO: {
+            /** Value */
+            value: string;
+            /**
+             * Replaces
+             * @description The ``external_answer.answered_ts`` of the answer this one replaces; left out or ``null`` for the first answer. 409 when it is not the current one, or when there is none yet.
+             * @default null
+             */
+            replaces: number | null;
         };
         /**
          * ExternalCardAnswerUploadDTO
@@ -15385,11 +15425,15 @@ export interface components {
          */
         ExternalCardAnswerDTO: {
             /**
-             * Attachment Names
-             * @description The names of the files sent with the answer. The files themselves cannot be read through the link.
-             * @default []
+             * Answered Ts
+             * @description When the answer was sent, and which version of it this is: every change gets a later one. Send it back as ``replaces`` to change the answer.
              */
-            attachment_names: string[];
+            answered_ts: number;
+            /**
+             * Attachments
+             * @description The files sent with the answer. Their content cannot be read through the link.
+             */
+            attachments: components["schemas"]["ExternalCardAnswerAttachmentDTO"][];
             /**
              * Option Idxs
              * @description Indices into ``options``; ``null`` when no option was picked.
@@ -15408,8 +15452,23 @@ export interface components {
             secret_provided: boolean;
         };
         /**
+         * ExternalCardAnswerAttachmentDTO
+         * @description One file of an external answer, as the holder of a link sees it.
+         */
+        ExternalCardAnswerAttachmentDTO: {
+            /**
+             * Id
+             * @description For ``keep_attachment_ids``. It opens nothing.
+             */
+            id: string;
+            /** Filename */
+            filename: string;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /**
          * ExternalCardAnswerReceiptDTO
-         * @description Receipt of an external answer.
+         * @description Receipt of an external answer, with the answer as it was stored.
          */
         ExternalCardAnswerReceiptDTO: {
             /**
@@ -15417,6 +15476,7 @@ export interface components {
              * @enum {string}
              */
             state: "review";
+            external_answer: components["schemas"]["ExternalCardAnswerDTO"];
         };
         /**
          * ExternalBaseURLDTO
@@ -22768,7 +22828,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplyCardExternalConfirmDTO"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -23275,7 +23339,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ReplyCardSecretProvideDTO"];
+                "application/json": components["schemas"]["ExternalCardSecretPostDTO"];
             };
         };
         responses: {

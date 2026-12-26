@@ -33,6 +33,7 @@ const (
 	externalAttachmentsOffMsg = "this question does not take attachments"
 	externalUploadBusyMsg     = "files for this question are still being received; try again in a moment"
 	externalUploadTooManyMsg  = "at most %d files may be sent with an answer"
+	externalKeptFileMsg       = "keep_attachment_ids names a file that the answer does not have"
 	externalUploadTooLargeMsg = "a file is over the %d-byte limit"
 	externalUploadTotalMsg    = "the request is over the size limit"
 	externalUploadPartsMsg    = "expected one answer part and then only files"
@@ -49,11 +50,14 @@ var (
 type externalAnswer struct {
 	optionIdxs []int
 	text       string
-	files      []ChatAttachment
+	// kept are references of the answer it replaces.
+	kept     []any
+	files    []ChatAttachment
+	replaces *float64
 }
 
 func (a externalAnswer) emptyRefusal() error {
-	if len(a.optionIdxs) == 0 && a.text == "" && len(a.files) == 0 {
+	if len(a.optionIdxs) == 0 && a.text == "" && len(a.kept)+len(a.files) == 0 {
 		return refuseInTx(http.StatusBadRequest, externalAnswerEmptyMsg)
 	}
 	return nil
@@ -113,11 +117,46 @@ func decodeExternalAnswer(card ReplyCard, raw []byte) (externalAnswer, error) {
 	if _, err := decodeJSONStrict(raw, &body); err != nil {
 		return externalAnswer{}, refuseInTx(http.StatusUnprocessableEntity, requestBodyRefusal(err, raw, &body))
 	}
+	if err := externalReplacesGate(card, body.Replaces); err != nil {
+		return externalAnswer{}, err
+	}
 	optionIdxs, text, problem := externalAnswerOf(card, body)
 	if problem != "" {
 		return externalAnswer{}, refuseInTx(http.StatusBadRequest, problem)
 	}
-	return externalAnswer{optionIdxs: optionIdxs, text: text}, nil
+	kept, err := keptExternalFiles(card, body.KeepAttachmentIds)
+	if err != nil {
+		return externalAnswer{}, err
+	}
+	return externalAnswer{optionIdxs: optionIdxs, text: text, kept: kept, replaces: body.Replaces}, nil
+}
+
+// keptExternalFiles keeps the order the files have in the card's answer.
+func keptExternalFiles(card ReplyCard, ids *[]string) ([]any, error) {
+	if ids == nil {
+		return nil, nil
+	}
+	asked := map[string]bool{}
+	for _, id := range *ids {
+		asked[id] = true
+	}
+	var kept []any
+	for _, ref := range card.ExternalAnswerAttachments {
+		if id := attachmentRefID(ref); asked[id] {
+			kept = append(kept, ref)
+			delete(asked, id)
+		}
+	}
+	if len(asked) > 0 {
+		return nil, refuseInTx(http.StatusBadRequest, externalKeptFileMsg)
+	}
+	return kept, nil
+}
+
+func attachmentRefID(ref any) string {
+	fields, _ := ref.(map[string]any)
+	id, _ := fields["id"].(string)
+	return id
 }
 
 // receiveExternalUpload reads the answer first, so that one no card takes is
@@ -148,14 +187,14 @@ func receiveExternalUpload(w http.ResponseWriter, r *http.Request, card ReplyCar
 	if err != nil {
 		return externalAnswer{}, err
 	}
-	if answer.files, err = readExternalFiles(parts); err != nil {
+	if answer.files, err = readExternalFiles(parts, externalAnswerMaxFiles-len(answer.kept)); err != nil {
 		return externalAnswer{}, err
 	}
 	body.disarm()
 	return answer, answer.emptyRefusal()
 }
 
-func readExternalFiles(parts *multipart.Reader) ([]ChatAttachment, error) {
+func readExternalFiles(parts *multipart.Reader, most int) ([]ChatAttachment, error) {
 	var files []ChatAttachment
 	for {
 		part, err := parts.NextPart()
@@ -168,7 +207,7 @@ func readExternalFiles(parts *multipart.Reader) ([]ChatAttachment, error) {
 		if part.FormName() != externalUploadFilePart {
 			return nil, refuseInTx(http.StatusBadRequest, externalUploadPartsMsg)
 		}
-		if len(files) == externalAnswerMaxFiles {
+		if len(files) == most {
 			return nil, refuseInTx(http.StatusBadRequest, fmt.Sprintf(externalUploadTooManyMsg, externalAnswerMaxFiles))
 		}
 		raw, err := io.ReadAll(io.LimitReader(part, int64(externalAnswerFileMaxBytes)+1))

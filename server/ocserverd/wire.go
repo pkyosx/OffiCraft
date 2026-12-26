@@ -1157,10 +1157,16 @@ type externalCardDTO struct {
 }
 
 type externalCardAnswerDTO struct {
-	OptionIdxs      []int    `json:"option_idxs"`
-	Text            string   `json:"text"`
-	AttachmentNames []string `json:"attachment_names"`
-	SecretProvided  bool     `json:"secret_provided"`
+	AnsweredTS     float64                           `json:"answered_ts"`
+	OptionIdxs     []int                             `json:"option_idxs"`
+	Text           string                            `json:"text"`
+	Attachments    []ExternalCardAnswerAttachmentDTO `json:"attachments"`
+	SecretProvided bool                              `json:"secret_provided"`
+}
+
+type externalCardAnswerReceiptDTO struct {
+	State          string                 `json:"state"`
+	ExternalAnswer *externalCardAnswerDTO `json:"external_answer"`
 }
 
 // replyCardExternalSecretDTO is served only by the owner's look at a value that

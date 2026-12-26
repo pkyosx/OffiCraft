@@ -76,7 +76,7 @@ import type {
 } from "../api/adapter";
 import type { Member } from "../types";
 import { isHttpStatus } from "../api/errors";
-import { cardChangedMeanwhile } from "../lib/turnReplyCardExternal";
+import { cardChangedMeanwhile, cardWithChangedAnswer } from "../lib/turnReplyCardExternal";
 import { useMembers } from "../hooks/useMembers";
 import { outsourceWorkersOf } from "../hooks/sharedRoster";
 import { MentionRosterContext, useMentionRoster } from "../hooks/useMentionComposer";
@@ -1057,7 +1057,7 @@ export function RepliesPage({
 
   function showLink(row: ReplyCardRow, fromMenu: boolean) {
     if (!row.external?.link) return;
-    setLinkWindow({ cardId: row.id, link: row.external.link, answerable: awaitsExternal(row), fromMenu });
+    setLinkWindow({ cardId: row.id, link: row.external.link, answerable: row.status === "waiting", fromMenu });
   }
 
   const cardElementOf = (id: string) => document.getElementById(`reply-card-${id}`);
@@ -1540,13 +1540,23 @@ export function RepliesPage({
     }
   }
 
-  async function doConfirmExternal(id: string) {
+  async function doConfirmExternal(id: string, answeredTs: number) {
     try {
-      await confirmExternal(id);
+      await confirmExternal(id, answeredTs);
       setActionError(null);
       setLookupNonce((n) => n + 1);
     } catch (e) {
       console.warn("RepliesPage: confirming the external answer failed", e);
+      const changed = await cardWithChangedAnswer(e, id, answeredTs);
+      if (changed) {
+        // The answer's own place says that it has changed.
+        setActionError(null);
+        foldOpenCard(id, () => changed);
+        await refresh().catch((err) =>
+          console.warn("RepliesPage: refresh after a changed external answer failed", err)
+        );
+        return;
+      }
       await reportExternalFailure(e, t.replies.confirmExternalError);
       throw e;
     }
@@ -1930,7 +1940,7 @@ export function RepliesPage({
                 card={card}
                 onAnswer={(input) => doAnswer(card.id, input)}
                 onProvideSecret={(value) => doProvideSecret(card.id, value)}
-                onConfirmExternal={() => doConfirmExternal(card.id)}
+                onConfirmExternal={(answeredTs) => doConfirmExternal(card.id, answeredTs)}
                 autoFocusSecret={secretFocusPendingRef.current.has(card.id)}
                 onSecretAutoFocused={() => secretFocusPendingRef.current.delete(card.id)}
               />

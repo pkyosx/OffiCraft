@@ -311,8 +311,8 @@ describe("回答者", () => {
     await selectRepliesTab("answered");
     toggleFilter("filter-answerer", "external");
     await waitFor(() => expect(ids()).toEqual(["rc-old"]));
-    await act(() => mockApi.answerExternalCard("tok", { text: "好" }));
-    await act(async () => void (await mockApi.confirmExternalAnswer("rc-open")));
+    const { answeredTs } = await act(() => mockApi.answerExternalCard("tok", { text: "好" }));
+    await act(async () => void (await mockApi.confirmExternalAnswer("rc-open", answeredTs)));
     await waitFor(() => expect(ids()).toEqual(["rc-open", "rc-old"]));
   });
 

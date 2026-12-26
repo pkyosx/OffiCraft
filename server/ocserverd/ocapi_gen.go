@@ -2348,10 +2348,22 @@ type ExternalBaseURLDTO struct {
 	BaseUrl string `json:"base_url"`
 }
 
+// ExternalCardAnswerAttachmentDTO One file of an external answer, as the holder of a link sees it.
+type ExternalCardAnswerAttachmentDTO struct {
+	Filename string `json:"filename"`
+
+	// Id For ``keep_attachment_ids``. It opens nothing.
+	Id        string `json:"id"`
+	SizeBytes int    `json:"size_bytes"`
+}
+
 // ExternalCardAnswerDTO One answer as the holder of a link sees it.
 type ExternalCardAnswerDTO struct {
-	// AttachmentNames The names of the files sent with the answer. The files themselves cannot be read through the link.
-	AttachmentNames *[]string `json:"attachment_names,omitempty"`
+	// AnsweredTs When the answer was sent, and which version of it this is: every change gets a later one. Send it back as ``replaces`` to change the answer.
+	AnsweredTs float64 `json:"answered_ts"`
+
+	// Attachments The files sent with the answer. Their content cannot be read through the link.
+	Attachments []ExternalCardAnswerAttachmentDTO `json:"attachments"`
 
 	// OptionIdxs Indices into ``options``; ``null`` when no option was picked.
 	OptionIdxs *[]int `json:"option_idxs"`
@@ -2361,17 +2373,24 @@ type ExternalCardAnswerDTO struct {
 	Text           *string `json:"text,omitempty"`
 }
 
-// ExternalCardAnswerPostDTO An external answer. A “single“ card takes at most one option, a “multi“ card any number, and either may add a text; a “secret“ card takes a text here and its value on “/secret“. An answer with no option, no visible text and no file is a 400.
+// ExternalCardAnswerPostDTO An external answer. A “single“ card takes at most one option, a “multi“ card any number, and either may add a text; a “secret“ card takes a text here and its value on “/secret“. An answer with no option, no visible text and no file, kept or new, is a 400. An answer that replaces another replaces all of it.
 type ExternalCardAnswerPostDTO struct {
-	OptionIdxs *[]int `json:"option_idxs,omitempty"`
+	// KeepAttachmentIds Which files of the replaced answer this one keeps, by the ids in ``external_answer.attachments``. They come before the new files and count towards ``max_count``; the others are deleted. An id that is not there is a 400.
+	KeepAttachmentIds *[]string `json:"keep_attachment_ids,omitempty"`
+	OptionIdxs        *[]int    `json:"option_idxs,omitempty"`
+
+	// Replaces The ``external_answer.answered_ts`` of the answer this one replaces; left out or ``null`` for the first answer. 409 when it is not the current one, or when there is none yet.
+	Replaces *float64 `json:"replaces,omitempty"`
 
 	// Text Plain text, at most ``text_max_chars`` characters after trimming; longer is refused, never cut.
 	Text *string `json:"text,omitempty"`
 }
 
-// ExternalCardAnswerReceiptDTO Receipt of an external answer.
+// ExternalCardAnswerReceiptDTO Receipt of an external answer, with the answer as it was stored.
 type ExternalCardAnswerReceiptDTO struct {
-	State ExternalCardAnswerReceiptDTOState `json:"state"`
+	// ExternalAnswer One answer as the holder of a link sees it.
+	ExternalAnswer ExternalCardAnswerDTO             `json:"external_answer"`
+	State          ExternalCardAnswerReceiptDTOState `json:"state"`
 }
 
 // ExternalCardAnswerReceiptDTOState defines model for ExternalCardAnswerReceiptDTO.State.
@@ -2379,7 +2398,7 @@ type ExternalCardAnswerReceiptDTOState string
 
 // ExternalCardAnswerUploadDTO An external answer with files.
 type ExternalCardAnswerUploadDTO struct {
-	// Answer An external answer. A ``single`` card takes at most one option, a ``multi`` card any number, and either may add a text; a ``secret`` card takes a text here and its value on ``/secret``. An answer with no option, no visible text and no file is a 400.
+	// Answer An external answer. A ``single`` card takes at most one option, a ``multi`` card any number, and either may add a text; a ``secret`` card takes a text here and its value on ``/secret``. An answer with no option, no visible text and no file, kept or new, is a 400. An answer that replaces another replaces all of it.
 	Answer ExternalCardAnswerPostDTO `json:"answer"`
 
 	// Files The name decides the type; the part's own ``Content-Type`` is ignored.
@@ -2411,9 +2430,9 @@ type ExternalCardCustomThemeDTO struct {
 // ExternalCardCustomThemeDTOBackgroundMode defines model for ExternalCardCustomThemeDTO.BackgroundMode.
 type ExternalCardCustomThemeDTOBackgroundMode string
 
-// ExternalCardDTO What the holder of a link sees. “state“: “open“ (can be answered), “review“ (answered by the holder, not settled yet), “handled“ (answered by the holder and settled), “taken“ (the owner answered first; the content without any answer), “closed“ (voided before it was answered, as a card still waiting is when its task closes; no content). The holder reads only what was answered through the link: nothing here says whether the owner confirmed that answer or decided otherwise, or when. It never carries the member's name, whom the card waits for, the task or the owner's answer.
+// ExternalCardDTO What the holder of a link sees. “state“: “open“ (can be answered), “review“ (answered through the link, not settled yet; the answer can still be changed), “handled“ (answered through the link and settled), “taken“ (the owner answered first; the content without any answer), “closed“ (voided before it was answered, as a card still waiting is when its task closes; no content). The holder reads only what was answered through the link: nothing here says whether the owner confirmed that answer or decided otherwise, or when. It never carries the member's name, whom the card waits for, the task or the owner's answer.
 type ExternalCardDTO struct {
-	// AttachmentLimits How much may be attached to the answer; ``null`` when nothing may be, or when the card is not ``open``.
+	// AttachmentLimits How much may be attached to the answer; ``null`` when nothing may be, or when the card is neither ``open`` nor in ``review``.
 	AttachmentLimits *ExternalCardAttachmentLimitsDTO `json:"attachment_limits,omitempty"`
 	Attachments      []ExternalCardAttachmentDTO      `json:"attachments"`
 
@@ -2451,6 +2470,13 @@ type ExternalCardLookDTO struct {
 	Schedule     []ThemeScheduleEntryDTO      `json:"schedule"`
 	Seasonal     bool                         `json:"seasonal"`
 	Theme        string                       `json:"theme"`
+}
+
+// ExternalCardSecretPostDTO The value of a “secret“ card, provided through its link.
+type ExternalCardSecretPostDTO struct {
+	// Replaces The ``external_answer.answered_ts`` of the answer this one replaces; left out or ``null`` for the first answer. 409 when it is not the current one, or when there is none yet.
+	Replaces *float64 `json:"replaces,omitempty"`
+	Value    string   `json:"value"`
 }
 
 // GlobalContextDTO The owner's User additions block, an ADDITIVE context block (§3.4 #20). “is_default“
@@ -3965,9 +3991,15 @@ type ReplyCardExternalAnswerDTO struct {
 	Text           *string `json:"text,omitempty"`
 }
 
+// ReplyCardExternalConfirmDTO Which answer the owner confirms.
+type ReplyCardExternalConfirmDTO struct {
+	// AnsweredTs The ``external.answered_ts`` of the card as the owner read it.
+	AnsweredTs float64 `json:"answered_ts"`
+}
+
 // ReplyCardExternalDTO Present only on an external reply card: one that a person outside OffiCraft answers through a link, without an account. The owner reads the answer before any member does (“answered_ts“).
 type ReplyCardExternalDTO struct {
-	// AnsweredTs When the external person answered; ``null`` before that. While the card is still ``waiting``, the answer waits for the owner, who alone reads it.
+	// AnsweredTs When the external person answered; ``null`` before that. While the card is still ``waiting``, the answer waits for the owner, who alone reads it. Whoever may read the answer sees when it was last changed, everyone else when the first one arrived.
 	AnsweredTs *float64 `json:"answered_ts"`
 
 	// ExternalAllowAttachments Whether the person asked may attach files to the answer: at most 5 files of at most 20 MB each. It says nothing about whether the person sent any.
@@ -6949,7 +6981,7 @@ type HandleAnswerExternalCardApiExternalCardsTokenAnswerPostJSONRequestBody = Ex
 type HandleAnswerExternalCardApiExternalCardsTokenAnswerPostMultipartRequestBody = ExternalCardAnswerUploadDTO
 
 // HandleProvideExternalSecretApiExternalCardsTokenSecretPostJSONRequestBody defines body for HandleProvideExternalSecretApiExternalCardsTokenSecretPost for application/json ContentType.
-type HandleProvideExternalSecretApiExternalCardsTokenSecretPostJSONRequestBody = ReplyCardSecretProvideDTO
+type HandleProvideExternalSecretApiExternalCardsTokenSecretPostJSONRequestBody = ExternalCardSecretPostDTO
 
 // HandleReplaceGlobalContextApiGlobalContextPostJSONRequestBody defines body for HandleReplaceGlobalContextApiGlobalContextPost for application/json ContentType.
 type HandleReplaceGlobalContextApiGlobalContextPostJSONRequestBody = GlobalContextReplaceDTO
@@ -7061,6 +7093,9 @@ type HandleUpdateReplyCardExternalApiReplyCardsCardIdExternalPatchJSONRequestBod
 
 // HandleMakeReplyCardExternalApiReplyCardsCardIdExternalPostJSONRequestBody defines body for HandleMakeReplyCardExternalApiReplyCardsCardIdExternalPost for application/json ContentType.
 type HandleMakeReplyCardExternalApiReplyCardsCardIdExternalPostJSONRequestBody = ReplyCardExternalWriteDTO
+
+// HandleConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPostJSONRequestBody defines body for HandleConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPost for application/json ContentType.
+type HandleConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPostJSONRequestBody = ReplyCardExternalConfirmDTO
 
 // HandleProvideReplyCardSecretApiReplyCardsCardIdSecretPostJSONRequestBody defines body for HandleProvideReplyCardSecretApiReplyCardsCardIdSecretPost for application/json ContentType.
 type HandleProvideReplyCardSecretApiReplyCardsCardIdSecretPostJSONRequestBody = ReplyCardSecretProvideDTO

@@ -44,6 +44,7 @@ window cutoff (boundary inclusive) is pinned by the server's unit tests
 from __future__ import annotations
 
 import base64
+import json
 import re
 import time
 
@@ -1380,6 +1381,19 @@ def _open_external_card(client, owner_token, asker, **extra) -> tuple[str, str]:
     return r.json()["id"], _link_token(r.json()["external_link"])
 
 
+def _answered_ts(client, bearer, card_id):
+    return _get_card(client, bearer, card_id)["external"]["answered_ts"]
+
+
+def _confirm_external(client, owner_token, card_id):
+    """The owner confirms the outside answer as it is now."""
+    return client.post(
+        f"/api/reply-cards/{card_id}/external-answer/confirm",
+        json={"answered_ts": _answered_ts(client, owner_token, card_id)},
+        headers=_auth(owner_token),
+    )
+
+
 def _badge(client, owner_token) -> int:
     return client.get("/api/reply-cards/count", headers=_auth(owner_token)).json()["waiting"]
 
@@ -1405,7 +1419,8 @@ def test_external_answer_reaches_members_only_once_confirmed(client, owner_token
 
     said = "do as I say"
     r = client.post(f"/api/external-cards/{token}/answer", json={"text": said})
-    assert r.status_code == 200 and r.json() == {"state": "review"}, r.text
+    assert r.status_code == 200 and r.json()["state"] == "review", r.text
+    assert r.json()["external_answer"] == client.get(f"/api/external-cards/{token}").json()["external_answer"]
     assert client.post(
         f"/api/external-cards/{token}/answer", json={"text": "again"}
     ).status_code == 409
@@ -1417,9 +1432,7 @@ def test_external_answer_reaches_members_only_once_confirmed(client, owner_token
         assert card["external"]["answered_ts"], card
         assert said not in client.get("/api/reply-cards", headers=_auth(reader)).text
 
-    r = client.post(
-        f"/api/reply-cards/{card_id}/external-answer/confirm", headers=_auth(owner_token)
-    )
+    r = _confirm_external(client, owner_token, card_id)
     assert r.status_code == 200, r.text
     card = _get_card(client, asker.token, card_id)
     assert card["status"] == "answered" and card["answer"] is None, card
@@ -1457,12 +1470,83 @@ def test_the_owner_sees_an_outside_secret_only_until_confirming_it(client, owner
     r = look(asker.token)
     assert r.status_code == 403 and _SECRET_VALUE not in r.text, r.text
 
-    r = client.post(
-        f"/api/reply-cards/{card_id}/external-answer/confirm", headers=_auth(owner_token)
-    )
+    r = _confirm_external(client, owner_token, card_id)
     assert r.status_code == 200, r.text
     r = look()
     assert r.status_code == 409 and _SECRET_VALUE not in r.text, r.text
+
+
+def test_an_outside_answer_is_replaced_until_the_owner_confirms_the_version_he_read(client, owner_token, asker):
+    card_id, token = _open_external_card(client, owner_token, asker)
+    path = f"/api/external-cards/{token}/answer"
+    assert client.post(path, json={"text": "x", "replaces": 5}).status_code == 409
+    r = client.post(path, json={"option_idxs": [0], "text": "from January"})
+    assert r.status_code == 200, r.text
+    first = r.json()["external_answer"]["answered_ts"]
+    told = _get_card(client, asker.token, card_id)
+
+    assert client.post(path, json={"text": "Friday"}).status_code == 409
+    r = client.post(path, json={"text": "Friday", "replaces": first})
+    assert r.status_code == 200, r.text
+    second = r.json()["external_answer"]
+    assert second["answered_ts"] > first and second["option_idxs"] is None and second["text"] == "Friday", second
+    assert client.post(path, json={"text": "x", "replaces": first}).status_code == 409
+    seen = client.get(f"/api/external-cards/{token}").json()
+    assert seen["state"] == "review" and seen["external_answer"] == second, seen
+    assert _get_card(client, owner_token, card_id)["external_answer"]["text"] == "Friday"
+    assert _get_card(client, asker.token, card_id) == told
+
+    confirm = f"/api/reply-cards/{card_id}/external-answer/confirm"
+    assert client.post(confirm, headers=_auth(owner_token)).status_code == 422
+    r = client.post(confirm, json={"answered_ts": first}, headers=_auth(owner_token))
+    assert r.status_code == 409, r.text
+    assert _get_card(client, asker.token, card_id) == told
+    assert _confirm_external(client, owner_token, card_id).status_code == 200
+    assert _get_card(client, asker.token, card_id)["external_answer"]["text"] == "Friday"
+    r = client.post(path, json={"text": "x", "replaces": second["answered_ts"]})
+    assert r.status_code == 409, r.text
+
+
+def test_a_replaced_outside_answer_keeps_only_the_files_it_names(client, owner_token, asker):
+    card_id, token = _open_external_card(client, owner_token, asker, external_allow_attachments=True)
+    path = f"/api/external-cards/{token}/answer"
+
+    def send(answer: dict, *files):
+        return client.post(path, files=[
+            ("answer", (None, json.dumps(answer))), *(("files", (name, b"x")) for name in files)
+        ])
+
+    r = send({}, "a.txt", "b.txt")
+    assert r.status_code == 200, r.text
+    first = r.json()["external_answer"]
+    dropped, kept = (a["id"] for a in first["attachments"])
+    replaces = {"replaces": first["answered_ts"]}
+    assert send({**replaces, "keep_attachment_ids": ["att-000000000000"]}, "c.txt").status_code == 400
+    assert send({**replaces, "keep_attachment_ids": [kept]}, *["c.txt"] * 5).status_code == 400
+    r = send({**replaces, "keep_attachment_ids": [kept]}, "c.txt")
+    assert r.status_code == 200, r.text
+    assert [a["filename"] for a in r.json()["external_answer"]["attachments"]] == ["b.txt", "c.txt"], r.text
+    for att_id, want in ((dropped, 404), (kept, 200)):
+        r = client.get(f"/api/chat/attachment/{att_id}", headers=_auth(owner_token))
+        assert r.status_code == want, r.text
+
+
+def test_an_outside_secret_and_a_message_take_each_others_place(client, owner_token, asker):
+    card_id, token = _open_external_card(client, owner_token, asker, kind="secret", options=[])
+    reveal = f"/api/reply-cards/{card_id}/external-answer/secret/reveal"
+    r = client.post(f"/api/external-cards/{token}/secret", json={"value": "dummy-first"})
+    assert r.status_code == 200, r.text
+    replaces = {"replaces": r.json()["external_answer"]["answered_ts"]}
+    assert client.post(f"/api/external-cards/{token}/secret", json={"value": "dummy-x"}).status_code == 409
+    r = client.post(f"/api/external-cards/{token}/answer", json={"text": "ask Bo", **replaces})
+    assert r.status_code == 200, r.text
+    assert client.post(reveal, headers=_auth(owner_token)).status_code == 409
+    replaces = {"replaces": r.json()["external_answer"]["answered_ts"]}
+    r = client.post(f"/api/external-cards/{token}/secret", json={"value": _SECRET_VALUE, **replaces})
+    assert r.status_code == 200 and _SECRET_VALUE not in r.text, r.text
+    assert r.json()["external_answer"]["text"] == ""
+    r = client.post(reveal, headers=_auth(owner_token))
+    assert r.status_code == 200 and r.json() == {"value": _SECRET_VALUE}, r.text
 
 
 def test_a_card_the_owner_answers_first_still_shows_its_question_outside(client, owner_token, asker):
@@ -1504,7 +1588,7 @@ def test_whom_an_external_card_waits_for_changes_before_and_after_the_card_is_se
     assert r.status_code == 200, r.text
     assert change({"waiting_for": "Under review"}) == 200
     assert waiting_for() == "Under review"
-    r = client.post(f"/api/reply-cards/{card_id}/external-answer/confirm", headers=_auth(owner_token))
+    r = _confirm_external(client, owner_token, card_id)
     assert r.status_code == 200, r.text
     assert change({"waiting_for": "Answered on Friday"}) == 200
     assert waiting_for() == "Answered on Friday"
@@ -1534,10 +1618,11 @@ def test_files_from_outside_reach_members_only_once_confirmed(client, owner_toke
     assert send(*[(f"{n}.txt", b"x") for n in range(6)]).status_code == 400
     assert send().status_code == 400
     r = send(("floor-plan.pdf", b"x"), ("notes.txt", b"hello"))
-    assert r.status_code == 200 and r.json() == {"state": "review"}, r.text
+    assert r.status_code == 200 and r.json()["state"] == "review", r.text
     assert allow(False) == 409
-    seen = client.get(f"/api/external-cards/{token}").json()
-    assert seen["external_answer"]["attachment_names"] == ["floor-plan.pdf", "notes.txt"], seen
+    assert limits() is not None
+    seen = client.get(f"/api/external-cards/{token}").json()["external_answer"]["attachments"]
+    assert [(a["filename"], a["size_bytes"]) for a in seen] == [("floor-plan.pdf", 1), ("notes.txt", 5)], seen
 
     read = _get_card(client, owner_token, card_id)["external_answer"]["attachments"]
     assert [a["filename"] for a in read] == ["floor-plan.pdf", "notes.txt"], read
@@ -1545,7 +1630,7 @@ def test_files_from_outside_reach_members_only_once_confirmed(client, owner_toke
         body = client.get(path, headers=_auth(asker.token)).text
         assert "floor-plan" not in body and read[0]["id"] not in body, body
 
-    r = client.post(f"/api/reply-cards/{card_id}/external-answer/confirm", headers=_auth(owner_token))
+    r = _confirm_external(client, owner_token, card_id)
     assert r.status_code == 200, r.text
     assert _get_card(client, asker.token, card_id)["external_answer"]["attachments"] == read
     r = client.get(f"/api/chat/attachment/{read[1]['id']}", headers=_auth(asker.token))
@@ -1600,7 +1685,7 @@ def test_after_the_answer_only_the_link_can_be_stopped(client, owner_token, aske
     assert client.get(f"/api/external-cards/{token}").status_code == 404
     card = _get_card(client, owner_token, card_id)
     assert card["external"]["link"] is None and card["external_answer"]["text"] == "Friday", card
-    r = client.post(f"/api/reply-cards/{card_id}/external-answer/confirm", headers=_auth(owner_token))
+    r = _confirm_external(client, owner_token, card_id)
     assert r.status_code == 200, r.text
     assert _get_card(client, asker.token, card_id)["external_answer"]["text"] == "Friday"
 

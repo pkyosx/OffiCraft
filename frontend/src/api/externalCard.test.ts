@@ -16,7 +16,13 @@ const WIRE_CARD = {
   attachments: [{ id: "att-1", filename: "a.html", mime: "text/html", is_image: false }],
   text_max_chars: 2000,
   attachment_limits: { max_count: 5, max_bytes: 1000 },
-  external_answer: { option_idxs: [1], text: "", attachment_names: ["plan.pdf"], secret_provided: false },
+  external_answer: {
+    answered_ts: 1700000000.25,
+    option_idxs: [1],
+    text: "",
+    attachments: [{ id: "att-2", filename: "plan.pdf", size_bytes: 12 }],
+    secret_provided: false,
+  },
   look: {
     theme: "custom-0",
     schedule: [{ start: "18:30", theme: "officraft-illustrated-night" }],
@@ -24,6 +30,15 @@ const WIRE_CARD = {
     custom_themes: [{ colors: { "--color-bg": "#123456" }, has_background: true, background_mode: "sides" }],
   },
 };
+
+const ANSWER = {
+  answeredTs: 1700000000.25,
+  optionIdxs: [1],
+  text: "",
+  attachments: [{ id: "att-2", filename: "plan.pdf", size: 12 }],
+  secretProvided: false,
+};
+const RECEIPT = { state: "review", external_answer: WIRE_CARD.external_answer };
 
 const sent: { method: string; url: string; auth: string | null; body: unknown }[] = [];
 let answer: { status: number; body: unknown };
@@ -79,7 +94,7 @@ describe("the external person's calls", () => {
       ],
       textMaxChars: 2000,
       attachmentLimits: { maxCount: 5, maxBytes: 1000 },
-      externalAnswer: { optionIdxs: [1], text: "", attachmentNames: ["plan.pdf"], secretProvided: false },
+      externalAnswer: ANSWER,
       look: {
         theme: "custom-0",
         schedule: [{ start: "18:30", theme: "officraft-illustrated-night" }],
@@ -90,15 +105,26 @@ describe("the external person's calls", () => {
     expect(sent).toEqual([{ method: "GET", url: "/api/external-cards/tok%2F1", auth: null, body: null }]);
   });
 
-  it("answers with no sign-in", async () => {
-    answer = { status: 200, body: { state: "review" } };
-    await httpApi.answerExternalCard("tok", { optionIdxs: [1] });
+  it("answers with no sign-in, and reads back the answer as stored", async () => {
+    answer = { status: 200, body: RECEIPT };
+    expect(await httpApi.answerExternalCard("tok", { optionIdxs: [1] })).toEqual(ANSWER);
     await httpApi.answerExternalCard("tok", { text: "later" });
-    await httpApi.provideExternalCardSecret("tok", "key-1");
+    expect(await httpApi.provideExternalCardSecret("tok", "key-1")).toEqual(ANSWER);
+    const first = { replaces: null, keep_attachment_ids: null };
     expect(sent).toEqual([
-      { method: "POST", url: "/api/external-cards/tok/answer", auth: null, body: { option_idxs: [1], text: "" } },
-      { method: "POST", url: "/api/external-cards/tok/answer", auth: null, body: { option_idxs: null, text: "later" } },
-      { method: "POST", url: "/api/external-cards/tok/secret", auth: null, body: { value: "key-1" } },
+      { method: "POST", url: "/api/external-cards/tok/answer", auth: null, body: { option_idxs: [1], text: "", ...first } },
+      { method: "POST", url: "/api/external-cards/tok/answer", auth: null, body: { option_idxs: null, text: "later", ...first } },
+      { method: "POST", url: "/api/external-cards/tok/secret", auth: null, body: { value: "key-1", replaces: null } },
+    ]);
+  });
+
+  it("names the answer it replaces, to the last digit, and the files that stay", async () => {
+    answer = { status: 200, body: RECEIPT };
+    await httpApi.answerExternalCard("tok", { text: "b", replaces: 1798252351.1015441, keepAttachmentIds: ["att-2"] });
+    await httpApi.provideExternalCardSecret("tok", "key-2", 1798252351.1015441);
+    expect(sent.map((r) => r.body)).toEqual([
+      { option_idxs: null, text: "b", replaces: 1798252351.1015441, keep_attachment_ids: ["att-2"] },
+      { value: "key-2", replaces: 1798252351.1015441 },
     ]);
   });
 
@@ -106,7 +132,7 @@ describe("the external person's calls", () => {
     const fetched: [string, RequestInit][] = [];
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
       fetched.push([url, init]);
-      return new Response(`{"state":"review"}`, { status: 200 });
+      return new Response(JSON.stringify(RECEIPT), { status: 200 });
     });
     await httpApi.answerExternalCard("tok", {
       text: "both",
@@ -125,7 +151,7 @@ describe("the external person's calls", () => {
       part instanceof File ? [name, part.name, part.size] : [name, part],
     );
     expect(parts).toEqual([
-      ["answer", `{"option_idxs":null,"text":"both"}`],
+      ["answer", `{"option_idxs":null,"text":"both","replaces":null,"keep_attachment_ids":null}`],
       ["files", "a.txt", 1],
       ["files", "圖.png", 2],
     ]);
@@ -172,11 +198,11 @@ describe("the owner's calls", () => {
     const want = { id: "rc-1", status: "answered", answer: null, answeredTs: 9, expiredTs: null };
     expect(await httpApi.turnBackExternalReplyCard("rc-1")).toMatchObject(want);
     expect(await httpApi.revokeExternalLink("rc-1")).toMatchObject(want);
-    expect(await httpApi.confirmExternalAnswer("rc-1")).toMatchObject(want);
-    expect(sent.map(({ method, url }) => `${method} ${url}`)).toEqual([
-      "DELETE /api/reply-cards/rc-1/external",
-      "DELETE /api/reply-cards/rc-1/external-link",
-      "POST /api/reply-cards/rc-1/external-answer/confirm",
+    expect(await httpApi.confirmExternalAnswer("rc-1", 1798252351.1015441)).toMatchObject(want);
+    expect(sent.map(({ method, url, body }) => [`${method} ${url}`, body])).toEqual([
+      ["DELETE /api/reply-cards/rc-1/external", null],
+      ["DELETE /api/reply-cards/rc-1/external-link", null],
+      ["POST /api/reply-cards/rc-1/external-answer/confirm", { answered_ts: 1798252351.1015441 }],
     ]);
   });
 

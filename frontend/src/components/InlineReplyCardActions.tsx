@@ -7,14 +7,14 @@ import { useState, type ReactNode } from "react";
 import { useI18n } from "../i18n";
 import { api } from "../api";
 import type { ReplyCard, ReplyCardExternalPatch, ReplyCardExternalWrite, ReplyCardRow } from "../api/adapter";
-import { awaitsExternal, replyCardActionKeys, type ReplyCardActionKey } from "../lib/externalCard";
+import { replyCardActionKeys, type ReplyCardActionKey } from "../lib/externalCard";
 import {
   mergeReplyCardExternal,
   mergeReplyCardWrite,
   withoutExternalLink,
   withoutExternalSide,
 } from "../lib/replyCardReceipt";
-import { cardChangedMeanwhile, turnReplyCardExternal } from "../lib/turnReplyCardExternal";
+import { cardChangedMeanwhile, cardWithChangedAnswer, turnReplyCardExternal } from "../lib/turnReplyCardExternal";
 import {
   ChatMessageCopyButton,
   ChatMessageCopyStatus,
@@ -75,7 +75,7 @@ export interface InlineReplyCardActions {
   /** Drawn wherever the card is, outside it. */
   dialogs: ReactNode;
   updateExternal: (change: ReplyCardExternalPatch) => Promise<void>;
-  confirmExternal: () => Promise<void>;
+  confirmExternal: (answeredTs: number) => Promise<void>;
 }
 
 export function useInlineReplyCardActions({
@@ -128,10 +128,17 @@ export function useInlineReplyCardActions({
       if (receipt.link) setLinkWindow({ cardId, link: receipt.link, answerable: true, fromMenu });
     }, null);
 
-  const confirmExternal = async () => {
+  const confirmExternal = async (answeredTs: number) => {
     await write(async () => {
-      const receipt = await api.confirmExternalAnswer(cardId);
-      onWrite((c) => mergeReplyCardWrite(c, receipt));
+      try {
+        const receipt = await api.confirmExternalAnswer(cardId, answeredTs);
+        onWrite((c) => mergeReplyCardWrite(c, receipt));
+      } catch (e) {
+        const changed = await cardWithChangedAnswer(e, cardId, answeredTs);
+        if (!changed) throw e;
+        // The answer's own place says that it has changed.
+        onWrite(() => changed);
+      }
     }, t.replies.confirmExternalError);
     // A secret's deadline is not on the receipt.
     await reread();
@@ -178,7 +185,7 @@ export function useInlineReplyCardActions({
       label: t.replies.externalLink,
       Icon: ShowExternalLinkActionIcon,
       run: (fromMenu) =>
-        setLinkWindow({ cardId, link, answerable: card !== undefined && awaitsExternal(card), fromMenu }),
+        setLinkWindow({ cardId, link, answerable: card?.status === "waiting", fromMenu }),
     },
     turnBack: {
       label: t.replies.turnBack,

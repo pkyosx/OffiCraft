@@ -41,7 +41,7 @@ func TestMigration00140(t *testing.T) {
 	wantOwnerCards()
 	c, err := getReplyCardOn(db, "rc-1")
 	if err != nil || c == nil || c.IsExternal || answeredExternally(*c) || c.ExternalWaitingFor != "" ||
-		c.ExternalAllowAttachments || c.ExternalAnswerAttachments != nil || c.ExternalLinkRevoked {
+		c.ExternalAllowAttachments || c.ExternalAnswerAttachments != nil || c.ExternalLinkRevoked || c.ExternalFirstAnsweredTS != 0 {
 		t.Fatalf("an existing card reads back as %+v, %v; want an owner card", c, err)
 	}
 	if err := goose.DownTo(db, "migrations", 139); err != nil {

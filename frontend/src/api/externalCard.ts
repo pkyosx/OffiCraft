@@ -11,18 +11,17 @@ import { toReplyCardOption } from "./mappers";
 
 type WireAttachment = components["schemas"]["ExternalCardAttachmentDTO"];
 type WireAnswer = components["schemas"]["ExternalCardAnswerDTO"];
+type WireReceipt = components["schemas"]["ExternalCardAnswerReceiptDTO"];
 
 const cardPath = (token: string) => `/api/external-cards/${encodeURIComponent(token)}`;
 
-const toAnswer = (w: WireAnswer | null | undefined): ExternalCardAnswerView | null =>
-  w
-    ? {
-        optionIdxs: w.option_idxs,
-        text: w.text ?? "",
-        attachmentNames: w.attachment_names ?? [],
-        secretProvided: w.secret_provided ?? false,
-      }
-    : null;
+const toAnswer = (w: WireAnswer): ExternalCardAnswerView => ({
+  answeredTs: w.answered_ts,
+  optionIdxs: w.option_idxs,
+  text: w.text ?? "",
+  attachments: w.attachments.map((a) => ({ id: a.id, filename: a.filename, size: a.size_bytes })),
+  secretProvided: w.secret_provided ?? false,
+});
 
 export function toExternalCard(token: string, w: WireExternalCard): ExternalCardView {
   return {
@@ -43,7 +42,7 @@ export function toExternalCard(token: string, w: WireExternalCard): ExternalCard
     attachmentLimits: w.attachment_limits
       ? { maxCount: w.attachment_limits.max_count, maxBytes: w.attachment_limits.max_bytes }
       : null,
-    externalAnswer: toAnswer(w.external_answer),
+    externalAnswer: w.external_answer ? toAnswer(w.external_answer) : null,
     look: w.look
       ? {
           theme: w.look.theme,
@@ -85,33 +84,44 @@ export async function fetchExternalCardBackground(token: string, index: number):
   return res.blob();
 }
 
-async function post(token: string, leaf: "answer" | "secret", body: object | FormData): Promise<void> {
+async function post(
+  token: string,
+  leaf: "answer" | "secret",
+  body: object | FormData,
+): Promise<ExternalCardAnswerView> {
   const isForm = body instanceof FormData;
-  await request(`${cardPath(token)}/${leaf}`, `/api/external-cards/{token}/${leaf}`, {
+  const res = await request(`${cardPath(token)}/${leaf}`, `/api/external-cards/{token}/${leaf}`, {
     method: "POST",
     // The browser names a form's type itself, with the boundary in it.
     headers: { ...(isForm ? {} : { "Content-Type": "application/json" }), Accept: "application/json" },
     body: isForm ? body : JSON.stringify(body),
   });
+  return toAnswer(((await res.json()) as WireReceipt).external_answer);
 }
 
 export async function postExternalCardAnswer(
   token: string,
   answer: ExternalCardAnswerInput,
-): Promise<void> {
+): Promise<ExternalCardAnswerView> {
   const body: WireExternalCardAnswerPost = {
     option_idxs: answer.optionIdxs?.length ? answer.optionIdxs : null,
     text: answer.text ?? "",
+    replaces: answer.replaces ?? null,
+    keep_attachment_ids: answer.keepAttachmentIds ?? null,
   };
   if (!answer.files?.length) return post(token, "answer", body);
   const form = new FormData();
   // The server takes the answer first, then the files.
   form.append("answer", JSON.stringify(body));
   for (const { file, filename } of answer.files) form.append("files", file, filename);
-  await post(token, "answer", form);
+  return post(token, "answer", form);
 }
 
-export async function postExternalCardSecret(token: string, value: string): Promise<void> {
-  const body: components["schemas"]["ReplyCardSecretProvideDTO"] = { value };
-  await post(token, "secret", body);
+export async function postExternalCardSecret(
+  token: string,
+  value: string,
+  replaces?: number,
+): Promise<ExternalCardAnswerView> {
+  const body: components["schemas"]["ExternalCardSecretPostDTO"] = { value, replaces: replaces ?? null };
+  return post(token, "secret", body);
 }

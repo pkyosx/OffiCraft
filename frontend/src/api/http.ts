@@ -2127,11 +2127,12 @@ export const httpApi: Api = {
     );
   },
 
-  async confirmExternalAnswer(id: string): Promise<ReplyCardWriteReceipt> {
+  async confirmExternalAnswer(id: string, answeredTs: number): Promise<ReplyCardWriteReceipt> {
     return toReplyCardWriteReceipt(
       unwrap(
         await client.POST("/api/reply-cards/{card_id}/external-answer/confirm", {
           params: { path: { card_id: id } },
+          body: { answered_ts: answeredTs },
         }),
       ),
     );

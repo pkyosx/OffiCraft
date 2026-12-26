@@ -253,9 +253,9 @@ const REGISTRY = [
   {
     file: "components/InlineReplyCardActions.tsx",
     kind: "await",
-    count: 12,
+    count: 13,
     verdict:
-      "voiding a card and handing it to someone outside, changing its settings, taking it back, confirming and revoking: each folds its receipt by card id into the one keyed card it was pressed on, and a refused one only reads that card again",
+      "voiding a card and handing it to someone outside, changing its settings, taking it back, confirming and revoking: each folds its receipt by card id into the one keyed card it was pressed on, and a refused one only reads that card again, or puts the card it was just read as in the place of the one with that id",
   },
   {
     file: "components/ReplyCardActionPopover.tsx",
@@ -267,16 +267,16 @@ const REGISTRY = [
   {
     file: "lib/turnReplyCardExternal.ts",
     kind: ".then/.catch/.finally",
-    count: 1,
+    count: 2,
     verdict:
-      "turns a failed read of the card into 'not refused for the address'; writes nothing",
+      "turns a failed read of the card into 'not refused for the address', or 'its answer has not changed'; writes nothing",
   },
   {
     file: "lib/turnReplyCardExternal.ts",
     kind: "await",
-    count: 4,
+    count: 5,
     verdict:
-      "returns the receipt to its caller, which folds it by card id. Writes nothing itself",
+      "returns the receipt, or the card read again after a refused approval, to its caller, which folds it by card id. Writes nothing itself",
   },
   {
     file: "components/ReplyCardBody.tsx",

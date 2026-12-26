@@ -441,7 +441,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
 
   it.each([
     ["waiting for someone outside", injectAsked, "external", "任何取得此連結的人皆可回覆，無須登入。"],
-    ["they answered", () => injectReview(), "waiting", "任何取得此連結的人皆可檢視這張卡，無須登入。"],
+    ["they answered, and can still change it", () => injectReview(), "waiting", "任何取得此連結的人皆可回覆，無須登入。"],
     ["confirmed", () => injectConfirmed(), "answered", "任何取得此連結的人皆可檢視這張卡，無須登入。"],
   ] as const)("the link of a card %s is shown again at any time", async (_, seed, tab, hint) => {
     seed();
@@ -865,6 +865,60 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     expect(button("核准送出")).toBeTruthy();
     fireEvent.click(button("重新決定"));
     expect(ticked()).toEqual(["false", "true", "false"]);
+  });
+
+  it("核准送出 on an answer that changed since does not go through; the new one shows, with a line, and can be approved", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    // Without live updates only the refusal can bring the change.
+    vi.spyOn(mockApi, "subscribeEvents").mockReturnValue(() => {});
+    injectReview();
+    await open("waiting");
+    const seen = (await stored()).external!.answeredTs!;
+    await act(async () => void (await mockApi.answerExternalCard("tok", { optionIdxs: [0], replaces: seen })));
+    expect(answerText()).toBe("外部回覆拿掉欄位");
+    expect(screen.queryByTestId("external-answer-changed")).toBeNull();
+    fireEvent.click(button("核准送出"));
+    await waitFor(() => expect(answerText()).toBe("外部回覆保留欄位"));
+    expect(screen.getByTestId("external-answer-changed").textContent).toBe("對方剛才改了回覆，請再看一次");
+    expect(screen.queryByText("這張卡剛才已經有變更，請先看最新的內容"), "said once, on the answer").toBeNull();
+    expect(screen.queryByText("核准送出失敗，請稍後重試")).toBeNull();
+    expect((await stored()).status).toBe("waiting");
+    await waitFor(() => expect(button("核准送出").disabled).toBe(false));
+    fireEvent.click(button("核准送出"));
+    await waitFor(async () => expect((await stored()).status).toBe("answered"));
+    expect((await stored()).externalAnswer).toMatchObject({ optionIdxs: [0] });
+  });
+
+  it("核准送出 on a card that was settled elsewhere says that the card has changed", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(mockApi, "subscribeEvents").mockReturnValue(() => {});
+    injectReview();
+    await open("waiting");
+    await act(async () => void (await mockApi.answerReplyCard(CARD_ID, { text: "先留", attachments: [] })));
+    fireEvent.click(button("核准送出"));
+    expect(await screen.findByText("這張卡剛才已經有變更，請先看最新的內容")).toBeTruthy();
+    expect((await stored()).answer?.text).toBe("先留");
+  });
+
+  it("an answer they change while the owner has the card open is replaced on the spot, and says so", async () => {
+    injectReview();
+    await open("waiting");
+    const seen = (await stored()).external!.answeredTs!;
+    await act(async () => void (await mockApi.answerExternalCard("tok", { text: "改成這樣", replaces: seen })));
+    await waitFor(() => expect(answerText()).toBe("外部回覆改成這樣"));
+    expect(screen.getByTestId("external-answer-changed").textContent).toBe("對方剛才改了回覆，請再看一次");
+    fireEvent.click(button("核准送出"));
+    await waitFor(async () => expect((await stored()).status).toBe("answered"));
+  });
+
+  it("a secret on show is masked again once they replace it", async () => {
+    injectReview(SECRET);
+    await open("waiting");
+    fireEvent.click(button("顯示內容"));
+    await screen.findByText("mock-not-a-real-secret");
+    const seen = (await stored()).external!.answeredTs!;
+    await act(async () => void (await mockApi.provideExternalCardSecret("tok", "another", seen)));
+    await waitFor(() => expect(answerText()).toBe("外部回覆已提供••••••••••••"));
   });
 
   it("核准送出 pressed twice passes the answer on once", async () => {

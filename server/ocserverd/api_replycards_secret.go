@@ -153,31 +153,38 @@ func stampSecretCardProvided(card *ReplyCard, now float64, ttl int) {
 	card.SecretDestroyAfterTS = now + float64(ttl)
 }
 
-// The shared body decoders quote the JSON error, and a bad escape inside the
-// value makes that error quote a character of the value. So nothing the decoder
-// says about this body reaches the wire.
 func decodeProvidedSecret(w http.ResponseWriter, r *http.Request) (value, problem string, ok bool) {
+	var body ReplyCardSecretProvideDTO
+	if !decodeSecretBody(w, r, &body, "one string field, value") {
+		return "", "", false
+	}
+	return body.Value, validateSecretValue(body.Value), true
+}
+
+// decodeSecretBody: the shared body decoders quote the JSON error, and a bad
+// escape inside the value makes that error quote a character of the value. So
+// nothing the decoder says about this body reaches the wire, only its `shape`.
+func decodeSecretBody(w http.ResponseWriter, r *http.Request, body any, shape string) bool {
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, replyCardSecretBodyBytes))
 	if err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
 			writeError(w, http.StatusBadRequest, "value is over the "+strconv.Itoa(secretValueMaxChars)+"-char limit")
-			return "", "", false
+			return false
 		}
 		writeError(w, http.StatusUnprocessableEntity, "could not read request body")
-		return "", "", false
+		return false
 	}
-	var body ReplyCardSecretProvideDTO
-	if _, err := decodeJSONStrict(raw, &body, "value"); err != nil {
+	if _, err := decodeJSONStrict(raw, body, "value"); err != nil {
 		var missing missingJSONFieldError
 		if errors.As(err, &missing) {
 			writeError(w, http.StatusUnprocessableEntity, err.Error())
-			return "", "", false
+			return false
 		}
-		writeError(w, http.StatusUnprocessableEntity, "invalid request body: expected a JSON object with one string field, value")
-		return "", "", false
+		writeError(w, http.StatusUnprocessableEntity, "invalid request body: expected a JSON object with "+shape)
+		return false
 	}
-	return body.Value, validateSecretValue(body.Value), true
+	return true
 }
 
 // revealTarget is one id of a reveal, resolved: a stored secret, or a secret

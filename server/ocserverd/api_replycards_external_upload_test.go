@@ -64,7 +64,7 @@ func (f apiTestExternalFixture) upload(t *testing.T, token, answer string, files
 	if status != http.StatusOK {
 		t.Fatalf("upload: %d %v", status, data)
 	}
-	apiWantBody(t, data, map[string]any{"state": "review"})
+	apiTestWantAnswerReceipt(t, data)
 }
 
 func (f apiTestExternalFixture) openForFiles(t *testing.T) (id, token string) {
@@ -120,7 +120,7 @@ func (b *apiTestEndlessFile) Read(p []byte) (int, error) {
 func TestExternalAnswerWithFiles(t *testing.T) {
 	limits := map[string]any{"max_count": 5, "max_bytes": 20971520}
 
-	t.Run("the link offers attachments only while they are allowed and the card is open", func(t *testing.T) {
+	t.Run("the link offers attachments only while they are allowed and the card takes an answer", func(t *testing.T) {
 		f := newAPITestExternalFixture(t)
 		id := f.open(t, f.kip)
 		token := f.link(t, id)
@@ -142,7 +142,9 @@ func TestExternalAnswerWithFiles(t *testing.T) {
 		want("external once more", nil)
 		f.mustWrite(t, "PATCH", id, "/external", `{"allow_attachments":true}`)
 		f.answer(t, token, `{"text":"Friday"}`)
-		want("answered", nil)
+		want("answered, until the owner settles it", limits)
+		f.confirm(t, id)
+		want("settled", nil)
 	})
 
 	t.Run("the owner reads the files first, members once they are confirmed, and the sender only their names", func(t *testing.T) {
@@ -176,7 +178,8 @@ func TestExternalAnswerWithFiles(t *testing.T) {
 		if card := f.card(t, id, f.kip); card["external_answer"] != nil {
 			t.Errorf("the member reads %v before the owner confirmed", card["external_answer"])
 		}
-		said := map[string]any{"option_idxs": []any{1}, "text": "both attached", "attachment_names": []any{"plan.html", "photo.PNG"}, "secret_provided": false}
+		said := map[string]any{"answered_ts": apiAnyNumber, "option_idxs": []any{1}, "text": "both attached", "secret_provided": false, "attachments": []any{
+			map[string]any{"id": apiAnyString, "filename": "plan.html", "size_bytes": 11}, map[string]any{"id": apiAnyString, "filename": "photo.PNG", "size_bytes": 4}}}
 		_, seen := f.outside(t, "GET", token, "")
 		apiWantValue(t, "what the sender sees", seen["external_answer"], said)
 		sent := f.card(t, id, f.owner)["external_answer"].(map[string]any)["attachments"].([]any)[0].(map[string]any)["id"].(string)
@@ -202,6 +205,69 @@ func TestExternalAnswerWithFiles(t *testing.T) {
 		if atts := f.card(t, id, f.owner)["external_answer"].(map[string]any)["attachments"].([]any); len(atts) != 1 {
 			t.Errorf("the owner reads %v, want the one file", atts)
 		}
+	})
+
+	t.Run("a changed answer keeps the files it names, in their order, before the new ones, and the others are deleted", func(t *testing.T) {
+		f := newAPITestExternalFixture(t)
+		question := apiTestUploadNamed(t, f, "question.txt", "x")
+		id := apiTestOpenReplyCard(t, f.h, f.kip, `{"attachments":[{"id":"`+question+`"}],`+strings.TrimPrefix(apiTestAskFilesBody, "{")+`null}`)
+		token := f.link(t, id)
+		files := func() (names, ids []string) {
+			t.Helper()
+			_, seen := f.outside(t, "GET", token, "")
+			for _, a := range seen["external_answer"].(map[string]any)["attachments"].([]any) {
+				names = append(names, a.(map[string]any)["filename"].(string))
+				ids = append(ids, a.(map[string]any)["id"].(string))
+			}
+			return names, ids
+		}
+		wantFiles := func(stage string, want ...string) {
+			t.Helper()
+			if names, _ := files(); strings.Join(names, " ") != strings.Join(want, " ") {
+				t.Errorf("%s: %v, want %v", stage, names, want)
+			}
+			f.wantStoredFiles(t, 1+len(want))
+		}
+		f.upload(t, token, `{}`, apiTestOutsideFile{"a.txt", "a"}, apiTestOutsideFile{"b.txt", "b"}, apiTestOutsideFile{"c.txt", "c"})
+		_, ids := files()
+
+		f.upload(t, token, `{"replaces":`+f.version(t, id)+`,"keep_attachment_ids":["`+ids[2]+`","`+ids[0]+`"]}`, apiTestOutsideFile{"d.txt", "d"})
+		wantFiles("one dropped, one added", "a.txt", "c.txt", "d.txt")
+		if status, _ := apiJSON(t, f.h, "GET", "/api/chat/attachment/"+ids[1], f.owner, ""); status != http.StatusNotFound {
+			t.Errorf("the dropped file: want 404, got %d", status)
+		}
+
+		for name, sent := range map[string]string{"dropped earlier": ids[1], "of the question": question, "of nothing": "att-000000000000"} {
+			status, data := f.outside(t, "POST", token+"/answer", `{"text":"x","replaces":`+f.version(t, id)+`,"keep_attachment_ids":["`+ids[0]+`","`+sent+`"]}`)
+			if status != http.StatusBadRequest || apiErrorMessage(t, data) != "keep_attachment_ids names a file that the answer does not have" {
+				t.Errorf("a file %s: got %d %v", name, status, data)
+			}
+		}
+		small := apiTestOutsideFile{"e.txt", "e"}
+		if status, data := f.sendFiles(t, token, `{"replaces":`+f.version(t, id)+`,"keep_attachment_ids":["`+ids[0]+`","`+ids[2]+`"]}`, small, small, small, small); status != 400 ||
+			apiErrorMessage(t, data) != "at most 5 files may be sent with an answer" {
+			t.Errorf("two kept and four new: got %d %v", status, data)
+		}
+		wantFiles("after what was refused", "a.txt", "c.txt", "d.txt")
+
+		f.change(t, id, `"keep_attachment_ids":["`+ids[0]+`"]`)
+		wantFiles("a kept file alone is an answer", "a.txt")
+		f.upload(t, token, `{"replaces":`+f.version(t, id)+`,"keep_attachment_ids":["`+ids[0]+`"]}`, small, small, small, small)
+		wantFiles("one kept and four new", "a.txt", "e.txt", "e.txt", "e.txt", "e.txt")
+		f.change(t, id, `"text":"no files"`)
+		wantFiles("none kept")
+	})
+
+	t.Run("a dropped file that the owner has used elsewhere stays there", func(t *testing.T) {
+		f := newAPITestExternalFixture(t)
+		id, token := f.openForFiles(t)
+		f.upload(t, token, `{}`, apiTestOutsideFile{"a.txt", "a"})
+		sent := f.card(t, id, f.owner)["external_answer"].(map[string]any)["attachments"].([]any)[0].(map[string]any)["id"].(string)
+		if status, data := apiJSON(t, f.h, "POST", "/api/chat", f.owner, `{"to":"kip","body":"see this","attachments":[{"id":"`+sent+`"}]}`); status != 200 {
+			t.Fatalf("chat: %d %v", status, data)
+		}
+		f.change(t, id, `"text":"no file"`)
+		f.wantStoredFiles(t, 1)
 	})
 
 	t.Run("a file alone answers a card of any kind, and is no secret's value", func(t *testing.T) {
@@ -302,8 +368,8 @@ func TestExternalUploadRefusals(t *testing.T) {
 	t.Run("the link, the card and the setting are judged before the body is read", func(t *testing.T) {
 		f := newAPITestExternalFixture(t)
 		off := f.link(t, f.open(t, f.kip))
-		_, answered := f.openForFiles(t)
-		f.answer(t, answered, `{"text":"Friday"}`)
+		settled, answered := f.openForFiles(t)
+		f.settle(t, settled, `{"text":"Friday"}`)
 		for token, want := range map[string]struct {
 			status  int
 			message string
@@ -317,6 +383,25 @@ func TestExternalUploadRefusals(t *testing.T) {
 				t.Errorf("want %d %q, got %d %v", want.status, want.message, status, data)
 			}
 		}
+	})
+
+	t.Run("a change that does not name the current answer is refused before its files are read", func(t *testing.T) {
+		apiTestSmallUploads(t, 1000)
+		f := newAPITestExternalFixture(t)
+		_, token := f.openForFiles(t)
+		f.upload(t, token, `{}`, small)
+		for _, answer := range []string{`{}`, `{"replaces":5}`} {
+			contentType, whole := apiTestUploadBody(t, answer, apiTestOutsideFile{"a.txt", "END"})
+			endless := &apiTestEndlessFile{head: bytes.NewReader(whole[:bytes.Index(whole, []byte("END"))])}
+			status, data := apiTestSendForm(t, f.h, token, contentType, endless)
+			if status != http.StatusConflict || apiErrorMessage(t, data) != "this question has already been answered" {
+				t.Errorf("%s: want 409, got %d %v", answer, status, data)
+			}
+			if endless.read > 16<<10 {
+				t.Errorf("%s: %d bytes were read", answer, endless.read)
+			}
+		}
+		f.wantStoredFiles(t, 1)
 	})
 
 	t.Run("a card receives one upload at a time, and another card is not held up", func(t *testing.T) {
@@ -346,6 +431,21 @@ func TestExternalUploadRefusals(t *testing.T) {
 		if status != http.StatusOK {
 			t.Errorf("the first upload: want 200, got %d", status)
 		}
+	})
+
+	t.Run("nor may a change come in beside another", func(t *testing.T) {
+		f := newAPITestExternalFixture(t)
+		id, token := f.openForFiles(t)
+		f.answer(t, token, `{"text":"Friday"}`)
+		if !f.api.externalUploads.take(id) {
+			t.Fatal("the card is receiving files already")
+		}
+		answer := `{"replaces":` + f.version(t, id) + `}`
+		if status, data := f.sendFiles(t, token, answer, small); status != http.StatusTooManyRequests {
+			t.Errorf("want 429, got %d %v", status, data)
+		}
+		f.api.externalUploads.free(id)
+		f.upload(t, token, answer, small)
 	})
 
 	t.Run("a sender who stalls is cut off, and can then send again", func(t *testing.T) {

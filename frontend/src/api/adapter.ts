@@ -396,8 +396,9 @@ export interface ReplyCardExternalView {
   waitingFor: string;
   /** Whether the person asked may attach files. */
   allowAttachments: boolean;
-  /** When the person asked answered. On a waiting card that answer is the owner's
-   * to confirm, and no member reads it yet. */
+  /** When the person asked answered, or last changed the answer, which makes it the
+   * answer's version. On a waiting card that answer is the owner's to confirm, and
+   * no member reads it yet. */
   answeredTs: number | null;
   /** Null unless the link works right now. */
   link: string | null;
@@ -461,7 +462,7 @@ export interface ExternalCardLookView {
 }
 
 /** A card as the holder of its link reads it (wire `ExternalCardDTO`). `review`:
- * answered through the link, not settled yet; `handled`: answered through the
+ * answered through the link, not settled yet, so the answer can still be changed; `handled`: answered through the
  * link and settled; `taken`: the owner answered first. A `taken` or `closed` card
  * carries no content. */
 export interface ExternalCardView {
@@ -488,15 +489,28 @@ export interface AttachmentLimits {
   maxBytes: number;
 }
 
-/** The answer as the person who gave it reads it: of their files, the names. */
+/** The answer as the person who gave it reads it: their files can be named, not opened. */
 export interface ExternalCardAnswerView extends ReplyCardAnswerPartsView {
-  attachmentNames: string[];
+  /** Which version of the answer this is: every change gets a later one. */
+  answeredTs: number;
+  attachments: ExternalCardAnswerFileView[];
+}
+
+export interface ExternalCardAnswerFileView {
+  id: string;
+  filename: string;
+  /** In bytes. */
+  size: number;
 }
 
 export interface ExternalCardAnswerInput {
   optionIdxs?: number[];
   text?: string;
   files?: { file: Blob; filename: string }[];
+  /** `answeredTs` of the answer this one replaces whole; left out for the first. */
+  replaces?: number;
+  /** Which files of that answer stay; the others are deleted. */
+  keepAttachmentIds?: string[];
 }
 
 /** Where a `secret` card's value stands (wire `ReplyCardSecretDTO`). Never the value. */
@@ -2805,9 +2819,10 @@ export interface Api {
    * 409 not answered yet, or the link is already gone. */
   revokeExternalLink(id: string): Promise<ReplyCardWriteReceipt>;
   /** Confirm the external person's answer, which hands it to the member
-   * (`POST /api/reply-cards/{id}/external-answer/confirm`). 409 not answered by
-   * that person yet, or no longer waiting. */
-  confirmExternalAnswer(id: string): Promise<ReplyCardWriteReceipt>;
+   * (`POST /api/reply-cards/{id}/external-answer/confirm`). `answeredTs` is
+   * `external.answeredTs` of the card on the owner's screen: 409 when that person
+   * changed the answer since, has not answered yet, or the card no longer waits. */
+  confirmExternalAnswer(id: string, answeredTs: number): Promise<ReplyCardWriteReceipt>;
   /** The `secret` value that person provided, for the owner to look at before
    * confirming it (`POST /api/reply-cards/{id}/external-answer/secret/reveal`);
    * looking changes nothing. 🔴 Untrusted, and a secret: keep it in the state of
@@ -2822,12 +2837,13 @@ export interface Api {
    * without any sign-in this browser holds. 404 unknown link, 429 read too often.
    */
   getExternalCard(token: string): Promise<ExternalCardView>;
-  /** Answer it (`POST /api/external-cards/{token}/answer`), once and for good.
-   * 400 empty or too long, 409 no longer open. */
-  answerExternalCard(token: string, answer: ExternalCardAnswerInput): Promise<void>;
-  /** Provide the value of a `secret` card (`POST /api/external-cards/{token}/secret`),
-   * once. 400 empty or too long, 409 no longer open. */
-  provideExternalCardSecret(token: string, value: string): Promise<void>;
+  /** Answer it (`POST /api/external-cards/{token}/answer`), or change the answer
+   * while the owner has not settled it; resolves to the answer as stored. 400 empty
+   * or too long, 409 settled, or `replaces` is not the answer the card has. */
+  answerExternalCard(token: string, answer: ExternalCardAnswerInput): Promise<ExternalCardAnswerView>;
+  /** The same with the value of a `secret` card
+   * (`POST /api/external-cards/{token}/secret`), which replaces a message too. */
+  provideExternalCardSecret(token: string, value: string, replaces?: number): Promise<ExternalCardAnswerView>;
   /** The background image of `look.customThemes[index]`
    * (`GET /api/external-cards/{token}/backgrounds/{index}`). */
   getExternalCardBackground(token: string, index: number): Promise<Blob>;

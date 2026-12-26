@@ -3,12 +3,12 @@ package main
 // External reply cards: someone outside OffiCraft reads and answers one card
 // through a link, without an account. A member opens one directly, or the owner
 // turns a waiting card into one. The answer waits for the owner, who confirms it
-// or answers instead.
+// or answers instead; until then whoever holds the link can replace it.
 //
 // 🔴 Until the owner confirms, the card stays waiting and only the owner reads
 // the answer: a member is told that there is one (external.answered_ts), never
-// what it says, how long it is, whether it has files or whether it is a secret's
-// value.
+// what it says, how long it is, whether it has files, whether it is a secret's
+// value or whether that person has changed it since.
 //
 // 🔴 What that person writes, file names included, is untrusted text for an AI
 // member to read. It lives only in ExternalAnswer*, always goes out beside
@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -57,6 +58,7 @@ const (
 
 	externalLinkUnknownMsg   = "this link is not valid; ask whoever sent it to you for a new one"
 	externalLinkAnsweredMsg  = "this question has already been answered"
+	externalLinkNoAnswerMsg  = "this question has no answer to replace"
 	externalLinkTakenMsg     = "someone has already answered this question"
 	externalLinkNoSecretMsg  = "this question does not ask for a secret"
 	externalLinkClosedMsg    = "this question can no longer be answered; contact whoever sent you the link"
@@ -582,9 +584,13 @@ func (s *apiServer) externalDTOFor(reader externalReader, c ReplyCard, task *tas
 	if !c.IsExternal {
 		return nil
 	}
+	answeredTS := c.ExternalFirstAnsweredTS
+	if reader.readsAnswer(c) {
+		answeredTS = c.ExternalAnsweredTS
+	}
 	dto := &replyCardExternalDTO{
 		ExternalWaitingFor: c.ExternalWaitingFor, ExternalAllowAttachments: c.ExternalAllowAttachments,
-		AnsweredTS: positiveTS(c.ExternalAnsweredTS),
+		AnsweredTS: positiveTS(answeredTS),
 	}
 	taskClosed := c.TaskID != "" && (task == nil || TaskIsTerminal(task.Status))
 	if externalLinkWorks(c) && externalCardState(c, taskClosed) != ExternalCardDTOStateClosed && reader.readsLink(c, executor) {
@@ -780,29 +786,37 @@ func (s *apiServer) HandleGetExternalCardApiExternalCardsTokenGet(w http.Respons
 		dto.SelectMode = card.SelectMode
 		dto.Attachments = externalAttachmentsOf(*card)
 		dto.TextMaxChars = externalAnswerMaxChars
-		if state == ExternalCardDTOStateOpen && card.ExternalAllowAttachments {
+		if externalCardTakesAnswer(state) && card.ExternalAllowAttachments {
 			dto.AttachmentLimits = &ExternalCardAttachmentLimitsDTO{
 				MaxCount: externalAnswerMaxFiles, MaxBytes: externalAnswerFileMaxBytes,
 			}
 		}
-		dto.ExternalAnswer = answerShownToItsWriter(*card)
+		if dto.ExternalAnswer, err = s.answerShownToItsWriter(*card); err != nil {
+			writeExternalInternalError(w, err)
+			return
+		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, dto)
 }
 
-func answerShownToItsWriter(c ReplyCard) *externalCardAnswerDTO {
+func (s *apiServer) answerShownToItsWriter(c ReplyCard) (*externalCardAnswerDTO, error) {
 	if c.ExternalAnsweredTS <= 0 {
-		return nil
+		return nil, nil
 	}
-	names := []string{}
+	files := []ExternalCardAnswerAttachmentDTO{}
 	for _, a := range attachmentDTOsFromRefs(c.ExternalAnswerAttachments) {
-		names = append(names, a.Filename)
+		size, err := s.dal.GetChatAttachmentSize(a.ID)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, ExternalCardAnswerAttachmentDTO{Id: a.ID, Filename: a.Filename, SizeBytes: size})
 	}
 	return &externalCardAnswerDTO{
-		OptionIdxs: c.ExternalAnswerOptionIdxs, Text: c.ExternalAnswerText, AttachmentNames: names,
+		AnsweredTS: c.ExternalAnsweredTS,
+		OptionIdxs: c.ExternalAnswerOptionIdxs, Text: c.ExternalAnswerText, Attachments: files,
 		SecretProvided: externalSecretProvided(c),
-	}
+	}, nil
 }
 
 func externalAttachmentsOf(c ReplyCard) []ExternalCardAttachmentDTO {
@@ -883,6 +897,11 @@ func externalAttachmentCSP(att ChatAttachment) string {
 	return attachmentSandboxCSP
 }
 
+// externalCardTakesAnswer: the first one, or one that replaces it.
+func externalCardTakesAnswer(state ExternalCardDTOState) bool {
+	return state == ExternalCardDTOStateOpen || state == ExternalCardDTOStateReview
+}
+
 func externalAnswerGateOn(q sqlRowQuerier, card ReplyCard) error {
 	state, err := externalCardStateOn(q, card)
 	if err != nil {
@@ -893,10 +912,27 @@ func externalAnswerGateOn(q sqlRowQuerier, card ReplyCard) error {
 		return refuseInTx(http.StatusConflict, externalLinkClosedMsg)
 	case state == ExternalCardDTOStateTaken:
 		return refuseInTx(http.StatusConflict, externalLinkTakenMsg)
-	case state != ExternalCardDTOStateOpen:
+	case !externalCardTakesAnswer(state):
 		return refuseInTx(http.StatusConflict, externalLinkAnsweredMsg)
 	}
 	return nil
+}
+
+// externalReplacesGate: an answer may only take the place of the one its writer
+// had on screen, so a stale page or a second person overwrites nothing unseen.
+func externalReplacesGate(card ReplyCard, replaces *float64) error {
+	switch {
+	case card.ExternalAnsweredTS <= 0 && replaces != nil:
+		return refuseInTx(http.StatusConflict, externalLinkNoAnswerMsg)
+	case card.ExternalAnsweredTS > 0 && (replaces == nil || *replaces != card.ExternalAnsweredTS):
+		return refuseInTx(http.StatusConflict, externalLinkAnsweredMsg)
+	}
+	return nil
+}
+
+// laterVersion is now, unless the clock has not moved past the version before.
+func laterVersion(previous, now float64) float64 {
+	return max(now, math.Nextafter(previous, math.Inf(1)))
 }
 
 func externalSecretGateOn(q sqlRowQuerier, card ReplyCard) error {
@@ -937,6 +973,9 @@ func (s *apiServer) HandleAnswerExternalCardApiExternalCardsTokenAnswerPost(w ht
 		if err := externalAnswerGateOn(tx, *cur); err != nil {
 			return err
 		}
+		if err := externalReplacesGate(*cur, answer.replaces); err != nil {
+			return err
+		}
 		if len(answer.files) > 0 {
 			if err := externalAttachmentsGate(*cur); err != nil {
 				return err
@@ -944,6 +983,7 @@ func (s *apiServer) HandleAnswerExternalCardApiExternalCardsTokenAnswerPost(w ht
 		}
 		cur.ExternalAnswerOptionIdxs = answer.optionIdxs
 		cur.ExternalAnswerText = answer.text
+		cur.ExternalAnswerAttachments = answer.kept
 		for i := range answer.files {
 			cur.ExternalAnswerAttachments = append(cur.ExternalAnswerAttachments, attachmentRef(&answer.files[i]))
 		}
@@ -960,15 +1000,19 @@ func (s *apiServer) HandleProvideExternalSecretApiExternalCardsTokenSecretPost(w
 		writeExternalTxError(w, err)
 		return
 	}
-	value, problem, ok := decodeProvidedSecret(w, r)
-	if !ok {
+	var body ExternalCardSecretPostDTO
+	if !decodeSecretBody(w, r, &body, "a string field, value, and at most a number, replaces") {
 		return
 	}
-	if problem != "" {
+	if err := externalReplacesGate(*card, body.Replaces); err != nil {
+		writeExternalTxError(w, err)
+		return
+	}
+	if problem := validateSecretValue(body.Value); problem != "" {
 		writeError(w, http.StatusBadRequest, problem)
 		return
 	}
-	sealed, err := s.sealCardSecret(card.ID, value)
+	sealed, err := s.sealCardSecret(card.ID, body.Value)
 	if err != nil {
 		writeExternalInternalError(w, err)
 		return
@@ -977,14 +1021,22 @@ func (s *apiServer) HandleProvideExternalSecretApiExternalCardsTokenSecretPost(w
 		if err := externalSecretGateOn(tx, *cur); err != nil {
 			return err
 		}
+		if err := externalReplacesGate(*cur, body.Replaces); err != nil {
+			return err
+		}
+		cur.ExternalAnswerText = ""
+		cur.ExternalAnswerAttachments = nil
 		return putReplyCardSecretOn(tx, sealed)
 	})
 }
 
 // takeExternalAnswer stores what the link's holder sent, files included, and hands
-// the card to the owner, or stores nothing. 🔴 Only the owner is told, of the
-// task's change too: ocagent prints a line for every task delta, which would wake
-// the member for an answer it may not read.
+// the card to the owner, or stores nothing. An answer that replaces another leaves
+// no trace of the one before, and the owner, who has the card already, is not
+// called again. 🔴 Only the owner is told, of the task's change too: ocagent prints
+// a line for every task delta, which would wake the member for an answer it may not
+// read. A replaced answer leaves the task and its step alone for the same reason:
+// their updated_ts would tell the member that something changed.
 func (s *apiServer) takeExternalAnswer(
 	w http.ResponseWriter, r *http.Request, cardID string, files []ChatAttachment, store func(tx *writeTx, cur *ReplyCard) error,
 ) {
@@ -992,6 +1044,7 @@ func (s *apiServer) takeExternalAnswer(
 	language := s.displayLanguageSnapshot()
 	var saved ReplyCard
 	var heldTask *Task
+	first := false
 	err := s.dal.inTx(func(tx *writeTx) error {
 		cur, err := getReplyCardOn(tx, cardID)
 		if err != nil {
@@ -1000,19 +1053,26 @@ func (s *apiServer) takeExternalAnswer(
 		if cur == nil {
 			return refuseInTx(http.StatusConflict, externalLinkClosedMsg)
 		}
+		before := *cur
 		if err := store(tx, cur); err != nil {
 			return err
 		}
-		cur.ExternalAnsweredTS = now
-		// It comes back to the owner's queue, where a snooze would hide it.
-		cur.SnoozedUntilTS = 0
+		cur.ExternalAnsweredTS = laterVersion(before.ExternalAnsweredTS, now)
 		var step *TaskStep
-		step, heldTask, err = planCardWaitOn(tx, *cur, now, language)
-		if err != nil {
-			return err
+		if first = before.ExternalAnsweredTS <= 0; first {
+			cur.ExternalFirstAnsweredTS = cur.ExternalAnsweredTS
+			// It comes back to the owner's queue, where a snooze would hide it.
+			cur.SnoozedUntilTS = 0
+			if step, heldTask, err = planCardWaitOn(tx, *cur, now, language); err != nil {
+				return err
+			}
 		}
 		saved = *cur
-		return putReplyCardWithStepAndTaskOn(tx, *cur, files, step, heldTask)
+		if err := putReplyCardWithStepAndTaskOn(tx, *cur, files, step, heldTask); err != nil {
+			return err
+		}
+		_, err = collectOrphanBlobs(tx, droppedExternalFiles(before, *cur))
+		return err
 	})
 	if err != nil {
 		writeExternalTxError(w, err)
@@ -1022,8 +1082,28 @@ func (s *apiServer) takeExternalAnswer(
 	if heldTask != nil {
 		s.publishTaskToOwnerOnly(*heldTask, requestTrigger(r))
 	}
-	s.pushExternalAnswerArrived(saved, language)
-	writeJSON(w, http.StatusOK, ExternalCardAnswerReceiptDTO{State: ExternalCardAnswerReceiptDTOStateReview})
+	if first {
+		s.pushExternalAnswerArrived(saved, language)
+	}
+	shown, err := s.answerShownToItsWriter(saved)
+	if err != nil {
+		writeExternalInternalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, externalCardAnswerReceiptDTO{
+		State: string(ExternalCardAnswerReceiptDTOStateReview), ExternalAnswer: shown,
+	})
+}
+
+func droppedExternalFiles(before, after ReplyCard) map[string]bool {
+	dropped := map[string]bool{}
+	for _, ref := range before.ExternalAnswerAttachments {
+		dropped[attachmentRefID(ref)] = true
+	}
+	for _, ref := range after.ExternalAnswerAttachments {
+		delete(dropped, attachmentRefID(ref))
+	}
+	return dropped
 }
 
 func (s *apiServer) pushExternalAnswerArrived(card ReplyCard, language string) {
@@ -1053,11 +1133,19 @@ func confirmExternalGate(card ReplyCard, getTask func(string) (*Task, error)) er
 }
 
 func (s *apiServer) HandleConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPost(w http.ResponseWriter, r *http.Request, cardId string) {
+	var body ReplyCardExternalConfirmDTO
+	if !decodeJSONBodyRequired(w, r, &body, "answered_ts") {
+		return
+	}
 	now := nowSecs()
 	ttl := s.secretCardUnretrievedTTL()
 	settled, rel, err := s.settleReplyCard(cardId, now, nil, func(cur *ReplyCard, getTask func(string) (*Task, error)) error {
 		if err := confirmExternalGate(*cur, getTask); err != nil {
 			return err
+		}
+		if cur.ExternalAnsweredTS != body.AnsweredTs {
+			return refuseInTx(http.StatusConflict, "the external person has changed the answer on reply card '"+cur.ID+
+				"' since you read it — read the card again before you confirm")
 		}
 		cur.Status = replyCardStatusAnswered
 		cur.AnsweredTS = now

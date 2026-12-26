@@ -1212,6 +1212,17 @@ func (d *DAL) GetChatAttachment(id string) (*ChatAttachment, error) {
 	return &a, nil
 }
 
+// GetChatAttachmentSize answers the bytes a file holds without reading them; 0
+// when it is gone.
+func (d *DAL) GetChatAttachmentSize(id string) (int, error) {
+	var size int
+	err := d.rdb.QueryRow(`SELECT length(data) FROM chat_attachment WHERE id = ?`, id).Scan(&size)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return size, err
+}
+
 var ErrChatAttachmentTooLarge = errors.New("chat attachment is larger than the caller's limit")
 
 // 🔴 Not GetChatAttachment on purpose: that one SELECTs `data` unconditionally,
@@ -1872,7 +1883,11 @@ type ReplyCard struct {
 	ExternalAnswerOptionIdxs  []int
 	ExternalAnswerText        string
 	ExternalAnswerAttachments []any
-	ExternalAnsweredTS        float64
+	// Also the answer's version: no two answers of a card share one.
+	ExternalAnsweredTS float64
+	// What a member reads instead before the owner confirms: a later time would
+	// tell it that the answer changed.
+	ExternalFirstAnsweredTS float64
 	// Set only while the confirmed outside answer is the card's answer; no member
 	// reads ExternalAnswer* without it.
 	ExternalConfirmedTS float64
@@ -1886,7 +1901,7 @@ const replyCardColumns = `id, from_member, kind, summary, body, options,
 	secret_destroyed_ts, secret_destroyed_reason,
 	is_external, external_waiting_for, external_allow_attachments, external_link_revoked,
 	external_answer_option_idxs, external_answer_text, external_answer_attachments, external_answered_ts,
-	external_confirmed_ts`
+	external_first_answered_ts, external_confirmed_ts`
 
 func scanReplyCard(row interface{ Scan(...any) error }) (ReplyCard, error) {
 	var c ReplyCard
@@ -1902,7 +1917,7 @@ func scanReplyCard(row interface{ Scan(...any) error }) (ReplyCard, error) {
 		&c.SecretDestroyedTS, &c.SecretDestroyedReason,
 		&c.IsExternal, &c.ExternalWaitingFor, &c.ExternalAllowAttachments, &c.ExternalLinkRevoked,
 		&externalOptionIdxs, &c.ExternalAnswerText, &externalAttachments, &c.ExternalAnsweredTS,
-		&c.ExternalConfirmedTS,
+		&c.ExternalFirstAnsweredTS, &c.ExternalConfirmedTS,
 	)
 	if err != nil {
 		return ReplyCard{}, err
@@ -2148,9 +2163,10 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 		snoozedUntil = 0
 	}
 	// The same holds for a value from outside that the owner never confirmed: it
-	// goes with the review it waited in.
-	inReview := c.Status == replyCardStatusWaiting && c.ExternalAnsweredTS > 0
-	if c.Kind == replyCardKindSecret && c.SecretProvidedTS <= 0 && !inReview {
+	// goes with the review it waited in, or with the answer it was, when that
+	// person sends a message instead.
+	valueInReview := c.Status == replyCardStatusWaiting && externalSecretProvided(c)
+	if c.Kind == replyCardKindSecret && c.SecretProvidedTS <= 0 && !valueInReview {
 		if err := deleteReplyCardSecretOn(ex, c.ID); err != nil {
 			return err
 		}
@@ -2158,7 +2174,7 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 	_, err = ex.Exec(`
 		INSERT INTO reply_card (`+replyCardColumns+`)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-			?, ?, ?, ?, ?, ?, ?, ?, ?)
+			?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET
 			from_member = excluded.from_member, kind = excluded.kind,
 			summary = excluded.summary, body = excluded.body,
@@ -2187,6 +2203,7 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 			external_answer_text = excluded.external_answer_text,
 			external_answer_attachments = excluded.external_answer_attachments,
 			external_answered_ts = excluded.external_answered_ts,
+			external_first_answered_ts = excluded.external_first_answered_ts,
 			external_confirmed_ts = excluded.external_confirmed_ts`,
 		c.ID, c.FromMember, c.Kind, c.Summary, c.Body, string(optionsBlob),
 		selectMode, c.Status, c.CreatedTS, c.AnsweredTS, c.ExpiredTS,
@@ -2197,7 +2214,7 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 		c.SecretDestroyedTS, c.SecretDestroyedReason,
 		c.IsExternal, c.ExternalWaitingFor, c.ExternalAllowAttachments, c.ExternalLinkRevoked,
 		string(externalOptionIdxsBlob), c.ExternalAnswerText, string(externalAttachmentsBlob), c.ExternalAnsweredTS,
-		c.ExternalConfirmedTS,
+		c.ExternalFirstAnsweredTS, c.ExternalConfirmedTS,
 	)
 	return err
 }

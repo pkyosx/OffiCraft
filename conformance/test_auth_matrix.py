@@ -93,6 +93,8 @@ class Ctx:
     fresh_role: Callable[[], str]
     _avatar_delete_urls: dict[str, str] = field(default_factory=dict, repr=False)
     _reorder_step_ids: dict[str, list[str]] = field(default_factory=dict, repr=False)
+    # Of the outside answer the last external card got.
+    _external_answered_ts: float = field(default=1, repr=False)
 
     def token(self, identity: str) -> str | None:
         return {
@@ -457,9 +459,11 @@ def _matrix_external_card(
         token = r.json()["external_link"].partition("#")[2]
         r = ctx.client.post(f"/api/external-cards/{token}/answer", json={"option_idxs": [0]})
         assert r.status_code == 200, f"external answer failed: {r.status_code} {r.text}"
+        ctx._external_answered_ts = r.json()["external_answer"]["answered_ts"]
     if confirmed:
         r = ctx.client.post(
             f"/api/reply-cards/{card_id}/external-answer/confirm",
+            json={"answered_ts": ctx._external_answered_ts},
             headers={"Authorization": f"Bearer {ctx.owner_token}"},
         )
         assert r.status_code == 200, f"confirmation failed: {r.status_code} {r.text}"
@@ -1358,6 +1362,8 @@ MATRIX: dict[str, Route] = {
             + (_matrix_external_card(ctx, answered=True) if i == "owner" else "rc-conf-missing")
             + "/external-answer/confirm"
         ),
+        # Read after the path, which gives the card its answer.
+        body=lambda ctx, _i: {"answered_ts": ctx._external_answered_ts},
     ),
     "POST /api/reply-cards/{card_id}/external-answer/secret/reveal": Route(
         requires="owner",

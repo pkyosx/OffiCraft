@@ -9,9 +9,12 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { useI18n } from "../i18n";
 import { api } from "../api";
 import type {
+  ExternalCardAnswerFileView,
   ExternalCardAnswerInput,
+  ExternalCardAnswerView,
   ExternalCardAttachmentView,
   ExternalCardView,
+  ReplyCardAnswerPartsView,
 } from "../api/adapter";
 import { ApiError, isHttpStatus } from "../api/errors";
 import {
@@ -33,7 +36,7 @@ import { externalAskToken } from "../lib/externalCard";
 import { paintPastelLook } from "../lib/pastelLook";
 import { canvasLayout } from "../lib/themePaint";
 import { BrandLogo } from "./BrandLogo";
-import { ComposerAttachmentPreview } from "./ComposerAttachmentPreview";
+import { ComposerAttachmentPreview, type PreviewedAttachment } from "./ComposerAttachmentPreview";
 import { Markdown } from "./Markdown";
 import {
   ReplyCardSecretBox,
@@ -61,8 +64,10 @@ type DeadEnd = "closed" | "throttled" | "failed";
 /** An answer this reader tried to send that was refused. `words` stay on screen:
  * the form they were typed in is gone. */
 interface Unsent {
-  /** `unknown`: an earlier try may be stored, and the card did not show whether. */
-  why: "taken" | "notSent" | "unknown";
+  /** `taken`: someone gave the first answer; `changed`: someone changed the one
+   * this reader was changing; `settled`: the owner settled it first; `unknown`: an
+   * earlier try may be stored, and the card did not show whether. */
+  why: "taken" | "changed" | "settled" | "notSent" | "unknown";
   words: string[];
 }
 
@@ -96,11 +101,17 @@ async function readView(token: string, refused: Refusal | null, formOnScreen: bo
 
 /** What to say about a refused answer once the card is read. */
 function unsentOf(card: ExternalCardView, refused: Refusal, formOnScreen: boolean): Unsent | undefined {
-  const { sent, words, mayHaveLanded } = refused;
+  const { sent, words, mayHaveLanded, replaces } = refused;
   if (card.state === "closed") return unsentUnread(refused);
-  if (mayHaveLanded && card.externalAnswer !== null && sent(card.externalAnswer)) return undefined;
-  if (card.state === "open") return formOnScreen ? undefined : { why: "notSent", words };
-  return { why: "taken", words };
+  const stored = card.externalAnswer;
+  // The very answer that was being changed is not the one that was sent, however
+  // alike the two are.
+  const isNewer = stored !== null && stored.answeredTs !== replaces;
+  if (mayHaveLanded && isNewer && sent(stored)) return undefined;
+  if (card.state === "open" || (card.state === "review" && !isNewer))
+    return formOnScreen ? undefined : { why: "notSent", words };
+  if (replaces === undefined) return { why: "taken", words };
+  return { why: card.state === "review" ? "changed" : "settled", words };
 }
 
 /** The same when the card could not be read, or is closed and shows no answer. */
@@ -159,7 +170,7 @@ function Ask({ token }: { token: string }) {
     void loadThemeColours().catch(() => {});
   }, []);
 
-  /** The server refused an answer: the card is no longer open. */
+  /** The server refused an answer: the card is settled or has another answer. */
   const onRefused = useCallback(
     async (refusal: Refusal) => {
       try {
@@ -205,6 +216,10 @@ function Ask({ token }: { token: string }) {
             }
             onRefused={onRefused}
             onLost={onLost}
+            onReread={() => {
+              refusedRef.current = null;
+              setAttempt((n) => n + 1);
+            }}
           />
         ) : (
           <AskNotice kind={view.kind} unsent={view.unsent} onRetry={() => setAttempt((n) => n + 1)} />
@@ -318,14 +333,21 @@ function AskCard({
   onSent,
   onRefused,
   onLost,
+  onReread,
 }: {
   token: string;
   card: ExternalCardView;
   unsent?: Unsent;
-  onSent: (answer: SentAnswer) => void;
+  onSent: (answer: ExternalCardAnswerView) => void;
   onRefused: (refusal: Refusal) => Promise<void>;
   onLost: (refusal: Refusal) => Promise<void>;
+  onReread: () => void;
 }) {
+  const { t } = useI18n();
+  // Which version of the answer is being changed: another one closes the form.
+  const [changingTs, setChangingTs] = useState<number | null>(null);
+  const standing = card.state === "review" ? card.externalAnswer : null;
+  const changing = standing?.answeredTs === changingTs ? standing : null;
   return (
     <article className="reply-card" data-testid="ask-card" data-state={card.state}>
       <AskStatus state={card.state} />
@@ -336,12 +358,34 @@ function AskCard({
         <Markdown source={card.body} className="reply-card__body doc-md" stationLinksAsText />
       )}
       <AskAttachments attachments={card.attachments} />
-      {card.state === "open" ? (
-        <AskForm token={token} card={card} onSent={onSent} onRefused={onRefused} onLost={onLost} />
+      {card.state === "open" || changing ? (
+        <AskForm
+          token={token}
+          card={card}
+          changing={changing}
+          onSent={onSent}
+          onRefused={onRefused}
+          onLost={onLost}
+          onCancel={(mayHaveLanded) => {
+            setChangingTs(null);
+            if (mayHaveLanded) onReread();
+          }}
+        />
       ) : card.state === "taken" ? (
         <ReplyOptionChips card={card} pickable={false} />
       ) : (
-        <AskAnswered card={card} />
+        <>
+          <AskAnswered card={card} />
+          {standing && (
+            <button
+              type="button"
+              className="reply-card__redecide"
+              onClick={() => setChangingTs(standing.answeredTs)}
+            >
+              {t.replies.redecide}
+            </button>
+          )}
+        </>
       )}
       {unsent && <UnsentWords unsent={unsent} />}
       <AskFooter />
@@ -368,10 +412,10 @@ function AskAnswered({ card }: { card: ExternalCardView }) {
           <span>{line}</span>
         </div>
       ))}
-      {(answer?.attachmentNames ?? []).map((name, i) => (
-        <div className="ask__answer-line" key={`file-${i}`} data-testid="ask-sent-file">
+      {(answer?.attachments ?? []).map((file) => (
+        <div className="ask__answer-line" key={file.id} data-testid="ask-sent-file">
           <PaperclipIcon size={18} aria-hidden="true" />
-          <span>{name}</span>
+          <span>{file.filename}</span>
         </div>
       ))}
     </section>
@@ -382,12 +426,17 @@ function UnsentWords({ unsent }: { unsent: Unsent }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
   // The form that held the focus is gone.
-  useEffect(() => ref.current?.focus(), []);
+  useEffect(() => ref.current?.focus(), [unsent]);
+  const why = {
+    taken: t.ask.takenNote,
+    changed: t.ask.changedNote,
+    settled: t.ask.settledNote,
+    notSent: t.ask.notSentNote,
+    unknown: null,
+  }[unsent.why];
   return (
     <div className="ask__unsent" role="alert" tabIndex={-1} ref={ref} data-testid="ask-unsent">
-      {unsent.why !== "unknown" && (
-        <span className="ask__unsent-why">{unsent.why === "taken" ? t.ask.takenNote : t.ask.notSentNote}</span>
-      )}
+      {why && <span className="ask__unsent-why">{why}</span>}
       {unsent.words.length > 0 && <span>{t.ask.unsentWordsLabel}</span>}
       {unsent.words.map((w, i) => (
         <span className="ask__unsent-words" key={i}>
@@ -432,11 +481,14 @@ function AskNotice({
   );
 }
 
-type SentAnswer = NonNullable<ExternalCardView["externalAnswer"]>;
+/** An answer as this page sends it. */
+type SentAnswer = ReplyCardAnswerPartsView & { attachmentNames: string[] };
 
 interface Refusal {
   /** Whether a stored answer is the one that was refused. */
-  sent: (stored: SentAnswer) => boolean;
+  sent: (stored: ExternalCardAnswerView) => boolean;
+  /** `answeredTs` of the answer it was to replace. */
+  replaces?: number;
   words: string[];
   /** An earlier try whose reply was lost may be what the station stored. */
   mayHaveLanded: boolean;
@@ -445,39 +497,63 @@ interface Refusal {
 /** A name without what the station may have cleaned from it. */
 const nameKey = (name: string) => name.replace(/[^\p{L}\p{N}]/gu, "");
 
-const sameAnswer = (a: SentAnswer, b: SentAnswer) =>
-  a.text === b.text &&
-  a.secretProvided === b.secretProvided &&
-  (a.optionIdxs ?? []).join() === (b.optionIdxs ?? []).join() &&
-  a.attachmentNames.map(nameKey).join("/") === b.attachmentNames.map(nameKey).join("/");
+const sameAnswer = (stored: ExternalCardAnswerView, sent: SentAnswer) =>
+  stored.text === sent.text &&
+  stored.secretProvided === sent.secretProvided &&
+  (stored.optionIdxs ?? []).join() === (sent.optionIdxs ?? []).join() &&
+  stored.attachments.map((a) => nameKey(a.filename)).join("/") === sent.attachmentNames.map(nameKey).join("/");
+
+const asPreview = ({ id, filename, size }: ExternalCardAnswerFileView): PreviewedAttachment => ({
+  key: id,
+  filename,
+  size,
+  // The page cannot read it back, so a picture is a name here as well.
+  previewUri: "",
+  isImage: false,
+});
 
 /** Why the last try failed, as far as it changes what to do next. */
 type SendFailure = "again" | "attachmentsOff" | "attachmentsRefused";
 
-/** The answer box of an open card: a single card's option answers on the click,
- * as on the owner's pages; a multi card collects and sends with the button. */
+/** The answer box of an open card, or of an answer being changed: a single card's
+ * option answers on the click, as on the owner's pages; a multi card collects and
+ * sends with the button. */
 function AskForm({
   token,
   card,
+  changing,
   onSent,
   onRefused,
   onLost,
+  onCancel,
 }: {
   token: string;
   card: ExternalCardView;
-  onSent: (answer: SentAnswer) => void;
+  /** The answer this one will replace; null for the first. */
+  changing: ExternalCardAnswerView | null;
+  onSent: (answer: ExternalCardAnswerView) => void;
   onRefused: (refusal: Refusal) => Promise<void>;
   onLost: (refusal: Refusal) => Promise<void>;
+  /** `mayHaveLanded`: a try whose reply was lost may be what the station stored. */
+  onCancel: (mayHaveLanded: boolean) => void;
 }) {
   const { t, msg } = useI18n();
   const multi = card.selectMode === "multi";
-  const [selected, setSelected] = useState<number[]>(() => initialSelection(card));
-  const [text, setText] = useState("");
+  const replaces = changing?.answeredTs;
+  // Of a single card it is the option marked as chosen, which the button sends along.
+  const [selected, setSelected] = useState<number[]>(() =>
+    changing ? (changing.optionIdxs ?? []) : initialSelection(card),
+  );
+  const [text, setText] = useState(changing?.text ?? "");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<SendFailure | null>(null);
-  const staging = useAttachmentStaging(STAGING_TARGET_PER_MOUNT, card.attachmentLimits);
+  const [kept, setKept] = useState<ExternalCardAnswerFileView[]>(changing?.attachments ?? []);
+  const staging = useAttachmentStaging(STAGING_TARGET_PER_MOUNT, card.attachmentLimits, kept.length);
   const staged = staging.pendingAttachments;
   const mayHaveLanded = useRef(false);
+  // The values of such tries, for as long as the box holds the value itself: that
+  // the station stored a value does not say which.
+  const lostValues = useRef(new Set<string>());
   const typed = text.trim();
   const tooLong = [...typed].length > card.textMaxChars;
 
@@ -492,23 +568,33 @@ function AskForm({
   }, [attachmentsOff]);
 
   /** Rejects when the answer did not go through, with the box left as it was. */
-  async function send(post: () => Promise<void>, answer: SentAnswer, words: string[]) {
-    const withFiles = answer.attachmentNames.length > 0;
+  async function send(
+    post: () => Promise<ExternalCardAnswerView>,
+    answer: SentAnswer,
+    words: string[],
+    value?: string,
+  ) {
+    const withFiles = staged.length > 0 && value === undefined;
     setBusy(true);
     setFailure(null);
     try {
-      await post();
-      onSent(answer);
+      onSent(await post());
     } catch (e) {
       console.warn("ExternalAskPage: answer failed", e);
       const refused = isHttpStatus(e, 409) || isHttpStatus(e, 404);
-      if (!refused && (!(e instanceof ApiError) || e.status >= 500)) mayHaveLanded.current = true;
+      const lost = lostValues.current;
+      const landed = value === undefined || (lost.size === 1 && lost.has(value));
+      if (!refused && (!(e instanceof ApiError) || e.status >= 500)) {
+        mayHaveLanded.current = true;
+        if (value !== undefined) lost.add(value);
+      }
       // A relay in front of the station refuses a large request with 413.
       setFailure(withFiles && (isHttpStatus(e, 400) || isHttpStatus(e, 413)) ? "attachmentsRefused" : "again");
       const refusal: Refusal = {
         words,
+        replaces,
         mayHaveLanded: mayHaveLanded.current,
-        sent: (stored) => sameAnswer(stored, answer),
+        sent: (stored) => landed && sameAnswer(stored, answer),
       };
       if (refused) await onRefused(refusal);
       else if (withFiles && !(e instanceof ApiError)) await onLost(refusal);
@@ -524,8 +610,9 @@ function AskForm({
       ...(optionIdxs.length > 0 ? { optionIdxs } : {}),
       ...(words ? { text: words } : {}),
       ...(staged.length > 0 ? { files: staged.map(({ file, filename }) => ({ file, filename })) } : {}),
+      ...(changing ? { replaces, keepAttachmentIds: kept.map((a) => a.id) } : {}),
     };
-    const attachmentNames = staged.map((a) => a.filename);
+    const attachmentNames = [...kept, ...staged].map((a) => a.filename);
     void send(
       () => api.answerExternalCard(token, input),
       { optionIdxs: optionIdxs.length > 0 ? optionIdxs : null, text: words, attachmentNames, secretProvided: false },
@@ -534,7 +621,7 @@ function AskForm({
   }
 
   const canSend =
-    !busy && !tooLong && (typed !== "" || staged.length > 0 || (multi && selected.length > 0));
+    !busy && !tooLong && (typed !== "" || kept.length + staged.length > 0 || selected.length > 0);
   return (
     <>
       {card.kind === "secret" ? (
@@ -542,19 +629,23 @@ function AskForm({
           autoFocus={false}
           onProvide={(value) =>
             send(
-              () => api.provideExternalCardSecret(token, value),
+              () => api.provideExternalCardSecret(token, value, replaces),
               { optionIdxs: null, text: "", attachmentNames: [], secretProvided: true },
               // Never the value itself.
               [],
+              value,
             )
           }
         />
       ) : (
         <>
+          {changing && <div className="reply-card__hint">{t.replies.redecideHint}</div>}
           <ReplyOptionChips
             card={card}
             pickable={!busy}
-            selectedIdxs={selected}
+            selectedIdxs={multi ? selected : []}
+            currentIdxs={changing?.optionIdxs ?? []}
+            tagCurrent={false}
             onToggle={(i) =>
               multi ? setSelected((prev) => toggleSelection(prev, i)) : sendAnswer([i], typed)
             }
@@ -565,11 +656,19 @@ function AskForm({
       <AskComposer
         text={text}
         onText={setText}
+        placeholder={
+          changing && card.kind !== "secret" ? t.replies.redecidePlaceholder : t.ask.inputPlaceholder
+        }
         invalid={tooLong}
         busy={busy}
+        kept={kept}
+        onDropKept={(id) => {
+          setKept((prev) => prev.filter((a) => a.id !== id));
+          staging.setAttachError(null);
+        }}
         staging={card.attachmentLimits ? staging : null}
         canSend={canSend}
-        onSend={() => canSend && sendAnswer(multi ? selected : [], typed)}
+        onSend={() => canSend && sendAnswer(selected, typed)}
       />
       {tooLong && (
         <div className="reply-card__error" role="alert" data-testid="ask-too-long">
@@ -592,6 +691,16 @@ function AskForm({
           }
         </div>
       )}
+      {changing && (
+        <button
+          type="button"
+          className="reply-card__cancel"
+          disabled={busy}
+          onClick={() => onCancel(mayHaveLanded.current)}
+        >
+          {t.common.cancel}
+        </button>
+      )}
     </>
   );
 }
@@ -601,16 +710,23 @@ function AskForm({
 function AskComposer({
   text,
   onText,
+  placeholder,
   invalid,
   busy,
+  kept,
+  onDropKept,
   staging,
   canSend,
   onSend,
 }: {
   text: string;
   onText: (text: string) => void;
+  placeholder: string;
   invalid: boolean;
   busy: boolean;
+  /** Files of the answer being changed that stay with it. */
+  kept: ExternalCardAnswerFileView[];
+  onDropKept: (id: string) => void;
   /** Null while the card takes no attachments. */
   staging: AttachmentStaging | null;
   canSend: boolean;
@@ -624,13 +740,18 @@ function AskComposer({
   useLayoutEffect(() => {
     if (inputRef.current) autosizeTextarea(inputRef.current);
   }, [text]);
+  const previews: PreviewedAttachment[] = [...kept.map(asPreview), ...(staging?.pendingAttachments ?? [])];
   return (
     <div className="reply-composer">
-      {staging && (staging.pendingAttachments.length > 0 || staging.attachError) && (
+      {(previews.length > 0 || staging?.attachError) && (
         <ComposerAttachmentPreview
-          pendingAttachments={staging.pendingAttachments}
-          attachError={staging.attachError}
-          onRemove={(key) => busy || staging.removeAttachment(key)}
+          pendingAttachments={previews}
+          attachError={staging?.attachError ?? null}
+          onRemove={(key) => {
+            if (busy) return;
+            if (kept.some((a) => a.id === key)) onDropKept(key);
+            else staging?.removeAttachment(key);
+          }}
         />
       )}
       <div className="chat__composer-row">
@@ -663,9 +784,9 @@ function AskComposer({
           className="chat__input"
           rows={1}
           value={text}
-          aria-label={t.ask.inputPlaceholder}
+          aria-label={placeholder}
           aria-invalid={invalid}
-          placeholder={t.ask.inputPlaceholder}
+          placeholder={placeholder}
           readOnly={busy}
           onChange={(e) => onText(e.target.value)}
           onPaste={busy ? undefined : staging?.onPaste}

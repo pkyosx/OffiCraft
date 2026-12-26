@@ -1,7 +1,7 @@
 import { api } from "../api";
-import type { ReplyCardExternalReceipt, ReplyCardExternalWrite } from "../api/adapter";
+import type { ReplyCard, ReplyCardExternalReceipt, ReplyCardExternalWrite } from "../api/adapter";
 import { isHttpStatus } from "../api/errors";
-import { externalBaseUrl } from "./externalCard";
+import { awaitsConfirmation, externalBaseUrl } from "./externalCard";
 import { TERMINAL_TASK_STATUSES } from "./taskStatus";
 
 /** The station knows no address other people can open it on, and this page is
@@ -37,4 +37,17 @@ export async function turnReplyCardExternal(
 /** Whether a write failed because the card is no longer as it was read. */
 export function cardChangedMeanwhile(e: unknown): boolean {
   return isHttpStatus(e, 409);
+}
+
+/** The card as it is now, when an approval was refused because the external
+ * person had changed the answer the owner had read (`answeredTs`); null when it
+ * failed for another reason. */
+export async function cardWithChangedAnswer(
+  e: unknown,
+  id: string,
+  answeredTs: number,
+): Promise<ReplyCard | null> {
+  if (!cardChangedMeanwhile(e)) return null;
+  const card = await api.getReplyCard(id).catch(() => null);
+  return card && awaitsConfirmation(card) && card.external?.answeredTs !== answeredTs ? card : null;
 }

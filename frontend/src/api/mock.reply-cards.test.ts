@@ -432,9 +432,9 @@ describe("a secret card in mock mode", () => {
     const external = { waitingFor: "Amy", allowAttachments: false, answeredTs: null, link: "https://station.example/ask#t" };
     __injectMockReplyCard(secretCard({ external }));
     await expect(mockApi.revealExternalSecret("rc-s")).rejects.toSatisfy((e) => statusOf(e) === 409);
-    await mockApi.provideExternalCardSecret("t", SENTINEL);
+    const { answeredTs } = await mockApi.provideExternalCardSecret("t", SENTINEL);
     expect(await mockApi.revealExternalSecret("rc-s")).toBe("mock-not-a-real-secret");
-    await mockApi.confirmExternalAnswer("rc-s");
+    await mockApi.confirmExternalAnswer("rc-s", answeredTs);
     await expect(mockApi.revealExternalSecret("rc-s")).rejects.toSatisfy((e) => statusOf(e) === 409);
     await expect(mockApi.revealExternalSecret("rc-none")).rejects.toSatisfy((e) => statusOf(e) === 404);
   });

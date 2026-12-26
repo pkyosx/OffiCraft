@@ -196,13 +196,19 @@ function useEphemeralSlot(): StagingSlot {
  *   · a draft-keeping composer names its DRAFT KEY (a chat peer id, or a key
  *     minted by `chatDraftStore`), and its files are that draft's.
  *
- * `limits` replaces the caps of a message where the receiver has its own. */
+ * `limits` replaces the caps of a message where the receiver has its own, and
+ * `alreadyHeld` counts the files that take up places without being staged here. */
 export function useAttachmentStaging(
   target: typeof STAGING_TARGET_PER_MOUNT,
   limits?: AttachmentLimits | null,
+  alreadyHeld?: number,
 ): AttachmentStaging;
 export function useAttachmentStaging(target: string): AttachmentStaging;
-export function useAttachmentStaging(target: string, limits?: AttachmentLimits | null): AttachmentStaging {
+export function useAttachmentStaging(
+  target: string,
+  limits?: AttachmentLimits | null,
+  alreadyHeld = 0,
+): AttachmentStaging {
   const { t } = useI18n();
   // Both slots are built every render and one is used. `target` does not change
   // over a mount's life at either kind of call site (the per-mount callers pass
@@ -245,7 +251,7 @@ export function useAttachmentStaging(target: string, limits?: AttachmentLimits |
     };
     let refused = false;
     pickedInto.update((prev) => {
-      if (prev.length >= maxCount) {
+      if (alreadyHeld + prev.length >= maxCount) {
         refused = true;
         return prev;
       }

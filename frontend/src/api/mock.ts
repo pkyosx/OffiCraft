@@ -95,6 +95,7 @@ import type {
   ReplyCardExternalAnswerView,
   ExternalCardView,
   ExternalCardAnswerInput,
+  ExternalCardAnswerView,
   ReplyCardAnswerInput,
   ReplyCardCounts,
   RolePatch,
@@ -1920,13 +1921,38 @@ function mockExternalLook(): ExternalCardLookView | null {
 /** What every provided external secret reads as: the mock never keeps a real value. */
 const MOCK_EXTERNAL_SECRET = "mock-not-a-real-secret";
 
-/** The one answer a link takes, stored for the owner to confirm. */
-function mockStoreExternalAnswer(card: ReplyCard, answer: ReplyCardExternalAnswerView): void {
-  card.external = { ...card.external!, answeredTs: Date.now() / 1000 };
+/** Refuses unless the card has no answer yet, or `replaces` is the one it has. */
+function mockTakesExternalAnswer(card: ReplyCard, replaces: number | undefined, path: string): void {
+  const state = mockExternalState(card);
+  const current = state === "review" ? (card.external!.answeredTs ?? 0) : undefined;
+  if ((state !== "open" && state !== "review") || replaces !== current) {
+    throw mockApiError(`http 409 for ${path}`, 409, "this question has already been answered");
+  }
+}
+
+/** Stores what a link's holder sent, whole, for the owner to confirm. */
+function mockStoreExternalAnswer(card: ReplyCard, answer: ReplyCardExternalAnswerView): ExternalCardAnswerView {
+  const before = card.external!.answeredTs;
+  card.external = { ...card.external!, answeredTs: Math.max(Date.now() / 1000, (before ?? 0) + 0.001) };
   card.externalAnswer = answer;
-  card.snoozedUntilTs = null;
-  mockHoldOnOwner(card.id);
+  if (before === null) {
+    card.snoozedUntilTs = null;
+    mockHoldOnOwner(card.id);
+  }
   emitTopic("reply_card");
+  return mockAnswerOfItsWriter(card)!;
+}
+
+function mockAnswerOfItsWriter(card: ReplyCard): ExternalCardAnswerView | null {
+  if (!card.externalAnswer) return null;
+  const { optionIdxs, text, secretProvided, attachments } = card.externalAnswer;
+  return {
+    answeredTs: card.external!.answeredTs ?? 0,
+    optionIdxs,
+    text,
+    secretProvided,
+    attachments: attachments.map(({ id, filename }) => ({ id, filename, size: mockBlobs[id]?.size ?? 0 })),
+  };
 }
 
 /** Read-time join mirroring the server's TaskRefDTO: the named task's CURRENT
@@ -3638,6 +3664,8 @@ interface MockBlob {
   /** A `data:` URI of the bytes, so a message carrying this blob can show it
    * (the mock has no served blob endpoint). */
   url?: string;
+  /** In bytes. */
+  size?: number;
 }
 
 /** The stored attachment views a write's `{id}` references name — an unknown
@@ -5377,17 +5405,10 @@ const mockApiImpl = {
       })),
       textMaxChars: MOCK_EXTERNAL_TEXT_MAX_CHARS,
       attachmentLimits:
-        state === "open" && card.external?.allowAttachments
+        (state === "open" || state === "review") && card.external?.allowAttachments
           ? { maxCount: MOCK_EXTERNAL_MAX_FILES, maxBytes: MOCK_EXTERNAL_FILE_MAX_BYTES }
           : null,
-      externalAnswer: card.externalAnswer
-        ? {
-            optionIdxs: card.externalAnswer.optionIdxs,
-            text: card.externalAnswer.text,
-            secretProvided: card.externalAnswer.secretProvided,
-            attachmentNames: card.externalAnswer.attachments.map((a) => a.filename),
-          }
-        : null,
+      externalAnswer: mockAnswerOfItsWriter(card),
     });
   },
 
@@ -5402,21 +5423,22 @@ const mockApiImpl = {
     return (await fetch(image)).blob();
   },
 
-  async answerExternalCard(token: string, answer: ExternalCardAnswerInput): Promise<void> {
+  async answerExternalCard(token: string, answer: ExternalCardAnswerInput): Promise<ExternalCardAnswerView> {
     const path = "POST /api/external-cards/{token}/answer";
     const card = mockExternalCardByToken(token, path);
-    if (mockExternalState(card) !== "open") {
-      throw mockApiError(`http 409 for ${path}`, 409, "this card can no longer be answered");
-    }
+    mockTakesExternalAnswer(card, answer.replaces, path);
     const idxs = storedOptionIdxs(answer.optionIdxs ?? []);
     const text = (answer.text ?? "").trim();
     const files = answer.files ?? [];
+    const keepIds = answer.keepAttachmentIds ?? [];
+    const kept = (card.externalAnswer?.attachments ?? []).filter((a) => keepIds.includes(a.id));
     if (files.length > 0 && !card.external!.allowAttachments) {
       throw mockApiError(`http 409 for ${path}`, 409, "this question does not take attachments");
     }
     if (
-      (idxs.length === 0 && !text && files.length === 0) ||
-      files.length > MOCK_EXTERNAL_MAX_FILES ||
+      (idxs.length === 0 && !text && kept.length + files.length === 0) ||
+      kept.length + files.length > MOCK_EXTERNAL_MAX_FILES ||
+      kept.length !== new Set(keepIds).size ||
       files.some(({ file }) => file.size === 0 || file.size > MOCK_EXTERNAL_FILE_MAX_BYTES) ||
       idxs.some((i) => !card.options[i]) ||
       (card.selectMode !== "multi" && idxs.length > 1) ||
@@ -5425,27 +5447,34 @@ const mockApiImpl = {
       throw mockApiError(`http 400 for ${path}`, 400, "not an answer this card takes");
     }
     const ids = await Promise.all(files.map(({ file, filename }) => mockApi.uploadAttachment(file, filename)));
-    const attachments = mockReferencedAttachments(ids.map((id) => ({ id })), path);
-    mockStoreExternalAnswer(card, { optionIdxs: idxs.length > 0 ? idxs : null, text, attachments, secretProvided: false });
+    const attachments = [...kept, ...mockReferencedAttachments(ids.map((id) => ({ id })), path)];
+    return mockStoreExternalAnswer(card, {
+      optionIdxs: idxs.length > 0 ? idxs : null,
+      text,
+      attachments,
+      secretProvided: false,
+    });
   },
 
-  async provideExternalCardSecret(token: string, value: string): Promise<void> {
+  async provideExternalCardSecret(token: string, value: string, replaces?: number): Promise<ExternalCardAnswerView> {
     // 🔴 As in provideReplyCardSecret, the value is dropped here;
     // revealExternalSecret shows a fixed fake one instead.
     const path = "POST /api/external-cards/{token}/secret";
     const card = mockExternalCardByToken(token, path);
-    if (card.kind !== "secret" || mockExternalState(card) !== "open") {
-      throw mockApiError(`http 409 for ${path}`, 409, "this card takes no value now");
-    }
+    if (card.kind !== "secret") throw mockApiError(`http 409 for ${path}`, 409, "this card takes no value");
+    mockTakesExternalAnswer(card, replaces, path);
     if (value === "") throw mockApiError(`http 400 for ${path}`, 400, "value must not be empty");
-    mockStoreExternalAnswer(card, { optionIdxs: null, text: "", attachments: [], secretProvided: true });
+    return mockStoreExternalAnswer(card, { optionIdxs: null, text: "", attachments: [], secretProvided: true });
   },
 
-  async confirmExternalAnswer(id: string): Promise<ReplyCardWriteReceipt> {
+  async confirmExternalAnswer(id: string, answeredTs: number): Promise<ReplyCardWriteReceipt> {
     const path = `POST /api/reply-cards/${id}/external-answer/confirm`;
     const card = findReplyCard(id);
     if (card.status !== "waiting" || !card.externalAnswer) {
       throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' has no external answer to confirm`);
+    }
+    if (card.external?.answeredTs !== answeredTs) {
+      throw mockApiError(`http 409 for ${path}`, 409, `the answer on reply card '${id}' has changed`);
     }
     card.status = "answered";
     card.answeredTs = Date.now() / 1000;
@@ -7782,7 +7811,7 @@ const mockApiImpl = {
         else reader.readAsDataURL(file);
       });
     const text = textual ? await read("text") : null;
-    mockBlobs[id] = { filename, mime, text, url: await read("url") };
+    mockBlobs[id] = { filename, mime, text, url: await read("url"), size: file.size };
     onProgress?.(file.size);
     return id;
   },

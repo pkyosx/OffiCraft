@@ -135,6 +135,8 @@ class HCtx:
     _avatar_to_delete_url: str | None = field(default=None, repr=False)
     _owner_avatar_to_delete_url: str | None = field(default=None, repr=False)
     _reorder_step_ids: list[str] = field(default_factory=list, repr=False)
+    # Of the outside answer the last external card got.
+    _external_answered_ts: float = field(default=0, repr=False)
 
     def token(self, identity: str) -> str | None:
         return {"owner": self.owner_token, "agent": self.agent.token, "none": None}[
@@ -978,6 +980,7 @@ def _happy_external_review(ctx: HCtx) -> str:
     card_id, token = _happy_external_card(ctx)
     r = ctx.client.post(f"/api/external-cards/{token}/answer", json={"option_idxs": [1]})
     assert r.status_code == 200, f"happy external answer failed: {r.status_code} {r.text}"
+    ctx._external_answered_ts = r.json()["external_answer"]["answered_ts"]
     return card_id
 
 
@@ -992,7 +995,8 @@ def _happy_external_secret_review(ctx: HCtx) -> str:
 def _happy_external_confirmed(ctx: HCtx) -> str:
     card_id = _happy_external_review(ctx)
     r = ctx.client.post(
-        f"/api/reply-cards/{card_id}/external-answer/confirm", headers=_auth(ctx.owner_token)
+        f"/api/reply-cards/{card_id}/external-answer/confirm",
+        json={"answered_ts": ctx._external_answered_ts}, headers=_auth(ctx.owner_token)
     )
     assert r.status_code == 200, f"happy confirmation failed: {r.status_code} {r.text}"
     return card_id
@@ -3028,6 +3032,8 @@ HAPPY: dict[str, Happy] = {
     ),
     "POST /api/reply-cards/{card_id}/external-answer/confirm": Happy(
         path=lambda ctx: f"/api/reply-cards/{_happy_external_review(ctx)}/external-answer/confirm",
+        # Read after the path, which gives the card its answer.
+        body=lambda ctx: {"answered_ts": ctx._external_answered_ts},
         check=lambda _c, r: _expect(
             r,
             lambda d: set(d) == _CARD_RECEIPT_KEYS
@@ -3073,13 +3079,20 @@ HAPPY: dict[str, Happy] = {
         identity="none",
         path=lambda ctx: f"/api/external-cards/{_happy_external_card(ctx)[1]}/answer",
         body={"option_idxs": [1]},
-        check=lambda _c, r: _expect(r, lambda d: d == {"state": "review"}),
+        check=lambda _c, r: _expect(
+            r, lambda d: d["state"] == "review" and d["external_answer"]["option_idxs"] == [1]
+        ),
     ),
     "POST /api/external-cards/{token}/secret": Happy(
         identity="none",
         path=lambda ctx: f"/api/external-cards/{_happy_external_card(ctx, secret=True)[1]}/secret",
         body={"value": "dummy-aaaaaaaaaaaa"},
-        check=lambda _c, r: _expect(r, lambda d: d == {"state": "review"}),
+        check=lambda _c, r: _expect(
+            r,
+            lambda d: d["state"] == "review"
+            and d["external_answer"]["secret_provided"] is True
+            and "dummy" not in r.text,
+        ),
     ),
     "PUT /api/reply-cards/{card_id}/snooze": Happy(
         path=lambda ctx: f"/api/reply-cards/{_happy_card(ctx)}/snooze",

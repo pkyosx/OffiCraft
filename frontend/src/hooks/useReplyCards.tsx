@@ -151,7 +151,7 @@ interface UseReplyCards {
   /** Stop the link of a card that has been answered, settled or not. */
   revokeExternalLink: (id: string) => Promise<void>;
   /** Pass an external person's answer on to the member. */
-  confirmExternal: (id: string) => Promise<void>;
+  confirmExternal: (id: string, answeredTs: number) => Promise<void>;
   /** Waiting cards the owner put aside with 延後, soonest back first. A card
    * moves back into `waiting` by itself at its `snoozedUntilTs`. */
   snoozed: ReplyCardRow[];
@@ -615,8 +615,8 @@ function useReplyCardsState(): UseReplyCards {
   }, []);
 
   const confirmExternal = useCallback(
-    async (id: string) => {
-      adoptWrite(await api.confirmExternalAnswer(id));
+    async (id: string, answeredTs: number) => {
+      adoptWrite(await api.confirmExternalAnswer(id, answeredTs));
     },
     [adoptWrite]
   );

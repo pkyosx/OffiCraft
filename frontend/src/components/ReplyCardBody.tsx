@@ -866,7 +866,9 @@ function useChipPick(
  *
  * 🔴 The value lives in this component's state and nowhere else: no draft, no
  * store, no log, no error text. Success clears it; a failure keeps it so the
- * owner can send again, and the caller's error line never quotes it.
+ * owner can send again, and the caller's error line never quotes it. The external
+ * answer page alone keeps, as long as this box is mounted, the values whose reply
+ * was lost, to tell which one the station may hold.
  *
  * `autoFocus` is the caller saying the owner just opened this card. A card that
  * merely arrives or re-renders must never pull focus away from what they are
@@ -965,8 +967,9 @@ export function ReplyCardWaitingBody({
   onConfirmExternal,
   ...box
 }: WaitingBodyProps & {
-  /** Pass the external answer on. Every surface that shows real cards gives it. */
-  onConfirmExternal?: () => Promise<void>;
+  /** Pass on the external answer of that version, the one on screen. Every surface
+   * that shows real cards gives it. */
+  onConfirmExternal?: (answeredTs: number) => Promise<void>;
 }) {
   // Held here because the box below is another one once someone outside answers.
   const [touched, onTouched] = useState<number[] | null>(null);
@@ -990,7 +993,10 @@ function ReplyCardExternalReview({
   answer,
   onConfirm,
   ...box
-}: WaitingBodyProps & OwnerPicks & { answer: ReplyCardExternalAnswerView; onConfirm?: () => Promise<void> }) {
+}: WaitingBodyProps & OwnerPicks & {
+  answer: ReplyCardExternalAnswerView;
+  onConfirm?: (answeredTs: number) => Promise<void>;
+}) {
   const { t } = useI18n();
   const { card } = box;
   const draftKey = replyCardAnswerDraftKey(card.id);
@@ -999,12 +1005,14 @@ function ReplyCardExternalReview({
     () => sending || box.touched !== null || hasComposedAnswer(draftKey),
   );
   const [busy, setBusy] = useState(false);
+  const answeredTs = card.external?.answeredTs ?? 0;
+  const [firstShownTs] = useState(answeredTs);
 
   async function confirm() {
     if (busy || !onConfirm) return;
     setBusy(true);
     try {
-      await onConfirm();
+      await onConfirm(answeredTs);
     } catch {
       // The caller says what went wrong.
     } finally {
@@ -1015,6 +1023,12 @@ function ReplyCardExternalReview({
   return (
     <>
       <ExternalAnswerRow card={card} answer={answer} underReview />
+      {/* That person changed it while the owner had the card open. */}
+      {answeredTs !== firstShownTs && (
+        <div className="reply-card__error" role="status" data-testid="external-answer-changed">
+          {t.replies.externalAnswerChanged}
+        </div>
+      )}
       {editing ? (
         <>
           <ReplyCardAnswerBox {...box} revising={answer} />

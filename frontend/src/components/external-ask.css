@@ -150,6 +150,14 @@
   font-size: 13px;
   color: var(--color-text-strong);
 }
+/* The option of the answer being changed. */
+.ask .reply-option--current {
+  border-color: var(--color-accent);
+}
+.ask .reply-option--current .reply-option__num {
+  background: var(--color-accent);
+  color: var(--color-bg);
+}
 .ask .reply-tag {
   font-size: 12px;
 }

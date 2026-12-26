@@ -477,6 +477,250 @@ describe("attachments", () => {
   });
 });
 
+describe("changing the answer while it is under review", () => {
+  const ANSWERED = 1_700_000_000.5;
+  const PLAN = { id: "att-plan", url: "", filename: "欄位順序.xlsx", mime: "application/x", isImage: false };
+  const PHOTO = { id: "att-photo", url: "", filename: "現況.png", mime: "image/png", isImage: true };
+  const inReview = (answer: object = {}, over: Partial<ReplyCard> = {}) => {
+    const card = withFiles({ externalAnswer: picked(answer), ...over });
+    return { ...card, external: { ...card.external!, answeredTs: ANSWERED } };
+  };
+  const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+  const changeBox = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "或直接打字改寫回覆…" });
+  const retype = (value: string) => fireEvent.change(changeBox(), { target: { value } });
+  const current = () =>
+    screen.getAllByTestId("reply-option").map((o) => o.classList.contains("reply-option--current"));
+  async function startChanging(answer?: object, over?: Partial<ReplyCard>) {
+    __injectMockReplyCard(inReview(answer, over));
+    renderPage();
+    await shown("review");
+    fireEvent.click(button("重新決定"));
+  }
+  /** The reply to the next try is lost after the station stored it. */
+  function loseNextReply() {
+    const real = mockApi.answerExternalCard.bind(mockApi);
+    vi.spyOn(mockApi, "answerExternalCard").mockImplementationOnce(async (token, answer) => {
+      await real(token, answer);
+      throw new TypeError("the reply was lost");
+    });
+  }
+  const answerOfSomeoneElse = async (answer: object) =>
+    act(async () => void (await mockApi.answerExternalCard(TOKEN, { replaces: ANSWERED, ...answer })));
+  const unsent = () => screen.findByTestId("ask-unsent").then((el) => el.textContent);
+
+  it("重新決定 brings back the option, the text and the files, still under review; 取消 leaves the answer as it was", async () => {
+    await startChanging({ text: "放在名稱後面", attachments: [PLAN, PHOTO] });
+    expect(statusText()).toBe("審核中");
+    expect(greeting()).toBe("謝謝你的回覆！");
+    expect(screen.getByText("重新選一個，或直接打字改寫回覆")).toBeTruthy();
+    expect(current()).toEqual([false, true]);
+    expect(changeBox().value).toBe("放在名稱後面");
+    expect(stagedFiles()).toEqual(["欄位順序.xlsx", "現況.png"]);
+    expect(screen.queryByTestId("ask-your-answer")).toBeNull();
+    retype("別的");
+    fireEvent.click(button("取消"));
+    expect(answerText()).toBe("你的回覆拿掉欄位放在名稱後面欄位順序.xlsx現況.png");
+    expect(await storedAnswer()).toEqual(picked({ text: "放在名稱後面", attachments: [PLAN, PHOTO] }));
+    fireEvent.click(button("重新決定"));
+    expect(changeBox().value, "what was dropped does not come back").toBe("放在名稱後面");
+  });
+
+  it("another option of a single card is sent on the click, with the text and the files as they are", async () => {
+    await startChanging({ text: "放在名稱後面", attachments: [PLAN] });
+    fireEvent.click(option(0));
+    await waitFor(() => expect(answerText()).toBe("你的回覆保留欄位放在名稱後面欄位順序.xlsx"));
+    expect(statusText()).toBe("審核中");
+    expect(await storedAnswer()).toEqual(picked({ optionIdxs: [0], text: "放在名稱後面", attachments: [PLAN] }));
+  });
+
+  it("the send button keeps the marked option while the text and the files change", async () => {
+    await startChanging({ text: "放在名稱後面", attachments: [PLAN, PHOTO] });
+    retype("放最後");
+    fireEvent.click(screen.getAllByRole("button", { name: "移除附件" })[0]);
+    pick(mkFile("新的.pdf", 3));
+    expect(stagedFiles()).toEqual(["現況.png", "新的.pdf"]);
+    fireEvent.click(send());
+    await waitFor(() => expect(answerText()).toBe("你的回覆拿掉欄位放最後現況.png新的.pdf"));
+    expect(await storedAnswer()).toMatchObject({ optionIdxs: [1], text: "放最後", attachments: [PHOTO, { filename: "新的.pdf" }] });
+  });
+
+  it("can be done again with what the station stored", async () => {
+    await startChanging();
+    fireEvent.click(option(0));
+    await waitFor(() => expect(answerText()).toBe("你的回覆保留欄位"));
+    fireEvent.click(button("重新決定"));
+    expect(current()).toEqual([true, false]);
+    fireEvent.click(option(1));
+    await waitFor(() => expect(answerText()).toBe("你的回覆拿掉欄位"));
+    expect((await storedAnswer())?.optionIdxs).toEqual([1]);
+  });
+
+  it("a multi card starts from the options that were ticked, not from the proposed ones, and sends with the button", async () => {
+    await startChanging({}, { selectMode: "multi" });
+    const ticked = () => screen.getAllByTestId("reply-option").map((o) => o.getAttribute("aria-checked"));
+    expect(ticked()).toEqual(["false", "true"]);
+    fireEvent.click(option(0));
+    expect(ticked()).toEqual(["true", "true"]);
+    fireEvent.click(send());
+    await waitFor(() => expect(answerText()).toBe("你的回覆保留欄位拿掉欄位"));
+  });
+
+  it("the files that stay count towards the limit", async () => {
+    await startChanging({ attachments: [PLAN, PHOTO] });
+    pick(...["1", "2", "3", "4"].map((n) => mkFile(`${n}.txt`)));
+    expect(stagedFiles()).toEqual(["欄位順序.xlsx", "現況.png", "1.txt", "2.txt", "3.txt"]);
+    expect(document.querySelector(".chat__preview-error")?.textContent).toBe("一則訊息最多附 5 個檔案");
+    fireEvent.click(screen.getAllByRole("button", { name: "移除附件" })[0]);
+    expect(document.querySelector(".chat__preview-error")).toBeNull();
+    pick(mkFile("4.txt"));
+    expect(stagedFiles()).toEqual(["現況.png", "1.txt", "2.txt", "3.txt", "4.txt"]);
+  });
+
+  it("an answer emptied of everything cannot be sent", async () => {
+    await startChanging({ optionIdxs: null, text: "放在名稱後面" });
+    expect(send().disabled).toBe(false);
+    retype(" ");
+    expect(send().disabled).toBe(true);
+  });
+
+  it("a secret is asked for again and its value never shown; a message takes its place", async () => {
+    await startChanging({ optionIdxs: null, secretProvided: true }, SECRET);
+    expect(screen.getByTestId<HTMLTextAreaElement>("reply-secret-input").value).toBe("");
+    expect(box().value).toBe("");
+    fireEvent.change(screen.getByTestId("reply-secret-input"), { target: { value: "sk-new" } });
+    fireEvent.click(screen.getByTestId("reply-secret-send"));
+    await waitFor(() => expect(answerText()).toBe("你的回覆已提供"));
+    expect(document.body.innerHTML).not.toContain("sk-new");
+    fireEvent.click(button("重新決定"));
+    type("請問 Bo");
+    fireEvent.click(send());
+    await waitFor(() => expect(answerText()).toBe("你的回覆請問 Bo"));
+    expect(await storedAnswer()).toEqual(picked({ optionIdxs: null, text: "請問 Bo" }));
+  });
+
+  it.each([
+    ["the owner approved", () => mockApi.confirmExternalAnswer("rc-tttttt", ANSWERED)],
+    ["the owner decided anew", () => mockApi.answerReplyCard("rc-tttttt", { text: "先留", attachments: [] })],
+  ])("%s first: the earlier answer stands, the words are kept, and nothing can be changed any more", async (_, settle) => {
+    await startChanging({ text: "原本的" });
+    retype("改過的");
+    await settle();
+    fireEvent.click(send());
+    expect(await unsent()).toBe("你的回覆沒有送出，因為這個問題已經處理完了。你填的內容：拿掉欄位改過的");
+    await shown("handled");
+    expect(answerText()).toBe("你的回覆拿掉欄位原本的");
+    expect(screen.queryByRole("button", { name: "重新決定" })).toBeNull();
+    expect(greeting()).toBeNull();
+  });
+
+  it("someone else changed it first: theirs shows, the words are kept, and it can be changed from there", async () => {
+    await startChanging();
+    retype("我的");
+    await answerOfSomeoneElse({ text: "別人的" });
+    fireEvent.click(send());
+    expect(await unsent()).toBe("你的回覆沒有送出，因為這份回覆剛才已經有人改過了。你填的內容：拿掉欄位我的");
+    expect(answerText()).toBe("你的回覆別人的");
+    fireEvent.click(button("重新決定"));
+    expect(changeBox().value).toBe("別人的");
+    retype("我的");
+    fireEvent.click(send());
+    await waitFor(() => expect(answerText()).toBe("你的回覆我的"));
+    expect(screen.queryByTestId("ask-unsent")).toBeNull();
+  });
+
+  it("a change whose reply was lost shows as sent once the station says so", async () => {
+    await startChanging();
+    retype("改過的");
+    loseNextReply();
+    fireEvent.click(send());
+    await screen.findByTestId("ask-send-error");
+    expect(changeBox().value).toBe("改過的");
+    fireEvent.click(send());
+    await waitFor(() => expect(answerText()).toBe("你的回覆拿掉欄位改過的"));
+    expect(screen.queryByTestId("ask-unsent")).toBeNull();
+    expect(greeting()).toBe("謝謝你的回覆！");
+  });
+
+  it("a change that never arrived is not taken for the earlier answer, even when both say the same", async () => {
+    await startChanging({ text: "一樣" });
+    vi.spyOn(mockApi, "answerExternalCard").mockRejectedValueOnce(new TypeError("offline"));
+    fireEvent.click(send());
+    await screen.findByTestId("ask-send-error");
+    await mockApi.confirmExternalAnswer("rc-tttttt", ANSWERED);
+    fireEvent.click(send());
+    expect(await unsent()).toBe("你的回覆沒有送出，因為這個問題已經處理完了。你填的內容：拿掉欄位一樣");
+    expect(greeting()).toBeNull();
+  });
+
+  it("files whose reply was lost: a card still at the earlier answer keeps the form as it was", async () => {
+    await startChanging({ attachments: [PLAN] });
+    retype("改過的");
+    pick(mkFile("新的.pdf"));
+    vi.spyOn(mockApi, "answerExternalCard").mockRejectedValueOnce(new TypeError("connection reset"));
+    fireEvent.click(send());
+    expect((await screen.findByTestId("ask-send-error")).textContent).toBe("送出失敗，你填的內容還在，請再送一次。");
+    expect(changeBox().value).toBe("改過的");
+    expect(stagedFiles()).toEqual(["欄位順序.xlsx", "新的.pdf"]);
+    await waitFor(() => expect(send().disabled).toBe(false));
+    fireEvent.click(send());
+    await waitFor(() => expect(answerText()).toBe("你的回覆拿掉欄位改過的欄位順序.xlsx新的.pdf"));
+  });
+
+  it("取消 after a lost reply shows what the station holds, not the answer from before", async () => {
+    await startChanging();
+    retype("改過的");
+    loseNextReply();
+    fireEvent.click(send());
+    await screen.findByTestId("ask-send-error");
+    fireEvent.click(button("取消"));
+    await waitFor(() => expect(answerText()).toBe("你的回覆拿掉欄位改過的"));
+  });
+
+  it("the card cannot be read after a refusal: the words stay, also when the retry finds the earlier answer", async () => {
+    await startChanging();
+    retype("改過的");
+    vi.spyOn(mockApi, "answerExternalCard").mockRejectedValueOnce(new ApiError("x", 409, "", ""));
+    vi.spyOn(mockApi, "getExternalCard").mockRejectedValueOnce(new TypeError("offline"));
+    fireEvent.click(send());
+    await screen.findByTestId("ask-failed");
+    fireEvent.click(button("再試一次"));
+    await shown("review");
+    expect(await unsent()).toBe("你的回覆沒有送出。你填的內容：拿掉欄位改過的");
+    expect(answerText()).toBe("你的回覆拿掉欄位");
+  });
+
+  it("the link was revoked meanwhile: the words stay beside the notice", async () => {
+    await startChanging();
+    retype("改過的");
+    await mockApi.revokeExternalLink("rc-tttttt");
+    fireEvent.click(send());
+    await screen.findByTestId("ask-closed");
+    expect(await unsent()).toBe("你的回覆沒有送出。你填的內容：拿掉欄位改過的");
+  });
+
+  it.each([
+    ["the same value", "key-1", null],
+    ["another value", "key-2", "你的回覆沒有送出，因為這份回覆剛才已經有人改過了。"],
+  ])("a secret's reply was lost, and then %s is refused: only the value that landed counts as sent", async (_, second, notice) => {
+    await startChanging({ optionIdxs: null, secretProvided: true }, SECRET);
+    const real = mockApi.provideExternalCardSecret.bind(mockApi);
+    vi.spyOn(mockApi, "provideExternalCardSecret").mockImplementationOnce(async (...sent) => {
+      await real(...sent);
+      throw new TypeError("the reply was lost");
+    });
+    const provide = (value: string) => {
+      fireEvent.change(screen.getByTestId("reply-secret-input"), { target: { value } });
+      fireEvent.click(screen.getByTestId("reply-secret-send"));
+    };
+    provide("key-1");
+    await screen.findByTestId("ask-send-error");
+    provide(second);
+    await screen.findByTestId("ask-your-answer");
+    expect(screen.queryByTestId("ask-unsent")?.textContent ?? null).toBe(notice);
+    expect(document.body.innerHTML).not.toContain("key-");
+  });
+});
+
 describe("a card that was settled", () => {
   const settled = (over: Partial<ReplyCard>) => mkCard({ status: "answered", answeredTs: now() - 30, ...over });
 

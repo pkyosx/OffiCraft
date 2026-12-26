@@ -91,10 +91,10 @@ describe("turnReplyCardExternal", () => {
   it("an answered card cannot be taken back, before and after it is settled", async () => {
     inject();
     const { link } = await turnReplyCardExternal(ID, { waitingFor: "Bo", allowAttachments: false });
-    await mockApi.answerExternalCard(link!.split("#")[1], { text: "好" });
+    const { answeredTs } = await mockApi.answerExternalCard(link!.split("#")[1], { text: "好" });
     await expect(mockApi.turnBackExternalReplyCard(ID)).rejects.toMatchObject({ status: 409 });
     expect((await mockApi.getReplyCard(ID)).externalAnswer?.text).toBe("好");
-    await mockApi.confirmExternalAnswer(ID);
+    await mockApi.confirmExternalAnswer(ID, answeredTs);
     await expect(mockApi.turnBackExternalReplyCard(ID)).rejects.toMatchObject({ status: 409 });
   });
 

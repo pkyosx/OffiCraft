@@ -59,6 +59,10 @@ for (const width of [320, 390, 1280]) {
     await send.click();
     await expect(cmp.getByTestId("ask-sent-file")).toHaveCount(2);
     expect(await measure(page)).toEqual({ overflow: 0, outside: [] });
+    await cmp.getByRole("button", { name: "重新決定" }).click();
+    await expect(cmp.getByRole("button", { name: "移除附件" })).toHaveCount(2);
+    expect(await measure(page), "changing the answer").toEqual({ overflow: 0, outside: [] });
+    await cmp.getByRole("button", { name: "取消" }).click();
     await page.setViewportSize({ width, height: 3000 });
     const above = (await host.boundingBox())!.y;
     const box = (await card.boundingBox())!;
