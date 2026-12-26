@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { ApiError, isHttpStatus, serverMessageOf } from "../api/errors";
+import { ASSISTANT_ID } from "../lib/assistant";
 import { useI18n } from "../i18n";
 import { api } from "../api";
 import {
@@ -20,10 +21,6 @@ import { InstantHint } from "./InstantHint";
 import { legacyMemberHint, unjoinedMachineHint } from "./ChannelMarks";
 import { AlertTriangleIcon, ChevronLeftIcon, CircleCheckIcon, ServerIcon, ShieldIcon, UserIcon } from "./icons";
 import "./profile-dropdown.css";
-
-// The member the server asks for help (seedMiraID in ocserverd); the name on
-// the button is whatever the roster calls it.
-const ASSISTANT_ID = "mira";
 
 /** "cannot-join": this browser cannot hold a channel key (no service worker,
  * or no key storage); a reload does not change that. */
