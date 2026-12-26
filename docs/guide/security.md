@@ -253,7 +253,7 @@ The console's files still pass through the tunnel, and whoever controls it can r
 
 It does not protect against:
 
-- **Whoever can publish to that page.** They can change the page that does the checking. With the default page, that is the OffiCraft project; with your own page, it is anyone who can push to your repository.
+- **Whoever can publish to that page.** They can change the page that does the checking. That is the OffiCraft project, whose releases your server already runs.
 - **Whoever makes the releases.** The signature proves that OffiCraft released this console, not that the release has no faults.
 - **The server itself.** It holds your studio's data. Whoever controls it can read and change that data, and so what the console shows.
 - **Something in between that holds back updates.** It can keep a browser on the version it already has. To a browser that has never opened this station from the page, it can hand an older version that OffiCraft really released.
@@ -266,15 +266,15 @@ It does not protect against:
 1. Enforce encryption first (see "Enforce encryption"). Until then the switch cannot be pressed.
 2. Turn on "Developer mode" at the bottom of **Settings › Advanced settings**. You can turn it off again afterwards: the switch in the next step stays visible while it is on.
 3. Open the avatar menu › End-to-end protection › Website signature and turn on "Open the console from a GitHub page". It asks no question: turning it on disconnects nobody.
-4. Press the icon to the right of "Page address" ("Open the GitHub page"). The page opens in a new tab. What it shows depends on this browser:
+4. Press "Open the GitHub page" under the switch. The page opens in a new tab. What it shows depends on this browser:
    - If it has not used the page before, the address you are using for the console now is filled in. Go on with step 5.
    - If it already uses this station from the page, the console or its sign-in page opens. Skip step 5.
    - If it uses another station from the page, you are asked whether to change. "Change station" removes what the browser kept for the other station (see "Using another station" below) and fills in this one's address; go on with step 5. "Cancel" keeps the other station.
 
    If you turned the setting on at `http://localhost:7755`, that address works only on that computer; on another device, open the page and enter the address you use from outside.
-5. Check that the browser's address bar shows the page address you chose and that the station address is yours, then press "Connect". The page downloads the console and checks it, and your station's sign-in page opens.
+5. Check that the browser's address bar shows `pkyosx.github.io/OffiCraft` and that the station address is yours, then press "Connect". The page downloads the console and checks it, and your station's sign-in page opens.
 
-   If the station is on this computer (`http://localhost…`), on your home or office network, or on a private network such as Tailscale, the browser may ask whether this page may connect to your local network or to apps on this device. Allow it: without it the page cannot reach the station. The permission counts for every page at the same web address (for the default page, everything under `pkyosx.github.io`), and you can take it back in the browser's settings for the page. If you miss the question or refuse it, see "Can't reach this station" in [Troubleshooting](troubleshooting.md).
+   If the station is on this computer (`http://localhost…`), on your home or office network, or on a private network such as Tailscale, the browser may ask whether this page may connect to your local network or to apps on this device. Allow it: without it the page cannot reach the station. The permission counts for every page at the same web address (everything under `pkyosx.github.io`), and you can take it back in the browser's settings for the page. If you miss the question or refuse it, see "Can't reach this station" in [Troubleshooting](troubleshooting.md).
 6. Enter your password, and the two-factor code if you use one, and press "Sign in". The browser joins the encrypted channel and opens the console.
 
 From then on, open the page's address (bookmark it), not the station's. It opens the station you connected to last, in the version the station runs now. A link in the console that only the station's own address can open is not opened from here, and a message says so.
@@ -287,12 +287,11 @@ This deletes, in this browser only, the encrypted-channel key for that station, 
 
 Entering another station's address on the page itself, without "Change station", does not ask first. It deletes the unsent comments and what the browser remembered about the last station too, but keeps that station's encrypted-channel key and your sign-in there.
 
-**Turning it off, or changing the address**
+**Turning it off**
 
-Both disconnect every browser that joined from the page, and the console asks you to confirm first. If the browser you are using is one of them, the confirmation says so. Browsers that opened the station's own address are not affected.
+This disconnects every browser that joined from the page, and the console asks you to confirm first. If the browser you are using is one of them, the confirmation says so. Browsers that opened the station's own address are not affected.
 
 - After you turn it off, the page can still show your station's sign-in page, but nobody can sign in there. Turn it on again from the station's own address (with "Developer mode" on, or the switch is not shown); every browser then has to join again with the password.
-- After you change "Page address" and press "Save", browsers join again with the password on the new page. "Restore default" fills in the official OffiCraft page; press "Save" to use it.
 - `ocserverd channel-enforce off` on the server host turns this off as well. Enforcing encryption again does not turn it back on.
 
 **What still works after you turn it off**
@@ -315,55 +314,16 @@ What you did in the console while using the page stays:
 
 - **A station that goes back to an earlier version is refused.** A browser that has used a newer version of this station from the page does not open an older one, because an older version can have security problems that were already fixed. The page has no way to skip this. Open the station's own address, or update the station again.
 - **The station has to run a version with a signed console.** Official releases have one. A station installed from source does not, and opens only at its own address.
-- **All sites under the same web domain share the browser's storage.** Another site under `pkyosx.github.io`, where the default page is, could read this console's sign-in from your browser; the OffiCraft page is meant to be the only one there. If you publish your own page, use a domain with no other site, for example a GitHub account that publishes nothing else.
+- **All sites under the same web domain share the browser's storage.** Another site under `pkyosx.github.io` could read this console's sign-in from your browser; the OffiCraft page is meant to be the only one there.
 - **The station recognizes only the domain, not the path.** Another page on the same domain can also join a browser, but it still needs your password.
 - **A new version of the page itself waits until all its tabs are closed.** Until then, the browser keeps using the earlier one. This is about the page only: a new version of your station opens the next time the page loads.
 - **Passkeys do not work from this page.** Joining needs the password, and "Passkeys" is not in Account security there.
 - **There are no push notifications.** The bell is not shown there. To get them, turn them on in a console opened at the station's own address.
 - **HTML and PDF files are not shown.** Download the file to open it.
 
-**Hosting your own page for official releases**
-
-Your own page can open stations that run official OffiCraft releases. You publish the page exactly as it is in OffiCraft's repository; nothing is built. You need a computer with git and node (the version is in "Advanced: installing from source" in [Install, upgrade, and uninstall](install.md)).
-
-1. Fork the OffiCraft repository on GitHub, leave its files unchanged, and clone your fork. The script publishes to the remote named `origin`, so `origin` has to be your fork.
-2. In the clone, on an up-to-date `main` with no uncommitted changes, run a rehearsal. It lists what would change, without pushing anything:
-
-   ```bash
-   bash bin/publish-console-shell
-   ```
-
-   The whole `gh-pages` branch becomes this page: anything else on that branch is deleted, and the rehearsal lists it.
-3. Publish it to the `gh-pages` branch of your fork:
-
-   ```bash
-   bash bin/publish-console-shell --push
-   ```
-
-4. In your fork's Pages settings on GitHub, choose the `gh-pages` branch and its root folder. The page's address is `https://<owner>.github.io/<repository>/`.
-5. Wait a few minutes, then check that the published page is the same as the one in your clone:
-
-   ```bash
-   bash bin/publish-console-shell --check
-   ```
-
-6. In the console, set "Page address" to your page's address and press "Save".
-
-Updating your station does not require publishing the page again. It is needed only when OffiCraft changes the page itself, for example the keys it holds. If your page refuses an up-to-date station that the default page opens, bring your fork's `main` up to date with OffiCraft's and repeat steps 2, 3, and 5.
-
-**If the repository is named `<owner>.github.io`**, GitHub publishes it at the top of the domain, where the page opens no station: it has to be in a folder. Name the folder yourself by putting these two settings in front of each of the three commands, with your account name in lowercase for `<owner>`:
-
-```bash
-OC_CONSOLE_SHELL_BASE=/<owner>.github.io/OffiCraft/ OC_CONSOLE_SHELL_URL=https://<owner>.github.io/OffiCraft/ bash bin/publish-console-shell
-```
-
-The page's address is then `https://<owner>.github.io/OffiCraft/`.
-
-**If the repository is named `api`**, the page cannot be published from it: the console uses addresses that begin with `/api/` for its own requests. Give the fork another name.
-
 **If you change OffiCraft itself**
 
-The default page, and any unchanged copy of it, refuses a console you changed, because OffiCraft did not sign it. To open your version from a page, you need signing keys of your own, a page that holds their public halves, and a station built with your private key. The [developer guide](https://github.com/pkyosx/OffiCraft/blob/main/docs/dev/README.md) says how. Without them, your station works as usual at its own address.
+The page refuses a console you changed, because OffiCraft did not sign it. To open your version from a page, you need signing keys of your own, a page that holds their public halves, and a station built with your private key and your page's address. The [developer guide](https://github.com/pkyosx/OffiCraft/blob/main/docs/dev/README.md) says how. Without them, your station works as usual at its own address.
 
 For the messages the page can show, see "The console opened from a GitHub page shows a message" in [Troubleshooting and FAQ](troubleshooting.md).
 

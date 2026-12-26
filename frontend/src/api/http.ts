@@ -2865,8 +2865,8 @@ export const httpApi: Api = {
     });
   },
 
-  async setConsolePage(enabled: boolean, url: string): Promise<ConsolePageView> {
-    return toConsolePage(unwrap(await client.POST("/api/channel/console-page", { body: { enabled, url } })));
+  async setConsolePage(enabled: boolean): Promise<ConsolePageView> {
+    return toConsolePage(unwrap(await client.POST("/api/channel/console-page", { body: { enabled } })));
   },
 
   async askChannelMigrationAssistant(): Promise<ChannelMigrationAskOutcome> {

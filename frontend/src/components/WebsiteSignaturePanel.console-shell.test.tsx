@@ -19,7 +19,7 @@ const STATUS: ChannelStatusView = {
   machines: {},
   legacyMemberIds: [],
   autoEnforcePending: false,
-  consolePage: { enabled: true, url: URL, defaultUrl: URL },
+  consolePage: { enabled: true, url: URL },
 };
 
 beforeEach(() => {
@@ -45,7 +45,7 @@ it("under the setting, 更換站台 names the station and asks before it leaves"
   vi.spyOn(api, "getChannelStatus").mockResolvedValue(STATUS);
   const view = await openPage("端到端防護", "網站簽章");
   expect(view.container.textContent).toBe(
-    "網站簽章從 GitHub 頁面打開控制台時，會先檢查網頁程式是 OffiCraft 發行的，被中繼服務換過就不執行。你現在使用的就是 GitHub 頁面。從 GitHub 頁面打開控制台頁面網址更換站台office.example.com",
+    "網站簽章從 GitHub 頁面打開控制台時，會先檢查網頁程式是 OffiCraft 發行的，被中繼服務換過就不執行。你現在使用的就是 GitHub 頁面。從 GitHub 頁面打開控制台更換站台office.example.com",
   );
   expect(view.queryAllByRole("link")).toEqual([]);
   fireEvent.click(view.getByRole("button", { name: /更換站台/ }));
@@ -66,7 +66,7 @@ it("in English", async () => {
   vi.spyOn(api, "getChannelStatus").mockResolvedValue(STATUS);
   const view = await openPage("End-to-end protection", "Website signature");
   expect(view.container.textContent).toBe(
-    "Website signatureWhen you open the console from the GitHub page, its code runs only after a check that OffiCraft released it, so code replaced by a relay service doesn't run. You are using the GitHub page now.Open the console from a GitHub pagePage addressChange stationoffice.example.com",
+    "Website signatureWhen you open the console from the GitHub page, its code runs only after a check that OffiCraft released it, so code replaced by a relay service doesn't run. You are using the GitHub page now.Open the console from a GitHub pageChange stationoffice.example.com",
   );
   fireEvent.click(view.getByRole("switch"));
   expect(view.getByTestId("console-page-confirm").textContent).toBe(

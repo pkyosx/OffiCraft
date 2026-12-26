@@ -91,12 +91,7 @@ func (s *apiServer) HandleChannelPasskeyJoinStartApiChannelJoinPasskeyStartPost(
 		writeError(w, http.StatusBadRequest, refusal)
 		return
 	}
-	fromPage, err := s.passkeyJoinFromConsolePage(r)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	if fromPage {
+	if passkeyJoinFromConsolePage(r) {
 		writeError(w, http.StatusForbidden, consolePagePasskeyJoinMsg)
 		return
 	}
@@ -161,16 +156,11 @@ func (s *apiServer) HandleChannelPasskeyJoinFinishApiChannelJoinPasskeyFinishPos
 	}
 	defer release()
 	c, ok := s.passkeyCeremonies.take(body.JoinID, passkeyPurposeJoin, time.Now())
-	// Asked again: the address may have become the console page's since the start.
-	fromPage, err := s.passkeyJoinFromConsolePage(r)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
 	var signer *Passkey
+	// The page is checked again: this can be another connection than the start's.
 	// The server key is compared too although it is fixed for the life of the
 	// process: a ceremony must never outlive the identity it was made under.
-	if ok && !fromPage && bytes.Equal(c.browserSPKI, peer.SPKI) && bytes.Equal(c.serverSPKI, s.channelID.spki) {
+	if ok && !passkeyJoinFromConsolePage(r) && bytes.Equal(c.browserSPKI, peer.SPKI) && bytes.Equal(c.serverSPKI, s.channelID.spki) {
 		signer = s.verifyPasskeyAssertion(r, c, body.Credential)
 	}
 	if signer == nil {

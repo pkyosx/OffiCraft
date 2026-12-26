@@ -1424,23 +1424,17 @@ type ChannelBrowserKeyResultDTO struct {
 	Token *string `json:"token,omitempty"`
 }
 
-// ChannelConsolePageDTO The console page setting (`POST /api/channel/console-page`, owner only). Both fields are required.
+// ChannelConsolePageDTO The console page setting (`POST /api/channel/console-page`, owner only).
 type ChannelConsolePageDTO struct {
 	Enabled bool `json:"enabled"`
-
-	// Url The page's address; see the operation for what is accepted. Send `default_url` to go back to the default.
-	Url string `json:"url"`
 }
 
 // ChannelConsolePageStateDTO The console page: the one page on another web address from which a browser may join this station.
 type ChannelConsolePageStateDTO struct {
-	// DefaultUrl The address this version of the server suggests: `https://pkyosx.github.io/OffiCraft/`.
-	DefaultUrl string `json:"default_url"`
-
 	// Enabled true: browsers may join from `url` while enforce mode is on.
 	Enabled bool `json:"enabled"`
 
-	// Url The address as stored, ending in `/`; `default_url` until another one is set. Kept while the page is off.
+	// Url The page's address, ending in `/`. Fixed when the server is built; an official release answers `https://pkyosx.github.io/OffiCraft/`.
 	Url string `json:"url"`
 }
 
@@ -7089,7 +7083,7 @@ type ServerInterface interface {
 	// Register this browser's channel client key (owner login) and learn the server's identity key.
 	// (POST /api/channel/browser-key)
 	HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost(w http.ResponseWriter, r *http.Request)
-	// Turn the console page on another web address on or off, or change its address (owner only).
+	// Turn the console page on another web address on or off (owner only).
 	// (POST /api/channel/console-page)
 	HandleChannelConsolePageApiChannelConsolePagePost(w http.ResponseWriter, r *http.Request)
 	// Turn encrypted-channel enforce mode on (owner only; off only on the server host). Invalidates every previously issued credential.

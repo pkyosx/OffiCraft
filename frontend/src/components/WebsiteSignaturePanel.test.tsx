@@ -22,7 +22,7 @@ const STATUS: ChannelStatusView = {
   machines: {},
   legacyMemberIds: [],
   autoEnforcePending: false,
-  consolePage: { enabled: false, url: URL, defaultUrl: URL },
+  consolePage: { enabled: false, url: URL },
 };
 
 beforeEach(() => {

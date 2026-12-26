@@ -124,26 +124,22 @@ describe("enableChannelEnforce", () => {
 });
 
 describe("setConsolePage", () => {
-  it("sends the switch and the address, and answers what the station stored", async () => {
-    answer = () => json(200, { enabled: true, url: "https://me.example.com/oc/", default_url: "https://pkyosx.github.io/OffiCraft/" });
-    expect(await httpApi.setConsolePage(true, "https://me.example.com/oc")).toEqual({
-      enabled: true,
-      url: "https://me.example.com/oc/",
-      defaultUrl: "https://pkyosx.github.io/OffiCraft/",
-    });
+  it("sends the switch, and answers what the station stored", async () => {
+    answer = () => json(200, { enabled: true, url: "https://pkyosx.github.io/OffiCraft/" });
+    expect(await httpApi.setConsolePage(true)).toEqual({ enabled: true, url: "https://pkyosx.github.io/OffiCraft/" });
     expect(await lastRequest()).toEqual({
       path: "/api/channel/console-page",
       method: "POST",
-      body: '{"enabled":true,"url":"https://me.example.com/oc"}',
+      body: '{"enabled":true}',
     });
   });
 
-  it("an address the station refuses (422) rejects with its reason", async () => {
-    answer = () => json(422, { error: { code: codeForStatus(422), message: "url must not have a user name or password" } });
-    const err = await httpApi.setConsolePage(true, "https://a@me.example.com/").catch((e: unknown) => e);
+  it("a 409 rejects with the station's reason", async () => {
+    answer = () => conflict("the console page can be turned on only while enforce mode is on: turn enforce mode on first");
+    const err = await httpApi.setConsolePage(true).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
-    expect((err as ApiError).status).toBe(422);
-    expect((err as ApiError).serverMessage).toBe("url must not have a user name or password");
+    expect((err as ApiError).status).toBe(409);
+    expect((err as ApiError).serverMessage).toBe("the console page can be turned on only while enforce mode is on: turn enforce mode on first");
   });
 });
 

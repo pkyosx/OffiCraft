@@ -1165,7 +1165,7 @@ var keyIDPattern = regexp.MustCompile(`^ck-[0-9a-f]{12}$`)
 // outside this code.
 const testServerFingerprint = "76805a63a6980c18075424a13f32772d02d7c71b4965754c1ce84f5841220327"
 
-const consolePageNeverSet = `"console_page":{"default_url":"https://pkyosx.github.io/OffiCraft/","enabled":false,"url":"https://pkyosx.github.io/OffiCraft/"}`
+const consolePageNeverSet = `"console_page":{"enabled":false,"url":"https://pkyosx.github.io/OffiCraft/"}`
 
 // statusOf is GET /api/channel/status on a station whose migration is
 // complete.

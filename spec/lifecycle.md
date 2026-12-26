@@ -290,7 +290,7 @@ ceiling of the warden lifetime setting (§1.6).
     (409) or no channel (503). Its 401 refusals — unknown or expired join, wrong `ke3`, a payload that does not
     open, a wrong second factor — are held to the floor. A key that cannot be a browser
     key (422), a key revoked earlier or registered to a machine (409), a
-    join from the console page after that page was turned off or its address changed (409), a
+    join from the console page after that page was turned off (409), a
     join sent through the channel by a browser key revoked meanwhile (403), and
     the success answer at once.
 
@@ -573,9 +573,9 @@ ceiling of the warden lifetime setting (§1.6).
      `channel_key_id` MUST be refused (401 `invalid token`) by every gated route while that
      channel key is not active: revoked, missing, or not readable (a failed read MUST refuse
      here). It does not matter how the request arrives, directly or through another channel
-     key. Turning the console page off, changing its address (`POST
-     /api/channel/console-page`) and `ocserverd channel-enforce off` revoke those keys, and
-     so end exactly the sign-ins of the browsers that joined from the page.
+     key. Turning the console page off (`POST /api/channel/console-page`), `ocserverd
+     channel-enforce off` and starting a server built with another page address than the
+     one before revoke those keys, and so end exactly the sign-ins of the browsers that joined from the page.
 
      Every route that issues an owner token MUST decide the claim the same way: the claim of
      the owner token presented on the request, if it has one; else the channel key the

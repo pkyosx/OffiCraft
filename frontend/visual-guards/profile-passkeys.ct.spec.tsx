@@ -86,7 +86,7 @@ for (const width of [390, 1280]) {
     const cmp = await mount(<ProfilePasskeysStory enforce />);
     await cmp.getByText("端到端防護", { exact: true }).click();
     await cmp.getByText("網站簽章", { exact: true }).click();
-    await expect(cmp.getByRole("textbox", { name: "頁面網址" })).toBeVisible();
+    await expect(cmp.getByRole("link", { name: "打開 GitHub 頁面" })).toBeVisible();
     expectContained(await measure(page));
     await cmp.getByRole("switch").click();
     const dialog = page.getByTestId("console-page-confirm");
