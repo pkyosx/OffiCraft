@@ -798,8 +798,7 @@ export const en: Dict = {
     revokeLink: "Disable the link",
     revokeLinkTitleLead: 'Disable the link of "',
     revokeLinkTitleTail: '"?',
-    revokeLinkBody:
-      "The other person can no longer open this card or its attachments; what they sent is kept. This cannot be undone.",
+    revokeLinkBody: "The other person can no longer open the link. This cannot be undone.",
     revokeLinkError: "The link still works. Please try disabling it again.",
     externalCardName: "External reply card",
     externalToConfirm: "Awaiting my review",

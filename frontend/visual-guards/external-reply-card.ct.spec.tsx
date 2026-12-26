@@ -126,10 +126,22 @@ for (const width of [320, 390, 1280]) {
     await cmp.getByTestId("make-external-card").click();
     const asking = page.getByTestId("make-external-confirm");
     await asking.getByRole("textbox", { name: "等待外部對象" }).fill("Amy");
-    const order = await asking.locator(".confirm-modal__box").evaluate((box) =>
-      [...box.querySelectorAll("input[type=text], input[type=checkbox], .confirm-modal__btn")].map((el) => Math.round(el.getBoundingClientRect().top)),
-    );
-    expect(order[0] < order[1] && order[1] < order[2], `the box to tick is between the text and the buttons: ${order}`).toBe(true);
+    const at = await asking.locator(".confirm-modal__box").evaluate((box) => {
+      const of = (selector: string) => [...box.querySelectorAll(selector)].map((el) => el.getBoundingClientRect());
+      const [who, allow] = of(".reply-external__label");
+      const [input] = of("input[type=text]");
+      const [allowSwitch] = of("[role=switch]");
+      const [button] = of(".confirm-modal__btn");
+      const middle = (r: DOMRect) => (r.top + r.bottom) / 2;
+      return {
+        besideTheirLabels: who.right < input.left && allow.right < allowSwitch.left,
+        offTheLabelsMiddle: Math.max(Math.abs(middle(who) - middle(input)), Math.abs(middle(allow) - middle(allowSwitch))),
+        offOneColumn: Math.abs(input.left - allowSwitch.left),
+        inOrder: input.bottom < allowSwitch.top && allowSwitch.bottom < button.top,
+      };
+    });
+    expect(at).toMatchObject({ besideTheirLabels: true, inOrder: true });
+    expect(Math.max(at.offTheLabelsMiddle, at.offOneColumn), JSON.stringify(at)).toBeLessThanOrEqual(1);
     expect(await measure(page)).toEqual({ overflow: 0, outside: [] });
     expect(await inside(asking.locator(".confirm-modal__box"))).toEqual({ sideways: 0, beyond: 0 });
     // A real Enter: jsdom submits no form from one.

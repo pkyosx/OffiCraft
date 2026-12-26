@@ -75,25 +75,12 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.reply-external__check {
-  display: flex;
-  align-items: center;
-  align-self: flex-start;
-  gap: 9px;
-  font-size: 14px;
-  cursor: pointer;
-}
-.reply-external__check input {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--color-accent);
-}
+/* The window's rows, laid out as on the card: the label left, its control right. */
 .reply-external__form {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 12px 14px;
   margin-top: 4px;
 }
 /* Under a sentence that says what the window is for. */
@@ -101,25 +88,13 @@
   margin-top: 16px;
 }
 .reply-external__label {
-  display: block;
-  margin-bottom: 6px;
   font-size: 13px;
-  font-weight: 600;
+  color: var(--color-text-muted);
 }
+/* The look of the card's answer box comes from .chat__input. */
 .reply-external__input {
   box-sizing: border-box;
   width: 100%;
-  height: 38px;
-  padding: 0 12px;
-  border: 1px solid color-mix(in srgb, var(--color-overlay) 14%, transparent);
-  border-radius: 9px;
-  background: var(--color-bg);
-  color: var(--color-text);
-  font: inherit;
-  font-size: 14px;
-}
-.reply-external__input::placeholder {
-  color: var(--color-text-muted);
 }
 .reply-external__decide {
   display: flex;

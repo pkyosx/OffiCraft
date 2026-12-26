@@ -843,7 +843,7 @@ export const zh = {
     revokeLink: "讓連結失效",
     revokeLinkTitleLead: "讓「",
     revokeLinkTitleTail: "」的連結失效？",
-    revokeLinkBody: "對方會打不開這張卡和附件，已經送出的內容會保留。失效後無法復原。",
+    revokeLinkBody: "對方會打不開連結，而且無法復原。",
     revokeLinkError: "連結沒有失效，請稍後重試",
     externalCardName: "外部請示卡",
     externalToConfirm: "待我審核",

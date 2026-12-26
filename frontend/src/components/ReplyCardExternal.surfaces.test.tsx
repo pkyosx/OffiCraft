@@ -297,13 +297,14 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     expect(strokesOf("轉回一般請示卡")).toEqual(STRUCK_SHARE_ARROW);
   });
 
-  it("允許外部附件 ticked in that window goes along, and the card's switch then stands on", async () => {
+  it("允許外部附件 switched on in that window goes along, and the card's switch then stands on", async () => {
     inject();
     await open("waiting");
     fireEvent.click(button("轉成外部請示卡"));
-    const box = screen.getByRole<HTMLInputElement>("checkbox", { name: "允許外部附件" });
-    expect(box.checked).toBe(false);
-    fireEvent.click(box);
+    const inWindow = within(screen.getByTestId("make-external-confirm")).getByRole("switch", { name: "允許外部附件" });
+    expect(inWindow.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(inWindow);
+    expect(inWindow.getAttribute("aria-checked")).toBe("true");
     type("Amy");
     fireEvent.click(screen.getByTestId("make-external-confirm-btn"));
     await linkWindow();
@@ -787,7 +788,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     expect(strokesOf("讓連結失效")).toEqual(STRUCK_SHARE_ARROW);
     fireEvent.click(button("讓連結失效"));
     expect(screen.getByTestId("revoke-link-confirm").textContent).toBe(
-      `讓「${TITLE}」的連結失效？對方會打不開這張卡和附件，已經送出的內容會保留。失效後無法復原。取消讓連結失效`,
+      `讓「${TITLE}」的連結失效？對方會打不開連結，而且無法復原。取消讓連結失效`,
     );
     expect((await stored()).external!.link).toBe(LINK);
     fireEvent.click(screen.getByTestId("revoke-link-confirm-btn"));

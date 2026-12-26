@@ -23,6 +23,7 @@ import { TextWithLinks } from "./Markdown";
 import { focusReplyCard } from "./ReplyCardActionPopover";
 import { ShareLinkDialog } from "./ShareLinkButton";
 import { EyeIcon, EyeOffIcon, PencilIcon } from "./icons";
+import "./office.css"; // .chat__input
 import "./replies.css";
 import "./card-head.css"; // .card-head__icon-btn
 import "./card-meta.css";
@@ -31,6 +32,36 @@ import "./reply-card-external.css";
 
 /** The server's limit. */
 const WAITING_FOR_MAX_CHARS = 200;
+
+/** The switch of 允許外部附件, in the window as on the card. */
+function AllowSwitch({
+  on,
+  labelledBy,
+  busy,
+  disabled,
+  onToggle,
+}: {
+  on: boolean;
+  labelledBy: string;
+  busy?: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-labelledby={labelledBy}
+      aria-busy={busy}
+      disabled={disabled}
+      className={`mp-toggle reply-external__switch${on ? " mp-toggle--on" : ""}`}
+      onClick={onToggle}
+    >
+      <span className="mp-toggle__knob" />
+    </button>
+  );
+}
 
 /** What the owner fills in about an external card. `onSubmit` rejecting keeps the
  * window open with the reason, unless the card itself has changed: the host says that. */
@@ -64,6 +95,7 @@ function ExternalCardForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputId = useId();
+  const allowId = useId();
 
   const ready = waitingFor.trim() !== "";
 
@@ -100,34 +132,34 @@ function ExternalCardForm({
               if ((e.key === "Enter" || e.key === "Escape") && isImeComposingKey(e, false)) e.preventDefault();
             }}
           >
-            <div>
-              <label className="reply-external__label" htmlFor={inputId}>
-                {t.replies.externalWaitingForLabel}
-              </label>
-              <input
-                id={inputId}
-                type="text"
-                className="reply-external__input"
-                value={waitingFor}
-                maxLength={WAITING_FOR_MAX_CHARS}
-                placeholder={t.replies.externalWaitingForPlaceholder}
-                autoComplete="off"
-                autoFocus={autoFocus}
-                required
-                readOnly={busy}
-                onChange={(e) => setWaitingFor(e.target.value)}
-              />
-            </div>
+            <label className="reply-external__label" htmlFor={inputId}>
+              {t.replies.externalWaitingForLabel}
+            </label>
+            <input
+              id={inputId}
+              type="text"
+              className="chat__input reply-external__input"
+              value={waitingFor}
+              maxLength={WAITING_FOR_MAX_CHARS}
+              placeholder={t.replies.externalWaitingForPlaceholder}
+              autoComplete="off"
+              autoFocus={autoFocus}
+              required
+              readOnly={busy}
+              onChange={(e) => setWaitingFor(e.target.value)}
+            />
             {asksAttachments && (
-              <label className="reply-external__check">
-                <input
-                  type="checkbox"
-                  checked={allowAttachments}
+              <>
+                <span className="reply-external__label" id={allowId}>
+                  {t.replies.externalAllowAttachments}
+                </span>
+                <AllowSwitch
+                  on={allowAttachments}
+                  labelledBy={allowId}
                   disabled={busy}
-                  onChange={(e) => setAllowAttachments(e.target.checked)}
+                  onToggle={() => setAllowAttachments((on) => !on)}
                 />
-                <span>{t.replies.externalAllowAttachments}</span>
-              </label>
+              </>
             )}
           </form>
         </>
@@ -319,18 +351,13 @@ function AllowAttachmentsRow({
         {t.replies.externalAllowAttachments}
       </span>
       <div className="reply-external__allow">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-labelledby={labelId}
-          aria-busy={saving !== null}
+        <AllowSwitch
+          on={on}
+          labelledBy={labelId}
+          busy={saving !== null}
           disabled={!changeable}
-          className={`mp-toggle reply-external__switch${on ? " mp-toggle--on" : ""}`}
-          onClick={() => void toggle()}
-        >
-          <span className="mp-toggle__knob" />
-        </button>
+          onToggle={() => void toggle()}
+        />
         {failed && (
           <span className="reply-external__error" role="alert">
             {t.replies.externalSettingsError}
