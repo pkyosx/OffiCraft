@@ -1641,6 +1641,8 @@ type taskStepDTO struct {
 	NoteCapChars  int     `json:"note_cap_chars"`
 	StartedTS     float64 `json:"started_ts"`
 	FinishedTS    float64 `json:"finished_ts"`
+
+	stepTimes
 }
 
 // taskStepDetailDTO is a SEPARATE type on purpose: one struct with a
@@ -1664,6 +1666,8 @@ type taskStepDetailDTO struct {
 	NoteCapChars    int     `json:"note_cap_chars"`
 	StartedTS       float64 `json:"started_ts"`
 	FinishedTS      float64 `json:"finished_ts"`
+
+	stepTimes
 }
 
 const (
@@ -2095,7 +2099,7 @@ type outsourceWorkerProjection struct {
 
 // noteCap is the caller's s.stepNoteCap() — the ceiling writes are refused
 // against, so the reported and enforced numbers match.
-func newTaskStepDTO(st TaskStep, cardStatus map[string]string, noteCap int) taskStepDTO {
+func newTaskStepDTO(st TaskStep, cardStatus map[string]string, noteCap int, times stepTimes) taskStepDTO {
 	return taskStepDTO{
 		ID:              st.ID,
 		TaskID:          st.TaskID,
@@ -2113,10 +2117,12 @@ func newTaskStepDTO(st TaskStep, cardStatus map[string]string, noteCap int) task
 		NoteCapChars:  noteCap,
 		StartedTS:     st.StartedTS,
 		FinishedTS:    st.FinishedTS,
+
+		stepTimes: times,
 	}
 }
 
-func newTaskStepDetailDTO(st TaskStep, cardStatus map[string]string, noteCap int) taskStepDetailDTO {
+func newTaskStepDetailDTO(st TaskStep, cardStatus map[string]string, noteCap int, times stepTimes) taskStepDetailDTO {
 	return taskStepDetailDTO{
 		DetailLevel:     taskDetailLevelFull,
 		ID:              st.ID,
@@ -2135,16 +2141,19 @@ func newTaskStepDetailDTO(st TaskStep, cardStatus map[string]string, noteCap int
 		NoteCapChars:    noteCap,
 		StartedTS:       st.StartedTS,
 		FinishedTS:      st.FinishedTS,
+
+		stepTimes: times,
 	}
 }
 
-func newTaskDTO(t Task, steps []TaskStep, deps []string, cardStatus map[string]string, noteCap int) taskDTO {
+func newTaskDTO(t Task, steps []TaskStep, deps []string, cardStatus map[string]string, noteCap int, now float64) taskDTO {
 	if deps == nil {
 		deps = []string{}
 	}
+	times := taskStepTimes(t, steps, now)
 	stepDTOs := []taskStepDTO{}
 	for _, st := range steps {
-		stepDTOs = append(stepDTOs, newTaskStepDTO(st, cardStatus, noteCap))
+		stepDTOs = append(stepDTOs, newTaskStepDTO(st, cardStatus, noteCap, times[st.ID]))
 	}
 	done, total := TaskProgress(steps)
 	inputs := t.Inputs

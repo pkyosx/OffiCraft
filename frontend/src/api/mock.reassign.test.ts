@@ -212,7 +212,7 @@ describe("mock reassign — member target", () => {
       steps: [
         mkStep({ name: "done-one", status: "done" }),
         mkStep({ name: "history", status: "superseded" }),
-        mkStep({ name: "live", status: "in_progress" }),
+        mkStep({ name: "live", status: "in_progress", startedTs: 1000 }),
         mkStep({ name: "gate", status: "waiting_owner", replyCardId: card.id }),
       ],
     });
@@ -231,6 +231,8 @@ describe("mock reassign — member target", () => {
       "pending",
       "pending",
     ]);
+    // A rewound step has not started, so it has no times either.
+    expect(after.steps[2]).toMatchObject({ startedTs: 0, waitedBeforeStartSecs: null, workedSecs: null });
     // The question was addressed to the OLD executor → its card expires.
     const expired = await mockApi.listReplyCards("expired");
     expect(expired.map((c) => c.id)).toContain(card.id);

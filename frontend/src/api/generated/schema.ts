@@ -13240,10 +13240,20 @@ export interface components {
             /** Task Id */
             task_id: string;
             /**
+             * Waited Before Start Secs
+             * @description Seconds the task sat idle before this step started, computed on each read: 0 when a step that started earlier was still running, otherwise the time since the last step ended, or since the task was created. Work on an unfinished step that a new plan removed or a reassignment reset is not kept, so it counts as idle time; a superseded step keeps its times. null = the step has not started.
+             */
+            waited_before_start_secs?: number | null;
+            /**
              * Waiting Reason
              * @default
              */
             waiting_reason: string;
+            /**
+             * Worked Secs
+             * @description Seconds from this step's start to its end, computed on each read; a step still running is counted up to now, or to the task's close. null = the step was never marked started.
+             */
+            worked_secs?: number | null;
         };
         /**
          * TaskStepDetailDTO
@@ -13320,10 +13330,20 @@ export interface components {
             /** Task Id */
             task_id: string;
             /**
+             * Waited Before Start Secs
+             * @description Seconds the task sat idle before this step started, computed on each read: 0 when a step that started earlier was still running, otherwise the time since the last step ended, or since the task was created. Work on an unfinished step that a new plan removed or a reassignment reset is not kept, so it counts as idle time; a superseded step keeps its times. null = the step has not started.
+             */
+            waited_before_start_secs?: number | null;
+            /**
              * Waiting Reason
              * @default
              */
             waiting_reason: string;
+            /**
+             * Worked Secs
+             * @description Seconds from this step's start to its end, computed on each read; a step still running is counted up to now, or to the task's close. null = the step was never marked started.
+             */
+            worked_secs?: number | null;
         };
         /**
          * TaskStepInsertDTO

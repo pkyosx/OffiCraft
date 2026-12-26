@@ -756,6 +756,8 @@ export function toTaskStep(w: WireTaskStep): TaskStepView {
     orderIdx: w.order_idx,
     startedTs: w.started_ts ?? 0,
     finishedTs: w.finished_ts ?? 0,
+    waitedBeforeStartSecs: w.waited_before_start_secs ?? null,
+    workedSecs: w.worked_secs ?? null,
   };
 }
 
