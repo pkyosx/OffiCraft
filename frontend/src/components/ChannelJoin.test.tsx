@@ -124,7 +124,7 @@ describe("ChannelBlockedPage password join", () => {
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
     await waitFor(() => utils.getByText(/升級後 Owner 還沒有用密碼登入過/));
     expect(Array.from(utils.getByTestId("channel-join").querySelectorAll(".login__hint")).map((el) => el.textContent)[1]).toBe(
-      "這個站台只接受加密通道，而這個瀏覽器還沒有加入。請改用已加入的瀏覽器。沒有已加入的瀏覽器時：在 server 主機上用這個站台的設定執行 ocserverd channel-enforce off，在這個瀏覽器登入一次（登入時就會加入），再到「帳號安全 › 加密通道」重新按「強制加密」。",
+      "這個站台只接受加密通道，而這個瀏覽器還沒有加入。請改用已加入的瀏覽器。沒有已加入的瀏覽器時：在 server 主機上用這個站台的設定執行 ocserverd channel-enforce off，在這個瀏覽器登入一次（登入時就會加入），再到個人選單的「端到端防護 › 通道加密」重新按「強制加密」。",
     );
     expect(utils.queryByLabelText("密碼")).toBeNull();
   });

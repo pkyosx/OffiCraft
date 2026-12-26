@@ -15,7 +15,6 @@ import { credentialRoute, setCredentialRoute, whenCredentialMaySend } from "../c
 import { ChannelBlockedPage } from "../components/ChannelBlockedPage";
 import { ConsoleShellLinkedStation } from "../components/ConsoleShellStation";
 import { LoginPage } from "../components/LoginPage";
-import { ProfileDropdown } from "../components/ProfileDropdown";
 import { I18nProvider } from "../i18n";
 import { attachmentShareLinkUrl } from "../lib/shareLink";
 import { passkeysSupported } from "../lib/webauthn";
@@ -213,19 +212,6 @@ it("when the station's key changed, the page offers no way around the channel; c
   expect({ record: idb.data.has("browser"), key: idb.data.has("browser-key"), token: localStorage.getItem(TOKEN_KEY) }).toEqual({
     record: false, key: false, token: null,
   });
-});
-
-it("the profile menu names the station and offers another one after the menu closes", async () => {
-  const menu = (open: boolean, onClose: () => void) => (
-    <I18nProvider>
-      <ProfileDropdown open={open} onClose={onClose} userName="Owner" setOwnerName={() => undefined} ownerAvatarUrl="" uploadOwnerAvatar={async () => undefined} removeOwnerAvatar={async () => undefined} />
-    </I18nProvider>
-  );
-  const utils = render(menu(true, () => utils.rerender(menu(false, () => undefined))));
-  fireEvent.click(utils.getByRole("button", { name: /更換站台\s*office\.example\.com/ }));
-  expect(utils.queryByRole("menu")).toBeNull();
-  fireEvent.click(within(utils.getByTestId("console-shell-change-confirm")).getByRole("button", { name: "更換站台" }));
-  await waitFor(() => expect(wentTo).toEqual(["/repo/?frame"]));
 });
 
 it("a link to another station asks first; the change opens the frame's page with that address", async () => {

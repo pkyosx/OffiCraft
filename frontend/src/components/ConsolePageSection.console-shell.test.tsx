@@ -23,14 +23,10 @@ beforeEach(async () => {
   );
 });
 
-it("the link fills in the station, not the address of the page", () => {
-  expect(screen.getByRole("link").getAttribute("href")).toBe(`${DEFAULT_URL}#station=https%3A%2F%2Foffice.example.com`);
-});
-
-it("turning it off also says that this browser is cut off, and from where it can be turned on again", () => {
+it("turning it off says first that you are cut off", () => {
   fireEvent.click(screen.getByRole("switch"));
-  expect(screen.getByRole("dialog").textContent).toContain(
-    "你現在就是從這個頁面使用控制台，所以這個瀏覽器也會斷線，而且要用站台自己的網址開啟控制台，才能再打開這個開關。",
+  expect(screen.getByRole("dialog").textContent).toBe(
+    "關閉從 GitHub 頁面打開控制台？你正在使用 GitHub 頁面，關閉後你會立刻斷線。所有從 GitHub 頁面登入的瀏覽器都會斷線，也不能再從 GitHub 頁面登入。取消關閉",
   );
 });
 

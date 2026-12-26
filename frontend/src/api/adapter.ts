@@ -3138,7 +3138,7 @@ export interface Api {
    * `healthy`.
    */
   getBackupHealth(): Promise<BackupHealthView>;
-  /** GET /api/channel/status — encrypted channel state for Account security. */
+  /** GET /api/channel/status — encrypted channel state for 頭像選單 › 端到端防護. */
   getChannelStatus(): Promise<ChannelStatusView>;
   /** POST /api/channel/enforce — turn enforce mode ON (owner only; must come
    * through the channel). A wrong password rejects with 401. Every older

@@ -6636,7 +6636,7 @@ export interface components {
         };
         /**
          * ChannelStatusDTO
-         * @description The encrypted channel as the console shows it under Account security.
+         * @description The encrypted channel as the console shows it under End-to-end protection in the avatar menu.
          */
         ChannelStatusDTO: {
             /**

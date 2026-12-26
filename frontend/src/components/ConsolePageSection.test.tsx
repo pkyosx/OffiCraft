@@ -1,4 +1,4 @@
-// 帳號安全 › 加密通道 › 從 GitHub 頁面打開控制台, on a console the station serves
+// 頭像選單 › 端到端防護 › 網站簽章 › 從 GitHub 頁面打開控制台, on a console the station serves
 // itself, through the panel that shows it.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, waitFor, within } from "@testing-library/react";
@@ -7,11 +7,9 @@ import { codeForStatus } from "../api/errorCodes";
 import { ApiError } from "../api/errors";
 import { refreshChannelStatus, resetChannelStatusForTest } from "../hooks/useChannelStatus";
 import { I18nProvider } from "../i18n";
-import { resetAllSharedSnapshots } from "../lib/sharedSnapshot";
-import type { ServerSettingsView } from "../api/adapter";
 import type { ChannelStatusView, ConsolePageView } from "../types";
 import { infoHintText } from "../test/infoHint";
-import { ChannelPanel } from "./ChannelPanel";
+import { WebsiteSignaturePanel } from "./WebsiteSignaturePanel";
 
 const DEFAULT_URL = "https://pkyosx.github.io/OffiCraft/";
 const FORK_URL = "https://me.example.com/oc/";
@@ -20,7 +18,6 @@ const ON: ConsolePageView = { ...OFF, enabled: true };
 const ON_FORK: ConsolePageView = { ...ON, url: FORK_URL };
 
 let stored: ChannelStatusView;
-let developerMode: boolean;
 
 function station(consolePage: ConsolePageView | null, enforce = true) {
   stored = {
@@ -38,13 +35,8 @@ function station(consolePage: ConsolePageView | null, enforce = true) {
 
 beforeEach(() => {
   resetChannelStatusForTest();
-  resetAllSharedSnapshots();
   vi.restoreAllMocks();
-  developerMode = true;
-  vi.spyOn(api, "getServerSettings").mockImplementation(async () => ({ developerMode }) as ServerSettingsView);
   vi.spyOn(api, "getChannelStatus").mockImplementation(async () => structuredClone(stored));
-  vi.spyOn(api, "listMembers").mockResolvedValue([]);
-  vi.spyOn(api, "listMachines").mockResolvedValue([]);
 });
 
 function savingWorks() {
@@ -63,8 +55,8 @@ function hintsIn(el: HTMLElement) {
 }
 
 async function section() {
-  const view = render(<I18nProvider><ChannelPanel onBack={() => undefined} /></I18nProvider>);
-  await view.findByTestId("channel-panel");
+  const view = render(<I18nProvider><WebsiteSignaturePanel onBack={() => undefined} /></I18nProvider>);
+  await view.findByTestId("console-page");
   await act(async () => undefined);
   const el = () => view.queryByTestId("console-page");
   return {
@@ -79,44 +71,20 @@ async function section() {
     has: (name: string) => view.queryByRole("button", { name }) !== null,
     dialog: () => view.queryByRole("dialog"),
     error: () => view.queryByTestId("console-page-error")?.textContent ?? null,
-    link: () => view.getByRole("link", { name: "打開這個頁面" }),
+    link: () => view.getByRole("link", { name: "打開 GitHub 頁面" }),
     links: () => view.queryAllByRole("link").length,
   };
 }
 
 const TITLE = "從 GitHub 頁面打開控制台";
-const SUMMARY = "這個頁面會先檢查控制台的程式是 OffiCraft 發行的，能控制 tunnel 的人換不掉它。";
 const NEEDS_ENFORCE = "要先強制加密才能打開。";
 const URL_HINT = "預設是 OffiCraft 官方頁面。也可以改成你自己 fork 的頁面。";
 const OFF_CONFIRM =
-  "關閉從 GitHub 頁面打開控制台？從這個頁面登入的瀏覽器會全部斷線。之後要再打開這個開關，並在那些瀏覽器重新輸入密碼，才能從頁面使用。直接用站台網址開啟的瀏覽器不受影響。取消關閉";
+  "關閉從 GitHub 頁面打開控制台？所有從 GitHub 頁面登入的瀏覽器都會斷線，也不能再從 GitHub 頁面登入。取消關閉";
 const CHANGE_CONFIRM =
   "更換頁面網址？從原本的頁面登入的瀏覽器會全部斷線，要到新的頁面重新輸入密碼才能回來。直接用站台網址開啟的瀏覽器不受影響。取消更換";
 
-describe("the console page section of ChannelPanel", () => {
-  it("a station from before the setting: no section", async () => {
-    station(null);
-    expect((await section()).el()).toBeNull();
-  });
-
-  it("developer mode off and the page off: no section", async () => {
-    developerMode = false;
-    station(OFF);
-    expect((await section()).el()).toBeNull();
-  });
-
-  it("developer mode off and the page on: shown, and gone once it is turned off", async () => {
-    developerMode = false;
-    station(ON);
-    const save = savingWorks();
-    const s = await section();
-    expect(s.on()).toBe("true");
-    fireEvent.click(s.toggle());
-    s.press("關閉");
-    await waitFor(() => expect(s.el()).toBeNull());
-    expect(save.mock.calls).toEqual([[false, DEFAULT_URL]]);
-  });
-
+describe("the console page section of WebsiteSignaturePanel", () => {
   it("encryption not enforced: the switch is disabled and says what comes first", async () => {
     station(OFF, false);
     const s = await section();
@@ -136,7 +104,6 @@ describe("the console page section of ChannelPanel", () => {
     const save = savingWorks();
     const s = await section();
     expect(s.text()).toBe(TITLE);
-    expect(s.hints()).toEqual([SUMMARY]);
     expect([s.toggle().disabled, s.on()]).toEqual([false, "false"]);
     fireEvent.click(s.toggle());
     await waitFor(() => expect(s.on()).toBe("true"));
@@ -148,7 +115,7 @@ describe("the console page section of ChannelPanel", () => {
     station(ON);
     const s = await section();
     expect(s.text()).toBe(`${TITLE}頁面網址`);
-    expect(s.hints()).toEqual([SUMMARY, URL_HINT]);
+    expect(s.hints()).toEqual([URL_HINT]);
     expect(s.field()?.value).toBe(DEFAULT_URL);
     expect(s.link().getAttribute("href")).toBe(`${DEFAULT_URL}#station=${encodeURIComponent(window.location.origin)}`);
     expect(s.link().getAttribute("target")).toBe("_blank");
@@ -442,18 +409,17 @@ describe("the console page section of ChannelPanel", () => {
     try {
       station(ON);
       vi.spyOn(api, "setConsolePage").mockRejectedValue(refused(422, "url must not have a user name or password"));
-      const view = render(<I18nProvider><ChannelPanel onBack={() => undefined} /></I18nProvider>);
+      const view = render(<I18nProvider><WebsiteSignaturePanel onBack={() => undefined} /></I18nProvider>);
       const el = await view.findByTestId("console-page");
       expect(el.textContent).toBe(
         "Open the console from a GitHub pagePage address",
       );
       expect(hintsIn(el)).toEqual([
-        "The page first checks that OffiCraft released the console's code, so whoever controls the tunnel can't replace it.",
         "The default is the official OffiCraft page. You can also use the page of your own fork.",
       ]);
       fireEvent.click(view.getByRole("switch"));
       expect(view.getByRole("dialog").textContent).toBe(
-        "Stop opening the console from a GitHub page?Every browser that signed in from this page is disconnected. To use the page again, this switch has to be turned on again and the password entered again in each of those browsers. Browsers that open the station's own address are not affected.CancelTurn off",
+        "Stop opening the console from a GitHub page?Every browser signed in from the GitHub page is disconnected, and nobody can sign in from the GitHub page anymore.CancelTurn off",
       );
       fireEvent.click(view.getByRole("button", { name: "Cancel" }));
       fireEvent.change(view.getByLabelText("Page address"), { target: { value: "https://a@b.example.com/" } });

@@ -188,7 +188,6 @@ it("offers no new tab at the station's address for a file", async () => {
 it("has no passkeys entry in the menu and no passkey hint on the sign-in page: they belong to the station's address", () => {
   const menu = show(<ProfileDropdown open onClose={() => undefined} userName="Owner" setOwnerName={() => undefined} ownerAvatarUrl="" uploadOwnerAvatar={async () => undefined} removeOwnerAvatar={async () => undefined} />);
   fireEvent.click(menu.getByRole("button", { name: zh.profile.accountSecurity }));
-  expect(menu.getByTestId("profile-channel-row")).toBeTruthy();
   expect(menu.queryByText(zh.profile.passkeys)).toBeNull();
   cleanup();
   vi.stubGlobal("location", { ...window.location, hostname: "127.0.0.1" });
