@@ -1,0 +1,5 @@
+/* Above the avatar menu and the phone's top bar, which a .confirm-modal is
+ * not. Two classes, so it wins whichever sheet loads last. */
+.confirm-modal.assistant-notice {
+  z-index: 1100;
+}
