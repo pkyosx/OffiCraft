@@ -161,6 +161,9 @@ export interface ChatMessage {
    * (`include_deleted`), body intact. OPTIONAL so hand-built fixtures stay
    * valid; the mapper always sets it. */
   deletedTs?: number;
+  /** The AI tool the owner's message came through (`meta.via_mcp`); absent for
+   * one typed in OffiCraft. */
+  viaMcp?: string;
   /** The task this message belongs to (`meta.task_id`), or null. Task messages
    * cannot be deleted. OPTIONAL like `deletedTs`. */
   taskId?: string | null;
@@ -374,6 +377,8 @@ export interface ReplyCardAnswer {
    * trimmed as the server stored it; absent when the answer quotes nothing. */
   replyExcerpt?: string;
   attachments: ChatAttachmentView[];
+  /** The AI tool the answer came through; absent for one given in OffiCraft. */
+  answeredVia?: string;
 }
 
 /** Where a `secret` card's value stands (wire `ReplyCardSecretDTO`). Never the value. */
@@ -1756,18 +1761,27 @@ export interface McpConnection {
   id: string;
   /** What the tool calls itself; may be "". */
   clientName: string;
-  permissions: McpPermissions;
+  canRead: boolean;
+  canWrite: boolean;
+  /** Reaches everyone on the roster, later members included; `allOutsource` and
+   * `members` then wait. */
+  allMembers: boolean;
+  /** Reaches every outsource member, later ones included. */
+  allOutsource: boolean;
+  /** The staff picked one by one. */
   members: McpMember[];
   createdTs: number;
   /** 0 = it has never called a tool. */
   lastUsedTs: number;
 }
 
-/** What the owner lets one connection do; every call checks it again. */
-export interface McpPermissions {
-  canSend: boolean;
-  canReadMessages: boolean;
-  canReadCards: boolean;
+/** What the owner changes about one connection; a field left out stays. */
+export interface McpConnectionChange {
+  canRead?: boolean;
+  canWrite?: boolean;
+  allMembers?: boolean;
+  allOutsource?: boolean;
+  memberIds?: string[];
 }
 
 export interface McpMember {
@@ -1776,15 +1790,11 @@ export interface McpMember {
 }
 
 /** The owner's answer on the Allow page. */
-export type McpConsentAnswer =
-  | { decision: "deny" }
-  | { decision: "allow"; memberIds: string[]; permissions: McpPermissions };
+export type McpConsentDecision = "allow" | "deny";
 
 /** View model of `McpConsentDTO`. */
 export interface McpConsent {
   clientName: string;
-  /** Every member that can be chosen. */
-  members: McpMember[];
   redirectHost: string;
   /** Where to send the browser; "" until the owner has answered. */
   redirectUrl: string;
@@ -2381,13 +2391,13 @@ export interface Api {
    * /api/mcp-connections/{id}`, owner only). */
   updateMcpConnection(
     connectionId: string,
-    change: Partial<McpPermissions> & { memberIds?: string[] },
+    change: McpConnectionChange,
   ): Promise<McpConnection>;
   /** Cut one off (`DELETE /api/mcp-connections/{id}`); answers those left. */
   disconnectMcpTool(connectionId: string): Promise<McpConnection[]>;
   /** Read an AI tool's request to connect (the Allow page's query string), or
    * answer it (`POST /api/mcp-consents`, owner only). */
-  answerMcpConsent(query: string, answer?: McpConsentAnswer): Promise<McpConsent>;
+  answerMcpConsent(query: string, decision?: McpConsentDecision): Promise<McpConsent>;
   /** Permanently revoke a webhook endpoint
    * (`DELETE /api/members/{id}/webhooks/{endpointId}`) — the token dies. */
   deleteWebhook(memberId: string, endpointId: string): Promise<void>;

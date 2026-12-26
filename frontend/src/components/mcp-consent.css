@@ -19,6 +19,20 @@
   color: var(--color-text-strong);
   overflow-wrap: anywhere;
 }
+.mcp-consent__grant {
+  margin: 0;
+}
+.mcp-consent__grant dt {
+  font-weight: 600;
+  color: var(--color-text-strong);
+}
+.mcp-consent__grant dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.mcp-consent__grant dd + dt {
+  margin-top: 10px;
+}
 .mcp-consent__actions {
   display: flex;
   gap: 12px;
@@ -51,6 +65,21 @@
   gap: 10px;
   min-height: 44px;
   color: var(--color-text-strong);
+}
+.mcp-choices__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mcp-choices__text small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+.mcp-choices__picks {
+  display: flex;
+  flex-direction: column;
+  padding-left: 28px;
 }
 .mcp-choices input {
   width: 18px;

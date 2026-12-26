@@ -16,6 +16,7 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, fireEvent, act } from "@testing-library/react";
+import { toChatMessage } from "../api/mappers";
 import { I18nProvider } from "../i18n";
 import { ChatArea } from "./ChatArea";
 import type { Member } from "../types";
@@ -349,5 +350,33 @@ describe("ChatArea inter-agent thread", () => {
     // No collapse toggle; both bubbles are visible immediately.
     expect(container.querySelector(".chat__inter-toggle")).toBeNull();
     expect(container.querySelectorAll(".chat__msg-bubble").length).toBe(2);
+  });
+
+  it("what the owner said through an AI tool is the owner's own message, marked beside the time", () => {
+    const served = (over: object) =>
+      toChatMessage({ from: "owner", to: "b", attachments: [], meta: {}, ...over } as unknown as Parameters<typeof toChatMessage>[0]);
+    messages = [
+      served({ id: "c1", body: "改到下午", ts: 1000, meta: { via_mcp: "Claude" } }),
+      served({ id: "c2", body: "自己打的", ts: 1001 }),
+      served({
+        id: "c3", from: "b", to: "owner", body: "好", ts: 1002, reply_to: "c1",
+        reply_to_chat: { id: "c1", from: "owner", from_name: "", to: "b", to_name: "", content: "改到下午", deleted: false },
+      }),
+    ];
+    const { container } = renderChat();
+
+    expect(container.querySelector(".chat__inter-toggle")).toBeNull();
+    const row = (id: string) => container.querySelector(`[data-msg-id='${id}']`) as HTMLElement;
+    for (const id of ["c1", "c2"]) {
+      expect(row(id).classList.contains("chat__msg--me")).toBe(true);
+      expect(row(id).querySelector(".chat__msg-name")).toBeNull();
+    }
+    expect(row("c1").querySelector(".chat__msg-bubble")?.textContent).toContain("改到下午");
+    expect(row("c1").querySelector(".chat__msg-sidemeta [data-testid='via-mcp-label']")?.textContent).toBe("透過 MCP（Claude）");
+    expect(container.querySelectorAll("[data-testid='via-mcp-label']").length).toBe(1);
+
+    const quote = row("c3").querySelector("[data-testid='msg-quote']")!;
+    expect(quote.querySelector(".chat__msg-quote__who")?.textContent).toBe("CEO（你） → Beto");
+    expect(quote.querySelector(".chat__msg-quote__body")?.textContent).toBe("改到下午");
   });
 });

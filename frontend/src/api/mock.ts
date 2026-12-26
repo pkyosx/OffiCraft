@@ -79,8 +79,8 @@ import type {
   WebhookEndpoint,
   McpConnection,
   McpConsent,
-  McpConsentAnswer,
-  McpPermissions,
+  McpConnectionChange,
+  McpConsentDecision,
   WebhookCreateInput,
   WebhookUpdate,
   WebhookRequestLog,
@@ -4130,15 +4130,15 @@ const mockApiImpl = {
 
   async updateMcpConnection(
     connectionId: string,
-    change: Partial<McpPermissions> & { memberIds?: string[] },
+    change: McpConnectionChange,
   ): Promise<McpConnection> {
-    const { memberIds, ...permissions } = change;
+    const { memberIds, ...access } = change;
     mockMcpConnections = mockMcpConnections.map((c) =>
       c.id !== connectionId
         ? c
         : {
             ...c,
-            permissions: { ...c.permissions, ...permissions },
+            ...access,
             members: memberIds ? mockMcpMembers().filter((m) => memberIds.includes(m.id)) : c.members,
           },
     );
@@ -4150,12 +4150,11 @@ const mockApiImpl = {
     return mockMcpConnections;
   },
 
-  async answerMcpConsent(_query: string, answer?: McpConsentAnswer): Promise<McpConsent> {
+  async answerMcpConsent(_query: string, decision?: McpConsentDecision): Promise<McpConsent> {
     return {
       clientName: "Claude",
-      members: mockMcpMembers(),
       redirectHost: "claude.ai",
-      redirectUrl: answer ? "/" : "",
+      redirectUrl: decision ? "/" : "",
     };
   },
 
@@ -9408,7 +9407,10 @@ let mockMcpConnections: McpConnection[] = [
   {
     id: "mc-000000000001",
     clientName: "Claude",
-    permissions: { canSend: true, canReadMessages: true, canReadCards: false },
+    canRead: true,
+    canWrite: true,
+    allMembers: true,
+    allOutsource: false,
     members: [{ id: "mira", name: "Mira" }],
     createdTs: Date.now() / 1000 - 7000,
     lastUsedTs: Date.now() / 1000 - 120,

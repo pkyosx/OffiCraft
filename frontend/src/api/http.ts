@@ -93,8 +93,8 @@ import type {
   WebhookEndpoint,
   McpConnection,
   McpConsent,
-  McpConsentAnswer,
-  McpPermissions,
+  McpConnectionChange,
+  McpConsentDecision,
   WebhookCreateInput,
   WebhookUpdate,
   WebhookRequestLog,
@@ -1148,11 +1148,10 @@ function mcpConnectionFromWire(c: components["schemas"]["McpConnectionDTO"]): Mc
   return {
     id: c.id,
     clientName: c.client_name,
-    permissions: {
-      canSend: c.can_send,
-      canReadMessages: c.can_read_messages,
-      canReadCards: c.can_read_cards,
-    },
+    canRead: c.can_read,
+    canWrite: c.can_write,
+    allMembers: c.all_members,
+    allOutsource: c.all_outsource,
     members: c.members,
     createdTs: c.created_ts,
     lastUsedTs: c.last_used_ts ?? 0,
@@ -1494,16 +1493,17 @@ export const httpApi: Api = {
 
   async updateMcpConnection(
     connectionId: string,
-    change: Partial<McpPermissions> & { memberIds?: string[] },
+    change: McpConnectionChange,
   ): Promise<McpConnection> {
     return mcpConnectionFromWire(
       unwrap(
         await client.PATCH("/api/mcp-connections/{connection_id}", {
           params: { path: { connection_id: connectionId } },
           body: {
-            can_send: change.canSend,
-            can_read_messages: change.canReadMessages,
-            can_read_cards: change.canReadCards,
+            can_read: change.canRead,
+            can_write: change.canWrite,
+            all_members: change.allMembers,
+            all_outsource: change.allOutsource,
             member_ids: change.memberIds,
           },
         }),
@@ -1519,23 +1519,14 @@ export const httpApi: Api = {
     ).map(mcpConnectionFromWire);
   },
 
-  async answerMcpConsent(query: string, answer?: McpConsentAnswer): Promise<McpConsent> {
-    const allow = answer?.decision === "allow" ? answer : undefined;
+  async answerMcpConsent(query: string, decision?: McpConsentDecision): Promise<McpConsent> {
     const wire = unwrap(
       await client.POST("/api/mcp-consents", {
-        body: {
-          query,
-          ...(answer ? { decision: answer.decision } : {}),
-          member_ids: allow?.memberIds ?? [],
-          can_send: allow?.permissions.canSend ?? false,
-          can_read_messages: allow?.permissions.canReadMessages ?? false,
-          can_read_cards: allow?.permissions.canReadCards ?? false,
-        },
+        body: { query, ...(decision ? { decision } : {}) },
       }),
     );
     return {
       clientName: wire.client_name,
-      members: wire.members,
       redirectHost: wire.redirect_host,
       redirectUrl: wire.redirect_url ?? "",
     };

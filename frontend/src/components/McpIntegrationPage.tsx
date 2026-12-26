@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "../i18n";
 import { api } from "../api";
-import type { McpConnection, McpPermissions } from "../api/adapter";
+import type { McpConnection, McpConnectionChange, McpMember } from "../api/adapter";
 import { stationPublicOrigin } from "../consoleShell/station";
 import { formatAbsolute } from "../lib/dateFormat";
 import { useMembers } from "../hooks/useMembers";
 import { useWindowActive } from "../hooks/useWindowActive";
 import { Breadcrumbs, type Crumb } from "./Breadcrumbs";
-import { McpPermissionFields } from "./McpPermissionFields";
 import "./settings.css";
 import "./mcp-consent.css";
 
@@ -56,7 +55,7 @@ export function McpIntegrationPage({ crumbs }: { crumbs: Crumb[] }) {
     }
   }
 
-  const change = (id: string, next: Partial<McpPermissions> & { memberIds?: string[] }) =>
+  const change = (id: string, next: McpConnectionChange) =>
     act(
       id,
       async () => {
@@ -67,7 +66,7 @@ export function McpIntegrationPage({ crumbs }: { crumbs: Crumb[] }) {
     );
 
   const now = Math.floor(Date.now() / 1000);
-  const choosable = members.filter((m) => m.kind === "staff").map((m) => ({ id: m.id, name: m.name }));
+  const staff = members.filter((m) => m.kind === "staff");
   return (
     <div className="settings">
       <Breadcrumbs items={crumbs} />
@@ -102,17 +101,101 @@ export function McpIntegrationPage({ crumbs }: { crumbs: Crumb[] }) {
               {a.disconnect}
             </button>
           </div>
-          <McpPermissionFields
-            permissions={c.permissions}
-            onPermissions={(next) => void change(c.id, next)}
-            members={choosable}
-            chosen={c.members.map((m) => m.id)}
-            onChosen={(memberIds) => void change(c.id, { memberIds })}
+          <AccessFields
+            connection={c}
+            staff={staff}
+            onChange={(next) => void change(c.id, next)}
             disabled={busy === c.id}
           />
           <p className="mcp-tool__note">{a.appliesNext}</p>
         </div>
       ))}
     </div>
+  );
+}
+
+/** What one tool may do, and with which members. */
+function AccessFields({
+  connection: c,
+  staff,
+  onChange,
+  disabled,
+}: {
+  connection: McpConnection;
+  staff: McpMember[];
+  onChange: (change: McpConnectionChange) => void;
+  disabled: boolean;
+}) {
+  const { t } = useI18n();
+  const a = t.aiTools;
+  const picked = c.members.map((m) => m.id);
+  return (
+    <>
+      <fieldset className="mcp-choices" disabled={disabled}>
+        <legend>{a.permissionsLabel}</legend>
+        <label>
+          <input type="checkbox" checked={c.canRead} onChange={(e) => onChange({ canRead: e.target.checked })} />
+          <ChoiceText name={a.read} detail={a.readDetail} />
+        </label>
+        <label>
+          <input type="checkbox" checked={c.canWrite} onChange={(e) => onChange({ canWrite: e.target.checked })} />
+          <ChoiceText name={a.write} detail={a.writeDetail} />
+        </label>
+      </fieldset>
+      <fieldset className="mcp-choices" disabled={disabled}>
+        <legend>{a.membersLabel}</legend>
+        <label>
+          <input
+            type="radio"
+            name={`mcp-members-${c.id}`}
+            checked={c.allMembers}
+            onChange={() => onChange({ allMembers: true })}
+          />
+          <ChoiceText name={a.allMembers} detail={a.allMembersDetail} />
+        </label>
+        <label>
+          <input
+            type="radio"
+            name={`mcp-members-${c.id}`}
+            checked={!c.allMembers}
+            onChange={() => onChange({ allMembers: false })}
+          />
+          <ChoiceText name={a.pickMembers} />
+        </label>
+        {!c.allMembers && (
+          <div className="mcp-choices__picks">
+            {staff.map((m) => (
+              <label key={m.id}>
+                <input
+                  type="checkbox"
+                  checked={picked.includes(m.id)}
+                  onChange={(e) =>
+                    onChange({ memberIds: e.target.checked ? [...picked, m.id] : picked.filter((id) => id !== m.id) })
+                  }
+                />
+                <ChoiceText name={m.name} />
+              </label>
+            ))}
+            <label>
+              <input
+                type="checkbox"
+                checked={c.allOutsource}
+                onChange={(e) => onChange({ allOutsource: e.target.checked })}
+              />
+              <ChoiceText name={a.allOutsource} detail={a.allOutsourceDetail} />
+            </label>
+          </div>
+        )}
+      </fieldset>
+    </>
+  );
+}
+
+function ChoiceText({ name, detail }: { name: string; detail?: string }) {
+  return (
+    <span className="mcp-choices__text">
+      {name}
+      {detail && <small>{detail}</small>}
+    </span>
   );
 }

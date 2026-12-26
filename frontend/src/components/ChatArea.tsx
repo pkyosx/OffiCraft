@@ -84,6 +84,7 @@ import { NameWithActivity } from "./MemberActivity";
 import { PresenceAvatar } from "./PresenceAvatar";
 import { CurrentTaskTitle } from "./CurrentTaskTitle";
 import { isSyntheticSender } from "../lib/syntheticSender";
+import { ViaMcpLabel } from "./ViaMcpLabel";
 import { quotedMessageThreadPeer } from "../lib/quotedMessageThread";
 import { useHashRoute } from "../lib/hashRoute";
 import { docCommentRecipient, type DocCommentTarget } from "../lib/docComments";
@@ -2485,6 +2486,7 @@ export function ChatArea({
           // bubble, stacking "已讀" (when read) above the send time.
           <div className="chat__msg-line">
             <div className="chat__msg-sidemeta">
+              <ViaMcpLabel tool={m.viaMcp} on="message" />
               {read && <span className="chat__msg-read">{t.chat.read}</span>}
               <span className="chat__msg-time">{formatTime(m.ts)}</span>
             </div>

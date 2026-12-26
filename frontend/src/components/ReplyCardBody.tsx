@@ -58,6 +58,7 @@ import {
 import type { DocCommentRecipient } from "../lib/docComments";
 import { AttachmentStrip } from "./AttachmentStrip";
 import { ReplyComposer } from "./ReplyComposer";
+import { ViaMcpLabel } from "./ViaMcpLabel";
 import { ComposerAttachmentPreview } from "./ComposerAttachmentPreview";
 import { useReplyCardQuoteTarget } from "./ChatSelectionReply";
 import { MentionText } from "./MentionText";
@@ -227,12 +228,14 @@ function ReplyAnswerRow({
   text,
   testId,
   state,
+  via,
 }: {
   card: ReplyCard;
   optionIdxs: number[];
   text: string;
   testId: string;
   state?: string;
+  via?: string;
 }) {
   const { t } = useI18n();
   const mentionRoster = useMentionRosterContext();
@@ -253,6 +256,7 @@ function ReplyAnswerRow({
           </span>
         )}
       </span>
+      <ViaMcpLabel tool={via} on="answer" />
     </div>
   );
 }
@@ -1127,6 +1131,7 @@ function ReplyCardStandingAnswer({
         optionIdxs={optionIdxs}
         text={ans?.text ?? ""}
         testId="final-answer"
+        via={ans?.answeredVia}
       />
       <ReplyAnswerQuote quote={ans?.replyExcerpt} testId="final-answer-quote" />
       <ReplyAnswerAttachments card={card} />

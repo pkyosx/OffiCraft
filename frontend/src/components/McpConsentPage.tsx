@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
-import type { McpConsent, McpPermissions } from "../api/adapter";
-import { McpPermissionFields } from "./McpPermissionFields";
+import type { McpConsent } from "../api/adapter";
 import { isHttpStatus } from "../api/errors";
 import { useI18n } from "../i18n";
 import { LoginBrand } from "./BrandLogo";
@@ -14,8 +13,9 @@ function failureOf(err: unknown): Failure {
   return "other";
 }
 
-/** The owner's answer to an AI tool that asks to talk to members: which ones,
- * and whether it may read their replies. */
+/** The owner's answer to an AI tool that asks to talk to members. What the page
+ * lists is what the server grants (HandleMcpTokenOauthTokenPost); the owner
+ * changes it in Settings. */
 export function McpConsentPage({
   query,
   goTo = (url) => window.location.replace(url),
@@ -28,12 +28,6 @@ export function McpConsentPage({
   const [consent, setConsent] = useState<McpConsent | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
-  const [chosen, setChosen] = useState<string[]>([]);
-  const [permissions, setPermissions] = useState<McpPermissions>({
-    canSend: true,
-    canReadMessages: false,
-    canReadCards: false,
-  });
 
   useEffect(() => {
     document.title = c.pageTitle;
@@ -59,11 +53,7 @@ export function McpConsentPage({
   async function answer(decision: "allow" | "deny") {
     setBusy(true);
     try {
-      const said =
-        decision === "allow"
-          ? ({ decision, memberIds: chosen, permissions } as const)
-          : ({ decision } as const);
-      goTo((await api.answerMcpConsent(query, said)).redirectUrl);
+      goTo((await api.answerMcpConsent(query, decision)).redirectUrl);
     } catch (err) {
       setFailure(failureOf(err));
       setBusy(false);
@@ -99,21 +89,25 @@ export function McpConsentPage({
         <h1 className="mcp-consent__title">
           {c.title(consent.clientName || c.unnamedTool)}
         </h1>
-        <McpPermissionFields
-          permissions={permissions}
-          onPermissions={(change) => setPermissions({ ...permissions, ...change })}
-          members={consent.members}
-          chosen={chosen}
-          onChosen={setChosen}
-        />
-        <p>{c.readNote}</p>
-        <p>{c.cannot}</p>
+        <dl className="mcp-consent__grant">
+          <dt>{c.read}</dt>
+          <dd>{c.readChats}</dd>
+          <dd>{c.readCards}</dd>
+          <dd>{c.readTasks}</dd>
+          <dt>{c.write}</dt>
+          <dd>{c.writeMessages}</dd>
+          <dd>{c.writeAnswers}</dd>
+          <dt>{c.members}</dt>
+          <dd>{c.allMembers}</dd>
+        </dl>
+        <p>{c.asYou}</p>
+        <p>{c.passesThrough}</p>
+        <p>{c.disconnectHint}</p>
         <p>
           {c.returnLead}
           <strong>{consent.redirectHost}</strong>
           {c.returnTail}
         </p>
-        <p>{c.disconnectHint}</p>
         <div className="mcp-consent__actions">
           <button
             type="button"
@@ -126,7 +120,7 @@ export function McpConsentPage({
           <button
             type="button"
             className="btn mcp-consent__allow"
-            disabled={busy || chosen.length === 0}
+            disabled={busy}
             onClick={() => void answer("allow")}
           >
             {c.allow}
