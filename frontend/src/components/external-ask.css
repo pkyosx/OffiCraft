@@ -288,7 +288,8 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.ask__answer:focus {
+.ask__answer:focus,
+.ask .reply-card__hint:focus {
   outline: none;
 }
 .ask__unsent {

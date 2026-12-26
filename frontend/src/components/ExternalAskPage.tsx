@@ -365,7 +365,6 @@ function AskCard({
   const changing = standing?.answeredTs === changingTs ? standing : null;
   const [changed, setChanged] = useState(false);
 
-  const cardRef = useRef<HTMLElement>(null);
   const answerRef = useRef<HTMLElement>(null);
   const redecideRef = useRef<HTMLButtonElement>(null);
   const focusRedecide = () => (redecideRef.current ?? answerRef.current)?.focus();
@@ -375,22 +374,22 @@ function AskCard({
   }, []);
 
   // The form and the button that opens it take each other's place, and the focus in
-  // them would be lost. What was not sent takes the focus itself (UnsentWords).
+  // them would be lost. The form takes the focus as it opens (AskForm), and so does
+  // what was not sent (UnsentWords).
   const form = card.state === "open" ? "first" : (changing?.answeredTs ?? null);
   const formBefore = useRef(form);
   useEffect(() => {
     const before = formBefore.current;
     formBefore.current = form;
-    if (form === before) return;
-    if (form !== null) cardRef.current?.querySelector<HTMLElement>(".reply-option, textarea")?.focus();
-    else if (before === standing?.answeredTs) focusRedecide();
+    if (form === before || form !== null) return;
+    if (before === standing?.answeredTs) focusRedecide();
     else if (wentThrough(unsent)) {
       setChanged(before !== "first");
       if (!unsent) answerRef.current?.focus();
     }
   }, [form, standing, unsent]);
   return (
-    <article className="reply-card" data-testid="ask-card" data-state={card.state} ref={cardRef}>
+    <article className="reply-card" data-testid="ask-card" data-state={card.state}>
       <AskStatus state={card.state} changed={changed} />
       <div role="heading" aria-level={1}>
         <Markdown source={card.summary} className="reply-card__summary doc-md" stationLinksAsText />
@@ -575,6 +574,9 @@ const asPreview = (file: KeptFile): PreviewedAttachment => ({
 /** Why the last try failed, as far as it changes what to do next. */
 type SendFailure = "again" | "attachmentsOff" | "attachmentsRefused";
 
+/** Long enough for the second press of a double click. */
+const OPENING_PRESS_MS = 500;
+
 /** The answer box of an open card, or of an answer being changed: a single card's
  * option answers on the click, as on the owner's pages; a multi card collects and
  * sends with the button. */
@@ -618,6 +620,14 @@ function AskForm({
   const lostValues = useRef(new Set<string>());
   const typed = text.trim();
   const tooLong = [...typed].length > card.textMaxChars;
+
+  // 🔴 An option of a single card is sent on the click, so what is left of the press
+  // on 重新決定 must not reach one: a held Enter lands on the hint, which takes no
+  // press, and the second press of a double click comes too soon to count.
+  const hintRef = useRef<HTMLDivElement>(null);
+  useEffect(() => hintRef.current?.focus(), []);
+  const [openedAt] = useState(() => performance.now());
+  const justOpened = () => changing !== null && performance.now() - openedAt < OPENING_PRESS_MS;
 
   // The owner turned attachments off: a card read again after a failed try says so.
   const { clearAttachments } = staging;
@@ -669,7 +679,7 @@ function AskForm({
   }
 
   function sendAnswer(optionIdxs: number[], words: string) {
-    if (busy || tooLong) return;
+    if (busy || tooLong || justOpened()) return;
     const input: ExternalCardAnswerInput = {
       ...(optionIdxs.length > 0 ? { optionIdxs } : {}),
       ...(words ? { text: words } : {}),
@@ -689,40 +699,53 @@ function AskForm({
     ...(typed && typed !== changing?.text ? [typed] : []),
     ...staged.map((a) => a.filename),
   ];
+  const secretHint = changing?.secretProvided
+    ? t.ask.secretRedecideHint
+    : changing?.attachments.length
+      ? t.ask.secretReplacesFilesHint
+      : t.ask.secretReplacesHint;
   const canSend =
     !busy && !tooLong && (typed !== "" || kept.length + staged.length > 0 || selected.length > 0);
   return (
     <>
+      {changing && (
+        <div className="reply-card__hint" tabIndex={-1} ref={hintRef}>
+          {card.kind === "secret" ? secretHint : t.replies.redecideHint}
+        </div>
+      )}
       {card.kind === "secret" ? (
-        <>
-          {changing?.secretProvided && <div className="reply-card__hint">{t.ask.secretRedecideHint}</div>}
-          <ReplyCardSecretBox
-            autoFocus={false}
-            onProvide={(value) =>
-              send(
-                () => api.provideExternalCardSecret(token, value, replaces),
-                { optionIdxs: null, text: "", attachments: [], secretProvided: true },
-                // Never the value itself.
-                besideValue,
-                value,
-              )
-            }
-          />
-        </>
+        <ReplyCardSecretBox
+          autoFocus={false}
+          onProvide={(value) =>
+            send(
+              () => api.provideExternalCardSecret(token, value, replaces),
+              { optionIdxs: null, text: "", attachments: [], secretProvided: true },
+              // Never the value itself.
+              besideValue,
+              value,
+            )
+          }
+        />
       ) : (
         <>
-          {changing && <div className="reply-card__hint">{t.replies.redecideHint}</div>}
           <ReplyOptionChips
             card={card}
             pickable={!busy}
             selectedIdxs={multi ? selected : []}
             currentIdxs={changing?.optionIdxs ?? []}
             tagCurrent={false}
-            onToggle={(i) =>
-              multi ? setSelected((prev) => toggleSelection(prev, i)) : sendAnswer([i], typed)
-            }
+            onToggle={(i) => {
+              if (!multi) sendAnswer([i], typed);
+              else if (!justOpened()) setSelected((prev) => toggleSelection(prev, i));
+            }}
           />
-          <ReplySelectionBar card={card} selected={selected} onChange={setSelected} />
+          <ReplySelectionBar
+            card={card}
+            selected={selected}
+            onChange={(next) => {
+              if (!justOpened()) setSelected(next);
+            }}
+          />
         </>
       )}
       <AskComposer

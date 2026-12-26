@@ -820,6 +820,9 @@ export const en: Dict = {
     yourAnswer: "Your answer",
     secretRedecideHint:
       "To keep the original secret, press \"Cancel\". Anything you send from the text box below will replace it.",
+    secretReplacesHint: "Sending a secret replaces your earlier answer. To keep that answer, just press \"Cancel\".",
+    secretReplacesFilesHint:
+      "Sending a secret replaces your earlier answer, attachments included. To keep that answer, just press \"Cancel\".",
     statusOpen: "Awaiting your reply",
     statusReview: "Under review",
     statusChanged: "Updated, under review",

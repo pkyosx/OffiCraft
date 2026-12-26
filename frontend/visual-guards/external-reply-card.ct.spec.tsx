@@ -6,9 +6,13 @@
 // out as an ordinary one's, its tint is another step than an ordinary one's whatever
 // its state and wherever it is shown, and its settings are ordinary meta rows: whom it
 // waits for with a pencil after the last word, and the switch that allows attachments.
+// One press on 重新決定 or 取消 changes no answer: only a real browser repeats a held
+// Enter on whatever has the focus, and gives a double click's second press to whatever
+// has come under the pointer.
 import { expect, test } from "@playwright/experimental-ct-react";
 import type { Locator, Page } from "@playwright/test";
 import {
+  ExternalAskChangeStory,
   ExternalAskStory,
   ExternalChatCardsStory,
   ExternalDeskStory,
@@ -152,6 +156,55 @@ for (const width of [320, 390, 1280]) {
     expect(await inside(dialog.locator(".confirm-modal__box"))).toEqual({ sideways: 0, beyond: 0 });
     await dialog.getByRole("button", { name: "QR Code" }).click();
     expect(await inside(dialog.locator(".confirm-modal__box"))).toEqual({ sideways: 0, beyond: 0 });
+  });
+}
+
+/** Longer than the page refuses presses for after the form opened. */
+async function holdEnter(page: Page) {
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.down("Enter");
+    await page.waitForTimeout(100);
+  }
+  await page.keyboard.up("Enter");
+}
+
+for (const engine of ["chromium", "@webkit"]) {
+  test.describe(engine, () => {
+    /** The form is open and nothing was sent. */
+    async function expectOnlyTheForm(cmp: Locator) {
+      await expect(cmp.getByTestId("ask-status")).toHaveText("審核中");
+      await cmp.getByRole("button", { name: "取消" }).click();
+      await expect(cmp.getByTestId("ask-your-answer")).toHaveText("你的回覆Remove");
+    }
+
+    test("Enter held on 重新決定 opens the form and sends nothing", async ({ mount, page }) => {
+      const cmp = await mount(<ExternalAskChangeStory />);
+      await cmp.getByRole("button", { name: "重新決定" }).focus();
+      await holdEnter(page);
+      await expectOnlyTheForm(cmp);
+    });
+
+    test("Enter held on 取消 sends nothing", async ({ mount, page }) => {
+      const cmp = await mount(<ExternalAskChangeStory />);
+      await cmp.getByRole("button", { name: "重新決定" }).click();
+      await cmp.getByRole("button", { name: "取消" }).focus();
+      await holdEnter(page);
+      await expectOnlyTheForm(cmp);
+    });
+
+    for (const width of [390, 1280]) {
+      test(`width ${width}: a double click on 重新決定 does not take the option that comes under the pointer`, async ({ mount, page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        const cmp = await mount(<ExternalAskChangeStory />);
+        const at = (await cmp.getByRole("button", { name: "重新決定" }).boundingBox())!;
+        const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+        await page.mouse.dblclick(x, y);
+        await expect(cmp.getByTestId("ask-status")).toHaveText("審核中");
+        const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("button")?.textContent, [x, y]);
+        expect(under, "the press did land on an option").toBe("3Later");
+        await expectOnlyTheForm(cmp);
+      });
+    }
   });
 }
 

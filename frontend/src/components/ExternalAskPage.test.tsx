@@ -492,11 +492,20 @@ describe("changing the answer while it is under review", () => {
   const retype = (value: string) => fireEvent.change(changeBox(), { target: { value } });
   const current = () =>
     screen.getAllByTestId("reply-option").map((o) => o.classList.contains("reply-option--current"));
-  async function startChanging(answer?: object, over?: Partial<ReplyCard>) {
+  const redecide = () => fireEvent.click(button("重新決定"));
+  /** 重新決定, and on to when the form takes what is pressed. */
+  const openForm = () => {
+    redecide();
+    vi.advanceTimersByTime(500);
+  };
+  async function showReview(answer?: object, over?: Partial<ReplyCard>) {
     __injectMockReplyCard(inReview(answer, over));
     renderPage();
     await shown("review");
-    fireEvent.click(button("重新決定"));
+  }
+  async function startChanging(answer?: object, over?: Partial<ReplyCard>) {
+    await showReview(answer, over);
+    openForm();
   }
   /** The reply to the next try is lost after the station stored it. */
   function loseNextReply() {
@@ -506,6 +515,8 @@ describe("changing the answer while it is under review", () => {
       throw new TypeError("the reply was lost");
     });
   }
+  // Only the clock that says how long the form has been open.
+  beforeEach(() => void vi.useFakeTimers({ toFake: ["performance"] }));
   const answerOfSomeoneElse = async (answer: object) =>
     act(async () => void (await mockApi.answerExternalCard(TOKEN, { replaces: ANSWERED, ...answer })));
   const unsent = () => screen.findByTestId("ask-unsent").then((el) => el.textContent);
@@ -523,7 +534,7 @@ describe("changing the answer while it is under review", () => {
     fireEvent.click(button("取消"));
     expect(answerText()).toBe("你的回覆拿掉欄位放在名稱後面欄位順序.xlsx現況.png");
     expect(await storedAnswer()).toEqual(picked({ text: "放在名稱後面", attachments: [PLAN, PHOTO] }));
-    fireEvent.click(button("重新決定"));
+    openForm();
     expect(changeBox().value, "what was dropped does not come back").toBe("放在名稱後面");
   });
 
@@ -550,7 +561,7 @@ describe("changing the answer while it is under review", () => {
     await startChanging();
     fireEvent.click(option(0));
     await waitFor(() => expect(answerText()).toBe("你的回覆保留欄位"));
-    fireEvent.click(button("重新決定"));
+    openForm();
     expect(current()).toEqual([true, false]);
     fireEvent.click(option(1));
     await waitFor(() => expect(answerText()).toBe("你的回覆拿掉欄位"));
@@ -593,7 +604,7 @@ describe("changing the answer while it is under review", () => {
     fireEvent.click(screen.getByTestId("reply-secret-send"));
     await waitFor(() => expect(answerText()).toBe("你的回覆已提供"));
     expect(document.body.innerHTML).not.toContain("sk-new");
-    fireEvent.click(button("重新決定"));
+    openForm();
     type("請問 Bo");
     fireEvent.click(send());
     await waitFor(() => expect(answerText()).toBe("你的回覆請問 Bo"));
@@ -604,10 +615,10 @@ describe("changing the answer while it is under review", () => {
     await startChanging();
     fireEvent.click(button("取消"));
     expect(statusText(), "nothing was sent").toBe("審核中");
-    fireEvent.click(button("重新決定"));
+    openForm();
     fireEvent.click(option(0));
     await waitFor(() => expect(statusText()).toBe("已更新，審核中"));
-    fireEvent.click(button("重新決定"));
+    openForm();
     expect(statusText()).toBe("審核中");
   });
 
@@ -621,15 +632,51 @@ describe("changing the answer while it is under review", () => {
     await waitFor(() => expect(statusText()).toBe("已更新，審核中"));
   });
 
+  const SECRET_HINT = "不用重填的話，按「取消」就好，原本的密鑰還在。從下面的輸入框送出內容，會取代原本的密鑰。";
+  const REDECIDE = "重新選一個，或直接打字改寫回覆";
+  const NEW_SECRET = "送出密鑰會取代原本的回覆。不改的話按「取消」就好。";
+  const NEW_SECRET_FOR_FILES = "送出密鑰會取代原本的回覆，包含附件。不改的話按「取消」就好。";
   it.each([
-    ["the first option", {}, {}, () => option(0)],
-    ["the text box of a card without options", { optionIdxs: null, text: "一" }, { options: [] }, () => changeBox()],
-    ["the box of a secret", { optionIdxs: null, secretProvided: true }, SECRET, () => screen.getByTestId("reply-secret-input")],
-  ])("focus goes to %s when the form opens, and back to 重新決定 on 取消", async (_, answer, over, first) => {
-    await startChanging(answer, over);
-    expect(document.activeElement).toBe(first());
+    ["a single card", {}, {}, REDECIDE],
+    ["a multi card", {}, { selectMode: "multi" }, REDECIDE],
+    ["a card without options", { optionIdxs: null, text: "一" }, { options: [] }, REDECIDE],
+    ["a secret", { optionIdxs: null, secretProvided: true }, SECRET, SECRET_HINT],
+    ["a message on a secret card", { optionIdxs: null, text: "請問 Bo" }, SECRET, NEW_SECRET],
+    ["files on a secret card", { optionIdxs: null, attachments: [PLAN] }, SECRET, NEW_SECRET_FOR_FILES],
+  ] as const)("%s: focus goes to the hint above the form, out of the tab order, and back to 重新決定 on 取消", async (_, answer, over, hint) => {
+    await startChanging(answer, over as Partial<ReplyCard>);
+    const focused = document.activeElement as HTMLElement;
+    expect(focused.textContent).toBe(hint);
+    expect(focused.tabIndex).toBe(-1);
     fireEvent.click(button("取消"));
     expect(document.activeElement).toBe(button("重新決定"));
+  });
+
+  it("a form that has just opened takes neither an option nor 送出", async () => {
+    await showReview({ text: "原本的" });
+    const post = vi.spyOn(mockApi, "answerExternalCard");
+    redecide();
+    vi.advanceTimersByTime(450);
+    fireEvent.click(option(0));
+    fireEvent.click(send());
+    expect(post).not.toHaveBeenCalled();
+    expect(option(0).disabled, "it looks as it does later").toBe(false);
+    vi.advanceTimersByTime(50);
+    fireEvent.click(option(0));
+    await waitFor(() => expect(answerText()).toBe("你的回覆保留欄位原本的"));
+  });
+
+  it("a form of a multi card that has just opened keeps its ticks", async () => {
+    await showReview({}, { selectMode: "multi" });
+    const ticked = () => screen.getAllByTestId("reply-option").map((o) => o.getAttribute("aria-checked"));
+    redecide();
+    vi.advanceTimersByTime(450);
+    fireEvent.click(option(0));
+    fireEvent.click(button("全選"));
+    expect(ticked()).toEqual(["false", "true"]);
+    vi.advanceTimersByTime(50);
+    fireEvent.click(button("全選"));
+    expect(ticked()).toEqual(["true", "true"]);
   });
 
   it("focus goes to the answer once it is sent", async () => {
@@ -637,19 +684,6 @@ describe("changing the answer while it is under review", () => {
     fireEvent.click(option(0));
     await waitFor(() => expect(answerText()).toBe("你的回覆保留欄位"));
     expect(document.activeElement).toBe(screen.getByTestId("ask-your-answer"));
-  });
-
-  it("a secret card says that nothing need be entered again, and only while a secret stands", async () => {
-    await startChanging({ optionIdxs: null, secretProvided: true }, SECRET);
-    const hint = () => document.querySelector(".reply-card__hint")?.textContent ?? null;
-    expect(hint()).toBe(
-      "不用重填的話，按「取消」就好，原本的密鑰還在。從下面的輸入框送出內容，會取代原本的密鑰。",
-    );
-    type("請問 Bo");
-    fireEvent.click(send());
-    await waitFor(() => expect(answerText()).toBe("你的回覆請問 Bo"));
-    fireEvent.click(button("重新決定"));
-    expect(hint()).toBeNull();
   });
 
   it("a secret that takes the place of a message does not call that message unsent", async () => {
@@ -682,7 +716,7 @@ describe("changing the answer while it is under review", () => {
     fireEvent.click(send());
     expect(await unsent()).toBe("你的回覆沒有送出，因為這份回覆剛才已經有人改過了。你填的內容：拿掉欄位我的");
     expect(answerText()).toBe("你的回覆別人的");
-    fireEvent.click(button("重新決定"));
+    openForm();
     expect(changeBox().value).toBe("別人的");
     retype("我的");
     fireEvent.click(send());

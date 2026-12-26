@@ -863,6 +863,8 @@ export const zh = {
     inputPlaceholder: "其他想法，直接寫在這裡…",
     yourAnswer: "你的回覆",
     secretRedecideHint: "不用重填的話，按「取消」就好，原本的密鑰還在。從下面的輸入框送出內容，會取代原本的密鑰。",
+    secretReplacesHint: "送出密鑰會取代原本的回覆。不改的話按「取消」就好。",
+    secretReplacesFilesHint: "送出密鑰會取代原本的回覆，包含附件。不改的話按「取消」就好。",
     statusOpen: "待回覆",
     statusReview: "審核中",
     statusChanged: "已更新，審核中",

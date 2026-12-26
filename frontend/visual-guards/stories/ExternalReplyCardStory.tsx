@@ -119,6 +119,34 @@ export function ExternalAskStory() {
   );
 }
 
+/** An answer that can still be changed: the second of three options. */
+export function ExternalAskChangeStory() {
+  const now = Date.now() / 1000;
+  __injectMockReplyCard({
+    id: "rc-change",
+    from: "mira",
+    kind: "decision",
+    summary: "Keep the field?",
+    body: "Why",
+    options: ["Keep", "Remove", "Later"].map((text) => ({ text, aiPick: false })),
+    selectMode: "single",
+    status: "waiting",
+    attachments: [],
+    createdTs: now - 600,
+    answeredTs: null,
+    chatMessageId: "msg-change",
+    answer: null,
+    external: { waitingFor: "Amy", allowAttachments: false, answeredTs: now - 90, link: "https://station.example/ask#change" },
+    externalAnswer: { optionIdxs: [1], text: "", attachments: [], secretProvided: false },
+  });
+  window.history.replaceState({}, "", "/ask#change");
+  return (
+    <I18nProvider visitorLanguage="zh">
+      <ExternalAskPage />
+    </I18nProvider>
+  );
+}
+
 export function ExternalTaskCardsStory() {
   seed();
   return (
