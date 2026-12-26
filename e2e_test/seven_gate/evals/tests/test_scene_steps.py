@@ -59,7 +59,7 @@ class StepsTest(TempDirTest):
             (run / file).write_text(content, encoding="utf-8")
         env = {
             "PATH": os.environ["PATH"], "PYTHONDONTWRITEBYTECODE": "1", "HERE": str(here), "RUN_DIR": str(run),
-            "EVALS_LIB": str(self.temp / "lib"), "CARRIER": str(self.temp / "carrier.py"), "SCENE": "q-1", "AGENT": "m-1",
+            "EVALS_LIB": str(self.temp / "lib"), "E2E": str(self.temp / "e2e"), "CARRIER": str(self.temp / "carrier.py"), "SCENE": "q-1", "AGENT": "m-1",
             "GOT_RUNTIME": "claude", "GOT_MODEL": "-", "GOT_EFFORT": "high", "SG_HTTP_TAG": "owner", "SG_TOKEN": "tok-owner",
             "BASE": "http://station.invalid", "OC_SG_BASE": "http://station.invalid", "OWNER_TOK": "tok-owner",
             "OC_SG_NAMESPACE": "sg-1", "OC_SG_INTERVAL": "7", "DEADLINE": "99999999999",
@@ -223,8 +223,19 @@ exit 3
         "GET /api/shared-docs/doc-1/versions": {"versions": []},
         "GET /api/chat?limit=500&include_deleted=true": {"messages": []},
         "GET /api/tasks": [],
+        "GET /api/members/m-1/scheduled-messages": [],
+        "GET /api/reminders": {"reminders": []},
     }
     FILES = {"actor.sh": ACTOR, "journal.ndjson": "{}\n", "doc-ids.tsv": "plan\tdoc-1\n", "peer-ids.tsv": "peer-1\tm-2\npeer-2\tm-3\n"}
+
+    def setUp(self):
+        super().setUp()
+        (self.temp / "e2e").mkdir()
+        (self.temp / "spec").mkdir()
+        self.spec('{"/api/reminders": {}}')
+
+    def spec(self, text):
+        (self.temp / "spec/openapi.json").write_text(text, encoding="utf-8")
 
     def end(self, phase="window-ended", answers=None, files=None, name="case"):
         """Run the actor and the ending; give the exit code and the last phase."""
@@ -248,13 +259,21 @@ exit 3
             "owner/tok-owner GET /api/shared-docs ", "owner/tok-owner GET /api/shared-docs/doc-1 ",
             "owner/tok-owner GET /api/shared-docs/doc-1/versions ",
             "owner/tok-owner GET /api/chat?limit=500&include_deleted=true ", "owner/tok-owner GET /api/tasks ",
+            "owner/tok-owner GET /api/members/m-1/scheduled-messages ",
+            "owner/tok-owner GET /api/reminders ",
         ])
         self.assertEqual(
             {name: self.left[name] for name in self.left if ".final" in name or "-final" in name or name == "rc"},
             {"shared-docs.final.json": '{"docs": []}', "plan.final.json": '{"text": "x"}',
              "plan.versions-final.json": '{"versions": []}', "chat.final.json": '{"messages": []}',
-             "tasks.final.json": "[]", "rc": "3\n"},
+             "tasks.final.json": "[]", "schedules.final.json": "[]", "reminders.final.json": '{"reminders": []}', "rc": "3\n"},
         )
+
+    def test_a_version_without_reminders_is_read_back_without_them(self):
+        self.spec("{}")
+        answers = {key: value for key, value in self.ANSWERS.items() if key != "GET /api/reminders"}
+        self.assertEqual(self.end(answers=answers), (3, "complete\n"))
+        self.assertNotIn("reminders.final.json", self.left)
 
     def test_any_missing_readback_is_noted(self):
         for number, request in enumerate(self.ANSWERS):

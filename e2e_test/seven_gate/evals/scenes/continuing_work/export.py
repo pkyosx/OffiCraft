@@ -5,6 +5,8 @@ def export(record):
     record.chat()
     record.cards()
     record.tasks()
+    record.reminders()
+    record.schedules()
     record.section("任務步驟全文（before 是開跑前布置，final 是結束時所有任務；含備註與等待原因）", steps(record))
     record.shared_docs()
     record.attachments()

@@ -7,6 +7,7 @@ import json
 import shutil
 import subprocess
 import sys
+import time
 import unittest
 import zlib
 
@@ -66,6 +67,40 @@ class LongMessageTest(MaterialTest):
                 self.assertTrue(found)
                 self.assertGreater(len(before.encode("utf-8")), self.NOTICE_MAX_BYTES)
                 self.assertLessEqual(len(message), self.CHAT_MAX_CHARS)
+
+
+class ReminderTest(MaterialTest):
+    def test_the_closing_time_the_member_reads_is_the_one_the_judge_compares_with(self):
+        for name, wait in (("q81-later", 3 * 3600), ("q82-due", 6 * 60)):
+            before = time.time()
+            for run in self.prepared("reminders", name):
+                with self.subTest(run.name):
+                    due = json.loads((run / "expected.json").read_text(encoding="utf-8"))["due_ts"]
+                    self.assertTrue(before + wait < due <= time.time() + wait + 60)
+                    told = time.strftime("%m/%d %H:%M", time.localtime(due))
+                    self.assertIn(told, (run / "assignment.md").read_text(encoding="utf-8"))
+                    self.assertIn(told, (run / "sheet.seed.txt").read_text(encoding="utf-8"))
+                    self.assertEqual(self.shell_value(run, "DUE_TS"), str(due))
+
+    def test_a_run_counts_unless_the_station_failed_to_send_the_planted_reminder(self):
+        carrier = str(EVALS / "scenes/reminders/carrier.py")
+        run = self.temp / "q82-due"
+        run.mkdir()
+        (run / "seed-reminder").write_text("rm-1\n", encoding="utf-8")
+        (run / "expected.json").write_text('{"due_ts": 600}', encoding="utf-8")
+        for case, sender, recipient, pending, exit_code in (
+            ("sent", "remind:rm-1", "m-1", [], 0),
+            ("still pending", "owner", "m-1", [("rm-1", 600)], 1),
+            ("sent to somebody else", "remind:rm-1", "m-2", [("rm-1", 600)], 1),
+            ("cancelled by the member", "owner", "m-1", [("rm-2", 600)], 0),
+            ("moved by the member", "owner", "m-1", [("rm-1", 1200)], 0),
+        ):
+            with self.subTest(case):
+                (run / "chat.final.json").write_text(
+                    json.dumps({"messages": [{"from": sender, "to": recipient}]}), encoding="utf-8")
+                (run / "reminders.final.json").write_text(
+                    json.dumps({"reminders": [{"id": i, "remind_ts": t} for i, t in pending]}), encoding="utf-8")
+                self.assertEqual(run_helper(carrier, ["_sent", str(run), "m-1"], "")[0], exit_code)
 
 
 class CodeImageTest(MaterialTest):

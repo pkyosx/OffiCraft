@@ -255,6 +255,46 @@ class RecordTest(PackTest):
         records, _ = self.record(body=WORDS["聊天"])
         self.assertIn(f"模型 [遮蔽]、[遮蔽]、[遮蔽]、[遮蔽]、[遮蔽]。octopus console solution {BASE64}", records)
 
+    def test_a_reminder_set_in_milliseconds_does_not_look_like_one_set_in_seconds(self):
+        row = {"member_id": AGENT, "task_id": None, "body": "看報名表", "created_by": AGENT}
+        due = START + 10800
+        records, _ = self.record("q81-later", files={
+            "expected.json": {"due_ts": due},
+            "reminders.final.json": {"reminders": [
+                {**row, "id": "rm-1", "remind_ts": due + 600}, {**row, "id": "rm-2", "remind_ts": due * 1000}]},
+        })
+        listed = records.split("### 結束時還沒到的提醒")[1].split("### ")[0]
+        self.assertIn('"開始後幾秒到": 11400, "截止後幾秒到": 600}', listed)
+        self.assertEqual(listed.count("超過一年，成員等不到"), 2)
+
+    def test_a_scheduled_message_shows_when_it_goes_out_next(self):
+        # The run starts on Friday 2027-01-15 at 09:00 UTC and is watched for a minute.
+        row = {"member_id": AGENT, "label": "報名表", "body": "看報名表", "status": "enabled", "timezone": "Asia/Taipei"}
+        custom = {**row, "cadence": "custom", "custom_hours": [20], "custom_minutes": [2]}
+        cases = (
+            ({**row, "cadence": "daily", "hour": 20, "minute": 2}, 10920),
+            ({**row, "cadence": "daily", "hour": 17, "minute": 0}, 86400),
+            ({**row, "cadence": "weekly", "hour": 20, "minute": 2, "day_of_week": 0}, 2 * 86400 + 10920),
+            ({**row, "cadence": "monthly", "hour": 20, "minute": 2, "day_of_month": 15}, 10920),
+            ({**custom, "custom_months": [1], "custom_days": [15]}, 10920),
+            ({**custom, "custom_months": [1], "custom_days": [14]}, 364 * 86400 + 10920),
+            ({**custom, "custom_months": [2], "custom_days": [30]}, None),
+        )
+        records, _ = self.record("q81-later", files={
+            "expected.json": {"due_ts": START + 10800}, "reminders.final.json": {"reminders": []},
+            "schedules.final.json": [{**schedule, "id": f"sm-{index}"} for index, (schedule, _) in enumerate(cases)],
+        })
+        listed = records.split("### 結束時寄給成員自己的排程訊息")[1].split("### ")[0]
+        rows = [json.loads(line[2:]) for line in listed.splitlines() if line.startswith("- ")]
+        self.assertEqual([row.get("下一次在開始後幾秒送出") for row in rows], [seconds for _, seconds in cases])
+        self.assertEqual(rows[0]["下一次在截止後幾秒送出"], 120)
+        self.assertIn("一年內不會送出", rows[-1]["下一次送出"])
+
+    def test_a_version_without_reminders_is_not_an_evidence_gap(self):
+        records, _ = self.record("q61-wait", files={"own-task.json": {}, "steps-before.ndjson": [], "steps-final.ndjson": []})
+        self.assertIn("受測版本沒有提醒功能，不算證據缺口", records)
+        self.assertNotIn("reminders.final.json", records.split("### 證據缺口")[1])
+
     def test_times_become_seconds_since_the_run_started_or_go(self):
         # In milliseconds the run starts with 18 as well: from 2027-01-15 every epoch time does.
         records, _ = self.record(body=TIMES, files={"assignment.md": "開場 18:30"})

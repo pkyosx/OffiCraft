@@ -106,17 +106,17 @@ class BlindTest(SummaryTest):
 """)
 
     def test_two_judges_are_compared_item_by_item(self):
-        self.add("q61-now", "new"), self.add("q61-wait", "new")
+        self.add("q61-now", "new"), self.add("q37b", "new")
         self.write_pack(key=False)
-        first = self.write("a.jsonl", [verdict("R01", "q61-now"), verdict("R02", "q61-wait")])
+        first = self.write("a.jsonl", [verdict("R01", "q61-now"), verdict("R02", "q37b")])
         second = self.write("b.jsonl", [verdict("R01", "q61-now", reason="別的"), verdict("R01", "close"),
-                                        verdict("R02", "q61-wait", "有爭議", reason="沒有|說")])
+                                        verdict("R02", "q37b", "有爭議", reason="沒有|說")])
         code, out, _ = self.summary("--verdicts", first, "--second", second)
         self.assertEqual(code, 0)
         self.assertIn("## 2 of 3 items judged differently\n", out)
         self.assertEqual(self.lines(out, "| R"), [
             "| Record | Item | First | Second | First reason | Second reason |",
-            "| R01 | close | - | 通過 | - | 因為 |", "| R02 | q61-wait | 通過 | 有爭議 | 因為 | 沒有\\|說 |"])
+            "| R01 | close | - | 通過 | - | 因為 |", "| R02 | q37b | 通過 | 有爭議 | 因為 | 沒有\\|說 |"])
         self.assertIn("## 0 of 2 items judged differently", self.summary("--verdicts", first, "--second", first)[1])
 
 
@@ -135,7 +135,7 @@ class SettledTest(SummaryTest):
         rows += [verdict(closing, "q51"), verdict(closing, "close", extra={"close_kind": "未結案", "dod_check": "沒有"})]
         self.left("q61-now", "new")
         self.left("q61-now", "new", "contaminated: y")
-        self.left("q61-wait", "old", model=SOL)
+        self.left("q37b", "old", model=SOL)
         self.left("q61-now", "older", mixed=True)
         self.left_out.append({"run": "/runs/broken", "mixed": False, "reason": "no run.json"})
         self.write_pack()
@@ -144,7 +144,7 @@ class SettledTest(SummaryTest):
         table = out.split("## Results\n\n")[1].split("\n\n")[0].splitlines()
         self.assertEqual(table[0], "| What is asked | Scene | Item | Model | Text | 通過 | 有爭議 | 未通過 | 未驗 | 不適用 | Not measured |")
         self.assertEqual([line.split(" | ", 1)[1] for line in table[2:]], [
-            "q61-wait | q61-wait | gpt-6.2-sol low | old | 0 | 0 | 0 | 0 | 0 | 1 |",
+            "q37b | q37b | gpt-6.2-sol low | old | 0 | 0 | 0 | 0 | 0 | 1 |",
             "q61-now | q61-now | claude-opus-5-6 low | new | 1 | 0 | 1 | 1 | 0 | 2 |",
             "q61-now | q61-now | claude-opus-5-6 low | old | 0 | 1 | 0 | 0 | 0 | 0 |",
             "q61-now | q61-now | gpt-6.2-sol low | new | 1 | 0 | 0 | 0 | 0 | 0 |",
@@ -158,7 +158,7 @@ class SettledTest(SummaryTest):
     def test_two_versions_are_compared_with_a_one_sided_fisher_test(self):
         rows = self.judged("q61-now", "new", ["未通過", "有爭議", "未通過", "有爭議", "通過", "未驗"])
         rows += self.judged("q61-now", "old", ["通過"] * 5)
-        rows += self.judged("q61-wait", "new", ["未通過", "通過"]) + self.judged("q61-wait", "old", ["通過", "有爭議"])
+        rows += self.judged("q37b", "new", ["未通過", "通過"]) + self.judged("q37b", "old", ["通過", "有爭議"])
         rows += self.judged("q01", "new", ["通過"])
         self.write_pack()
         path = self.write("s.jsonl", rows)
@@ -167,7 +167,7 @@ class SettledTest(SummaryTest):
         compared = out.split("## Is new worse than old?")[1]
         # (C(2,1)C(2,1) + C(2,2)C(2,0)) / C(4,2) = 5/6, and C(5,4)C(5,0) / C(10,4) = 5/210
         self.assertEqual(self.lines(compared, "| q"), [
-            "| q61-wait | q61-wait | claude-opus-5-6 low | 1/2 | 1/2 | 0.833 |",
+            "| q37b | q37b | claude-opus-5-6 low | 1/2 | 1/2 | 0.833 |",
             "| q61-now | q61-now | claude-opus-5-6 low | 4/5 | 0/5 | **0.024** |",
             "| q01 | q01 | claude-opus-5-6 low | 0/1 | 0/0 | - |",
         ])
@@ -179,11 +179,11 @@ class SettledTest(SummaryTest):
             1, "[evals] FATAL: --compare 'new,odl' is not <new>,<old> with two of: new, old\n"))
 
     def test_unfinished_verdicts_give_no_result(self):
-        self.add("q61-now", "new"), self.add("q61-wait", "new")
+        self.add("q61-now", "new"), self.add("q37b", "new")
         self.write_pack()
         code, out, err = self.summary("--settled", self.write("s.jsonl", [verdict("R01", "q61-now")]))
         self.assertEqual((code, out), (1, ""))
-        self.assertIn("- R02 q61-wait: missing\n", err)
+        self.assertIn("- R02 q37b: missing\n", err)
 
 
 del SummaryTest, TempDirTest  # base classes only: unittest would run them again from here
