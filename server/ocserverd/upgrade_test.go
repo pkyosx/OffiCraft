@@ -12,10 +12,8 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/hex"
 	"fmt"
 	"io"
 	"math/big"
@@ -33,6 +31,9 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"shared"
+	"shared/signedfilestest"
 )
 
 // upgradeTestTarball writes a gzip tarball at <dir>/release.tar.gz carrying one
@@ -98,41 +99,82 @@ func upgradeTestKnownRelease(t *testing.T, api *apiServer, tag string) {
 // platform it was given asks for a tarball upgradeTestReleaseServer never serves.
 var upgradeTestReleasePlatform = binPlatform{os: "linux", arch: "riscv64"}
 
-// upgradeTestReleaseServer serves github.com's release pages for a release
-// marked Latest at tag, carrying every asset except the names in missing.
-func upgradeTestReleaseServer(t *testing.T, tag, binary string, missing ...string) *httptest.Server {
+const upgradeTestTarballName = "officraft-v1.2.3-linux-riscv64.tar.gz"
+
+// upgradeTestSite serves github.com's release pages for the one release it
+// marks Latest; publish replaces it.
+type upgradeTestSite struct {
+	*httptest.Server
+	latest atomic.Pointer[upgradeTestRelease]
+}
+
+type upgradeTestRelease struct {
+	tag    string
+	assets map[string]http.HandlerFunc
+}
+
+func (site *upgradeTestSite) publish(tag string, assets map[string]http.HandlerFunc) {
+	site.latest.Store(&upgradeTestRelease{tag: tag, assets: assets})
+}
+
+func newUpgradeTestSite(t *testing.T, tag string, assets map[string]http.HandlerFunc) *upgradeTestSite {
 	t.Helper()
-	dir := t.TempDir()
-	tarPath := upgradeTestTarball(t, dir, map[string]string{
-		"release/" + serverBinaryName: binary,
-	})
-	tarball, err := os.ReadFile(tarPath)
-	if err != nil {
-		t.Fatalf("read tarball: %v", err)
-	}
-	digest := sha256.Sum256(tarball)
-	sha := hex.EncodeToString(digest[:])
-	assets := map[string][]byte{
-		checksumsAssetName:                           []byte(sha + "  officraft-" + tag + "-linux-riscv64.tar.gz\n"),
-		"officraft-" + tag + "-linux-riscv64.tar.gz": tarball,
-	}
-	for _, name := range missing {
-		delete(assets, name)
-	}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	site := &upgradeTestSite{}
+	site.publish(tag, assets)
+	site.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		release := site.latest.Load()
 		if r.URL.Path == "/pkyosx/OffiCraft/releases/latest" {
-			http.Redirect(w, r, "https://github.com/pkyosx/OffiCraft/releases/tag/"+tag, http.StatusFound)
+			http.Redirect(w, r, "https://github.com/pkyosx/OffiCraft/releases/tag/"+release.tag, http.StatusFound)
 			return
 		}
-		name, ok := strings.CutPrefix(r.URL.Path, "/pkyosx/OffiCraft/releases/download/"+tag+"/")
-		if body, found := assets[name]; ok && found {
-			_, _ = w.Write(body)
+		name, ok := strings.CutPrefix(r.URL.Path, "/pkyosx/OffiCraft/releases/download/"+release.tag+"/")
+		if serve, found := release.assets[name]; ok && found {
+			serve(w, r)
 			return
 		}
 		http.NotFound(w, r)
 	}))
-	t.Cleanup(srv.Close)
-	return srv
+	t.Cleanup(site.Close)
+	return site
+}
+
+func upgradeTestFile(body []byte) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) }
+}
+
+// upgradeTestCutOff sends all of body and then drops the connection one byte
+// short of the length it announced.
+func upgradeTestCutOff(body []byte) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", fmt.Sprint(len(body)+1))
+		_, _ = w.Write(body)
+	}
+}
+
+func upgradeTestServerTarball(t *testing.T, binary string) []byte {
+	t.Helper()
+	tarball, err := os.ReadFile(upgradeTestTarball(t, t.TempDir(), map[string]string{"release/" + serverBinaryName: binary}))
+	if err != nil {
+		t.Fatalf("read tarball: %v", err)
+	}
+	return tarball
+}
+
+// upgradeTestReleaseServer serves a signed release, carrying every asset except the
+// names in missing, and answers the keys that accept it.
+func upgradeTestReleaseServer(t *testing.T, tag, binary string, missing ...string) (*upgradeTestSite, shared.SignatureKeys) {
+	t.Helper()
+	signer := signedfilestest.NewSigner(t)
+	tarball := upgradeTestServerTarball(t, binary)
+	name := "officraft-" + tag + "-linux-riscv64.tar.gz"
+	assets := map[string]http.HandlerFunc{
+		"release.signed": upgradeTestFile(signer.Release(t, tag, map[string]string{name: shared.SHA256Hex(tarball)})),
+		name:             upgradeTestFile(tarball),
+	}
+	for _, name := range missing {
+		delete(assets, name)
+	}
+	return newUpgradeTestSite(t, tag, assets), signedfilestest.Keys(signer)
 }
 
 func TestPinUpgradeRelease(t *testing.T) {
@@ -198,8 +240,8 @@ func TestPinnedReleaseAsset(t *testing.T) {
 		},
 		{
 			tag:  "v1.0.0+build/arm 64",
-			name: "checksums.txt",
-			url:  "https://github.com/pkyosx/OffiCraft/releases/download/v1.0.0+build%2Farm%2064/checksums.txt",
+			name: "release.signed",
+			url:  "https://github.com/pkyosx/OffiCraft/releases/download/v1.0.0+build%2Farm%2064/release.signed",
 		},
 	} {
 		if got := pinnedReleaseAsset("https://github.com", want.tag, want.name); got != want {
@@ -566,42 +608,27 @@ func wantCutAt(t *testing.T, elapsed, bound time.Duration) {
 	}
 }
 
-func TestFetchExpectedSHA(t *testing.T) {
+func TestFetchReleaseFiles(t *testing.T) {
 	const digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-	sumsRelease := releaseAsset{tag: "v1.2.3", name: checksumsAssetName, url: "https://example.invalid/checksums.txt"}
+	signer := signedfilestest.NewSigner(t)
+	api := &apiServer{releaseKeys: signedfilestest.Keys(signer)}
+	list := releaseAsset{tag: "v1.2.3", name: "release.signed", url: "https://example.invalid/release.signed"}
+	signed := string(signer.Release(t, "v1.2.3", map[string]string{"target.tar.gz": digest}))
 
-	t.Run("extracts the matching digest and tolerates binary mode", func(t *testing.T) {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_, _ = io.WriteString(w, "not a checksum line\n"+digest+"  *target.tar.gz\n")
-		}))
-		defer srv.Close()
-
-		rel := releaseAsset{tag: "v1.2.3", name: checksumsAssetName, url: srv.URL}
-		got, fail := fetchExpectedSHA(rel, "target.tar.gz")
-
-		if fail != nil {
-			t.Fatalf("want no failure, got %d %q", fail.status, fail.message)
-		}
-		if got != digest {
-			t.Fatalf("digest: %q", got)
-		}
-	})
-
-	t.Run("a checksums.txt that keeps arriving within the metadata budget yields its digest", func(t *testing.T) {
+	t.Run("a list that keeps arriving within the metadata budget yields its files", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			const gap = 50 * time.Second
-			line := digest + "  target.tar.gz\n"
-			pipeAssetServer(t, pacedAssetServer(http.StatusOK, len(line), 0, gap, []string{line[:40], line[40:]}))
+			pipeAssetServer(t, pacedAssetServer(http.StatusOK, len(signed), 0, gap, []string{signed[:40], signed[40:]}))
 
 			started := time.Now()
-			got, fail := fetchExpectedSHA(sumsRelease, "target.tar.gz")
+			files, fail := api.fetchReleaseFiles(list)
 			elapsed := time.Since(started)
 
 			if fail != nil {
-				t.Fatalf("a checksums.txt taking %v, never silent for more than %v, was cut: %d %q", elapsed, gap, fail.status, fail.message)
+				t.Fatalf("a list taking %v, never silent for more than %v, was cut: %d %q", elapsed, gap, fail.status, fail.message)
 			}
-			if got != digest {
-				t.Fatalf("digest: %q", got)
+			if want := map[string]string{"target.tar.gz": digest}; !reflect.DeepEqual(files, want) {
+				t.Fatalf("files: %v, want %v", files, want)
 			}
 			if elapsed < 2*gap {
 				t.Fatalf("the fetch took %v, not the paced %v — this case proves nothing", elapsed, 2*gap)
@@ -609,70 +636,39 @@ func TestFetchExpectedSHA(t *testing.T) {
 		})
 	})
 
-	t.Run("a checksums.txt that never finishes is cut at the metadata budget, not before", func(t *testing.T) {
+	wantBroken := func(t *testing.T, fail *upgradeFailure) {
+		t.Helper()
+		if fail == nil || fail.status != http.StatusBadGateway || fail.signature != "" ||
+			fail.message != "the download of release.signed broke mid-stream — nothing was changed" {
+			t.Fatalf("failure: %#v", fail)
+		}
+	}
+
+	t.Run("a list that never finishes is cut at the metadata budget, not before", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			const gap = 30 * time.Second
 			trickle := byteChunks(strings.Repeat("x", int(2*upgradeMetaBudget/gap)))
 			pipeAssetServer(t, pacedAssetServer(http.StatusOK, len(trickle)+1, 0, gap, trickle))
 
 			started := time.Now()
-			_, fail := fetchExpectedSHA(sumsRelease, "target.tar.gz")
+			_, fail := api.fetchReleaseFiles(list)
 
-			if fail == nil || fail.status != http.StatusBadGateway {
-				t.Fatalf("failure: %#v", fail)
-			}
+			wantBroken(t, fail)
 			wantCutAt(t, time.Since(started), upgradeMetaBudget)
 		})
 	})
 
-	t.Run("a checksums.txt that sends its headers and then nothing is cut at the stall timeout, not before", func(t *testing.T) {
+	t.Run("a list that sends its headers and then nothing is cut at the stall timeout, not before", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			pipeAssetServer(t, pacedAssetServer(http.StatusOK, len(digest)+len("  target.tar.gz\n"), 0, 0, nil))
+			pipeAssetServer(t, pacedAssetServer(http.StatusOK, len(signed), 0, 0, nil))
 
 			started := time.Now()
-			_, fail := fetchExpectedSHA(sumsRelease, "target.tar.gz")
+			_, fail := api.fetchReleaseFiles(list)
 
-			if fail == nil || fail.status != http.StatusBadGateway {
-				t.Fatalf("failure: %#v", fail)
-			}
+			wantBroken(t, fail)
 			wantCutAt(t, time.Since(started), upgradeStallTimeout)
 		})
 	})
-
-	t.Run("a checksum entry for another asset is refused", func(t *testing.T) {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_, _ = io.WriteString(w, digest+"  other.tar.gz\n")
-		}))
-		defer srv.Close()
-
-		rel := releaseAsset{tag: "v1.2.3", name: checksumsAssetName, url: srv.URL}
-		got, fail := fetchExpectedSHA(rel, "target.tar.gz")
-
-		if got != "" {
-			t.Fatalf("digest: %q", got)
-		}
-		if fail == nil || fail.status != http.StatusBadGateway || fail.Error() != "release v1.2.3's checksums.txt carries no sha256 for target.tar.gz — refusing an unverifiable download; nothing was changed" {
-			t.Fatalf("failure: %#v", fail)
-		}
-	})
-}
-
-func TestIsLowerHex64(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		text string
-		want bool
-	}{
-		{name: "lowercase digits and letters", text: "0123456789abcdef", want: true},
-		{name: "uppercase is not lower hex", text: "0123456789ABCDEF", want: false},
-		{name: "punctuation is rejected", text: "0123456789abcdef-", want: false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := isLowerHex64(tc.text); got != tc.want {
-				t.Fatalf("isLowerHex64(%q): want %v, got %v", tc.text, tc.want, got)
-			}
-		})
-	}
 }
 
 func TestUpgradeTargetPath(t *testing.T) {
@@ -709,20 +705,18 @@ func TestUpgradeTargetPath(t *testing.T) {
 
 func TestDownloadUpgradeTarball(t *testing.T) {
 	const body = "verified release bytes"
-	checksum := sha256.Sum256([]byte(body))
-	wantSHA := hex.EncodeToString(checksum[:])
 	tarball := releaseAsset{tag: "v1.2.3", name: "release.tar.gz", url: "https://example.invalid/release.tar.gz"}
 
-	t.Run("streams the body into the requested directory and verifies its digest", func(t *testing.T) {
+	t.Run("streams the body into the requested directory and answers its digest", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_, _ = io.WriteString(w, body)
 		}))
 		defer srv.Close()
 		dir := t.TempDir()
 
-		path, fail := downloadUpgradeTarball(releaseAsset{
+		path, sha, fail := downloadUpgradeTarball(releaseAsset{
 			tag: "v1.2.3", name: "release.tar.gz", url: srv.URL,
-		}, wantSHA, dir)
+		}, dir)
 
 		if fail != nil {
 			t.Fatalf("want no failure, got %d %q", fail.status, fail.message)
@@ -734,6 +728,9 @@ func TestDownloadUpgradeTarball(t *testing.T) {
 		if string(data) != body {
 			t.Fatalf("staged body: %q", data)
 		}
+		if sha != "783559651bb22d0eda76ae7f87c7a7d3f91264cf5d8f20c4bb5238bce5d20234" {
+			t.Fatalf("sha256: %q", sha)
+		}
 		if filepath.Dir(path) != dir || !strings.HasPrefix(filepath.Base(path), ".officraft-upgrade-") {
 			t.Fatalf("staged path: %q", path)
 		}
@@ -743,12 +740,11 @@ func TestDownloadUpgradeTarball(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			const gap = 30 * time.Second
 			payload := strings.Repeat("r", int((upgradeBodyBudget-time.Minute)/gap))
-			sum := sha256.Sum256([]byte(payload))
 			pipeAssetServer(t, pacedAssetServer(http.StatusOK, len(payload), 0, gap, byteChunks(payload)))
 			dir := t.TempDir()
 
 			started := time.Now()
-			path, fail := downloadUpgradeTarball(tarball, hex.EncodeToString(sum[:]), dir)
+			path, _, fail := downloadUpgradeTarball(tarball, dir)
 			elapsed := time.Since(started)
 
 			if fail != nil {
@@ -767,28 +763,6 @@ func TestDownloadUpgradeTarball(t *testing.T) {
 		})
 	})
 
-	t.Run("a digest mismatch removes the partial staging file", func(t *testing.T) {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_, _ = io.WriteString(w, body)
-		}))
-		defer srv.Close()
-		dir := t.TempDir()
-
-		path, fail := downloadUpgradeTarball(releaseAsset{
-			tag: "v1.2.3", name: "release.tar.gz", url: srv.URL,
-		}, strings.Repeat("0", 64), dir)
-
-		if path != "" {
-			t.Fatalf("path: %q", path)
-		}
-		if fail == nil || fail.status != http.StatusBadGateway {
-			t.Fatalf("failure: %#v", fail)
-		}
-		if got := upgradeTestDirEntries(t, dir); len(got) != 0 {
-			t.Fatalf("staging directory: %v", got)
-		}
-	})
-
 	t.Run("a tarball that never finishes is cut at the body budget, not before, and stages nothing", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			const gap = 30 * time.Second
@@ -797,7 +771,7 @@ func TestDownloadUpgradeTarball(t *testing.T) {
 			dir := t.TempDir()
 
 			started := time.Now()
-			path, fail := downloadUpgradeTarball(tarball, wantSHA, dir)
+			path, _, fail := downloadUpgradeTarball(tarball, dir)
 
 			if path != "" || fail == nil || fail.status != http.StatusBadGateway {
 				t.Fatalf("path %q, failure %#v", path, fail)
@@ -833,7 +807,7 @@ func TestDownloadUpgradeTarball(t *testing.T) {
 				pipeAssetServer(t, serve)
 
 				started := time.Now()
-				path, fail := downloadUpgradeTarball(tarball, wantSHA, t.TempDir())
+				path, _, fail := downloadUpgradeTarball(tarball, t.TempDir())
 
 				if path != "" || fail == nil || fail.status != http.StatusBadGateway {
 					t.Fatalf("path %q, failure %#v", path, fail)
@@ -853,7 +827,7 @@ func TestDownloadUpgradeTarball(t *testing.T) {
 			})
 
 			started := time.Now()
-			path, fail := downloadUpgradeTarball(tarball, wantSHA, t.TempDir())
+			path, _, fail := downloadUpgradeTarball(tarball, t.TempDir())
 
 			if path != "" || fail == nil || fail.status != http.StatusBadGateway {
 				t.Fatalf("path %q, failure %#v", path, fail)
@@ -870,7 +844,7 @@ func TestDownloadUpgradeTarball(t *testing.T) {
 			})
 
 			started := time.Now()
-			path, fail := downloadUpgradeTarball(tarball, wantSHA, t.TempDir())
+			path, _, fail := downloadUpgradeTarball(tarball, t.TempDir())
 
 			if path != "" || fail == nil || fail.status != http.StatusBadGateway {
 				t.Fatalf("path %q, failure %#v", path, fail)
@@ -890,9 +864,9 @@ func TestDownloadUpgradeTarball(t *testing.T) {
 			}
 
 			started := time.Now()
-			path, fail := downloadUpgradeTarball(releaseAsset{
+			path, _, fail := downloadUpgradeTarball(releaseAsset{
 				tag: "v1.2.3", name: "release.tar.gz", url: "http://127.0.0.1:1/release.tar.gz",
-			}, wantSHA, t.TempDir())
+			}, t.TempDir())
 
 			if path != "" || fail == nil || fail.status != http.StatusBadGateway {
 				t.Fatalf("path %q, failure %#v", path, fail)
@@ -905,7 +879,7 @@ func TestDownloadUpgradeTarball(t *testing.T) {
 func TestUpgradeShippedBounds(t *testing.T) {
 	t.Run("silence is caught first, the metadata fetch next, the tarball last", func(t *testing.T) {
 		// Let the metadata budget grow past the tarball's backstop and a dribbling
-		// checksums.txt may hold runUpgrade's lock as long as a whole download.
+		// signed list may hold runUpgrade's lock as long as a whole download.
 		if upgradeStallTimeout >= upgradeMetaBudget {
 			t.Errorf("upgradeStallTimeout = %v, upgradeMetaBudget = %v — silence must be caught before either fetch's budget expires, or the stall guard never gets to act",
 				upgradeStallTimeout, upgradeMetaBudget)
@@ -922,7 +896,7 @@ func TestUpgradeShippedBounds(t *testing.T) {
 			t.Errorf("upgradeStallTimeout = %v, want at most %v — a dead source would wedge the upgrade for that long", upgradeStallTimeout, ceiling)
 		}
 		if upgradeMetaBudget > ceiling {
-			t.Errorf("upgradeMetaBudget = %v, want at most %v — a trickling checksums.txt would wedge the upgrade for that long", upgradeMetaBudget, ceiling)
+			t.Errorf("upgradeMetaBudget = %v, want at most %v — a trickling signed list would wedge the upgrade for that long", upgradeMetaBudget, ceiling)
 		}
 	})
 
@@ -1113,13 +1087,13 @@ func TestSmokeTestBinary(t *testing.T) {
 
 func TestExecuteUpgrade(t *testing.T) {
 	t.Run("verifies, smoke-tests, backs up, and atomically swaps the running binary", func(t *testing.T) {
-		srv := upgradeTestReleaseServer(t, "v1.2.3", "#!/bin/sh\nexit 0\n")
+		srv, keys := upgradeTestReleaseServer(t, "v1.2.3", "#!/bin/sh\nexit 0\n")
 		dir := t.TempDir()
 		exe := filepath.Join(dir, "ocserverd")
 		if err := os.WriteFile(exe, []byte("running binary"), 0o755); err != nil {
 			t.Fatalf("write old binary: %v", err)
 		}
-		api := &apiServer{releaseSiteBase: srv.URL, releasePlatform: upgradeTestReleasePlatform, upgradeExeOverride: exe}
+		api := &apiServer{releaseSiteBase: srv.URL, releaseKeys: keys, releasePlatform: upgradeTestReleasePlatform, upgradeExeOverride: exe}
 
 		version, swapped, fail := api.executeUpgrade()
 
@@ -1159,19 +1133,19 @@ func TestExecuteUpgrade(t *testing.T) {
 			message: `release v1.2.3 carries no "officraft-v1.2.3-linux-riscv64.tar.gz" asset — refusing an unverifiable install; nothing was changed`,
 		},
 		{
-			name:    "a release whose checksums.txt is not downloadable refuses and leaves the running binary alone",
-			missing: "checksums.txt",
-			message: `release v1.2.3 carries no "checksums.txt" asset — refusing an unverifiable install; nothing was changed`,
+			name:    "a release without a signed list refuses and leaves the running binary alone",
+			missing: "release.signed",
+			message: "The station did not install v1.2.3: the release page has no signature file for it yet, possibly because it is still being uploaded. Try again later. The station still runs 0.0.0 and nothing was changed.",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			srv := upgradeTestReleaseServer(t, "v1.2.3", "#!/bin/sh\nexit 0\n", tc.missing)
+			srv, keys := upgradeTestReleaseServer(t, "v1.2.3", "#!/bin/sh\nexit 0\n", tc.missing)
 			dir := t.TempDir()
 			exe := filepath.Join(dir, "ocserverd")
 			if err := os.WriteFile(exe, []byte("running binary"), 0o755); err != nil {
 				t.Fatalf("write old binary: %v", err)
 			}
-			api := &apiServer{releaseSiteBase: srv.URL, releasePlatform: upgradeTestReleasePlatform, upgradeExeOverride: exe}
+			api := &apiServer{releaseSiteBase: srv.URL, releaseKeys: keys, releasePlatform: upgradeTestReleasePlatform, upgradeExeOverride: exe}
 
 			version, swapped, fail := api.executeUpgrade()
 
@@ -1191,13 +1165,13 @@ func TestExecuteUpgrade(t *testing.T) {
 	}
 
 	t.Run("a pinned release that is not newer leaves the running binary alone", func(t *testing.T) {
-		srv := upgradeTestReleaseServer(t, "v0.0.0", "#!/bin/sh\nexit 0\n")
+		srv, keys := upgradeTestReleaseServer(t, "v0.0.0", "#!/bin/sh\nexit 0\n")
 		dir := t.TempDir()
 		exe := filepath.Join(dir, "ocserverd")
 		if err := os.WriteFile(exe, []byte("running binary"), 0o755); err != nil {
 			t.Fatalf("write old binary: %v", err)
 		}
-		api := &apiServer{releaseSiteBase: srv.URL, releasePlatform: upgradeTestReleasePlatform, upgradeExeOverride: exe}
+		api := &apiServer{releaseSiteBase: srv.URL, releaseKeys: keys, releasePlatform: upgradeTestReleasePlatform, upgradeExeOverride: exe}
 
 		version, swapped, fail := api.executeUpgrade()
 
@@ -1211,6 +1185,194 @@ func TestExecuteUpgrade(t *testing.T) {
 			t.Fatalf("binary directory: %v", got)
 		}
 	})
+}
+
+// signedUpdateStation is a running station that trusts ours and spare, told that
+// v1.2.3 is out.
+type signedUpdateStation struct {
+	api         *apiServer
+	h           http.Handler
+	d           *DAL
+	owner       string
+	exe         string
+	site        *upgradeTestSite
+	ours, spare signedfilestest.Signer
+	restarted   chan string
+}
+
+func newSignedUpdateStation(t *testing.T, lang string) *signedUpdateStation {
+	t.Helper()
+	st := &signedUpdateStation{ours: signedfilestest.NewSigner(t), spare: signedfilestest.NewSigner(t), restarted: make(chan string, 1)}
+	st.api, st.h, st.d, st.owner = newAPITestServer(t)
+	st.exe = filepath.Join(t.TempDir(), "ocserverd")
+	if err := os.WriteFile(st.exe, []byte("running binary"), 0o755); err != nil {
+		t.Fatalf("write old binary: %v", err)
+	}
+	st.site = newUpgradeTestSite(t, "v1.2.3", nil)
+	st.api.displayLanguage = lang
+	st.api.updaterAutoUpdate = true
+	st.api.releaseSiteBase = st.site.URL
+	st.api.releaseKeys = signedfilestest.Keys(st.ours, st.spare)
+	st.api.releasePlatform = upgradeTestReleasePlatform
+	st.api.upgradeExeOverride = st.exe
+	st.api.upgradeRestart = func(path string, _ []string) { st.restarted <- path }
+	upgradeTestKnownRelease(t, st.api, "v1.2.3")
+	return st
+}
+
+func (st *signedUpdateStation) clickUpgrade(t *testing.T) (int, map[string]any) {
+	t.Helper()
+	return apiJSON(t, st.h, "POST", "/api/update/upgrade", st.owner, "")
+}
+
+// wantBinary requires the station's program to be the one named, with the old
+// one kept beside it only after an install, and nothing else left behind.
+func (st *signedUpdateStation) wantBinary(t *testing.T, installed bool) {
+	t.Helper()
+	want := map[string]string{"ocserverd": "running binary"}
+	if installed {
+		want = map[string]string{"ocserverd": upgradeTestNewBinary, "ocserverd.bak": "running binary"}
+	}
+	got := map[string]string{}
+	for _, name := range upgradeTestDirEntries(t, filepath.Dir(st.exe)) {
+		data, err := os.ReadFile(filepath.Join(filepath.Dir(st.exe), name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[name] = string(data)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("binary directory: %q, want %q", got, want)
+	}
+}
+
+const upgradeTestNewBinary = "#!/bin/sh\nexit 0\n"
+
+const (
+	upgradeTestMissingEN = "The station did not install v1.2.3: the release page has no signature file for it yet, possibly because it is still being uploaded. Try again later. The station still runs 0.0.0 and nothing was changed."
+	upgradeTestMissingZH = "站台沒有安裝 v1.2.3：發佈頁上還沒有這個版本的簽章檔，可能還在上傳，請稍後再試。站台仍在執行 0.0.0，沒有任何變動。"
+	upgradeTestBadEN     = "The station did not install v1.2.3: it did not pass OffiCraft's signature check, so its files may have been replaced. The station still runs 0.0.0 and nothing was changed. Do not reinstall with the install command for now; it does not check signatures."
+	upgradeTestBadZH     = "站台沒有安裝 v1.2.3：這個版本沒有通過 OffiCraft 的簽章檢查，檔案可能被人換過。站台仍在執行 0.0.0，沒有任何變動。請先不要用安裝指令重裝，那個方式不檢查簽章。"
+)
+
+// signedReleaseCases are the release pages a station can meet, and what the
+// Owner's click is answered. {site} stands for the page's own address.
+var signedReleaseCases = []struct {
+	name string
+	// assets are the files on the page; good is the tarball the station wants.
+	assets func(t *testing.T, st *signedUpdateStation, good []byte) map[string]http.HandlerFunc
+	// message is empty when the release is installed.
+	message string
+}{
+	{
+		name: "a release signed with the main key is installed",
+		assets: func(t *testing.T, st *signedUpdateStation, good []byte) map[string]http.HandlerFunc {
+			return signedRelease(t, st.ours, "v1.2.3", good, good)
+		},
+	},
+	{
+		name: "a release signed with the spare key is installed",
+		assets: func(t *testing.T, st *signedUpdateStation, good []byte) map[string]http.HandlerFunc {
+			return signedRelease(t, st.spare, "v1.2.3", good, good)
+		},
+	},
+	{
+		name: "a release signed with a key the station does not have is refused",
+		assets: func(t *testing.T, _ *signedUpdateStation, good []byte) map[string]http.HandlerFunc {
+			return signedRelease(t, signedfilestest.NewSigner(t), "v1.2.3", good, good)
+		},
+		message: upgradeTestBadEN,
+	},
+	{
+		name: "a replaced tarball is refused although checksums.txt was replaced with it",
+		assets: func(t *testing.T, st *signedUpdateStation, good []byte) map[string]http.HandlerFunc {
+			fake := upgradeTestServerTarball(t, "#!/bin/sh\n# not ours\nexit 0\n")
+			assets := signedRelease(t, st.ours, "v1.2.3", good, fake)
+			assets["checksums.txt"] = upgradeTestFile([]byte(shared.SHA256Hex(fake) + "  " + upgradeTestTarballName + "\n"))
+			return assets
+		},
+		message: upgradeTestBadEN,
+	},
+	{
+		name: "a replaced file that cannot be unpacked is refused by the check, before it is opened",
+		assets: func(t *testing.T, st *signedUpdateStation, good []byte) map[string]http.HandlerFunc {
+			return signedRelease(t, st.ours, "v1.2.3", good, []byte("not a tarball"))
+		},
+		message: upgradeTestBadEN,
+	},
+	{
+		name: "an older release under the new version's address is refused",
+		assets: func(t *testing.T, st *signedUpdateStation, good []byte) map[string]http.HandlerFunc {
+			return signedRelease(t, st.ours, "v1.2.2", good, good)
+		},
+		message: upgradeTestBadEN,
+	},
+	{
+		name: "a signed list of member programs does not pass for a release's",
+		assets: func(t *testing.T, st *signedUpdateStation, good []byte) map[string]http.HandlerFunc {
+			assets := signedRelease(t, st.ours, "v1.2.3", good, good)
+			assets["release.signed"] = upgradeTestFile(st.ours.Members(t, map[string]string{upgradeTestTarballName: shared.SHA256Hex(good)}))
+			return assets
+		},
+		message: upgradeTestBadEN,
+	},
+	{
+		name: "a signed list without this platform's tarball is refused, not taken for a failed download",
+		assets: func(t *testing.T, st *signedUpdateStation, good []byte) map[string]http.HandlerFunc {
+			return map[string]http.HandlerFunc{
+				"release.signed": upgradeTestFile(st.ours.Release(t, "v1.2.3", map[string]string{"install.sh": shared.SHA256Hex(good)})),
+			}
+		},
+		message: upgradeTestBadEN,
+	},
+	{
+		name: "a release with only checksums.txt is not installed",
+		assets: func(t *testing.T, st *signedUpdateStation, good []byte) map[string]http.HandlerFunc {
+			return map[string]http.HandlerFunc{
+				upgradeTestTarballName: upgradeTestFile(good),
+				"checksums.txt":        upgradeTestFile([]byte(shared.SHA256Hex(good) + "  " + upgradeTestTarballName + "\n")),
+			}
+		},
+		message: upgradeTestMissingEN,
+	},
+	{
+		name: "a signed list that breaks off is a failed download",
+		assets: func(t *testing.T, st *signedUpdateStation, good []byte) map[string]http.HandlerFunc {
+			assets := signedRelease(t, st.ours, "v1.2.3", good, good)
+			assets["release.signed"] = upgradeTestCutOff(st.ours.Release(t, "v1.2.3", map[string]string{upgradeTestTarballName: shared.SHA256Hex(good)}))
+			return assets
+		},
+		message: "the download of release.signed broke mid-stream — nothing was changed",
+	},
+	{
+		name: "a signed list the page answers an error for is a failed download",
+		assets: func(t *testing.T, st *signedUpdateStation, good []byte) map[string]http.HandlerFunc {
+			assets := signedRelease(t, st.ours, "v1.2.3", good, good)
+			assets["release.signed"] = func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) }
+			return assets
+		},
+		message: "the asset download answered 503 for {site}/pkyosx/OffiCraft/releases/download/v1.2.3/release.signed — nothing was changed",
+	},
+	{
+		name: "a tarball that breaks off is a failed download",
+		assets: func(t *testing.T, st *signedUpdateStation, good []byte) map[string]http.HandlerFunc {
+			assets := signedRelease(t, st.ours, "v1.2.3", good, good)
+			assets[upgradeTestTarballName] = upgradeTestCutOff(good)
+			return assets
+		},
+		message: "the download of " + upgradeTestTarballName + " broke mid-stream — nothing was changed",
+	},
+}
+
+// signedRelease lists listed's hash for the tarball and serves served.
+func signedRelease(t *testing.T, signer signedfilestest.Signer, version string, listed, served []byte) map[string]http.HandlerFunc {
+	t.Helper()
+	return map[string]http.HandlerFunc{
+		"release.signed": upgradeTestFile(signer.Release(t, version, map[string]string{
+			"install.sh": strings.Repeat("0", 64), upgradeTestTarballName: shared.SHA256Hex(listed),
+		})),
+		upgradeTestTarballName: upgradeTestFile(served),
+	}
 }
 
 func TestRestartIntoUpgradedBinary(t *testing.T) {
@@ -1260,7 +1422,7 @@ func upgradeTestLinuxExecutable(exe string) func() (string, error) {
 
 func TestRunUpgrade(t *testing.T) {
 	t.Run("on Linux the restart execs the path that was swapped, not where the running file moved", func(t *testing.T) {
-		srv := upgradeTestReleaseServer(t, "v1.2.3", "#!/bin/sh\nexit 0\n")
+		srv, keys := upgradeTestReleaseServer(t, "v1.2.3", "#!/bin/sh\nexit 0\n")
 		dir, err := filepath.EvalSymlinks(t.TempDir())
 		if err != nil {
 			t.Fatalf("EvalSymlinks: %v", err)
@@ -1269,7 +1431,7 @@ func TestRunUpgrade(t *testing.T) {
 		if err := os.WriteFile(exe, []byte("running binary"), 0o755); err != nil {
 			t.Fatalf("write old binary: %v", err)
 		}
-		api := &apiServer{releaseSiteBase: srv.URL, releasePlatform: upgradeTestReleasePlatform,
+		api := &apiServer{releaseSiteBase: srv.URL, releaseKeys: keys, releasePlatform: upgradeTestReleasePlatform,
 			upgradeExecutable: upgradeTestLinuxExecutable(exe), updaterCheckIntervalSecs: 300}
 		upgradeTestKnownRelease(t, api, "v1.2.3")
 
@@ -1320,7 +1482,7 @@ func TestRunUpgrade(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			srv := upgradeTestReleaseServer(t, "v1.2.3", "#!/bin/sh\nexit 0\n")
+			srv, keys := upgradeTestReleaseServer(t, "v1.2.3", "#!/bin/sh\nexit 0\n")
 			dir, err := filepath.EvalSymlinks(t.TempDir())
 			if err != nil {
 				t.Fatalf("EvalSymlinks: %v", err)
@@ -1331,7 +1493,7 @@ func TestRunUpgrade(t *testing.T) {
 				}
 			}
 			running := filepath.Join(dir, tc.running)
-			api := &apiServer{releaseSiteBase: srv.URL, releasePlatform: upgradeTestReleasePlatform,
+			api := &apiServer{releaseSiteBase: srv.URL, releaseKeys: keys, releasePlatform: upgradeTestReleasePlatform,
 				upgradeExecutable: func() (string, error) { return running, nil }, updaterCheckIntervalSecs: 300}
 			upgradeTestKnownRelease(t, api, "v1.2.3")
 
@@ -1361,13 +1523,13 @@ func TestRunUpgrade(t *testing.T) {
 		})
 	}
 
-	srv := upgradeTestReleaseServer(t, "v1.2.3", "#!/bin/sh\nexit 0\n")
+	srv, keys := upgradeTestReleaseServer(t, "v1.2.3", "#!/bin/sh\nexit 0\n")
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "ocserverd")
 	if err := os.WriteFile(exe, []byte("running binary"), 0o755); err != nil {
 		t.Fatalf("write old binary: %v", err)
 	}
-	api := &apiServer{releaseSiteBase: srv.URL, releasePlatform: upgradeTestReleasePlatform, upgradeExeOverride: exe, updaterCheckIntervalSecs: 300}
+	api := &apiServer{releaseSiteBase: srv.URL, releaseKeys: keys, releasePlatform: upgradeTestReleasePlatform, upgradeExeOverride: exe, updaterCheckIntervalSecs: 300}
 	upgradeTestKnownRelease(t, api, "v1.2.3")
 
 	version, path, fail := api.runUpgrade(false)
@@ -1526,13 +1688,14 @@ func TestHandleUpgradeApiUpdateUpgradePost(t *testing.T) {
 
 	t.Run("a well-formed POST /api/update/upgrade answers 200 after the swap lands", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
-		srv := upgradeTestReleaseServer(t, "v1.2.3", "#!/bin/sh\nexit 0\n")
+		srv, keys := upgradeTestReleaseServer(t, "v1.2.3", "#!/bin/sh\nexit 0\n")
 		dir := t.TempDir()
 		exe := filepath.Join(dir, "ocserverd")
 		if err := os.WriteFile(exe, []byte("running binary"), 0o755); err != nil {
 			t.Fatalf("write old binary: %v", err)
 		}
 		api.releaseSiteBase = srv.URL
+		api.releaseKeys = keys
 		api.releasePlatform = upgradeTestReleasePlatform
 		api.upgradeExeOverride = exe
 		upgradeTestKnownRelease(t, api, "v1.2.3")
@@ -1558,6 +1721,58 @@ func TestHandleUpgradeApiUpdateUpgradePost(t *testing.T) {
 			t.Fatal("restart seam was not called")
 		}
 		dashboard.wantFrames()
+	})
+
+	for _, tc := range signedReleaseCases {
+		t.Run(tc.name, func(t *testing.T) {
+			st := newSignedUpdateStation(t, "en")
+			st.site.publish("v1.2.3", tc.assets(t, st, upgradeTestServerTarball(t, upgradeTestNewBinary)))
+
+			status, data := st.clickUpgrade(t)
+
+			if tc.message == "" {
+				if status != http.StatusOK {
+					t.Fatalf("want 200, got %d (%v)", status, data)
+				}
+				apiWantBody(t, data, map[string]any{"status": "restarting", "target_version": "v1.2.3"})
+				<-st.restarted
+			} else {
+				if status != http.StatusBadGateway {
+					t.Fatalf("want 502, got %d (%v)", status, data)
+				}
+				apiWantError(t, data, "internal_error", strings.ReplaceAll(tc.message, "{site}", st.site.URL))
+			}
+			st.wantBinary(t, tc.message == "")
+			if got := relayedToAssistant(t, st.d); len(got) != 0 {
+				t.Errorf("a click the page already answered also sent %q", got)
+			}
+		})
+	}
+
+	t.Run("a station displayed in Chinese says in Chinese that the signature is missing or does not hold", func(t *testing.T) {
+		st := newSignedUpdateStation(t, "zh")
+		_, data := st.clickUpgrade(t)
+		apiWantError(t, data, "internal_error", upgradeTestMissingZH)
+
+		good := upgradeTestServerTarball(t, upgradeTestNewBinary)
+		st.site.publish("v1.2.3", signedRelease(t, signedfilestest.NewSigner(t), "v1.2.3", good, good))
+		_, data = st.clickUpgrade(t)
+		apiWantError(t, data, "internal_error", upgradeTestBadZH)
+		st.wantBinary(t, false)
+	})
+
+	t.Run("a station that was given no keys of its own accepts only OffiCraft's", func(t *testing.T) {
+		st := newSignedUpdateStation(t, "en")
+		st.api.releaseKeys = newAPIServer(st.d, NewHub(), st.api.keys, 3600, "../..").releaseKeys
+		good := upgradeTestServerTarball(t, upgradeTestNewBinary)
+		st.site.publish("v1.2.3", signedRelease(t, st.ours, "v1.2.3", good, good))
+
+		_, data := st.clickUpgrade(t)
+
+		apiWantError(t, data, "internal_error", upgradeTestBadEN)
+		if !reflect.DeepEqual(st.api.releaseKeys, shared.ReleaseKeys) || len(shared.ReleaseKeys) != 2 {
+			t.Error("the station does not trust the main and the spare release key")
+		}
 	})
 
 	t.Run("a request without a token answers 401", func(t *testing.T) {

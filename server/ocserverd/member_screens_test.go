@@ -27,10 +27,15 @@ func (f *screenFixture) heartbeat(t *testing.T, body string) {
 	apiTestIngest(t, f.h, f.credential, body)
 }
 
-// relayed answers the notices the assistant was sent, oldest first.
 func (f *screenFixture) relayed(t *testing.T) []string {
 	t.Helper()
-	all, err := f.d.ListChat()
+	return relayedToAssistant(t, f.d)
+}
+
+// relayedToAssistant answers the notices the assistant was sent, oldest first.
+func relayedToAssistant(t *testing.T, d *DAL) []string {
+	t.Helper()
+	all, err := d.ListChat()
 	if err != nil {
 		t.Fatal(err)
 	}

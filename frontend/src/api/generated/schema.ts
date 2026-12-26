@@ -594,6 +594,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/binaries/signature": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the signed list of the member programs this server serves (octet-stream).
+         * @description - Streams the signed list of the member programs built into this server (`members.signed`), byte for byte: the first line is the base64 signature, the rest is JSON with the sha256 of each `<os>-<arch>/<ocwarden|ocagent>`.
+         *     - An official ocwarden checks it before it replaces itself or ocagent.
+         *     - PUBLIC: no Authorization header, like the program downloads it goes with.
+         *     - 404 when this server was built without one, as every build from source is.
+         *     - Never cached (`Cache-Control: no-store`): an old list kept on the way would make every machine refuse the next update.
+         */
+        get: operations["handle_binaries_signature_api_binaries_signature_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/boot-docs/{kind}/{key}": {
         parameters: {
             query?: never;
@@ -3055,7 +3079,7 @@ export interface paths {
          *     - `machine`: Which machine this telemetry is about. It is CONSULTED ONLY IF the caller's token carries no machine claim: when the token does carry one, this field is not compared, not validated and not reported on - it is simply never read, and the call answers 200 exactly as if it had been honoured. So a wrong value here is undetectable from the response, and a right value is redundant. Send it only when reporting from a caller whose token is not already bound to a machine.
          *     - `model`: The model this session is actually running. The only check is that the value is a string, and there is no allow-list - an unknown or misspelled model is stored and displayed as though real. An EMPTY string is a silent no-op: it is accepted, changes nothing, and answers 200 like any other report, so 'I reported the model' and 'the model was recorded' are not the same statement.
          *     - `rate_limits`: Rate-limit state for this account. The ONLY check is that the value is an object; every key and value inside is stored unvalidated, so a misspelled key or a wrong unit is accepted and answers 200. What is stored here drives the pacing figures a reader sees, so a wrong shape does not fail loudly - it produces a confident-looking number that is not true.
-         *     - `self_update`: Self-update status for the reporting binary. The ONLY check is that the value is an object - anything else is a flat 400, 'self_update must be an object' - and nothing inside it is checked. What you send is kept only on this reporter's IN-MEMORY telemetry entry, plus one summary line on the SERVER's stderr that prints the reporter, binary, old_hash, new_hash and at, substituting '?' for whatever is missing. Nothing reads it back: the bounded receipt (agent_id, machine, ts) does not echo it, and neither get_monitoring nor any other read tool returns it, so a misspelled sub-key goes unnoticed by the caller. The entry is gone the moment the server re-execs, and because this endpoint MERGES, omitting self_update does not clear the previous value.
+         *     - `self_update`: Self-update status for the reporting binary. The ONLY check is that the value is an object - anything else is a flat 400, 'self_update must be an object' - and nothing inside it is checked. What you send is kept only on this reporter's IN-MEMORY telemetry entry, plus one summary line on the SERVER's stderr that prints the reporter, binary, old_hash, new_hash and at, substituting '?' for whatever is missing. Warden only: `refused`, an object of `reason` ('no_signature' or 'bad_signature'), `program` ('ocwarden' or 'ocagent', omitted when the signed list itself is the problem) and `at` (RFC 3339 time), says this machine did not take the station's programs. It is added to the stored self_update instead of replacing it, the server has the assistant tell the Owner about that machine and reason once, and the next self_update without `refused` clears it. From any other caller `refused` is dropped; in another shape it is stored and nobody is told. Nothing reads it back: the bounded receipt (agent_id, machine, ts) does not echo it, and neither get_monitoring nor any other read tool returns it, so a misspelled sub-key goes unnoticed by the caller. The entry is gone the moment the server re-execs, and because this endpoint MERGES, omitting self_update does not clear the previous value.
          *     - `tokens`: Token counters for this session. The ONLY check is that the value is an object - the shape INSIDE it is not validated at all, so a misspelled counter name, a missing field or a string where a number belongs is stored as sent and answers 200. Nothing downstream will tell you the shape was wrong; the counters simply do not add up wherever they are read.
          * @description - Each report is MERGED onto the previous one, so a partial report never clears a sibling field.
          *     - Stored in memory only: every figure is lost on server restart and starts honestly empty.
@@ -4950,8 +4974,9 @@ export interface paths {
         put?: never;
         /**
          * Trigger a software upgrade to the latest GitHub release.
-         * @description - Runs the whole upgrade SYNCHRONOUSLY in this request: download, verify, smoke-test, atomic swap.
+         * @description - Runs the whole upgrade SYNCHRONOUSLY in this request: check the release's signed list against OffiCraft's keys, download, compare the sha256, smoke-test, atomic swap.
          *     - Any failure answers an honest error and leaves the running binary untouched and serving.
+         *     - 502 when the release has no signed list, or it or the file does not pass the check; the message is in the station's display language.
          *     - 409 when no newer release is known from the update check.
          *     - On success it answers 200 {status:"restarting"} and re-execs; poll GET /api/version until git_sha advances.
          *     - Owner or admin only.
@@ -5886,7 +5911,10 @@ export interface components {
             } & {
                 [key: string]: unknown;
             };
-            /** Self Update */
+            /**
+             * Self Update
+             * @description The reporting warden's last program swap: ``binary``, ``old_hash``, ``new_hash``, ``at``. A warden that did not take the station's programs sends ``refused`` instead: ``reason`` (``no_signature`` = the station provided no signed list, ``bad_signature`` = the list or a program did not pass the check), ``program`` (``ocwarden`` or ``ocagent``; omitted when the list itself is the problem) and ``at`` (RFC 3339). ``refused`` is added to the stored value, and the next self_update without it clears it. Only the outer type is checked.
+             */
             self_update?: unknown;
             /** Tokens */
             tokens?: unknown;
@@ -16124,6 +16152,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_binaries_signature_api_binaries_signature_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Client error (unified error envelope). */

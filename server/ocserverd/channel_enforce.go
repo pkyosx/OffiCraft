@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"ocserverd/txguard"
+	"shared"
 )
 
 const (
@@ -308,7 +309,7 @@ func directAllowedUnderEnforce(r *http.Request) bool {
 	switch r.Method + " " + p {
 	case "GET /api/channel",
 		"GET /health", "GET /version", "GET /api/health", "GET /api/version",
-		"GET /api/warden/binary", "GET /api/agent/binary",
+		"GET /api/warden/binary", "GET /api/agent/binary", "GET " + shared.BinariesSignaturePath,
 		// A new machine has no key yet, so it cannot fetch this through the channel.
 		"GET /install-machine.sh",
 		"POST /in",

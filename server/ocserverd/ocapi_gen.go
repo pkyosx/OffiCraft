@@ -1066,9 +1066,11 @@ type AgentTelemetryIngestDTO struct {
 	Runtime interface{} `json:"runtime,omitempty"`
 
 	// Runtimes Warden heartbeats only — provider-neutral runtime capability map. Each ``claude``/``codex`` entry may report ``installed`` bool, ``logged_in`` bool/null, and ``version`` string/null, ``claude`` also ``below_notify_minimum`` bool/null, and ``codex`` also ``model_families`` bool; values are readiness metadata only, never credentials. The shape is DECLARED (T-90be) and this is the block where a silent rename costs the most: ``runtimePlacementRefusal`` (api_machines.go) fail-closes when it cannot read codex ``installed``, so the machine becomes permanently unsupported for codex and its workers sit stamped ``machine_unavailable`` — with nothing on screen saying why. NOT closed (see ``hardware``): an unknown runtime name or a new readiness key must not 422 the whole heartbeat.
-	Runtimes   *map[string]interface{} `json:"runtimes,omitempty"`
-	SelfUpdate interface{}             `json:"self_update,omitempty"`
-	Tokens     interface{}             `json:"tokens,omitempty"`
+	Runtimes *map[string]interface{} `json:"runtimes,omitempty"`
+
+	// SelfUpdate The reporting warden's last program swap: ``binary``, ``old_hash``, ``new_hash``, ``at``. A warden that did not take the station's programs sends ``refused`` instead: ``reason`` (``no_signature`` = the station provided no signed list, ``bad_signature`` = the list or a program did not pass the check), ``program`` (``ocwarden`` or ``ocagent``; omitted when the list itself is the problem) and ``at`` (RFC 3339). ``refused`` is added to the stored value, and the next self_update without it clears it. Only the outer type is checked.
+	SelfUpdate interface{} `json:"self_update,omitempty"`
+	Tokens     interface{} `json:"tokens,omitempty"`
 
 	// WardenShape Warden heartbeats only — which SHAPE this warden is actually running under, read from the PARENT process's executable path (the only signal that cannot lie: an anchor file existing on disk does NOT mean launchd is executing it). ``anchor`` = the parent exe is the deployed anchor binary; ``legacy`` = the parent is launchd itself, i.e. launchd execs the swappable ocwarden directly; ``unknown`` = the warden could not read its parent, or it runs on Linux, where it always reports this value because the anchor shape exists only on macOS. OMITTED by every warden build older than the anchor-cutover release — absent is NOT a synonym for ``unknown`` and the server must never infer one from the other: absent means 'this machine has not received the new build yet', ``unknown`` means 'the new build ran and could not tell'. Permissive like the other scalars here: a value outside the three states is a flat 400, never a 422.
 	WardenShape interface{} `json:"warden_shape,omitempty"`
@@ -7062,6 +7064,9 @@ type ServerInterface interface {
 	// Backup health: is the scheduled backup still producing retreat points?
 	// (GET /api/backup-health)
 	HandleGetBackupHealthApiBackupHealthGet(w http.ResponseWriter, r *http.Request)
+	// Download the signed list of the member programs this server serves (octet-stream).
+	// (GET /api/binaries/signature)
+	HandleBinariesSignatureApiBinariesSignatureGet(w http.ResponseWriter, r *http.Request)
 	// Read one block of the boot context by kind/key, folded (the owner's edit ⊕ the shipped seed). Carries size_chars/cap_chars so an edit can be sized before it is made, is_default/has_seed to tell an edited block from the shipped one, and read_only for the blocks that are shown but may never be edited. An unknown kind or key is a 404 that names the keys that exist.
 	// (GET /api/boot-docs/{kind}/{key})
 	HandleGetBootDocApiBootDocsKindKeyGet(w http.ResponseWriter, r *http.Request, kind BootDocKind, key string)
@@ -7483,7 +7488,7 @@ type ServerInterface interface {
 	// - `machine`: Which machine this telemetry is about. It is CONSULTED ONLY IF the caller's token carries no machine claim: when the token does carry one, this field is not compared, not validated and not reported on - it is simply never read, and the call answers 200 exactly as if it had been honoured. So a wrong value here is undetectable from the response, and a right value is redundant. Send it only when reporting from a caller whose token is not already bound to a machine.
 	// - `model`: The model this session is actually running. The only check is that the value is a string, and there is no allow-list - an unknown or misspelled model is stored and displayed as though real. An EMPTY string is a silent no-op: it is accepted, changes nothing, and answers 200 like any other report, so 'I reported the model' and 'the model was recorded' are not the same statement.
 	// - `rate_limits`: Rate-limit state for this account. The ONLY check is that the value is an object; every key and value inside is stored unvalidated, so a misspelled key or a wrong unit is accepted and answers 200. What is stored here drives the pacing figures a reader sees, so a wrong shape does not fail loudly - it produces a confident-looking number that is not true.
-	// - `self_update`: Self-update status for the reporting binary. The ONLY check is that the value is an object - anything else is a flat 400, 'self_update must be an object' - and nothing inside it is checked. What you send is kept only on this reporter's IN-MEMORY telemetry entry, plus one summary line on the SERVER's stderr that prints the reporter, binary, old_hash, new_hash and at, substituting '?' for whatever is missing. Nothing reads it back: the bounded receipt (agent_id, machine, ts) does not echo it, and neither get_monitoring nor any other read tool returns it, so a misspelled sub-key goes unnoticed by the caller. The entry is gone the moment the server re-execs, and because this endpoint MERGES, omitting self_update does not clear the previous value.
+	// - `self_update`: Self-update status for the reporting binary. The ONLY check is that the value is an object - anything else is a flat 400, 'self_update must be an object' - and nothing inside it is checked. What you send is kept only on this reporter's IN-MEMORY telemetry entry, plus one summary line on the SERVER's stderr that prints the reporter, binary, old_hash, new_hash and at, substituting '?' for whatever is missing. Warden only: `refused`, an object of `reason` ('no_signature' or 'bad_signature'), `program` ('ocwarden' or 'ocagent', omitted when the signed list itself is the problem) and `at` (RFC 3339 time), says this machine did not take the station's programs. It is added to the stored self_update instead of replacing it, the server has the assistant tell the Owner about that machine and reason once, and the next self_update without `refused` clears it. From any other caller `refused` is dropped; in another shape it is stored and nobody is told. Nothing reads it back: the bounded receipt (agent_id, machine, ts) does not echo it, and neither get_monitoring nor any other read tool returns it, so a misspelled sub-key goes unnoticed by the caller. The entry is gone the moment the server re-execs, and because this endpoint MERGES, omitting self_update does not clear the previous value.
 	// - `tokens`: Token counters for this session. The ONLY check is that the value is an object - the shape INSIDE it is not validated at all, so a misspelled counter name, a missing field or a string where a number belongs is stored as sent and answers 200. Nothing downstream will tell you the shape was wrong; the counters simply do not add up wherever they are read.
 	// (POST /api/monitoring/telemetry)
 	HandleIngestTelemetryApiMonitoringTelemetryPost(w http.ResponseWriter, r *http.Request)
@@ -8274,6 +8279,20 @@ func (siw *ServerInterfaceWrapper) HandleGetBackupHealthApiBackupHealthGet(w htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.HandleGetBackupHealthApiBackupHealthGet(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleBinariesSignatureApiBinariesSignatureGet operation middleware
+func (siw *ServerInterfaceWrapper) HandleBinariesSignatureApiBinariesSignatureGet(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleBinariesSignatureApiBinariesSignatureGet(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14449,6 +14468,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/signing-keys/{key_id}/remove", wrapper.HandleSigningKeyRemoveApiAuthSigningKeysKeyIdRemovePost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/auth/status", wrapper.HandleAuthStatusApiAuthStatusGet)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/backup-health", wrapper.HandleGetBackupHealthApiBackupHealthGet)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/binaries/signature", wrapper.HandleBinariesSignatureApiBinariesSignatureGet)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/boot-docs/{kind}/{key}", wrapper.HandleGetBootDocApiBootDocsKindKeyGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/boot-docs/{kind}/{key}", wrapper.HandleReplaceBootDocApiBootDocsKindKeyPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/boot-docs/{kind}/{key}/reset", wrapper.HandleResetBootDocApiBootDocsKindKeyResetPost)

@@ -22,6 +22,8 @@ subcommands:
   login-link           [--base-url URL] | enable | disable: mint a one-time 10-minute owner login link (exit 3 while disabled)
   channel-enforce      [on | off]: show, turn on, or turn off encrypted-channel enforce mode (on and off both work here; the console can only turn it on)
   channel-browser-reset [--all]: revoke every browser's encrypted-channel key (lost device); --all revokes every machine's too
+  check-release        <version> <folder>: check a release's files against its signed list, as an update would
+  export-members       <folder>: write this build's signed list of member programs and the programs themselves
   migration-lock       --write / --check server/ocserverd/migration.lock (run from that directory)
   theme-name-verdicts  <cases.json> <verdicts.json>: this side of the Go/TS theme-name parity check
   sse-topics           <out.json>: render hub.go's closed SSE topic vocabulary (spec/sse-topics.json)

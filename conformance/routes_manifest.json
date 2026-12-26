@@ -945,6 +945,13 @@
     "requires": "public"
   },
   {
+    "auth": "public",
+    "mcp_tool": null,
+    "method": "GET",
+    "path": "/api/binaries/signature",
+    "requires": "public"
+  },
+  {
     "auth": "gated",
     "mcp_tool": "get_global_context",
     "method": "GET",

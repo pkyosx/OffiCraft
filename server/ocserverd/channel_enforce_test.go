@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 )
 
@@ -564,6 +565,7 @@ func TestHandleChannelEnforceApiChannelEnforcePost(t *testing.T) {
 
 func TestChannelEnforceGate(t *testing.T) {
 	js := newJoinedStation(t)
+	js.api.bindist = fstest.MapFS{"members.signed": {Data: []byte("the signed list")}}
 	owner := js.signInDirect(t)
 	putTestMember(t, js.api, Member{ID: "a-old", Name: "a-old", Kind: KindStaff, Effort: "medium",
 		DesiredState: DesiredStateOffline, RosterStatus: RosterStatusActive})
@@ -682,6 +684,9 @@ func TestChannelEnforceGate(t *testing.T) {
 		if code, body := js.call(t, "GET", "/api/auth/status", ""); code != http.StatusOK ||
 			body != `{"password_set":true,"mfa_required":false,"passkey_login_available":false,"display_language":"","password_join_available":true}` {
 			t.Errorf("direct GET /api/auth/status: got %d %s", code, body)
+		}
+		if code, body := js.call(t, "GET", "/api/binaries/signature", ""); code != http.StatusOK || body != "the signed list" {
+			t.Errorf("direct GET /api/binaries/signature: got %d %s", code, body)
 		}
 		if code, body := js.call(t, "POST", "/in", ""); code != http.StatusOK {
 			t.Errorf("direct POST /in: want 200, got %d %s", code, body)

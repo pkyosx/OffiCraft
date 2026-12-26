@@ -10,6 +10,7 @@ import (
 	"github.com/SherClockHolmes/webpush-go"
 
 	"ocserverd/txguard"
+	"shared"
 )
 
 type apiServer struct {
@@ -318,6 +319,9 @@ type apiServer struct {
 	// releasePlatform is a test seam (zero in production → serverBinPlatform):
 	// the platform whose release tarball an upgrade installs.
 	releasePlatform binPlatform
+	// releaseKeys sign the releases an upgrade may install. A field only so that
+	// tests can sign their own; nil accepts none.
+	releaseKeys shared.SignatureKeys
 
 	upgradeMu txguard.Mutex
 

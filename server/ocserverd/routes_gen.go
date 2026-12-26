@@ -29,6 +29,7 @@ type routeAuthTable interface {
 	SigningKeyRemoveApiAuthSigningKeysKeyIdRemovePost() routeAuth
 	AuthStatusApiAuthStatusGet() routeAuth
 	GetBackupHealthApiBackupHealthGet() routeAuth
+	BinariesSignatureApiBinariesSignatureGet() routeAuth
 	GetBootDocApiBootDocsKindKeyGet() routeAuth
 	ReplaceBootDocApiBootDocsKindKeyPost() routeAuth
 	ResetBootDocApiBootDocsKindKeyResetPost() routeAuth
@@ -277,6 +278,7 @@ func generatedRouteSpecs(w *ServerInterfaceWrapper, auths routeAuthTable) []Rout
 		auths.SigningKeyRemoveApiAuthSigningKeysKeyIdRemovePost().route(routeOp{Method: "POST", Path: "/api/auth/signing-keys/{key_id}/remove", Handler: w.HandleSigningKeyRemoveApiAuthSigningKeysKeyIdRemovePost, MCPExclude: true}),
 		auths.AuthStatusApiAuthStatusGet().route(routeOp{Method: "GET", Path: "/api/auth/status", Handler: w.HandleAuthStatusApiAuthStatusGet, MCPExclude: true}),
 		auths.GetBackupHealthApiBackupHealthGet().route(routeOp{Method: "GET", Path: "/api/backup-health", Handler: w.HandleGetBackupHealthApiBackupHealthGet, MCPExclude: true}),
+		auths.BinariesSignatureApiBinariesSignatureGet().route(routeOp{Method: "GET", Path: "/api/binaries/signature", Handler: w.HandleBinariesSignatureApiBinariesSignatureGet, MCPExclude: true}),
 		auths.GetBootDocApiBootDocsKindKeyGet().route(routeOp{Method: "GET", Path: "/api/boot-docs/{kind}/{key}", Handler: w.HandleGetBootDocApiBootDocsKindKeyGet, MCPTool: "get_boot_doc"}),
 		auths.ReplaceBootDocApiBootDocsKindKeyPost().route(routeOp{Method: "POST", Path: "/api/boot-docs/{kind}/{key}", Handler: w.HandleReplaceBootDocApiBootDocsKindKeyPost, MCPTool: "replace_boot_doc"}),
 		auths.ResetBootDocApiBootDocsKindKeyResetPost().route(routeOp{Method: "POST", Path: "/api/boot-docs/{kind}/{key}/reset", Handler: w.HandleResetBootDocApiBootDocsKindKeyResetPost, MCPTool: "reset_boot_doc"}),

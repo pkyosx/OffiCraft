@@ -3348,6 +3348,36 @@ func TestHandleWardenBinaryApiWardenBinaryGet(t *testing.T) {
 	})
 }
 
+func TestHandleBinariesSignatureApiBinariesSignatureGet(t *testing.T) {
+	t.Run("the list built into the server is answered byte for byte, to anyone, and never cached", func(t *testing.T) {
+		api, h, _, _ := newAPITestServer(t)
+		api.bindist = fstest.MapFS{"members.signed": {Data: []byte("c2ln\n{\"kind\":\"officraft-members\"}\r\n")}}
+
+		rec := apiRequest(t, h, "GET", "/api/binaries/signature", "", "")
+
+		if rec.Code != 200 {
+			t.Fatalf("want 200, got %d", rec.Code)
+		}
+		apiWantValue(t, "body", rec.Body.String(), "c2ln\n{\"kind\":\"officraft-members\"}\r\n")
+		apiWantValue(t, "content-type", rec.Header().Get("Content-Type"), "application/octet-stream")
+		apiWantValue(t, "cache-control", rec.Header().Get("Cache-Control"), "no-store")
+	})
+
+	t.Run("a server built without a list answers 404, which is not cached either", func(t *testing.T) {
+		api, h, _, _ := newAPITestServer(t)
+		api.bindist = apiTestBindist(apiTestOtherPlatform())
+
+		rec := apiRequest(t, h, "GET", "/api/binaries/signature", "", "")
+
+		if rec.Code != 404 {
+			t.Fatalf("want 404, got %d", rec.Code)
+		}
+		apiWantValue(t, "body", strings.TrimSpace(rec.Body.String()),
+			`{"error":{"code":"not_found","message":"this server was built without a signed list of its member programs"}}`)
+		apiWantValue(t, "cache-control", rec.Header().Get("Cache-Control"), "no-store")
+	})
+}
+
 // apiTestWantBinaryDownload asserts the whole download envelope for a prebuilt
 // artifact. The bytes themselves are whatever this build staged, so what is
 // pinned is that they arrived intact and are declared as a download of exactly

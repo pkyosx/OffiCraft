@@ -837,12 +837,17 @@ func (s *apiServer) HandleIngestTelemetryApiMonitoringTelemetryPost(w http.Respo
 	// actual_model column (stampReportedLaunchFacts). A copy here has no reader
 	// and invites the next change to read it, blanking the column fleet-wide on
 	// every re-exec.
+	refusedReason := ""
 	if selfUpdate != nil {
-		entry["self_update"] = selfUpdate
-		fmt.Fprintf(os.Stderr,
-			"[monitoring] warden self-update: agent=%s binary=%v %v->%v at=%v\n",
-			agentID, orUnknown(selfUpdate["binary"]), orUnknown(selfUpdate["old_hash"]),
-			orUnknown(selfUpdate["new_hash"]), orUnknown(selfUpdate["at"]))
+		refusedReason = applySelfUpdate(entry, selfUpdate, s.principalOfRequest(r) == principalMachine)
+		if refused := selfUpdate["refused"]; refused != nil {
+			fmt.Fprintf(os.Stderr, "[monitoring] warden update refused: agent=%s refused=%q\n", agentID, fmt.Sprint(refused))
+		} else {
+			fmt.Fprintf(os.Stderr,
+				"[monitoring] warden self-update: agent=%s binary=%v %v->%v at=%v\n",
+				agentID, orUnknown(selfUpdate["binary"]), orUnknown(selfUpdate["old_hash"]),
+				orUnknown(selfUpdate["new_hash"]), orUnknown(selfUpdate["at"]))
+		}
 	}
 	if commandResult != nil {
 		entry["command_result"] = commandResult
@@ -906,6 +911,9 @@ func (s *apiServer) HandleIngestTelemetryApiMonitoringTelemetryPost(w http.Respo
 		s.foldCommandResult(commandResult, requestTrigger(r), receiptReporterMachine(r))
 	}
 	s.deliverScreenNotices(agentID, screened.notices)
+	if refusedReason != "" {
+		s.tellOwnerMachineRefusedUpdate(agentID, refusedReason)
+	}
 
 	receipt := agentTelemetryReceiptDTO{
 		AgentID: agentID,

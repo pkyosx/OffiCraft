@@ -503,9 +503,10 @@ func (routeAuths) GetRuntimeUpgradeApiMachinesMachineIdRuntimeUpgradeUpgradeIdGe
 func (routeAuths) DeleteMachineApiMachinesMemberIdDelete() routeAuth {
 	return Gated(principalAdminAgent)
 }
-func (routeAuths) WardenBinaryApiWardenBinaryGet() routeAuth      { return Public() }
-func (routeAuths) AgentBinaryApiAgentBinaryGet() routeAuth        { return Public() }
-func (routeAuths) GetGlobalContextApiGlobalContextGet() routeAuth { return Gated(principalMachine) }
+func (routeAuths) WardenBinaryApiWardenBinaryGet() routeAuth           { return Public() }
+func (routeAuths) AgentBinaryApiAgentBinaryGet() routeAuth             { return Public() }
+func (routeAuths) BinariesSignatureApiBinariesSignatureGet() routeAuth { return Public() }
+func (routeAuths) GetGlobalContextApiGlobalContextGet() routeAuth      { return Gated(principalMachine) }
 func (routeAuths) ReplaceGlobalContextApiGlobalContextPost() routeAuth {
 	return Gated(principalAdminAgent)
 }

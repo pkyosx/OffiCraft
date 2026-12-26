@@ -2669,6 +2669,9 @@ PUBLIC_EXPECT: dict[str, tuple[str, int]] = {
     "GET /install-machine.sh": ("/install-machine.sh", 200),
     "GET /api/warden/binary": ("/api/warden/binary", 200),
     "GET /api/agent/binary": ("/api/agent/binary", 200),
+    # the harness's server is built from source, so it carries no signed list;
+    # the bytes it answers with one are pinned in the server unit tests.
+    "GET /api/binaries/signature": ("/api/binaries/signature", 404),
     "GET /api/auth/status": ("/api/auth/status", 200),
     # login is public but validated: exercised in test_login_semantics below;
     # here the anonymous face posts a wrong password and must get 401, not 403.

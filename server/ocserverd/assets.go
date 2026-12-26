@@ -490,28 +490,36 @@ func binHashPrefix(data []byte) string {
 	return full
 }
 
+// memberProgramNames are the programs a machine takes from its station.
+var memberProgramNames = []string{"ocwarden", "ocagent"}
+
+// bindistPlatforms are the platforms root has a directory for, by name.
+func bindistPlatforms(root fs.FS) []binPlatform {
+	var platforms []binPlatform
+	entries, err := fs.ReadDir(root, ".")
+	if err != nil {
+		return nil
+	}
+	for _, entry := range entries {
+		goos, goarch, found := strings.Cut(entry.Name(), "-")
+		platform := binPlatform{os: goos, arch: goarch}
+		if entry.IsDir() && found && platform.valid() {
+			platforms = append(platforms, platform)
+		}
+	}
+	return platforms
+}
+
 // Fingerprint equality IS "this machine already holds the latest build" (the
 // warden's reconcileBinary uses the same raw-content oracle). A missing embed
 // entry is omitted, so the comparison answers unknown, never a false verdict.
 // Keyed by the platform's wire form, the value a heartbeat reports.
 func bindistBinaryHashesFrom(root fs.FS) map[string]map[string]string {
 	byPlatform := map[string]map[string]string{}
-	entries, err := fs.ReadDir(root, ".")
-	if err != nil {
-		return byPlatform
-	}
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		goos, goarch, found := strings.Cut(entry.Name(), "-")
-		platform := binPlatform{os: goos, arch: goarch}
-		if !found || !platform.valid() {
-			continue
-		}
+	for _, platform := range bindistPlatforms(root) {
 		hashes := map[string]string{}
-		for _, name := range []string{"ocwarden", "ocagent"} {
-			data, err := fs.ReadFile(root, entry.Name()+"/"+name)
+		for _, name := range memberProgramNames {
+			data, err := fs.ReadFile(root, platform.dir()+"/"+name)
 			if err != nil || len(data) == 0 {
 				continue
 			}

@@ -45,7 +45,21 @@ type autoUpdateGate struct {
 	failedTag string
 	failures  int
 	retryAt   time.Time
+	// signatureMissingSince: release → when auto-update first found it without a
+	// signed list. told: what the Owner has been told. Neither is dropped by a
+	// manual click, or the same notice would go out again after it.
+	signatureMissingSince map[string]time.Time
+	told                  map[releaseSignatureNotice]bool
 }
+
+type releaseSignatureNotice struct {
+	version string
+	problem signatureProblem
+}
+
+// signatureMissingGrace: a release page can be seen while its files are still
+// being uploaded.
+const signatureMissingGrace = time.Hour
 
 func autoUpdateBackoff(failures int) time.Duration {
 	d := autoUpdateBackoffBase
@@ -109,6 +123,42 @@ func (s *apiServer) noteAutoUpdateFailure(tag string, now time.Time) time.Time {
 	g.failures++
 	g.retryAt = now.Add(autoUpdateBackoff(g.failures))
 	return g.retryAt
+}
+
+// claimReleaseSignatureNotice answers whether the Owner is to be told of this
+// failure now, and records that they were.
+func (s *apiServer) claimReleaseSignatureNotice(fail *upgradeFailure, now time.Time) bool {
+	g := &s.autoUpdateGate
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	switch fail.signature {
+	case signatureMissing:
+		since, seen := g.signatureMissingSince[fail.version]
+		if !seen {
+			if g.signatureMissingSince == nil {
+				g.signatureMissingSince = map[string]time.Time{}
+			}
+			g.signatureMissingSince[fail.version] = now
+			return false
+		}
+		if now.Sub(since) < signatureMissingGrace {
+			return false
+		}
+	case signatureMismatch:
+		// A list was there, so a later "missing" starts its hour again.
+		delete(g.signatureMissingSince, fail.version)
+	default:
+		return false
+	}
+	notice := releaseSignatureNotice{version: fail.version, problem: fail.signature}
+	if g.told[notice] {
+		return false
+	}
+	if g.told == nil {
+		g.told = map[releaseSignatureNotice]bool{}
+	}
+	g.told[notice] = true
+	return true
 }
 
 func upgradeHandoffEnv(environ []string, from, tag string) []string {
@@ -181,7 +231,10 @@ func (s *apiServer) autoUpdateTickAt(now time.Time) (acted bool) {
 	if fail != nil {
 		retryAt := s.noteAutoUpdateFailure(target, now)
 		log.Printf("[auto-update] upgrade to %s not performed: %s (next attempt after %s)",
-			target, fail.message, retryAt.Format(time.RFC3339))
+			target, fail.logDetail(), retryAt.Format(time.RFC3339))
+		if s.claimReleaseSignatureNotice(fail, now) {
+			s.tellOwnerReleaseNotInstalled(fail)
+		}
 		return false
 	}
 	log.Printf("[auto-update] auto-update is ON — upgraded to %s, restarting", version)

@@ -4,7 +4,8 @@ package main
 // auto-update cadence (auto_update.go). The release is pinned the way
 // update_check.go finds it; its assets are fetched from GitHub's fixed
 // /releases/download/<tag>/<name> URLs, and the expected sha256 comes from the
-// release's checksums.txt (bin/release publishes it beside the tarball).
+// release's signed list (shared/signed_files.go), which must be for this tag.
+// There is no switch, setting or environment variable that skips the check.
 // Everything fallible runs synchronously in the request, and the old binary is
 // untouched until the candidate is verified and smoke-tested. Staging files sit in the running binary's own
 // directory so the final rename is atomic (same filesystem).
@@ -32,7 +33,6 @@ package main
 
 import (
 	"archive/tar"
-	"bufio"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -50,6 +50,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"shared"
 )
 
 const (
@@ -66,8 +68,6 @@ const (
 	// browser before the re-exec.
 	upgradeRestartDelay = 750 * time.Millisecond
 
-	checksumsAssetName = "checksums.txt"
-
 	serverBinaryName = "ocserverd"
 )
 
@@ -81,12 +81,49 @@ type upgradeFailure struct {
 	message string
 	// busy: another upgrade holds the lock; not a failure of this attempt.
 	busy bool
+	// assetMissing: the release page answered 404 for the file.
+	assetMissing bool
+	// signature is set when the release, not the way to it, is the problem.
+	// version is then the release, and cause the detail for the log: message is
+	// the text the Owner reads.
+	signature signatureProblem
+	version   string
+	cause     error
 }
+
+type signatureProblem string
+
+const (
+	signatureMissing  signatureProblem = "no_signature"
+	signatureMismatch signatureProblem = "bad_signature"
+)
 
 func (e *upgradeFailure) Error() string { return e.message }
 
+func (e *upgradeFailure) logDetail() string {
+	if e.cause != nil {
+		return e.cause.Error()
+	}
+	return e.message
+}
+
 func upgradeFail(status int, format string, args ...any) *upgradeFailure {
 	return &upgradeFailure{status: status, message: fmt.Sprintf(format, args...)}
+}
+
+func upgradeBrokenDownload(asset releaseAsset) *upgradeFailure {
+	return upgradeFail(http.StatusBadGateway,
+		"the download of %s broke mid-stream — nothing was changed", asset.name)
+}
+
+func (s *apiServer) upgradeSignatureFail(problem signatureProblem, version string, cause error) *upgradeFailure {
+	return &upgradeFailure{
+		status:    http.StatusBadGateway,
+		message:   releaseNotInstalledText(problem, version, appVersion, s.displayLanguageSnapshot()),
+		signature: problem,
+		version:   version,
+		cause:     cause,
+	}
 }
 
 // Pinned by a fresh read at trigger time: the cached check (update_check.go)
@@ -133,9 +170,11 @@ func httpGetAsset(asset releaseAsset, budget time.Duration) (*http.Response, *up
 	if resp.StatusCode == http.StatusNotFound {
 		resp.Body.Close()
 		cancel()
-		return nil, upgradeFail(http.StatusBadGateway,
+		missing := upgradeFail(http.StatusBadGateway,
 			"release %s carries no %q asset — refusing an unverifiable install; nothing was changed",
 			asset.tag, asset.name)
+		missing.assetMissing = true
+		return nil, missing
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
@@ -216,36 +255,39 @@ func (g *stallGuard) Close() error {
 	return g.inner.Close()
 }
 
-func fetchExpectedSHA(sums releaseAsset, assetName string) (string, *upgradeFailure) {
-	resp, fail := httpGetAsset(sums, upgradeMetaBudget)
+// fetchReleaseFiles answers the sha256 of each file of the release, from its
+// signed list. Nothing else on the release page is trusted: whoever can replace
+// a file there can replace checksums.txt too.
+func (s *apiServer) fetchReleaseFiles(list releaseAsset) (map[string]string, *upgradeFailure) {
+	resp, fail := httpGetAsset(list, upgradeMetaBudget)
+	if fail != nil && fail.assetMissing {
+		return nil, s.upgradeSignatureFail(signatureMissing, list.tag, fail)
+	}
 	if fail != nil {
-		return "", fail
+		return nil, fail
 	}
 	defer resp.Body.Close()
-	sc := bufio.NewScanner(io.LimitReader(resp.Body, 1<<20))
-	for sc.Scan() {
-		fields := strings.Fields(sc.Text())
-		if len(fields) != 2 {
-			continue
-		}
-		name := strings.TrimPrefix(fields[1], "*")
-		digest := strings.ToLower(fields[0])
-		if name == assetName && len(digest) == 64 && isLowerHex64(digest) {
-			return digest, nil
-		}
+	signed, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return nil, upgradeBrokenDownload(list)
 	}
-	return "", upgradeFail(http.StatusBadGateway,
-		"release %s's checksums.txt carries no sha256 for %s — refusing an unverifiable download; nothing was changed",
-		sums.tag, assetName)
+	files, err := s.releaseKeys.VerifyRelease(signed, list.tag)
+	if err != nil {
+		return nil, s.upgradeSignatureFail(signatureMismatch, list.tag, err)
+	}
+	return files, nil
 }
 
-func isLowerHex64(s string) bool {
-	for _, c := range s {
-		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return false
-		}
+// checkReleaseFile compares a file with its entry in the release's signed list.
+func checkReleaseFile(files map[string]string, name, gotSHA string) error {
+	want, listed := files[name]
+	if !listed {
+		return fmt.Errorf("the signed list does not name %s", name)
 	}
-	return true
+	if gotSHA != want {
+		return fmt.Errorf("%s has sha256 %s, the signed list says %s", name, gotSHA, want)
+	}
+	return nil
 }
 
 func (s *apiServer) upgradeTargetPath() (string, error) {
@@ -282,16 +324,16 @@ func canonicalUpgradeTarget(exe string) string {
 	return filepath.Join(filepath.Dir(exe), serverBinaryName)
 }
 
-func downloadUpgradeTarball(asset releaseAsset, expectedSHA, dir string) (string, *upgradeFailure) {
+func downloadUpgradeTarball(asset releaseAsset, dir string) (path, sha string, fail *upgradeFailure) {
 	resp, fail := httpGetAsset(asset, upgradeBodyBudget)
 	if fail != nil {
-		return "", fail
+		return "", "", fail
 	}
 	defer resp.Body.Close()
 
 	tmp, err := os.CreateTemp(dir, ".officraft-upgrade-*.tar.gz")
 	if err != nil {
-		return "", upgradeFail(http.StatusInternalServerError,
+		return "", "", upgradeFail(http.StatusInternalServerError,
 			"cannot create a staging file beside the running binary (%s) — is the directory writable? nothing was changed: %v", dir, err)
 	}
 	tmpPath := tmp.Name()
@@ -300,17 +342,9 @@ func downloadUpgradeTarball(asset releaseAsset, expectedSHA, dir string) (string
 	closeErr := tmp.Close()
 	if err != nil || closeErr != nil {
 		os.Remove(tmpPath)
-		return "", upgradeFail(http.StatusBadGateway,
-			"the download of %s broke mid-stream — nothing was changed", asset.name)
+		return "", "", upgradeBrokenDownload(asset)
 	}
-	got := hex.EncodeToString(hasher.Sum(nil))
-	if got != expectedSHA {
-		os.Remove(tmpPath)
-		return "", upgradeFail(http.StatusBadGateway,
-			"sha256 mismatch on %s: checksums.txt promises %s, got %s — the download is corrupt or tampered; nothing was changed",
-			asset.name, expectedSHA, got)
-	}
-	return tmpPath, nil
+	return tmpPath, hex.EncodeToString(hasher.Sum(nil)), nil
 }
 
 func extractServerBinary(tarPath, dir string) (string, *upgradeFailure) {
@@ -418,16 +452,23 @@ func (s *apiServer) executeUpgrade() (tag, exePath string, fail *upgradeFailure)
 
 	base := s.releaseSiteBaseURL()
 	asset := pinnedReleaseAsset(base, tag, releaseAssetName(tag, s.upgradePlatform()))
-	expectedSHA, fail := fetchExpectedSHA(pinnedReleaseAsset(base, tag, checksumsAssetName), asset.name)
+	files, fail := s.fetchReleaseFiles(pinnedReleaseAsset(base, tag, shared.ReleaseSignatureFile))
 	if fail != nil {
 		return "", "", fail
 	}
+	if _, listed := files[asset.name]; !listed {
+		return "", "", s.upgradeSignatureFail(signatureMismatch, tag, checkReleaseFile(files, asset.name, ""))
+	}
 
-	tarPath, fail := downloadUpgradeTarball(asset, expectedSHA, dir)
+	tarPath, gotSHA, fail := downloadUpgradeTarball(asset, dir)
 	if fail != nil {
 		return "", "", fail
 	}
 	defer os.Remove(tarPath)
+	// Before the tarball is opened: unpacking is code an unchecked file would reach.
+	if err := checkReleaseFile(files, asset.name, gotSHA); err != nil {
+		return "", "", s.upgradeSignatureFail(signatureMismatch, tag, err)
+	}
 
 	tmpPath, fail := extractServerBinary(tarPath, dir)
 	if fail != nil {
@@ -528,6 +569,9 @@ func (s *apiServer) scheduleUpgradeRestart(exePath, tag string) {
 func (s *apiServer) HandleUpgradeApiUpdateUpgradePost(w http.ResponseWriter, r *http.Request) {
 	version, exePath, fail := s.runUpgrade(true)
 	if fail != nil {
+		if fail.cause != nil {
+			log.Printf("[upgrade] %s not installed: %v", fail.version, fail.cause)
+		}
 		writeError(w, fail.status, fail.message)
 		return
 	}
