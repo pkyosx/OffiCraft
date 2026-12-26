@@ -91,7 +91,7 @@ permission boundary.
 `member.avatar_attachment_id` is the default image's single ownership pointer;
 each state image's is its `member_avatar_state` row (`member_id`, `state`,
 `attachment_id`, migration 00132). Image bytes
-reuse `chat_attachment`, with a dedicated fresh `ava-...` id on every upload.
+reuse the attachment store (`attachment_store.go`), with a dedicated fresh `ava-...` id on every upload.
 The new id also cache-busts browsers after replacement.
 
 Replacement is one database transaction: insert the new blob, point the member
@@ -136,7 +136,7 @@ routes and its own pointer, with the member routes' formats, cap and errors:
   `useOwnerAvatar` answers by rereading settings, so other tabs and devices
   follow without a reload.
 - Storage: the `setting` row `owner.avatar_attachment_id` holds an `ava-` blob
-  id in `chat_attachment` (no migration). Replace and remove are one
+  id in the attachment store (no migration). Replace and remove are one
   transaction each, deleting the previous blob, and `collectSurvivingBlobRefs`
   lists the setting row so no sweep collects a live owner avatar.
 - Display order, wherever the owner is pictured (the account button at the top

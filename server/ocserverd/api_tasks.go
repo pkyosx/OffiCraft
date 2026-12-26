@@ -171,7 +171,7 @@ func (s *apiServer) taskArtifactDTOs(taskID string) ([]taskArtifactDTO, error) {
 	for _, a := range arts {
 		var att *ChatAttachment
 		if a.AttachmentID != "" {
-			att, err = s.dal.GetTaskArtifactBlob(a.AttachmentID)
+			att, err = s.dal.listedArtifactBlob(a.AttachmentID)
 			if err != nil {
 				return nil, err
 			}
@@ -3153,7 +3153,7 @@ func (s *apiServer) HandleListTaskArtifactHistoryApiTasksTaskIdArtifactArtifactI
 	for _, v := range versions {
 		var att *ChatAttachment
 		if v.AttachmentID != "" {
-			att, err = s.dal.GetTaskArtifactBlob(v.AttachmentID)
+			att, err = s.dal.listedArtifactBlob(v.AttachmentID)
 			if err != nil {
 				internalError(w, err)
 				return

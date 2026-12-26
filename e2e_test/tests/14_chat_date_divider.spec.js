@@ -32,16 +32,17 @@ const {
 // $REPO_ROOT/var/data/<file>.db (server/ocserverd/config.go: the DSN default
 // is var/data/officraft.db; setup.sh's example uses var/data/e2e.db). We
 // glob var/data/*.db so either filename resolves — the isolated suite wipes
-// var/data on setup, so exactly one db is present.
+// var/data on setup, so exactly one main db is present, with its
+// <file>-attachments.db beside it.
 function isolatedDbPath() {
   const dataDir = path.resolve(__dirname, '..', '..', 'var', 'data');
   const dbs = fs
     .readdirSync(dataDir)
-    .filter((f) => f.endsWith('.db'))
+    .filter((f) => f.endsWith('.db') && !f.endsWith('-attachments.db'))
     .map((f) => path.join(dataDir, f));
   expect(
     dbs.length,
-    `exactly one isolated sqlite db must live under ${dataDir}`,
+    `exactly one isolated main sqlite db must live under ${dataDir}`,
   ).toBeGreaterThan(0);
   return dbs[0];
 }
