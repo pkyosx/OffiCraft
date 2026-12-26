@@ -761,26 +761,39 @@ describe("changing the answer while it is under review", () => {
     expect(await unsent()).toBe("你的回覆沒有送出。你填的內容：拿掉欄位改過的");
   });
 
-  it.each([
-    ["the same value", "key-1", null],
-    ["another value", "key-2", "你的回覆沒有送出，因為這份回覆剛才已經有人改過了。"],
-  ])("a secret's reply was lost, and then %s is refused: only the value that landed counts as sent", async (_, second, notice) => {
-    await startChanging({ optionIdxs: null, secretProvided: true }, SECRET);
-    const real = mockApi.provideExternalCardSecret.bind(mockApi);
-    vi.spyOn(mockApi, "provideExternalCardSecret").mockImplementationOnce(async (...sent) => {
-      await real(...sent);
-      throw new TypeError("the reply was lost");
-    });
+  describe("a secret whose reply was lost", () => {
+    const CHANGED = "你的回覆沒有送出，因為這份回覆剛才已經有人改過了。";
     const provide = (value: string) => {
       fireEvent.change(screen.getByTestId("reply-secret-input"), { target: { value } });
       fireEvent.click(screen.getByTestId("reply-secret-send"));
     };
-    provide("key-1");
-    await screen.findByTestId("ask-send-error");
-    provide(second);
-    await screen.findByTestId("ask-your-answer");
-    expect(screen.queryByTestId("ask-unsent")?.textContent ?? null).toBe(notice);
-    expect(document.body.innerHTML).not.toContain("key-");
+    /** A try without a reply, which the station stored or never got. */
+    async function provideInVain(value: string, stored: boolean) {
+      const real = mockApi.provideExternalCardSecret.bind(mockApi);
+      const post = vi.spyOn(mockApi, "provideExternalCardSecret").mockImplementationOnce(async (...sent) => {
+        if (stored) await real(...sent);
+        throw new TypeError("the reply was lost");
+      });
+      provide(value);
+      await waitFor(() => expect(post).toHaveBeenCalled());
+      await waitFor(() => expect(screen.getByTestId<HTMLButtonElement>("reply-secret-send").disabled).toBe(false));
+      post.mockRestore();
+    }
+
+    // The station says that it holds a value, not which.
+    it.each([
+      ["one value, which landed, is sent again: it counts as sent", [["key-1", true]], "key-1", null],
+      ["one value landed and another is sent: that one did not", [["key-1", true]], "key-2", CHANGED],
+      ["two values, of which the first landed, and the second is sent again: nobody can tell", [["key-1", true], ["key-2", false]], "key-2", CHANGED],
+      ["two values, of which the second landed, and the second is sent again: nobody can tell", [["key-1", false], ["key-2", true]], "key-2", CHANGED],
+    ] as const)("%s", async (_, lost, last, notice) => {
+      await startChanging({ optionIdxs: null, secretProvided: true }, SECRET);
+      for (const [value, stored] of lost) await provideInVain(value, stored);
+      provide(last);
+      await screen.findByTestId("ask-your-answer");
+      expect(screen.queryByTestId("ask-unsent")?.textContent ?? null).toBe(notice);
+      expect(document.body.innerHTML).not.toContain("key-");
+    });
   });
 });
 
