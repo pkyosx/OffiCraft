@@ -251,9 +251,8 @@ export interface Messages {
   /** `reason` is why it was not sent again, without its final punctuation. */
   assistantAskAlreadySent: (assistant: string, action: string, reason: string) => string;
   assistantAskFailed: (reason: string) => string;
-  channelAskAssistant: (assistant: string) => string;
-  channelAskSent: (assistant: string) => string;
-  channelAskAlreadySent: (assistant: string) => string;
+  /** assistantAskSent's last sentence. */
+  channelAskNext: (assistant: string) => string;
   // ── diff ──
   diffTooLarge: (lines: number) => string;
 }
@@ -892,9 +891,7 @@ export function makeMessages(t: Dict, language: Lang): Messages {
       return `${action}${gap}${a.alreadySentLead}${assistant}${tail}`;
     },
     assistantAskFailed: (reason) => `${t.assistantAsk.failedLead}${reason}`,
-    channelAskAssistant: (assistant) => `${ch.askAssistantLead}${assistant}${ch.askAssistantTail}`,
-    channelAskSent: (assistant) => `${ch.askSentLead}${assistant}${ch.askSentMid}${assistant}${ch.askSentTail}`,
-    channelAskAlreadySent: (assistant) => `${ch.askAlreadySentLead}${assistant}${ch.askAlreadySentTail}`,
+    channelAskNext: (assistant) => `${ch.askNextLead}${assistant}${ch.askNextTail}`,
   };
   return messages;
 }

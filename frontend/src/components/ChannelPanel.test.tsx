@@ -186,8 +186,8 @@ describe("ChannelPanel", () => {
   it("not moved yet, with unusable password-join key material: only who it waits for", async () => {
     vi.mocked(api.getAuthStatus).mockResolvedValue(UNUSABLE_KEYS);
     const utils = panel();
-    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "請 Iris 協助"]));
-    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}還在等：Studio MacOld BoxSpare MacAda請 Iris 協助`);
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "協助加入"]));
+    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}還在等：Studio MacOld BoxSpare MacAda協助加入`);
   });
 
   it("whether password joining works cannot be read: says so, with a retry that brings the field; a later failed read keeps what is typed", async () => {
@@ -275,7 +275,7 @@ describe("ChannelPanel", () => {
     expect(buttons(utils)).toEqual(["加密通道"]);
   });
 
-  it("not moved yet: who it waits for, each with its reason on hover, and a button that asks the assistant by its roster name instead of Enforce encryption", async () => {
+  it("not moved yet: who it waits for, each with its reason on hover, and a button that asks the assistant to help them join instead of Enforce encryption", async () => {
     vi.mocked(api.listMembers).mockResolvedValue([
       { id: "mira", name: "Iris", kind: "staff", role: "assistant" } as Member,
       { id: "a-legacy", name: "Ada", kind: "staff", role: "dev", machine: "m-joined" } as Member,
@@ -284,8 +284,8 @@ describe("ChannelPanel", () => {
     const ask = vi.spyOn(api, "askChannelMigrationAssistant").mockResolvedValue("sent");
     const enable = vi.spyOn(api, "enableChannelEnforce");
     const utils = panel();
-    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "請 Iris 協助"]));
-    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}還在等：Studio MacOld BoxSpare MacAda請 Iris 協助`);
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "協助加入"]));
+    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}還在等：Studio MacOld BoxSpare MacAda協助加入`);
     await waitFor(() => expect(hintOf(utils.getAllByTestId("channel-waiting-machine")[0])).toBe("開機後會自動加入加密通道"));
     expect(utils.getAllByTestId("channel-waiting-machine").map(hintOf)).toEqual([
       "開機後會自動加入加密通道",
@@ -293,8 +293,8 @@ describe("ChannelPanel", () => {
       "這台機器的金鑰已撤銷，要用新的安裝指令重新安裝",
     ]);
     expect(utils.getAllByTestId("channel-waiting-member").map(hintOf)).toEqual(["重新聚焦這個成員就會改走加密通道"]);
-    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助" }));
-    await waitFor(() => expect(utils.getByTestId("channel-ask-result").textContent).toBe("已傳訊息請 Iris 協助；改好後 Iris 會在聊天室告訴你。"));
+    fireEvent.click(utils.getByRole("button", { name: "協助加入" }));
+    await waitFor(() => expect(screen.getByTestId("assistant-notice-text").textContent).toBe("已交由 Iris 處理：協助加入加密通道。全部加入後，Iris 會在聊天室告訴你。"));
     expect(ask).toHaveBeenCalledTimes(1);
     expect(enable).not.toHaveBeenCalled();
   });
@@ -308,58 +308,60 @@ describe("ChannelPanel", () => {
   });
 
   it.each([
-    ["already_sent", "已經請 Iris 協助過了，名單沒有變。"],
+    ["already_sent", "協助加入加密通道已經交由 Iris 處理了。名單沒有變，沒有再送一次。"],
     ["not_needed", "全部都已改用加密通道，不需要協助。"],
   ] as const)("asking again: %s", async (outcome, shown) => {
     vi.spyOn(api, "askChannelMigrationAssistant").mockResolvedValue(outcome);
     const utils = panel();
-    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "請 Iris 協助"]));
-    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助" }));
-    await waitFor(() => expect(utils.getByTestId("channel-ask-result").textContent).toBe(shown));
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "協助加入"]));
+    fireEvent.click(utils.getByRole("button", { name: "協助加入" }));
+    await waitFor(() => expect(screen.getByTestId("assistant-notice-text").textContent).toBe(shown));
   });
 
   it("not_needed reads the status again, so the button becomes Enforce encryption", async () => {
     vi.spyOn(api, "askChannelMigrationAssistant").mockResolvedValue("not_needed");
     const utils = panel();
-    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "請 Iris 協助"]));
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "協助加入"]));
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
-    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助" }));
-    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
+    fireEvent.click(utils.getByRole("button", { name: "協助加入" }));
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密", "知道了"]));
+    fireEvent.click(screen.getByTestId("assistant-notice-close"));
+    expect(buttons(utils)).toEqual(["加密通道", "強制加密"]);
   });
 
   it("no assistant on the roster (409): says so", async () => {
     vi.spyOn(api, "askChannelMigrationAssistant").mockRejectedValue(new ApiError("http 409", 409, "conflict", "there is no assistant (mira) on the roster to ask"));
     const utils = panel();
-    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "請 Iris 協助"]));
-    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助" }));
-    await waitFor(() => expect(utils.getByTestId("channel-ask-result").textContent).toBe("名冊上沒有特助，訊息沒有送出。"));
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "協助加入"]));
+    fireEvent.click(utils.getByRole("button", { name: "協助加入" }));
+    await waitFor(() => expect(screen.getByTestId("assistant-notice-text").textContent).toBe("名冊上沒有特助，訊息沒有送出。"));
   });
 
   it("another failure on ask says it was not sent, with the server's reason", async () => {
     vi.spyOn(api, "askChannelMigrationAssistant").mockRejectedValue(new ApiError("http 500", 500, "internal_error", "disk full"));
     const utils = panel();
-    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "請 Iris 協助"]));
-    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助" }));
-    await waitFor(() => expect(utils.getByTestId("channel-ask-result").textContent).toBe("沒有送出：disk full"));
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "協助加入"]));
+    fireEvent.click(utils.getByRole("button", { name: "協助加入" }));
+    await waitFor(() => expect(screen.getByTestId("assistant-notice-text").textContent).toBe("沒有送出：disk full"));
   });
 
   it("an outcome this console does not know is not shown as sent", async () => {
     vi.spyOn(api, "askChannelMigrationAssistant").mockResolvedValue("queued_somewhere");
     const utils = panel();
-    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "請 Iris 協助"]));
-    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助" }));
-    await waitFor(() => expect(utils.getByTestId("channel-ask-result").textContent).toBe("沒有送出：queued_somewhere"));
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "協助加入"]));
+    fireEvent.click(utils.getByRole("button", { name: "協助加入" }));
+    await waitFor(() => expect(screen.getByTestId("assistant-notice-text").textContent).toBe("沒有送出：queued_somewhere"));
   });
 
   it("the ask button is disabled while the ask is in flight", async () => {
     let answer: (o: string) => void = () => undefined;
     vi.spyOn(api, "askChannelMigrationAssistant").mockImplementation(() => new Promise((r) => (answer = r)));
     const utils = panel();
-    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "請 Iris 協助"]));
-    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助" }));
-    await waitFor(() => expect(utils.getByRole("button", { name: "請 Iris 協助" })).toHaveProperty("disabled", true));
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "協助加入"]));
+    fireEvent.click(utils.getByRole("button", { name: "協助加入" }));
+    await waitFor(() => expect(utils.getByRole("button", { name: "協助加入" })).toHaveProperty("disabled", true));
     answer("sent");
-    await waitFor(() => expect(utils.getByRole("button", { name: "請 Iris 協助" })).toHaveProperty("disabled", false));
+    await waitFor(() => expect(utils.getByRole("button", { name: "協助加入" })).toHaveProperty("disabled", false));
   });
 
   it("no assistant on the roster: says so, and there is no button to press", async () => {
@@ -526,7 +528,7 @@ describe("ChannelPanel", () => {
     enforceWith(utils);
     await waitFor(() => utils.getByTestId("channel-waiting-list"));
     expect(utils.queryByTestId("channel-enforce-error")).toBeNull();
-    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "請 Iris 協助"]));
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "協助加入"]));
 
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
     await act(() => refreshChannelStatus());
@@ -630,15 +632,15 @@ describe("ChannelPanel", () => {
       vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(STATUS));
       vi.spyOn(api, "askChannelMigrationAssistant").mockResolvedValue("already_sent");
       const waiting = panel();
-      await waitFor(() => expect(buttons(waiting)).toEqual(["Encrypted channel", "Ask Iris to help"]));
-      expect(waiting.container.textContent).toBe(`Encrypted channel${SUMMARY_EN}Waiting for:Studio MacOld BoxSpare MacAdaAsk Iris to help`);
+      await waitFor(() => expect(buttons(waiting)).toEqual(["Encrypted channel", "Help them join"]));
+      expect(waiting.container.textContent).toBe(`Encrypted channel${SUMMARY_EN}Waiting for:Studio MacOld BoxSpare MacAdaHelp them join`);
       expect(waiting.getAllByTestId("channel-waiting-machine").map(hintOf)).toEqual([
         "Wait for this machine's warden to upgrade and join the encrypted channel",
         "Reinstall this machine with the install command",
         "This machine's keys were revoked; reinstall it with a new install command",
       ]);
-      fireEvent.click(waiting.getByRole("button", { name: "Ask Iris to help" }));
-      await waitFor(() => expect(waiting.getByTestId("channel-ask-result").textContent).toBe("Already asked Iris about this same list."));
+      fireEvent.click(waiting.getByRole("button", { name: "Help them join" }));
+      await waitFor(() => expect(screen.getByTestId("assistant-notice-text").textContent).toBe("Iris is already handling this: help them join the encrypted channel. The list has not changed since, so nothing more was sent."));
     });
   });
 
@@ -655,17 +657,17 @@ describe("ChannelPanel", () => {
       vi.mocked(api.listMembers).mockResolvedValue([{ id: "mira", name: "Iris", kind: "staff", role: "assistant" } as Member]);
       const ask = vi.spyOn(api, "askChannelMigrationAssistant").mockResolvedValue("sent");
       const utils = panel();
-      await waitFor(() => expect(buttons(utils)).toEqual(["Encrypted channel", "Ask Iris to help"]));
-      fireEvent.click(utils.getByRole("button", { name: "Ask Iris to help" }));
+      await waitFor(() => expect(buttons(utils)).toEqual(["Encrypted channel", "Help them join"]));
+      fireEvent.click(utils.getByRole("button", { name: "Help them join" }));
       await waitFor(() =>
-        expect(utils.getByTestId("channel-ask-result").textContent).toBe(
-          "Sent Iris a message asking for help; Iris will tell you in chat when everything has moved.",
+        expect(screen.getByTestId("assistant-notice-text").textContent).toBe(
+          "Handed over to Iris: help them join the encrypted channel. When all of them have joined, Iris will tell you in chat.",
         ),
       );
       ask.mockRejectedValue(new ApiError("http 409", 409, "conflict", "there is no assistant (mira) on the roster to ask"));
-      fireEvent.click(utils.getByRole("button", { name: "Ask Iris to help" }));
+      fireEvent.click(utils.getByRole("button", { name: "Help them join" }));
       await waitFor(() =>
-        expect(utils.getByTestId("channel-ask-result").textContent).toBe("There is no assistant on the roster, so nothing was sent."),
+        expect(screen.getByTestId("assistant-notice-text").textContent).toBe("There is no assistant on the roster, so nothing was sent."),
       );
     });
   });

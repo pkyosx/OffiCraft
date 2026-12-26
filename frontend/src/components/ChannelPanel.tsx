@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { ApiError, isHttpStatus, serverMessageOf } from "../api/errors";
 import { ASSISTANT_ID } from "../lib/assistant";
+import { AssistantNotice } from "./AssistantNotice";
 import { useI18n } from "../i18n";
 import { api } from "../api";
 import {
@@ -203,32 +204,31 @@ export function ChannelPanel({ onBack }: { onBack: () => void }) {
   const developerMode = useDeveloperMode();
   const { members, loading: rosterLoading, error: rosterError } = useMembers({ showsUnread: false });
   const assistant = members.find((m) => m.id === ASSISTANT_ID)?.name || ASSISTANT_ID;
-  // An id on the button is not a name: no button until the roster has loaded,
+  // An id is not a name to hand work to: no button until the roster has loaded,
   // and none when it has no assistant. A roster that failed to load is not
   // "no assistant".
   const rosterHasAssistant = members.some((m) => m.id === ASSISTANT_ID);
   const [asking, setAsking] = useState(false);
-  const [askResult, setAskResult] = useState("");
+  const [askResult, setAskResult] = useState<string | null>(null);
   const ready = !!status && !status.enforce && status.channelAvailable && status.migrationComplete;
   const { disabled: passwordJoinDisabled, failed: passwordJoinUnread } = usePasswordJoinDisabled(status, ready);
 
   async function handleAsk() {
     setAsking(true);
-    setAskResult("");
     try {
       const outcome = await api.askChannelMigrationAssistant();
       if (outcome === "not_needed") {
         setAskResult(c.askNotNeeded);
         await refresh();
       } else if (outcome === "sent") {
-        setAskResult(msg.channelAskSent(assistant));
+        setAskResult(msg.assistantAskSent(assistant, c.askAction, msg.channelAskNext(assistant)));
       } else if (outcome === "already_sent") {
-        setAskResult(msg.channelAskAlreadySent(assistant));
+        setAskResult(msg.assistantAskAlreadySent(assistant, c.askAction, c.askUnchanged));
       } else {
-        setAskResult(`${c.askFailed}${outcome}`);
+        setAskResult(msg.assistantAskFailed(outcome));
       }
     } catch (err) {
-      setAskResult(err instanceof ApiError && err.status === 409 ? c.askNoAssistant : `${c.askFailed}${serverMessageOf(err)}`);
+      setAskResult(err instanceof ApiError && err.status === 409 ? c.askNoAssistant : msg.assistantAskFailed(serverMessageOf(err)));
     } finally {
       setAsking(false);
     }
@@ -275,6 +275,7 @@ export function ChannelPanel({ onBack }: { onBack: () => void }) {
   return (
     <>
       {head}
+      {askResult !== null && <AssistantNotice text={askResult} onClose={() => setAskResult(null)} />}
       <div className="profile-dd__form profile-dd__channel" data-testid="channel-panel">
         <div className="profile-dd__hint">{c.summary}</div>
 
@@ -314,7 +315,7 @@ export function ChannelPanel({ onBack }: { onBack: () => void }) {
                 disabled={asking}
                 onClick={() => void handleAsk()}
               >
-                {msg.channelAskAssistant(assistant)}
+                {c.askToJoin}
               </button>
             ) : (
               !rosterLoading &&
@@ -323,11 +324,6 @@ export function ChannelPanel({ onBack }: { onBack: () => void }) {
                   {c.noAssistantOnRoster}
                 </div>
               )
-            )}
-            {askResult && (
-              <div className="profile-dd__hint" data-testid="channel-ask-result" role="status">
-                {askResult}
-              </div>
             )}
           </div>
         )}

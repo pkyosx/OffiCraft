@@ -335,9 +335,7 @@ const EXPECTED: [Lang, string, Arg[], string | string[]][] = [
     ["zh", "assistantAskAlreadySent", ["Mira", "清理 alpha", "用量還沒有重新量過"], "清理 alpha 已經交由 Mira 處理了。用量還沒有重新量過，沒有再送一次。"],
     ["zh", "assistantAskAlreadySent", ["Mira", "整理傳承", "傳承沒有變動"], "整理傳承已經交由 Mira 處理了。傳承沒有變動，沒有再送一次。"],
     ["zh", "assistantAskFailed", ["機器離線"], "沒有送出：機器離線"],
-    ["zh", "channelAskAssistant", ["Mira"], "請 Mira 協助"],
-    ["zh", "channelAskSent", ["Mira"], "已傳訊息請 Mira 協助；改好後 Mira 會在聊天室告訴你。"],
-    ["zh", "channelAskAlreadySent", ["Mira"], "已經請 Mira 協助過了，名單沒有變。"],
+    ["zh", "channelAskNext", ["Mira"], "全部加入後，Mira 會在聊天室告訴你。"],
     // ── 定期訊息 · 自訂頻率 (T-49e7) ──
     // 每一組的三態各釘一次:整組選滿、部分、空的。空的那一態是可被拒絕的狀態,
     // 說出來才不會與「全選」看起來一樣。
@@ -590,9 +588,7 @@ const EXPECTED: [Lang, string, Arg[], string | string[]][] = [
     ["en", "assistantAskSent", ["Mira", "clean up alpha", "Mira will first list what can be deleted for you to approve."], "Handed over to Mira: clean up alpha. Mira will first list what can be deleted for you to approve."],
     ["en", "assistantAskAlreadySent", ["Mira", "clean up alpha", "The usage has not been measured again since"], "Mira is already handling this: clean up alpha. The usage has not been measured again since, so nothing more was sent."],
     ["en", "assistantAskFailed", ["the machine is offline"], "Not sent: the machine is offline"],
-    ["en", "channelAskAssistant", ["Mira"], "Ask Mira to help"],
-    ["en", "channelAskSent", ["Mira"], "Sent Mira a message asking for help; Mira will tell you in chat when everything has moved."],
-    ["en", "channelAskAlreadySent", ["Mira"], "Already asked Mira about this same list."],
+    ["en", "channelAskNext", ["Mira"], "When all of them have joined, Mira will tell you in chat."],
     ["en", "schedCustomMonths", [ALL_MONTHS], "Every month"],
     ["en", "schedCustomMonths", [[3, 6, 9, 12]], "Months 3, 6, 9, 12 of the year"],
     ["en", "schedCustomMonths", [[]], "Nothing selected"],
