@@ -229,6 +229,13 @@ var builtinTaskManuals = []builtinTaskManual{
 		Fields:      []ManualField{},
 		Assignee:    map[string]any{"kind": TaskExecutorStaff, "member_id": seedMiraID},
 	},
+	{
+		TypeKey:     "builtin-disk-cleanup",
+		DisplayName: "Clean up disk space",
+		Purpose:     "Free disk space that OffiCraft uses on one machine by deleting data that is no longer needed.",
+		Fields:      []ManualField{{Name: "machine", Required: true, IsKey: true}},
+		Assignee:    map[string]any{"kind": TaskExecutorStaff, "member_id": seedMiraID},
+	},
 }
 
 func builtinTaskManualFor(typeKey string) (builtinTaskManual, bool) {

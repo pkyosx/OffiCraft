@@ -445,6 +445,10 @@ type channelMigrationAskResultDTO struct {
 	Outcome string `json:"outcome"`
 }
 
+type machineDiskCleanupAskResultDTO struct {
+	Outcome string `json:"outcome"`
+}
+
 type channelEnforceResultDTO struct {
 	Enforce   bool   `json:"enforce"`
 	ExpiresIn int64  `json:"expires_in,omitempty"`
