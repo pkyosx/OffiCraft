@@ -1,9 +1,11 @@
 // The shared interior of a `secret` reply card: the masked box in the option
-// position, the untouched composer, the value's life in component state, and the
-// faces a settled card shows.
+// position, the untouched composer, the value's life in component state, a value
+// from outside while the owner reviews it, and the faces a settled card shows.
 
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { mockApi } from "../api/mock";
+import { ApiError } from "../api/errors";
 import { I18nProvider } from "../i18n";
 import { zh } from "../i18n/locales/zh";
 import { watchSecretValue } from "../test/secretValueWatch";
@@ -213,6 +215,131 @@ describe("the waiting box", () => {
     });
     expect(queryByTestId("reply-secret-box")).toBeNull();
     expect(getAllByTestId("reply-option")).toHaveLength(1);
+  });
+});
+
+describe("a value someone outside provided, under the owner's review", () => {
+  const VALUE = `-----BEGIN KEY-----\n  **${SENTINEL}** <b>x</b> https://evil.example/a\n-----END KEY-----\n`;
+  const provided = { optionIdxs: null, text: "", attachments: [], secretProvided: true };
+  const underReview = (over: Partial<ReplyCard> = {}, answeredTs = 2000) =>
+    mkCard({
+      external: { waitingFor: "Amy", allowAttachments: false, answeredTs, link: null },
+      externalAnswer: provided,
+      ...over,
+    });
+  const body = (card: ReplyCard) => (
+    <I18nProvider>
+      <ReplyCardWaitingBody card={card} onAnswer={() => Promise.resolve()} onConfirmExternal={() => Promise.resolve()} />
+    </I18nProvider>
+  );
+  const eye = () => screen.getByTestId("external-secret-toggle");
+  const shown = () => screen.queryByTestId("external-secret-value")?.textContent ?? null;
+  const looks = () => ({
+    label: eye().getAttribute("aria-label"),
+    pressed: eye().getAttribute("aria-pressed"),
+    slashed: eye().querySelector('path[d="M3 3l18 18"]') !== null,
+  });
+
+  it("is masked by twelve dots and not asked for until the eye is pressed, which then shows and hides it", async () => {
+    const reveal = vi.spyOn(mockApi, "revealExternalSecret").mockResolvedValue(VALUE);
+    render(body(underReview()));
+    expect(screen.getByTestId("external-secret-mask").textContent).toBe("••••••••••••");
+    expect(looks()).toEqual({ label: "顯示內容", pressed: "false", slashed: true });
+    expect(reveal).not.toHaveBeenCalled();
+    fireEvent.click(eye());
+    fireEvent.click(eye());
+    await waitFor(() => expect(shown()).toBe(VALUE));
+    expect(reveal.mock.calls).toEqual([["rc-1"]]);
+    expect(screen.queryByTestId("external-secret-mask")).toBeNull();
+    expect(looks()).toEqual({ label: "隱藏內容", pressed: "true", slashed: false });
+    fireEvent.click(eye());
+    expect(shown()).toBeNull();
+    expect(screen.getByTestId("external-secret-mask").textContent).toBe("••••••••••••");
+    fireEvent.click(eye());
+    await waitFor(() => expect(shown()).toBe(VALUE));
+    expect(reveal).toHaveBeenCalledTimes(2);
+  });
+
+  it("is drawn as plain text and reaches no storage, console, global or attribute", async () => {
+    vi.spyOn(mockApi, "revealExternalSecret").mockResolvedValue(VALUE);
+    const leaked = watchSecretValue(SENTINEL);
+    render(body(underReview()));
+    fireEvent.click(eye());
+    await waitFor(() => expect(shown()).toBe(VALUE));
+    expect(screen.getByTestId("external-secret-value").children).toHaveLength(0);
+    expect(leaked()).toEqual([]);
+  });
+
+  it("stays through a re-read of the same answer, and goes when the answer or the card is another", async () => {
+    vi.spyOn(mockApi, "revealExternalSecret").mockResolvedValue(VALUE);
+    const { rerender } = render(body(underReview()));
+    fireEvent.click(eye());
+    await waitFor(() => expect(shown()).toBe(VALUE));
+    rerender(body(underReview({ summary: "改過的題目" })));
+    expect(shown()).toBe(VALUE);
+    rerender(body(underReview({}, 3000)));
+    expect(shown()).toBeNull();
+    fireEvent.click(eye());
+    await waitFor(() => expect(shown()).toBe(VALUE));
+    rerender(body(underReview({ id: "rc-2" }, 3000)));
+    expect(shown()).toBeNull();
+  });
+
+  it("a value that arrives after the answer changed is not shown", async () => {
+    let arrive = (_: string) => {};
+    vi.spyOn(mockApi, "revealExternalSecret").mockReturnValue(new Promise((resolve) => (arrive = resolve)));
+    const { rerender } = render(body(underReview()));
+    fireEvent.click(eye());
+    rerender(body(underReview({}, 3000)));
+    await act(async () => arrive(VALUE));
+    expect(shown()).toBeNull();
+    expect(looks()).toEqual({ label: "顯示內容", pressed: "false", slashed: true });
+  });
+
+  it("is masked again after the page was left", async () => {
+    vi.spyOn(mockApi, "revealExternalSecret").mockResolvedValue(VALUE);
+    const { unmount } = render(body(underReview()));
+    fireEvent.click(eye());
+    await waitFor(() => expect(shown()).toBe(VALUE));
+    unmount();
+    render(body(underReview()));
+    expect(shown()).toBeNull();
+  });
+
+  it.each([
+    [new ApiError("http 409", 409, "conflict", "x"), "這張卡剛才已經有變更，請先看最新的內容"],
+    [new TypeError("offline"), "無法顯示內容，請稍後重試"],
+  ])("a failure says so and stays masked; the next press tries again: %s", async (failure, words) => {
+    vi.spyOn(mockApi, "revealExternalSecret").mockRejectedValueOnce(failure).mockResolvedValueOnce(VALUE);
+    render(body(underReview()));
+    fireEvent.click(eye());
+    expect((await screen.findByRole("alert")).textContent).toBe(words);
+    expect(shown()).toBeNull();
+    fireEvent.click(eye());
+    await waitFor(() => expect(shown()).toBe(VALUE));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("offers no eye when they wrote instead, nor on a card that is settled", () => {
+    const { unmount } = render(body(underReview({ externalAnswer: { ...provided, text: "問 Bo", secretProvided: false } })));
+    expect(screen.getByTestId("external-answer").textContent).toBe("外部回覆問 Bo");
+    expect(screen.queryByTestId("external-secret-toggle")).toBeNull();
+    unmount();
+    const secret = { state: "provided", providedTs: 3000, retrievedTs: null, expiresTs: 9000 } as const;
+    const answer = { optionIdxs: null, text: "", attachments: [] };
+    render(
+      <I18nProvider>
+        <ReplyCardAnsweredBody card={underReview({ status: "answered", answeredTs: 3000, secret })} onReanswer={() => Promise.resolve()} />
+        <ReplyCardAnsweredBody
+          card={underReview({ status: "answered", answeredTs: 3000, secret, answer })}
+          onReanswer={() => Promise.resolve()}
+        />
+        <ReplyCardExpiredBody card={underReview({ status: "expired", secret: { ...secret, state: "expired" } })} />
+      </I18nProvider>,
+    );
+    expect(screen.getAllByText(r.secretProvidedTag).length).toBeGreaterThan(0);
+    expect(screen.queryByTestId("external-secret-toggle")).toBeNull();
+    expect(screen.queryByTestId("external-secret-mask")).toBeNull();
   });
 });
 

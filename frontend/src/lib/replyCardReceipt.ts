@@ -19,6 +19,9 @@
 // somebody deleting the merge and passing the write's answer straight through.
 import type {
   ReplyCard,
+  ReplyCardExternalAnswerView,
+  ReplyCardExternalPatch,
+  ReplyCardExternalReceipt,
   ReplyCardRow,
   ReplyCardSecretView,
   ReplyCardWriteReceipt,
@@ -26,33 +29,47 @@ import type {
 
 /** The receipt carries no `secret` block, so the transition is read off it here;
  * the surfaces re-read the card for the deadline it just fixed. An empty answer
- * only ever comes from a provide: the answer route refuses one. */
+ * only ever comes from a provide: the answer route refuses one. No answer at all
+ * is the external person's, confirmed: `external` says what that one was, when
+ * the caller knows. */
 function secretAfterWrite(
   before: ReplyCardSecretView | null | undefined,
   receipt: ReplyCardWriteReceipt,
+  external?: ReplyCardExternalAnswerView | null,
 ): ReplyCardSecretView | null | undefined {
   if (!before) return before;
   if (receipt.status === "expired") {
     return { ...before, state: "expired", expiresTs: null };
   }
   if (receipt.status !== "answered") return before;
-  if (before.state === "waiting" || before.state === "replied") {
-    const answer = receipt.answer;
-    const worded =
-      !!answer?.text || (answer?.optionIdxs?.length ?? 0) > 0 || (answer?.attachments?.length ?? 0) > 0;
-    return worded
-      ? { ...before, state: "replied" }
-      : { ...before, state: "provided", providedTs: receipt.answeredTs };
+  const answer = receipt.answer;
+  if (!answer && !external) return before;
+  const worded = answer
+    ? !!answer.text || (answer.optionIdxs?.length ?? 0) > 0 || (answer.attachments?.length ?? 0) > 0
+    : !external!.secretProvided;
+  if (worded) return { ...before, state: "replied" };
+  if (before.state === "waiting") {
+    return { ...before, state: "provided", providedTs: receipt.answeredTs };
   }
   return { ...before, expiresTs: null };
 }
 
-/** Whether a settled secret card can still change on screen: its retrieval and
- * its destruction move no status, so the status guards would miss both. */
-export function secretCardMayStillChange(card: ReplyCard | null | undefined): boolean {
+/** Whether a settled card can still change on screen: a secret's retrieval and
+ * destruction, the end of an external link and whom an external card waits for
+ * move no status, so the status guards would miss them. */
+export function settledCardMayStillChange(card: ReplyCard | null | undefined): boolean {
+  if (card?.external) return true;
   const secret = card?.secret;
   if (!secret) return false;
   return secret.state === "provided" || (secret.state === "retrieved" && secret.expiresTs !== null);
+}
+
+/** A secret nobody retrieved in time, as opposed to a card somebody voided: only
+ * the first was ever answered. */
+export function secretLapsed(
+  card: Pick<ReplyCardRow, "kind" | "status" | "answeredTs"> | null | undefined,
+): boolean {
+  return card?.kind === "secret" && card.status === "expired" && card.answeredTs !== null;
 }
 
 /** `before` (the card on screen, read from the server) with ONLY the transition
@@ -67,7 +84,45 @@ export function mergeReplyCardWrite(
     answer: receipt.answer,
     answeredTs: receipt.answeredTs,
     expiredTs: receipt.expiredTs,
-    ...(before.secret ? { secret: secretAfterWrite(before.secret, receipt) } : {}),
+    ...externalAfterWrite(before, receipt),
+    ...(before.secret ? { secret: secretAfterWrite(before.secret, receipt, before.externalAnswer) } : {}),
+  };
+}
+
+/** Voiding ends the link with the card; an answered card's link goes on. */
+function externalAfterWrite(
+  before: Pick<ReplyCardRow, "external">,
+  receipt: ReplyCardWriteReceipt,
+): Pick<ReplyCardRow, "external"> {
+  const kept = { external: before.external };
+  return receipt.status === "expired" ? withoutExternalLink(kept) : kept;
+}
+
+/** `before` once its link has stopped working. */
+export function withoutExternalLink<T extends Pick<ReplyCardRow, "external">>(before: T): T {
+  return before.external ? { ...before, external: { ...before.external, link: null } } : before;
+}
+
+/** `before` as an ordinary card again. */
+export function withoutExternalSide<T extends Pick<ReplyCardRow, "external">>(before: T): T {
+  return { ...before, external: null };
+}
+
+/** `before` as an external card with what was just written; the receipt does not
+ * repeat it. */
+export function mergeReplyCardExternal<T extends Pick<ReplyCard, "external">>(
+  before: T,
+  receipt: ReplyCardExternalReceipt,
+  write: ReplyCardExternalPatch
+): T {
+  return {
+    ...before,
+    external: {
+      waitingFor: write.waitingFor ?? before.external?.waitingFor ?? "",
+      allowAttachments: write.allowAttachments ?? before.external?.allowAttachments ?? false,
+      link: receipt.link,
+      answeredTs: before.external?.answeredTs ?? null,
+    },
   };
 }
 
@@ -88,6 +143,8 @@ export function mergeReplyCardRowWrite(
     expiredTs: receipt.expiredTs,
     // Answering or expiring clears a snooze server-side.
     snoozedUntilTs: null,
+    ownerAnswered: receipt.answer !== null,
+    ...externalAfterWrite(before, receipt),
     ...(before.secret ? { secret: secretAfterWrite(before.secret, receipt) } : {}),
   };
 }

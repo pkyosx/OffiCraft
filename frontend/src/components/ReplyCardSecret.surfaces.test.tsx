@@ -524,7 +524,7 @@ describe("collapsed", () => {
   it.each([
     ["provided", () => held("provided"), "已回覆"],
     ["retrieved", () => held("retrieved"), "已回覆"],
-    ["expired", gone, "已過期"],
+    ["expired", gone, "已作廢"],
   ] as const)("a chat card holding %s reads as any card, once it has been read too", async (_, make, want) => {
     const card = make();
     __injectMockReplyCard(card);
@@ -545,7 +545,7 @@ describe("collapsed", () => {
   it.each([
     ["provided", () => held("provided"), "已回覆"],
     ["retrieved", () => held("retrieved"), "已回覆"],
-    ["expired", gone, "已過期"],
+    ["expired", gone, "已作廢"],
   ] as const)("a task card holding %s reads as any card", async (_, make, want) => {
     const card = make();
     __injectMockReplyCard(card);

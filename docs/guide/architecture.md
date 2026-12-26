@@ -122,7 +122,7 @@ After every step is done, the task becomes Ready to close, and the executor wrap
 1. Attaches the results that need acceptance as artifacts and writes the verification results back to the task.
 2. Opens a reply card asking you to accept the work. While you have not answered, ask for changes, or there is still something left to do, the task does not close.
 3. After you accept, decides whether there is experience worth keeping and, if so, writes it as lore (see [Making members remember what you taught them (Lore)](lore.md)). Lore written in a task that has a type is filed under that manual and becomes task lore.
-4. Cleans up temporary files and outside resources it opened itself, and marks reply cards that are no longer needed as expired.
+4. Cleans up temporary files and outside resources it opened itself, and voids reply cards that are no longer needed.
 5. Closes the task as Done.
 
 ## How outside events and time come in
@@ -157,7 +157,7 @@ The console sign-in password is stored only as a hash in the local database, and
 
 ## How members fetch secrets
 
-Every active AI member (staff and outsource) can fetch secrets, always through the `ocagent secret` command. For a Secret reply card a member opened, only the member who opened it can get the value; its ID is `rc-…`, and both `run` and `write` accept it. The value is only handed to a command's environment variables or written into a file with permission 0600; it is never printed. None of the four subcommands prints a value:
+Every active AI member (staff and outsource) can fetch secrets, always through the `ocagent secret` command. For a Secret reply card a member opened, only the member who opened it can get the value; its ID is `rc-…`, and both `run` and `write` accept it. (A value that someone outside provided on an external reply card can also be seen by you, on the card, but only until you approve it or decide anew.) The value is only handed to a command's environment variables or written into a file with permission 0600; it is never printed. None of the four subcommands prints a value:
 
 | Subcommand | Purpose |
 | --- | --- |

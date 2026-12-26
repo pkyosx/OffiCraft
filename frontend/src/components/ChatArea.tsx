@@ -690,6 +690,7 @@ export function ChatArea({
   const [selectingId, setSelectingId] = useState<string | null>(null);
   const [repliedFromSelectingId, setRepliedFromSelectingId] = useState<string | null>(null);
   const longPress = useLongPress(pressTargetOf, setPressMenu);
+  const cardPressItemsRef = useRef(new Map<string, PressMenuItem[]>());
   const focusRowOnExit = useRef(false);
   useEffect(() => {
     if (!selectingId) return;
@@ -2185,6 +2186,7 @@ export function ChatArea({
     const senderLabel =
       m.to !== OWNER_ID ? directionLabel(m.from, m.to) : nameOf(m.from);
     return [
+      ...((m.replyCardId && cardPressItemsRef.current.get(m.replyCardId)) || []),
       ...messageActions(
         m,
         mine,
@@ -2418,10 +2420,12 @@ export function ChatArea({
           replyCardId={m.replyCardId}
           fallbackSummary={m.body}
           initialStatus={m.replyCardStatus}
+          initialExternal={m.replyCardExternal}
           commentRecipientFor={docCommentRecipientFor}
           expandWhen={m.id === searchCurrentId}
           selecting={m.id === selectingId}
           keepOpenAfterSelecting={m.id === repliedFromSelectingId}
+          pressItemsRef={cardPressItemsRef}
         />
       </MentionRosterContext.Provider>
     ) : (

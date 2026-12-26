@@ -10,7 +10,7 @@ const LETTERS =
 const HEADPHONES =
   "M92.21 46.12L89.73 48.01L86.97 49.47L84.00 50.46L80.92 50.95L77.80 50.92L74.72 50.39L71.77 49.36L69.03 47.86L66.58 45.93L64.47 43.62L62.77 41.00L61.52 38.14L60.76 35.11L60.50 32.00L60.76 28.89L61.52 25.86L62.77 23.00L64.47 20.38L66.58 18.07L69.03 16.14L71.77 14.64L74.72 13.61L77.80 13.08L80.92 13.05L84.00 13.54L86.97 14.53L89.73 15.99L92.21 17.88";
 
-function BrandLogo({ className, label }: { className: string; label?: string }) {
+export function BrandLogo({ className, label }: { className: string; label?: string }) {
   return (
     <svg
       className={className}

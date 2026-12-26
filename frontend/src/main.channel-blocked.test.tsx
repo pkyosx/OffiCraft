@@ -7,7 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { act, screen, waitFor } from "@testing-library/react";
 import type { ChannelGuardResult } from "./channel/browserChannel";
 
-const guard = vi.hoisted(() => ({ result: { kind: "ok" } as ChannelGuardResult }));
+const guard = vi.hoisted(() => ({ result: { kind: "ok" } as ChannelGuardResult, starts: 0 }));
 
 const sent: { url: string; auth: string | null }[] = [];
 
@@ -15,6 +15,18 @@ const DIFF_PAIR = {
   before: { address: "att-0123456789ab", text: "left side line\n", label: "a.txt", gone: false },
   after: { address: "att-ba9876543210", text: "right side line\n", label: "b.txt", gone: false },
 };
+const EXTERNAL_CARD = {
+  state: "open",
+  kind: "decision",
+  from_name: "Mira",
+  summary: "Keep the column?",
+  body: "",
+  options: [{ text: "Keep", ai_pick: true }],
+  select_mode: "single",
+  attachments: [],
+  text_max_chars: 2000,
+};
+const AUTH_STATUS = { password_set: true, display_language: "zh" };
 const DIFF_QUERY = "before=att-0123456789ab&after=att-ba9876543210";
 
 // The first import of the console's modules transforms them all (seconds, more
@@ -25,19 +37,22 @@ beforeAll(async () => {
     import("./AuthGate"),
     import("./components/ChannelBlockedPage"),
     import("./components/DiffPage"),
+    import("./components/ExternalAskPage"),
     import("./api/http"),
   ]);
 }, 60_000);
 
 beforeEach(() => {
   sent.length = 0;
+  guard.starts = 0;
   localStorage.setItem("oc_token", "owner-token");
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const req = input instanceof Request ? input : new Request(new URL(String(input), "http://localhost"), init);
       sent.push({ url: req.url, auth: req.headers.get("Authorization") });
-      const body = new URL(req.url).pathname === "/api/diff" ? DIFF_PAIR : {};
+      const path = new URL(req.url).pathname;
+      const body = path === "/api/diff" ? DIFF_PAIR : path.startsWith("/api/external-cards/") ? EXTERNAL_CARD : AUTH_STATUS;
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     }),
   );
@@ -55,6 +70,7 @@ beforeEach(() => {
 
 afterEach(() => {
   document.body.innerHTML = "";
+  document.querySelectorAll('meta[name="referrer"]').forEach((m) => m.remove());
   window.history.replaceState({}, "", "/");
   localStorage.clear();
   vi.unstubAllGlobals();
@@ -70,7 +86,14 @@ async function boot() {
   });
   vi.doMock("./channel/browserChannel", async (importOriginal) => {
     const real = await importOriginal<typeof import("./channel/browserChannel")>();
-    return { ...real, startChannelGuard: async () => guard.result, installAutoJoin: () => undefined };
+    return {
+      ...real,
+      startChannelGuard: async () => {
+        guard.starts += 1;
+        return guard.result;
+      },
+      installAutoJoin: () => undefined,
+    };
   });
   await act(async () => {
     await import("./main");
@@ -137,5 +160,25 @@ describe("a signed comparison link on a station that only accepts the channel", 
     await waitFor(() => expect(document.body.textContent).toContain("right side line"));
     expect(diffReads().length).toBeGreaterThan(0);
     expect(diffReads().map((r) => r.auth)).toEqual(diffReads().map(() => null));
+  });
+});
+
+// The external answer page is opened by someone with no account, on a station
+// that may accept nothing but the channel from everyone else.
+describe("an external reply card's link", () => {
+  it("shows the question with only the link's token, in the station's language, in a browser that holds a sign-in and has not joined", async () => {
+    guard.result = { kind: "blocked", reason: "enforce-not-joined", detail: "" };
+    localStorage.setItem("oc.language", "en");
+    window.history.replaceState({}, "", "/ask#card-token");
+    await boot();
+    await waitFor(() => expect(screen.getByTestId("ask-card").textContent).toContain("Keep the column?"));
+    await new Promise((r) => setTimeout(r, 20));
+    // The card's one read, which StrictMode doubles here, and the station's language.
+    expect(new Set(sent.map((r) => `${new URL(r.url).pathname} ${r.auth}`))).toEqual(
+      new Set(["/api/auth/status null", "/api/external-cards/card-token null"]),
+    );
+    expect(guard.starts, "no channel, no service worker").toBe(0);
+    expect(document.querySelector('meta[name="referrer"]')?.getAttribute("content")).toBe("no-referrer");
+    expect(screen.getByText("打造你自己的 AI 辦公室")).toBeTruthy();
   });
 });

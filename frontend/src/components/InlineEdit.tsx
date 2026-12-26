@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { useI18n } from "../i18n";
 import { CheckIcon, CloseIcon, PencilIcon } from "./icons";
 import "./inline-edit.css";
@@ -37,6 +37,8 @@ interface InlineEditProps {
  * blur) with `preventDefault()` to keep focus on the input, and the input has
  * NO onBlur handler at all — so a blur can never auto-commit and eat the
  * pending click. Clicking outside simply leaves the editor open (no data loss).
+ * A press with no mouse behind it (keyboard, screen reader) sends only a click,
+ * with `detail` 0.
  */
 export function InlineEdit({
   value,
@@ -58,6 +60,7 @@ export function InlineEdit({
   // with no stale-closure lag.
   const isComposingRef = useRef(false);
   const savingRef = useRef(false);
+  const [saving, setSaving] = useState(false);
 
   function startEdit() {
     setDraft(value);
@@ -75,6 +78,7 @@ export function InlineEdit({
     const pending = onCommit(next);
     if (pending) {
       savingRef.current = true;
+      setSaving(true);
       let saved: boolean;
       try {
         saved = await pending;
@@ -82,6 +86,7 @@ export function InlineEdit({
         saved = false;
       } finally {
         savingRef.current = false;
+        setSaving(false);
       }
       if (saved === false) return;
     }
@@ -94,6 +99,15 @@ export function InlineEdit({
     setDraft(value);
     setEditing(false);
     onClose?.();
+  }
+
+  function cancelOnEscape(e: KeyboardEvent) {
+    if (e.key !== "Escape") return;
+    // This Esc is spent HERE: preventDefault stops the shared
+    // dispatcher (lib/escapeLayers.ts) from ALSO closing the surface
+    // this field sits in.
+    e.preventDefault();
+    cancel();
   }
 
   if (!editing) {
@@ -124,6 +138,7 @@ export function InlineEdit({
         value={draft}
         autoFocus
         maxLength={maxLength}
+        readOnly={saving}
         placeholder={placeholder}
         aria-label={ariaLabel}
         onChange={(e) => setDraft(e.target.value)}
@@ -144,14 +159,13 @@ export function InlineEdit({
           ) {
             return;
           }
-          if (e.key === "Enter") void commit();
-          if (e.key === "Escape") {
-            // This Esc is spent HERE: preventDefault stops the shared
-            // dispatcher (lib/escapeLayers.ts) from ALSO closing the surface
-            // this field sits in.
+          if (e.key === "Enter") {
+            // Closing may move the focus to a button at once, which would take the
+            // rest of this key press as its own.
             e.preventDefault();
-            cancel();
+            void commit();
           }
+          cancelOnEscape(e);
         }}
       />
       <button
@@ -163,6 +177,10 @@ export function InlineEdit({
           e.preventDefault();
           void commit();
         }}
+        onClick={(e) => {
+          if (e.detail === 0) void commit();
+        }}
+        onKeyDown={cancelOnEscape}
       >
         <CheckIcon size={14} />
       </button>
@@ -175,6 +193,10 @@ export function InlineEdit({
           e.preventDefault();
           cancel();
         }}
+        onClick={(e) => {
+          if (e.detail === 0) cancel();
+        }}
+        onKeyDown={cancelOnEscape}
       >
         <CloseIcon size={14} />
       </button>

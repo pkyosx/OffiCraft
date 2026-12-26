@@ -1053,7 +1053,7 @@ describe("requests per action, whole console", () => {
     expect(bubbles()).toEqual(["先到的事件"]);
   });
 
-  it("近期已回覆 opened on Ask, then another page → reply_card events read no handled list; Ask opens it afresh", async () => {
+  it("已回覆 opened on Ask, then another page → reply_card events read no handled list; Ask opens it afresh", async () => {
     const ANSWERED = "GET /api/reply-cards?status=answered";
     const EXPIRED = "GET /api/reply-cards?status=expired";
     await openConsole("#replies");
@@ -1096,7 +1096,7 @@ describe("requests per action, whole console", () => {
     expect(await costOf(event("reply_card", { id: "rc-1" }))).toEqual([WAITING_CARDS, CARD_BADGE].sort());
   });
 
-  it("Ask entered again after leaving it, and 近期已回覆's read fails → returning to the page reads it again", async () => {
+  it("Ask entered again after leaving it, and 已回覆's read fails → returning to the page reads it again", async () => {
     const ANSWERED = "GET /api/reply-cards?status=answered";
     const EXPIRED = "GET /api/reply-cards?status=expired";
     await openConsole("#replies");

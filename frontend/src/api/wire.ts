@@ -137,7 +137,7 @@ export type WireRuntimeUpgrade = components["schemas"]["RuntimeUpgradeDTO"];
 export type WireTeardownHereResult =
   components["schemas"]["MachineTeardownHereResultDTO"];
 
-// ── Reply cards (等我回覆卡, B1 wire) ──────────────────────────────────────────
+// ── Reply cards (請示卡, B1 wire) ──────────────────────────────────────────
 
 /** Mirrors `ReplyCardDTO`: one reply card. `status` is the closed set
  * `waiting` | `answered` (the ONLY transition is waiting→answered via an
@@ -175,9 +175,23 @@ export type WireReplyCardOption = components["schemas"]["ReplyCardOptionDTO"];
 export type WireReplyCardCount = components["schemas"]["ReplyCardCountDTO"];
 
 /** Mirrors `ReplyCardSnoozeReceiptDTO`: the snooze as stored after the owner's
- * 稍後再看 / 取消延後. */
+ * 延後 / 取消延後. */
 export type WireReplyCardSnoozeReceipt =
   components["schemas"]["ReplyCardSnoozeReceiptDTO"];
+
+/** Mirrors `ReplyCardExternalReceiptDTO`: what handing a card to someone
+ * outside, or changing its texts, answers. */
+export type WireReplyCardExternalReceipt =
+  components["schemas"]["ReplyCardExternalReceiptDTO"];
+
+/** Mirrors `ReplyCardExternalWriteDTO`: the note of an external card. */
+export type WireReplyCardExternalWrite = components["schemas"]["ReplyCardExternalWriteDTO"];
+export type WireReplyCardExternalPatch = components["schemas"]["ReplyCardExternalPatchDTO"];
+
+/** Mirrors `ExternalCardDTO`: a card as the holder of its link reads it. */
+export type WireExternalCard = components["schemas"]["ExternalCardDTO"];
+export type WireExternalCardAnswerPost =
+  components["schemas"]["ExternalCardAnswerPostDTO"];
 
 // ── Tasks (M3 任務卡 wire) ────────────────────────────────────────────────────
 
@@ -416,8 +430,8 @@ export type WireResumeOverview = components["schemas"]["ResumeOverviewDTO"];
 /** Mirrors `ResumeTaskDTO`: one LIGHT open-task row inside a resume snapshot
  * (task_no/title/type_key/status/priority/current node/progress; NO steps,
  * NO DoD text — `get_task` pulls the detail). The optional
- * `answered_card_steps` list is a pointer to cards already answered by the
- * owner, not a completion verdict. */
+ * `answered_card_steps` list is a pointer to cards already answered, not a
+ * completion verdict. */
 export type WireResumeTask = components["schemas"]["ResumeTaskDTO"];
 
 /** Mirrors `ResumeAnsweredCardStepDTO`: one in-progress step whose latest

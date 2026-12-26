@@ -115,10 +115,31 @@ for (const viewport of [
   });
 }
 
+test.describe(() => {
+  test.use({ hasTouch: true });
+  test("390px, touch: an opened chat card draws none of its action buttons, and the chevron ends its first line", async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    const cmp = await mount(<ChatCardTimestampStory />);
+    await cmp.getByTestId("chat-reply-card-expand").click();
+    const head = cmp.getByTestId("chat-reply-card").locator(".reply-card__head");
+    await expect(cmp.getByTestId("chat-reply-card-expire")).toHaveCount(1);
+    expect(await page.evaluate(() => matchMedia("(hover: none)").matches), "control: a touch screen").toBe(true);
+    const drawn = await head
+      .locator(".reply-card__actions button")
+      .evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().width > 1).length);
+    expect(drawn).toBe(0);
+    const headBox = (await head.boundingBox())!;
+    const foldBox = (await head.locator(".reply-card__fold").boundingBox())!;
+    expect(headBox.x + headBox.width - (foldBox.x + foldBox.width)).toBeLessThanOrEqual(2);
+  });
+});
+
 for (const width of [390, 1280]) {
   test.describe(() => {
-    test.use({ hasTouch: width <= 720 });
-    test(`${width}px${width <= 720 ? ", touch" : ""}: the chat-card expiry icon button (24px, the task card's size) sits on the card's first line just before the chevron at its right end, inside the card above a summary with an unbreakable code block, and its confirmation fits the viewport`, async ({
+    test(`${width}px, mouse: the chat-card expiry icon button (24px, the task card's size) sits on the card's first line just before the chevron at its right end, inside the card above a summary with an unbreakable code block, and its confirmation fits the viewport`, async ({
       mount,
       page,
     }) => {
@@ -132,9 +153,9 @@ for (const width of [390, 1280]) {
 
       await cmp.getByTestId("chat-reply-card-expand").click();
       const card = cmp.getByTestId("chat-reply-card");
-      const expire = card.getByRole("button", { name: "標為過期", exact: true });
+      const expire = card.getByRole("button", { name: "作廢", exact: true });
       await expect(expire).toBeVisible();
-      await expect(expire).toHaveAttribute("title", "標為過期");
+      await expect(expire).toHaveAttribute("title", "作廢");
       expect(
         await expire.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight),
         "the expiry icon fits inside its button",
@@ -142,7 +163,7 @@ for (const width of [390, 1280]) {
       const cardBox = await card.boundingBox();
       const expireBox = await expire.boundingBox();
       if (!cardBox || !expireBox) throw new Error("chat-card expiry action has no layout box");
-      expect(await page.evaluate(() => matchMedia("(hover: none)").matches), "control: a touch screen").toBe(width <= 720);
+      expect(await page.evaluate(() => matchMedia("(hover: none)").matches), "control: a mouse").toBe(false);
       const side = 24;
       expect(expireBox.width, `the expiry button ${side}px wide`).toBeCloseTo(side, 0);
       expect(expireBox.height, `the expiry button ${side}px tall`).toBeCloseTo(side, 0);
@@ -216,36 +237,37 @@ for (const width of [320, 390, 1440]) {
 }
 
 const STATUS_NAMES = {
-  zh: { waiting: "待回覆", snoozed: "已延後", answered: "已回覆", expired: "已過期" },
-  en: { waiting: "Pending", snoozed: "Snoozed", answered: "Answered", expired: "Expired" },
+  zh: { waiting: "待我回覆", external: "外部請示卡 · 待外部回覆", snoozed: "已延後", answered: "已回覆", expired: "已作廢" },
+  en: { waiting: "Awaiting my reply", external: "External reply card · Awaiting external reply", snoozed: "Snoozed", answered: "Answered", expired: "Voided" },
 } as const;
 
-for (const width of [320, 390, 1440]) {
+for (const width of [320, 375, 390, 430, 1440]) {
   for (const language of ["zh", "en"] as const) {
-    test(`${width}px ${language}: every folded chat card is one line of chevron, its status icon named for the state, and a summary cut off with 「…」 inside the row`, async ({
+    test(`${width}px ${language}: every folded chat card is a chevron, its status icon named for the state and the state in words on one line, and a summary beside or under them cut off with 「…」 inside the row, which is as high in every state`, async ({
       mount,
       page,
     }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
-      const states = ["waiting", "snoozed", "answered", "expired"] as const;
+      const states = ["waiting", "external", "snoozed", "answered", "expired"] as const;
       const cmp = await mount(<ChatCardTimestampStory states={[...states]} />);
       if (width === 1440) {
         await page.evaluate(() => {
           document.documentElement.dataset.layout = "wide";
         });
       }
+      const heights: number[] = [];
       for (const state of states) {
         const tag = `${width} ${language} ${state}`;
         const name = STATUS_NAMES[language][state];
         const row = cmp.locator(`[data-reply-card-id="rc-chat-${state}"] [data-testid="chat-reply-card-expand"]`);
         await expect(row, tag).toBeVisible();
-        const icon = row.getByTestId("reply-status-icon");
-        await expect(icon, `${tag}: the icon shows the card's state`).toHaveAttribute("data-state", state);
-        await expect(row.getByRole("img", { name, exact: true }), `${tag}: the icon is named ${name}`).toHaveCount(1);
-        await expect(icon, `${tag}: hovering the icon names the state`).toHaveAttribute("title", name);
+        const icon = row.getByRole("img", { name, exact: true });
+        await expect(icon, `${tag}: the icon is named ${name}`).toHaveCount(1);
+        await expect(icon, `${tag}: hovering the icon says the same`).toHaveAttribute("title", name);
         await expect(row, `${tag}: the row's description is the state`).toHaveAccessibleDescription(name);
-        await expect(row.locator(".reply-tag"), `${tag}: no text tag`).toHaveCount(0);
+        await expect(icon, `${tag}: the icon shows the card's state`).toHaveAttribute("data-state", state);
+        await expect(row.getByTestId("reply-card-state"), `${tag}: the state in words`).toHaveText(name.split(" · ").at(-1)!);
 
         const g = await row.evaluate((el) => {
           const box = (sel: string) => {
@@ -253,23 +275,32 @@ for (const width of [320, 390, 1440]) {
             return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, mid: (b.top + b.bottom) / 2 };
           };
           const summary = el.querySelector(".reply-card__collapsed-summary") as HTMLElement;
+          const words = el.querySelector('[data-testid="reply-card-state"]')!;
           const cs = getComputedStyle(el);
           const r = el.getBoundingClientRect();
           return {
             row: { left: r.left + parseFloat(cs.paddingLeft), right: r.right - parseFloat(cs.paddingRight), top: r.top, bottom: r.bottom },
             caret: box(".reply-card__caret"),
-            icon: box('[data-testid="reply-status-icon"] svg'),
+            icon: box('[role="img"] svg'),
+            state: box('[data-testid="reply-card-state"]'),
             summary: box(".reply-card__collapsed-summary"),
             summaryLines: summary.getClientRects().length,
             truncated: summary.scrollWidth > summary.clientWidth,
             ellipsis: getComputedStyle(summary).textOverflow,
+            wordsOver: words.scrollWidth - words.clientWidth,
             pageOver: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           };
         });
+        heights.push(g.row.bottom - g.row.top);
+        expect(g.wordsOver, `${tag}: the words of the state stay inside its tag`).toBeLessThanOrEqual(0);
         expect(g.caret.left, `${tag}: the chevron leads the row`).toBeGreaterThanOrEqual(g.row.left - 1);
         expect(g.icon.left - g.caret.right, `${tag}: the icon follows the chevron`).toBeGreaterThanOrEqual(4);
-        expect(g.summary.left - g.icon.right, `${tag}: the summary follows the icon`).toBeGreaterThanOrEqual(4);
-        for (const [what, b] of [["icon", g.icon], ["summary", g.summary]] as const) {
+        expect(g.state.left - g.icon.right, `${tag}: the state follows the icon`).toBeGreaterThanOrEqual(4);
+        const beside = g.summary.top < g.state.bottom;
+        if (beside) expect(g.summary.left - g.state.right, `${tag}: the summary follows the state`).toBeGreaterThanOrEqual(4);
+        if (width === 1440) expect(beside, `${tag}: one line where there is room`).toBe(true);
+        expect(g.summary.right - g.summary.left, `${tag}: enough of the summary to tell the card by`).toBeGreaterThanOrEqual(95);
+        for (const [what, b] of [["icon", g.icon], ["state", g.state], ...(beside ? [["summary", g.summary] as const] : [])] as const) {
           expect(Math.abs(b.mid - g.caret.mid), `${tag}: the ${what} is on the chevron's line`).toBeLessThanOrEqual(1.5);
         }
         expect(g.summaryLines, `${tag}: the summary is one line`).toBe(1);
@@ -278,6 +309,9 @@ for (const width of [320, 390, 1440]) {
         expect(g.summary.right, `${tag}: the summary ends inside the row`).toBeLessThanOrEqual(g.row.right + 1);
         expect(g.pageOver, `${tag}: no sideways page scroll`).toBeLessThanOrEqual(0);
       }
+      // In English on the narrowest screens the longest states break inside their tag.
+      if (width > 320 || language === "zh")
+        expect(new Set(heights).size, `one height for every state: ${heights}`).toBe(1);
     });
   }
 }

@@ -87,11 +87,13 @@ const ANSWERED_CARD_STEPS: NonNullable<WireResumeTask["answered_card_steps"]> = 
     step_id: "step-answered-1",
     step_name: "先讀 owner 回覆",
     card_id: "rc-answered-1",
+    answered_externally: false,
   },
   {
     step_id: "step-answered-2",
     step_name: "依回覆調整方案",
     card_id: "rc-answered-2",
+    answered_externally: true,
   },
 ];
 
@@ -393,6 +395,7 @@ const ANSWERED_CARD_STEP_WIRE_TO_VIEW = {
   step_id: "stepId",
   step_name: "stepName",
   card_id: "cardId",
+  answered_externally: "answeredExternally",
 } as const;
 
 function assertWireKeysAreMapped(
@@ -406,10 +409,10 @@ function assertWireKeysAreMapped(
 
 const MAPPED = () => toMemberResumeSummary(WIRE);
 
-/** One test needs the SAME snapshot with a single marker down, to prove the
- * cockpit draws nothing rather than an empty line. Everything else reads the
- * fixture unchanged, so the override is a null-by-default slot rather than a
- * second mock. */
+/** A test that needs the SAME snapshot with one field changed puts it here, for
+ * example a marker down, to prove the cockpit draws nothing rather than an
+ * empty line. Everything else reads the fixture unchanged, so the override is a
+ * null-by-default slot rather than a second mock. */
 const OVERRIDE: { value: MemberResumeSummaryView | null } = { value: null };
 
 vi.mock("../api", () => ({
@@ -535,7 +538,7 @@ describe("ResumeSummaryCard renders the SAME snapshot the agent receives", () =>
     expect(u.getAllByTestId("mp-resume-chat-card")).toHaveLength(1);
   });
 
-  it("carries the message's reply-card status and attachments across", async () => {
+  it("carries the message's reply-card status across, naming an external card", async () => {
     // WHOLE-STRING, composed from the same wire row plus the label the card
     // prints beside it. `toContain(reply_card_status)` was satisfied by a row
     // that printed the status with no label at all, or with the wrong one — and
@@ -545,6 +548,17 @@ describe("ResumeSummaryCard renders the SAME snapshot the agent receives", () =>
     expect(txt(u.getByTestId("mp-resume-chat-cardstatus"))).toBe(
       `${R.replyCardStatusLabel}: ${WIRE.chat![0].reply_card_status}`,
     );
+    u.unmount();
+    const external = structuredClone(WIRE);
+    external.chat![0].reply_card_external = true;
+    OVERRIDE.value = toMemberResumeSummary(external);
+    expect(txt((await open()).getByTestId("mp-resume-chat-cardstatus"))).toBe(
+      `${zh.replies.externalCardName}: ${WIRE.chat![0].reply_card_status}`,
+    );
+  });
+
+  it("carries the message's attachments across", async () => {
+    const u = await open();
     expect(txt(u.getByTestId("mp-resume-chat-attachments"))).toBe(
       `${R.cardAttachmentsLabel} ${WIRE.chat![1].attachments![0].filename}`,
     );
@@ -924,12 +938,38 @@ describe("ResumeSummaryCard renders the SAME snapshot the agent receives", () =>
     for (const [i, step] of WIRE.tasks![0].answered_card_steps!.entries()) {
       expect(rows[i]).toContain(step.step_name);
       expect(rows[i]).toContain(step.card_id);
+      expect(rows[i].includes(zh.replies.externalAnswerTag)).toBe(
+        step.answered_externally,
+      );
     }
     // The task remains in its server-reported working state. The pointer is
     // not a verdict that the answer approved the step or that work is done.
     expect(txt(u.getByTestId("mp-resume-task-answered-card").parentElement)).toContain(
       WIRE.tasks![0].status,
     );
+  });
+
+  it("shows an outside answer as the member gets it: the notice, the picks, the text's length and the number of files", async () => {
+    const snapshot = structuredClone(WIRE);
+    const card = snapshot.chat![0].card!;
+    card.answer_option_idxs = null;
+    card.answer_text = "";
+    card.answer_reply_excerpt = "";
+    card.external_answer = {
+      notice: "Written by someone outside.",
+      option_idxs: [1],
+      text_chars: 28,
+      attachments: 2,
+      secret_provided: false,
+    };
+    OVERRIDE.value = toMemberResumeSummary(snapshot);
+    const u = await open();
+    expect(txt(u.getByTestId("mp-resume-card-external-answer"))).toBe(
+      `Written by someone outside.${R.cardExternalTextCharsLabel} 28${R.cardExternalAttachmentsLabel} 2`,
+    );
+    expect(
+      u.getAllByTestId("mp-resume-card-option").map((o) => o.getAttribute("data-picked")),
+    ).toEqual(["false", "true"]);
   });
 
   it("keeps every section NAMED even while its body is folded away", async () => {
@@ -1022,6 +1062,7 @@ describe("the roll-call: a field the seam gains cannot stay undrawn", () => {
         "from",
         "fromName",
         "id",
+        "replyCardExternal",
         "replyCardId",
         "replyCardStatus",
         // T-4e95: the two halves of a reply, and they are deliberately two.

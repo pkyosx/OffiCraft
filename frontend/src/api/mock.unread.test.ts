@@ -249,6 +249,7 @@ describe("mock adapter getFirstUnreadChat (進房的第一則未讀)", () => {
       attachments: [],
       replyCardId: null,
       replyCardStatus: null,
+      replyCardExternal: false,
       replyToChat: null,
       deletedTs: 0,
       taskId: null,

@@ -4,6 +4,7 @@
 import {
   validateThemeBundleWith,
   DEFAULT_BACKGROUND_MODE,
+  toHex6,
   type BackgroundMode,
   type ThemeBundle,
 } from "./themeBundleCore";
@@ -138,17 +139,35 @@ export function readThemeSchedule(): ThemeScheduleEntry[] {
   return parseThemeSchedule(readJSON(LS_THEME_SCHEDULE));
 }
 
-/** "dark" or "light" from a `#rrggbb` / `rgb()` page background; null when the
- * value cannot be read. */
+const COLOR_NUMBER = /(\d*\.?\d+(?:e\d+)?)(%|deg|grad|rad|turn)?/g;
+const DEGREES_PER: Record<string, number> = { grad: 0.9, rad: 180 / Math.PI, turn: 360 };
+
+/** The 0-255 channels of any colour a theme may hold, laid over black by its
+ * alpha; null for `transparent` and for what is not a colour. */
+function channelsOverBlack(color: string): number[] | null {
+  const hex = toHex6(color);
+  if (hex) {
+    const alpha = color.length === 5 ? color[4].repeat(2) : color.slice(7) || "ff";
+    return [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) * parseInt(alpha, 16)) / 255);
+  }
+  const nums = [...color.matchAll(COLOR_NUMBER)].map(([, n, unit]) => ({ n: Number(n), unit }));
+  if (!/^(rgb|hsl)a?\(/.test(color) || nums.length < 3) return null;
+  const share = ({ n, unit }: (typeof nums)[number], whole: number) => Math.min(1, n / (unit === "%" ? 100 : whole));
+  const alpha = nums[3] ? share(nums[3], 1) : 1;
+  if (color.startsWith("rgb")) return nums.slice(0, 3).map((v) => 255 * alpha * share(v, 255));
+  const hue = nums[0].n * (DEGREES_PER[nums[0].unit] ?? 1);
+  const [s, l] = [share(nums[1], 100), share(nums[2], 100)];
+  return [0, 8, 4].map((n) => {
+    const k = (n + hue / 30) % 12;
+    return 255 * alpha * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)));
+  });
+}
+
+/** Whether a page background is dark or light; null when it is `transparent` or
+ * not a colour. A see-through one is judged over black: the page under it stays
+ * dark unless this answers "light", which would turn it white. */
 export function colorSchemeForBackground(bg: string | undefined): "dark" | "light" | null {
-  if (!bg) return null;
-  const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(bg.trim());
-  const rgb = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(bg.trim());
-  const parts = hex
-    ? hex.slice(1, 4).map((h) => parseInt(h, 16))
-    : rgb
-      ? rgb.slice(1, 4).map(Number)
-      : null;
+  const parts = bg ? channelsOverBlack(bg.trim().toLowerCase()) : null;
   if (!parts) return null;
   const [r, g, b] = parts.map((c) => {
     const v = c / 255;

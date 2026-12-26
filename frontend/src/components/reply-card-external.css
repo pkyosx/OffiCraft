@@ -1,0 +1,137 @@
+/* External reply cards (ReplyCardExternal.tsx): the rows that say whom such a card
+ * waits for and whether attachments are allowed, and the window that asks both first. */
+.reply-external__waiting-for {
+  min-width: 0;
+  /* Free text that may hold a token with no break opportunity. */
+  overflow-wrap: anywhere;
+}
+.reply-external__waiting-for a {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+/* Right after the last word, without making its line taller. `middle` is the middle
+ * of a small Latin letter; the uneven margins raise the pencil to that of the line. */
+.reply-external__edit {
+  margin: -6.3px 0 -3.7px 7px;
+  vertical-align: middle;
+}
+.reply-external__editing {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
+  margin: -1px 0;
+}
+.reply-external__field {
+  flex: 0 1 460px;
+}
+.reply-external__field > .inline-edit__input {
+  padding: 3px 9px;
+  border-color: color-mix(in srgb, var(--color-reply-card) 55%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-overlay) 3%, transparent);
+  color: var(--color-text);
+}
+.reply-external__field > .inline-edit__iconbtn {
+  height: 24px;
+}
+.reply-external__allow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
+}
+/* The settings' switch at the size of a meta row's text. */
+.reply-external__switch.mp-toggle {
+  width: 30px;
+  height: 17px;
+  padding: 0;
+}
+/* Room for a finger without a taller row. */
+.reply-external__switch::after {
+  content: "";
+  position: absolute;
+  inset: -4px -6px;
+}
+.reply-external__switch .mp-toggle__knob {
+  width: 13px;
+  height: 13px;
+}
+.reply-external__switch.mp-toggle--on .mp-toggle__knob {
+  transform: translateX(13px);
+}
+.reply-external__error {
+  color: var(--color-danger);
+}
+/* The eye keeps its place at the row's top right whatever the value's length
+ * (owner ruling): it is out of the row's flow, and the row keeps its width free. */
+.reply-external__answer--secret {
+  position: relative;
+  padding-right: 45px;
+}
+.reply-external__secret > .card-head__icon-btn {
+  position: absolute;
+  top: 11px;
+  right: 13px;
+}
+/* The tags stay at the first line of a long value. */
+.reply-external__answer--secret > .reply-tag {
+  align-self: flex-start;
+}
+/* It has no border, which makes it that much shorter than the tag beside it. */
+.reply-external__answer--secret > .reply-tag--pick {
+  margin-top: 1px;
+}
+/* A provided secret in the answer's row. As one item it moves below the tags whole
+ * when it does not fit beside them, and takes at most the row's width. */
+.reply-external__secret {
+  min-width: 0;
+  max-width: 100%;
+}
+.reply-external__secret-value,
+.reply-external__secret-mask {
+  display: block;
+  padding: 2px 0; /* one line is as tall as the eye */
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-text);
+}
+.reply-external__secret-value {
+  max-height: 240px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* The window's rows, laid out as on the card: the label left, its control right. */
+.reply-external__form {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 12px 14px;
+  margin-top: 4px;
+}
+.reply-external__label {
+  font-size: 13px;
+  color: var(--color-text);
+}
+/* As tall as the field with the link in the window that follows. */
+.reply-external__input.chat__input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  min-height: 0;
+  padding: 0 10px;
+  border-color: color-mix(in srgb, var(--color-overlay) 38%, transparent);
+  border-radius: 8px;
+}
+.reply-external__input.chat__input:focus {
+  border-color: var(--color-accent);
+}
+.reply-external__decide {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}

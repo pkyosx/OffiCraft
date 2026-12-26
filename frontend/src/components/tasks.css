@@ -356,7 +356,7 @@
 }
 /* 可結案 — DERIVED and still OPEN (T-182): every step is reported done and the
    task is waiting for mark_task_done. Blue is the one hue the status axis has
-   not spent: 已完成 and 進行中 own accent green, 等我回覆 amber, 等待外部 purple,
+   not spent: 已完成 and 進行中 own accent green, 待我回覆 amber, 等待外部 purple,
    終止 red, 重複 冷灰藍, 尚未執行 muted grey. The point of the badge is that this
    is NOT one of the three terminals, so it must not read as a shade of any of
    them — a second green beside 已完成 would say the task had ended. */
@@ -1446,10 +1446,6 @@ button.task-card__waiting--dep:focus-visible {
 }
 
 /* ── embedded reply card (task 面) ── */
-.task-reply-card {
-  border-color: color-mix(in srgb, var(--color-dot-waking) 35%, transparent);
-  background: color-mix(in srgb, var(--color-overlay) 2%, transparent);
-}
 /* 卡內嵌在所屬 step 內 (owner 2026-07-14) */
 .task-step .task-reply-card {
   margin-top: 8px;
@@ -1493,8 +1489,9 @@ button.task-card__waiting--dep:focus-visible {
 }
 .task-reply-card__collapsed-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 2px 8px;
   width: 100%;
   padding: 8px 10px;
   border: none;
@@ -1507,6 +1504,13 @@ button.task-card__waiting--dep:focus-visible {
 }
 .task-reply-card__collapsed-row:hover {
   color: var(--color-text);
+}
+/* The summary and the answer share what the state leaves, or go to the next line where
+   that is less than this. */
+.task-reply-card__collapsed-summary,
+.task-reply-card__collapsed-answer {
+  flex: 1 1 8em;
+  max-width: max-content;
 }
 .task-reply-card__collapsed-summary {
   min-width: 0;

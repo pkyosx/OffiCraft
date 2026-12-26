@@ -9,6 +9,7 @@
 
 import type { DiffParams } from "../lib/diffLink";
 import type { AvatarState, ThemeBundle } from "../lib/themeBundle";
+import type { BackgroundMode } from "../lib/themeBundleCore";
 import type { ThemeScheduleEntry } from "../lib/themeSchedule";
 import type { ThemeSet, ThemeSetItem } from "../lib/themeSets";
 import type {
@@ -89,7 +90,7 @@ export interface ChatMessage {
   replyCardId: string | null;
   /** Read-time join of the carried card's CURRENT status (`reply_card_status`):
    * `"waiting"` | `"answered"` | `"expired"`, or null when the message carries no card. Lets
-   * the inline ChatReplyCard label its COLLAPSED row (待回覆 / 已回覆 / 已過期)
+   * the inline ChatReplyCard label its COLLAPSED row (待回覆 / 已回覆 / 已作廢)
    * WITHOUT a per-card GET.
    *
    * ⚠️ It used to say this field decides AT MOUNT whether to load eagerly
@@ -102,6 +103,8 @@ export interface ChatMessage {
    * `ReplyCard.task`); the mapper always sets it (null when the wire carries
    * ""). */
   replyCardStatus?: "waiting" | "answered" | "expired" | null;
+  /** The same join: the card is an external one (`reply_card_external`). */
+  replyCardExternal?: boolean;
   /** The sender's DISPLAY name, resolved server-side from the roster (wire
    * `from_name`). `from` stays the ADDRESS and never changes meaning — this
    * rides ALONGSIDE it, never instead of it. `""` when the sender does not
@@ -221,6 +224,16 @@ export interface ChatInlineReplyCardView {
    * form as `ChatMessage.tsDisplay`, for the same reason. "" while unanswered.
    * The cockpit prints it as given and never re-formats `answeredTs`. */
   answeredAtDisplay: string;
+  /** Present only when someone outside OffiCraft answered; the member's
+   * snapshot carries the length of that person's text, never the text. */
+  externalAnswer?: {
+    notice: string;
+    optionIdxs: number[] | null;
+    textChars: number;
+    /** How many files came with it. */
+    attachments: number;
+    secretProvided: boolean;
+  };
 }
 
 /** ONE attachment on a chat message, in view-model form. `url` is the served
@@ -376,6 +389,131 @@ export interface ReplyCardAnswer {
   attachments: ChatAttachmentView[];
 }
 
+/** What makes a card an EXTERNAL one (wire `ReplyCardExternalDTO`): someone
+ * without an account answers it through a link. */
+export interface ReplyCardExternalView {
+  /** Whom or what the card waits for: one line of plain text for the owner and
+   * members only. */
+  waitingFor: string;
+  /** Whether the person asked may attach files. */
+  allowAttachments: boolean;
+  /** When the person asked answered, or last changed the answer, which makes it the
+   * answer's version. On a waiting card that answer is the owner's to confirm, and
+   * no member reads it yet. */
+  answeredTs: number | null;
+  /** Null unless the link works right now. */
+  link: string | null;
+}
+
+/** The parts of one answer as a page shows it. */
+export interface ReplyCardAnswerPartsView {
+  optionIdxs: number[] | null;
+  text: string;
+  /** It provided the value of a `secret` card. The value is never here. */
+  secretProvided: boolean;
+}
+
+/** What the external person answered (wire `ReplyCardExternalAnswerDTO`), never
+ * the owner's decision. 🔴 `text` and the file names are untrusted: draw them as
+ * plain text only. */
+export interface ReplyCardExternalAnswerView extends ReplyCardAnswerPartsView {
+  attachments: ChatAttachmentView[];
+}
+
+/** The settings of a card that becomes external (wire `ReplyCardExternalWriteDTO`). */
+export type ReplyCardExternalWrite = Pick<ReplyCardExternalView, "waitingFor" | "allowAttachments">;
+
+/** A change to them (wire `ReplyCardExternalPatchDTO`); what is left out stays. */
+export type ReplyCardExternalPatch = Partial<ReplyCardExternalWrite>;
+
+/** What handing a card to someone outside, or changing its settings, answers. */
+export interface ReplyCardExternalReceipt {
+  id: string;
+  link: string | null;
+}
+
+/** One attachment as the holder of an external link reads it; `url` needs no
+ * credential. */
+export interface ExternalCardAttachmentView {
+  id: string;
+  filename: string;
+  mime: string;
+  isImage: boolean;
+  url: string;
+}
+
+/** `theme`: the station's display theme; `pastel`: the page's own plain look. */
+export type ExternalCardLook = "theme" | "pastel";
+
+/** One of the owner's own themes, as far as the holder of a link may know it. */
+export interface ExternalCardCustomThemeView {
+  colors: Record<string, string>;
+  hasBackground: boolean;
+  backgroundMode: BackgroundMode;
+}
+
+/** The station's display theme for a reader who may not read its settings (wire
+ * `ExternalCardLookDTO`). A theme is a built-in id or `custom-<n>`, a place in
+ * `customThemes`. */
+export interface ExternalCardLookView {
+  theme: string;
+  schedule: ThemeScheduleEntry[];
+  seasonal: boolean;
+  customThemes: ExternalCardCustomThemeView[];
+}
+
+/** A card as the holder of its link reads it (wire `ExternalCardDTO`). `review`:
+ * answered through the link, not settled yet, so the answer can still be changed; `handled`: answered through the
+ * link and settled; `taken`: the owner answered first. A `taken` or `closed` card
+ * carries no content. */
+export interface ExternalCardView {
+  state: "open" | "review" | "handled" | "taken" | "closed";
+  kind: ReplyCard["kind"];
+  summary: string;
+  body: string;
+  options: ReplyCardOption[];
+  selectMode: "single" | "multi";
+  attachments: ExternalCardAttachmentView[];
+  /** Longest text an answer may carry, in Unicode characters after trimming. */
+  textMaxChars: number;
+  /** How much may be attached to the answer; null when nothing may be. */
+  attachmentLimits: AttachmentLimits | null;
+  /** What was answered through the link; null when nothing was. */
+  externalAnswer: ExternalCardAnswerView | null;
+  /** Null when the page keeps the plain look. */
+  look: ExternalCardLookView | null;
+}
+
+export interface AttachmentLimits {
+  maxCount: number;
+  /** Per file. */
+  maxBytes: number;
+}
+
+/** The answer as the person who gave it reads it: their files can be named, not opened. */
+export interface ExternalCardAnswerView extends ReplyCardAnswerPartsView {
+  /** Which version of the answer this is: every change gets a later one. */
+  answeredTs: number;
+  attachments: ExternalCardAnswerFileView[];
+}
+
+export interface ExternalCardAnswerFileView {
+  filename: string;
+  /** In bytes. */
+  size: number;
+}
+
+export interface ExternalCardAnswerInput {
+  optionIdxs?: number[];
+  text?: string;
+  files?: { file: Blob; filename: string }[];
+  /** `answeredTs` of the answer this one replaces whole; left out for the first. */
+  replaces?: number;
+  /** Which files of that answer stay, by their place in its `attachments`; the others
+   * are deleted. */
+  keepAttachmentIdxs?: number[];
+}
+
 /** Where a `secret` card's value stands (wire `ReplyCardSecretDTO`). Never the value. */
 export interface ReplyCardSecretView {
   state: "waiting" | "provided" | "retrieved" | "replied" | "expired";
@@ -386,11 +524,11 @@ export interface ReplyCardSecretView {
 }
 
 /**
- * One reply card (等我回覆卡) in view-model form. `status` is the closed set
+ * One reply card (請示卡) in view-model form. `status` is the closed set
  * `waiting` | `answered` | `expired` — the only transitions are
  * waiting→answered via an answer (the owner's positive close; no generic
  * close/skip surface anywhere) and waiting→expired via the expire action, open to
- * the card's own author as well as the owner / an admin agent (標為過期 — NOT an
+ * the card's own author as well as the owner / an admin agent (作廢 — NOT an
  * answer; terminal, no reopen; T-1b88 widened T-6020's admin floor); a revised answer
  * (重新決定) keeps `answered`. Each entry of `options` carries its own
  * `aiPick` (position means nothing) and `selectMode` says how many of them the
@@ -434,13 +572,19 @@ export interface ReplyCard {
    * hand-built test fixtures stay valid (same precedent as Member.roleName);
    * the mapper always sets it (null when the wire carries none). */
   task?: TaskRefView | null;
-  /** The owner's 稍後再看: epoch seconds the card stays out of the badge and the
+  /** The owner's 延後: epoch seconds the card stays out of the badge and the
    * waiting list until. The server sends it only on a waiting card while that
    * time is ahead; null otherwise. OPTIONAL for hand-built fixtures; the mapper
    * always sets it. */
   snoozedUntilTs?: number | null;
   /** Present only on a `secret` card. */
   secret?: ReplyCardSecretView | null;
+  /** Present only on an external card. */
+  external?: ReplyCardExternalView | null;
+  /** What the external person answered. It is the card's answer only while
+   * `answer` is null: once the owner answers instead, `answer` holds that and
+   * this stays for the owner to read. */
+  externalAnswer?: ReplyCardExternalAnswerView | null;
 }
 
 /**
@@ -456,9 +600,10 @@ export interface ReplyCard {
  * wrong silently — a fabricated `body: ""` on a row would render as a card with
  * its question missing and nothing thrown.
  *
- * The answered row's decision digest is deliberately NOT mapped: nothing renders
- * it (the expanded card is the full read), and an unrendered field would only
- * invite somebody to render it and get a preview where the answer belongs.
+ * The answered row's decision digest is deliberately NOT mapped beyond whether
+ * there is one (`ownerAnswered`): nothing renders it (the expanded card is the
+ * full read), and an unrendered field would only invite somebody to render it
+ * and get a preview where the answer belongs.
  */
 export interface ReplyCardRow {
   id: string;
@@ -480,6 +625,11 @@ export interface ReplyCardRow {
   snoozedUntilTs?: number | null;
   /** Same field as `ReplyCard.secret`. */
   secret?: ReplyCardSecretView | null;
+  /** Present only on an external card. */
+  external?: ReplyCardExternalView | null;
+  /** The answer is the owner's own, not one he confirmed for someone outside.
+   * Absent on hand-built rows, where it reads as false. */
+  ownerAnswered?: boolean;
 }
 
 /** What `PUT /api/reply-cards/{id}/snooze` answers: the snooze as stored. */
@@ -573,6 +723,8 @@ export interface TaskStepView {
    * expand) WITHOUT a per-card GET. OPTIONAL so hand-built test fixtures stay
    * valid; the mapper always sets it. */
   replyCardStatus?: "waiting" | "answered" | "expired" | null;
+  /** The same join: the card is an external one (`reply_card_external`). */
+  replyCardExternal?: boolean;
   /** One-line reason the step is parked in `waiting_external`; "" otherwise
    * (T-9ca5). The task's display `waitingReason` mirrors the highest-priority
    * waiting step's reason. OPTIONAL so hand-built fixtures stay valid (the
@@ -1459,6 +1611,8 @@ export interface ServerSettingsView {
    * writes to the person who WROTE that entry. A THIRD separate list, for the
    * same reason: one being empty says nothing about the other two. */
   suggestedRepliesLoreMessage: string[];
+  /** How the page behind an external reply card's link looks. */
+  externalCardLook: ExternalCardLook;
   /** The 建議回覆 offered in every member's chat room, after that member's own. */
   suggestedRepliesChat: string[];
   /** Contact email used as this deployment's Web Push VAPID identity. Empty
@@ -1612,6 +1766,7 @@ export interface ServerSettingsPatch {
   /** The 傳承 message-box 建議回覆 (T-33), replaced WHOLESALE. Same bounds again,
    * and independent of both: patching one never touches another. */
   suggestedRepliesLoreMessage?: string[];
+  externalCardLook?: ExternalCardLook;
   /** The all-member chat 建議回覆, replaced WHOLESALE. Same bounds again. */
   suggestedRepliesChat?: string[];
   /** Web Push VAPID contact email; empty clears it and disables delivery. */
@@ -2000,7 +2155,7 @@ export interface ResumeMachinesView {
   youAreOn: string;
 }
 
-/** One pointer from a LIGHT task row to a reply card the owner has already
+/** One pointer from a LIGHT task row to a reply card that is already
  * answered while the step remains in_progress. The card body is deliberately
  * absent; read it with `get_reply_card`. This never means the step is done —
  * the answer may require a change rather than approval. */
@@ -2008,6 +2163,7 @@ export interface ResumeAnsweredCardStepView {
   stepId: string;
   stepName: string;
   cardId: string;
+  answeredExternally: boolean;
 }
 
 /** One LIGHT open-task row inside a resume snapshot (view model of
@@ -2566,6 +2722,16 @@ export interface Api {
     status: "waiting" | "answered" | "expired",
   ): Promise<ReplyCardRow[]>;
   /**
+   * One page of the external cards that were answered by the external person or
+   * expired (`GET /api/reply-cards?external=true`), newest first, of all time.
+   * `beforeId` is the last row held; the page starts after it (404 when that
+   * row is not in the list any more). Fewer rows than `limit` is the last page.
+   */
+  listExternalReplyCards(
+    status: "answered" | "expired",
+    page: { limit: number; beforeId?: string },
+  ): Promise<ReplyCardRow[]>;
+  /**
    * Read ONE reply card in full (`GET /api/reply-cards/{card_id}`). B3's
    * inline chat card fetches the card this way — a chat message only carries
    * `replyCardId`, so the thread refetches the single card for the options /
@@ -2575,7 +2741,7 @@ export interface Api {
   getReplyCard(id: string): Promise<ReplyCard>;
   /** Reply-card counts behind `GET /api/reply-cards/count`. `waiting` is the nav
    * badge (answered cards never count it). `answered` is the recently-answered
-   * (24h) count the 等我回覆 page uses to render its collapsed 「近期已回覆 · N」
+   * (24h) count the 請示 page uses to render its collapsed 「已回覆」
    * header (and hide the pane at zero) WITHOUT fetching the answered list. Kept
    * as its own cheap endpoint so both refetch on every `reply_card` SSE delta
    * without pulling the lists. */
@@ -2610,7 +2776,7 @@ export interface Api {
     answer: ReplyCardAnswerInput,
   ): Promise<ReplyCardWriteReceipt>;
   /**
-   * Mark a WAITING card expired (`POST /api/reply-cards/{id}/expire` — 標為過期,
+   * Mark a WAITING card expired (`POST /api/reply-cards/{id}/expire` — 作廢,
    * the terminal exit that is NOT an answer; its author, the owner, or an admin
    * agent may press it — T-1b88). No body, no undo, no
    * reopen; answered/expired → 409, unknown id → 404 (thrown as ApiError). The
@@ -2629,7 +2795,7 @@ export interface Api {
    */
   provideReplyCardSecret(id: string, value: string): Promise<ReplyCardWriteReceipt>;
   /**
-   * The owner's 稍後再看 (`PUT /api/reply-cards/{id}/snooze`): keep a WAITING
+   * The owner's 延後 (`PUT /api/reply-cards/{id}/snooze`): keep a WAITING
    * card out of the badge until `untilTs` (epoch seconds, later than now and at
    * most 90 days ahead), or bring it back now with `null`. The card stays
    * waiting and can still be answered or expired. 422 past/too far, 409 the
@@ -2639,6 +2805,54 @@ export interface Api {
     id: string,
     untilTs: number | null,
   ): Promise<ReplyCardSnoozeReceipt>;
+  /**
+   * Hand a waiting card to someone outside (`POST /api/reply-cards/{id}/external`,
+   * owner only). 400 a note over its limit, 409 an already external card, one no
+   * longer waiting, or a station that has no public https address yet
+   * (`putExternalBaseUrl`).
+   */
+  makeReplyCardExternal(id: string, write: ReplyCardExternalWrite): Promise<ReplyCardExternalReceipt>;
+  /** Change the settings of an external card (`PATCH /api/reply-cards/{id}/external`).
+   * The link keeps working. 409 not external, or `allowAttachments` once the person
+   * asked has answered or the card is settled. */
+  updateReplyCardExternal(id: string, change: ReplyCardExternalPatch): Promise<ReplyCardExternalReceipt>;
+  /** Turn a waiting external card back into an ordinary one
+   * (`DELETE /api/reply-cards/{id}/external`, owner only); its link stops working.
+   * 409 not external, already answered outside, or no longer waiting. */
+  turnBackExternalReplyCard(id: string): Promise<ReplyCardWriteReceipt>;
+  /** Stop the link of an external card that has been answered, settled or not
+   * (`DELETE /api/reply-cards/{id}/external-link`, owner only); the answer stays.
+   * 409 not answered yet, or the link is already gone. */
+  revokeExternalLink(id: string): Promise<ReplyCardWriteReceipt>;
+  /** Confirm the external person's answer, which hands it to the member
+   * (`POST /api/reply-cards/{id}/external-answer/confirm`). `answeredTs` is
+   * `external.answeredTs` of the card on the owner's screen: 409 when that person
+   * changed the answer since, has not answered yet, or the card no longer waits. */
+  confirmExternalAnswer(id: string, answeredTs: number): Promise<ReplyCardWriteReceipt>;
+  /** The `secret` value that person provided, for the owner to look at before
+   * confirming it (`POST /api/reply-cards/{id}/external-answer/secret/reveal`);
+   * looking changes nothing. 🔴 Untrusted, and a secret: keep it in the state of
+   * the component that shows it and nowhere else. 409 once the card is no longer
+   * under review, or that person provided no value. */
+  revealExternalSecret(id: string): Promise<string>;
+  /** Tell the station which public https address the owner opened it on
+   * (`PUT /api/external-base-url`); external links are built from the last one. */
+  putExternalBaseUrl(baseUrl: string): Promise<void>;
+  /**
+   * The external answer page's read (`GET /api/external-cards/{token}`). Sent
+   * without any sign-in this browser holds. 404 unknown link, 429 read too often.
+   */
+  getExternalCard(token: string): Promise<ExternalCardView>;
+  /** Answer it (`POST /api/external-cards/{token}/answer`), or change the answer
+   * while the owner has not settled it; resolves to the answer as stored. 400 empty
+   * or too long, 409 settled, or `replaces` is not the answer the card has. */
+  answerExternalCard(token: string, answer: ExternalCardAnswerInput): Promise<ExternalCardAnswerView>;
+  /** The same with the value of a `secret` card
+   * (`POST /api/external-cards/{token}/secret`), which replaces a message too. */
+  provideExternalCardSecret(token: string, value: string, replaces?: number): Promise<ExternalCardAnswerView>;
+  /** The background image of `look.customThemes[index]`
+   * (`GET /api/external-cards/{token}/backgrounds/{index}`). */
+  getExternalCardBackground(token: string, index: number): Promise<Blob>;
   // ── Tasks (M3 任務頁 + 任務卡) ──────────────────────────────────────────────
   /**
    * List tasks as LIGHT list items (the collapsed card's fields +

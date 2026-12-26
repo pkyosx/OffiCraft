@@ -16,20 +16,26 @@ import type { PendingAttachment } from "../hooks/useAttachmentStaging";
 import { formatAttachmentSize } from "../hooks/useAttachmentStaging";
 import { PaperclipIcon } from "./icons";
 
-export function ComposerAttachmentPreview({
+/** What of a file its preview draws. */
+export type PreviewedAttachment = Pick<
+  PendingAttachment,
+  "key" | "previewUri" | "filename" | "size" | "isImage"
+>;
+
+export function ComposerAttachmentPreview<A extends PreviewedAttachment>({
   pendingAttachments,
   attachError,
   onRemove,
   onOpenImage,
 }: {
-  pendingAttachments: PendingAttachment[];
+  pendingAttachments: A[];
   attachError: string | null;
   onRemove: (key: string) => void;
   /** When set, image thumbnails are clickable (role=button + keyboard) and
    * hand the staged attachment to the caller's full-view overlay — the chat
    * composer's behaviour. Absent ⇒ static thumbnails (ReplyComposer /
    * TaskCard). */
-  onOpenImage?: (att: PendingAttachment) => void;
+  onOpenImage?: (att: A) => void;
 }) {
   const { t } = useI18n();
   return (
