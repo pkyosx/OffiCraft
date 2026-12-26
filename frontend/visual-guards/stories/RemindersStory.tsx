@@ -1,0 +1,81 @@
+import { useEffect } from "react";
+import { I18nProvider, useI18n } from "../../src/i18n";
+import { RemindersProvider, type UseReminders } from "../../src/hooks/useReminders";
+import { RemindersPanel } from "../../src/components/RemindersPanel";
+import { TaskCard } from "../../src/components/TaskCard";
+import type { ReminderView } from "../../src/types";
+import { mkTask, MIRA, NOOP, WORKERS } from "./taskFixtures";
+
+const written = async () => {};
+const HOUR_S = 3600;
+
+function sourceFor(target: Pick<ReminderView, "memberId" | "taskId">): UseReminders {
+  const now = Date.now() / 1000;
+  return {
+    reminders: [9.98, 20, 24 * 400, 24 * 500].map((hours, i) => ({
+      ...target,
+      id: `rm-${i}`,
+      body: i === 1 ? "https://example.com/" + "a".repeat(120) : "看倉庫有沒有回覆缺貨清單，有就轉給 Leo",
+      remindTs: now + hours * HOUR_S,
+      createdBy: "owner",
+      createdTs: now,
+    })),
+    create: written,
+    update: written,
+    remove: written,
+  };
+}
+
+function LanguageSwitch({ language }: { language: "zh" | "en" }) {
+  const { language: current, setLanguage } = useI18n();
+  useEffect(() => {
+    if (language !== current) setLanguage(language);
+  }, [language, current, setLanguage]);
+  return null;
+}
+
+export function RemindersPanelStory({ language }: { language: "zh" | "en" }) {
+  return (
+    <I18nProvider>
+      <LanguageSwitch language={language} />
+      <div data-testid="host" style={{ position: "relative", height: 600 }}>
+        <RemindersPanel
+          memberId="mira"
+          source={sourceFor({ memberId: "mira", taskId: null })}
+          onClose={() => {}}
+        />
+      </div>
+    </I18nProvider>
+  );
+}
+
+const TASK = mkTask({ id: "t-rem", taskNo: "T-rem", title: "登入頁改版", status: "in_progress" });
+
+export function TaskRemindersStory({ language }: { language: "zh" | "en" }) {
+  return (
+    <I18nProvider>
+      <LanguageSwitch language={language} />
+      <RemindersProvider value={sourceFor({ memberId: null, taskId: "t-rem" })}>
+        <div className="app">
+          <main className="app__main">
+            <div className="tasks" data-testid="host">
+              <TaskCard
+                task={TASK}
+                members={[MIRA]}
+                workers={WORKERS}
+                nowTs={Date.now() / 1000}
+                onTerminate={NOOP as never}
+                onMarkDuplicate={NOOP as never}
+                onSetPriority={NOOP as never}
+                onSetDue={NOOP as never}
+                onSendMessage={NOOP as never}
+                onReassign={NOOP as never}
+                onHydrate={(async () => TASK) as never}
+              />
+            </div>
+          </main>
+        </div>
+      </RemindersProvider>
+    </I18nProvider>
+  );
+}

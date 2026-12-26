@@ -141,6 +141,7 @@ function answer(method: string, path: string, query: URLSearchParams, posted: un
     }
     case "GET /api/chat/reads": return [];
     case "GET /api/chat/suggested-replies": return { lists: [] };
+    case "GET /api/reminders": return { reminders: [] };
     case "GET /api/task-manual-suggested-replies": return { lists: [] };
     case "GET /api/task-manuals": return station.taskTypes;
     case "GET /api/tasks": return station.tasks;
@@ -194,6 +195,7 @@ const OFFICE_RESYNC = [
   "GET /api/chat/suggested-replies",
   UNREAD_TOTAL,
   ROSTER,
+  "GET /api/reminders",
   CARD_BADGE,
   WAITING_CARDS,
   "GET /api/settings",
@@ -210,6 +212,7 @@ const ASK_LOAD = [
   "GET /api/chat/suggested-replies",
   UNREAD_TOTAL,
   ROSTER,
+  "GET /api/reminders",
   CARD_BADGE,
   WAITING_CARDS,
   "GET /api/settings",

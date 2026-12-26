@@ -772,6 +772,42 @@ describe("httpApi · updateTaskTitle wire shape", () => {
 // The two body types in http.ts are hand-written inline unions with no import
 // from the generated schema, so nothing but this file notices a field that was
 // added to one and not the other.
+describe("httpApi · reminders wire shape", () => {
+  const row = {
+    id: "rm-1", member_id: null, task_id: "T-1", body: "Ask", remind_ts: 1793375999, created_by: "owner", created_ts: 1,
+  };
+
+  it("lists every reminder in the app's shape", async () => {
+    fetchMock.mockImplementation(async () => jsonResponse({ reminders: [row] }));
+    expect(await httpApi.listReminders()).toEqual([
+      { id: "rm-1", memberId: null, taskId: "T-1", body: "Ask", remindTs: 1793375999, createdBy: "owner", createdTs: 1 },
+    ]);
+  });
+
+  it.each([
+    ["a member's", { memberId: "mira" }, { member_id: "mira" }],
+    ["a task's", { taskId: "T-1" }, { task_id: "T-1" }],
+  ])("creates %s reminder with only that target", async (_name, target, wire) => {
+    fetchMock.mockImplementation(async () => jsonResponse(row));
+    await httpApi.createReminder({ ...target, body: "Ask", remindTs: 1793375999 } as never);
+    const { url, method, body } = await lastRequest();
+    expect([url, method]).toEqual(["/api/reminders", "POST"]);
+    expect(JSON.parse(String(body))).toEqual({ ...wire, body: "Ask", remind_ts: 1793375999 });
+  });
+
+  it("patches only the fields that change, and deletes by id", async () => {
+    fetchMock.mockImplementation(async () => jsonResponse(row));
+    await httpApi.updateReminder("rm-1", { remindTs: 1793376000 });
+    const patch = await lastRequest();
+    expect([patch.url, patch.method]).toEqual(["/api/reminders/rm-1", "PATCH"]);
+    expect(JSON.parse(String(patch.body))).toEqual({ remind_ts: 1793376000 });
+    fetchMock.mockImplementation(async () => jsonResponse({ id: "rm-1", deleted: true }));
+    await httpApi.deleteReminder("rm-1");
+    const del = await lastRequest();
+    expect([del.url, del.method]).toEqual(["/api/reminders/rm-1", "DELETE"]);
+  });
+});
+
 describe("httpApi · setTaskDue wire shape", () => {
   it("POSTs the due route with epoch seconds in the body", async () => {
     fetchMock.mockImplementation(async () =>

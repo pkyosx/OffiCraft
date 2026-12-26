@@ -163,6 +163,8 @@ import {
   TasksIcon,
 } from "./icons";
 import { CopyIdChip, idChipText } from "./IdChips";
+import { openNativePicker } from "../lib/nativePicker";
+import { TaskReminders } from "./TaskReminders";
 import "./inline-edit.css";
 import "./card-head.css";
 import "./card-meta.css";
@@ -174,19 +176,6 @@ import { TERMINAL_TASK_STATUSES as TERMINAL } from "../lib/taskStatus";
 // showPicker() is missing in older browsers and throws without a user
 // activation; focusing the input is the fallback that still lets a touch
 // browser offer its own picker.
-function openDuePicker(input: HTMLInputElement | null) {
-  if (!input || input.disabled) return;
-  if (typeof input.showPicker === "function") {
-    try {
-      input.showPicker();
-      return;
-    } catch {
-      // fall through to focus
-    }
-  }
-  input.focus();
-}
-
 function leadAmountText(minutes: number, unit: LeadUnit): string {
   const amount = minutes / LEAD_UNIT_MINUTES[unit];
   return String(Number.isInteger(amount) ? amount : Number(amount.toFixed(2)));
@@ -941,7 +930,7 @@ export function TaskCard({
         dueFieldCommit.onKeyDown(e);
       } else if (e.key === " ") {
         e.preventDefault();
-        openDuePicker(e.currentTarget);
+        openNativePicker(e.currentTarget);
       } else if (
         (e.key === "Delete" || e.key === "Backspace") &&
         e.currentTarget === dueTimeInputRef.current
@@ -1665,6 +1654,7 @@ export function TaskCard({
 
           {/* The end group stays on the first line when the badges wrap. */}
           <div className="task-card__head-end">
+            {!closed && <TaskReminders taskId={task.id} />}
             {/* 轉派 is hidden on a closed task: the server 409s a reassign there. */}
             {!closed && (
               <button
@@ -1801,7 +1791,7 @@ export function TaskCard({
                           dueDraft === "" ? " task-card__due-pick--unset" : ""
                         }`}
                         data-testid="task-due-date-pick"
-                        onClick={() => openDuePicker(dueDateInputRef.current)}
+                        onClick={() => openNativePicker(dueDateInputRef.current)}
                       >
                         <span aria-hidden="true">
                           {dueDraft === "" ? t.tasks.dueUnset : dueDraft.replace(/-/g, "/")}
@@ -1839,7 +1829,7 @@ export function TaskCard({
                           dueTimeDraft === "" ? " task-card__due-pick--unset" : ""
                         }`}
                         data-testid="task-due-time-pick"
-                        onClick={() => openDuePicker(dueTimeInputRef.current)}
+                        onClick={() => openNativePicker(dueTimeInputRef.current)}
                       >
                         <span
                           className="task-card__due-time-text"
@@ -1955,6 +1945,7 @@ export function TaskCard({
               </div>
             </div>
           )}
+
 
           <span className="card-meta__label">{t.tasks.metaTypeLabel}</span>
           {typeClickable ? (

@@ -71,6 +71,7 @@ import type {
   MachineView,
   MemberActivateResult,
   MemberRelocateResult,
+  ReminderView,
 } from "../types";
 import type { AvatarState, ThemeBundle } from "../lib/themeBundle";
 import type { ThemeSet, ThemeSetItem } from "../lib/themeSets";
@@ -143,6 +144,8 @@ import type {
   ChatGroupView,
   ChatGroupWrite,
   BootCommandView,
+  ReminderCreate,
+  ReminderUpdate,
 } from "./adapter";
 import { CHAT_SEARCH_PAGE_SIZE } from "./adapter";
 import { rereadFailed } from "../lib/failedReads";
@@ -154,6 +157,7 @@ import {
   toChatGroups,
   toChatGroupWrite,
   toChatSuggestedReplies,
+  toReminder,
   toTaskManualSuggestedReplies,
   toGalleryAttachment,
   toReplyCard,
@@ -623,6 +627,7 @@ export const SSE_RESYNC_TOPICS = [
   "settings",
   "reply_card",
   "task",
+  "reminder",
   "task_manual",
   "task_manual_suggested_reply",
   "shared_doc",
@@ -1897,6 +1902,36 @@ export const httpApi: Api = {
 
   async getChatSuggestedReplies(): Promise<Record<string, string[]>> {
     return toChatSuggestedReplies(unwrap(await client.GET("/api/chat/suggested-replies")));
+  },
+
+  async listReminders(): Promise<ReminderView[]> {
+    return unwrap(await client.GET("/api/reminders")).reminders.map(toReminder);
+  },
+
+  async createReminder(reminder: ReminderCreate): Promise<ReminderView> {
+    const target = "memberId" in reminder ? { member_id: reminder.memberId } : { task_id: reminder.taskId };
+    return toReminder(
+      unwrap(
+        await client.POST("/api/reminders", {
+          body: { ...target, body: reminder.body, remind_ts: reminder.remindTs },
+        }),
+      ),
+    );
+  },
+
+  async updateReminder(id: string, change: ReminderUpdate): Promise<ReminderView> {
+    return toReminder(
+      unwrap(
+        await client.PATCH("/api/reminders/{reminder_id}", {
+          params: { path: { reminder_id: id } },
+          body: { body: change.body, remind_ts: change.remindTs },
+        }),
+      ),
+    );
+  },
+
+  async deleteReminder(id: string): Promise<void> {
+    unwrap(await client.DELETE("/api/reminders/{reminder_id}", { params: { path: { reminder_id: id } } }));
   },
 
   async getTaskManualSuggestedReplies(): Promise<Record<string, string[]>> {

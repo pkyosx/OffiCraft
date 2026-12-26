@@ -33,7 +33,7 @@
 import type { Dict } from "./locales/zh";
 import type { ActivityWait, Effort, MemberActivity } from "../types";
 import { dayStartOf, formatAbsolute, formatClock, formatResetTime } from "../lib/dateFormat";
-import { splitLeadMinutes, type DueRemaining, type LeadUnit } from "../lib/dueDate";
+import { calendarDayDiff, splitLeadMinutes, type DueRemaining, type LeadUnit } from "../lib/dueDate";
 import { durationParts } from "../lib/duration";
 
 /** The UI languages a wording overlay keys on (mirrors i18n's `Language`;
@@ -59,6 +59,11 @@ export interface Messages {
   taskOverdueDays: (days: number) => string;
   taskDueRemaining: (remaining: DueRemaining) => string;
   taskDueLead: (minutes: number) => string;
+  /** How long until a reminder goes off: days from a day out, hours with
+   * minutes under ten hours, whole hours above that, else minutes. */
+  reminderLeft: (remindTs: number, nowTs: number) => string;
+  /** The task card's chip: the nearest time, and how many there are if more. */
+  remindersCounted: (label: string, n: number) => string;
   taskDueLeadWorkspace: (minutes: number) => string;
   taskCountSummary: (overdue: number, dueSoon: number, open: number) => string;
   /** 「5 個任務」: how many the list holds under the current filters. */
@@ -276,6 +281,7 @@ export function makeMessages(t: Dict, language: Lang): Messages {
   // languages disagree: en writes a space, zh runs the characters together.
   const sp = language === "zh" ? "" : " ";
   const tasks = t.tasks;
+  const reminders = t.reminders;
   const login = t.login;
   const replies = t.replies;
   const chat = t.chat;
@@ -400,6 +406,21 @@ export function makeMessages(t: Dict, language: Lang): Messages {
       const { amount, unit } = splitLeadMinutes(minutes);
       return counted(amount, ...leadUnitWords[unit]);
     },
+    reminderLeft: (remindTs, nowTs) => {
+      const minutes = Math.floor((remindTs - nowTs) / 60);
+      if (minutes < 1) return reminders.leftSoon;
+      const hours = Math.floor(minutes / 60);
+      let span = `${minutes} ${reminders.leftMinute}`;
+      if (hours >= 24) {
+        span = counted(calendarDayDiff(nowTs, remindTs), reminders.leftDayOne, reminders.leftDayMany);
+      } else if (hours > 0) {
+        span = counted(hours, reminders.leftHourOne, reminders.leftHourMany);
+        if (hours < 10 && minutes % 60 > 0) span += ` ${minutes % 60} ${reminders.leftMinuteAfterHour}`;
+      }
+      return `${reminders.leftLead}${span}${reminders.leftTail}`;
+    },
+    remindersCounted: (label, n) =>
+      `${label}${reminders.countLead}${num(n)}${reminders.countTail}`,
     taskDueLeadWorkspace: (minutes) =>
       `${tasks.dueLeadWorkspaceLead}${messages.taskDueLead(minutes)}`,
     taskListedCount: (n) => countedNum(n, tasks.listedCountOne, tasks.listedCountMany),

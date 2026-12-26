@@ -20,6 +20,7 @@ import { render, fireEvent, screen, act } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { zh } from "../i18n/locales/zh";
 import { ChatArea } from "./ChatArea";
+import { RemindersProvider, type UseReminders } from "../hooks/useReminders";
 import type { Member, MemberActivity } from "../types";
 import type { ChatMessage } from "../api/adapter";
 
@@ -177,6 +178,32 @@ describe("ChatArea header jump buttons", () => {
     expect(queryByTestId("chat-header-replies-badge")).toBeNull();
     expect(queryByTestId("chat-header-tasks-badge")).toBeNull();
     expect(getByTestId("chat-header-tasks").getAttribute("aria-label")).toBe(zh.chat.tasksLink);
+  });
+
+  it("the reminder button is badged with this member's own reminders and opens their list, closing the gallery", () => {
+    const reminder = { id: "rm-1", memberId: "m1", taskId: null, body: "Send it", remindTs: 4102444800, createdBy: "m1", createdTs: 1 };
+    const source: UseReminders = {
+      reminders: [reminder, { ...reminder, id: "rm-2", memberId: "m2" }, { ...reminder, id: "rm-3", memberId: null, taskId: "T-1" }],
+      create: vi.fn(),
+      update: vi.fn(),
+      remove: vi.fn(),
+    };
+    const { getByTestId, getByLabelText, getAllByTestId, container, queryByTestId } = render(
+      <I18nProvider>
+        <RemindersProvider value={source}>
+          <ChatArea member={mkMember()} />
+        </RemindersProvider>
+      </I18nProvider>,
+    );
+    expect(getByTestId("chat-header-reminders-badge").textContent).toBe("1");
+    expect(getByTestId("chat-header-reminders").getAttribute("aria-label")).toBe("查看這位成員的提醒 · 共 1 個");
+    fireEvent.click(getByLabelText(zh.chat.galleryLabel));
+    expect(container.querySelector(".chat__gallery")).not.toBeNull();
+    fireEvent.click(getByTestId("chat-header-reminders"));
+    expect(container.querySelector(".chat__gallery")).toBeNull();
+    expect(getAllByTestId("reminder-row")).toHaveLength(1);
+    fireEvent.click(getByLabelText(zh.reminders.close));
+    expect(queryByTestId("reminder-row")).toBeNull();
   });
 
   it("under a runtime login warning, the header's presence line carries the exclamation whose hint shows on keyboard focus, and without one it does not", () => {

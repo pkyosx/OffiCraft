@@ -785,6 +785,26 @@ const REGISTRY = [
       "re-reads on its source's delta (`chat_suggested_reply`, `task_manual_suggested_reply`); global, not per conversation, and the callback only starts a read. The unsubscribe runs on unmount.",
   },
   {
+    file: "components/ReminderList.tsx",
+    kind: "await",
+    count: 2,
+    verdict:
+      "a form's save, and the delete behind its confirm box; each commits only its own busy / error state and closes itself. The write names its reminder id, or the target captured when the form was submitted, and both die with the room or the task card",
+  },
+  {
+    file: "hooks/useReminders.tsx",
+    kind: ".then/.catch/.finally",
+    count: 2,
+    verdict:
+      "every pending reminder, mounted once in App and read through a provider: a read lands the one global list through `failedReads.land` with `alive`, never one room's value into another. After a write, `.then` only starts a read",
+  },
+  {
+    file: "hooks/useReminders.tsx",
+    kind: "subscribe",
+    count: 1,
+    verdict: "re-reads on a `reminder` delta; global, not per conversation. The unsubscribe runs on unmount",
+  },
+  {
     file: "hooks/useOwnerName.tsx",
     kind: ".then/.catch/.finally",
     count: 4,

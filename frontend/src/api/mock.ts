@@ -60,6 +60,7 @@ import type {
   MachineView,
   MemberActivateResult,
   MemberRelocateResult,
+  ReminderView,
 } from "../types";
 import type {
   Api,
@@ -138,6 +139,8 @@ import type {
   ChatGroupView,
   ChatGroupWrite,
   BootCommandView,
+  ReminderCreate,
+  ReminderUpdate,
 } from "./adapter";
 import type {
   WireMember,
@@ -1684,6 +1687,34 @@ const mockDocs: DocView[] = [
 // in this topic changed, refetch the lot" — the mock's behaviour is unchanged by
 // the one-item refetch the http adapter can now name (T-8115).
 const topicSubscribers = new Set<(topic: string) => void>();
+let reminders: ReminderView[] = [];
+
+/** Test/story seam: replace every pending reminder. */
+export function __setMockReminders(rows: ReminderView[]): void {
+  reminders = rows.map((r) => ({ ...r }));
+  emitTopic("reminder");
+}
+
+function reminderRefusal(verb: string, body: string, remindTs: number): void {
+  const refuse = (message: string): never => {
+    throw mockApiError(`http 422 for ${verb}`, 422, message);
+  };
+  if (body.trim() === "") refuse("body cannot be blank");
+  if (remindTs <= Date.now() / 1000) refuse("remind_ts must be in the future");
+}
+
+function findReminder(verb: string, id: string): ReminderView {
+  const found = reminders.find((r) => r.id === id);
+  if (!found) {
+    throw mockApiError(
+      `http 404 for ${verb}`,
+      404,
+      `reminder '${id}' not found: it was sent, cancelled or never existed`,
+    );
+  }
+  return found;
+}
+
 function emitTopic(topic: string): void {
   for (const cb of [...topicSubscribers]) cb(topic);
 }
@@ -4899,6 +4930,44 @@ const mockApiImpl = {
         .filter(([id, replies]) => replies.length > 0 && hasChatSuggestedReplies(id))
         .map(([id, replies]) => [id, [...replies]]),
     );
+  },
+
+  async listReminders(): Promise<ReminderView[]> {
+    return [...reminders]
+      .sort((a, b) => a.remindTs - b.remindTs || a.id.localeCompare(b.id))
+      .map((r) => ({ ...r }));
+  },
+
+  async createReminder(reminder: ReminderCreate): Promise<ReminderView> {
+    reminderRefusal("POST /api/reminders", reminder.body, reminder.remindTs);
+    const created: ReminderView = {
+      id: `rm-${crypto.randomUUID().slice(0, 12)}`,
+      memberId: "memberId" in reminder ? reminder.memberId : null,
+      taskId: "taskId" in reminder ? reminder.taskId : null,
+      body: reminder.body,
+      remindTs: reminder.remindTs,
+      createdBy: "owner",
+      createdTs: Date.now() / 1000,
+    };
+    reminders.push(created);
+    emitTopic("reminder");
+    return { ...created };
+  },
+
+  async updateReminder(id: string, change: ReminderUpdate): Promise<ReminderView> {
+    const verb = `PATCH /api/reminders/${id}`;
+    const found = findReminder(verb, id);
+    const next = { ...found, body: change.body ?? found.body, remindTs: change.remindTs ?? found.remindTs };
+    reminderRefusal(verb, next.body, next.remindTs);
+    Object.assign(found, next);
+    emitTopic("reminder");
+    return { ...found };
+  },
+
+  async deleteReminder(id: string): Promise<void> {
+    findReminder(`DELETE /api/reminders/${id}`, id);
+    reminders = reminders.filter((r) => r.id !== id);
+    emitTopic("reminder");
   },
 
   async getTaskManualSuggestedReplies(): Promise<Record<string, string[]>> {
@@ -9383,6 +9452,7 @@ export function __resetMock(): void {
   chatGroups = [];
   chatGroupSeq = 0;
   chatSuggestedReplies = new Map();
+  reminders = [];
   taskManualSuggestedReplies = new Map();
   taskManuals = structuredClone([...MOCK_TASK_MANUAL_SEEDS]);
   mockPasswordSet = true;

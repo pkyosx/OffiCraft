@@ -144,6 +144,7 @@ const splitRows = (buttons: HeaderButton[]) => {
 const SEARCH = "chat-header-search";
 const REPLIES = "chat-header-replies";
 const TASKS = "chat-header-tasks";
+const REMINDERS = "chat-header-reminders";
 const GALLERY = "chat__gallery-toggle";
 
 for (const width of [320, 375, 390, 1440]) {
@@ -152,12 +153,13 @@ for (const width of [320, 375, 390, 1440]) {
       const who = outsource ? "outsource" : "staff";
       const desktop = width > 720;
       const oneRow = desktop || outsource;
+      const shortened = !desktop && (outsource || width === 320);
       test(`${width}px ${language} ${who} header: ${
         oneRow
-          ? `one row — 請示卡${outsource ? "" : ", 任務"}, files, search${desktop ? " — 12px apart" : ""}`
-          : "請示卡 + 任務 on top, files + search under them, right-aligned"
+          ? `one row — 請示卡${outsource ? "" : ", 任務"}, 提醒, files, search${desktop ? " — 12px apart" : ""}`
+          : "請示卡 + 任務 + 提醒 on top, files + search under them, right-aligned"
       }, inside the header, ${
-        outsource && !desktop ? "a long name ellipsized" : "a long name whole"
+        shortened ? "a long name ellipsized" : "a long name whole"
       }, without growing the header`, async ({ mount, page }) => {
         await page.setViewportSize({ width, height: 800 });
         await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
@@ -173,13 +175,14 @@ for (const width of [320, 375, 390, 1440]) {
             outsource={outsource}
             waitingReplies={3}
             openTasks={5}
+            reminders={4}
             name={name}
           />,
         );
         const header = (await cmp.locator(".chat__header").boundingBox())!;
         const text = (await cmp.locator(".chat__header-text").boundingBox())!;
         const buttons = await headerButtons(cmp);
-        expect(buttons.map((b) => b.id)).toEqual(outsource ? [REPLIES, GALLERY, SEARCH] : [REPLIES, TASKS, GALLERY, SEARCH]);
+        expect(buttons.map((b) => b.id)).toEqual(outsource ? [REPLIES, REMINDERS, GALLERY, SEARCH] : [REPLIES, TASKS, REMINDERS, GALLERY, SEARCH]);
         for (const b of buttons) {
           inside(b.box, header);
           expect(b.box.width).toBeGreaterThanOrEqual(30);
@@ -197,10 +200,10 @@ for (const width of [320, 375, 390, 1440]) {
           });
         } else {
           expect(rows.map((r) => r.map((b) => b.id))).toEqual([
-            [REPLIES, TASKS],
+            [REPLIES, TASKS, REMINDERS],
             [GALLERY, SEARCH],
           ]);
-          expect(rows[0][1].right).toBe(rows[1][1].right);
+          expect(rows[0][2].right).toBe(rows[1][1].right);
           for (const row of rows) {
             row.forEach((b, i) => {
               if (i > 0) expect(b.box.x).toBeGreaterThanOrEqual(row[i - 1].box.x + row[i - 1].box.width);
@@ -210,7 +213,7 @@ for (const width of [320, 375, 390, 1440]) {
         const leftmost = Math.min(...buttons.map((b) => b.box.x));
         expect(text.x + text.width).toBeLessThanOrEqual(leftmost);
         const nameSpan = cmp.locator(".chat__header-name > span:last-child");
-        if (outsource && !desktop) {
+        if (shortened) {
           expect(await nameSpan.evaluate((el) => getComputedStyle(el).textOverflow)).toBe("ellipsis");
         } else {
           expect(await nameSpan.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -252,6 +255,7 @@ for (const width of [390, 430, 1440]) {
           outsource={outsource}
           waitingReplies={120}
           openTasks={150}
+          reminders={120}
           name="QA Eva Slack Inbox"
         />
       );
@@ -281,7 +285,7 @@ for (const width of [390, 430, 1440]) {
         };
       });
 
-      expect(m.badges.map((b) => b.owner)).toEqual(outsource ? [REPLIES] : [REPLIES, TASKS]);
+      expect(m.badges.map((b) => b.owner)).toEqual(outsource ? [REPLIES, REMINDERS] : [REPLIES, TASKS, REMINDERS]);
       type Box = { x: number; y: number; w: number; h: number };
       const overlaps = (a: Box, b: Box) =>
         a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;

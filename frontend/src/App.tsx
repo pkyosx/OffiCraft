@@ -39,6 +39,7 @@ import { ChannelReloadBanner } from "./components/ChannelReloadBanner";
 import { PushNotifications } from "./components/PushNotifications";
 import { OwnerNameProvider, useOwnerName } from "./hooks/useOwnerName";
 import { OwnerAvatarProvider, useOwnerAvatar } from "./hooks/useOwnerAvatar";
+import { RemindersProvider, useReminders } from "./hooks/useReminders";
 import { ChatSuggestedRepliesProvider, useChatSuggestedReplies } from "./hooks/useChatSuggestedReplies";
 import {
   TaskManualSuggestedRepliesProvider,
@@ -83,6 +84,7 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
   const themeOwnerAvatar = useActiveAvatars()?.owner;
   const { ownerAvatarUrl, uploadOwnerAvatar, removeOwnerAvatar } = useOwnerAvatar();
   const chatSuggestedReplies = useChatSuggestedReplies();
+  const reminders = useReminders();
   const taskManualSuggestedReplies = useTaskManualSuggestedReplies();
   // No 備份健康 indicator in the topbar (T-5e71, owner 2026-08-02): the backup
   // verdict now lives in Settings › 系統更新與備份 next to the software update
@@ -266,6 +268,7 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
     <OwnerNameProvider value={userName}>
     <ChannelStatusProvider>
     <OwnerAvatarProvider value={ownerAvatarUrl}>
+    <RemindersProvider value={reminders}>
     <ChatSuggestedRepliesProvider value={chatSuggestedReplies}>
     <TaskManualSuggestedRepliesProvider value={taskManualSuggestedReplies}>
     {/* A compare link anywhere in the studio's markdown opens the comparison
@@ -503,6 +506,7 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
     </DiffModalHost>
     </TaskManualSuggestedRepliesProvider>
     </ChatSuggestedRepliesProvider>
+    </RemindersProvider>
     </OwnerAvatarProvider>
     </ChannelStatusProvider>
     </OwnerNameProvider>

@@ -1364,3 +1364,16 @@ export type BackupHealthStatus = "healthy" | "unhealthy" | "unknown";
 /** Which backup failure this is; "" while healthy (or while unknown — an
  * unevaluated watchdog names no failure). */
 export type BackupHealthCode = "" | "never_ran" | "stale" | "failed";
+
+/** A one-time reminder that has not gone off yet. Exactly one of `memberId` and
+ * `taskId` is set; a task's reminder goes to whoever executes the task then. */
+export interface ReminderView {
+  id: string;
+  memberId: string | null;
+  taskId: string | null;
+  body: string;
+  remindTs: number;
+  /** `owner` or a member id. */
+  createdBy: string;
+  createdTs: number;
+}
