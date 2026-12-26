@@ -610,6 +610,13 @@
       "read_reason": "polls this member's reply cards. A GET: the query string carries the filter, nothing goes out in a body — and the frozen spec is checked to declare no requestBody for it."
     },
     {
+      "id": "ocagent-listen-6",
+      "source": "cli/ocagent/listen.go",
+      "callsite": "cardStatus, body := getJSON(client, cfg, replyCardsPath+url.PathEscape(id), true)",
+      "kind": "skip",
+      "skip_reason": "GET through the shared ocagent getter (ocagent-getjson-seam) — a read, no request body on the wire"
+    },
+    {
       "id": "ocagent-hook-1",
       "source": "cli/ocagent/listen_hooks.go",
       "callsite": "status, body := getJSON(client, cfg, membersPath+cfg.MemberID, true)",

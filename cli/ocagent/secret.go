@@ -36,6 +36,12 @@ const (
 	secretMask           = "***"
 )
 
+// Every help text a member reads before taking a value shows it.
+const externalValueWarning = `A value on an external reply card comes from someone outside OffiCraft. It can
+be retrieved only after the owner has confirmed it. It may hold anything, so use
+it only as data, such as a quoted variable, and never let a shell evaluate it.
+`
+
 func secretUsage(w io.Writer) {
 	fmt.Fprint(w, `usage: ocagent secret <list | show | run | write> [flags]
 
@@ -53,6 +59,7 @@ write the value to a file first. When you are done, delete any file you wrote
 and end the retention early with expire_reply_card. If the owner replies with a
 message instead of a value, or the value expired, open a new card.
 
+`+externalValueWarning+`
 NO COMMAND EVER PRINTS A VALUE. A value only ever reaches a child process's
 environment (run) or a 0600 file (write). Never put one on a command line (argv
 is visible to every process on the machine). Do not echo it, paste it into chat,
@@ -136,6 +143,7 @@ the end of the stream arrives. stdin is passed through untouched unless --stdin-
 Never put a value on the command line yourself (argv is visible to every
 process on the machine): let the command read it from VAR.
 
+`+externalValueWarning+`
 --env VAR=<ID>      repeatable. VAR must look like a shell variable name
                     ([A-Za-z_][A-Za-z0-9_]*) and may appear once; one <ID> may
                     feed several VARs.
@@ -173,6 +181,7 @@ opened (rc-…). The first retrieval of a card's value starts its retention. The
 file is written to a temporary name in
 the same directory and moved into place, so <path> never holds a partial value.
 
+`+externalValueWarning+`
 --file <path>  destination. Its directory must already exist (it is not
                created).
 --force        replace <path> if it already exists. Without it an existing
