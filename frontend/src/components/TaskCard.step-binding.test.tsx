@@ -4,7 +4,7 @@
 //      哪個 step). Legacy discovery is unchanged (the step's replyCardId
 //      pointer), so pre-binding data renders the same way — never a crash.
 //   2. 需要你核可: only a gate step (is_gate — the server marks every
-//      card-bound step as one) carries the shield badge, also after it is done.
+//      card-bound step as one) carries the gate badge, also after it is done.
 //   3. The timeline icon names only the step's own stage: a gate with no card
 //      is plain 待辦, and a waiting_owner step whose card is answered/expired
 //      reads 進行中. The step row itself carries no status words, only the
@@ -151,7 +151,7 @@ describe("TaskCard 卡綁 step", () => {
     expect(workflow.contains(embedded)).toBe(true);
   });
 
-  it("shows the 需要你核可 shield on gate steps only; a card-less gate's icon names its plain status", async () => {
+  it("shows the 需要你核可 badge on gate steps only; a card-less gate's icon names its plain status", async () => {
     __injectMockReplyCard(mkCard({ id: "rc-done", status: "answered" }));
     __injectMockTask(
       mkTask({
@@ -190,12 +190,16 @@ describe("TaskCard 卡綁 step", () => {
     const { findByTestId, findAllByTestId } = renderPage();
     fireEvent.click(await findByTestId("task-card"));
     const steps = await findAllByTestId("task-step");
-    const shield = (step: HTMLElement) =>
+    const badge = (step: HTMLElement) =>
       within(step).queryByRole("img", { name: "需要你核可" });
-    expect(shield(steps[0])?.getAttribute("title")).toBe("需要你核可");
-    expect(shield(steps[1])).toBeNull();
-    expect(shield(steps[2])).toBeNull();
-    expect(shield(steps[3])).not.toBeNull();
+    expect(badge(steps[0])?.getAttribute("title")).toBe("需要你核可");
+    // The person with a check: the shield means the encrypted channel.
+    expect(
+      Array.from(badge(steps[0])!.querySelectorAll("path, circle")).map((e) => e.getAttribute("d") ?? "head")
+    ).toEqual(["m16 11 2 2 4-4", "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", "head"]);
+    expect(badge(steps[1])).toBeNull();
+    expect(badge(steps[2])).toBeNull();
+    expect(badge(steps[3])).not.toBeNull();
     expect(steps.map((s) => markerOf(s).getAttribute("aria-label"))).toEqual([
       "完成 · 需要你核可",
       "完成",

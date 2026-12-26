@@ -905,7 +905,7 @@ describe("TasksPage", () => {
     expect(await findAllByTestId("step-marker")).toHaveLength(4);
   });
 
-  it("renders a gate inside a parallel group with its shield, and folds a legacy split group into two separate stages", async () => {
+  it("renders a gate inside a parallel group with its badge, and folds a legacy split group into two separate stages", async () => {
     // submit_plan refuses a split group (400), but rows written before that
     // check landed are never rewritten — the timeline must stay honest, not crash.
     __injectMockTask(

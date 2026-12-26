@@ -821,6 +821,17 @@ export function CircleSlashIcon({ size = 16, className }: IconProps) {
   );
 }
 
+/** A person with a check (lucide "user-check"): this step needs your approval. */
+export function UserCheckIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <path d="m16 11 2 2 4-4" />
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+    </svg>
+  );
+}
+
 export function ShieldIcon({ size = 16, className }: IconProps) {
   return (
     <svg {...base(size)} className={className}>
