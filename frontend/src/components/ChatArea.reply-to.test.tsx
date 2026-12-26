@@ -1015,8 +1015,12 @@ describe("ChatArea 回覆這則", () => {
       container.querySelector(".chat__file-input") as HTMLInputElement,
       { target: { files: [pngFile("p.png")] } },
     );
+    // A message keeps the preview it had when sent; without one it shows the file
+    // name instead of the picture.
     await waitFor(() =>
-      expect(container.querySelectorAll(".chat__preview-thumb").length).toBe(1),
+      expect(
+        container.querySelector(".chat__preview-thumb img")?.getAttribute("src"),
+      ).toMatch(/^data:/),
     );
     fireEvent.change(input(container), { target: { value: "給 m1 的" } });
     fireEvent.keyDown(input(container), { key: "Enter" });
@@ -1046,8 +1050,11 @@ describe("ChatArea 回覆這則", () => {
     expect(failed.dataset.state).toBe("failed");
     expect(failed.querySelector(".chat__msg-text")?.textContent).toBe("給 m1 的");
     expect(
-      Array.from(failed.querySelectorAll('[data-testid="outgoing-file"]')).map((c) => c.textContent),
-    ).toEqual(["p.png未送出 · 4 B"]);
+      Array.from(failed.querySelectorAll('[data-testid="outgoing-file"]')).map((c) => [
+        c.querySelector("img")?.alt,
+        c.textContent,
+      ]),
+    ).toEqual([["p.png", "未送出 · 4 B"]]);
     expect(getChatDraft("m1")).toBeUndefined();
 
     fireEvent.click(failed.querySelector('[data-testid="outgoing-resend"]')!);
