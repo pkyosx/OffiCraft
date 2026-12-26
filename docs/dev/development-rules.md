@@ -18,7 +18,7 @@ Rules for writing, testing and submitting a change to OffiCraft, for people and 
 | edit `.github/workflows/` | [Workflow files](#workflow-files) |
 | write or change a test | [What to test](#what-to-test), [Where tests go](#where-tests-go), [Running tests](#running-tests), [Proving a test works](#proving-a-test-works) |
 | finish a change | [Updating documents](#updating-documents) |
-| edit `seeds/`, a call in `cli/` that sends data, a migration or frontend class syntax | [Traps in this repo](#traps-in-this-repo) |
+| edit `seeds/`, a tool description or the wake snapshot, a call in `cli/` that sends data, a migration or frontend class syntax | [Traps in this repo](#traps-in-this-repo) |
 | design a layout or background image | [Screen sizes](#screen-sizes) |
 
 ## Splitting pull requests
@@ -164,10 +164,20 @@ Other tests pin the length and content hash of seed files too; those for `system
 
 For `seeds/task_manual_*.md`, the character count is also written in tests. Take the old count from `TestDocumentSeedContent` (`wc -m` on the file can give a different number), search for it with `git grep -nw <old count> -- server/ conformance/`, do the same for the old content hash, update every hit at once, then run the tests whose names contain `TaskManual`, `DocSizes` or `DocumentSeed`.
 
+When the new wording can change what members do, measure it, as the next section says.
+
+### Changing a text that members read
+
+Members act on the files in `seeds/`, on the tool descriptions in `spec/mcp-catalog.json` and on the wake snapshot that `server/ocserverd/resume_text.go` writes.
+
 No test shows whether members act differently after a new wording. When a change can have that effect (a rule is added, dropped, moved or said in another way; not a typo or a link), measure the old and the new text with real members before the merge. [seven_gate/evals/AGENTS.md](../../e2e_test/seven_gate/evals/AGENTS.md) describes how. It uses paid quota of the `claude` and `codex` accounts on your machine, so get the approval of the person who pays for them first.
 
-- **You measured**: put the scenes, the models, how many runs passed with each text, and the changed rules that no scene tests into the pull request.
-- **You cannot measure**: say so in the pull request and name the behaviour that may change. A maintainer decides whether it is measured before the merge.
+The `lint-member-text` check fails until the description of the pull request has one of these lines:
+
+- `Member text measured: <fingerprint>`. Get the fingerprint with `python3 bin/member-text-guard.py` in the checkout you measured, after you commit the text. Below the line, give the scenes, the models, how many runs passed with each text, and the changed rules that no scene tests. If one of the texts changes later, the fingerprint no longer matches: measure the scenes it affects again, or add the other line for what changed since.
+- `Member text not measured: <reason>`. For a change that cannot affect what members do, say why. If you cannot measure, say so and name the behaviour that may change; a maintainer decides whether it is measured before the merge.
+
+After you edit the description, run the failed job again; it needs no new commit. The check cannot tell whether a result or a reason is good. The reviewer judges that.
 
 ### Calls in `cli/` that send data
 
