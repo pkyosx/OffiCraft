@@ -818,6 +818,8 @@ export const en: Dict = {
     attachments: "Attachments",
     inputPlaceholder: "Something else? Write it here…",
     yourAnswer: "Your answer",
+    secretRedecideHint:
+      "To keep the original secret, press \"Cancel\". Anything you send from the text box below will replace it.",
     statusOpen: "Awaiting your reply",
     statusReview: "Under review",
     statusHandled: "Handled",
@@ -843,6 +845,8 @@ export const en: Dict = {
     changedNote: "Your reply was not sent, because someone changed this answer in the meantime.",
     settledNote: "Your reply was not sent, because this question has already been handled.",
     notSentNote: "Your reply was not sent.",
+    leftOutNote:
+      "Your secret was sent, but what you entered in the text box was not. Sending it will replace the secret.",
     unsentWordsLabel: "What you entered:",
     footerLink: "Craft your own AI office",
   },

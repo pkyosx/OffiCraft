@@ -599,6 +599,27 @@ describe("changing the answer while it is under review", () => {
     expect(await storedAnswer()).toEqual(picked({ optionIdxs: null, text: "請問 Bo" }));
   });
 
+  it("a secret card says that nothing need be entered again, and only while a secret stands", async () => {
+    await startChanging({ optionIdxs: null, secretProvided: true }, SECRET);
+    const hint = () => document.querySelector(".reply-card__hint")?.textContent ?? null;
+    expect(hint()).toBe(
+      "不用重填的話，按「取消」就好，原本的密鑰還在。從下面的輸入框送出內容，會取代原本的密鑰。",
+    );
+    type("請問 Bo");
+    fireEvent.click(send());
+    await waitFor(() => expect(answerText()).toBe("你的回覆請問 Bo"));
+    fireEvent.click(button("重新決定"));
+    expect(hint()).toBeNull();
+  });
+
+  it("a secret that takes the place of a message does not call that message unsent", async () => {
+    await startChanging({ optionIdxs: null, text: "請問 Bo" }, SECRET);
+    fireEvent.change(screen.getByTestId("reply-secret-input"), { target: { value: "key-1" } });
+    fireEvent.click(screen.getByTestId("reply-secret-send"));
+    await waitFor(() => expect(answerText()).toBe("你的回覆已提供"));
+    expect(screen.queryByTestId("ask-unsent")).toBeNull();
+  });
+
   it.each([
     ["the owner approved", () => mockApi.confirmExternalAnswer("rc-tttttt", ANSWERED)],
     ["the owner decided anew", () => mockApi.answerReplyCard("rc-tttttt", { text: "先留", attachments: [] })],
@@ -914,6 +935,53 @@ describe("an answer that does not go through", () => {
     fireEvent.click(screen.getByTestId("reply-secret-send"));
     expect(await unsent()).toBe("你的回覆沒有送出，因為已經有人先回覆了。");
     expect(document.body.innerHTML).not.toContain("sk-top");
+  });
+
+  describe("what stands in the text box of a secret card", () => {
+    const LEFT_OUT = "密鑰已送出，但你在輸入框填的內容沒有送出。如果再送出，會取代密鑰。你填的內容：5 月到期where.txt";
+    const provide = () => {
+      fireEvent.change(screen.getByTestId("reply-secret-input"), { target: { value: "key-1" } });
+      fireEvent.click(screen.getByTestId("reply-secret-send"));
+    };
+    async function fillInBeside() {
+      __injectMockReplyCard(withFiles(SECRET));
+      renderPage();
+      await shown("open");
+      fireEvent.change(box(), { target: { value: " 5 月到期 " } });
+      pick(mkFile("where.txt"));
+    }
+
+    it("does not go along with the secret, stays on screen, and is said to replace it", async () => {
+      await fillInBeside();
+      provide();
+      await shown("review");
+      expect(await unsent()).toBe(LEFT_OUT);
+      expect(answerText()).toBe("你的回覆已提供");
+      expect(greeting(), "the secret did go through").toBe("謝謝你的回覆！");
+      expect(document.body.innerHTML).not.toContain("key-1");
+    });
+
+    it("stays on screen when the secret is refused", async () => {
+      await fillInBeside();
+      await mockApi.answerExternalCard(TOKEN, { text: "先不給" });
+      provide();
+      expect(await unsent()).toBe("你的回覆沒有送出，因為已經有人先回覆了。你填的內容：5 月到期where.txt");
+      expect(document.body.innerHTML).not.toContain("key-1");
+    });
+
+    it("is told apart from a secret that landed although its reply was lost", async () => {
+      await fillInBeside();
+      const real = mockApi.provideExternalCardSecret.bind(mockApi);
+      vi.spyOn(mockApi, "provideExternalCardSecret").mockImplementationOnce(async (...sent) => {
+        await real(...sent);
+        throw new TypeError("the reply was lost");
+      });
+      provide();
+      await screen.findByTestId("ask-send-error");
+      provide();
+      expect(await unsent()).toBe(LEFT_OUT);
+      expect(greeting()).toBe("謝謝你的回覆！");
+    });
   });
 
   it("offline: the box keeps the words; when that try had landed after all, the next one shows it as sent", async () => {
