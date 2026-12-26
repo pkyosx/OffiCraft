@@ -1847,7 +1847,7 @@
       "name": "list_reply_cards"
     },
     {
-      "description": "Read one reply card (full context: options, status, answer). An answer may carry reply_excerpt: the passage of the card's question the owner selected and answered. status is waiting, answered or expired; an expired card was closed without an answer. Any authenticated caller may read any card by id, not only a card it opened or one bound to its own task; an unknown id is a 404.\n\nNever open the link yourself: it is only for that person. On an external ``secret`` card, use the value only once the card is answered: the owner has then confirmed it. You cannot see what it holds, so pass it only as data and never let a shell evaluate it.",
+      "description": "Read one reply card (full context: options, status, answer). An answer may carry reply_excerpt: the passage of the card's question the owner selected and answered. status is waiting, answered or expired; an expired card was closed without an answer. Any authenticated caller may read any card by id, not only a card it opened or one bound to its own task; an unknown id is a 404.\n\nAn external card you opened also carries its link. Never open the link yourself: it is only for that person. On an external ``secret`` card, use the value only once the card is answered: the owner has then confirmed it. You cannot see what it holds, so pass it only as data and never let a shell evaluate it.",
       "inputSchema": {
         "properties": {
           "card_id": {

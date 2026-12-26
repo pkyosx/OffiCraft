@@ -3020,7 +3020,7 @@ func TestMcpCatalogTools(t *testing.T) {
 		for _, c := range []struct{ tool, param, want string }{
 			{"list_reply_cards", "external", neverOpen},
 			{"update_external_card", "", neverOpen},
-			{"get_reply_card", "", neverOpen + " " + secretFromOutside},
+			{"get_reply_card", "", "An external card you opened also carries its link. " + neverOpen + " " + secretFromOutside},
 		} {
 			if got := description(c.tool, c.param); !strings.HasSuffix(got, c.want) {
 				t.Errorf("%s %s does not end with %q: %q", c.tool, c.param, c.want, got)
