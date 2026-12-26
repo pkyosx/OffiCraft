@@ -484,8 +484,8 @@ describe("changing the answer while it is under review", () => {
   const PLAN = { id: "att-plan", url: "", filename: "欄位順序.xlsx", mime: "application/x", isImage: false };
   const PHOTO = { id: "att-photo", url: "", filename: "現況.png", mime: "image/png", isImage: true };
   const inReview = (answer: object = {}, over: Partial<ReplyCard> = {}) => {
-    const card = withFiles({ externalAnswer: picked(answer), ...over });
-    return { ...card, external: { ...card.external!, answeredTs: ANSWERED } };
+    const card = withFiles({ externalAnswer: picked(answer) });
+    return { ...card, external: { ...card.external!, answeredTs: ANSWERED }, ...over };
   };
   const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
   const changeBox = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "或直接打字改寫回覆…" });
@@ -632,7 +632,9 @@ describe("changing the answer while it is under review", () => {
     await waitFor(() => expect(statusText()).toBe("已更新，審核中"));
   });
 
-  const SECRET_HINT = "不用重填的話，按「取消」就好，原本的密鑰還在。從下面的輸入框送出內容，會取代原本的密鑰。";
+  const KEEP_SECRET = "不改的話按「取消」就好，原本的密鑰還在。從最下面寫文字送出，會取代密鑰。";
+  const KEEP_SECRET_OR_FILES = "不改的話按「取消」就好，原本的密鑰還在。從最下面寫文字或附檔案送出，會取代密鑰。";
+  const NO_FILES = { ...SECRET, external: { waitingFor: "Amy", allowAttachments: false, answeredTs: ANSWERED, link: `https://station.example/ask#${TOKEN}` } };
   const REDECIDE = "重新選一個，或直接打字改寫回覆";
   const NEW_SECRET = "送出密鑰會取代原本的回覆。不改的話按「取消」就好。";
   const NEW_SECRET_FOR_FILES = "送出密鑰會取代原本的回覆，包含附件。不改的話按「取消」就好。";
@@ -640,7 +642,8 @@ describe("changing the answer while it is under review", () => {
     ["a single card", {}, {}, REDECIDE],
     ["a multi card", {}, { selectMode: "multi" }, REDECIDE],
     ["a card without options", { optionIdxs: null, text: "一" }, { options: [] }, REDECIDE],
-    ["a secret", { optionIdxs: null, secretProvided: true }, SECRET, SECRET_HINT],
+    ["a secret", { optionIdxs: null, secretProvided: true }, SECRET, KEEP_SECRET_OR_FILES],
+    ["a secret on a card without attachments", { optionIdxs: null, secretProvided: true }, NO_FILES, KEEP_SECRET],
     ["a message on a secret card", { optionIdxs: null, text: "請問 Bo" }, SECRET, NEW_SECRET],
     ["files on a secret card", { optionIdxs: null, attachments: [PLAN] }, SECRET, NEW_SECRET_FOR_FILES],
   ] as const)("%s: focus goes to the hint above the form, out of the tab order, and back to 重新決定 on 取消", async (_, answer, over, hint) => {

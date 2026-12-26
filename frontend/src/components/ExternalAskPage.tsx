@@ -700,7 +700,9 @@ function AskForm({
     ...staged.map((a) => a.filename),
   ];
   const secretHint = changing?.secretProvided
-    ? t.ask.secretRedecideHint
+    ? card.attachmentLimits
+      ? t.ask.secretRedecideFilesHint
+      : t.ask.secretRedecideHint
     : changing?.attachments.length
       ? t.ask.secretReplacesFilesHint
       : t.ask.secretReplacesHint;

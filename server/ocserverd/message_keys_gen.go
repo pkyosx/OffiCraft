@@ -48,6 +48,7 @@ var messageKeys = map[string]bool{
 	"ask.notSentNote":                                  true,
 	"ask.pageTitle":                                    true,
 	"ask.retry":                                        true,
+	"ask.secretRedecideFilesHint":                      true,
 	"ask.secretRedecideHint":                           true,
 	"ask.secretReplacesFilesHint":                      true,
 	"ask.secretReplacesHint":                           true,

@@ -47,6 +47,7 @@ export const MESSAGE_KEYS: readonly string[] = [
   "ask.notSentNote",
   "ask.pageTitle",
   "ask.retry",
+  "ask.secretRedecideFilesHint",
   "ask.secretRedecideHint",
   "ask.secretReplacesFilesHint",
   "ask.secretReplacesHint",

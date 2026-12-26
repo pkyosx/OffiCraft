@@ -819,7 +819,9 @@ export const en: Dict = {
     inputPlaceholder: "Something else? Write it here…",
     yourAnswer: "Your answer",
     secretRedecideHint:
-      "To keep the original secret, press \"Cancel\". Anything you send from the text box below will replace it.",
+      "To keep the original secret, just press \"Cancel\". Text you send from the box at the very bottom replaces the secret.",
+    secretRedecideFilesHint:
+      "To keep the original secret, just press \"Cancel\". Text or files you send from the box at the very bottom replace the secret.",
     secretReplacesHint: "Sending a secret replaces your earlier answer. To keep that answer, just press \"Cancel\".",
     secretReplacesFilesHint:
       "Sending a secret replaces your earlier answer, attachments included. To keep that answer, just press \"Cancel\".",
