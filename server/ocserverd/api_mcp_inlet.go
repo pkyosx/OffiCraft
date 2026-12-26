@@ -1,62 +1,45 @@
 package main
 
-// The MCP face of an mcp_oauth webhook endpoint: one tool, one chat message per
-// call, nothing read back out of the station. How a tool gets its access token
-// is in api_mcp_oauth.go.
+// The MCP server for AI tools the owner allowed (T-1079 trial): the owner talks
+// to a member through the tool, by voice for example. How a tool gets its access
+// token is in api_mcp_oauth.go.
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
-	"strconv"
+	"regexp"
 	"strings"
+	"time"
 )
 
-const mcpInletMaxBytes = 256 << 10
+const (
+	mcpInletMaxBytes = 256 << 10
+	mcpReplyPoll     = 500 * time.Millisecond
+	mcpRecentReplies = 5
+	mcpReplyMaxRunes = 1500
+)
+
+// Below the 125 s after which Cloudflare gives up on an answer.
+var mcpReplyWait = 90 * time.Second
 
 // The first one is offered when a client asks for a version not listed here.
 var mcpInletVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26"}
 
-// mcpEndpoint is the enabled MCP endpoint at an address, or nil. Its member is
-// matched by exact id: the address is also the OAuth issuer, so it has one
-// spelling only.
-func (s *apiServer) mcpEndpoint(memberID, endpointID string) (*WebhookEndpoint, error) {
-	e, err := s.dal.GetWebhookByMemberEndpoint(memberID, endpointID)
-	if err != nil || e == nil || e.Status != WebhookStatusEnabled || e.Platform != WebhookPlatformMcpOauth {
-		return nil, err
-	}
-	return e, nil
-}
+const mcpInletInstructions = "OffiCraft is the user's office of AI members. This server puts the user through to one " +
+	"member at a time, like a phone call. When the user asks to be connected to a member, call connect_member. From then " +
+	"on, pass on what the user says to that member with send_message, and tell the user the member's reply, until the " +
+	"user asks for another member or says to stop. Keep what you say short: the user is often listening, not reading."
 
-// servedMcpEndpoint answers the request itself when there is no such endpoint.
-// 404, not 401: a tool drops its credentials on a 401, and re-enabling the
-// endpoint must bring its connections back.
-func (s *apiServer) servedMcpEndpoint(w http.ResponseWriter, memberID, endpointID string) *WebhookEndpoint {
-	e, err := s.mcpEndpoint(memberID, endpointID)
-	switch {
-	case err != nil:
-		writeWebhookInternalError(w, err)
-	case e == nil:
-		writeError(w, http.StatusNotFound, "not found")
-	}
-	return e
-}
-
-func mcpAddress(e *WebhookEndpoint) string { return e.MemberID + "/" + e.EndpointID }
-
-func (s *apiServer) HandleMcpInletMcpMemberIdEndpointIdPost(w http.ResponseWriter, r *http.Request, memberId, endpointId string) {
-	e := s.servedMcpEndpoint(w, memberId, endpointId)
-	if e == nil {
-		return
-	}
-	conn, err := s.mcpConnectionOfRequest(e, r)
+func (s *apiServer) HandleMcpInletMcpPost(w http.ResponseWriter, r *http.Request) {
+	conn, err := s.mcpConnectionOfRequest(r)
 	if err != nil {
 		writeWebhookInternalError(w, err)
 		return
 	}
 	if conn == nil {
-		w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+requestBaseURL(r)+
-			`/.well-known/oauth-protected-resource/mcp/`+mcpAddress(e)+`"`)
+		w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+requestBaseURL(r)+`/.well-known/oauth-protected-resource/mcp"`)
 		writeError(w, http.StatusUnauthorized, "missing or invalid credentials")
 		return
 	}
@@ -82,7 +65,7 @@ func (s *apiServer) HandleMcpInletMcpMemberIdEndpointIdPost(w http.ResponseWrite
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
-	result, rpcErr := s.answerMcp(e, conn, r, msg.Method, msg.Params)
+	result, rpcErr := s.answerMcp(conn, r, msg.Method, msg.Params)
 	out := map[string]any{"jsonrpc": "2.0", "id": msg.ID}
 	if rpcErr != nil {
 		out["error"] = rpcErr
@@ -92,7 +75,7 @@ func (s *apiServer) HandleMcpInletMcpMemberIdEndpointIdPost(w http.ResponseWrite
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (s *apiServer) answerMcp(e *WebhookEndpoint, conn *McpConnection, r *http.Request, method string, params json.RawMessage) (result, rpcErr map[string]any) {
+func (s *apiServer) answerMcp(conn *McpConnection, r *http.Request, method string, params json.RawMessage) (result, rpcErr map[string]any) {
 	switch method {
 	case "initialize":
 		var p struct {
@@ -105,184 +88,349 @@ func (s *apiServer) answerMcp(e *WebhookEndpoint, conn *McpConnection, r *http.R
 				version = v
 			}
 		}
-		name := "OffiCraft"
-		if member, err := s.dal.GetMember(e.MemberID); err == nil && member != nil {
-			name += " · " + member.Name
-		}
 		return map[string]any{
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]any{"name": name, "version": "1"},
+			"serverInfo":      map[string]any{"name": "OffiCraft", "version": "1"},
+			"instructions":    mcpInletInstructions,
 		}, nil
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		return map[string]any{"tools": []any{mcpInletTool(e.Purpose)}}, nil
+		members, err := s.dal.McpConnectionMembers(conn.ID)
+		if err != nil {
+			return nil, map[string]any{"code": -32603, "message": "Internal error"}
+		}
+		return map[string]any{"tools": mcpInletTools(conn.CanRead, mcpMemberNames(members))}, nil
 	case "tools/call":
 		var p struct {
 			Name      string          `json:"name"`
 			Arguments json.RawMessage `json:"arguments"`
 		}
 		_ = json.Unmarshal(params, &p)
-		if p.Name != mcpInletToolName {
+		said, ok, known := s.callMcpTool(conn, r, p.Name, p.Arguments)
+		if !known {
 			return nil, map[string]any{"code": -32602, "message": "Unknown tool"}
-		}
-		text, problem := renderMcpMessage(conn.ClientName, p.Arguments, s.displayLanguageSnapshot())
-		if problem == "" {
-			problem = s.deliverMcp(e, conn, r, text)
-		}
-		said := "Delivered to the member's messages in OffiCraft."
-		if problem != "" {
-			said = problem
 		}
 		return map[string]any{
 			"content": []any{map[string]any{"type": "text", "text": said}},
-			"isError": problem != "",
+			"isError": !ok,
 		}, nil
 	}
 	return nil, map[string]any{"code": -32601, "message": "Method not found"}
 }
 
-const mcpInletToolName = "send_message"
-
-func mcpInletTool(purpose string) map[string]any {
+func mcpInletTools(canRead bool, names string) []any {
 	text := func(d string) map[string]any { return map[string]any{"type": "string", "description": d} }
-	description := "Send one message to the user's OffiCraft member. Use it when the user asks to send, save or " +
-		"hand something over to OffiCraft, for example 「把結論送到 OffiCraft」. When it is the conclusion of a " +
-		"discussion, fill decisions and open_questions. Write in the language of the discussion; for Chinese use " +
-		"Traditional Chinese as written in Taiwan (繁體中文), never Simplified. Include only what was really said. " +
-		"This only delivers a message: it cannot read anything from OffiCraft."
-	if strings.TrimSpace(purpose) != "" {
-		description += " The user set this up for: " + strings.TrimSpace(purpose)
-	}
-	return map[string]any{
-		"name":        mcpInletToolName,
-		"title":       "Send to OffiCraft",
-		"description": description,
-		"inputSchema": map[string]any{
-			"type": "object",
-			"properties": map[string]any{
-				"topic":   text("What this is about, in one line."),
-				"message": text("The message itself: a summary the member can understand without the discussion."),
-				"decisions": map[string]any{
-					"type":        "array",
-					"description": "What was decided, one item per decision. Leave out when nothing was.",
-					"items": map[string]any{
-						"type": "object",
-						"properties": map[string]any{
-							"decision": text("What was decided."),
-							"reason":   text("Why it was decided."),
-						},
-						"required":             []string{"decision", "reason"},
-						"additionalProperties": false,
-					},
-				},
-				"open_questions": map[string]any{
-					"type":        "array",
-					"items":       map[string]any{"type": "string"},
-					"description": "What is still undecided. Empty when nothing is.",
-				},
+	member := text("Name of the member. One of: " + names + ".")
+	tool := func(name, title, description string, readOnly bool, required []string, properties map[string]any) any {
+		return map[string]any{
+			"name": name, "title": title, "description": description,
+			"inputSchema": map[string]any{
+				"type": "object", "properties": properties, "required": required, "additionalProperties": false,
 			},
-			"required":             []string{"topic", "message"},
-			"additionalProperties": false,
-		},
-		"annotations": map[string]any{
-			"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false,
-		},
-	}
-}
-
-type mcpMessageWords struct {
-	source, summarized, topic, decisions, reason, open, none string
-}
-
-func mcpMessageWordsFor(displayLanguage string) mcpMessageWords {
-	if displayLanguage == "zh" {
-		return mcpMessageWords{
-			source: "來源：", summarized: "（由 AI 整理後送出）", topic: "主題：",
-			decisions: "決定了什麼、為什麼：", reason: "原因：", open: "還沒決定：", none: "（沒有）",
+			"annotations": map[string]any{
+				"readOnlyHint": readOnly, "destructiveHint": false, "idempotentHint": readOnly, "openWorldHint": false,
+			},
 		}
 	}
-	return mcpMessageWords{
-		source: "Source: ", summarized: " (written by AI)", topic: "Topic: ",
-		decisions: "Decided, and why:", reason: "Reason: ", open: "Still undecided:", none: "(nothing)",
+	wait := map[string]any{"type": "boolean", "description": "Hold until the member replies, for up to 90 seconds. Default true."}
+	send := "Say something to an OffiCraft member for the user. Pass on what the user said, in the user's own words and " +
+		"language, without adding to it; write Chinese in Traditional Chinese as used in Taiwan (繁體中文). "
+	if canRead {
+		send += "It waits for the reply and returns it: tell the user what the member said. If there is no reply yet, say so " +
+			"and call read_replies when the user wants to know."
+	} else {
+		send += "This connection may not read replies: the user reads them in OffiCraft."
 	}
+	sendArgs := map[string]any{"member": member, "message": text("What the user said.")}
+	if canRead {
+		sendArgs["wait"] = wait
+	}
+	tools := []any{
+		tool("connect_member", "Connect to a member",
+			"Put the user through to an OffiCraft member. Call it when the user says something like 「請幫我接上 OffiCraft Mira」, "+
+				"\"connect me to Mira\", or 「改接…」 to switch. It returns the member's latest messages to the user, when this "+
+				"connection may read them: tell the user briefly who they are connected to and what is new. Then pass on "+
+				"everything the user says to this member with send_message, without asking each time.",
+			true, []string{"member"}, map[string]any{"member": member}),
+		tool("send_message", "Send to a member", send, false, []string{"member", "message"}, sendArgs),
+	}
+	if canRead {
+		tools = append(tools, tool("read_replies", "Read a member's replies",
+			"Read what a member wrote to the user, and the questions (reply cards) that wait for the user's answer. Call it when "+
+				"the user asks whether the member replied. A reply card can only be answered in OffiCraft, not here.",
+			true, []string{"member"}, map[string]any{
+				"member": member,
+				"after":  text("The last_message_id of the previous result: only newer messages are returned. Leave out for the latest ones."),
+				"wait":   wait,
+			}))
+	}
+	return tools
 }
 
-// renderMcpMessage is the chat text of one call, or what the client must correct.
-func renderMcpMessage(clientName string, raw json.RawMessage, displayLanguage string) (text, problem string) {
+func mcpMemberNames(members []Member) string {
+	names := []string{}
+	for _, m := range members {
+		names = append(names, m.Name)
+	}
+	if len(names) == 0 {
+		return "(none)"
+	}
+	return strings.Join(names, ", ")
+}
+
+// pickMcpMember matches a spoken name: exact first, then the one member whose
+// name contains it or is contained in it.
+func pickMcpMember(members []Member, asked string) *Member {
+	fold := func(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), "")) }
+	want := fold(asked)
+	if want == "" {
+		return nil
+	}
+	var near []*Member
+	for i := range members {
+		name := fold(members[i].Name)
+		if name == want || members[i].ID == trimString(asked) {
+			return &members[i]
+		}
+		if name != "" && (strings.Contains(name, want) || strings.Contains(want, name)) {
+			near = append(near, &members[i])
+		}
+	}
+	if len(near) == 1 {
+		return near[0]
+	}
+	return nil
+}
+
+func (s *apiServer) callMcpTool(conn *McpConnection, r *http.Request, name string, raw json.RawMessage) (said string, ok, known bool) {
+	if name != "connect_member" && name != "send_message" && (name != "read_replies" || !conn.CanRead) {
+		return "", false, false
+	}
 	var a struct {
-		Topic     string `json:"topic"`
-		Message   string `json:"message"`
-		Decisions []struct {
-			Decision string `json:"decision"`
-			Reason   string `json:"reason"`
-		} `json:"decisions"`
-		OpenQuestions *[]string `json:"open_questions"`
+		Member  string `json:"member"`
+		Message string `json:"message"`
+		After   string `json:"after"`
+		Wait    *bool  `json:"wait"`
 	}
 	dec := json.NewDecoder(strings.NewReader(string(raw)))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&a); err != nil {
-		return "", "The arguments do not match the tool's schema; nothing was sent."
+	if dec.Decode(&a) != nil {
+		return "The arguments do not match the tool's schema; nothing was done.", false, true
 	}
-	topic, message := trimString(a.Topic), trimString(a.Message)
-	if topic == "" || message == "" {
-		return "", "topic and message are required; nothing was sent."
+	const broken = "OffiCraft could not do this right now; nothing was sent."
+	members, err := s.dal.McpConnectionMembers(conn.ID)
+	if err != nil {
+		return broken, false, true
 	}
-	if clientName == "" {
-		clientName = "MCP"
+	m := pickMcpMember(members, a.Member)
+	if m == nil {
+		return "The user has not allowed this connection to talk to \"" + a.Member + "\", or the name is not clear. It can talk to: " +
+			mcpMemberNames(members) + ". To add a member, the user connects again in the AI tool and chooses more members.", false, true
 	}
-	words := mcpMessageWordsFor(displayLanguage)
-	parts := []string{words.source + clientName + words.summarized, words.topic + topic, message}
-	if len(a.Decisions) > 0 {
-		lines := []string{words.decisions}
-		for i, d := range a.Decisions {
-			decision, reason := trimString(d.Decision), trimString(d.Reason)
-			if decision == "" || reason == "" {
-				return "", "Every decision needs both decision and reason; nothing was sent."
-			}
-			lines = append(lines, strconv.Itoa(i+1)+". "+decision+"\n   "+words.reason+reason)
+	wait := a.Wait == nil || *a.Wait
+	switch name {
+	case "connect_member":
+		said = "Connected to " + m.Name + s.mcpPresence(m) + "."
+		if !conn.CanRead {
+			return said + " This connection may not read replies.", true, true
 		}
-		parts = append(parts, strings.Join(lines, "\n"))
-	}
-	if a.OpenQuestions != nil {
-		lines := []string{words.open}
-		for _, q := range *a.OpenQuestions {
-			lines = append(lines, "- "+trimString(q))
+		read, err := s.mcpReplies(m, nil)
+		if err != nil {
+			return broken, false, true
 		}
-		if len(lines) == 1 {
-			lines = append(lines, words.none)
+		return said + "\n\n" + read, true, true
+	case "send_message":
+		message := trimString(a.Message)
+		if message == "" {
+			return "message is required; nothing was sent.", false, true
 		}
-		parts = append(parts, strings.Join(lines, "\n"))
+		sent, err := s.deliverMcp(conn, m, message)
+		if err != nil {
+			return broken, false, true
+		}
+		if sent == nil {
+			return "This connection no longer reaches " + m.Name + "; nothing was sent.", false, true
+		}
+		said = "Sent to " + m.Name + s.mcpPresence(m) + "."
+		if !conn.CanRead {
+			return said, true, true
+		}
+		return said + "\n\n" + s.awaitMcpReplies(conn, r, m, sent, wait), true, true
 	}
-	return strings.Join(parts, "\n\n"), ""
+	var after *ChatMessage
+	if a.After != "" {
+		found, err := s.dal.ListChatByIDs([]string{a.After})
+		if err != nil || len(found) != 1 {
+			return "after is not a message id from an earlier result.", false, true
+		}
+		after = &found[0]
+	}
+	if after == nil {
+		read, err := s.mcpReplies(m, nil)
+		if err != nil {
+			return broken, false, true
+		}
+		return read, true, true
+	}
+	return s.awaitMcpReplies(conn, r, m, after, wait), true, true
 }
 
-// deliverMcp answers "" once the message is stored, or what to tell the client.
-func (s *apiServer) deliverMcp(e *WebhookEndpoint, conn *McpConnection, r *http.Request, text string) string {
-	// The request log is shown in the console: it must not hold a working token.
-	logged := r.Clone(r.Context())
-	logged.Header.Del("Authorization")
-	var answer webhookInletAnswer
+func (s *apiServer) mcpPresence(m *Member) string {
+	if s.hub.IsOnline(m.ID) {
+		return " (online)"
+	}
+	return " (offline: they see messages when they are back, so no reply comes now)"
+}
+
+// awaitMcpReplies holds the call until the member wrote to the owner after a
+// message. The connection is read again when a reply is there: a tool cut off
+// meanwhile gets nothing.
+func (s *apiServer) awaitMcpReplies(conn *McpConnection, r *http.Request, m *Member, after *ChatMessage, wait bool) string {
+	deadline := time.Now().Add(mcpReplyWait)
+	for {
+		got, err := s.dal.ListChatToOwnerAfter(m.ID, after.TS, after.ID, 1)
+		if err != nil {
+			return "The reply could not be read."
+		}
+		if len(got) > 0 {
+			break
+		}
+		if !wait || !s.hub.IsOnline(m.ID) || time.Now().Add(mcpReplyPoll).After(deadline) {
+			return "No reply yet. Call read_replies later with after=\"" + after.ID + "\".\nlast_message_id: " + after.ID
+		}
+		select {
+		case <-r.Context().Done():
+			return ""
+		case <-time.After(mcpReplyPoll):
+		}
+	}
+	members, err := s.dal.McpConnectionMembers(conn.ID)
+	if err != nil || pickMcpMember(members, m.ID) == nil {
+		return "This connection was cut off."
+	}
+	read, err := s.mcpReplies(m, after)
+	if err != nil {
+		return "The reply could not be read."
+	}
+	return read
+}
+
+func mcpCut(text string) string {
+	if r := []rune(text); len(r) > mcpReplyMaxRunes {
+		return string(r[:mcpReplyMaxRunes]) + "… (cut; the rest is in OffiCraft)"
+	}
+	return text
+}
+
+// mcpReplies is what the member wrote to the owner after a message (nil: the
+// latest few) and the cards that wait for the owner.
+func (s *apiServer) mcpReplies(m *Member, after *ChatMessage) (string, error) {
+	var ts float64
+	id := ""
+	if after != nil {
+		ts, id = after.TS, after.ID
+	}
+	messages, err := s.dal.ListChatToOwnerAfter(m.ID, ts, id, mcpRecentReplies)
+	if err != nil {
+		return "", err
+	}
+	cards, err := s.dal.ListWaitingReplyCards()
+	if err != nil {
+		return "", err
+	}
+	b := strings.Builder{}
+	if after != nil {
+		b.WriteString("Reply from " + m.Name + ":\n")
+	} else {
+		b.WriteString("Latest messages from " + m.Name + " to the user, oldest first:\n")
+	}
+	if len(messages) == 0 {
+		b.WriteString("(none)\n")
+	}
+	for _, msg := range messages {
+		id = msg.ID
+		kind := ""
+		if _, card := msg.Meta["reply_card_id"]; card {
+			kind = ", a reply card"
+		}
+		fmt.Fprintf(&b, "- [%s ago%s] %s\n", time.Since(time.Unix(int64(msg.TS), 0)).Round(time.Second), kind, mcpCut(msg.Body))
+	}
+	n := 0
+	for _, c := range cards {
+		if c.FromMember != m.ID {
+			continue
+		}
+		if n++; n == 1 {
+			b.WriteString("\nReply cards that wait for the user's answer (answered in OffiCraft only):\n")
+		}
+		b.WriteString("- " + c.Summary + "\n")
+		if body := trimString(c.Body); body != "" {
+			b.WriteString("  " + strings.ReplaceAll(mcpCut(body), "\n", "\n  ") + "\n")
+		}
+		for _, o := range c.Options {
+			b.WriteString("  * option: " + o.Text + "\n")
+		}
+	}
+	if id != "" {
+		b.WriteString("\nlast_message_id: " + id)
+	}
+	return b.String(), nil
+}
+
+var mcpSenderDrop = regexp.MustCompile(`[^\p{L}\p{N}._-]+`)
+
+// The sender says it came through a tool; it is never the owner's own id.
+func mcpSender(clientName string) string {
+	name := mcpSenderDrop.ReplaceAllString(clientName, "-")
+	if name = strings.Trim(name, "-"); name == "" {
+		name = "ai-tool"
+	}
+	return "hook:owner-via-" + name
+}
+
+// mcpPurpose is what the member is told about every such message, in the place
+// of a webhook endpoint's purpose. ocagent shows its first 200 characters.
+func mcpPurpose(displayLanguage string) string {
+	if displayLanguage == "zh" {
+		return "Owner 透過 AI 工具（例如語音）說的話，由工具轉述，對方正在等。馬上用 post_chat 回給 owner，口語、簡短，會被唸出來。" +
+			"可以回答問題與回報狀況；要動手做事先開請示卡。"
+	}
+	return "What the owner said through an AI tool (by voice, for example), passed on by the tool; they are waiting. Reply to " +
+		"owner with post_chat at once, short and spoken. You may answer and report; to act, open a reply card first."
+}
+
+// deliverMcp stores one message; nil when the connection may no longer reach
+// the member.
+func (s *apiServer) deliverMcp(conn *McpConnection, m *Member, text string) (*ChatMessage, error) {
+	var sent *ChatMessage
 	err := s.dal.inTx(func(tx *writeTx) error {
-		now, err := getWebhookByTokenOn(tx, e.Token)
-		if err != nil || now == nil || now.Status != WebhookStatusEnabled {
-			return err
-		}
 		ts := nowSecs()
-		connected, err := touchMcpConnectionOn(tx, conn.ID, ts)
-		if err != nil || !connected {
+		allowed, err := touchMcpConnectionOn(tx, conn.ID, m.ID, ts)
+		if err != nil || !allowed {
 			return err
 		}
-		answer, err = deliverWebhookOn(tx, now, logged, []byte(text), ts)
-		return err
+		msg := ChatMessage{
+			ID: "c-" + newHexID(12), Sender: mcpSender(conn.ClientName), Recipient: m.ID, Body: text, TS: ts,
+			Meta: map[string]any{chatWebhookMetaKey: map[string]any{
+				"endpoint_id": strings.TrimPrefix(mcpSender(conn.ClientName), "hook:"),
+				"purpose":     mcpPurpose(s.displayLanguageSnapshot()),
+			}},
+		}
+		if err := putChatOn(tx, msg); err != nil {
+			return err
+		}
+		sent = &msg
+		return nil
 	})
 	if err != nil {
-		return "OffiCraft could not store the message; nothing was sent."
+		return nil, err
 	}
-	if answer.delivered == nil {
-		return "This OffiCraft endpoint no longer accepts messages; nothing was sent."
+	if sent != nil {
+		s.hub.Publish("chat", "patch", "chat", wireOwnerID+"::"+sent.ID,
+			map[string]any{"id": sent.ID, "from": sent.Sender, "to": sent.Recipient},
+			audienceMembers(sent.Sender, sent.Recipient), triggerServer)
 	}
-	s.publishWebhookChat(answer.delivered)
-	return ""
+	return sent, nil
 }

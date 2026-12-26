@@ -274,8 +274,7 @@ func ValidWebhookStatus(status string) bool {
 func ValidWebhookPlatform(platform string) bool {
 	return platform == WebhookPlatformGeneric ||
 		platform == WebhookPlatformSlack ||
-		platform == WebhookPlatformGithub ||
-		platform == WebhookPlatformMcpOauth
+		platform == WebhookPlatformGithub
 }
 
 // scheduledMessageCadences is data (not an || chain) so a test can demand a real

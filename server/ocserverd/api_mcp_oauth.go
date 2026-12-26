@@ -1,9 +1,7 @@
 package main
 
-// The OAuth server of the MCP endpoints (api_mcp_inlet.go). Every endpoint is
-// its own issuer, so the address alone says which member the owner is asked
-// about, whether or not a client sends `resource`. The Allow page is the
-// console's (frontend/src/components/McpConsentPage.tsx).
+// The OAuth server for AI tools (api_mcp_inlet.go). The Allow page, where the
+// owner also chooses the members, is the console's (frontend/src/components/McpConsentPage.tsx).
 
 import (
 	"crypto/hmac"
@@ -57,26 +55,18 @@ func mcpSame(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []
 
 // ---- discovery ----
 
-func (s *apiServer) HandleMcpResourceMetadataWellKnownOauthProtectedResourceMcpMemberIdEndpointIdGet(w http.ResponseWriter, r *http.Request, memberId, endpointId string) {
-	e := s.servedMcpEndpoint(w, memberId, endpointId)
-	if e == nil {
-		return
-	}
+func (s *apiServer) HandleMcpResourceMetadataWellKnownOauthProtectedResourceMcpGet(w http.ResponseWriter, r *http.Request) {
 	base := requestBaseURL(r)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"resource":                 base + "/mcp/" + mcpAddress(e),
-		"authorization_servers":    []string{base + "/oauth/" + mcpAddress(e)},
+		"resource":                 base + "/mcp",
+		"authorization_servers":    []string{base + "/oauth"},
 		"bearer_methods_supported": []string{"header"},
 		"resource_name":            "OffiCraft",
 	})
 }
 
-func (s *apiServer) HandleMcpIssuerMetadataWellKnownOauthAuthorizationServerOauthMemberIdEndpointIdGet(w http.ResponseWriter, r *http.Request, memberId, endpointId string) {
-	e := s.servedMcpEndpoint(w, memberId, endpointId)
-	if e == nil {
-		return
-	}
-	issuer := requestBaseURL(r) + "/oauth/" + mcpAddress(e)
+func (s *apiServer) HandleMcpIssuerMetadataWellKnownOauthAuthorizationServerOauthGet(w http.ResponseWriter, r *http.Request) {
+	issuer := requestBaseURL(r) + "/oauth"
 	writeJSON(w, http.StatusOK, map[string]any{
 		"issuer":                                issuer,
 		"authorization_endpoint":                issuer + "/authorize",
@@ -99,7 +89,6 @@ func writeOauthError(w http.ResponseWriter, code, description string) {
 type mcpClient struct {
 	Name         string   `json:"n"`
 	RedirectURIs []string `json:"r"`
-	Address      string   `json:"a"`
 }
 
 func mcpClientMAC(secret []byte, body string) string { return mcpMAC(secret, "mcp-client\n"+body) }
@@ -115,7 +104,7 @@ func (s *apiServer) sealMcpClient(c mcpClient) (string, error) {
 	return body + "." + mcpClientMAC(s.keys.signingSecret(), body), nil
 }
 
-func (s *apiServer) openMcpClient(id string, e *WebhookEndpoint) *mcpClient {
+func (s *apiServer) openMcpClient(id string) *mcpClient {
 	body, sig, ok := strings.Cut(id, ".")
 	if !ok {
 		return nil
@@ -128,7 +117,7 @@ func (s *apiServer) openMcpClient(id string, e *WebhookEndpoint) *mcpClient {
 		}
 		raw, err := base64.RawURLEncoding.DecodeString(body)
 		var c mcpClient
-		if err != nil || json.Unmarshal(raw, &c) != nil || c.Address != mcpAddress(e) {
+		if err != nil || json.Unmarshal(raw, &c) != nil {
 			return nil
 		}
 		return &c
@@ -161,11 +150,7 @@ func sameMcpRedirect(registered, asked string) bool {
 		a.Hostname() == b.Hostname() && a.Path == b.Path && a.RawQuery == b.RawQuery
 }
 
-func (s *apiServer) HandleMcpRegisterOauthMemberIdEndpointIdRegisterPost(w http.ResponseWriter, r *http.Request, memberId, endpointId string) {
-	e := s.servedMcpEndpoint(w, memberId, endpointId)
-	if e == nil {
-		return
-	}
+func (s *apiServer) HandleMcpRegisterOauthRegisterPost(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Name         string   `json:"client_name"`
 		RedirectURIs []string `json:"redirect_uris"`
@@ -184,7 +169,7 @@ func (s *apiServer) HandleMcpRegisterOauthMemberIdEndpointIdRegisterPost(w http.
 	if utf8.RuneCountInString(name) > mcpClientNameMaxRunes {
 		name = string([]rune(name)[:mcpClientNameMaxRunes])
 	}
-	id, err := s.sealMcpClient(mcpClient{Name: name, RedirectURIs: in.RedirectURIs, Address: mcpAddress(e)})
+	id, err := s.sealMcpClient(mcpClient{Name: name, RedirectURIs: in.RedirectURIs})
 	if err != nil {
 		writeWebhookInternalError(w, err)
 		return
@@ -207,7 +192,7 @@ func (s *apiServer) HandleMcpRegisterOauthMemberIdEndpointIdRegisterPost(w http.
 
 func (s *apiServer) HandleAnswerMcpConsentApiMcpConsentsPost(w http.ResponseWriter, r *http.Request) {
 	var body McpConsentRequestDTO
-	if !decodeJSONBodyRequired(w, r, &body, "member_id", "endpoint_id", "query") {
+	if !decodeJSONBodyRequired(w, r, &body, "query") {
 		return
 	}
 	decision := ""
@@ -218,22 +203,14 @@ func (s *apiServer) HandleAnswerMcpConsentApiMcpConsentsPost(w http.ResponseWrit
 		writeError(w, http.StatusUnprocessableEntity, "decision must be one of ['allow' 'deny']; got '"+decision+"'")
 		return
 	}
-	e := s.servedMcpEndpoint(w, body.MemberId, body.EndpointId)
-	if e == nil {
-		return
-	}
-	member, err := s.dal.GetMember(e.MemberID)
+	members, err := s.mcpChoosableMembers()
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	if member == nil {
-		writeError(w, http.StatusNotFound, "not found")
-		return
-	}
 	q, err := url.ParseQuery(strings.TrimPrefix(body.Query, "?"))
 	clientID, redirect := q.Get("client_id"), q.Get("redirect_uri")
-	client := s.openMcpClient(clientID, e)
+	client := s.openMcpClient(clientID)
 	known := false
 	if client != nil {
 		for _, u := range client.RedirectURIs {
@@ -243,15 +220,35 @@ func (s *apiServer) HandleAnswerMcpConsentApiMcpConsentsPost(w http.ResponseWrit
 	back, backErr := url.Parse(redirect)
 	// Until the redirect is known to be the client's own, nothing may be sent to it.
 	if err != nil || backErr != nil || !known {
-		writeError(w, http.StatusBadRequest, "the request is incomplete or was not registered at this endpoint")
+		writeError(w, http.StatusBadRequest, "the request is incomplete or was not registered here")
 		return
 	}
 	if q.Get("response_type") != "code" || q.Get("code_challenge_method") != "S256" || len(q.Get("code_challenge")) != 43 ||
-		!mcpResourceMatches(q.Get("resource"), e) {
+		!mcpResourceMatches(q.Get("resource")) {
 		writeError(w, http.StatusBadRequest, "the tool asked for a way to sign in that is not supported")
 		return
 	}
-	out := mcpConsentDTO{ClientName: client.Name, MemberName: member.Name, RedirectHost: back.Host}
+	out := mcpConsentDTO{ClientName: client.Name, Members: mcpMemberDTOs(members), RedirectHost: back.Host}
+	chosen := []string{}
+	if body.MemberIds != nil {
+		chosen = *body.MemberIds
+	}
+	if decision == "allow" {
+		choosable := map[string]bool{}
+		for _, m := range members {
+			choosable[m.ID] = true
+		}
+		for _, id := range chosen {
+			if !choosable[id] {
+				writeError(w, http.StatusUnprocessableEntity, "member_ids: no member '"+id+"'")
+				return
+			}
+		}
+		if len(chosen) == 0 {
+			writeError(w, http.StatusUnprocessableEntity, "member_ids: choose at least one member")
+			return
+		}
+	}
 	if decision != "" {
 		v := back.Query()
 		if state := q.Get("state"); state != "" {
@@ -259,7 +256,7 @@ func (s *apiServer) HandleAnswerMcpConsentApiMcpConsentsPost(w http.ResponseWrit
 		}
 		if decision == "allow" {
 			v.Set("code", s.mcpCodes.put(mcpCode{
-				endpointToken: e.Token, clientID: clientID, clientName: client.Name,
+				memberIDs: chosen, canRead: body.CanRead != nil && *body.CanRead, clientID: clientID, clientName: client.Name,
 				redirectURI: redirect, challenge: q.Get("code_challenge"),
 			}, time.Now()))
 		} else {
@@ -272,19 +269,20 @@ func (s *apiServer) HandleAnswerMcpConsentApiMcpConsentsPost(w http.ResponseWrit
 }
 
 // mcpResourceMatches compares the path only: the owner may answer through
-// another of the station's host names than the one the tool was given, and the
-// code is bound to the endpoint anyway.
-func mcpResourceMatches(resource string, e *WebhookEndpoint) bool {
+// another of the station's host names than the one the tool was given.
+func mcpResourceMatches(resource string) bool {
 	if resource == "" {
 		return true
 	}
 	u, err := url.Parse(resource)
-	return err == nil && strings.TrimSuffix(u.Path, "/") == "/mcp/"+mcpAddress(e)
+	return err == nil && strings.TrimSuffix(u.Path, "/") == "/mcp"
 }
 
 type mcpCode struct {
-	endpointToken, clientID, clientName, redirectURI, challenge string
-	expires                                                     time.Time
+	clientID, clientName, redirectURI, challenge string
+	memberIDs                                    []string
+	canRead                                      bool
+	expires                                      time.Time
 }
 
 // mcpCodeStore holds the one-time codes between the owner's Allow and the
@@ -321,11 +319,7 @@ func (st *mcpCodeStore) take(code string, now time.Time) (mcpCode, bool) {
 
 // ---- tokens ----
 
-func (s *apiServer) HandleMcpTokenOauthMemberIdEndpointIdTokenPost(w http.ResponseWriter, r *http.Request, memberId, endpointId string) {
-	e := s.servedMcpEndpoint(w, memberId, endpointId)
-	if e == nil {
-		return
-	}
+func (s *apiServer) HandleMcpTokenOauthTokenPost(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, mcpOauthMaxBytes)
 	if r.ParseForm() != nil {
 		writeOauthError(w, "invalid_request", "the form could not be read")
@@ -336,24 +330,24 @@ func (s *apiServer) HandleMcpTokenOauthMemberIdEndpointIdTokenPost(w http.Respon
 	case "authorization_code":
 		c, ok := s.mcpCodes.take(f.Get("code"), time.Now())
 		sum := sha256.Sum256([]byte(f.Get("code_verifier")))
-		if !ok || c.endpointToken != e.Token || c.clientID != f.Get("client_id") || c.redirectURI != f.Get("redirect_uri") ||
+		if !ok || c.clientID != f.Get("client_id") || c.redirectURI != f.Get("redirect_uri") ||
 			!mcpSame(base64.RawURLEncoding.EncodeToString(sum[:]), c.challenge) {
 			writeOauthError(w, "invalid_grant", "the code is invalid or has expired")
 			return
 		}
 		refresh := mcpRandom(32)
 		conn := McpConnection{
-			ID: "mc-" + newHexID(12), Token: e.Token, ClientHash: mcpHash(c.clientID), ClientName: c.clientName,
+			ID: "mc-" + newHexID(12), CanRead: c.canRead, ClientHash: mcpHash(c.clientID), ClientName: c.clientName,
 			AccessSecret: mcpRandom(32), RefreshHash: mcpHash(refresh), CreatedTS: nowSecs(),
 		}
-		if err := s.dal.InsertMcpConnection(conn); err != nil {
+		if err := s.dal.InsertMcpConnection(conn, c.memberIDs); err != nil {
 			writeWebhookInternalError(w, err)
 			return
 		}
 		writeMcpTokens(w, conn, refresh)
 	case "refresh_token":
 		now, given := nowSecs(), f.Get("refresh_token")
-		conn, err := s.dal.McpConnectionOfRefresh(e.Token, mcpHash(f.Get("client_id")), mcpHash(given), now-mcpRefreshGrace.Seconds())
+		conn, err := s.dal.McpConnectionOfRefresh(mcpHash(f.Get("client_id")), mcpHash(given), now-mcpRefreshGrace.Seconds())
 		if err != nil {
 			writeWebhookInternalError(w, err)
 			return
@@ -390,7 +384,7 @@ func mcpAccessMAC(c McpConnection, expires string) string {
 
 // mcpConnectionOfRequest is the connection whose valid access token the request
 // carries, or nil.
-func (s *apiServer) mcpConnectionOfRequest(e *WebhookEndpoint, r *http.Request) (*McpConnection, error) {
+func (s *apiServer) mcpConnectionOfRequest(r *http.Request) (*McpConnection, error) {
 	scheme, given, _ := strings.Cut(strings.TrimSpace(r.Header.Get("Authorization")), " ")
 	parts := strings.Split(strings.TrimSpace(given), ".")
 	if !strings.EqualFold(scheme, "bearer") || len(parts) != 3 {
@@ -400,22 +394,59 @@ func (s *apiServer) mcpConnectionOfRequest(e *WebhookEndpoint, r *http.Request) 
 	if err != nil || time.Now().Unix() >= expires {
 		return nil, nil
 	}
-	c, err := s.dal.GetMcpConnection(e.Token, parts[0])
+	c, err := s.dal.GetMcpConnection(parts[0])
 	if err != nil || c == nil || !mcpSame(parts[2], mcpAccessMAC(*c, parts[1])) {
 		return nil, err
 	}
 	return c, nil
 }
 
-// ---- disconnecting ----
+// ---- the owner's list ----
 
-func (s *apiServer) HandleDisconnectMcpToolApiMembersMemberIdWebhooksEndpointIdConnectionsConnectionIdDelete(w http.ResponseWriter, r *http.Request, memberId, endpointId, connectionId string) {
-	e, err := s.resolveWebhook(memberId, endpointId, anyMember)
+// mcpChoosableMembers are the members the console shows as such.
+func (s *apiServer) mcpChoosableMembers() ([]Member, error) {
+	all, err := s.dal.ListMembers()
 	if err != nil {
-		writeResolveError(w, err, "webhook endpoint", endpointId)
+		return nil, err
+	}
+	out := []Member{}
+	for _, m := range all {
+		if m.RosterStatus == RosterStatusActive {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
+func mcpMemberDTOs(members []Member) []mcpMemberDTO {
+	out := []mcpMemberDTO{}
+	for _, m := range members {
+		out = append(out, mcpMemberDTO{ID: m.ID, Name: m.Name})
+	}
+	return out
+}
+
+func (s *apiServer) HandleListMcpConnectionsApiMcpConnectionsGet(w http.ResponseWriter, r *http.Request) {
+	list, err := s.dal.ListMcpConnections()
+	if err != nil {
+		internalError(w, err)
 		return
 	}
-	found, err := s.dal.DeleteMcpConnection(e.Token, connectionId)
+	out := []mcpConnectionDTO{}
+	for _, c := range list {
+		members, err := s.dal.McpConnectionMembers(c.ID)
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		out = append(out, mcpConnectionDTO{ID: c.ID, ClientName: c.ClientName, CanRead: c.CanRead,
+			Members: mcpMemberDTOs(members), CreatedTS: c.CreatedTS, LastUsedTS: c.LastUsedTS})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *apiServer) HandleDisconnectMcpToolApiMcpConnectionsConnectionIdDelete(w http.ResponseWriter, r *http.Request, connectionId string) {
+	found, err := s.dal.DeleteMcpConnection(connectionId)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -424,5 +455,5 @@ func (s *apiServer) HandleDisconnectMcpToolApiMembersMemberIdWebhooksEndpointIdC
 		writeResolveError(w, errNotFound, "connection", connectionId)
 		return
 	}
-	s.writeWebhookEndpoint(w, *e)
+	s.HandleListMcpConnectionsApiMcpConnectionsGet(w, r)
 }

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"strings"
@@ -17,23 +16,28 @@ import (
 const (
 	mcpVerifier = "a-verifier-that-is-long-enough-to-be-allowed-0123456789"
 	mcpCallback = "https://claude.ai/api/mcp/auth_callback"
-	mcpSendCall = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"send_message","arguments":` +
-		`{"topic":"T","message":"M","decisions":[{"decision":"D","reason":"R"}],"open_questions":["Q"]}}}`
 )
 
-// mcpStack is a station with the MCP endpoints "o" and "p" on the member mira.
 type mcpStack struct{ enforceStack }
 
+// newMcpStack is a station with the members Mira and Kip and no tool connected.
 func newMcpStack(t *testing.T) mcpStack {
 	t.Helper()
 	st := mcpStack{newEnforceStack(t)}
-	for _, id := range []string{"o", "p"} {
-		status, out := st.owner(t, "POST", "/api/members/mira/webhooks", `{"endpoint_id":"`+id+`","platform":"mcp_oauth","purpose":"why"}`)
-		if status != 200 {
-			t.Fatalf("create endpoint %s: %d %v", id, status, out)
-		}
-	}
+	st.addKip(t)
 	return st
+}
+
+func (st mcpStack) addKip(t *testing.T) {
+	t.Helper()
+	kip, err := st.dal.GetMember("mira")
+	if err != nil || kip == nil {
+		t.Fatalf("mira: %v %v", kip, err)
+	}
+	kip.ID, kip.Name = "m-kip", "Kip 產品"
+	if err := st.dal.CreateMember(*kip); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (st mcpStack) do(t *testing.T, method, path, contentType, body, bearer string) (int, map[string]any, http.Header) {
@@ -65,60 +69,75 @@ func (st mcpStack) owner(t *testing.T, method, path, body string) (int, map[stri
 	return status, out
 }
 
-func (st mcpStack) rpc(t *testing.T, endpoint, bearer, body string) (int, map[string]any) {
+func (st mcpStack) rpc(t *testing.T, bearer, body string) (int, map[string]any) {
 	t.Helper()
-	status, out, _ := st.do(t, "POST", "/mcp/mira/"+endpoint, "application/json", body, bearer)
+	status, out, _ := st.do(t, "POST", "/mcp", "application/json", body, bearer)
 	return status, out
 }
 
-func (st mcpStack) send(t *testing.T, endpoint, bearer string) int {
+// call is one tool call: the HTTP status, what the tool is told, and whether it
+// is told that nothing was done.
+func (st mcpStack) call(t *testing.T, bearer, tool string, args map[string]any) (status int, said string, isError bool) {
 	t.Helper()
-	status, out := st.rpc(t, endpoint, bearer, mcpSendCall)
-	if status == 200 {
-		if result, _ := out["result"].(map[string]any); result == nil || result["isError"] != false {
-			t.Fatalf("send answered %v", out)
-		}
+	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+		"params": map[string]any{"name": tool, "arguments": args}})
+	status, out := st.rpc(t, bearer, string(body))
+	result, _ := out["result"].(map[string]any)
+	if result == nil {
+		return status, "", true
+	}
+	return status, result["content"].([]any)[0].(map[string]any)["text"].(string), result["isError"].(bool)
+}
+
+func (st mcpStack) send(t *testing.T, bearer string) int {
+	t.Helper()
+	status, said, isError := st.call(t, bearer, "send_message", map[string]any{"member": "Mira", "message": "M", "wait": false})
+	if status == 200 && isError {
+		t.Fatalf("send answered %q", said)
 	}
 	return status
 }
 
-func (st mcpStack) messages(t *testing.T) []string {
+func (st mcpStack) messages(t *testing.T, to string) []ChatMessage {
 	t.Helper()
-	rows, err := st.dal.rdb.Query(`SELECT body FROM chat_message WHERE sender LIKE 'hook:%' AND recipient = 'mira' ORDER BY ts`)
+	got, err := st.dal.queryChats(`SELECT id, sender, recipient, body, ts, meta, deleted_ts FROM chat_message
+		WHERE sender LIKE 'hook:%' AND recipient = ? ORDER BY ts, id`, []any{to}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
-	out := []string{}
-	for rows.Next() {
-		var b string
-		if err := rows.Scan(&b); err != nil {
-			t.Fatal(err)
-		}
-		out = append(out, b)
-	}
-	return out
+	return got
 }
 
-func (st mcpStack) connections(t *testing.T, endpoint string) []mcpConnectionDTO {
+// says stores a message from one member to someone.
+func (st mcpStack) says(t *testing.T, from, to, body string) string {
 	t.Helper()
-	_, out := st.owner(t, "GET", "/api/members/mira/webhooks", "")
-	var list []webhookEndpointDTO
+	m := ChatMessage{ID: "c-" + newHexID(12), Sender: from, Recipient: to, Body: body, TS: nowSecs()}
+	if err := st.dal.inTx(func(tx *writeTx) error { return putChatOn(tx, m) }); err != nil {
+		t.Fatal(err)
+	}
+	return m.ID
+}
+
+func (st mcpStack) online(t *testing.T, id string) {
+	t.Helper()
+	if _, err := st.api.hub.Connect(id, "m-1"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (st mcpStack) connections(t *testing.T) []mcpConnectionDTO {
+	t.Helper()
+	_, out := st.owner(t, "GET", "/api/mcp-connections", "")
+	var list []mcpConnectionDTO
 	if err := json.Unmarshal(out["list"].(json.RawMessage), &list); err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range list {
-		if e.EndpointID == endpoint {
-			return e.Connections
-		}
-	}
-	t.Fatalf("no endpoint %s in %+v", endpoint, list)
-	return nil
+	return list
 }
 
 func (st mcpStack) register(t *testing.T, name string) string {
 	t.Helper()
-	status, out, _ := st.do(t, "POST", "/oauth/mira/o/register", "application/json",
+	status, out, _ := st.do(t, "POST", "/oauth/register", "application/json",
 		`{"client_name":"`+name+`","redirect_uris":["`+mcpCallback+`"],"scope":"ignored"}`, "")
 	if status != 201 {
 		t.Fatalf("register answered %d %v", status, out)
@@ -130,12 +149,17 @@ func (st mcpStack) query(clientID, redirect string) string {
 	sum := sha256.Sum256([]byte(mcpVerifier))
 	return "?" + url.Values{"response_type": {"code"}, "client_id": {clientID}, "redirect_uri": {redirect},
 		"code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"},
-		"state": {"s1"}, "resource": {st.srv.URL + "/mcp/mira/o"}}.Encode()
+		"state": {"s1"}, "resource": {st.srv.URL + "/mcp"}}.Encode()
 }
 
 func (st mcpStack) consent(t *testing.T, query, decision, bearer string) (int, map[string]any) {
 	t.Helper()
-	in := map[string]string{"member_id": "mira", "endpoint_id": "o", "query": query}
+	return st.choose(t, query, decision, bearer, []string{"mira"}, true)
+}
+
+func (st mcpStack) choose(t *testing.T, query, decision, bearer string, members []string, canRead bool) (int, map[string]any) {
+	t.Helper()
+	in := map[string]any{"query": query, "member_ids": members, "can_read": canRead}
 	if decision != "" {
 		in["decision"] = decision
 	}
@@ -146,14 +170,19 @@ func (st mcpStack) consent(t *testing.T, query, decision, bearer string) (int, m
 
 func (st mcpStack) token(t *testing.T, form url.Values) (int, map[string]any) {
 	t.Helper()
-	status, out, _ := st.do(t, "POST", "/oauth/mira/o/token", "application/x-www-form-urlencoded", form.Encode(), "")
+	status, out, _ := st.do(t, "POST", "/oauth/token", "application/x-www-form-urlencoded", form.Encode(), "")
 	return status, out
 }
 
 // allow is the token request a tool makes after the owner pressed Allow.
 func (st mcpStack) allow(t *testing.T, clientID string) url.Values {
 	t.Helper()
-	status, out := st.consent(t, st.query(clientID, mcpCallback), "allow", st.ownerToken(t))
+	return st.allowed(t, clientID, []string{"mira"}, true)
+}
+
+func (st mcpStack) allowed(t *testing.T, clientID string, members []string, canRead bool) url.Values {
+	t.Helper()
+	status, out := st.choose(t, st.query(clientID, mcpCallback), "allow", st.ownerToken(t), members, canRead)
 	if status != 200 {
 		t.Fatalf("allow answered %d %v", status, out)
 	}
@@ -167,8 +196,13 @@ func (st mcpStack) allow(t *testing.T, clientID string) url.Values {
 
 func (st mcpStack) connect(t *testing.T, name string) (access string, refresh url.Values) {
 	t.Helper()
+	return st.connectTo(t, name, []string{"mira"}, true)
+}
+
+func (st mcpStack) connectTo(t *testing.T, name string, members []string, canRead bool) (access string, refresh url.Values) {
+	t.Helper()
 	client := st.register(t, name)
-	status, out := st.token(t, st.allow(t, client))
+	status, out := st.token(t, st.allowed(t, client, members, canRead))
 	if status != 200 || out["token_type"] != "Bearer" || out["expires_in"] != 3600.0 {
 		t.Fatalf("token answered %d %v", status, out)
 	}
@@ -176,245 +210,174 @@ func (st mcpStack) connect(t *testing.T, name string) (access string, refresh ur
 		"refresh_token": {out["refresh_token"].(string)}}
 }
 
-func TestMcpInlet(t *testing.T) {
-	t.Run("a connected tool's message reaches the member with its source, and the request log holds no token", func(t *testing.T) {
-		st := newMcpStack(t)
-		access, _ := st.connect(t, "Claude")
-		if got := st.connections(t, "o"); len(got) != 1 || got[0].ClientName != "Claude" || got[0].CreatedTS <= 0 || got[0].LastUsedTS != 0 {
-			t.Fatalf("connections before the first message = %+v", got)
+func TestMcpConversation(t *testing.T) {
+	st := newMcpStack(t)
+	st.online(t, "mira")
+	access, _ := st.connect(t, "Claude")
+	st.says(t, "mira", wireOwnerID, "明天早上十點有會")
+	st.says(t, "mira", "m-kip", "只給 Kip 的話")
+	st.says(t, "m-kip", wireOwnerID, "Kip 說的話")
+
+	status, said, isError := st.call(t, access, "connect_member", map[string]any{"member": " mira "})
+	if status != 200 || isError || !strings.HasPrefix(said, "Connected to Mira (online).") || !strings.Contains(said, "明天早上十點有會") ||
+		strings.Contains(said, "只給 Kip 的話") || strings.Contains(said, "Kip 說的話") {
+		t.Fatalf("connect_member: %d %v %q", status, isError, said)
+	}
+
+	go func() {
+		for range 200 {
+			if got, _ := st.dal.queryChats(`SELECT id, sender, recipient, body, ts, meta, deleted_ts FROM chat_message
+				WHERE sender LIKE 'hook:%'`, nil, false); len(got) == 1 {
+				_ = st.dal.inTx(func(tx *writeTx) error {
+					return putChatOn(tx, ChatMessage{ID: "c-reply", Sender: "mira", Recipient: wireOwnerID, Body: "改到下午三點了", TS: nowSecs()})
+				})
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
 		}
-		st.api.displayLanguage = "zh"
-		if got := st.send(t, "o", access); got != 200 {
-			t.Fatalf("send answered %d", got)
+	}()
+	status, said, isError = st.call(t, access, "send_message", map[string]any{"member": "Mira", "message": "幫我改到下午"})
+	if status != 200 || isError || !strings.Contains(said, "改到下午三點了") || strings.Contains(said, "明天早上十點有會") ||
+		!strings.HasSuffix(said, "last_message_id: c-reply") {
+		t.Fatalf("send_message: %d %v %q", status, isError, said)
+	}
+	got := st.messages(t, "mira")
+	if len(got) != 1 || got[0].Sender != "hook:owner-via-Claude" || got[0].Body != "幫我改到下午" {
+		t.Fatalf("stored %+v", got)
+	}
+	if meta := got[0].Meta[chatWebhookMetaKey].(map[string]any); meta["purpose"] != mcpPurpose(st.api.displayLanguageSnapshot()) {
+		t.Errorf("purpose = %v", meta)
+	}
+
+	_, said, _ = st.call(t, access, "read_replies", map[string]any{"member": "Mira", "after": "c-reply", "wait": false})
+	if !strings.HasPrefix(said, "No reply yet.") {
+		t.Errorf("nothing newer: %q", said)
+	}
+}
+
+func TestMcpWait(t *testing.T) {
+	st := newMcpStack(t)
+	access, _ := st.connect(t, "Claude")
+	start := time.Now()
+	_, said, _ := st.call(t, access, "send_message", map[string]any{"member": "Mira", "message": "在嗎"})
+	if !strings.Contains(said, "offline") || !strings.Contains(said, "No reply yet.") || time.Since(start) > 5*time.Second {
+		t.Errorf("an offline member, after %s: %q", time.Since(start), said)
+	}
+
+	st.online(t, "mira")
+	defer func(d time.Duration) { mcpReplyWait = d }(mcpReplyWait)
+	mcpReplyWait = time.Second
+	start = time.Now()
+	_, said, _ = st.call(t, access, "send_message", map[string]any{"member": "Mira", "message": "在嗎"})
+	if waited := time.Since(start); !strings.Contains(said, "No reply yet.") || waited < 400*time.Millisecond || waited > 5*time.Second {
+		t.Errorf("no reply, after %s: %q", waited, said)
+	}
+}
+
+func TestMcpReach(t *testing.T) {
+	st := newMcpStack(t)
+	access, _ := st.connectTo(t, "Claude", []string{"mira"}, false)
+	st.says(t, "mira", wireOwnerID, "給 Owner 的話")
+	for _, tool := range []string{"connect_member", "send_message"} {
+		args := map[string]any{"member": "Kip"}
+		if tool == "send_message" {
+			args["message"] = "hi"
 		}
-		st.api.displayLanguage = "en"
-		if got := st.send(t, "o", access); got != 200 {
-			t.Fatalf("send answered %d", got)
+		if _, said, isError := st.call(t, access, tool, args); !isError || !strings.Contains(said, "It can talk to: Mira.") {
+			t.Errorf("%s to a member not chosen: %v %q", tool, isError, said)
 		}
-		want := []string{
-			"來源：Claude（由 AI 整理後送出）\n\n主題：T\n\nM\n\n決定了什麼、為什麼：\n1. D\n   原因：R\n\n還沒決定：\n- Q",
-			"Source: Claude (written by AI)\n\nTopic: T\n\nM\n\nDecided, and why:\n1. D\n   Reason: R\n\nStill undecided:\n- Q",
-		}
-		if got := st.messages(t); !reflect.DeepEqual(got, want) {
-			t.Errorf("messages = %q\nwant %q", got, want)
-		}
-		if got := st.connections(t, "o"); len(got) != 1 || got[0].LastUsedTS <= 0 {
-			t.Errorf("connections after a message = %+v", got)
-		}
-		e, err := st.dal.GetWebhookByMemberEndpoint("mira", "o")
-		if err != nil {
+	}
+	if got := st.messages(t, "m-kip"); len(got) != 0 {
+		t.Errorf("Kip got %+v", got)
+	}
+	if _, said, _ := st.call(t, access, "connect_member", map[string]any{"member": "Mira"}); strings.Contains(said, "給 Owner 的話") {
+		t.Errorf("without reading, connect_member says %q", said)
+	}
+	if _, said, _ := st.call(t, access, "send_message", map[string]any{"member": "Mira", "message": "hi"}); said != "Sent to Mira (offline: they see messages when they are back, so no reply comes now)." {
+		t.Errorf("without reading, send_message says %q", said)
+	}
+	if _, out := st.rpc(t, access, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_replies","arguments":{"member":"Mira"}}}`); out["error"] == nil {
+		t.Errorf("without reading, read_replies answered %v", out)
+	}
+	if _, out := st.rpc(t, access, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`); len(out["result"].(map[string]any)["tools"].([]any)) != 2 {
+		t.Errorf("without reading, tools = %v", out)
+	}
+
+	both, _ := st.connectTo(t, "Claude", []string{"mira", "m-kip"}, true)
+	if _, said, isError := st.call(t, both, "connect_member", map[string]any{"member": "Kip"}); isError || !strings.HasPrefix(said, "Connected to Kip 產品") {
+		t.Errorf("a part of the name: %v %q", isError, said)
+	}
+	if status, _ := st.rpc(t, "nonsense", mcpPing); status != 401 {
+		t.Errorf("a made-up token answered %d", status)
+	}
+	if status, _, _ := st.do(t, "GET", "/api/members", "", "", both); status != 401 {
+		t.Errorf("the tool's token at /api/members answered %d", status)
+	}
+}
+
+const mcpPing = `{"jsonrpc":"2.0","id":1,"method":"ping"}`
+
+func TestMcpWaitingCards(t *testing.T) {
+	st := newMcpStack(t)
+	access, _ := st.connect(t, "Claude")
+	for id, from := range map[string]string{"rc-m": "mira", "rc-k": "m-kip"} {
+		card := ReplyCard{ID: id, FromMember: from, Kind: "decision", Summary: "問題 " + id, Body: "內容 " + id, SelectMode: "single",
+			Status: replyCardStatusWaiting, CreatedTS: nowSecs(), Options: []ReplyCardOption{{Text: "選項 " + id}}}
+		if err := st.dal.PutReplyCard(card); err != nil {
 			t.Fatal(err)
 		}
-		logs, err := st.dal.ListWebhookRequestLogs(e.Token)
-		if err != nil || len(logs) != 2 || logs[0].Outcome != "delivered" || strings.Contains(logs[0].Headers, "Bearer") {
-			t.Errorf("request log = %+v, %v", logs, err)
-		}
-	})
-
-	t.Run("the tool list has one tool, which names the purpose", func(t *testing.T) {
-		st := newMcpStack(t)
-		access, _ := st.connect(t, "Claude")
-		_, out := st.rpc(t, "o", access, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
-		tools := out["result"].(map[string]any)["tools"].([]any)
-		if len(tools) != 1 {
-			t.Fatalf("tools = %v", tools)
-		}
-		tool := tools[0].(map[string]any)
-		if tool["name"] != "send_message" || !strings.HasSuffix(tool["description"].(string), "The user set this up for: why") {
-			t.Errorf("tool = %v", tool)
-		}
-	})
-
-	t.Run("protocol answers", func(t *testing.T) {
-		st := newMcpStack(t)
-		access, _ := st.connect(t, "Claude")
-		for name, c := range map[string]struct {
-			body   string
-			status int
-			want   string
-		}{
-			"a listed version is kept": {`{"jsonrpc":"2.0","id":"a","method":"initialize","params":{"protocolVersion":"2025-06-18"}}`, 200,
-				`{"id":"a","jsonrpc":"2.0","result":{"capabilities":{"tools":{}},"protocolVersion":"2025-06-18","serverInfo":{"name":"OffiCraft · Mira","version":"1"}}}`},
-			"an unknown version gets the newest": {`{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"1999-01-01"}}`, 200,
-				`{"id":2,"jsonrpc":"2.0","result":{"capabilities":{"tools":{}},"protocolVersion":"2025-11-25","serverInfo":{"name":"OffiCraft · Mira","version":"1"}}}`},
-			"ping":           {`{"jsonrpc":"2.0","id":3,"method":"ping"}`, 200, `{"id":3,"jsonrpc":"2.0","result":{}}`},
-			"another method": {`{"jsonrpc":"2.0","id":4,"method":"resources/list"}`, 200, `{"error":{"code":-32601,"message":"Method not found"},"id":4,"jsonrpc":"2.0"}`},
-			"another tool": {`{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"get_chat","arguments":{}}}`, 200,
-				`{"error":{"code":-32602,"message":"Unknown tool"},"id":5,"jsonrpc":"2.0"}`},
-			"no message": {`{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"send_message","arguments":{"topic":"T"}}}`, 200,
-				`{"id":6,"jsonrpc":"2.0","result":{"content":[{"text":"topic and message are required; nothing was sent.","type":"text"}],"isError":true}}`},
-			"an unknown argument": {`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"send_message","arguments":{"topic":"T","message":"M","to":"x"}}}`, 200,
-				`{"id":7,"jsonrpc":"2.0","result":{"content":[{"text":"The arguments do not match the tool's schema; nothing was sent.","type":"text"}],"isError":true}}`},
-			"a decision without its reason": {`{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"send_message","arguments":{"topic":"T","message":"M","decisions":[{"decision":"D","reason":" "}]}}}`, 200,
-				`{"id":8,"jsonrpc":"2.0","result":{"content":[{"text":"Every decision needs both decision and reason; nothing was sent.","type":"text"}],"isError":true}}`},
-			"a notification": {`{"jsonrpc":"2.0","method":"notifications/initialized"}`, 202, ``},
-			"not JSON":       {`x`, 400, `{"error":{"code":"validation_error","message":"the body must be one JSON-RPC message"}}`},
-			"too large":      {strings.Repeat(" ", 256<<10) + "{}", 413, `{"error":{"code":"client_error","message":"request is too large"}}`},
-		} {
-			status, out := st.rpc(t, "o", access, c.body)
-			got, _ := json.Marshal(out)
-			if raw, ok := out["list"].(json.RawMessage); ok {
-				got = raw
-			}
-			if status != c.status || string(got) != c.want {
-				t.Errorf("%s: %d %s\nwant %d %s", name, status, got, c.status, c.want)
-			}
-		}
-		if got := st.messages(t); len(got) != 0 {
-			t.Errorf("delivered %q", got)
-		}
-	})
-
-	t.Run("a call without a valid token is sent to the sign-in documents", func(t *testing.T) {
-		st := newMcpStack(t)
-		access, _ := st.connect(t, "Claude")
-		meta := st.srv.URL + "/.well-known/oauth-protected-resource/mcp/mira/"
-		for name, c := range map[string]struct{ endpoint, bearer string }{
-			"none": {"o", ""}, "made up": {"o", "mc-0.9999999999.x"}, "the owner's": {"o", st.ownerToken(t)}, "another endpoint's": {"p", access},
-		} {
-			status, _, h := st.do(t, "POST", "/mcp/mira/"+c.endpoint, "application/json", mcpSendCall, c.bearer)
-			if want := `Bearer resource_metadata="` + meta + c.endpoint + `"`; status != 401 || h.Get("WWW-Authenticate") != want {
-				t.Errorf("%s: %d %q, want 401 %q", name, status, h.Get("WWW-Authenticate"), want)
-			}
-		}
-		if status, _ := st.call(t, "GET", "/api/members", access); status != 401 {
-			t.Errorf("the token opened the API: %d", status)
-		}
-	})
-
-	t.Run("an expired token, and one with a changed expiry, are refused", func(t *testing.T) {
-		st := newMcpStack(t)
-		st.connect(t, "Claude")
-		var c McpConnection
-		if err := st.dal.rdb.QueryRow(`SELECT id, access_secret FROM webhook_mcp_connection`).Scan(&c.ID, &c.AccessSecret); err != nil {
-			t.Fatal(err)
-		}
-		if got := st.send(t, "o", c.ID+".1700000000."+mcpAccessMAC(c, "1700000000")); got != 401 {
-			t.Errorf("an expired token answered %d, want 401", got)
-		}
-		if got := st.send(t, "o", c.ID+".9999999999."+mcpAccessMAC(c, "1700000000")); got != 401 {
-			t.Errorf("a token with a changed expiry answered %d, want 401", got)
-		}
-	})
-
-	t.Run("the endpoint's own token delivers nothing on /in", func(t *testing.T) {
-		st := newMcpStack(t)
-		e, err := st.dal.GetWebhookByMemberEndpoint("mira", "o")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if status, _, _ := st.do(t, "POST", "/in?t="+e.Token, "text/plain", "x", ""); status != 200 {
-			t.Fatalf("/in answered %d", status)
-		}
-		if got := st.messages(t); len(got) != 0 {
-			t.Errorf("/in delivered %q", got)
-		}
-	})
+	}
+	_, said, _ := st.call(t, access, "read_replies", map[string]any{"member": "Mira"})
+	if !strings.Contains(said, "問題 rc-m") || !strings.Contains(said, "內容 rc-m") || !strings.Contains(said, "選項 rc-m") || strings.Contains(said, "rc-k") {
+		t.Errorf("read_replies = %q", said)
+	}
 }
 
 func TestMcpDisconnect(t *testing.T) {
-	t.Run("one tool is cut off at once, for good, and the other stays", func(t *testing.T) {
-		st := newMcpStack(t)
-		claude, claudeRefresh := st.connect(t, "Claude")
-		other, _ := st.connect(t, "ChatGPT")
-		list := st.connections(t, "o")
-		if len(list) != 2 || list[0].ClientName != "Claude" || list[1].ClientName != "ChatGPT" {
-			t.Fatalf("connections = %+v", list)
-		}
-		path := "/api/members/mira/webhooks/o/connections/" + list[0].ID
-		status, out := st.owner(t, "DELETE", path, "")
-		if left, _ := out["connections"].([]any); status != 200 || len(left) != 1 || left[0].(map[string]any)["client_name"] != "ChatGPT" {
-			t.Fatalf("disconnect answered %d %v", status, out)
-		}
-		if got := st.send(t, "o", claude); got != 401 {
-			t.Errorf("the disconnected tool's message answered %d, want 401", got)
-		}
-		if status, out := st.token(t, claudeRefresh); status != 400 || out["error"] != "invalid_grant" {
-			t.Errorf("the disconnected tool's refresh answered %d %v", status, out)
-		}
-		if got := st.send(t, "o", other); got != 200 {
-			t.Errorf("the other tool's message answered %d", got)
-		}
-		if status, _ := st.owner(t, "DELETE", path, ""); status != 404 {
-			t.Errorf("disconnecting twice answered %d, want 404", status)
-		}
-	})
-
-	t.Run("disabling refuses every tool, and enabling brings them back", func(t *testing.T) {
-		st := newMcpStack(t)
-		access, refresh := st.connect(t, "Claude")
-		st.owner(t, "PATCH", "/api/members/mira/webhooks/o", `{"status":"disabled"}`)
-		if got := st.send(t, "o", access); got != 404 {
-			t.Errorf("disabled: message answered %d, want 404", got)
-		}
-		if status, _ := st.token(t, refresh); status != 404 {
-			t.Errorf("disabled: refresh answered %d, want 404", status)
-		}
-		st.owner(t, "PATCH", "/api/members/mira/webhooks/o", `{"status":"enabled"}`)
-		if got := st.send(t, "o", access); got != 200 {
-			t.Errorf("enabled again: message answered %d", got)
-		}
-	})
-
-	// The moment between checking the token and storing the message.
-	for name, cut := range map[string]func(t *testing.T, st mcpStack, id string){
-		"disconnected": func(t *testing.T, st mcpStack, id string) {
-			if status, _ := st.owner(t, "DELETE", "/api/members/mira/webhooks/o/connections/"+id, ""); status != 200 {
-				t.Fatalf("disconnect answered %d", status)
-			}
-		},
-		"disabled": func(t *testing.T, st mcpStack, _ string) {
-			if status, _ := st.owner(t, "PATCH", "/api/members/mira/webhooks/o", `{"status":"disabled"}`); status != 200 {
-				t.Fatalf("disable answered %d", status)
-			}
-		},
-	} {
-		t.Run(name+" after the token was checked: nothing is stored", func(t *testing.T) {
-			st := newMcpStack(t)
-			st.connect(t, "Claude")
-			e, err := st.dal.GetWebhookByMemberEndpoint("mira", "o")
-			if err != nil || e == nil {
-				t.Fatalf("endpoint: %v %v", e, err)
-			}
-			conns, err := st.dal.ListMcpConnections(e.Token)
-			if err != nil || len(conns) != 1 {
-				t.Fatalf("connections: %+v %v", conns, err)
-			}
-			cut(t, st, conns[0].ID)
-			req := httptest.NewRequest("POST", "/mcp/mira/o", nil)
-			if got := st.api.deliverMcp(e, &conns[0], req, "late"); !strings.Contains(got, "no longer accepts messages") {
-				t.Errorf("the tool is told %q", got)
-			}
-			if got := st.messages(t); len(got) != 0 {
-				t.Errorf("messages stored = %q", got)
-			}
-		})
+	st := newMcpStack(t)
+	claude, claudeRefresh := st.connect(t, "Claude")
+	other, _ := st.connect(t, "ChatGPT")
+	list := st.connections(t)
+	if len(list) != 2 || list[0].ClientName != "Claude" || !list[0].CanRead || !reflect.DeepEqual(list[0].Members, []mcpMemberDTO{{ID: "mira", Name: "Mira"}}) {
+		t.Fatalf("connections = %+v", list)
+	}
+	path := "/api/mcp-connections/" + list[0].ID
+	if status, _ := st.owner(t, "DELETE", path, ""); status != 200 || len(st.connections(t)) != 1 {
+		t.Fatalf("disconnect answered %d", status)
+	}
+	if got := st.send(t, claude); got != 401 {
+		t.Errorf("the disconnected tool's message answered %d, want 401", got)
+	}
+	if status, out := st.token(t, claudeRefresh); status != 400 || out["error"] != "invalid_grant" {
+		t.Errorf("the disconnected tool's refresh answered %d %v", status, out)
+	}
+	if got := st.send(t, other); got != 200 {
+		t.Errorf("the other tool's message answered %d", got)
+	}
+	if status, _ := st.owner(t, "DELETE", path, ""); status != 404 {
+		t.Errorf("disconnecting twice answered %d, want 404", status)
 	}
 
-	for name, leave := range map[string]func(t *testing.T, st mcpStack){
-		"deleting the endpoint": func(t *testing.T, st mcpStack) {
-			if status, _ := st.owner(t, "DELETE", "/api/members/mira/webhooks/o", ""); status != 200 {
-				t.Fatalf("delete answered %d", status)
-			}
-		},
-		"the member leaving": func(t *testing.T, st mcpStack) {
-			if _, err := st.dal.wdb.Exec(`UPDATE member SET roster_status = 'removed' WHERE id = 'mira'`); err != nil {
-				t.Fatal(err)
-			}
-		},
-	} {
-		t.Run(name+" deletes its connections", func(t *testing.T) {
-			st := newMcpStack(t)
-			access, _ := st.connect(t, "Claude")
-			leave(t, st)
-			var left int
-			if err := st.dal.rdb.QueryRow(`SELECT count(*) FROM webhook_mcp_connection`).Scan(&left); err != nil || left != 0 {
-				t.Errorf("%d connections left, %v", left, err)
-			}
-			if got := st.send(t, "o", access); got != 404 {
-				t.Errorf("message answered %d, want 404", got)
-			}
-		})
+	conn, err := st.dal.GetMcpConnection(st.connections(t)[0].ID)
+	mira, err2 := st.dal.GetMember("mira")
+	if err != nil || err2 != nil {
+		t.Fatal(err, err2)
+	}
+	before := len(st.messages(t, "mira"))
+	st.owner(t, "DELETE", "/api/mcp-connections/"+conn.ID, "")
+	if sent, err := st.api.deliverMcp(conn, mira, "late"); sent != nil || err != nil || len(st.messages(t, "mira")) != before {
+		t.Errorf("cut off after the token was checked: %+v %v", sent, err)
+	}
+}
+
+func TestMcpMemberLeaves(t *testing.T) {
+	st := newMcpStack(t)
+	access, _ := st.connectTo(t, "Claude", []string{"mira", "m-kip"}, true)
+	if _, err := st.dal.wdb.Exec(`UPDATE member SET roster_status = 'removed' WHERE id = 'm-kip'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, said, isError := st.call(t, access, "send_message", map[string]any{"member": "m-kip", "message": "hi"}); !isError || !strings.Contains(said, "It can talk to: Mira.") {
+		t.Errorf("a member who left: %v %q", isError, said)
 	}
 }
 
@@ -422,11 +385,11 @@ func TestMcpOauthDiscovery(t *testing.T) {
 	st := newMcpStack(t)
 	base := st.srv.URL
 	for path, want := range map[string]string{
-		"/.well-known/oauth-protected-resource/mcp/mira/o": `{"authorization_servers":["BASE/oauth/mira/o"],"bearer_methods_supported":["header"],` +
-			`"resource":"BASE/mcp/mira/o","resource_name":"OffiCraft"}`,
-		"/.well-known/oauth-authorization-server/oauth/mira/o": `{"authorization_endpoint":"BASE/oauth/mira/o/authorize","code_challenge_methods_supported":["S256"],` +
-			`"grant_types_supported":["authorization_code","refresh_token"],"issuer":"BASE/oauth/mira/o","registration_endpoint":"BASE/oauth/mira/o/register",` +
-			`"response_types_supported":["code"],"token_endpoint":"BASE/oauth/mira/o/token","token_endpoint_auth_methods_supported":["none"]}`,
+		"/.well-known/oauth-protected-resource/mcp": `{"authorization_servers":["BASE/oauth"],"bearer_methods_supported":["header"],` +
+			`"resource":"BASE/mcp","resource_name":"OffiCraft"}`,
+		"/.well-known/oauth-authorization-server/oauth": `{"authorization_endpoint":"BASE/oauth/authorize","code_challenge_methods_supported":["S256"],` +
+			`"grant_types_supported":["authorization_code","refresh_token"],"issuer":"BASE/oauth","registration_endpoint":"BASE/oauth/register",` +
+			`"response_types_supported":["code"],"token_endpoint":"BASE/oauth/token","token_endpoint_auth_methods_supported":["none"]}`,
 	} {
 		status, out, _ := st.do(t, "GET", path, "", "", "")
 		got, _ := json.Marshal(out)
@@ -435,7 +398,6 @@ func TestMcpOauthDiscovery(t *testing.T) {
 		}
 	}
 	for _, path := range []string{
-		"/.well-known/oauth-protected-resource/mcp/mira/none", "/.well-known/oauth-authorization-server/oauth/mira/none",
 		"/.well-known/openid-configuration", "/.well-known/oauth-authorization-server",
 	} {
 		if status, _, _ := st.do(t, "GET", path, "", "", ""); status != 404 {
@@ -454,11 +416,11 @@ func TestMcpRegister(t *testing.T) {
 		"no redirect":    {`{"client_name":"x"}`, "invalid_client_metadata"},
 		"too many bytes": {`{"redirect_uris":["https://a.example/` + strings.Repeat("a", 4096) + `"]}`, "invalid_client_metadata"},
 	} {
-		if status, out, _ := st.do(t, "POST", "/oauth/mira/o/register", "application/json", c.body, ""); status != 400 || out["error"] != c.want {
+		if status, out, _ := st.do(t, "POST", "/oauth/register", "application/json", c.body, ""); status != 400 || out["error"] != c.want {
 			t.Errorf("%s: %d %v, want 400 %s", name, status, out, c.want)
 		}
 	}
-	_, out, _ := st.do(t, "POST", "/oauth/mira/o/register", "application/json",
+	_, out, _ := st.do(t, "POST", "/oauth/register", "application/json",
 		`{"client_name":"`+strings.Repeat("名", 61)+`","redirect_uris":["http://127.0.0.1:1/cb"]}`, "")
 	if out["client_name"] != strings.Repeat("名", 60) {
 		t.Errorf("a long name was kept as %v", out["client_name"])
@@ -473,7 +435,7 @@ func TestMcpConsent(t *testing.T) {
 
 	t.Run("reading it says who is asking and answers nothing", func(t *testing.T) {
 		status, out := st.consent(t, good, "", owner)
-		want := map[string]any{"client_name": "Claude", "member_name": "Mira", "redirect_host": "claude.ai", "redirect_url": ""}
+		want := map[string]any{"client_name": "Claude", "members": []any{map[string]any{"id": "m-kip", "name": "Kip 產品"}, map[string]any{"id": "mira", "name": "Mira"}}, "redirect_host": "claude.ai", "redirect_url": ""}
 		if status != 200 || !reflect.DeepEqual(out, want) {
 			t.Errorf("%d %v, want %v", status, out, want)
 		}
@@ -487,7 +449,7 @@ func TestMcpConsent(t *testing.T) {
 	})
 
 	t.Run("a tool on the owner's computer may come back on another port", func(t *testing.T) {
-		_, reg, _ := st.do(t, "POST", "/oauth/mira/o/register", "application/json", `{"redirect_uris":["http://127.0.0.1:1/cb"]}`, "")
+		_, reg, _ := st.do(t, "POST", "/oauth/register", "application/json", `{"redirect_uris":["http://127.0.0.1:1/cb"]}`, "")
 		id := reg["client_id"].(string)
 		if status, out := st.consent(t, st.query(id, "http://127.0.0.1:5000/cb"), "", owner); status != 200 || out["redirect_host"] != "127.0.0.1:5000" {
 			t.Errorf("another port: %d %v", status, out)
@@ -503,7 +465,7 @@ func TestMcpConsent(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, sig, _ := strings.Cut(client, ".")
-		forged := base64.RawURLEncoding.EncodeToString([]byte(`{"n":"Other","r":["`+mcpCallback+`"],"a":"mira/o"}`)) + "." + sig
+		forged := base64.RawURLEncoding.EncodeToString([]byte(`{"n":"Other","r":["`+mcpCallback+`"]}`)) + "." + sig
 		for name, c := range map[string]struct {
 			query, decision, token string
 			want                   int
@@ -514,10 +476,15 @@ func TestMcpConsent(t *testing.T) {
 			"another redirect":        {st.query(client, "https://evil.example/cb"), "allow", owner, 400},
 			"a forged client":         {st.query(forged, mcpCallback), "allow", owner, 400},
 			"no PKCE":                 {strings.Replace(good, "S256", "plain", 1), "allow", owner, 400},
-			"another resource":        {strings.Replace(good, "%2Fmira%2Fo", "%2Fmira%2Fp", 1), "allow", owner, 400},
+			"another resource":        {strings.Replace(good, "%2Fmcp", "%2Fother", 1), "allow", owner, 400},
 		} {
 			if status, out := st.consent(t, c.query, c.decision, c.token); status != c.want || out["redirect_url"] != nil {
 				t.Errorf("%s: %d %v, want %d", name, status, out, c.want)
+			}
+		}
+		for name, members := range map[string][]string{"nobody chosen": {}, "an unknown member": {"mira", "m-none"}} {
+			if status, out := st.choose(t, good, "allow", owner, members, true); status != 422 {
+				t.Errorf("%s: %d %v, want 422", name, status, out)
 			}
 		}
 	})
@@ -565,7 +532,7 @@ func TestMcpToken(t *testing.T) {
 		st := newMcpStack(t)
 		_, first := st.connect(t, "Claude")
 		status, out := st.token(t, first)
-		if status != 200 || st.send(t, "o", out["access_token"].(string)) != 200 {
+		if status != 200 || st.send(t, out["access_token"].(string)) != 200 {
 			t.Fatalf("refresh answered %d %v", status, out)
 		}
 		// Two refreshes sent at once: the tool may keep either answer.
@@ -573,7 +540,7 @@ func TestMcpToken(t *testing.T) {
 		if status != 200 || repeat["refresh_token"] != out["refresh_token"] {
 			t.Errorf("a repeat within a minute: %d, the same refresh token %v", status, repeat["refresh_token"] == out["refresh_token"])
 		}
-		if _, err := st.dal.wdb.Exec(`UPDATE webhook_mcp_connection SET rotated_ts = rotated_ts - 61`); err != nil {
+		if _, err := st.dal.wdb.Exec(`UPDATE ai_tool_connection SET rotated_ts = rotated_ts - 61`); err != nil {
 			t.Fatal(err)
 		}
 		if status, out := st.token(t, first); status != 400 || out["error"] != "invalid_grant" {
@@ -591,7 +558,7 @@ func TestMcpToken(t *testing.T) {
 			if status, out := st.token(t, first); status != want {
 				t.Errorf("use %d of the old token, %d seconds after the first: %d %v, want %d", i+1, i*40, status, out, want)
 			}
-			if _, err := st.dal.wdb.Exec(`UPDATE webhook_mcp_connection SET rotated_ts = rotated_ts - 40`); err != nil {
+			if _, err := st.dal.wdb.Exec(`UPDATE ai_tool_connection SET rotated_ts = rotated_ts - 40`); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -605,7 +572,7 @@ func TestMcpToken(t *testing.T) {
 		if status != 200 {
 			t.Fatalf("second refresh answered %d %v", status, r2)
 		}
-		id := st.connections(t, "o")[0].ID
+		id := st.connections(t)[0].ID
 		if err := st.dal.RotateMcpRefresh(id, mcpHash(r0.Get("refresh_token")), mcpHash(r1["refresh_token"].(string)), nowSecs()); err != nil {
 			t.Fatal(err)
 		}
@@ -628,14 +595,11 @@ func TestMcpUnderChannelEnforce(t *testing.T) {
 		}
 		return code, out
 	}
-	if code, out := viaChannel("POST", "/api/members/mira/webhooks", `{"endpoint_id":"o","platform":"mcp_oauth"}`); code != 200 {
-		t.Fatalf("create: %d %v", code, out)
-	}
 	// Registered before the switch: a tool keeps its client_id and never
 	// registers again by itself.
 	client := st.register(t, "Claude")
 	owner = js.turnOnThroughChannel(t, owner)
-	if code, _ := js.call(t, "GET", "/.well-known/oauth-protected-resource/mcp/mira/o", ""); code != 200 {
+	if code, _ := js.call(t, "GET", "/.well-known/oauth-protected-resource/mcp", ""); code != 200 {
 		t.Errorf("direct discovery answered %d", code)
 	}
 	st.register(t, "registered directly")
@@ -643,7 +607,7 @@ func TestMcpUnderChannelEnforce(t *testing.T) {
 	if status, out := st.consent(t, query, "allow", owner); status != 403 || out["error"].(map[string]any)["code"] != "channel_required" {
 		t.Errorf("a direct Allow: %d %v, want 403 channel_required", status, out)
 	}
-	body, _ := json.Marshal(map[string]string{"member_id": "mira", "endpoint_id": "o", "query": query, "decision": "allow"})
+	body, _ := json.Marshal(map[string]any{"member_ids": []string{"mira"}, "query": query, "decision": "allow"})
 	code, out := viaChannel("POST", "/api/mcp-consents", string(body))
 	if code != 200 {
 		t.Fatalf("Allow through the channel: %d %v", code, out)
@@ -654,7 +618,7 @@ func TestMcpUnderChannelEnforce(t *testing.T) {
 	if status != 200 {
 		t.Fatalf("direct token exchange: %d %v", status, tokens)
 	}
-	if got := st.send(t, "o", tokens["access_token"].(string)); got != 200 {
+	if got := st.send(t, tokens["access_token"].(string)); got != 200 {
 		t.Errorf("direct message answered %d", got)
 	}
 }

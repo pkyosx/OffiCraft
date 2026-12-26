@@ -2918,27 +2918,6 @@ export interface paths {
         patch: operations["handle_update_webhook_api_members__member_id__webhooks__endpoint_id__patch"];
         trace?: never;
     };
-    "/api/members/{member_id}/webhooks/{endpoint_id}/connections/{connection_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Disconnect one AI tool from an MCP endpoint.
-         * @description - The tool's next message is refused; its tokens never work again. Other connections of the endpoint are untouched.
-         *     - Returns the endpoint with its remaining connections. 404 if the member, the endpoint or the connection is absent.
-         */
-        delete: operations["handle_disconnect_mcp_tool_api_members__member_id__webhooks__endpoint_id__connections__connection_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/members/{member_id}/webhooks/{endpoint_id}/requests": {
         parameters: {
             query?: never;
@@ -5064,7 +5043,7 @@ export interface paths {
          * @description - Identity and purpose come SOLELY from the `?t=` token; the path cannot forge them.
          *     - The payload arrives as ONE chat message to the member and never wakes it.
          *     - Unknown, disabled and missing tokens all answer the SAME silent 200 — you cannot probe for one.
-         *     - Verification by platform: `slack` (challenge echo + X-Slack-Signature), `github` (X-Hub-Signature-256); a failure is silently discarded, and so is every call with an `mcp_oauth` endpoint's token.
+         *     - Verification by platform: `slack` (challenge echo + X-Slack-Signature), `github` (X-Hub-Signature-256); a failure is silently discarded.
          *     - A body over the 1 MiB cap is REFUSED 413 before the token is looked at — nothing is delivered and nothing is truncated.
          *     - A repeated `t` parameter is REFUSED 422 before any other check, the size cap included — nothing is delivered and nothing is recorded.
          *     - A body the sender cuts off mid-upload is REFUSED 500 — the part that did arrive is never delivered and never recorded, and the read error reaches the server log only.
@@ -5077,7 +5056,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/mcp/{member_id}/{endpoint_id}": {
+    "/mcp": {
         parameters: {
             query?: never;
             header?: never;
@@ -5087,22 +5066,22 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * MCP server of one `mcp_oauth` webhook endpoint (Streamable HTTP, stateless).
-         * @description - For AI tools such as Claude, not for the console or members. The body is ONE JSON-RPC 2.0 message of at most 256 KiB; a notification answers 202 with no body.
-         *     - Methods: `initialize`, `ping`, `tools/list`, `tools/call`. The only tool is `send_message`: it delivers one chat message to the endpoint's member, exactly as `POST /in` does, and reads nothing back.
-         *     - Needs an access token from this endpoint's own token route as `Authorization: Bearer`. Without a valid one: 401, with a `WWW-Authenticate` header that names the protected-resource document.
-         *     - The connection and the endpoint are read again for every message, so a disconnected tool or a disabled endpoint is refused at once.
-         *     - 404 when there is no enabled `mcp_oauth` endpoint at this address.
+         * MCP server for AI tools the owner allowed (Streamable HTTP, stateless).
+         * @description - For AI tools such as Claude, not for the console or members (those use `/api/mcp`). The body is ONE JSON-RPC 2.0 message of at most 256 KiB; a notification answers 202 with no body.
+         *     - Methods: `initialize`, `ping`, `tools/list`, `tools/call`. Tools: `connect_member`, `send_message` and, when the owner allowed reading, `read_replies`. They reach only the members the owner chose, and read only what those members wrote to the owner and the reply cards they are waiting on.
+         *     - `send_message` and `read_replies` can hold the answer until the member replies, for at most 90 seconds.
+         *     - Needs an access token from `/oauth/token` as `Authorization: Bearer`. Without a valid one: 401, with a `WWW-Authenticate` header that names the protected-resource document.
+         *     - The connection is read again for every call, so a disconnected tool is refused at once.
          *     - Reachable directly while enforce mode is on.
          */
-        post: operations["handle_mcp_inlet_mcp__member_id___endpoint_id__post"];
+        post: operations["handle_mcp_inlet_mcp_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/.well-known/oauth-protected-resource/mcp/{member_id}/{endpoint_id}": {
+    "/.well-known/oauth-protected-resource/mcp": {
         parameters: {
             query?: never;
             header?: never;
@@ -5110,11 +5089,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * OAuth protected-resource metadata of one MCP endpoint (RFC 9728).
-         * @description - Public: tells an AI tool which authorization server to use for this MCP address.
-         *     - 404 when there is no enabled `mcp_oauth` endpoint at this address.
+         * OAuth protected-resource metadata of the MCP server for AI tools (RFC 9728).
+         * @description - Public: tells an AI tool which authorization server to use.
          */
-        get: operations["handle_mcp_resource_metadata__well_known_oauth_protected_resource_mcp__member_id___endpoint_id__get"];
+        get: operations["handle_mcp_resource_metadata__well_known_oauth_protected_resource_mcp_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5123,7 +5101,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/.well-known/oauth-authorization-server/oauth/{member_id}/{endpoint_id}": {
+    "/.well-known/oauth-authorization-server/oauth": {
         parameters: {
             query?: never;
             header?: never;
@@ -5131,11 +5109,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * OAuth authorization-server metadata of one MCP endpoint (RFC 8414).
-         * @description - Public. Every MCP endpoint is its own issuer. `authorization_endpoint` is a console page (`/oauth/{member_id}/{endpoint_id}/authorize`), not an API route.
-         *     - 404 when there is no enabled `mcp_oauth` endpoint at this address.
+         * OAuth authorization-server metadata for AI tools (RFC 8414).
+         * @description - Public. `authorization_endpoint` is a console page (`/oauth/authorize`), not an API route.
          */
-        get: operations["handle_mcp_issuer_metadata__well_known_oauth_authorization_server_oauth__member_id___endpoint_id__get"];
+        get: operations["handle_mcp_issuer_metadata__well_known_oauth_authorization_server_oauth_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5144,7 +5121,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/oauth/{member_id}/{endpoint_id}/register": {
+    "/oauth/register": {
         parameters: {
             query?: never;
             header?: never;
@@ -5154,19 +5131,19 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Register an AI tool as an OAuth client of one MCP endpoint (RFC 7591).
+         * Register an AI tool as an OAuth client (RFC 7591).
          * @description - Public. Reads `client_name` and `redirect_uris` from a JSON body and ignores other fields; each redirect must be https, or http on the tool's own computer.
          *     - Nothing is stored: the returned `client_id` is the registration itself, signed by the station. It grants nothing until the owner allows a connection.
-         *     - Errors use the OAuth shape (`error`, `error_description`); 404 when there is no enabled `mcp_oauth` endpoint at this address.
+         *     - Errors use the OAuth shape (`error`, `error_description`).
          */
-        post: operations["handle_mcp_register_oauth__member_id___endpoint_id__register_post"];
+        post: operations["handle_mcp_register_oauth_register_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/oauth/{member_id}/{endpoint_id}/token": {
+    "/oauth/token": {
         parameters: {
             query?: never;
             header?: never;
@@ -5178,10 +5155,10 @@ export interface paths {
         /**
          * Exchange a one-time code or a refresh token for an access token (RFC 6749).
          * @description - Public, form-encoded. `authorization_code` needs the code the owner's Allow produced (valid 5 minutes, usable once) and its PKCE `code_verifier`; `refresh_token` replaces the refresh token on every use, and the replaced one still works for one minute.
-         *     - The access token is valid for one hour, only at this endpoint's MCP address, and is not a credential for any `/api/` route.
-         *     - Errors use the OAuth shape (`error`, `error_description`); 404 when there is no enabled `mcp_oauth` endpoint at this address.
+         *     - The access token is valid for one hour, only at `/mcp`, and is not a credential for any `/api/` route.
+         *     - Errors use the OAuth shape (`error`, `error_description`).
          */
-        post: operations["handle_mcp_token_oauth__member_id___endpoint_id__token_post"];
+        post: operations["handle_mcp_token_oauth_token_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5198,13 +5175,54 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Read or answer an AI tool's request to connect to an MCP endpoint.
-         * @description - Owner only: the console's Allow page (`/oauth/{member_id}/{endpoint_id}/authorize`) calls it with that page's query string.
-         *     - Without `decision` it only says who is asking and where the browser goes next. With `allow` or `deny` it also returns `redirect_url`, which carries a one-time code or the refusal back to the tool.
-         *     - 404 when there is no enabled `mcp_oauth` endpoint at that address; 400 when the request is incomplete, was not registered here, or asks for an unsupported way to sign in.
+         * Read or answer an AI tool's request to connect.
+         * @description - Owner only: the console's Allow page (`/oauth/authorize`) calls it with that page's query string.
+         *     - Without `decision` it only says who is asking, where the browser goes next and which members can be chosen. `allow` needs at least one of them in `member_ids`. An answer also returns `redirect_url`, which carries a one-time code or the refusal back to the tool.
+         *     - 400 when the request is incomplete, was not registered here, or asks for an unsupported way to sign in; 422 when a chosen member does not exist.
          */
         post: operations["handle_answer_mcp_consent_api_mcp_consents_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp-connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the AI tools the owner allowed.
+         * @description - Oldest first. Their credentials are on no wire.
+         */
+        get: operations["handle_list_mcp_connections_api_mcp_connections_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp-connections/{connection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect one AI tool.
+         * @description - The tool's next call is refused; its tokens never work again.
+         *     - Returns the remaining connections. 404 if the connection is absent.
+         */
+        delete: operations["handle_disconnect_mcp_tool_api_mcp_connections__connection_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -8565,80 +8583,6 @@ export interface components {
             last_read_ts: number;
             /** Peer */
             peer: string;
-        };
-        /**
-         * McpConnectionDTO
-         * @description One AI tool the owner allowed to send messages through an `mcp_oauth` webhook endpoint. Its credentials are on no wire.
-         */
-        McpConnectionDTO: {
-            /**
-             * Client Name
-             * @description The name the tool gave itself; may be empty.
-             */
-            client_name: string;
-            /**
-             * Created Ts
-             * @description When the owner's Allow was turned into a connection.
-             */
-            created_ts: number;
-            /**
-             * Id
-             * @description Address of the disconnect route.
-             */
-            id: string;
-            /**
-             * Last Used Ts
-             * @description When it last sent a message; 0.0 when it never has.
-             * @default 0
-             */
-            last_used_ts: number;
-        };
-        /**
-         * McpConsentDTO
-         * @description What the Allow page shows, and after an answer where the browser goes.
-         */
-        McpConsentDTO: {
-            /**
-             * Client Name
-             * @description The name the tool gave itself; not verified, may be empty.
-             */
-            client_name: string;
-            /**
-             * Member Name
-             * @description Who the tool's messages would go to.
-             */
-            member_name: string;
-            /**
-             * Redirect Host
-             * @description The site the browser returns to.
-             */
-            redirect_host: string;
-            /**
-             * Redirect Url
-             * @description Set only when a `decision` was sent.
-             * @default
-             */
-            redirect_url: string;
-        };
-        /**
-         * McpConsentRequestDTO
-         * @description A tool's request to connect, as the Allow page received it, and the owner's answer.
-         */
-        McpConsentRequestDTO: {
-            /**
-             * Decision
-             * @description Omit to read the request without answering it.
-             */
-            decision?: ("allow" | "deny") | null;
-            /** Endpoint Id */
-            endpoint_id: string;
-            /** Member Id */
-            member_id: string;
-            /**
-             * Query
-             * @description The Allow page's query string, unchanged.
-             */
-            query: string;
         };
         /**
          * MemberActivateDTO
@@ -14257,14 +14201,14 @@ export interface components {
             endpoint_id: string;
             /**
              * Platform
-             * @description Verification preset for the public `/in` inlet. Omit or `generic` = current behaviour (URL token only). `slack`/`github` = the server applies that platform's preset: the Slack url_verification challenge handshake and X-Slack-Signature HMAC, or the GitHub X-Hub-Signature-256 HMAC. Immutable after creation. `mcp_oauth` = the endpoint takes nothing on `/in`; AI tools connect to `/mcp/{member_id}/{endpoint_id}` instead, after the owner allows each one.
+             * @description Verification preset for the public `/in` inlet. Omit or `generic` = current behaviour (URL token only). `slack`/`github` = the server applies that platform's preset: the Slack url_verification challenge handshake and X-Slack-Signature HMAC, or the GitHub X-Hub-Signature-256 HMAC. Immutable after creation.
              */
-            platform?: ("generic" | "slack" | "github" | "mcp_oauth") | null;
+            platform?: ("generic" | "slack" | "github") | null;
             /** Purpose */
             purpose?: string | null;
             /**
              * Signing Secret
-             * @description Write-only shared secret for HMAC verification (accepted on create, NEVER echoed back). Slack: the Signing Secret from the app's Basic Information page. GitHub: the secret set when creating the webhook. REQUIRED when `platform` is `slack` or `github`; ignored for `generic` and `mcp_oauth`.
+             * @description Write-only shared secret for HMAC verification (accepted on create, NEVER echoed back). Slack: the Signing Secret from the app's Basic Information page. GitHub: the secret set when creating the webhook. REQUIRED when `platform` is `slack` or `github`; ignored for `generic`.
              */
             signing_secret?: string | null;
         };
@@ -14273,12 +14217,6 @@ export interface components {
          * @description API representation of one webhook_endpoint (M4 回呼端點, §1). Carries the durable fields the member-detail panel renders. The `token` is the opaque secret the public `/in` inlet identifies (member · endpoint · purpose) by; it rides THIS authenticated wire so the panel can compose + copy the callback URL (the UI masks it visually; copy yields the full URL). It is NEVER on any PUBLIC wire, and since T-5336 this operation requires the admin_agent floor, so a plain agent token cannot read it either. `endpoint_id` is the user-chosen, per-member-unique, immutable address key; `purpose` is editable free text; `status` is the enabled/disabled revocation toggle.
          */
         WebhookEndpointDTO: {
-            /**
-             * Connections
-             * @description The AI tools connected to an `mcp_oauth` endpoint, oldest first; empty for every other platform.
-             * @default []
-             */
-            connections: components["schemas"]["McpConnectionDTO"][];
             /**
              * Created Ts
              * @default 0
@@ -14318,11 +14256,11 @@ export interface components {
             last_received_ts: number;
             /**
              * Platform
-             * @description The endpoint's verification preset (`generic`, `slack`, `github` or `mcp_oauth`), fixed at creation.
+             * @description The endpoint's verification preset (`generic`, `slack`, or `github`), fixed at creation.
              * @default generic
              * @enum {string}
              */
-            platform: "generic" | "slack" | "github" | "mcp_oauth";
+            platform: "generic" | "slack" | "github";
             /**
              * Purpose
              * @default
@@ -15132,6 +15070,108 @@ export interface components {
             doc_id: string;
             /** Versions */
             versions: components["schemas"]["SharedDocVersionDTO"][];
+        };
+        /**
+         * McpConnectionDTO
+         * @description One AI tool the owner allowed. Its credentials are on no wire.
+         */
+        McpConnectionDTO: {
+            /**
+             * Can Read
+             * @description Whether it may read what its members wrote to the owner, and their waiting reply cards.
+             */
+            can_read: boolean;
+            /**
+             * Client Name
+             * @description The name the tool gave itself; may be empty.
+             */
+            client_name: string;
+            /**
+             * Created Ts
+             * @description When the owner's Allow was turned into a connection.
+             */
+            created_ts: number;
+            /**
+             * Id
+             * @description Address of the disconnect route.
+             */
+            id: string;
+            /**
+             * Last Used Ts
+             * @description When it last called a tool; 0.0 when it never has.
+             * @default 0
+             */
+            last_used_ts: number;
+            /**
+             * Members
+             * @description The members it may talk to.
+             */
+            members: components["schemas"]["McpMemberDTO"][];
+        };
+        /**
+         * McpConsentDTO
+         * @description What the Allow page shows, and after an answer where the browser goes.
+         */
+        McpConsentDTO: {
+            /**
+             * Client Name
+             * @description The name the tool gave itself; not verified, may be empty.
+             */
+            client_name: string;
+            /**
+             * Members
+             * @description Every member that can be chosen.
+             */
+            members: components["schemas"]["McpMemberDTO"][];
+            /**
+             * Redirect Host
+             * @description The site the browser returns to.
+             */
+            redirect_host: string;
+            /**
+             * Redirect Url
+             * @description Set only when a `decision` was sent.
+             * @default
+             */
+            redirect_url: string;
+        };
+        /**
+         * McpConsentRequestDTO
+         * @description A tool's request to connect, as the Allow page received it, and the owner's answer.
+         */
+        McpConsentRequestDTO: {
+            /**
+             * Can Read
+             * @description Let it read those members' messages to the owner and their waiting reply cards; read only with `allow`.
+             * @default false
+             */
+            can_read: boolean;
+            /**
+             * Decision
+             * @description Omit to read the request without answering it.
+             */
+            decision?: ("allow" | "deny") | null;
+            /**
+             * Member Ids
+             * @description The members the tool may talk to; read only with `allow`.
+             * @default []
+             */
+            member_ids: string[];
+            /**
+             * Query
+             * @description The Allow page's query string, unchanged.
+             */
+            query: string;
+        };
+        /**
+         * McpMemberDTO
+         * @description A member an AI tool may talk to.
+         */
+        McpMemberDTO: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
         };
     };
     responses: never;
@@ -21208,57 +21248,6 @@ export interface operations {
             };
         };
     };
-    handle_disconnect_mcp_tool_api_members__member_id__webhooks__endpoint_id__connections__connection_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                member_id: string;
-                endpoint_id: string;
-                connection_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WebhookEndpointDTO"];
-                };
-            };
-            /** @description Validation error (unified error envelope). */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
-                };
-            };
-            /** @description Client error (unified error envelope). */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
-                };
-            };
-            /** @description Server error (unified error envelope). */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
-                };
-            };
-        };
-    };
     handle_list_webhook_requests_api_members__member_id__webhooks__endpoint_id__requests_get: {
         parameters: {
             query?: never;
@@ -26448,14 +26437,11 @@ export interface operations {
             };
         };
     };
-    handle_mcp_inlet_mcp__member_id___endpoint_id__post: {
+    handle_mcp_inlet_mcp_post: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                member_id: string;
-                endpoint_id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -26496,14 +26482,11 @@ export interface operations {
             };
         };
     };
-    handle_mcp_resource_metadata__well_known_oauth_protected_resource_mcp__member_id___endpoint_id__get: {
+    handle_mcp_resource_metadata__well_known_oauth_protected_resource_mcp_get: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                member_id: string;
-                endpoint_id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -26537,14 +26520,11 @@ export interface operations {
             };
         };
     };
-    handle_mcp_issuer_metadata__well_known_oauth_authorization_server_oauth__member_id___endpoint_id__get: {
+    handle_mcp_issuer_metadata__well_known_oauth_authorization_server_oauth_get: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                member_id: string;
-                endpoint_id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -26578,14 +26558,11 @@ export interface operations {
             };
         };
     };
-    handle_mcp_register_oauth__member_id___endpoint_id__register_post: {
+    handle_mcp_register_oauth_register_post: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                member_id: string;
-                endpoint_id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -26619,14 +26596,11 @@ export interface operations {
             };
         };
     };
-    handle_mcp_token_oauth__member_id___endpoint_id__token_post: {
+    handle_mcp_token_oauth_token_post: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                member_id: string;
-                endpoint_id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -26689,6 +26663,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_list_mcp_connections_api_mcp_connections_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpConnectionDTO"][];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_disconnect_mcp_tool_api_mcp_connections__connection_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpConnectionDTO"][];
                 };
             };
             /** @description Client error (unified error envelope). */

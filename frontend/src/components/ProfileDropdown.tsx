@@ -19,6 +19,7 @@ import {
 import { InlineEdit } from "./InlineEdit";
 import { PasskeysPanel } from "./PasskeysPanel";
 import { CONSOLE_SHELL } from "../consoleShell/mode";
+import { AiToolsPanel } from "./AiToolsPanel";
 import { ChannelPanel } from "./ChannelPanel";
 import { ConsoleShellChangeStation, shellStationHost } from "./ConsoleShellStation";
 import { useChannelStatusContext } from "../hooks/useChannelStatus";
@@ -55,7 +56,8 @@ type View =
   | "password"
   | "mfa"
   | "passkeys"
-  | "channel";
+  | "channel"
+  | "aiTools";
 
 /**
  * Profile menu that drops from the topbar profile pill.
@@ -584,6 +586,22 @@ export function ProfileDropdown({
             <span className="profile-dd__row-body"><span className="profile-dd__row-title">{t.channel.menuTitle}</span><span className="profile-dd__row-sub">{channelStatus === null ? "" : channelStatus.enforce ? t.channel.enforced : t.channel.notEnforced}</span></span>
             <ChevronRightIcon size={16} className="profile-dd__row-chevron" />
           </button>
+
+          <button type="button" className="profile-dd__row" data-testid="profile-ai-tools-row" onClick={() => setView("aiTools")}>
+            <span className="profile-dd__row-icon"><GearIcon size={16} /></span>
+            <span className="profile-dd__row-body"><span className="profile-dd__row-title">{t.aiTools.title}</span></span>
+            <ChevronRightIcon size={16} className="profile-dd__row-chevron" />
+          </button>
+        </>
+      )}
+
+      {view === "aiTools" && (
+        <>
+          <button type="button" className="profile-dd__back" onClick={() => setView("security")}>
+            <ChevronLeftIcon size={16} />
+            <span>{t.aiTools.title}</span>
+          </button>
+          <AiToolsPanel />
         </>
       )}
 

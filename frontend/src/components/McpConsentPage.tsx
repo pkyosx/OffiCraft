@@ -1,25 +1,25 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
-import type { McpConsent, McpConsentRequest } from "../api/adapter";
+import type { McpConsent } from "../api/adapter";
 import { isHttpStatus } from "../api/errors";
 import { useI18n } from "../i18n";
 import { LoginBrand } from "./BrandLogo";
 import "./mcp-consent.css";
 
-type Failure = "gone" | "bad" | "other";
+type Failure = "bad" | "other";
 
 function failureOf(err: unknown): Failure {
-  if (isHttpStatus(err, 404)) return "gone";
   if (isHttpStatus(err, 400)) return "bad";
   return "other";
 }
 
-/** The owner's answer to an AI tool that asks to send messages to a member. */
+/** The owner's answer to an AI tool that asks to talk to members: which ones,
+ * and whether it may read their replies. */
 export function McpConsentPage({
-  request,
+  query,
   goTo = (url) => window.location.replace(url),
 }: {
-  request: McpConsentRequest;
+  query: string;
   goTo?: (url: string) => void;
 }) {
   const { t } = useI18n();
@@ -27,6 +27,8 @@ export function McpConsentPage({
   const [consent, setConsent] = useState<McpConsent | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [canRead, setCanRead] = useState(false);
 
   useEffect(() => {
     document.title = c.pageTitle;
@@ -36,7 +38,7 @@ export function McpConsentPage({
     let alive = true;
     setFailure(null);
     api
-      .answerMcpConsent(request)
+      .answerMcpConsent(query)
       .then((next) => {
         if (alive) setConsent(next);
       })
@@ -46,13 +48,17 @@ export function McpConsentPage({
     return () => {
       alive = false;
     };
-  }, [request]);
+  }, [query]);
   useEffect(load, [load]);
 
   async function answer(decision: "allow" | "deny") {
     setBusy(true);
     try {
-      goTo((await api.answerMcpConsent(request, decision)).redirectUrl);
+      const said =
+        decision === "allow"
+          ? ({ decision, memberIds: chosen, canRead } as const)
+          : ({ decision } as const);
+      goTo((await api.answerMcpConsent(query, said)).redirectUrl);
     } catch (err) {
       setFailure(failureOf(err));
       setBusy(false);
@@ -66,11 +72,7 @@ export function McpConsentPage({
           <LoginBrand />
           <h1 className="mcp-consent__title">{c.failedTitle}</h1>
           <p>
-            {failure === "gone"
-              ? c.endpointGone
-              : failure === "bad"
-                ? c.badRequest
-                : c.failed}
+            {failure === "bad" ? c.badRequest : c.failed}
           </p>
           {failure === "other" && (
             <div className="mcp-consent__actions">
@@ -90,15 +92,32 @@ export function McpConsentPage({
       <div className="login__card mcp-consent" data-testid="mcp-consent">
         <LoginBrand />
         <h1 className="mcp-consent__title">
-          {c.title(consent.clientName || c.unnamedTool, consent.memberName)}
+          {c.title(consent.clientName || c.unnamedTool)}
         </h1>
-        <p>
-          <strong>{c.canLabel}</strong>
-          {c.can}
-          <br />
-          <strong>{c.cannotLabel}</strong>
-          {c.cannot}
-        </p>
+        <fieldset className="mcp-consent__choices">
+          <legend>{c.membersLabel}</legend>
+          {consent.members.map((m) => (
+            <label key={m.id}>
+              <input
+                type="checkbox"
+                checked={chosen.includes(m.id)}
+                onChange={(e) =>
+                  setChosen(e.target.checked ? [...chosen, m.id] : chosen.filter((id) => id !== m.id))
+                }
+              />
+              {m.name}
+            </label>
+          ))}
+        </fieldset>
+        <fieldset className="mcp-consent__choices">
+          <legend>{c.readLabel}</legend>
+          <label>
+            <input type="checkbox" checked={canRead} onChange={(e) => setCanRead(e.target.checked)} />
+            {c.read}
+          </label>
+          <p>{c.readNote}</p>
+        </fieldset>
+        <p>{c.cannot}</p>
         <p>
           {c.returnLead}
           <strong>{consent.redirectHost}</strong>
@@ -117,7 +136,7 @@ export function McpConsentPage({
           <button
             type="button"
             className="btn mcp-consent__allow"
-            disabled={busy}
+            disabled={busy || chosen.length === 0}
             onClick={() => void answer("allow")}
           >
             {c.allow}

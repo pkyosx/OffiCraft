@@ -1527,12 +1527,12 @@ func TestNewWebhookEndpointDTO(t *testing.T) {
 			LastReceivedTS: 200, DeliveredCount: 7, DroppedCount: 2,
 			LastDropReason: "sig_failed",
 		}
-		got := newWebhookEndpointDTO(e, nil)
+		got := newWebhookEndpointDTO(e)
 		want := webhookEndpointDTO{
 			EndpointID: "deploy-bot", Purpose: "CI", Status: "enabled", CreatedTS: 100,
 			Token: "wht-abc", Platform: "slack", HasSigningSecret: true,
 			LastReceivedTS: 200, DeliveredCount: 7, DroppedCount: 2,
-			LastDropReason: "sig_failed", Connections: []mcpConnectionDTO{},
+			LastDropReason: "sig_failed",
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("newWebhookEndpointDTO:\n got %+v\nwant %+v", got, want)
@@ -1542,18 +1542,18 @@ func TestNewWebhookEndpointDTO(t *testing.T) {
 	t.Run("the secret is reduced to a yes and the owning member id is not part of the payload at all", func(t *testing.T) {
 		e := WebhookEndpoint{Token: "wht-abc", MemberID: "ann", EndpointID: "e1",
 			SigningSecret: "s3cr3t", Platform: WebhookPlatformGithub}
-		got := newWebhookEndpointDTO(e, nil)
+		got := newWebhookEndpointDTO(e)
 		want := webhookEndpointDTO{EndpointID: "e1", Token: "wht-abc", Platform: "github",
-			HasSigningSecret: true, Connections: []mcpConnectionDTO{}}
+			HasSigningSecret: true}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("newWebhookEndpointDTO(secret + member id):\n got %+v\nwant %+v", got, want)
 		}
 	})
 
 	t.Run("a pre-platform row defaults to the generic preset, and no secret reports false", func(t *testing.T) {
-		got := newWebhookEndpointDTO(WebhookEndpoint{Token: "wht-1", EndpointID: "e1"}, nil)
+		got := newWebhookEndpointDTO(WebhookEndpoint{Token: "wht-1", EndpointID: "e1"})
 		want := webhookEndpointDTO{EndpointID: "e1", Token: "wht-1", Platform: "generic",
-			HasSigningSecret: false, Connections: []mcpConnectionDTO{}}
+			HasSigningSecret: false}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("newWebhookEndpointDTO(pre-platform row):\n got %+v\nwant %+v", got, want)
 		}

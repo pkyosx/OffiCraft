@@ -25,7 +25,6 @@ const createWebhook = vi.fn(
       deliveredCount: 0,
       droppedCount: 0,
       lastDropReason: "",
-      connections: [],
     };
     webhookStore.set(memberId, [...(webhookStore.get(memberId) ?? []), created]);
     return { ...created };

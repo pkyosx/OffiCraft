@@ -407,13 +407,6 @@
   },
   {
     "auth": "gated",
-    "mcp_tool": null,
-    "method": "DELETE",
-    "path": "/api/members/{member_id}/webhooks/{endpoint_id}/connections/{connection_id}",
-    "requires": "admin_agent"
-  },
-  {
-    "auth": "gated",
     "mcp_tool": "list_webhook_requests",
     "method": "GET",
     "path": "/api/members/{member_id}/webhooks/{endpoint_id}/requests",
@@ -465,35 +458,35 @@
     "auth": "public",
     "mcp_tool": null,
     "method": "POST",
-    "path": "/mcp/{member_id}/{endpoint_id}",
+    "path": "/mcp",
     "requires": "public"
   },
   {
     "auth": "public",
     "mcp_tool": null,
     "method": "GET",
-    "path": "/.well-known/oauth-protected-resource/mcp/{member_id}/{endpoint_id}",
+    "path": "/.well-known/oauth-protected-resource/mcp",
     "requires": "public"
   },
   {
     "auth": "public",
     "mcp_tool": null,
     "method": "GET",
-    "path": "/.well-known/oauth-authorization-server/oauth/{member_id}/{endpoint_id}",
+    "path": "/.well-known/oauth-authorization-server/oauth",
     "requires": "public"
   },
   {
     "auth": "public",
     "mcp_tool": null,
     "method": "POST",
-    "path": "/oauth/{member_id}/{endpoint_id}/register",
+    "path": "/oauth/register",
     "requires": "public"
   },
   {
     "auth": "public",
     "mcp_tool": null,
     "method": "POST",
-    "path": "/oauth/{member_id}/{endpoint_id}/token",
+    "path": "/oauth/token",
     "requires": "public"
   },
   {
@@ -502,6 +495,20 @@
     "method": "POST",
     "path": "/api/mcp-consents",
     "requires": "owner"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": null,
+    "method": "GET",
+    "path": "/api/mcp-connections",
+    "requires": "admin_agent"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": null,
+    "method": "DELETE",
+    "path": "/api/mcp-connections/{connection_id}",
+    "requires": "admin_agent"
   },
   {
     "auth": "gated",

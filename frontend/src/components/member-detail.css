@@ -1346,28 +1346,6 @@
   font-size: 12.5px;
   color: var(--color-danger);
 }
-.mp-webhook__tools {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.mp-webhook__tool {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-}
-.mp-webhook__toolinfo {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.mp-webhook__toolname {
-  font-weight: 600;
-  color: var(--color-text);
-  overflow-wrap: anywhere;
-}
 .mp-webhook__rotate {
   display: flex;
   flex-direction: column;

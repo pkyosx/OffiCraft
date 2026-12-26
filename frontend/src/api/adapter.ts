@@ -1723,8 +1723,7 @@ export interface RoleCreateResult {
 /** One webhook endpoint bound to a member (M4 回呼端點, view model of
  * `WebhookEndpointDTO`). `token` is the opaque secret the panel composes the
  * callback URL from — it arrives on this owner-facing wire only; the UI masks
- * it visually while copy yields the full URL. An `mcp_oauth` endpoint's address
- * holds no secret and does not use the token. `endpointId` is immutable after
+ * it visually while copy yields the full URL. `endpointId` is immutable after
  * creation; `purpose` is editable; `status` is the enabled/disabled toggle. */
 export interface WebhookEndpoint {
   endpointId: string;
@@ -1734,7 +1733,7 @@ export interface WebhookEndpoint {
   token: string;
   /** Verification preset fixed at creation (M4 §2). `generic` = URL-token only;
    * `slack`/`github` add the platform's challenge/HMAC verification. */
-  platform: WebhookPlatform;
+  platform: "generic" | "slack" | "github";
   /** Whether a signing secret is configured. The secret itself is NEVER echoed
    * on any wire — only this boolean (stricter than `token`). */
   hasSigningSecret: boolean;
@@ -1749,38 +1748,43 @@ export interface WebhookEndpoint {
   /** Coarse reason of the latest drop (`sig_failed` | `disabled` |
    * `member_gone`); "" = never dropped. */
   lastDropReason: string;
-  /** The AI tools connected to an `mcp_oauth` endpoint, oldest first. */
-  connections: McpConnection[];
 }
 
+/** The verification presets a webhook endpoint may bind to (M4 §2). */
 /** One AI tool the owner allowed (view model of `McpConnectionDTO`). */
 export interface McpConnection {
   id: string;
   /** What the tool calls itself; may be "". */
   clientName: string;
+  /** May it read what its members wrote to the owner? */
+  canRead: boolean;
+  members: McpMember[];
   createdTs: number;
-  /** 0 = it has never sent a message. */
+  /** 0 = it has never called a tool. */
   lastUsedTs: number;
 }
 
-/** A tool's request to connect, as the Allow page's address carries it. */
-export interface McpConsentRequest {
-  memberId: string;
-  endpointId: string;
-  query: string;
+export interface McpMember {
+  id: string;
+  name: string;
 }
+
+/** The owner's answer on the Allow page. */
+export type McpConsentAnswer =
+  | { decision: "deny" }
+  | { decision: "allow"; memberIds: string[]; canRead: boolean };
 
 /** View model of `McpConsentDTO`. */
 export interface McpConsent {
   clientName: string;
-  memberName: string;
+  /** Every member that can be chosen. */
+  members: McpMember[];
   redirectHost: string;
   /** Where to send the browser; "" until the owner has answered. */
   redirectUrl: string;
 }
 
-/** The verification presets a webhook endpoint may bind to (M4 §2). */
-export type WebhookPlatform = "generic" | "slack" | "github" | "mcp_oauth";
+export type WebhookPlatform = "generic" | "slack" | "github";
 
 /** One row of a webhook endpoint's /in debug ring buffer (view model of
  * `WebhookRequestLogDTO`; last 5 raw requests, newest first). `outcome` is
@@ -2365,22 +2369,16 @@ export interface Api {
     endpointId: string,
     patch: WebhookUpdate,
   ): Promise<WebhookEndpoint>;
+  /** The AI tools the owner allowed, oldest first (`GET /api/mcp-connections`). */
+  listMcpConnections(): Promise<McpConnection[]>;
+  /** Cut one off (`DELETE /api/mcp-connections/{id}`); answers those left. */
+  disconnectMcpTool(connectionId: string): Promise<McpConnection[]>;
+  /** Read an AI tool's request to connect (the Allow page's query string), or
+   * answer it (`POST /api/mcp-consents`, owner only). */
+  answerMcpConsent(query: string, answer?: McpConsentAnswer): Promise<McpConsent>;
   /** Permanently revoke a webhook endpoint
    * (`DELETE /api/members/{id}/webhooks/{endpointId}`) — the token dies. */
   deleteWebhook(memberId: string, endpointId: string): Promise<void>;
-  /** Cut one AI tool off an `mcp_oauth` endpoint
-   * (`DELETE /api/members/{id}/webhooks/{endpointId}/connections/{connectionId}`). */
-  disconnectMcpTool(
-    memberId: string,
-    endpointId: string,
-    connectionId: string,
-  ): Promise<void>;
-  /** Read an AI tool's request to connect, or answer it (`POST
-   * /api/mcp-consents`, owner only). Without `decision` nothing is decided. */
-  answerMcpConsent(
-    request: McpConsentRequest,
-    decision?: "allow" | "deny",
-  ): Promise<McpConsent>;
   /** The endpoint's /in debug ring buffer, newest first (last 5 raw requests;
    * `GET /api/members/{id}/webhooks/{endpointId}/requests`, owner/admin-agent). */
   listWebhookRequests(

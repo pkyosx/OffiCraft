@@ -44,7 +44,6 @@ const createWebhook = vi.fn(
       deliveredCount: 0,
       droppedCount: 0,
       lastDropReason: "",
-      connections: [],
     };
     store = [...store, created];
     return { ...created }; // never echo the secret
@@ -66,13 +65,6 @@ const updateWebhook = vi.fn(
   }
 );
 
-const disconnectMcpTool = vi.fn(
-  async (_memberId: string, endpointId: string, id: string) => {
-    const e = store.find((x) => x.endpointId === endpointId)!;
-    e.connections = e.connections.filter((c) => c.id !== id);
-  }
-);
-
 vi.mock("../api", () => ({
   api: {
     listWebhooks: () => Promise.resolve(store.map((e) => ({ ...e }))),
@@ -81,8 +73,6 @@ vi.mock("../api", () => ({
     updateWebhook: (memberId: string, endpointId: string, patch: WebhookUpdate) =>
       updateWebhook(memberId, endpointId, patch),
     deleteWebhook: () => Promise.resolve(),
-    disconnectMcpTool: (memberId: string, endpointId: string, id: string) =>
-      disconnectMcpTool(memberId, endpointId, id),
   },
 }));
 
@@ -99,7 +89,6 @@ beforeEach(() => {
   secretVault.clear();
   createWebhook.mockClear();
   updateWebhook.mockClear();
-  disconnectMcpTool.mockClear();
 });
 
 const w = zh.mp.webhook;
@@ -227,7 +216,6 @@ describe("WebhooksCard · webhook platform + signing secret", () => {
         deliveredCount: 0,
         droppedCount: 0,
         lastDropReason: "",
-        connections: [],
       },
     ];
     const utils = renderCard();
@@ -249,117 +237,5 @@ describe("WebhooksCard · webhook platform + signing secret", () => {
       expect(within(utils.container).queryByDisplayValue("rotated-secret-999")).toBeNull()
     );
     expect(utils.container.textContent).not.toContain("rotated-secret-999");
-  });
-});
-
-describe("WebhooksCard · MCP (OAuth)", () => {
-  const mcpEndpoint = (): WebhookEndpoint => ({
-    endpointId: "claude",
-    purpose: "",
-    status: "enabled",
-    createdTs: 0,
-    token: "mock-token-222222222222",
-    platform: "mcp_oauth",
-    hasSigningSecret: false,
-    lastReceivedTs: 0,
-    deliveredCount: 0,
-    droppedCount: 0,
-    lastDropReason: "",
-    connections: [
-      {
-        id: "mc-1",
-        clientName: "Claude",
-        createdTs: new Date(2024, 11, 26, 14, 18).getTime() / 1000,
-        lastUsedTs: Date.now() / 1000 - 125,
-      },
-      {
-        id: "mc-2",
-        clientName: "",
-        createdTs: new Date(2024, 11, 26, 15, 2).getTime() / 1000,
-        lastUsedTs: 0,
-      },
-    ],
-  });
-
-  it("is created without a secret, and the form says how to connect", async () => {
-    const utils = renderCard();
-    fireEvent.click(utils.getByTestId("mp-webhook-toggle"));
-    fireEvent.click(await utils.findByTestId("mp-webhook-add"));
-    fireEvent.change(utils.getByTestId("mp-webhook-platform-select"), {
-      target: { value: "mcp_oauth" },
-    });
-    expect(utils.getByText(w.helperMcpOauth)).toBeTruthy();
-    fireEvent.change(utils.getByPlaceholderText(w.endpointIdPlaceholder), {
-      target: { value: "claude" },
-    });
-    fireEvent.click(utils.getByTestId("mp-webhook-create"));
-    await waitFor(() =>
-      expect(createWebhook).toHaveBeenCalledWith("mira", {
-        endpointId: "claude",
-        purpose: "",
-        platform: "mcp_oauth",
-      })
-    );
-  });
-
-  it("shows and copies the whole address, which holds no key", async () => {
-    store = [mcpEndpoint()];
-    const writeText = vi.fn(async () => {});
-    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
-    const utils = renderCard();
-    fireEvent.click(utils.getByTestId("mp-webhook-toggle"));
-    expect(
-      await utils.findByText(`${window.location.host}/mcp/mira/claude`)
-    ).toBeTruthy();
-    fireEvent.click(utils.getByText("複製網址"));
-    await utils.findByText("已複製");
-    expect(writeText.mock.calls).toEqual([
-      [`${window.location.origin}/mcp/mira/claude`],
-    ]);
-    vi.unstubAllGlobals();
-  });
-
-  it("lists the connected tools and disconnects only the one that was pressed", async () => {
-    store = [mcpEndpoint()];
-    const utils = renderCard();
-    fireEvent.click(utils.getByTestId("mp-webhook-toggle"));
-    const claude = await utils.findByTestId("mp-webhook-tool-mc-1");
-    expect(claude.textContent).toBe(
-      "Claude2024/12/26 14:18 連接 · 2m 前送過訊息中斷連接"
-    );
-    expect(utils.getByTestId("mp-webhook-tool-mc-2").textContent).toBe(
-      "未命名的工具2024/12/26 15:02 連接 · 還沒送過訊息中斷連接"
-    );
-
-    fireEvent.click(within(claude).getByText("中斷連接"));
-    await waitFor(() =>
-      expect(utils.queryByTestId("mp-webhook-tool-mc-1")).toBeNull()
-    );
-    expect(disconnectMcpTool.mock.calls).toEqual([["mira", "claude", "mc-1"]]);
-    expect(utils.getByTestId("mp-webhook-tool-mc-2")).toBeTruthy();
-  });
-
-  it("says so when disconnecting fails, and keeps the tool in the list", async () => {
-    store = [mcpEndpoint()];
-    disconnectMcpTool.mockRejectedValueOnce(new Error("offline"));
-    const utils = renderCard();
-    fireEvent.click(utils.getByTestId("mp-webhook-toggle"));
-    const claude = await utils.findByTestId("mp-webhook-tool-mc-1");
-    fireEvent.click(within(claude).getByText("中斷連接"));
-    expect(await within(claude).findByText("中斷失敗，請再試一次。")).toBeTruthy();
-  });
-
-  it("shows a tool allowed in another tab once the owner is back", async () => {
-    const connected = mcpEndpoint();
-    store = [{ ...connected, connections: [] }];
-    const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
-    const utils = renderCard();
-    fireEvent.click(utils.getByTestId("mp-webhook-toggle"));
-    await utils.findByText("複製網址");
-    store = [connected];
-    hasFocus.mockReturnValue(true);
-    fireEvent.focus(window);
-    expect(await utils.findByTestId("mp-webhook-tool-mc-1")).toBeTruthy();
-    hasFocus.mockRestore();
   });
 });

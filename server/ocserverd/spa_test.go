@@ -94,7 +94,7 @@ func TestNewFallbackHandler(t *testing.T) {
 	})
 
 	t.Run("the page where the owner allows an AI tool is the console, and no site may frame it", func(t *testing.T) {
-		rec := request(http.MethodGet, "/oauth/kip/claude/authorize")
+		rec := request(http.MethodGet, "/oauth/authorize")
 		if got, want := rec.Body.String(), `<meta name="oc-channel-only" content="0" />INDEX`; rec.Code != http.StatusOK || got != want {
 			t.Fatalf("got %d %q, want 200 %q", rec.Code, got, want)
 		}

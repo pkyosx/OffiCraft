@@ -52,7 +52,6 @@ function mkEndpoint(over: Partial<WebhookEndpoint> = {}): WebhookEndpoint {
     deliveredCount: 0,
     droppedCount: 0,
     lastDropReason: "",
-    connections: [],
     ...over,
   };
 }

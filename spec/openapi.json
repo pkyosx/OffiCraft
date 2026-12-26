@@ -2117,46 +2117,46 @@
         "title": "ChannelJoinDTO",
         "type": "object"
       },
-        "ChannelMemberCredentialDTO": {
-          "additionalProperties": false,
-          "description": "Which member's credential the warden's local entry asks for (``POST /api/channel/member-credential``).",
-          "properties": {
-            "member_id": {
-              "title": "Member Id",
-              "type": "string"
-            }
-          },
-          "required": [
-            "member_id"
-          ],
-          "title": "ChannelMemberCredentialDTO",
-          "type": "object"
+      "ChannelMemberCredentialDTO": {
+        "additionalProperties": false,
+        "description": "Which member's credential the warden's local entry asks for (``POST /api/channel/member-credential``).",
+        "properties": {
+          "member_id": {
+            "title": "Member Id",
+            "type": "string"
+          }
         },
-        "ChannelMemberCredentialResultDTO": {
-          "additionalProperties": false,
-          "description": "A fresh member credential issued through the encrypted channel: the same claims and lifetime as the credential the warden's start command carries.",
-          "properties": {
-            "expires_in": {
-              "title": "Expires In",
-              "type": "integer"
-            },
-            "member_id": {
-              "title": "Member Id",
-              "type": "string"
-            },
-            "token": {
-              "title": "Token",
-              "type": "string"
-            }
+        "required": [
+          "member_id"
+        ],
+        "title": "ChannelMemberCredentialDTO",
+        "type": "object"
+      },
+      "ChannelMemberCredentialResultDTO": {
+        "additionalProperties": false,
+        "description": "A fresh member credential issued through the encrypted channel: the same claims and lifetime as the credential the warden's start command carries.",
+        "properties": {
+          "expires_in": {
+            "title": "Expires In",
+            "type": "integer"
           },
-          "required": [
-            "expires_in",
-            "member_id",
-            "token"
-          ],
-          "title": "ChannelMemberCredentialResultDTO",
-          "type": "object"
+          "member_id": {
+            "title": "Member Id",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
         },
+        "required": [
+          "expires_in",
+          "member_id",
+          "token"
+        ],
+        "title": "ChannelMemberCredentialResultDTO",
+        "type": "object"
+      },
       "ChangePasswordDTO": {
         "additionalProperties": false,
         "description": "Owner password change (`POST /api/auth/change-password`, owner-gated).\n`current_password` re-verified against the stored argon2id hash (401 on a\nmismatch). On success `auth.password_changed_at` is stamped: every owner\ntoken minted BEFORE the change (iat < changed_at) is refused from then on —\nthe response carries a fresh owner token for the current session. Agent and\nwarden tokens are unaffected.",
@@ -4323,116 +4323,6 @@
         "title": "MarkChatReadDTO",
         "type": "object"
       },
-      "McpConnectionDTO": {
-        "additionalProperties": false,
-        "description": "One AI tool the owner allowed to send messages through an `mcp_oauth` webhook endpoint. Its credentials are on no wire.",
-        "properties": {
-          "client_name": {
-            "title": "Client Name",
-            "type": "string",
-            "description": "The name the tool gave itself; may be empty."
-          },
-          "created_ts": {
-            "title": "Created Ts",
-            "type": "number",
-            "description": "When the owner's Allow was turned into a connection."
-          },
-          "id": {
-            "title": "Id",
-            "type": "string",
-            "description": "Address of the disconnect route."
-          },
-          "last_used_ts": {
-            "default": 0.0,
-            "title": "Last Used Ts",
-            "type": "number",
-            "description": "When it last sent a message; 0.0 when it never has."
-          }
-        },
-        "required": [
-          "client_name",
-          "created_ts",
-          "id"
-        ],
-        "title": "McpConnectionDTO",
-        "type": "object"
-      },
-      "McpConsentDTO": {
-        "additionalProperties": false,
-        "description": "What the Allow page shows, and after an answer where the browser goes.",
-        "properties": {
-          "client_name": {
-            "title": "Client Name",
-            "type": "string",
-            "description": "The name the tool gave itself; not verified, may be empty."
-          },
-          "member_name": {
-            "title": "Member Name",
-            "type": "string",
-            "description": "Who the tool's messages would go to."
-          },
-          "redirect_host": {
-            "title": "Redirect Host",
-            "type": "string",
-            "description": "The site the browser returns to."
-          },
-          "redirect_url": {
-            "default": "",
-            "title": "Redirect Url",
-            "type": "string",
-            "description": "Set only when a `decision` was sent."
-          }
-        },
-        "required": [
-          "client_name",
-          "member_name",
-          "redirect_host"
-        ],
-        "title": "McpConsentDTO",
-        "type": "object"
-      },
-      "McpConsentRequestDTO": {
-        "additionalProperties": false,
-        "description": "A tool's request to connect, as the Allow page received it, and the owner's answer.",
-        "properties": {
-          "decision": {
-            "anyOf": [
-              {
-                "enum": [
-                  "allow",
-                  "deny"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Decision",
-            "description": "Omit to read the request without answering it."
-          },
-          "endpoint_id": {
-            "title": "Endpoint Id",
-            "type": "string"
-          },
-          "member_id": {
-            "title": "Member Id",
-            "type": "string"
-          },
-          "query": {
-            "title": "Query",
-            "type": "string",
-            "description": "The Allow page's query string, unchanged."
-          }
-        },
-        "required": [
-          "endpoint_id",
-          "member_id",
-          "query"
-        ],
-        "title": "McpConsentRequestDTO",
-        "type": "object"
-      },
       "MemberActivateDTO": {
         "additionalProperties": false,
         "description": "Activate a member (§3.4 #12): write the owner's intent ``desired_state=\"online\"``\nunder desired-state reconciliation. ``machine_id`` optionally binds the member to\na machine by its STABLE machine id (the warden member's own id) — NOT a hand-typed\nhostname. This sets INTENT only — it does NOT flip ``online`` (the warden reports\nthat back). (The self-report ``session_id``/``pid`` params were removed — identity-\nfrom-token audit: they were never a target, only self-runtime metadata now gone.)",
@@ -4671,28 +4561,72 @@
             "type": "string"
           },
           "account": {
-            "anyOf": [{"type": "string"}, {"type": "null"}],
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Account"
           },
           "banked_cost": {
-            "anyOf": [{"type": "number"}, {"type": "null"}],
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Banked Cost"
           },
           "compaction_count": {
-            "anyOf": [{"type": "integer"}, {"type": "null"}],
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Compaction Count"
           },
           "context_pct": {
-            "anyOf": [{"type": "number"}, {"type": "null"}],
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Context Pct"
           },
           "cost": {
-            "anyOf": [{"type": "number"}, {"type": "null"}],
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Cost"
           },
-          "created_ts": {"title": "Created Ts", "type": "number"},
-          "creator_id": {"title": "Creator Id", "type": "string"},
-          "delegated_by": {"title": "Delegated By", "type": "string"},
+          "created_ts": {
+            "title": "Created Ts",
+            "type": "number"
+          },
+          "creator_id": {
+            "title": "Creator Id",
+            "type": "string"
+          },
+          "delegated_by": {
+            "title": "Delegated By",
+            "type": "string"
+          },
           "desired_machine_id": {
             "default": "m-server-self",
             "title": "Desired Machine Id",
@@ -4857,14 +4791,38 @@
             "title": "Schema Version",
             "type": "integer"
           },
-          "status": {"title": "Status", "type": "string"},
-          "task_created_ts": {"title": "Task Created Ts", "type": "number"},
-          "task_id": {"title": "Task Id", "type": "string"},
-          "task_no": {"title": "Task No", "type": "string"},
-          "task_status": {"title": "Task Status", "type": "string"},
-          "task_title": {"title": "Task Title", "type": "string"},
-          "task_type_key": {"title": "Task Type Key", "type": "string"},
-          "task_type_name": {"title": "Task Type Name", "type": "string"},
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "task_created_ts": {
+            "title": "Task Created Ts",
+            "type": "number"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          },
+          "task_no": {
+            "title": "Task No",
+            "type": "string"
+          },
+          "task_status": {
+            "title": "Task Status",
+            "type": "string"
+          },
+          "task_title": {
+            "title": "Task Title",
+            "type": "string"
+          },
+          "task_type_key": {
+            "title": "Task Type Key",
+            "type": "string"
+          },
+          "task_type_name": {
+            "title": "Task Type Name",
+            "type": "string"
+          },
           "unread_count": {
             "default": 0,
             "title": "Unread Count",
@@ -12706,126 +12664,126 @@
         "title": "TaskStepDetailDTO",
         "type": "object"
       },
-        "TaskStepInsertDTO": {
-          "additionalProperties": false,
-          "description": "One step to insert into an existing plan (MCP `insert_step`). The step's own fields are the same four a submit_plan node carries — `name` and `dod` are required and must be non-blank — plus `before_step_id`, which says WHERE it lands. Parallel (fork-join) shape is validated over the resulting timeline (400 otherwise), the same rules submit_plan applies: steps sharing a non-empty `parallel_group` must sit consecutively and number at least two.",
-          "properties": {
-            "before_step_id": {
-              "default": "",
-              "description": "The step the new one goes IN FRONT OF. Omitted or \"\" appends at the end of the timeline. An id that names no step on this task is a 404; one that names a done or superseded step is a 409 — nothing is inserted into finished work.",
-              "title": "Before Step Id",
-              "type": "string"
-            },
-            "dod": {
-              "title": "Dod",
-              "type": "string"
-            },
-            "is_gate": {
-              "anyOf": [
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "default": null,
-              "title": "Is Gate"
-            },
-            "name": {
-              "title": "Name",
-              "type": "string"
-            },
-            "parallel_group": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "default": null,
-              "title": "Parallel Group"
-            }
+      "TaskStepInsertDTO": {
+        "additionalProperties": false,
+        "description": "One step to insert into an existing plan (MCP `insert_step`). The step's own fields are the same four a submit_plan node carries — `name` and `dod` are required and must be non-blank — plus `before_step_id`, which says WHERE it lands. Parallel (fork-join) shape is validated over the resulting timeline (400 otherwise), the same rules submit_plan applies: steps sharing a non-empty `parallel_group` must sit consecutively and number at least two.",
+        "properties": {
+          "before_step_id": {
+            "default": "",
+            "description": "The step the new one goes IN FRONT OF. Omitted or \"\" appends at the end of the timeline. An id that names no step on this task is a 404; one that names a done or superseded step is a 409 — nothing is inserted into finished work.",
+            "title": "Before Step Id",
+            "type": "string"
           },
-          "required": [
-            "dod",
-            "name"
-          ],
-          "title": "TaskStepInsertDTO",
-          "type": "object"
-        },
-        "TaskStepInsertReceiptDTO": {
-          "additionalProperties": false,
-          "description": "Bounded receipt returned after `insert_step`. `step_id` is the id the server minted for the new step — the caller could not know it, and it is the handle every later note, status report or delete takes. The counters are the STORED timeline's, kept done/superseded history included. Fetch GET /api/tasks/{task_id} for the step rows themselves.",
-          "properties": {
-            "progress_done": {
-              "title": "Progress Done",
-              "type": "integer"
-            },
-            "progress_total": {
-              "title": "Progress Total",
-              "type": "integer"
-            },
-            "step_id": {
-              "title": "Step Id",
-              "type": "string"
-            },
-            "steps_total": {
-              "title": "Steps Total",
-              "type": "integer"
-            },
-            "task_id": {
-              "title": "Task Id",
-              "type": "string"
-            }
+          "dod": {
+            "title": "Dod",
+            "type": "string"
           },
-          "required": [
-            "progress_done",
-            "progress_total",
-            "step_id",
-            "steps_total",
-            "task_id"
-          ],
-          "title": "TaskStepInsertReceiptDTO",
-          "type": "object"
-        },
-        "TaskStepMutationReceiptDTO": {
-          "additionalProperties": false,
-          "description": "Bounded receipt returned after `delete_step` and `reorder_steps`. Neither call mints anything, so the receipt carries only what the caller could not know: how many steps the STORED timeline now holds (kept done/superseded history included) and where the leaf progress landed. Fetch GET /api/tasks/{task_id} for the step rows themselves.",
-          "properties": {
-            "progress_done": {
-              "title": "Progress Done",
-              "type": "integer"
-            },
-            "progress_total": {
-              "title": "Progress Total",
-              "type": "integer"
-            },
-            "ready_for_done_note": {
-              "description": "Absent unless THIS call made the task arrive at ``ready_for_done`` — every step that is not superseded is now done, and the task was not already there. Then it carries one fixed sentence: the task has stopped at ready_for_done, and the close-out the system instructs comes before the close. It rides back because the receipt is the one thing the executor is certainly reading at that moment: the close-out instructions arrive separately as a chat message, and counters that read 'all done' look exactly like a cue to call ``mark_task_done``. It is decided by this write, not an echo: a call on a task that was already in ready_for_done carries none. ``reorder_steps`` never changes a step's status, so its receipt carries it only when the stored task status had drifted from its steps.",
-              "title": "Ready For Done Note",
-              "type": "string"
-            },
-            "steps_total": {
-              "title": "Steps Total",
-              "type": "integer"
-            },
-            "task_id": {
-              "title": "Task Id",
-              "type": "string"
-            }
+          "is_gate": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Is Gate"
           },
-          "required": [
-            "progress_done",
-            "progress_total",
-            "steps_total",
-            "task_id"
-          ],
-          "title": "TaskStepMutationReceiptDTO",
-          "type": "object"
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parallel_group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Parallel Group"
+          }
         },
+        "required": [
+          "dod",
+          "name"
+        ],
+        "title": "TaskStepInsertDTO",
+        "type": "object"
+      },
+      "TaskStepInsertReceiptDTO": {
+        "additionalProperties": false,
+        "description": "Bounded receipt returned after `insert_step`. `step_id` is the id the server minted for the new step — the caller could not know it, and it is the handle every later note, status report or delete takes. The counters are the STORED timeline's, kept done/superseded history included. Fetch GET /api/tasks/{task_id} for the step rows themselves.",
+        "properties": {
+          "progress_done": {
+            "title": "Progress Done",
+            "type": "integer"
+          },
+          "progress_total": {
+            "title": "Progress Total",
+            "type": "integer"
+          },
+          "step_id": {
+            "title": "Step Id",
+            "type": "string"
+          },
+          "steps_total": {
+            "title": "Steps Total",
+            "type": "integer"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "progress_done",
+          "progress_total",
+          "step_id",
+          "steps_total",
+          "task_id"
+        ],
+        "title": "TaskStepInsertReceiptDTO",
+        "type": "object"
+      },
+      "TaskStepMutationReceiptDTO": {
+        "additionalProperties": false,
+        "description": "Bounded receipt returned after `delete_step` and `reorder_steps`. Neither call mints anything, so the receipt carries only what the caller could not know: how many steps the STORED timeline now holds (kept done/superseded history included) and where the leaf progress landed. Fetch GET /api/tasks/{task_id} for the step rows themselves.",
+        "properties": {
+          "progress_done": {
+            "title": "Progress Done",
+            "type": "integer"
+          },
+          "progress_total": {
+            "title": "Progress Total",
+            "type": "integer"
+          },
+          "ready_for_done_note": {
+            "description": "Absent unless THIS call made the task arrive at ``ready_for_done`` — every step that is not superseded is now done, and the task was not already there. Then it carries one fixed sentence: the task has stopped at ready_for_done, and the close-out the system instructs comes before the close. It rides back because the receipt is the one thing the executor is certainly reading at that moment: the close-out instructions arrive separately as a chat message, and counters that read 'all done' look exactly like a cue to call ``mark_task_done``. It is decided by this write, not an echo: a call on a task that was already in ready_for_done carries none. ``reorder_steps`` never changes a step's status, so its receipt carries it only when the stored task status had drifted from its steps.",
+            "title": "Ready For Done Note",
+            "type": "string"
+          },
+          "steps_total": {
+            "title": "Steps Total",
+            "type": "integer"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "progress_done",
+          "progress_total",
+          "steps_total",
+          "task_id"
+        ],
+        "title": "TaskStepMutationReceiptDTO",
+        "type": "object"
+      },
       "TaskStepNotePatchDTO": {
         "additionalProperties": false,
         "description": "Anchor-addressed PATCH of one step's working note (MCP ``patch_step_note``): ``{edits: [{old, new}], allow_shrink?}``. It exists to stop CONCURRENT OVERWRITE: ``update_step_note`` is a whole-doc replace, so a caller that read the note earlier and writes it back silently deletes whatever a second writer added in between — and because the stale copy is usually the LONGER one, no shrink guard fires and the loss carries no signal at all. An anchor patch cannot express that write: each non-empty ``old`` must match the current note EXACTLY ONCE, so a concurrent write that moved or duplicated the anchor turns the batch into a refusal. ATOMIC — edits apply sequentially to an in-memory copy and any failing anchor (absent or ambiguous ``old``) rejects the ENTIRE batch with a flat 400 and ZERO writes; an empty ``old`` appends ``new``. ``allow_shrink`` (default false) must be set explicitly for a patch that empties the note or shrinks it to under a tenth of its size — the r-76 wipe-guard posture; use ``update_step_note`` for an honest wholesale rewrite.",
@@ -12954,25 +12912,25 @@
         "title": "TaskStepNoteUpdateDTO",
         "type": "object"
       },
-        "TaskStepReorderDTO": {
-          "additionalProperties": false,
-          "description": "The reorder_steps request body. `step_ids` is the complete ordered list of the task's UNFINISHED step ids; done and superseded steps keep the timeline positions they already hold and must not appear. A list that is not exactly that set is a 400 and nothing is written.",
-          "properties": {
-            "step_ids": {
-              "description": "The complete ordered list of this task's UNFINISHED step ids — all of them, in the order you want them, and nothing else. Done and superseded steps keep the positions they already hold and must not appear here.",
-              "items": {
-                "type": "string"
-              },
-              "title": "Step Ids",
-              "type": "array"
-            }
-          },
-          "required": [
-            "step_ids"
-          ],
-          "title": "TaskStepReorderDTO",
-          "type": "object"
+      "TaskStepReorderDTO": {
+        "additionalProperties": false,
+        "description": "The reorder_steps request body. `step_ids` is the complete ordered list of the task's UNFINISHED step ids; done and superseded steps keep the timeline positions they already hold and must not appear. A list that is not exactly that set is a 400 and nothing is written.",
+        "properties": {
+          "step_ids": {
+            "description": "The complete ordered list of this task's UNFINISHED step ids — all of them, in the order you want them, and nothing else. Done and superseded steps keep the positions they already hold and must not appear here.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Step Ids",
+            "type": "array"
+          }
         },
+        "required": [
+          "step_ids"
+        ],
+        "title": "TaskStepReorderDTO",
+        "type": "object"
+      },
       "TaskStepStatusReceiptDTO": {
         "additionalProperties": false,
         "description": "Bounded receipt returned after updating one task step. Fetch GET /api/tasks/{task_id} when full task detail is needed.",
@@ -13720,8 +13678,7 @@
                 "enum": [
                   "generic",
                   "slack",
-                  "github",
-                  "mcp_oauth"
+                  "github"
                 ],
                 "type": "string"
               },
@@ -13729,7 +13686,7 @@
                 "type": "null"
               }
             ],
-            "description": "Verification preset for the public `/in` inlet. Omit or `generic` = current behaviour (URL token only). `slack`/`github` = the server applies that platform's preset: the Slack url_verification challenge handshake and X-Slack-Signature HMAC, or the GitHub X-Hub-Signature-256 HMAC. Immutable after creation. `mcp_oauth` = the endpoint takes nothing on `/in`; AI tools connect to `/mcp/{member_id}/{endpoint_id}` instead, after the owner allows each one.",
+            "description": "Verification preset for the public `/in` inlet. Omit or `generic` = current behaviour (URL token only). `slack`/`github` = the server applies that platform's preset: the Slack url_verification challenge handshake and X-Slack-Signature HMAC, or the GitHub X-Hub-Signature-256 HMAC. Immutable after creation.",
             "title": "Platform"
           },
           "purpose": {
@@ -13752,7 +13709,7 @@
                 "type": "null"
               }
             ],
-            "description": "Write-only shared secret for HMAC verification (accepted on create, NEVER echoed back). Slack: the Signing Secret from the app's Basic Information page. GitHub: the secret set when creating the webhook. REQUIRED when `platform` is `slack` or `github`; ignored for `generic` and `mcp_oauth`.",
+            "description": "Write-only shared secret for HMAC verification (accepted on create, NEVER echoed back). Slack: the Signing Secret from the app's Basic Information page. GitHub: the secret set when creating the webhook. REQUIRED when `platform` is `slack` or `github`; ignored for `generic`.",
             "title": "Signing Secret",
             "writeOnly": true
           }
@@ -13767,15 +13724,6 @@
         "additionalProperties": false,
         "description": "API representation of one webhook_endpoint (M4 回呼端點, §1). Carries the durable fields the member-detail panel renders. The `token` is the opaque secret the public `/in` inlet identifies (member · endpoint · purpose) by; it rides THIS authenticated wire so the panel can compose + copy the callback URL (the UI masks it visually; copy yields the full URL). It is NEVER on any PUBLIC wire, and since T-5336 this operation requires the admin_agent floor, so a plain agent token cannot read it either. `endpoint_id` is the user-chosen, per-member-unique, immutable address key; `purpose` is editable free text; `status` is the enabled/disabled revocation toggle.",
         "properties": {
-          "connections": {
-            "default": [],
-            "description": "The AI tools connected to an `mcp_oauth` endpoint, oldest first; empty for every other platform.",
-            "items": {
-              "$ref": "#/components/schemas/McpConnectionDTO"
-            },
-            "title": "Connections",
-            "type": "array"
-          },
           "created_ts": {
             "default": 0.0,
             "title": "Created Ts",
@@ -13817,12 +13765,11 @@
           },
           "platform": {
             "default": "generic",
-            "description": "The endpoint's verification preset (`generic`, `slack`, `github` or `mcp_oauth`), fixed at creation.",
+            "description": "The endpoint's verification preset (`generic`, `slack`, or `github`), fixed at creation.",
             "enum": [
               "generic",
               "slack",
-              "github",
-              "mcp_oauth"
+              "github"
             ],
             "title": "Platform",
             "type": "string"
@@ -14134,70 +14081,70 @@
         "additionalProperties": false,
         "type": "object"
       },
-        "LoreEntryScopeDTO": {
-          "additionalProperties": false,
-          "description": "The set_lore_entry_scope request body (T-236): the TARGET scope kind and nothing else. The scope_key is derived by the server — the author's member id for ``agent``, the entry's derivable task type_key for ``manual``, \"\" for ``everyone`` — so a caller cannot point an entry at another member's boot document or at an unrelated manual.",
-          "properties": {
-            "scope_kind": {
-              "description": "The TARGET scope, one of ``agent``, ``manual``, ``everyone``. Anything else — the retired ``role`` included — is a 400 that names it. ``manual`` is also a 400 when the entry has no derivable task manual, and ``agent`` when its author has no roster row; either is then absent from the entry's ``scope_options``. There is no ``scope_key`` field: the server derives the key itself (the author's member id / the task manual's type_key / \"\").",
-              "title": "Scope Kind",
-              "type": "string"
-            }
-          },
-          "required": [
-            "scope_kind"
-          ],
-          "title": "LoreEntryScopeDTO",
-          "type": "object"
+      "LoreEntryScopeDTO": {
+        "additionalProperties": false,
+        "description": "The set_lore_entry_scope request body (T-236): the TARGET scope kind and nothing else. The scope_key is derived by the server — the author's member id for ``agent``, the entry's derivable task type_key for ``manual``, \"\" for ``everyone`` — so a caller cannot point an entry at another member's boot document or at an unrelated manual.",
+        "properties": {
+          "scope_kind": {
+            "description": "The TARGET scope, one of ``agent``, ``manual``, ``everyone``. Anything else — the retired ``role`` included — is a 400 that names it. ``manual`` is also a 400 when the entry has no derivable task manual, and ``agent`` when its author has no roster row; either is then absent from the entry's ``scope_options``. There is no ``scope_key`` field: the server derives the key itself (the author's member id / the task manual's type_key / \"\").",
+            "title": "Scope Kind",
+            "type": "string"
+          }
         },
-        "LoreEntryScopeReceiptDTO": {
-          "additionalProperties": false,
-          "description": "Bounded receipt for ``POST /api/lore/{entry_id}/scope`` (set_lore_entry_scope) (T-236), under the same owner ruling as ``LoreEntryStateReceiptDTO`` (2026-09-07: 「不要回傳自己寫出去的 payload」): only the id and what the write itself decided ride home. ``scope_key`` is the one value the caller could not send or predict — the server derived it. ``state``, ``effective_ts`` and ``updated_ts`` carry the same meaning they do on the state/bump receipt, so the three governance doors answer with one vocabulary; this call never changes ``state`` or ``effective_ts``. ``title``, ``body``, ``author_id``, ``source_task_id`` and the timestamps of creation are dropped; call ``list_lore_entries`` (``GET /api/lore``) for the entry itself.",
-          "properties": {
-            "effective_ts": {
-              "description": "The entry's ordering key, epoch seconds — untouched by a scope move.",
-              "format": "double",
-              "title": "Effective Ts",
-              "type": "number"
-            },
-            "id": {
-              "description": "The entry that was moved, echoed from the path.",
-              "title": "Id",
-              "type": "string"
-            },
-            "scope_key": {
-              "description": "The key the SERVER derived: the author's member id for ``agent``, the task type_key for ``manual``, \"\" for ``everyone``.",
-              "title": "Scope Key",
-              "type": "string"
-            },
-            "scope_kind": {
-              "description": "``agent`` | ``manual`` | ``everyone`` — the scope the entry is in AFTER this write, read back from the stored row. Equal to the request when the call was a no-op.",
-              "title": "Scope Kind",
-              "type": "string"
-            },
-            "state": {
-              "description": "``active`` | ``pinned`` | ``retired`` — unchanged by this call, read back from the stored row.",
-              "title": "State",
-              "type": "string"
-            },
-            "updated_ts": {
-              "description": "The stored row's last-write stamp, epoch seconds, as it stands after this call.",
-              "format": "double",
-              "title": "Updated Ts",
-              "type": "number"
-            }
+        "required": [
+          "scope_kind"
+        ],
+        "title": "LoreEntryScopeDTO",
+        "type": "object"
+      },
+      "LoreEntryScopeReceiptDTO": {
+        "additionalProperties": false,
+        "description": "Bounded receipt for ``POST /api/lore/{entry_id}/scope`` (set_lore_entry_scope) (T-236), under the same owner ruling as ``LoreEntryStateReceiptDTO`` (2026-09-07: 「不要回傳自己寫出去的 payload」): only the id and what the write itself decided ride home. ``scope_key`` is the one value the caller could not send or predict — the server derived it. ``state``, ``effective_ts`` and ``updated_ts`` carry the same meaning they do on the state/bump receipt, so the three governance doors answer with one vocabulary; this call never changes ``state`` or ``effective_ts``. ``title``, ``body``, ``author_id``, ``source_task_id`` and the timestamps of creation are dropped; call ``list_lore_entries`` (``GET /api/lore``) for the entry itself.",
+        "properties": {
+          "effective_ts": {
+            "description": "The entry's ordering key, epoch seconds — untouched by a scope move.",
+            "format": "double",
+            "title": "Effective Ts",
+            "type": "number"
           },
-          "required": [
-            "effective_ts",
-            "id",
-            "scope_key",
-            "scope_kind",
-            "state",
-            "updated_ts"
-          ],
-          "title": "LoreEntryScopeReceiptDTO",
-          "type": "object"
+          "id": {
+            "description": "The entry that was moved, echoed from the path.",
+            "title": "Id",
+            "type": "string"
+          },
+          "scope_key": {
+            "description": "The key the SERVER derived: the author's member id for ``agent``, the task type_key for ``manual``, \"\" for ``everyone``.",
+            "title": "Scope Key",
+            "type": "string"
+          },
+          "scope_kind": {
+            "description": "``agent`` | ``manual`` | ``everyone`` — the scope the entry is in AFTER this write, read back from the stored row. Equal to the request when the call was a no-op.",
+            "title": "Scope Kind",
+            "type": "string"
+          },
+          "state": {
+            "description": "``active`` | ``pinned`` | ``retired`` — unchanged by this call, read back from the stored row.",
+            "title": "State",
+            "type": "string"
+          },
+          "updated_ts": {
+            "description": "The stored row's last-write stamp, epoch seconds, as it stands after this call.",
+            "format": "double",
+            "title": "Updated Ts",
+            "type": "number"
+          }
         },
+        "required": [
+          "effective_ts",
+          "id",
+          "scope_key",
+          "scope_kind",
+          "state",
+          "updated_ts"
+        ],
+        "title": "LoreEntryScopeReceiptDTO",
+        "type": "object"
+      },
       "LoreEntryListDTO": {
         "description": "One page of 傳承 entries (T-33), in the fixed display order: pinned, then active, then retired, newest ``effective_ts`` first inside each group. THE ORDER IS NOT CONFIGURABLE — the filter is.\n\nThe filter is applied in the QUERY, before the page is cut. A client that pages first and filters afterwards cannot tell \"this page happens to hold none of them\" from \"there are none\", and any count it draws from the visible rows is wrong.",
         "properties": {
@@ -14989,6 +14936,159 @@
           "versions"
         ],
         "title": "SharedDocVersionListDTO",
+        "type": "object"
+      },
+      "McpConnectionDTO": {
+        "additionalProperties": false,
+        "description": "One AI tool the owner allowed. Its credentials are on no wire.",
+        "properties": {
+          "can_read": {
+            "title": "Can Read",
+            "type": "boolean",
+            "description": "Whether it may read what its members wrote to the owner, and their waiting reply cards."
+          },
+          "client_name": {
+            "title": "Client Name",
+            "type": "string",
+            "description": "The name the tool gave itself; may be empty."
+          },
+          "created_ts": {
+            "title": "Created Ts",
+            "type": "number",
+            "description": "When the owner's Allow was turned into a connection."
+          },
+          "id": {
+            "title": "Id",
+            "type": "string",
+            "description": "Address of the disconnect route."
+          },
+          "last_used_ts": {
+            "default": 0.0,
+            "title": "Last Used Ts",
+            "type": "number",
+            "description": "When it last called a tool; 0.0 when it never has."
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/McpMemberDTO"
+            },
+            "type": "array",
+            "title": "Members",
+            "description": "The members it may talk to."
+          }
+        },
+        "required": [
+          "client_name",
+          "created_ts",
+          "id",
+          "can_read",
+          "members"
+        ],
+        "title": "McpConnectionDTO",
+        "type": "object"
+      },
+      "McpConsentDTO": {
+        "additionalProperties": false,
+        "description": "What the Allow page shows, and after an answer where the browser goes.",
+        "properties": {
+          "client_name": {
+            "title": "Client Name",
+            "type": "string",
+            "description": "The name the tool gave itself; not verified, may be empty."
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/McpMemberDTO"
+            },
+            "type": "array",
+            "title": "Members",
+            "description": "Every member that can be chosen."
+          },
+          "redirect_host": {
+            "title": "Redirect Host",
+            "type": "string",
+            "description": "The site the browser returns to."
+          },
+          "redirect_url": {
+            "default": "",
+            "title": "Redirect Url",
+            "type": "string",
+            "description": "Set only when a `decision` was sent."
+          }
+        },
+        "required": [
+          "client_name",
+          "members",
+          "redirect_host"
+        ],
+        "title": "McpConsentDTO",
+        "type": "object"
+      },
+      "McpConsentRequestDTO": {
+        "additionalProperties": false,
+        "description": "A tool's request to connect, as the Allow page received it, and the owner's answer.",
+        "properties": {
+          "can_read": {
+            "title": "Can Read",
+            "type": "boolean",
+            "default": false,
+            "description": "Let it read those members' messages to the owner and their waiting reply cards; read only with `allow`."
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "enum": [
+                  "allow",
+                  "deny"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision",
+            "description": "Omit to read the request without answering it."
+          },
+          "member_ids": {
+            "title": "Member Ids",
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "description": "The members the tool may talk to; read only with `allow`."
+          },
+          "query": {
+            "title": "Query",
+            "type": "string",
+            "description": "The Allow page's query string, unchanged."
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "McpConsentRequestDTO",
+        "type": "object"
+      },
+      "McpMemberDTO": {
+        "additionalProperties": false,
+        "description": "A member an AI tool may talk to.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "McpMemberDTO",
         "type": "object"
       }
     }
@@ -16635,7 +16735,7 @@
             "descriptor": "{\n      \"description\": \"Read one block of the boot context by kind/key, folded (the owner's edit ⊕ the shipped seed). Carries size_chars/cap_chars so an edit can be sized before it is made, is_default/has_seed to tell an edited block from the shipped one, and read_only for the blocks that are shown but may never be edited. An unknown kind or key is a 404 that names the keys that exist.\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"key\": {\n            \"description\": \"The second half of the address. Most kinds serve exactly one key; a kind that serves more does so because the documents genuinely differ, so the key is never a formality — an unknown one is a 404 that names the keys that exist.\",\n            \"type\": \"string\"\n          },\n          \"kind\": {\n            \"description\": \"The first half of the address, and one of the values this ENUM lists — also the document-history kind this block's retained versions are filed under. The enum IS the list: a kind outside it is not served, and a kind that ships is added to it in the same change, so there is nothing to look up and nothing to go stale.\",\n            \"enum\": [\n              \"system_interaction\",\n              \"user_language\",\n              \"term_glossary\",\n              \"boot_sequence\",\n              \"offboard\",\n              \"accelerated_stop\",\n              \"task_closeout\",\n              \"task_reassign_predecessor\",\n              \"task_takeover_with_predecessor\",\n              \"task_unblocked\",\n              \"task_ready_for_done\"\n            ],\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"kind\",\n          \"key\"\n        ],\n        \"type\": \"object\"\n      },\n      \"name\": \"get_boot_doc\"\n    }"
           },
           "name": "get_boot_doc",
-"order": 106
+          "order": 106
         }
       },
       "post": {
@@ -19974,110 +20074,110 @@
         }
       }
     },
-      "/api/channel/machine-credential": {
-        "post": {
-          "description": "- Reachable ONLY through the encrypted channel, and authenticated by the channel itself, not by a bearer credential: the caller is the machine whose registered, ACTIVE machine key the TLS handshake proved. A direct request is refused with 409 (403 `channel_required` while enforce mode is on); a browser key, a revoked key, or a machine marked as having had two keys try to register is refused with 403.\n- Exists so a joined machine recovers by itself after enforce mode rotated the signing key and every earlier credential stopped verifying.\n- Answers a fresh machine (warden) credential for that machine: same claims and lifetime as `POST /api/machines/renew-credential`. Takes no body; the machine is the channel peer, never a parameter.",
-          "operationId": "handle_channel_machine_credential_api_channel_machine_credential_post",
-          "responses": {
-            "200": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/MachineClaimResultDTO"
-                  }
-                }
-              },
-              "description": "Successful Response"
-            },
-            "4XX": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                  }
-                }
-              },
-              "description": "Client error (unified error envelope)."
-            },
-            "5XX": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                  }
-                }
-              },
-              "description": "Server error (unified error envelope)."
-            }
-          },
-          "summary": "Issue a fresh machine credential to the machine proved by the encrypted channel's client key (no bearer).",
-          "x-mcp": {
-            "include": false
-          }
-        }
-      },
-      "/api/channel/member-credential": {
-        "post": {
-          "description": "- Reachable ONLY through the encrypted channel, and authenticated by the channel itself, not by a bearer credential: the caller is the machine whose registered, ACTIVE machine key the TLS handshake proved. A direct request is refused with 409 (403 `channel_required` while enforce mode is on); a browser key, a revoked key, or a machine marked as having had two keys try to register is refused with 403.\n- Exists so a joined machine recovers by itself after enforce mode rotated the signing key and every earlier credential stopped verifying.\n- Answers a fresh credential for `member_id`, with the same claims and lifetime as the start command carries, only when that member is on the roster, wanted online or being stopped and not yet done (a graceful stop that nothing has collected since it was asked for: a stopped report left on the member from an earlier stop does not count; a force-stopped member is not), and placed on the calling machine (its warden target or its last confirmed session is that machine); otherwise 403. Used by the warden's local entry to keep members that were already running when enforce mode was turned on, including one stopped before it got a fresh credential, which needs one to report that it stopped.",
-          "operationId": "handle_channel_member_credential_api_channel_member_credential_post",
-          "requestBody": {
+    "/api/channel/machine-credential": {
+      "post": {
+        "description": "- Reachable ONLY through the encrypted channel, and authenticated by the channel itself, not by a bearer credential: the caller is the machine whose registered, ACTIVE machine key the TLS handshake proved. A direct request is refused with 409 (403 `channel_required` while enforce mode is on); a browser key, a revoked key, or a machine marked as having had two keys try to register is refused with 403.\n- Exists so a joined machine recovers by itself after enforce mode rotated the signing key and every earlier credential stopped verifying.\n- Answers a fresh machine (warden) credential for that machine: same claims and lifetime as `POST /api/machines/renew-credential`. Takes no body; the machine is the channel peer, never a parameter.",
+        "operationId": "handle_channel_machine_credential_api_channel_machine_credential_post",
+        "responses": {
+          "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ChannelMemberCredentialDTO"
+                  "$ref": "#/components/schemas/MachineClaimResultDTO"
                 }
               }
             },
-            "required": true
+            "description": "Successful Response"
           },
-          "responses": {
-            "200": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ChannelMemberCredentialResultDTO"
-                  }
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
                 }
-              },
-              "description": "Successful Response"
+              }
             },
-            "422": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                  }
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
                 }
-              },
-              "description": "Validation error (unified error envelope)."
+              }
             },
-            "4XX": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                  }
-                }
-              },
-              "description": "Client error (unified error envelope)."
-            },
-            "5XX": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                  }
-                }
-              },
-              "description": "Server error (unified error envelope)."
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Issue a fresh machine credential to the machine proved by the encrypted channel's client key (no bearer).",
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/api/channel/member-credential": {
+      "post": {
+        "description": "- Reachable ONLY through the encrypted channel, and authenticated by the channel itself, not by a bearer credential: the caller is the machine whose registered, ACTIVE machine key the TLS handshake proved. A direct request is refused with 409 (403 `channel_required` while enforce mode is on); a browser key, a revoked key, or a machine marked as having had two keys try to register is refused with 403.\n- Exists so a joined machine recovers by itself after enforce mode rotated the signing key and every earlier credential stopped verifying.\n- Answers a fresh credential for `member_id`, with the same claims and lifetime as the start command carries, only when that member is on the roster, wanted online or being stopped and not yet done (a graceful stop that nothing has collected since it was asked for: a stopped report left on the member from an earlier stop does not count; a force-stopped member is not), and placed on the calling machine (its warden target or its last confirmed session is that machine); otherwise 403. Used by the warden's local entry to keep members that were already running when enforce mode was turned on, including one stopped before it got a fresh credential, which needs one to report that it stopped.",
+        "operationId": "handle_channel_member_credential_api_channel_member_credential_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelMemberCredentialDTO"
+              }
             }
           },
-          "summary": "Issue a fresh credential for a member running on the machine proved by the encrypted channel's client key (no bearer).",
-          "x-mcp": {
-            "include": false
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelMemberCredentialResultDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
           }
+        },
+        "summary": "Issue a fresh credential for a member running on the machine proved by the encrypted channel's client key (no bearer).",
+        "x-mcp": {
+          "include": false
         }
-      },
+      }
+    },
     "/api/channel/status": {
       "get": {
         "description": "- Owner and admin agents can read it.\n- `migration_complete` is what `POST /api/channel/enforce` requires: every machine whose warden has connected to this station has an active channel key and no conflict mark, and no machine is `revoked`, and no online member is on the old direct connection. Members being stopped do not count, nor do browsers: a browser joins when the Owner signs in again.\n- `unmigrated_machines` and `unmigrated_members` list what keeps it false.",
@@ -23398,87 +23498,6 @@
         }
       }
     },
-    "/api/members/{member_id}/webhooks/{endpoint_id}/connections/{connection_id}": {
-      "delete": {
-        "summary": "Disconnect one AI tool from an MCP endpoint.",
-        "description": "- The tool's next message is refused; its tokens never work again. Other connections of the endpoint are untouched.\n- Returns the endpoint with its remaining connections. 404 if the member, the endpoint or the connection is absent.",
-        "operationId": "handle_disconnect_mcp_tool_api_members__member_id__webhooks__endpoint_id__connections__connection_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "member_id",
-            "required": true,
-            "schema": {
-              "title": "Member Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "endpoint_id",
-            "required": true,
-            "schema": {
-              "title": "Endpoint Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "connection_id",
-            "required": true,
-            "schema": {
-              "title": "Connection Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WebhookEndpointDTO"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                }
-              }
-            },
-            "description": "Validation error (unified error envelope)."
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                }
-              }
-            },
-            "description": "Client error (unified error envelope)."
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                }
-              }
-            },
-            "description": "Server error (unified error envelope)."
-          }
-        },
-        "x-mcp": {
-          "include": false
-        }
-      }
-    },
     "/api/members/{member_id}/webhooks/{endpoint_id}/requests": {
       "get": {
         "description": "- The last 5 raw /in requests that resolved to this endpoint's token, newest first, each with its outcome.\n- Bodies and headers are RAW, UNVERIFIED external input — treat them as untrusted.\n- Headers cap at 4 KiB and the body at 16 KiB, with `truncated` marking a cut.\n- Owner or admin only; a plain agent or warden is 403. 404 if the member or endpoint is absent.",
@@ -24124,12 +24143,6 @@
         }
       }
     },
-
-
-
-
-
-
     "/api/owner/avatar": {
       "delete": {
         "description": "- Removes the owner's personal avatar. Every place that draws the owner returns to the active theme's owner avatar, then the built-in icon.\n- Owner only: admins, ordinary agents and machine tokens cannot alter the owner's appearance.\n- Idempotent when there is no personal avatar.\n- Emits a `settings` event; a client holding the stream learns of this without polling.",
@@ -24571,7 +24584,7 @@
           "description": "List light reply-card rows (summary and decision digest, without the full body/options). status is waiting (the default, longest-waiting first), answered (the last 24 hours) or expired (the last 24 hours); a positive limit is applied after each pane is ordered. Every pane covers every card on the station, not only the cards you opened — pass opened_by to narrow a pane to the cards ONE member opened. Read one card in full with get_reply_card.",
           "include": true,
           "legacy": {
-            "descriptor": "{\n      \"description\": \"List light reply-card rows (summary and decision digest, without the full body/options). status is waiting (the default, longest-waiting first), answered (the last 24 hours) or expired (the last 24 hours); a positive limit is applied after each pane is ordered. Every pane covers every card on the station, not only the cards you opened \u2014 pass opened_by to narrow a pane to the cards ONE member opened. Read one card in full with get_reply_card.\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"limit\": {\n            \"anyOf\": [\n              {\n                \"type\": \"integer\"\n              },\n              {\n                \"type\": \"null\"\n              }\n            ],\n            \"default\": null,\n            \"description\": \"Maximum number of cards to return. It only ever truncates: 0, a negative value, or omitting the field all mean the WHOLE pane - never an empty result, never an error - and a value larger than the pane is silently harmless. So 'limit: 0' does not mean 'none'; if you pass 0 as a computed default you fetch everything. And since the answer is a plain list with no total and no truncation flag, a full pane and a truncated one look exactly the same.\",\n            \"title\": \"Limit\"\n          },\n          \"opened_by\": {\n            \"anyOf\": [\n              {\n                \"type\": \"string\"\n              },\n              {\n                \"type\": \"null\"\n              }\n            ],\n            \"default\": null,\n            \"description\": \"Keep only the cards OPENED BY this member id. Omitted, the pane carries every card on the station \\u2014 the rows have always named their opener, so what was missing is the filter, not the data. It is a plain string comparison against each card's opener and nothing resolves it, so an id nobody carries is NOT an error: it answers 200 with an EMPTY pane, byte for byte what a real member with no cards in that pane answers. An empty pane is therefore not evidence that nobody is waiting on you; it is equally evidence you misspelled the member. An EMPTY string - or one that is only whitespace - counts as NOT passing the field at all: you get the WHOLE pane, every member's cards included - the filter is what never empties it. That is the same convention limit follows for 0, and it cuts the same way: an empty opened_by does not mean 'nobody', so if you pass a computed value that came out empty you fetch everyone, and nothing in the answer says the filter was dropped.\",\n            \"title\": \"Opened By\"\n          },\n          \"status\": {\n            \"anyOf\": [\n              {\n                \"type\": \"string\"\n              },\n              {\n                \"type\": \"null\"\n              }\n            ],\n            \"default\": null,\n            \"title\": \"Status\"\n          }\n        },\n        \"type\": \"object\"\n      },\n      \"name\": \"list_reply_cards\"\n    }"
+            "descriptor": "{\n      \"description\": \"List light reply-card rows (summary and decision digest, without the full body/options). status is waiting (the default, longest-waiting first), answered (the last 24 hours) or expired (the last 24 hours); a positive limit is applied after each pane is ordered. Every pane covers every card on the station, not only the cards you opened — pass opened_by to narrow a pane to the cards ONE member opened. Read one card in full with get_reply_card.\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"limit\": {\n            \"anyOf\": [\n              {\n                \"type\": \"integer\"\n              },\n              {\n                \"type\": \"null\"\n              }\n            ],\n            \"default\": null,\n            \"description\": \"Maximum number of cards to return. It only ever truncates: 0, a negative value, or omitting the field all mean the WHOLE pane - never an empty result, never an error - and a value larger than the pane is silently harmless. So 'limit: 0' does not mean 'none'; if you pass 0 as a computed default you fetch everything. And since the answer is a plain list with no total and no truncation flag, a full pane and a truncated one look exactly the same.\",\n            \"title\": \"Limit\"\n          },\n          \"opened_by\": {\n            \"anyOf\": [\n              {\n                \"type\": \"string\"\n              },\n              {\n                \"type\": \"null\"\n              }\n            ],\n            \"default\": null,\n            \"description\": \"Keep only the cards OPENED BY this member id. Omitted, the pane carries every card on the station \\u2014 the rows have always named their opener, so what was missing is the filter, not the data. It is a plain string comparison against each card's opener and nothing resolves it, so an id nobody carries is NOT an error: it answers 200 with an EMPTY pane, byte for byte what a real member with no cards in that pane answers. An empty pane is therefore not evidence that nobody is waiting on you; it is equally evidence you misspelled the member. An EMPTY string - or one that is only whitespace - counts as NOT passing the field at all: you get the WHOLE pane, every member's cards included - the filter is what never empties it. That is the same convention limit follows for 0, and it cuts the same way: an empty opened_by does not mean 'nobody', so if you pass a computed value that came out empty you fetch everyone, and nothing in the answer says the filter was dropped.\",\n            \"title\": \"Opened By\"\n          },\n          \"status\": {\n            \"anyOf\": [\n              {\n                \"type\": \"string\"\n              },\n              {\n                \"type\": \"null\"\n              }\n            ],\n            \"default\": null,\n            \"title\": \"Status\"\n          }\n        },\n        \"type\": \"object\"\n      },\n      \"name\": \"list_reply_cards\"\n    }"
           },
           "name": "list_reply_cards",
           "order": 31
@@ -29327,164 +29340,164 @@
         }
       }
     },
-      "/api/tasks/{task_id}/steps": {
-        "post": {
-          "description": "- Adds ONE step; every other step keeps its id, status, note and bound card.\n- `before_step_id` is the step it goes in front of; omit it to append at the end.\n- 404 unknown `before_step_id`; 409 when it names a done/superseded step.\n- 400 blank `name`/`dod` or an illegal parallel-group shape.\n- 403 unless you are the acting executor (the predecessor while it holds the task under the reassign hold; admin/owner excepted); 409 closed task.\n- No overwrite protection: concurrent writes are last-writer-wins, silently.",
-          "operationId": "handle_insert_task_step_api_tasks__task_id__steps_post",
-          "parameters": [
-            {
-              "in": "path",
-              "name": "task_id",
-              "required": true,
+    "/api/tasks/{task_id}/steps": {
+      "post": {
+        "description": "- Adds ONE step; every other step keeps its id, status, note and bound card.\n- `before_step_id` is the step it goes in front of; omit it to append at the end.\n- 404 unknown `before_step_id`; 409 when it names a done/superseded step.\n- 400 blank `name`/`dod` or an illegal parallel-group shape.\n- 403 unless you are the acting executor (the predecessor while it holds the task under the reassign hold; admin/owner excepted); 409 closed task.\n- No overwrite protection: concurrent writes are last-writer-wins, silently.",
+        "operationId": "handle_insert_task_step_api_tasks__task_id__steps_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
               "schema": {
-                "title": "Task Id",
-                "type": "string"
+                "$ref": "#/components/schemas/TaskStepInsertDTO"
               }
             }
-          ],
-          "requestBody": {
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TaskStepInsertDTO"
+                  "$ref": "#/components/schemas/TaskStepInsertReceiptDTO"
                 }
               }
             },
-            "required": true
+            "description": "Successful Response"
           },
-          "responses": {
-            "200": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/TaskStepInsertReceiptDTO"
-                  }
-                }
-              },
-              "description": "Successful Response"
-            },
-            "422": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                  }
-                }
-              },
-              "description": "Validation error (unified error envelope)."
-            },
-            "4XX": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                  }
-                }
-              },
-              "description": "Client error (unified error envelope)."
-            },
-            "5XX": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                  }
-                }
-              },
-              "description": "Server error (unified error envelope)."
-            }
-          },
-          "summary": "Insert ONE step into this task's plan, in front of a step you name. WHY IT EXISTS: submit_plan is a WHOLESALE replace — it permanently deletes every unfinished step together with its working note — so adding one step mid-task used to mean destroying the steps already under way, the notes on them, and the gate step still waiting for the owner's answer. This call moves nothing else: every other step keeps its id, its status, its note and its bound reply card, so a step sitting in waiting_owner goes on waiting and the owner's answer still lands on it. WHERE IT LANDS: `before_step_id` names the step the new one goes IN FRONT OF; omit it (or send \"\") to append at the END of the timeline. An id that names no step on this task is a 404, and one that names a FINISHED step (done / superseded) is a 409 — finished work is history and nothing is inserted into it. `name` and `dod` must both be non-blank (400), the same quality gate a submitted plan carries. The resulting timeline must still satisfy the parallel-group shape rules (400): steps sharing a parallel_group sit consecutively and number at least two. WHO: the task's acting executor (the predecessor while it holds the task under the reassign hold), or an admin/owner — anyone else is a flat 403; a CLOSED task is a 409. ⚠️ THERE IS NO OVERWRITE PROTECTION, and that is an owner ruling (rc-5160b97384c4, 2026-09-16): this call carries no version, compares nothing and retries nothing. When two writes to the same plan land at the same moment THE LATER WRITE WINS and the earlier one is simply gone — no error, no signal, and nothing to read afterwards that says it happened. Answers with a bounded receipt (`task_id`, `step_id` — the new step's id — `steps_total`, `progress_done`, `progress_total`), not the plan; call get_task to read the step rows back.",
-          "x-mcp": {
-            "description": "Insert ONE step into this task's plan, in front of a step you name. WHY IT EXISTS: submit_plan is a WHOLESALE replace — it permanently deletes every unfinished step together with its working note — so adding one step mid-task used to mean destroying the steps already under way, the notes on them, and the gate step still waiting for the owner's answer. This call moves nothing else: every other step keeps its id, its status, its note and its bound reply card, so a step sitting in waiting_owner goes on waiting and the owner's answer still lands on it. WHERE IT LANDS: `before_step_id` names the step the new one goes IN FRONT OF; omit it (or send \"\") to append at the END of the timeline. An id that names no step on this task is a 404, and one that names a FINISHED step (done / superseded) is a 409 — finished work is history and nothing is inserted into it. `name` and `dod` must both be non-blank (400), the same quality gate a submitted plan carries. The resulting timeline must still satisfy the parallel-group shape rules (400): steps sharing a parallel_group sit consecutively and number at least two. WHO: the task's acting executor (the predecessor while it holds the task under the reassign hold), or an admin/owner — anyone else is a flat 403; a CLOSED task is a 409. ⚠️ THERE IS NO OVERWRITE PROTECTION, and that is an owner ruling (rc-5160b97384c4, 2026-09-16): this call carries no version, compares nothing and retries nothing. When two writes to the same plan land at the same moment THE LATER WRITE WINS and the earlier one is simply gone — no error, no signal, and nothing to read afterwards that says it happened. Answers with a bounded receipt (`task_id`, `step_id` — the new step's id — `steps_total`, `progress_done`, `progress_total`), not the plan; call get_task to read the step rows back.",
-            "include": true,
-            "legacy": {
-              "descriptor": "{\n      \"description\": \"Insert ONE step into this task's plan, in front of a step you name. WHY IT EXISTS: submit_plan is a WHOLESALE replace — it permanently deletes every unfinished step together with its working note — so adding one step mid-task used to mean destroying the steps already under way, the notes on them, and the gate step still waiting for the owner's answer. This call moves nothing else: every other step keeps its id, its status, its note and its bound reply card, so a step sitting in waiting_owner goes on waiting and the owner's answer still lands on it. WHERE IT LANDS: `before_step_id` names the step the new one goes IN FRONT OF; omit it (or send \\\"\\\") to append at the END of the timeline. An id that names no step on this task is a 404, and one that names a FINISHED step (done / superseded) is a 409 — finished work is history and nothing is inserted into it. `name` and `dod` must both be non-blank (400), the same quality gate a submitted plan carries. The resulting timeline must still satisfy the parallel-group shape rules (400): steps sharing a parallel_group sit consecutively and number at least two. WHO: the task's acting executor (the predecessor while it holds the task under the reassign hold), or an admin/owner — anyone else is a flat 403; a CLOSED task is a 409. ⚠️ THERE IS NO OVERWRITE PROTECTION, and that is an owner ruling (rc-5160b97384c4, 2026-09-16): this call carries no version, compares nothing and retries nothing. When two writes to the same plan land at the same moment THE LATER WRITE WINS and the earlier one is simply gone — no error, no signal, and nothing to read afterwards that says it happened. Answers with a bounded receipt (`task_id`, `step_id` — the new step's id — `steps_total`, `progress_done`, `progress_total`), not the plan; call get_task to read the step rows back.\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"before_step_id\": {\n            \"default\": \"\",\n            \"description\": \"The step the new one goes IN FRONT OF. Omitted or \\\"\\\" appends at the end of the timeline. An id that names no step on this task is a 404; one that names a done or superseded step is a 409 — nothing is inserted into finished work.\",\n            \"title\": \"Before Step Id\",\n            \"type\": \"string\"\n          },\n          \"dod\": {\n            \"title\": \"Dod\",\n            \"type\": \"string\"\n          },\n          \"is_gate\": {\n            \"anyOf\": [\n              {\n                \"type\": \"boolean\"\n              },\n              {\n                \"type\": \"null\"\n              }\n            ],\n            \"default\": null,\n            \"title\": \"Is Gate\"\n          },\n          \"name\": {\n            \"title\": \"Name\",\n            \"type\": \"string\"\n          },\n          \"parallel_group\": {\n            \"anyOf\": [\n              {\n                \"type\": \"string\"\n              },\n              {\n                \"type\": \"null\"\n              }\n            ],\n            \"default\": null,\n            \"title\": \"Parallel Group\"\n          },\n          \"task_id\": {\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"task_id\",\n          \"name\",\n          \"dod\"\n        ],\n        \"additionalProperties\": false,\n        \"type\": \"object\"\n      },\n      \"name\": \"insert_step\"\n    }"
-            },
-            "name": "insert_step",
-            "order": 119
-          }
-        }
-      },
-      "/api/tasks/{task_id}/steps/reorder": {
-        "post": {
-          "description": "- Reorders unfinished steps in place; no row is rebuilt, ids and notes survive.\n- `step_ids` is the complete ordered list of the unfinished steps, nothing else.\n- Done/superseded steps keep their timeline positions and must not be listed.\n- 400 on a mismatched set or an illegal parallel-group shape.\n- 403 unless you are the acting executor (the predecessor while it holds the task under the reassign hold; admin/owner excepted); 409 closed task.\n- No overwrite protection: concurrent writes are last-writer-wins, silently.",
-          "operationId": "handle_reorder_task_steps_api_tasks__task_id__steps_reorder_post",
-          "parameters": [
-            {
-              "in": "path",
-              "name": "task_id",
-              "required": true,
-              "schema": {
-                "title": "Task Id",
-                "type": "string"
-              }
-            }
-          ],
-          "requestBody": {
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TaskStepReorderDTO"
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
                 }
               }
             },
-            "required": true
+            "description": "Validation error (unified error envelope)."
           },
-          "responses": {
-            "200": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/TaskStepMutationReceiptDTO"
-                  }
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
                 }
-              },
-              "description": "Successful Response"
+              }
             },
-            "422": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                  }
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
                 }
-              },
-              "description": "Validation error (unified error envelope)."
+              }
             },
-            "4XX": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                  }
-                }
-              },
-              "description": "Client error (unified error envelope)."
-            },
-            "5XX": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                  }
-                }
-              },
-              "description": "Server error (unified error envelope)."
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Insert ONE step into this task's plan, in front of a step you name. WHY IT EXISTS: submit_plan is a WHOLESALE replace — it permanently deletes every unfinished step together with its working note — so adding one step mid-task used to mean destroying the steps already under way, the notes on them, and the gate step still waiting for the owner's answer. This call moves nothing else: every other step keeps its id, its status, its note and its bound reply card, so a step sitting in waiting_owner goes on waiting and the owner's answer still lands on it. WHERE IT LANDS: `before_step_id` names the step the new one goes IN FRONT OF; omit it (or send \"\") to append at the END of the timeline. An id that names no step on this task is a 404, and one that names a FINISHED step (done / superseded) is a 409 — finished work is history and nothing is inserted into it. `name` and `dod` must both be non-blank (400), the same quality gate a submitted plan carries. The resulting timeline must still satisfy the parallel-group shape rules (400): steps sharing a parallel_group sit consecutively and number at least two. WHO: the task's acting executor (the predecessor while it holds the task under the reassign hold), or an admin/owner — anyone else is a flat 403; a CLOSED task is a 409. ⚠️ THERE IS NO OVERWRITE PROTECTION, and that is an owner ruling (rc-5160b97384c4, 2026-09-16): this call carries no version, compares nothing and retries nothing. When two writes to the same plan land at the same moment THE LATER WRITE WINS and the earlier one is simply gone — no error, no signal, and nothing to read afterwards that says it happened. Answers with a bounded receipt (`task_id`, `step_id` — the new step's id — `steps_total`, `progress_done`, `progress_total`), not the plan; call get_task to read the step rows back.",
+        "x-mcp": {
+          "description": "Insert ONE step into this task's plan, in front of a step you name. WHY IT EXISTS: submit_plan is a WHOLESALE replace — it permanently deletes every unfinished step together with its working note — so adding one step mid-task used to mean destroying the steps already under way, the notes on them, and the gate step still waiting for the owner's answer. This call moves nothing else: every other step keeps its id, its status, its note and its bound reply card, so a step sitting in waiting_owner goes on waiting and the owner's answer still lands on it. WHERE IT LANDS: `before_step_id` names the step the new one goes IN FRONT OF; omit it (or send \"\") to append at the END of the timeline. An id that names no step on this task is a 404, and one that names a FINISHED step (done / superseded) is a 409 — finished work is history and nothing is inserted into it. `name` and `dod` must both be non-blank (400), the same quality gate a submitted plan carries. The resulting timeline must still satisfy the parallel-group shape rules (400): steps sharing a parallel_group sit consecutively and number at least two. WHO: the task's acting executor (the predecessor while it holds the task under the reassign hold), or an admin/owner — anyone else is a flat 403; a CLOSED task is a 409. ⚠️ THERE IS NO OVERWRITE PROTECTION, and that is an owner ruling (rc-5160b97384c4, 2026-09-16): this call carries no version, compares nothing and retries nothing. When two writes to the same plan land at the same moment THE LATER WRITE WINS and the earlier one is simply gone — no error, no signal, and nothing to read afterwards that says it happened. Answers with a bounded receipt (`task_id`, `step_id` — the new step's id — `steps_total`, `progress_done`, `progress_total`), not the plan; call get_task to read the step rows back.",
+          "include": true,
+          "legacy": {
+            "descriptor": "{\n      \"description\": \"Insert ONE step into this task's plan, in front of a step you name. WHY IT EXISTS: submit_plan is a WHOLESALE replace — it permanently deletes every unfinished step together with its working note — so adding one step mid-task used to mean destroying the steps already under way, the notes on them, and the gate step still waiting for the owner's answer. This call moves nothing else: every other step keeps its id, its status, its note and its bound reply card, so a step sitting in waiting_owner goes on waiting and the owner's answer still lands on it. WHERE IT LANDS: `before_step_id` names the step the new one goes IN FRONT OF; omit it (or send \\\"\\\") to append at the END of the timeline. An id that names no step on this task is a 404, and one that names a FINISHED step (done / superseded) is a 409 — finished work is history and nothing is inserted into it. `name` and `dod` must both be non-blank (400), the same quality gate a submitted plan carries. The resulting timeline must still satisfy the parallel-group shape rules (400): steps sharing a parallel_group sit consecutively and number at least two. WHO: the task's acting executor (the predecessor while it holds the task under the reassign hold), or an admin/owner — anyone else is a flat 403; a CLOSED task is a 409. ⚠️ THERE IS NO OVERWRITE PROTECTION, and that is an owner ruling (rc-5160b97384c4, 2026-09-16): this call carries no version, compares nothing and retries nothing. When two writes to the same plan land at the same moment THE LATER WRITE WINS and the earlier one is simply gone — no error, no signal, and nothing to read afterwards that says it happened. Answers with a bounded receipt (`task_id`, `step_id` — the new step's id — `steps_total`, `progress_done`, `progress_total`), not the plan; call get_task to read the step rows back.\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"before_step_id\": {\n            \"default\": \"\",\n            \"description\": \"The step the new one goes IN FRONT OF. Omitted or \\\"\\\" appends at the end of the timeline. An id that names no step on this task is a 404; one that names a done or superseded step is a 409 — nothing is inserted into finished work.\",\n            \"title\": \"Before Step Id\",\n            \"type\": \"string\"\n          },\n          \"dod\": {\n            \"title\": \"Dod\",\n            \"type\": \"string\"\n          },\n          \"is_gate\": {\n            \"anyOf\": [\n              {\n                \"type\": \"boolean\"\n              },\n              {\n                \"type\": \"null\"\n              }\n            ],\n            \"default\": null,\n            \"title\": \"Is Gate\"\n          },\n          \"name\": {\n            \"title\": \"Name\",\n            \"type\": \"string\"\n          },\n          \"parallel_group\": {\n            \"anyOf\": [\n              {\n                \"type\": \"string\"\n              },\n              {\n                \"type\": \"null\"\n              }\n            ],\n            \"default\": null,\n            \"title\": \"Parallel Group\"\n          },\n          \"task_id\": {\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"task_id\",\n          \"name\",\n          \"dod\"\n        ],\n        \"additionalProperties\": false,\n        \"type\": \"object\"\n      },\n      \"name\": \"insert_step\"\n    }"
+          },
+          "name": "insert_step",
+          "order": 119
+        }
+      }
+    },
+    "/api/tasks/{task_id}/steps/reorder": {
+      "post": {
+        "description": "- Reorders unfinished steps in place; no row is rebuilt, ids and notes survive.\n- `step_ids` is the complete ordered list of the unfinished steps, nothing else.\n- Done/superseded steps keep their timeline positions and must not be listed.\n- 400 on a mismatched set or an illegal parallel-group shape.\n- 403 unless you are the acting executor (the predecessor while it holds the task under the reassign hold; admin/owner excepted); 409 closed task.\n- No overwrite protection: concurrent writes are last-writer-wins, silently.",
+        "operationId": "handle_reorder_task_steps_api_tasks__task_id__steps_reorder_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskStepReorderDTO"
+              }
             }
           },
-          "summary": "Reorder this task's UNFINISHED steps. Nothing is rebuilt: every step keeps its id, its status, its working note and its bound reply card — only the positions change. That is the whole difference from submit_plan, where re-listing a step under the same name mints a NEW step with a new id and the old note is gone. `step_ids` is the COMPLETE ordered list of this task's unfinished step ids: all of them, in the order you want them, and nothing else. FINISHED steps (done / superseded) do not appear in it and do not move — they keep the timeline positions they already hold, and the unfinished steps fill the positions that are left, in the order given. A `step_ids` that is not exactly the set of this task's unfinished steps is a 400 — one missing, one repeated, one that names no step on this task, or one that names a finished step, each refuses the whole call and nothing is written. The resulting timeline must still satisfy the parallel-group shape rules (400). WHO: the task's acting executor (the predecessor while it holds the task under the reassign hold), or an admin/owner — anyone else is a flat 403; a CLOSED task is a 409. ⚠️ THERE IS NO OVERWRITE PROTECTION, and that is an owner ruling (rc-5160b97384c4, 2026-09-16): this call carries no version, compares nothing and retries nothing. When two writes to the same plan land at the same moment THE LATER WRITE WINS and the earlier one is simply gone — no error, no signal, and nothing to read afterwards that says it happened. Answers with a bounded receipt (`task_id`, `steps_total`, `progress_done`, `progress_total`), not the plan; call get_task to read the step rows back.",
-          "x-mcp": {
-            "description": "Reorder this task's UNFINISHED steps. Nothing is rebuilt: every step keeps its id, its status, its working note and its bound reply card — only the positions change. That is the whole difference from submit_plan, where re-listing a step under the same name mints a NEW step with a new id and the old note is gone. `step_ids` is the COMPLETE ordered list of this task's unfinished step ids: all of them, in the order you want them, and nothing else. FINISHED steps (done / superseded) do not appear in it and do not move — they keep the timeline positions they already hold, and the unfinished steps fill the positions that are left, in the order given. A `step_ids` that is not exactly the set of this task's unfinished steps is a 400 — one missing, one repeated, one that names no step on this task, or one that names a finished step, each refuses the whole call and nothing is written. The resulting timeline must still satisfy the parallel-group shape rules (400). WHO: the task's acting executor (the predecessor while it holds the task under the reassign hold), or an admin/owner — anyone else is a flat 403; a CLOSED task is a 409. ⚠️ THERE IS NO OVERWRITE PROTECTION, and that is an owner ruling (rc-5160b97384c4, 2026-09-16): this call carries no version, compares nothing and retries nothing. When two writes to the same plan land at the same moment THE LATER WRITE WINS and the earlier one is simply gone — no error, no signal, and nothing to read afterwards that says it happened. Answers with a bounded receipt (`task_id`, `steps_total`, `progress_done`, `progress_total`), not the plan; call get_task to read the step rows back.",
-            "include": true,
-            "legacy": {
-              "descriptor": "{\n      \"description\": \"Reorder this task's UNFINISHED steps. Nothing is rebuilt: every step keeps its id, its status, its working note and its bound reply card — only the positions change. That is the whole difference from submit_plan, where re-listing a step under the same name mints a NEW step with a new id and the old note is gone. `step_ids` is the COMPLETE ordered list of this task's unfinished step ids: all of them, in the order you want them, and nothing else. FINISHED steps (done / superseded) do not appear in it and do not move — they keep the timeline positions they already hold, and the unfinished steps fill the positions that are left, in the order given. A `step_ids` that is not exactly the set of this task's unfinished steps is a 400 — one missing, one repeated, one that names no step on this task, or one that names a finished step, each refuses the whole call and nothing is written. The resulting timeline must still satisfy the parallel-group shape rules (400). WHO: the task's acting executor (the predecessor while it holds the task under the reassign hold), or an admin/owner — anyone else is a flat 403; a CLOSED task is a 409. ⚠️ THERE IS NO OVERWRITE PROTECTION, and that is an owner ruling (rc-5160b97384c4, 2026-09-16): this call carries no version, compares nothing and retries nothing. When two writes to the same plan land at the same moment THE LATER WRITE WINS and the earlier one is simply gone — no error, no signal, and nothing to read afterwards that says it happened. Answers with a bounded receipt (`task_id`, `steps_total`, `progress_done`, `progress_total`), not the plan; call get_task to read the step rows back.\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"step_ids\": {\n            \"description\": \"The complete ordered list of this task's UNFINISHED step ids — all of them, in the order you want them, and nothing else. Done and superseded steps keep the positions they already hold and must not appear here.\",\n            \"items\": {\n              \"type\": \"string\"\n            },\n            \"title\": \"Step Ids\",\n            \"type\": \"array\"\n          },\n          \"task_id\": {\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"task_id\",\n          \"step_ids\"\n        ],\n        \"additionalProperties\": false,\n        \"type\": \"object\"\n      },\n      \"name\": \"reorder_steps\"\n    }"
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskStepMutationReceiptDTO"
+                }
+              }
             },
-            "name": "reorder_steps",
-            "order": 121
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
           }
+        },
+        "summary": "Reorder this task's UNFINISHED steps. Nothing is rebuilt: every step keeps its id, its status, its working note and its bound reply card — only the positions change. That is the whole difference from submit_plan, where re-listing a step under the same name mints a NEW step with a new id and the old note is gone. `step_ids` is the COMPLETE ordered list of this task's unfinished step ids: all of them, in the order you want them, and nothing else. FINISHED steps (done / superseded) do not appear in it and do not move — they keep the timeline positions they already hold, and the unfinished steps fill the positions that are left, in the order given. A `step_ids` that is not exactly the set of this task's unfinished steps is a 400 — one missing, one repeated, one that names no step on this task, or one that names a finished step, each refuses the whole call and nothing is written. The resulting timeline must still satisfy the parallel-group shape rules (400). WHO: the task's acting executor (the predecessor while it holds the task under the reassign hold), or an admin/owner — anyone else is a flat 403; a CLOSED task is a 409. ⚠️ THERE IS NO OVERWRITE PROTECTION, and that is an owner ruling (rc-5160b97384c4, 2026-09-16): this call carries no version, compares nothing and retries nothing. When two writes to the same plan land at the same moment THE LATER WRITE WINS and the earlier one is simply gone — no error, no signal, and nothing to read afterwards that says it happened. Answers with a bounded receipt (`task_id`, `steps_total`, `progress_done`, `progress_total`), not the plan; call get_task to read the step rows back.",
+        "x-mcp": {
+          "description": "Reorder this task's UNFINISHED steps. Nothing is rebuilt: every step keeps its id, its status, its working note and its bound reply card — only the positions change. That is the whole difference from submit_plan, where re-listing a step under the same name mints a NEW step with a new id and the old note is gone. `step_ids` is the COMPLETE ordered list of this task's unfinished step ids: all of them, in the order you want them, and nothing else. FINISHED steps (done / superseded) do not appear in it and do not move — they keep the timeline positions they already hold, and the unfinished steps fill the positions that are left, in the order given. A `step_ids` that is not exactly the set of this task's unfinished steps is a 400 — one missing, one repeated, one that names no step on this task, or one that names a finished step, each refuses the whole call and nothing is written. The resulting timeline must still satisfy the parallel-group shape rules (400). WHO: the task's acting executor (the predecessor while it holds the task under the reassign hold), or an admin/owner — anyone else is a flat 403; a CLOSED task is a 409. ⚠️ THERE IS NO OVERWRITE PROTECTION, and that is an owner ruling (rc-5160b97384c4, 2026-09-16): this call carries no version, compares nothing and retries nothing. When two writes to the same plan land at the same moment THE LATER WRITE WINS and the earlier one is simply gone — no error, no signal, and nothing to read afterwards that says it happened. Answers with a bounded receipt (`task_id`, `steps_total`, `progress_done`, `progress_total`), not the plan; call get_task to read the step rows back.",
+          "include": true,
+          "legacy": {
+            "descriptor": "{\n      \"description\": \"Reorder this task's UNFINISHED steps. Nothing is rebuilt: every step keeps its id, its status, its working note and its bound reply card — only the positions change. That is the whole difference from submit_plan, where re-listing a step under the same name mints a NEW step with a new id and the old note is gone. `step_ids` is the COMPLETE ordered list of this task's unfinished step ids: all of them, in the order you want them, and nothing else. FINISHED steps (done / superseded) do not appear in it and do not move — they keep the timeline positions they already hold, and the unfinished steps fill the positions that are left, in the order given. A `step_ids` that is not exactly the set of this task's unfinished steps is a 400 — one missing, one repeated, one that names no step on this task, or one that names a finished step, each refuses the whole call and nothing is written. The resulting timeline must still satisfy the parallel-group shape rules (400). WHO: the task's acting executor (the predecessor while it holds the task under the reassign hold), or an admin/owner — anyone else is a flat 403; a CLOSED task is a 409. ⚠️ THERE IS NO OVERWRITE PROTECTION, and that is an owner ruling (rc-5160b97384c4, 2026-09-16): this call carries no version, compares nothing and retries nothing. When two writes to the same plan land at the same moment THE LATER WRITE WINS and the earlier one is simply gone — no error, no signal, and nothing to read afterwards that says it happened. Answers with a bounded receipt (`task_id`, `steps_total`, `progress_done`, `progress_total`), not the plan; call get_task to read the step rows back.\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"step_ids\": {\n            \"description\": \"The complete ordered list of this task's UNFINISHED step ids — all of them, in the order you want them, and nothing else. Done and superseded steps keep the positions they already hold and must not appear here.\",\n            \"items\": {\n              \"type\": \"string\"\n            },\n            \"title\": \"Step Ids\",\n            \"type\": \"array\"\n          },\n          \"task_id\": {\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"task_id\",\n          \"step_ids\"\n        ],\n        \"additionalProperties\": false,\n        \"type\": \"object\"\n      },\n      \"name\": \"reorder_steps\"\n    }"
+          },
+          "name": "reorder_steps",
+          "order": 121
         }
-      },
+      }
+    },
     "/api/tasks/{task_id}/steps/{step_id}": {
       "get": {
         "description": "- One step in full, including the entire working note that `get_task` only sizes.\n- Carries nothing about the task and nothing about any other step.\n- Any authenticated caller may read any task's step; there is no executor gate on a read.\n- 404 for an unknown task, and for a step that exists but belongs to a different task.",
@@ -29563,84 +29576,84 @@
         }
       }
     },
-      "/api/tasks/{task_id}/steps/{step_id}/delete": {
-        "post": {
-          "description": "- Removes ONE unfinished step; every other step is untouched.\n- 404 unknown step; 409 done/superseded step; 400 when it would leave zero steps.\n- 422 when removing it would finish a creator≠executor task with no handover.\n- A step holding an UNANSWERED reply card is deletable; the card is orphaned.\n- 403 unless you are the acting executor (the predecessor while it holds the task under the reassign hold; admin/owner excepted); 409 closed task.\n- No overwrite protection: concurrent writes are last-writer-wins, silently.",
-          "operationId": "handle_delete_task_step_api_tasks__task_id__steps__step_id__delete_post",
-          "parameters": [
-            {
-              "in": "path",
-              "name": "task_id",
-              "required": true,
-              "schema": {
-                "title": "Task Id",
-                "type": "string"
-              }
-            },
-            {
-              "in": "path",
-              "name": "step_id",
-              "required": true,
-              "schema": {
-                "title": "Step Id",
-                "type": "string"
-              }
-            }
-          ],
-          "responses": {
-            "200": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/TaskStepMutationReceiptDTO"
-                  }
-                }
-              },
-              "description": "Successful Response"
-            },
-            "422": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                  }
-                }
-              },
-              "description": "Validation error (unified error envelope)."
-            },
-            "4XX": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                  }
-                }
-              },
-              "description": "Client error (unified error envelope)."
-            },
-            "5XX": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                  }
-                }
-              },
-              "description": "Server error (unified error envelope)."
+    "/api/tasks/{task_id}/steps/{step_id}/delete": {
+      "post": {
+        "description": "- Removes ONE unfinished step; every other step is untouched.\n- 404 unknown step; 409 done/superseded step; 400 when it would leave zero steps.\n- 422 when removing it would finish a creator≠executor task with no handover.\n- A step holding an UNANSWERED reply card is deletable; the card is orphaned.\n- 403 unless you are the acting executor (the predecessor while it holds the task under the reassign hold; admin/owner excepted); 409 closed task.\n- No overwrite protection: concurrent writes are last-writer-wins, silently.",
+        "operationId": "handle_delete_task_step_api_tasks__task_id__steps__step_id__delete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
             }
           },
-          "summary": "Delete ONE unfinished step from this task's plan, leaving every other step exactly as it is — id, status, working note and bound reply card all untouched. WHY IT EXISTS: the only way to drop a step used to be submit_plan, which replaces the whole plan and permanently deletes every unfinished step's note along the way. WHAT IT REFUSES: a step id that names no step on this task is a 404; a FINISHED step (done / superseded) is a 409, because terminal rows are immutable history; deleting the last remaining step is a 400, because a planned task cannot have zero steps. WHO: the task's acting executor (the predecessor while it holds the task under the reassign hold), or an admin/owner — anyone else is a flat 403; a CLOSED task is a 409. Removing the last UNFINISHED step leaves every remaining step done, which FINISHES the work — the task lands in ready_for_done, one mark_task_done away from a close that can never be undone. ⚠️ A step CAN be deleted while it is holding a reply card the owner has not answered — waiting_owner is not a finished state, and this call does not look at the card. The card stays in the owner's queue with no step behind it and the later answer lands as a safe no-op, which is exactly what submit_plan has always done to a replaced waiting-card step; this door just makes it cheaper to reach one step at a time. If the question no longer matters, expire the card yourself rather than leaving it sitting there. ⚠️ THERE IS NO OVERWRITE PROTECTION, and that is an owner ruling (rc-5160b97384c4, 2026-09-16): this call carries no version, compares nothing and retries nothing. When two writes to the same plan land at the same moment THE LATER WRITE WINS and the earlier one is simply gone — no error, no signal, and nothing to read afterwards that says it happened. Answers with a bounded receipt (`task_id`, `steps_total`, `progress_done`, `progress_total`, plus `ready_for_done_note` only when this delete made the task arrive at ready_for_done), not the plan; call get_task to read the step rows back.",
-          "x-mcp": {
-            "description": "Delete ONE unfinished step from this task's plan, leaving every other step exactly as it is — id, status, working note and bound reply card all untouched. WHY IT EXISTS: the only way to drop a step used to be submit_plan, which replaces the whole plan and permanently deletes every unfinished step's note along the way. WHAT IT REFUSES: a step id that names no step on this task is a 404; a FINISHED step (done / superseded) is a 409, because terminal rows are immutable history; deleting the last remaining step is a 400, because a planned task cannot have zero steps. WHO: the task's acting executor (the predecessor while it holds the task under the reassign hold), or an admin/owner — anyone else is a flat 403; a CLOSED task is a 409. Removing the last UNFINISHED step leaves every remaining step done, which FINISHES the work — the task lands in ready_for_done, one mark_task_done away from a close that can never be undone. ⚠️ A step CAN be deleted while it is holding a reply card the owner has not answered — waiting_owner is not a finished state, and this call does not look at the card. The card stays in the owner's queue with no step behind it and the later answer lands as a safe no-op, which is exactly what submit_plan has always done to a replaced waiting-card step; this door just makes it cheaper to reach one step at a time. If the question no longer matters, expire the card yourself rather than leaving it sitting there. ⚠️ THERE IS NO OVERWRITE PROTECTION, and that is an owner ruling (rc-5160b97384c4, 2026-09-16): this call carries no version, compares nothing and retries nothing. When two writes to the same plan land at the same moment THE LATER WRITE WINS and the earlier one is simply gone — no error, no signal, and nothing to read afterwards that says it happened. Answers with a bounded receipt (`task_id`, `steps_total`, `progress_done`, `progress_total`, plus `ready_for_done_note` only when this delete made the task arrive at ready_for_done), not the plan; call get_task to read the step rows back.",
-            "include": true,
-            "legacy": {
-              "descriptor": "{\n      \"description\": \"Delete ONE unfinished step from this task's plan, leaving every other step exactly as it is — id, status, working note and bound reply card all untouched. WHY IT EXISTS: the only way to drop a step used to be submit_plan, which replaces the whole plan and permanently deletes every unfinished step's note along the way. WHAT IT REFUSES: a step id that names no step on this task is a 404; a FINISHED step (done / superseded) is a 409, because terminal rows are immutable history; deleting the last remaining step is a 400, because a planned task cannot have zero steps. WHO: the task's acting executor (the predecessor while it holds the task under the reassign hold), or an admin/owner — anyone else is a flat 403; a CLOSED task is a 409. Removing the last UNFINISHED step leaves every remaining step done, which FINISHES the work — the task lands in ready_for_done, one mark_task_done away from a close that can never be undone. ⚠️ A step CAN be deleted while it is holding a reply card the owner has not answered — waiting_owner is not a finished state, and this call does not look at the card. The card stays in the owner's queue with no step behind it and the later answer lands as a safe no-op, which is exactly what submit_plan has always done to a replaced waiting-card step; this door just makes it cheaper to reach one step at a time. If the question no longer matters, expire the card yourself rather than leaving it sitting there. ⚠️ THERE IS NO OVERWRITE PROTECTION, and that is an owner ruling (rc-5160b97384c4, 2026-09-16): this call carries no version, compares nothing and retries nothing. When two writes to the same plan land at the same moment THE LATER WRITE WINS and the earlier one is simply gone — no error, no signal, and nothing to read afterwards that says it happened. Answers with a bounded receipt (`task_id`, `steps_total`, `progress_done`, `progress_total`, plus `ready_for_done_note` only when this delete made the task arrive at ready_for_done), not the plan; call get_task to read the step rows back.\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"step_id\": {\n            \"type\": \"string\"\n          },\n          \"task_id\": {\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"task_id\",\n          \"step_id\"\n        ],\n        \"additionalProperties\": false,\n        \"type\": \"object\"\n      },\n      \"name\": \"delete_step\"\n    }"
-            },
-            "name": "delete_step",
-            "order": 120
+          {
+            "in": "path",
+            "name": "step_id",
+            "required": true,
+            "schema": {
+              "title": "Step Id",
+              "type": "string"
+            }
           }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskStepMutationReceiptDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Delete ONE unfinished step from this task's plan, leaving every other step exactly as it is — id, status, working note and bound reply card all untouched. WHY IT EXISTS: the only way to drop a step used to be submit_plan, which replaces the whole plan and permanently deletes every unfinished step's note along the way. WHAT IT REFUSES: a step id that names no step on this task is a 404; a FINISHED step (done / superseded) is a 409, because terminal rows are immutable history; deleting the last remaining step is a 400, because a planned task cannot have zero steps. WHO: the task's acting executor (the predecessor while it holds the task under the reassign hold), or an admin/owner — anyone else is a flat 403; a CLOSED task is a 409. Removing the last UNFINISHED step leaves every remaining step done, which FINISHES the work — the task lands in ready_for_done, one mark_task_done away from a close that can never be undone. ⚠️ A step CAN be deleted while it is holding a reply card the owner has not answered — waiting_owner is not a finished state, and this call does not look at the card. The card stays in the owner's queue with no step behind it and the later answer lands as a safe no-op, which is exactly what submit_plan has always done to a replaced waiting-card step; this door just makes it cheaper to reach one step at a time. If the question no longer matters, expire the card yourself rather than leaving it sitting there. ⚠️ THERE IS NO OVERWRITE PROTECTION, and that is an owner ruling (rc-5160b97384c4, 2026-09-16): this call carries no version, compares nothing and retries nothing. When two writes to the same plan land at the same moment THE LATER WRITE WINS and the earlier one is simply gone — no error, no signal, and nothing to read afterwards that says it happened. Answers with a bounded receipt (`task_id`, `steps_total`, `progress_done`, `progress_total`, plus `ready_for_done_note` only when this delete made the task arrive at ready_for_done), not the plan; call get_task to read the step rows back.",
+        "x-mcp": {
+          "description": "Delete ONE unfinished step from this task's plan, leaving every other step exactly as it is — id, status, working note and bound reply card all untouched. WHY IT EXISTS: the only way to drop a step used to be submit_plan, which replaces the whole plan and permanently deletes every unfinished step's note along the way. WHAT IT REFUSES: a step id that names no step on this task is a 404; a FINISHED step (done / superseded) is a 409, because terminal rows are immutable history; deleting the last remaining step is a 400, because a planned task cannot have zero steps. WHO: the task's acting executor (the predecessor while it holds the task under the reassign hold), or an admin/owner — anyone else is a flat 403; a CLOSED task is a 409. Removing the last UNFINISHED step leaves every remaining step done, which FINISHES the work — the task lands in ready_for_done, one mark_task_done away from a close that can never be undone. ⚠️ A step CAN be deleted while it is holding a reply card the owner has not answered — waiting_owner is not a finished state, and this call does not look at the card. The card stays in the owner's queue with no step behind it and the later answer lands as a safe no-op, which is exactly what submit_plan has always done to a replaced waiting-card step; this door just makes it cheaper to reach one step at a time. If the question no longer matters, expire the card yourself rather than leaving it sitting there. ⚠️ THERE IS NO OVERWRITE PROTECTION, and that is an owner ruling (rc-5160b97384c4, 2026-09-16): this call carries no version, compares nothing and retries nothing. When two writes to the same plan land at the same moment THE LATER WRITE WINS and the earlier one is simply gone — no error, no signal, and nothing to read afterwards that says it happened. Answers with a bounded receipt (`task_id`, `steps_total`, `progress_done`, `progress_total`, plus `ready_for_done_note` only when this delete made the task arrive at ready_for_done), not the plan; call get_task to read the step rows back.",
+          "include": true,
+          "legacy": {
+            "descriptor": "{\n      \"description\": \"Delete ONE unfinished step from this task's plan, leaving every other step exactly as it is — id, status, working note and bound reply card all untouched. WHY IT EXISTS: the only way to drop a step used to be submit_plan, which replaces the whole plan and permanently deletes every unfinished step's note along the way. WHAT IT REFUSES: a step id that names no step on this task is a 404; a FINISHED step (done / superseded) is a 409, because terminal rows are immutable history; deleting the last remaining step is a 400, because a planned task cannot have zero steps. WHO: the task's acting executor (the predecessor while it holds the task under the reassign hold), or an admin/owner — anyone else is a flat 403; a CLOSED task is a 409. Removing the last UNFINISHED step leaves every remaining step done, which FINISHES the work — the task lands in ready_for_done, one mark_task_done away from a close that can never be undone. ⚠️ A step CAN be deleted while it is holding a reply card the owner has not answered — waiting_owner is not a finished state, and this call does not look at the card. The card stays in the owner's queue with no step behind it and the later answer lands as a safe no-op, which is exactly what submit_plan has always done to a replaced waiting-card step; this door just makes it cheaper to reach one step at a time. If the question no longer matters, expire the card yourself rather than leaving it sitting there. ⚠️ THERE IS NO OVERWRITE PROTECTION, and that is an owner ruling (rc-5160b97384c4, 2026-09-16): this call carries no version, compares nothing and retries nothing. When two writes to the same plan land at the same moment THE LATER WRITE WINS and the earlier one is simply gone — no error, no signal, and nothing to read afterwards that says it happened. Answers with a bounded receipt (`task_id`, `steps_total`, `progress_done`, `progress_total`, plus `ready_for_done_note` only when this delete made the task arrive at ready_for_done), not the plan; call get_task to read the step rows back.\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"step_id\": {\n            \"type\": \"string\"\n          },\n          \"task_id\": {\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"task_id\",\n          \"step_id\"\n        ],\n        \"additionalProperties\": false,\n        \"type\": \"object\"\n      },\n      \"name\": \"delete_step\"\n    }"
+          },
+          "name": "delete_step",
+          "order": 120
         }
-      },
+      }
+    },
     "/api/tasks/{task_id}/steps/{step_id}/note": {
       "post": {
         "description": "- Wholesale replace of the step's working note; `\"\"` clears it. It is current state, not a report or an append log.\n- Write only: where the step got to, what the next person does, evidence pointers.\n- Accepted in any step status, but 409 once the task is terminal - reporting the last step done only lands it in `ready_for_done`, which is still open.\n- 400 over `note_cap_chars`; 403 unless acting executor, admin/owner, or the creator of an unassigned task outside the reassign hold; 404 unknown task or step.",
@@ -30979,7 +30992,7 @@
     },
     "/in": {
       "post": {
-        "description": "- Identity and purpose come SOLELY from the `?t=` token; the path cannot forge them.\n- The payload arrives as ONE chat message to the member and never wakes it.\n- Unknown, disabled and missing tokens all answer the SAME silent 200 — you cannot probe for one.\n- Verification by platform: `slack` (challenge echo + X-Slack-Signature), `github` (X-Hub-Signature-256); a failure is silently discarded, and so is every call with an `mcp_oauth` endpoint's token.\n- A body over the 1 MiB cap is REFUSED 413 before the token is looked at \u2014 nothing is delivered and nothing is truncated.\n- A repeated `t` parameter is REFUSED 422 before any other check, the size cap included \u2014 nothing is delivered and nothing is recorded.\n- A body the sender cuts off mid-upload is REFUSED 500 \u2014 the part that did arrive is never delivered and never recorded, and the read error reaches the server log only.\n- A storage fault answers that same fixed 500; no internal error text ever reaches this caller.",
+        "description": "- Identity and purpose come SOLELY from the `?t=` token; the path cannot forge them.\n- The payload arrives as ONE chat message to the member and never wakes it.\n- Unknown, disabled and missing tokens all answer the SAME silent 200 — you cannot probe for one.\n- Verification by platform: `slack` (challenge echo + X-Slack-Signature), `github` (X-Hub-Signature-256); a failure is silently discarded.\n- A body over the 1 MiB cap is REFUSED 413 before the token is looked at — nothing is delivered and nothing is truncated.\n- A repeated `t` parameter is REFUSED 422 before any other check, the size cap included — nothing is delivered and nothing is recorded.\n- A body the sender cuts off mid-upload is REFUSED 500 — the part that did arrive is never delivered and never recorded, and the read error reaches the server log only.\n- A storage fault answers that same fixed 500; no internal error text ever reaches this caller.",
         "operationId": "handle_receive_webhook_in_post",
         "parameters": [
           {
@@ -31048,31 +31061,11 @@
         }
       }
     },
-    "/mcp/{member_id}/{endpoint_id}": {
+    "/mcp": {
       "post": {
-        "summary": "MCP server of one `mcp_oauth` webhook endpoint (Streamable HTTP, stateless).",
-        "description": "- For AI tools such as Claude, not for the console or members. The body is ONE JSON-RPC 2.0 message of at most 256 KiB; a notification answers 202 with no body.\n- Methods: `initialize`, `ping`, `tools/list`, `tools/call`. The only tool is `send_message`: it delivers one chat message to the endpoint's member, exactly as `POST /in` does, and reads nothing back.\n- Needs an access token from this endpoint's own token route as `Authorization: Bearer`. Without a valid one: 401, with a `WWW-Authenticate` header that names the protected-resource document.\n- The connection and the endpoint are read again for every message, so a disconnected tool or a disabled endpoint is refused at once.\n- 404 when there is no enabled `mcp_oauth` endpoint at this address.\n- Reachable directly while enforce mode is on.",
-        "operationId": "handle_mcp_inlet_mcp__member_id___endpoint_id__post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "member_id",
-            "required": true,
-            "schema": {
-              "title": "Member Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "endpoint_id",
-            "required": true,
-            "schema": {
-              "title": "Endpoint Id",
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "MCP server for AI tools the owner allowed (Streamable HTTP, stateless).",
+        "description": "- For AI tools such as Claude, not for the console or members (those use `/api/mcp`). The body is ONE JSON-RPC 2.0 message of at most 256 KiB; a notification answers 202 with no body.\n- Methods: `initialize`, `ping`, `tools/list`, `tools/call`. Tools: `connect_member`, `send_message` and, when the owner allowed reading, `read_replies`. They reach only the members the owner chose, and read only what those members wrote to the owner and the reply cards they are waiting on.\n- `send_message` and `read_replies` can hold the answer until the member replies, for at most 90 seconds.\n- Needs an access token from `/oauth/token` as `Authorization: Bearer`. Without a valid one: 401, with a `WWW-Authenticate` header that names the protected-resource document.\n- The connection is read again for every call, so a disconnected tool is refused at once.\n- Reachable directly while enforce mode is on.",
+        "operationId": "handle_mcp_inlet_mcp_post",
         "responses": {
           "200": {
             "content": {
@@ -31113,31 +31106,11 @@
         }
       }
     },
-    "/.well-known/oauth-protected-resource/mcp/{member_id}/{endpoint_id}": {
+    "/.well-known/oauth-protected-resource/mcp": {
       "get": {
-        "summary": "OAuth protected-resource metadata of one MCP endpoint (RFC 9728).",
-        "description": "- Public: tells an AI tool which authorization server to use for this MCP address.\n- 404 when there is no enabled `mcp_oauth` endpoint at this address.",
-        "operationId": "handle_mcp_resource_metadata__well_known_oauth_protected_resource_mcp__member_id___endpoint_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "member_id",
-            "required": true,
-            "schema": {
-              "title": "Member Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "endpoint_id",
-            "required": true,
-            "schema": {
-              "title": "Endpoint Id",
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "OAuth protected-resource metadata of the MCP server for AI tools (RFC 9728).",
+        "description": "- Public: tells an AI tool which authorization server to use.",
+        "operationId": "handle_mcp_resource_metadata__well_known_oauth_protected_resource_mcp_get",
         "responses": {
           "200": {
             "content": {
@@ -31175,31 +31148,11 @@
         }
       }
     },
-    "/.well-known/oauth-authorization-server/oauth/{member_id}/{endpoint_id}": {
+    "/.well-known/oauth-authorization-server/oauth": {
       "get": {
-        "summary": "OAuth authorization-server metadata of one MCP endpoint (RFC 8414).",
-        "description": "- Public. Every MCP endpoint is its own issuer. `authorization_endpoint` is a console page (`/oauth/{member_id}/{endpoint_id}/authorize`), not an API route.\n- 404 when there is no enabled `mcp_oauth` endpoint at this address.",
-        "operationId": "handle_mcp_issuer_metadata__well_known_oauth_authorization_server_oauth__member_id___endpoint_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "member_id",
-            "required": true,
-            "schema": {
-              "title": "Member Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "endpoint_id",
-            "required": true,
-            "schema": {
-              "title": "Endpoint Id",
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "OAuth authorization-server metadata for AI tools (RFC 8414).",
+        "description": "- Public. `authorization_endpoint` is a console page (`/oauth/authorize`), not an API route.",
+        "operationId": "handle_mcp_issuer_metadata__well_known_oauth_authorization_server_oauth_get",
         "responses": {
           "200": {
             "content": {
@@ -31237,31 +31190,11 @@
         }
       }
     },
-    "/oauth/{member_id}/{endpoint_id}/register": {
+    "/oauth/register": {
       "post": {
-        "summary": "Register an AI tool as an OAuth client of one MCP endpoint (RFC 7591).",
-        "description": "- Public. Reads `client_name` and `redirect_uris` from a JSON body and ignores other fields; each redirect must be https, or http on the tool's own computer.\n- Nothing is stored: the returned `client_id` is the registration itself, signed by the station. It grants nothing until the owner allows a connection.\n- Errors use the OAuth shape (`error`, `error_description`); 404 when there is no enabled `mcp_oauth` endpoint at this address.",
-        "operationId": "handle_mcp_register_oauth__member_id___endpoint_id__register_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "member_id",
-            "required": true,
-            "schema": {
-              "title": "Member Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "endpoint_id",
-            "required": true,
-            "schema": {
-              "title": "Endpoint Id",
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "Register an AI tool as an OAuth client (RFC 7591).",
+        "description": "- Public. Reads `client_name` and `redirect_uris` from a JSON body and ignores other fields; each redirect must be https, or http on the tool's own computer.\n- Nothing is stored: the returned `client_id` is the registration itself, signed by the station. It grants nothing until the owner allows a connection.\n- Errors use the OAuth shape (`error`, `error_description`).",
+        "operationId": "handle_mcp_register_oauth_register_post",
         "responses": {
           "201": {
             "content": {
@@ -31299,31 +31232,11 @@
         }
       }
     },
-    "/oauth/{member_id}/{endpoint_id}/token": {
+    "/oauth/token": {
       "post": {
         "summary": "Exchange a one-time code or a refresh token for an access token (RFC 6749).",
-        "description": "- Public, form-encoded. `authorization_code` needs the code the owner's Allow produced (valid 5 minutes, usable once) and its PKCE `code_verifier`; `refresh_token` replaces the refresh token on every use, and the replaced one still works for one minute.\n- The access token is valid for one hour, only at this endpoint's MCP address, and is not a credential for any `/api/` route.\n- Errors use the OAuth shape (`error`, `error_description`); 404 when there is no enabled `mcp_oauth` endpoint at this address.",
-        "operationId": "handle_mcp_token_oauth__member_id___endpoint_id__token_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "member_id",
-            "required": true,
-            "schema": {
-              "title": "Member Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "endpoint_id",
-            "required": true,
-            "schema": {
-              "title": "Endpoint Id",
-              "type": "string"
-            }
-          }
-        ],
+        "description": "- Public, form-encoded. `authorization_code` needs the code the owner's Allow produced (valid 5 minutes, usable once) and its PKCE `code_verifier`; `refresh_token` replaces the refresh token on every use, and the replaced one still works for one minute.\n- The access token is valid for one hour, only at `/mcp`, and is not a credential for any `/api/` route.\n- Errors use the OAuth shape (`error`, `error_description`).",
+        "operationId": "handle_mcp_token_oauth_token_post",
         "responses": {
           "200": {
             "content": {
@@ -31363,8 +31276,8 @@
     },
     "/api/mcp-consents": {
       "post": {
-        "summary": "Read or answer an AI tool's request to connect to an MCP endpoint.",
-        "description": "- Owner only: the console's Allow page (`/oauth/{member_id}/{endpoint_id}/authorize`) calls it with that page's query string.\n- Without `decision` it only says who is asking and where the browser goes next. With `allow` or `deny` it also returns `redirect_url`, which carries a one-time code or the refusal back to the tool.\n- 404 when there is no enabled `mcp_oauth` endpoint at that address; 400 when the request is incomplete, was not registered here, or asks for an unsupported way to sign in.",
+        "summary": "Read or answer an AI tool's request to connect.",
+        "description": "- Owner only: the console's Allow page (`/oauth/authorize`) calls it with that page's query string.\n- Without `decision` it only says who is asking, where the browser goes next and which members can be chosen. `allow` needs at least one of them in `member_ids`. An answer also returns `redirect_url`, which carries a one-time code or the refusal back to the tool.\n- 400 when the request is incomplete, was not registered here, or asks for an unsupported way to sign in; 422 when a chosen member does not exist.",
         "operationId": "handle_answer_mcp_consent_api_mcp_consents_post",
         "requestBody": {
           "content": {
@@ -31396,6 +31309,109 @@
               }
             },
             "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/api/mcp-connections": {
+      "get": {
+        "summary": "List the AI tools the owner allowed.",
+        "description": "- Oldest first. Their credentials are on no wire.",
+        "operationId": "handle_list_mcp_connections_api_mcp_connections_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/McpConnectionDTO"
+                  },
+                  "type": "array",
+                  "title": "Response List Mcp Connections"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/api/mcp-connections/{connection_id}": {
+      "delete": {
+        "summary": "Disconnect one AI tool.",
+        "description": "- The tool's next call is refused; its tokens never work again.\n- Returns the remaining connections. 404 if the connection is absent.",
+        "operationId": "handle_disconnect_mcp_tool_api_mcp_connections__connection_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "title": "Connection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/McpConnectionDTO"
+                  },
+                  "type": "array",
+                  "title": "Response Disconnect Mcp Tool"
+                }
+              }
+            },
+            "description": "Successful Response"
           },
           "4XX": {
             "content": {
@@ -32014,85 +32030,85 @@
         }
       }
     },
-      "/api/lore/{entry_id}/scope": {
-        "post": {
-          "description": "Move one lore entry to a different scope — that is, change who receives it. ADMIN-ONLY: the owner or an admin; anyone else, the entry's own author included, is a 403. You send only the target ``scope_kind``, never a ``scope_key`` — the server derives the key. ``agent`` keys the entry to its AUTHOR, so it rides that member's own boot document; it is a 400 when the author has no roster row. ``manual`` keys it to the entry's TASK MANUAL, so it rides ``get_task_manual``: the type_key of the entry's ``source_task_id`` when it has one (an ad-hoc task with no manual gives none); only when it has NO source task and the author is an outsource member, the type_key of the task that member was bound to. ``manual`` on an entry with no derivable task manual is a 400. ``everyone`` (Everyone) keys it to \"\" and puts it in the boot document of EVERY member — staff, outsource and mira alike; this call is the only way an entry reaches ``everyone``, because write_lore_entry never files there. Any other ``scope_kind`` is a 400; an unknown entry is a 404. The entry's ``scope_options`` (list_lore_entries) names exactly the kinds this call accepts for it. Asking for the scope the entry already has is a 200 that changes nothing. A legacy ``role`` entry can be moved to any offered kind, never back to ``role``. Nothing else about the entry moves: ``state``, ``effective_ts``, title and body stay as they are. The author is NOT notified and NO change history is kept; the move takes effect the next time a member boots. Answers with a bounded receipt (``id``, ``scope_kind``, ``scope_key``, ``state``, ``effective_ts``, ``updated_ts``), not the entry; call list_lore_entries for the rest of it.\n\nPARAMETER NOTES. In the input schema the parameters below carry only a short summary; these are their full rules.\n- `scope_kind`: The TARGET scope, one of ``agent``, ``manual``, ``everyone``. Anything else — the retired ``role`` included — is a 400 that names it. ``manual`` is also a 400 when the entry has no derivable task manual, and ``agent`` when its author has no roster row; either is then absent from the entry's ``scope_options``. There is no ``scope_key`` field: the server derives the key itself (the author's member id / the task manual's type_key / \"\").",
-          "operationId": "handle_set_lore_entry_scope_api_lore__entry_id__scope_post",
-          "parameters": [
-            {
-              "in": "path",
-              "name": "entry_id",
-              "required": true,
+    "/api/lore/{entry_id}/scope": {
+      "post": {
+        "description": "Move one lore entry to a different scope — that is, change who receives it. ADMIN-ONLY: the owner or an admin; anyone else, the entry's own author included, is a 403. You send only the target ``scope_kind``, never a ``scope_key`` — the server derives the key. ``agent`` keys the entry to its AUTHOR, so it rides that member's own boot document; it is a 400 when the author has no roster row. ``manual`` keys it to the entry's TASK MANUAL, so it rides ``get_task_manual``: the type_key of the entry's ``source_task_id`` when it has one (an ad-hoc task with no manual gives none); only when it has NO source task and the author is an outsource member, the type_key of the task that member was bound to. ``manual`` on an entry with no derivable task manual is a 400. ``everyone`` (Everyone) keys it to \"\" and puts it in the boot document of EVERY member — staff, outsource and mira alike; this call is the only way an entry reaches ``everyone``, because write_lore_entry never files there. Any other ``scope_kind`` is a 400; an unknown entry is a 404. The entry's ``scope_options`` (list_lore_entries) names exactly the kinds this call accepts for it. Asking for the scope the entry already has is a 200 that changes nothing. A legacy ``role`` entry can be moved to any offered kind, never back to ``role``. Nothing else about the entry moves: ``state``, ``effective_ts``, title and body stay as they are. The author is NOT notified and NO change history is kept; the move takes effect the next time a member boots. Answers with a bounded receipt (``id``, ``scope_kind``, ``scope_key``, ``state``, ``effective_ts``, ``updated_ts``), not the entry; call list_lore_entries for the rest of it.\n\nPARAMETER NOTES. In the input schema the parameters below carry only a short summary; these are their full rules.\n- `scope_kind`: The TARGET scope, one of ``agent``, ``manual``, ``everyone``. Anything else — the retired ``role`` included — is a 400 that names it. ``manual`` is also a 400 when the entry has no derivable task manual, and ``agent`` when its author has no roster row; either is then absent from the entry's ``scope_options``. There is no ``scope_key`` field: the server derives the key itself (the author's member id / the task manual's type_key / \"\").",
+        "operationId": "handle_set_lore_entry_scope_api_lore__entry_id__scope_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
               "schema": {
-                "title": "Entry Id",
-                "type": "string"
+                "$ref": "#/components/schemas/LoreEntryScopeDTO"
               }
             }
-          ],
-          "requestBody": {
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LoreEntryScopeDTO"
+                  "$ref": "#/components/schemas/LoreEntryScopeReceiptDTO"
                 }
               }
             },
-            "required": true
+            "description": "Successful Response"
           },
-          "responses": {
-            "200": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/LoreEntryScopeReceiptDTO"
-                  }
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
                 }
-              },
-              "description": "Successful Response"
+              }
             },
-            "422": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                  }
-                }
-              },
-              "description": "Validation error (unified error envelope)."
-            },
-            "4XX": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                  }
-                }
-              },
-              "description": "Client error (unified error envelope)."
-            },
-            "5XX": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                  }
-                }
-              },
-              "description": "Server error (unified error envelope)."
-            }
+            "description": "Validation error (unified error envelope)."
           },
-          "summary": "Move one lore entry to a different scope — that is, change who receives it. ADMIN-ONLY: the owner or an admin; anyone else, the entry's own author included, is a 403. You send only the target ``scope_kind``, never a ``scope_key`` — the server derives the key. ``agent`` keys the entry to its AUTHOR, so it rides that member's own boot document; it is a 400 when the author has no roster row. ``manual`` keys it to the entry's TASK MANUAL, so it rides ``get_task_manual``: the type_key of the entry's ``source_task_id`` when it has one (an ad-hoc task with no manual gives none); only when it has NO source task and the author is an outsource member, the type_key of the task that member was bound to. ``manual`` on an entry with no derivable task manual is a 400. ``everyone`` (Everyone) keys it to \"\" and puts it in the boot document of EVERY member — staff, outsource and mira alike; this call is the only way an entry reaches ``everyone``, because write_lore_entry never files there. Any other ``scope_kind`` is a 400; an unknown entry is a 404. The entry's ``scope_options`` (list_lore_entries) names exactly the kinds this call accepts for it. Asking for the scope the entry already has is a 200 that changes nothing. A legacy ``role`` entry can be moved to any offered kind, never back to ``role``. Nothing else about the entry moves: ``state``, ``effective_ts``, title and body stay as they are. The author is NOT notified and NO change history is kept; the move takes effect the next time a member boots. Answers with a bounded receipt (``id``, ``scope_kind``, ``scope_key``, ``state``, ``effective_ts``, ``updated_ts``), not the entry; call list_lore_entries for the rest of it.\n\nPARAMETER NOTES. In the input schema the parameters below carry only a short summary; these are their full rules.\n- `scope_kind`: The TARGET scope, one of ``agent``, ``manual``, ``everyone``. Anything else — the retired ``role`` included — is a 400 that names it. ``manual`` is also a 400 when the entry has no derivable task manual, and ``agent`` when its author has no roster row; either is then absent from the entry's ``scope_options``. There is no ``scope_key`` field: the server derives the key itself (the author's member id / the task manual's type_key / \"\").",
-          "x-mcp": {
-            "description": "Move one lore entry to a different scope — that is, change who receives it. ADMIN-ONLY: the owner or an admin; anyone else, the entry's own author included, is a 403. You send only the target ``scope_kind``, never a ``scope_key`` — the server derives the key. ``agent`` keys the entry to its AUTHOR, so it rides that member's own boot document; it is a 400 when the author has no roster row. ``manual`` keys it to the entry's TASK MANUAL, so it rides ``get_task_manual``: the type_key of the entry's ``source_task_id`` when it has one (an ad-hoc task with no manual gives none); only when it has NO source task and the author is an outsource member, the type_key of the task that member was bound to. ``manual`` on an entry with no derivable task manual is a 400. ``everyone`` (Everyone) keys it to \"\" and puts it in the boot document of EVERY member — staff, outsource and mira alike; this call is the only way an entry reaches ``everyone``, because write_lore_entry never files there. Any other ``scope_kind`` is a 400; an unknown entry is a 404. The entry's ``scope_options`` (list_lore_entries) names exactly the kinds this call accepts for it. Asking for the scope the entry already has is a 200 that changes nothing. A legacy ``role`` entry can be moved to any offered kind, never back to ``role``. Nothing else about the entry moves: ``state``, ``effective_ts``, title and body stay as they are. The author is NOT notified and NO change history is kept; the move takes effect the next time a member boots. Answers with a bounded receipt (``id``, ``scope_kind``, ``scope_key``, ``state``, ``effective_ts``, ``updated_ts``), not the entry; call list_lore_entries for the rest of it.\n\nPARAMETER NOTES. In the input schema the parameters below carry only a short summary; these are their full rules.\n- `scope_kind`: The TARGET scope, one of ``agent``, ``manual``, ``everyone``. Anything else — the retired ``role`` included — is a 400 that names it. ``manual`` is also a 400 when the entry has no derivable task manual, and ``agent`` when its author has no roster row; either is then absent from the entry's ``scope_options``. There is no ``scope_key`` field: the server derives the key itself (the author's member id / the task manual's type_key / \"\").",
-            "include": true,
-            "legacy": {
-              "descriptor": "{\n      \"description\": \"Move one lore entry to a different scope — that is, change who receives it. ADMIN-ONLY: the owner or an admin; anyone else, the entry's own author included, is a 403. You send only the target ``scope_kind``, never a ``scope_key`` — the server derives the key. ``agent`` keys the entry to its AUTHOR, so it rides that member's own boot document; it is a 400 when the author has no roster row. ``manual`` keys it to the entry's TASK MANUAL, so it rides ``get_task_manual``: the type_key of the entry's ``source_task_id`` when it has one (an ad-hoc task with no manual gives none); only when it has NO source task and the author is an outsource member, the type_key of the task that member was bound to. ``manual`` on an entry with no derivable task manual is a 400. ``everyone`` (Everyone) keys it to \\\"\\\" and puts it in the boot document of EVERY member — staff, outsource and mira alike; this call is the only way an entry reaches ``everyone``, because write_lore_entry never files there. Any other ``scope_kind`` is a 400; an unknown entry is a 404. The entry's ``scope_options`` (list_lore_entries) names exactly the kinds this call accepts for it. Asking for the scope the entry already has is a 200 that changes nothing. A legacy ``role`` entry can be moved to any offered kind, never back to ``role``. Nothing else about the entry moves: ``state``, ``effective_ts``, title and body stay as they are. The author is NOT notified and NO change history is kept; the move takes effect the next time a member boots. Answers with a bounded receipt (``id``, ``scope_kind``, ``scope_key``, ``state``, ``effective_ts``, ``updated_ts``), not the entry; call list_lore_entries for the rest of it.\\n\\nPARAMETER NOTES. In the input schema the parameters below carry only a short summary; these are their full rules.\\n- `scope_kind`: The TARGET scope, one of ``agent``, ``manual``, ``everyone``. Anything else — the retired ``role`` included — is a 400 that names it. ``manual`` is also a 400 when the entry has no derivable task manual, and ``agent`` when its author has no roster row; either is then absent from the entry's ``scope_options``. There is no ``scope_key`` field: the server derives the key itself (the author's member id / the task manual's type_key / \\\"\\\").\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"entry_id\": {\n            \"type\": \"string\"\n          },\n          \"scope_kind\": {\n            \"description\": \"Target scope: ``agent``, ``manual`` or ``everyone``. The server derives the scope_key; see PARAMETER NOTES.\",\n            \"title\": \"Scope Kind\",\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"entry_id\",\n          \"scope_kind\"\n        ],\n        \"additionalProperties\": false,\n        \"type\": \"object\"\n      },\n      \"name\": \"set_lore_entry_scope\"\n    }"
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
             },
-            "name": "set_lore_entry_scope",
-            "order": 122
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
           }
+        },
+        "summary": "Move one lore entry to a different scope — that is, change who receives it. ADMIN-ONLY: the owner or an admin; anyone else, the entry's own author included, is a 403. You send only the target ``scope_kind``, never a ``scope_key`` — the server derives the key. ``agent`` keys the entry to its AUTHOR, so it rides that member's own boot document; it is a 400 when the author has no roster row. ``manual`` keys it to the entry's TASK MANUAL, so it rides ``get_task_manual``: the type_key of the entry's ``source_task_id`` when it has one (an ad-hoc task with no manual gives none); only when it has NO source task and the author is an outsource member, the type_key of the task that member was bound to. ``manual`` on an entry with no derivable task manual is a 400. ``everyone`` (Everyone) keys it to \"\" and puts it in the boot document of EVERY member — staff, outsource and mira alike; this call is the only way an entry reaches ``everyone``, because write_lore_entry never files there. Any other ``scope_kind`` is a 400; an unknown entry is a 404. The entry's ``scope_options`` (list_lore_entries) names exactly the kinds this call accepts for it. Asking for the scope the entry already has is a 200 that changes nothing. A legacy ``role`` entry can be moved to any offered kind, never back to ``role``. Nothing else about the entry moves: ``state``, ``effective_ts``, title and body stay as they are. The author is NOT notified and NO change history is kept; the move takes effect the next time a member boots. Answers with a bounded receipt (``id``, ``scope_kind``, ``scope_key``, ``state``, ``effective_ts``, ``updated_ts``), not the entry; call list_lore_entries for the rest of it.\n\nPARAMETER NOTES. In the input schema the parameters below carry only a short summary; these are their full rules.\n- `scope_kind`: The TARGET scope, one of ``agent``, ``manual``, ``everyone``. Anything else — the retired ``role`` included — is a 400 that names it. ``manual`` is also a 400 when the entry has no derivable task manual, and ``agent`` when its author has no roster row; either is then absent from the entry's ``scope_options``. There is no ``scope_key`` field: the server derives the key itself (the author's member id / the task manual's type_key / \"\").",
+        "x-mcp": {
+          "description": "Move one lore entry to a different scope — that is, change who receives it. ADMIN-ONLY: the owner or an admin; anyone else, the entry's own author included, is a 403. You send only the target ``scope_kind``, never a ``scope_key`` — the server derives the key. ``agent`` keys the entry to its AUTHOR, so it rides that member's own boot document; it is a 400 when the author has no roster row. ``manual`` keys it to the entry's TASK MANUAL, so it rides ``get_task_manual``: the type_key of the entry's ``source_task_id`` when it has one (an ad-hoc task with no manual gives none); only when it has NO source task and the author is an outsource member, the type_key of the task that member was bound to. ``manual`` on an entry with no derivable task manual is a 400. ``everyone`` (Everyone) keys it to \"\" and puts it in the boot document of EVERY member — staff, outsource and mira alike; this call is the only way an entry reaches ``everyone``, because write_lore_entry never files there. Any other ``scope_kind`` is a 400; an unknown entry is a 404. The entry's ``scope_options`` (list_lore_entries) names exactly the kinds this call accepts for it. Asking for the scope the entry already has is a 200 that changes nothing. A legacy ``role`` entry can be moved to any offered kind, never back to ``role``. Nothing else about the entry moves: ``state``, ``effective_ts``, title and body stay as they are. The author is NOT notified and NO change history is kept; the move takes effect the next time a member boots. Answers with a bounded receipt (``id``, ``scope_kind``, ``scope_key``, ``state``, ``effective_ts``, ``updated_ts``), not the entry; call list_lore_entries for the rest of it.\n\nPARAMETER NOTES. In the input schema the parameters below carry only a short summary; these are their full rules.\n- `scope_kind`: The TARGET scope, one of ``agent``, ``manual``, ``everyone``. Anything else — the retired ``role`` included — is a 400 that names it. ``manual`` is also a 400 when the entry has no derivable task manual, and ``agent`` when its author has no roster row; either is then absent from the entry's ``scope_options``. There is no ``scope_key`` field: the server derives the key itself (the author's member id / the task manual's type_key / \"\").",
+          "include": true,
+          "legacy": {
+            "descriptor": "{\n      \"description\": \"Move one lore entry to a different scope — that is, change who receives it. ADMIN-ONLY: the owner or an admin; anyone else, the entry's own author included, is a 403. You send only the target ``scope_kind``, never a ``scope_key`` — the server derives the key. ``agent`` keys the entry to its AUTHOR, so it rides that member's own boot document; it is a 400 when the author has no roster row. ``manual`` keys it to the entry's TASK MANUAL, so it rides ``get_task_manual``: the type_key of the entry's ``source_task_id`` when it has one (an ad-hoc task with no manual gives none); only when it has NO source task and the author is an outsource member, the type_key of the task that member was bound to. ``manual`` on an entry with no derivable task manual is a 400. ``everyone`` (Everyone) keys it to \\\"\\\" and puts it in the boot document of EVERY member — staff, outsource and mira alike; this call is the only way an entry reaches ``everyone``, because write_lore_entry never files there. Any other ``scope_kind`` is a 400; an unknown entry is a 404. The entry's ``scope_options`` (list_lore_entries) names exactly the kinds this call accepts for it. Asking for the scope the entry already has is a 200 that changes nothing. A legacy ``role`` entry can be moved to any offered kind, never back to ``role``. Nothing else about the entry moves: ``state``, ``effective_ts``, title and body stay as they are. The author is NOT notified and NO change history is kept; the move takes effect the next time a member boots. Answers with a bounded receipt (``id``, ``scope_kind``, ``scope_key``, ``state``, ``effective_ts``, ``updated_ts``), not the entry; call list_lore_entries for the rest of it.\\n\\nPARAMETER NOTES. In the input schema the parameters below carry only a short summary; these are their full rules.\\n- `scope_kind`: The TARGET scope, one of ``agent``, ``manual``, ``everyone``. Anything else — the retired ``role`` included — is a 400 that names it. ``manual`` is also a 400 when the entry has no derivable task manual, and ``agent`` when its author has no roster row; either is then absent from the entry's ``scope_options``. There is no ``scope_key`` field: the server derives the key itself (the author's member id / the task manual's type_key / \\\"\\\").\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"entry_id\": {\n            \"type\": \"string\"\n          },\n          \"scope_kind\": {\n            \"description\": \"Target scope: ``agent``, ``manual`` or ``everyone``. The server derives the scope_key; see PARAMETER NOTES.\",\n            \"title\": \"Scope Kind\",\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"entry_id\",\n          \"scope_kind\"\n        ],\n        \"additionalProperties\": false,\n        \"type\": \"object\"\n      },\n      \"name\": \"set_lore_entry_scope\"\n    }"
+          },
+          "name": "set_lore_entry_scope",
+          "order": 122
         }
-      },
+      }
+    },
     "/api/lore/{entry_id}/bump": {
       "post": {
         "description": "Bump to latest: set one lore entry's ``effective_ts`` to now so it sorts to the front of its group. Only the entry's own AUTHOR may bump it (admin capability is unrestricted) -- a bump moves an entry ahead of other people's under a shared cap, so it spends somebody else's room. ``created_ts`` is NOT touched, which is what makes this reversible.",

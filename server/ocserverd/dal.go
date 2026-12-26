@@ -2185,8 +2185,6 @@ const (
 	WebhookPlatformGeneric = "generic"
 	WebhookPlatformSlack   = "slack"
 	WebhookPlatformGithub  = "github"
-	// Served at /mcp (api_mcp_inlet.go), never at /in.
-	WebhookPlatformMcpOauth = "mcp_oauth"
 )
 
 const (
@@ -2360,98 +2358,6 @@ func deleteWebhookEndpointOn(ex sqlExecer, token string) error {
 	}
 	_, err := ex.Exec(`DELETE FROM webhook_endpoint WHERE token = ?`, token)
 	return err
-}
-
-// McpConnection is one AI tool the owner allowed at an mcp_oauth endpoint.
-type McpConnection struct {
-	ID         string
-	Token      string // the endpoint's
-	ClientHash string
-	ClientName string
-	// AccessSecret signs this connection's access tokens; it is on no wire.
-	AccessSecret string
-	RefreshHash  string
-	CreatedTS    float64
-	LastUsedTS   float64
-}
-
-const mcpConnectionColumns = `id, token, client_hash, client_name, access_secret, refresh_hash, created_ts, last_used_ts`
-
-func scanMcpConnection(row interface{ Scan(...any) error }) (*McpConnection, error) {
-	var c McpConnection
-	err := row.Scan(&c.ID, &c.Token, &c.ClientHash, &c.ClientName, &c.AccessSecret, &c.RefreshHash, &c.CreatedTS, &c.LastUsedTS)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &c, nil
-}
-
-func (d *DAL) GetMcpConnection(token, id string) (*McpConnection, error) {
-	return scanMcpConnection(d.rdb.QueryRow(
-		`SELECT `+mcpConnectionColumns+` FROM webhook_mcp_connection WHERE token = ? AND id = ?`, token, id))
-}
-
-func (d *DAL) ListMcpConnections(token string) ([]McpConnection, error) {
-	rows, err := d.rdb.Query(
-		`SELECT `+mcpConnectionColumns+` FROM webhook_mcp_connection WHERE token = ? ORDER BY created_ts, id`, token)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []McpConnection
-	for rows.Next() {
-		c, err := scanMcpConnection(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, *c)
-	}
-	return out, rows.Err()
-}
-
-func (d *DAL) InsertMcpConnection(c McpConnection) error {
-	_, err := d.wdb.Exec(`INSERT INTO webhook_mcp_connection (`+mcpConnectionColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.ID, c.Token, c.ClientHash, c.ClientName, c.AccessSecret, c.RefreshHash, c.CreatedTS, c.LastUsedTS)
-	return err
-}
-
-// McpConnectionOfRefresh is the connection that takes the refresh token
-// givenHash, or nil. The token replaced last is still taken when that was after
-// graceSince.
-func (d *DAL) McpConnectionOfRefresh(token, clientHash, givenHash string, graceSince float64) (*McpConnection, error) {
-	return scanMcpConnection(d.rdb.QueryRow(
-		`SELECT `+mcpConnectionColumns+` FROM webhook_mcp_connection WHERE token = ? AND client_hash = ?
-		  AND (refresh_hash = ? OR (prev_refresh_hash = ? AND rotated_ts > ?))`,
-		token, clientHash, givenHash, givenHash, graceSince))
-}
-
-// RotateMcpRefresh changes nothing when givenHash was already replaced, so a
-// repeat does not restart its grace time.
-func (d *DAL) RotateMcpRefresh(id, givenHash, nextHash string, now float64) error {
-	_, err := d.wdb.Exec(`UPDATE webhook_mcp_connection SET refresh_hash = ?, prev_refresh_hash = ?, rotated_ts = ?
-		WHERE id = ? AND refresh_hash = ?`, nextHash, givenHash, now, id, givenHash)
-	return err
-}
-
-// touchMcpConnectionOn answers false when the connection is gone.
-func touchMcpConnectionOn(ex sqlExecer, id string, ts float64) (bool, error) {
-	return mcpRowHit(ex.Exec(`UPDATE webhook_mcp_connection SET last_used_ts = ? WHERE id = ?`, ts, id))
-}
-
-// DeleteMcpConnection answers false when there was none.
-func (d *DAL) DeleteMcpConnection(token, id string) (bool, error) {
-	return mcpRowHit(d.wdb.Exec(`DELETE FROM webhook_mcp_connection WHERE token = ? AND id = ?`, token, id))
-}
-
-func mcpRowHit(res sql.Result, err error) (bool, error) {
-	if err != nil {
-		return false, err
-	}
-	n, err := res.RowsAffected()
-	return n > 0, err
 }
 
 type WebhookRequestLog struct {

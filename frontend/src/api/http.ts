@@ -24,6 +24,7 @@
 // The `?token=` query fallback is OUTSIDE the OpenAPI contract (the schema has
 // no token query param) — it is pinned only by service/auth.py + these comments.
 
+import type { components } from "./generated/schema";
 import type {
   Member,
   MonitoringView,
@@ -90,12 +91,12 @@ import type {
   GalleryAttachment,
   MemberPatch,
   WebhookEndpoint,
+  McpConnection,
+  McpConsent,
+  McpConsentAnswer,
   WebhookCreateInput,
   WebhookUpdate,
-  WebhookPlatform,
   WebhookRequestLog,
-  McpConsent,
-  McpConsentRequest,
   ScheduledMessage,
   ScheduledMessageCreateInput,
   ScheduledMessageUpdate,
@@ -1142,6 +1143,17 @@ function taskPageQueryParams(q: TaskPageQuery): {
   return out;
 }
 
+function mcpConnectionFromWire(c: components["schemas"]["McpConnectionDTO"]): McpConnection {
+  return {
+    id: c.id,
+    clientName: c.client_name,
+    canRead: c.can_read,
+    members: c.members,
+    createdTs: c.created_ts,
+    lastUsedTs: c.last_used_ts ?? 0,
+  };
+}
+
 export const httpApi: Api = {
   async listMembers(): Promise<Member[]> {
     const wire = unwrap(await client.GET("/api/members", { params: { query: {} } }));
@@ -1427,7 +1439,7 @@ export const httpApi: Api = {
     const body: {
       endpoint_id: string;
       purpose?: string;
-      platform?: WebhookPlatform;
+      platform?: "generic" | "slack" | "github";
       signing_secret?: string;
     } = {
       endpoint_id: input.endpointId,
@@ -1471,53 +1483,43 @@ export const httpApi: Api = {
     return toWebhookEndpoint(wire);
   },
 
+  async listMcpConnections(): Promise<McpConnection[]> {
+    return unwrap(await client.GET("/api/mcp-connections")).map(mcpConnectionFromWire);
+  },
+
+  async disconnectMcpTool(connectionId: string): Promise<McpConnection[]> {
+    return unwrap(
+      await client.DELETE("/api/mcp-connections/{connection_id}", {
+        params: { path: { connection_id: connectionId } },
+      }),
+    ).map(mcpConnectionFromWire);
+  },
+
+  async answerMcpConsent(query: string, answer?: McpConsentAnswer): Promise<McpConsent> {
+    const wire = unwrap(
+      await client.POST("/api/mcp-consents", {
+        body: {
+          query,
+          member_ids: answer?.decision === "allow" ? answer.memberIds : [],
+          can_read: answer?.decision === "allow" && answer.canRead,
+          ...(answer ? { decision: answer.decision } : {}),
+        },
+      }),
+    );
+    return {
+      clientName: wire.client_name,
+      members: wire.members,
+      redirectHost: wire.redirect_host,
+      redirectUrl: wire.redirect_url ?? "",
+    };
+  },
+
   async deleteWebhook(memberId: string, endpointId: string): Promise<void> {
     // DELETE /api/members/{id}/webhooks/{endpoint_id} -> WebhookEndpointDTO (the
     // deleted row echo; the caller refetches the list).
     await client.DELETE("/api/members/{member_id}/webhooks/{endpoint_id}", {
       params: { path: { member_id: memberId, endpoint_id: endpointId } },
     });
-  },
-
-  async disconnectMcpTool(
-    memberId: string,
-    endpointId: string,
-    connectionId: string,
-  ): Promise<void> {
-    await client.DELETE(
-      "/api/members/{member_id}/webhooks/{endpoint_id}/connections/{connection_id}",
-      {
-        params: {
-          path: {
-            member_id: memberId,
-            endpoint_id: endpointId,
-            connection_id: connectionId,
-          },
-        },
-      },
-    );
-  },
-
-  async answerMcpConsent(
-    request: McpConsentRequest,
-    decision?: "allow" | "deny",
-  ): Promise<McpConsent> {
-    const wire = unwrap(
-      await client.POST("/api/mcp-consents", {
-        body: {
-          member_id: request.memberId,
-          endpoint_id: request.endpointId,
-          query: request.query,
-          ...(decision ? { decision } : {}),
-        },
-      }),
-    );
-    return {
-      clientName: wire.client_name,
-      memberName: wire.member_name,
-      redirectHost: wire.redirect_host,
-      redirectUrl: wire.redirect_url ?? "",
-    };
   },
 
   async listWebhookRequests(

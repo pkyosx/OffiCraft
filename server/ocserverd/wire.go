@@ -2648,22 +2648,27 @@ type webhookEndpointDTO struct {
 	DeliveredCount   int64   `json:"delivered_count"`
 	DroppedCount     int64   `json:"dropped_count"`
 	LastDropReason   string  `json:"last_drop_reason"`
-	// [] for every platform but mcp_oauth.
-	Connections []mcpConnectionDTO `json:"connections"`
+}
+
+type mcpMemberDTO struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 type mcpConnectionDTO struct {
-	ID         string  `json:"id"`
-	ClientName string  `json:"client_name"`
-	CreatedTS  float64 `json:"created_ts"`
-	LastUsedTS float64 `json:"last_used_ts"`
+	ID         string         `json:"id"`
+	ClientName string         `json:"client_name"`
+	CanRead    bool           `json:"can_read"`
+	Members    []mcpMemberDTO `json:"members"`
+	CreatedTS  float64        `json:"created_ts"`
+	LastUsedTS float64        `json:"last_used_ts"`
 }
 
 type mcpConsentDTO struct {
-	ClientName   string `json:"client_name"`
-	MemberName   string `json:"member_name"`
-	RedirectHost string `json:"redirect_host"`
-	RedirectURL  string `json:"redirect_url"`
+	ClientName   string         `json:"client_name"`
+	Members      []mcpMemberDTO `json:"members"`
+	RedirectHost string         `json:"redirect_host"`
+	RedirectURL  string         `json:"redirect_url"`
 }
 
 type scheduledMessageDTO struct {
@@ -2758,12 +2763,7 @@ func newWebhookRequestLogDTO(l WebhookRequestLog) webhookRequestLogDTO {
 	}
 }
 
-func newWebhookEndpointDTO(e WebhookEndpoint, connections []McpConnection) webhookEndpointDTO {
-	connected := []mcpConnectionDTO{}
-	for _, c := range connections {
-		connected = append(connected, mcpConnectionDTO{
-			ID: c.ID, ClientName: c.ClientName, CreatedTS: c.CreatedTS, LastUsedTS: c.LastUsedTS})
-	}
+func newWebhookEndpointDTO(e WebhookEndpoint) webhookEndpointDTO {
 	platform := e.Platform
 	if platform == "" {
 		platform = WebhookPlatformGeneric
@@ -2780,7 +2780,6 @@ func newWebhookEndpointDTO(e WebhookEndpoint, connections []McpConnection) webho
 		DeliveredCount:   e.DeliveredCount,
 		DroppedCount:     e.DroppedCount,
 		LastDropReason:   e.LastDropReason,
-		Connections:      connected,
 	}
 }
 

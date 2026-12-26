@@ -80,7 +80,7 @@ if (httpsTarget !== null) {
           ) : guard.kind === "blocked" ? (
             <ChannelBlockedPage reason={guard.reason} detail={guard.detail} />
           ) : mcpConsent !== null ? (
-            <AuthGate authed={<McpConsentPage request={mcpConsent} />} />
+            <AuthGate authed={<McpConsentPage query={mcpConsent} />} />
           ) : diffRoute === null ? (
             <AuthGate />
           ) : diffRoute.sig !== undefined ? (

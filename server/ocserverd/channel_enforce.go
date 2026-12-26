@@ -299,8 +299,8 @@ func (e *channelEnforceState) set(on bool) {
 // directAllowedUnderEnforce is the complete list of what a direct (not
 // through the channel) request may still reach while enforce mode is on:
 // public reads (probes, binaries, console files, the channel entry itself),
-// or requests that carry their own proof (share sig, webhook secret, an MCP
-// endpoint's code or token, first-run claim code, the password join's OPAQUE messages).
+// or requests that carry their own proof (share sig, webhook secret, an AI
+// tool's code or token, first-run claim code, the password join's OPAQUE messages).
 // ⚠️ Every GET outside /api/ passes: a credentialed route added outside /api/
 // would be reachable directly under enforce mode.
 func directAllowedUnderEnforce(r *http.Request) bool {
@@ -338,16 +338,7 @@ func directAllowedUnderEnforce(r *http.Request) bool {
 // isMcpToolPath: the POSTs an AI tool makes from its own servers, which cannot
 // join the channel. The owner's Allow is under /api/ and is not one of them.
 func isMcpToolPath(p string) bool {
-	for _, route := range []string{
-		"/mcp/{member_id}/{endpoint_id}",
-		"/oauth/{member_id}/{endpoint_id}/register",
-		"/oauth/{member_id}/{endpoint_id}/token",
-	} {
-		if pathMatchesTemplate(route, p) {
-			return true
-		}
-	}
-	return false
+	return p == "/mcp" || p == "/oauth/register" || p == "/oauth/token"
 }
 
 func isShareSigPath(p string) bool {

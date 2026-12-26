@@ -23,7 +23,6 @@ interface UseWebhooks {
     patch: WebhookUpdate
   ) => Promise<WebhookEndpoint>;
   remove: (endpointId: string) => Promise<void>;
-  disconnect: (endpointId: string, connectionId: string) => Promise<void>;
 }
 
 export function useWebhooks(memberId: string): UseWebhooks {
@@ -112,28 +111,5 @@ export function useWebhooks(memberId: string): UseWebhooks {
     [memberId, refetch]
   );
 
-  const disconnect = useCallback(
-    async (endpointId: string, connectionId: string) => {
-      try {
-        await api.disconnectMcpTool(memberId, endpointId, connectionId);
-      } finally {
-        // Also after a refusal: a connection already gone must leave the list.
-        await refetch().catch((e) =>
-          console.warn("useWebhooks: post-disconnect refetch failed", e)
-        );
-      }
-    },
-    [memberId, refetch]
-  );
-
-  return {
-    webhooks,
-    loading,
-    error,
-    refetch,
-    create,
-    update,
-    remove,
-    disconnect,
-  };
+  return { webhooks, loading, error, refetch, create, update, remove };
 }

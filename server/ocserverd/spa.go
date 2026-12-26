@@ -167,7 +167,7 @@ func newFallbackHandlerWithShell(specs []RouteSpec, dist fs.FS, channelOnly func
 		}
 
 		if hasIndex {
-			if strings.HasPrefix(path, "/oauth/") {
+			if path == "/oauth/authorize" {
 				// The Allow page: a site that framed it could get the owner to press
 				// Allow without seeing what for.
 				w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")

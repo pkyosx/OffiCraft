@@ -128,7 +128,6 @@ type routeAuthTable interface {
 	CreateWebhookApiMembersMemberIdWebhooksPost() routeAuth
 	UpdateWebhookApiMembersMemberIdWebhooksEndpointIdPatch() routeAuth
 	DeleteWebhookApiMembersMemberIdWebhooksEndpointIdDelete() routeAuth
-	DisconnectMcpToolApiMembersMemberIdWebhooksEndpointIdConnectionsConnectionIdDelete() routeAuth
 	ListWebhookRequestsApiMembersMemberIdWebhooksEndpointIdRequestsGet() routeAuth
 	MintApiMintPost() routeAuth
 	GetMonitoringApiMonitoringGet() routeAuth
@@ -232,12 +231,14 @@ type routeAuthTable interface {
 	WardenBinaryApiWardenBinaryGet() routeAuth
 	HealthHealthGet() routeAuth
 	ReceiveWebhookInPost() routeAuth
-	McpInletMcpMemberIdEndpointIdPost() routeAuth
-	McpResourceMetadataWellKnownOauthProtectedResourceMcpMemberIdEndpointIdGet() routeAuth
-	McpIssuerMetadataWellKnownOauthAuthorizationServerOauthMemberIdEndpointIdGet() routeAuth
-	McpRegisterOauthMemberIdEndpointIdRegisterPost() routeAuth
-	McpTokenOauthMemberIdEndpointIdTokenPost() routeAuth
+	McpInletMcpPost() routeAuth
+	McpResourceMetadataWellKnownOauthProtectedResourceMcpGet() routeAuth
+	McpIssuerMetadataWellKnownOauthAuthorizationServerOauthGet() routeAuth
+	McpRegisterOauthRegisterPost() routeAuth
+	McpTokenOauthTokenPost() routeAuth
 	AnswerMcpConsentApiMcpConsentsPost() routeAuth
+	ListMcpConnectionsApiMcpConnectionsGet() routeAuth
+	DisconnectMcpToolApiMcpConnectionsConnectionIdDelete() routeAuth
 	InstallScriptInstallShGet() routeAuth
 	InstallMachineScriptInstallMachineShGet() routeAuth
 	ProbeVersionVersionGet() routeAuth
@@ -383,7 +384,6 @@ func generatedRouteSpecs(w *ServerInterfaceWrapper, auths routeAuthTable) []Rout
 		auths.CreateWebhookApiMembersMemberIdWebhooksPost().route(routeOp{Method: "POST", Path: "/api/members/{member_id}/webhooks", Handler: w.HandleCreateWebhookApiMembersMemberIdWebhooksPost, MCPExclude: true}),
 		auths.UpdateWebhookApiMembersMemberIdWebhooksEndpointIdPatch().route(routeOp{Method: "PATCH", Path: "/api/members/{member_id}/webhooks/{endpoint_id}", Handler: w.HandleUpdateWebhookApiMembersMemberIdWebhooksEndpointIdPatch, MCPExclude: true}),
 		auths.DeleteWebhookApiMembersMemberIdWebhooksEndpointIdDelete().route(routeOp{Method: "DELETE", Path: "/api/members/{member_id}/webhooks/{endpoint_id}", Handler: w.HandleDeleteWebhookApiMembersMemberIdWebhooksEndpointIdDelete, MCPExclude: true}),
-		auths.DisconnectMcpToolApiMembersMemberIdWebhooksEndpointIdConnectionsConnectionIdDelete().route(routeOp{Method: "DELETE", Path: "/api/members/{member_id}/webhooks/{endpoint_id}/connections/{connection_id}", Handler: w.HandleDisconnectMcpToolApiMembersMemberIdWebhooksEndpointIdConnectionsConnectionIdDelete, MCPExclude: true}),
 		auths.ListWebhookRequestsApiMembersMemberIdWebhooksEndpointIdRequestsGet().route(routeOp{Method: "GET", Path: "/api/members/{member_id}/webhooks/{endpoint_id}/requests", Handler: w.HandleListWebhookRequestsApiMembersMemberIdWebhooksEndpointIdRequestsGet, MCPTool: "list_webhook_requests"}),
 		auths.MintApiMintPost().route(routeOp{Method: "POST", Path: "/api/mint", Handler: w.HandleMintApiMintPost, MCPExclude: true}),
 		auths.GetMonitoringApiMonitoringGet().route(routeOp{Method: "GET", Path: "/api/monitoring", Handler: w.HandleGetMonitoringApiMonitoringGet, MCPTool: "get_monitoring"}),
@@ -487,12 +487,14 @@ func generatedRouteSpecs(w *ServerInterfaceWrapper, auths routeAuthTable) []Rout
 		auths.WardenBinaryApiWardenBinaryGet().route(routeOp{Method: "GET", Path: "/api/warden/binary", Handler: w.HandleWardenBinaryApiWardenBinaryGet, MCPExclude: true}),
 		auths.HealthHealthGet().route(routeOp{Method: "GET", Path: "/health", Handler: w.HandleHealthHealthGet, MCPExclude: true}),
 		auths.ReceiveWebhookInPost().route(routeOp{Method: "POST", Path: "/in", Handler: w.HandleReceiveWebhookInPost, MCPExclude: true}),
-		auths.McpInletMcpMemberIdEndpointIdPost().route(routeOp{Method: "POST", Path: "/mcp/{member_id}/{endpoint_id}", Handler: w.HandleMcpInletMcpMemberIdEndpointIdPost, MCPExclude: true}),
-		auths.McpResourceMetadataWellKnownOauthProtectedResourceMcpMemberIdEndpointIdGet().route(routeOp{Method: "GET", Path: "/.well-known/oauth-protected-resource/mcp/{member_id}/{endpoint_id}", Handler: w.HandleMcpResourceMetadataWellKnownOauthProtectedResourceMcpMemberIdEndpointIdGet, MCPExclude: true}),
-		auths.McpIssuerMetadataWellKnownOauthAuthorizationServerOauthMemberIdEndpointIdGet().route(routeOp{Method: "GET", Path: "/.well-known/oauth-authorization-server/oauth/{member_id}/{endpoint_id}", Handler: w.HandleMcpIssuerMetadataWellKnownOauthAuthorizationServerOauthMemberIdEndpointIdGet, MCPExclude: true}),
-		auths.McpRegisterOauthMemberIdEndpointIdRegisterPost().route(routeOp{Method: "POST", Path: "/oauth/{member_id}/{endpoint_id}/register", Handler: w.HandleMcpRegisterOauthMemberIdEndpointIdRegisterPost, MCPExclude: true}),
-		auths.McpTokenOauthMemberIdEndpointIdTokenPost().route(routeOp{Method: "POST", Path: "/oauth/{member_id}/{endpoint_id}/token", Handler: w.HandleMcpTokenOauthMemberIdEndpointIdTokenPost, MCPExclude: true}),
+		auths.McpInletMcpPost().route(routeOp{Method: "POST", Path: "/mcp", Handler: w.HandleMcpInletMcpPost, MCPExclude: true}),
+		auths.McpResourceMetadataWellKnownOauthProtectedResourceMcpGet().route(routeOp{Method: "GET", Path: "/.well-known/oauth-protected-resource/mcp", Handler: w.HandleMcpResourceMetadataWellKnownOauthProtectedResourceMcpGet, MCPExclude: true}),
+		auths.McpIssuerMetadataWellKnownOauthAuthorizationServerOauthGet().route(routeOp{Method: "GET", Path: "/.well-known/oauth-authorization-server/oauth", Handler: w.HandleMcpIssuerMetadataWellKnownOauthAuthorizationServerOauthGet, MCPExclude: true}),
+		auths.McpRegisterOauthRegisterPost().route(routeOp{Method: "POST", Path: "/oauth/register", Handler: w.HandleMcpRegisterOauthRegisterPost, MCPExclude: true}),
+		auths.McpTokenOauthTokenPost().route(routeOp{Method: "POST", Path: "/oauth/token", Handler: w.HandleMcpTokenOauthTokenPost, MCPExclude: true}),
 		auths.AnswerMcpConsentApiMcpConsentsPost().route(routeOp{Method: "POST", Path: "/api/mcp-consents", Handler: w.HandleAnswerMcpConsentApiMcpConsentsPost, MCPExclude: true}),
+		auths.ListMcpConnectionsApiMcpConnectionsGet().route(routeOp{Method: "GET", Path: "/api/mcp-connections", Handler: w.HandleListMcpConnectionsApiMcpConnectionsGet, MCPExclude: true}),
+		auths.DisconnectMcpToolApiMcpConnectionsConnectionIdDelete().route(routeOp{Method: "DELETE", Path: "/api/mcp-connections/{connection_id}", Handler: w.HandleDisconnectMcpToolApiMcpConnectionsConnectionIdDelete, MCPExclude: true}),
 		auths.InstallScriptInstallShGet().route(routeOp{Method: "GET", Path: "/install.sh", Handler: w.HandleInstallScriptInstallShGet, MCPExclude: true}),
 		auths.InstallMachineScriptInstallMachineShGet().route(routeOp{Method: "GET", Path: "/install-machine.sh", Handler: w.HandleInstallMachineScriptInstallMachineShGet, MCPExclude: true}),
 		auths.ProbeVersionVersionGet().route(routeOp{Method: "GET", Path: "/version", Handler: w.HandleProbeVersionVersionGet, MCPExclude: true}),
