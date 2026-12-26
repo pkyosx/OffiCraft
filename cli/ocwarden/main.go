@@ -592,7 +592,8 @@ func wireUpdaterSeams(transport *sseTransport, up *updater) {
 	// A server redeploy drops the stream and the warden reconnects within ~1s, so the
 	// fresh binary propagates in seconds instead of up to the 15m poll.
 	transport.onConnect = up.Kick
-	transport.deps.Update = up.Kick
+	// UpdateNow, not Kick: Kick leaves refused programs for hours.
+	transport.deps.Update = up.UpdateNow
 	transport.deps.Renew = up.RenewNow
 	// An in-place exec keeps the PID but not the login relay's bookkeeping, so
 	// a running `claude auth login` would be orphaned for up to 10 minutes.
@@ -647,6 +648,8 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 			// Internal step of the legacy->anchor migration, spawned detached by a
 			// legacy-shape `run`; deliberately absent from the usage banner.
 			return cutoverCmd(env, out, runtime.GOOS)
+		case "check-members":
+			return checkMembersCmd(argv[1:], shared.ReleaseKeys, out, os.Stderr)
 		case "codex-session":
 			return runCodexSession(argv[1:], env, out)
 		case "version", "--version", "-v":
@@ -659,10 +662,11 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 	once := fs.Bool("once", false, "run a single collect->POST cycle then exit (test hook)")
 
 	if len(argv) == 0 || argv[0] != "run" {
-		fmt.Fprintln(out, "usage: ocwarden {run [--once] | install | teardown [--canonical]}")
+		fmt.Fprintln(out, "usage: ocwarden {run [--once] | install | teardown [--canonical] | check-members <folder>}")
 		fmt.Fprintln(out, "  run       officraft per-machine hardware telemetry + command producer.")
 		fmt.Fprintln(out, "  install   install + start the warden service on this machine (launchd on macOS, systemd --user on Linux).")
 		fmt.Fprintln(out, "  teardown  stop + remove a namespaced warden; canonical requires --canonical.")
+		fmt.Fprintln(out, "  check-members  check that the programs in <folder> are the ones OffiCraft signed in its members.signed.")
 		return 0
 	}
 	if err := fs.Parse(argv[1:]); err != nil {

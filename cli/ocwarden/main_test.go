@@ -1061,6 +1061,9 @@ func TestWireUpdaterSeams(t *testing.T) {
 	if len(up.kick) != 1 {
 		t.Error("a reconnect must wake the self-update reconcile")
 	}
+	if up.updateDemanded.Load() {
+		t.Error("a reconnect must not demand a full check of refused programs")
+	}
 	if up.renewDemanded.Load() {
 		t.Error("a reconnect must not raise the credential-renewal demand")
 	}
@@ -1069,6 +1072,9 @@ func TestWireUpdaterSeams(t *testing.T) {
 	transport.deps.Update()
 	if len(up.kick) != 1 {
 		t.Error("the update verb must wake the self-update reconcile")
+	}
+	if !up.updateDemanded.Load() {
+		t.Error("the update verb must demand a full check of refused programs")
 	}
 	if up.renewDemanded.Load() {
 		t.Error("the update verb must not raise the credential-renewal demand")
@@ -1301,10 +1307,11 @@ func TestRealMain(t *testing.T) {
 	})
 
 	t.Run("no verb prints the usage banner", func(t *testing.T) {
-		want := "usage: ocwarden {run [--once] | install | teardown [--canonical]}\n" +
+		want := "usage: ocwarden {run [--once] | install | teardown [--canonical] | check-members <folder>}\n" +
 			"  run       officraft per-machine hardware telemetry + command producer.\n" +
 			"  install   install + start the warden service on this machine (launchd on macOS, systemd --user on Linux).\n" +
-			"  teardown  stop + remove a namespaced warden; canonical requires --canonical.\n"
+			"  teardown  stop + remove a namespaced warden; canonical requires --canonical.\n" +
+			"  check-members  check that the programs in <folder> are the ones OffiCraft signed in its members.signed.\n"
 		for _, argv := range [][]string{{}, {"serve"}, {"--help"}} {
 			var out bytes.Buffer
 			rc := realMain(argv, func(string) string { return "" }, &out)

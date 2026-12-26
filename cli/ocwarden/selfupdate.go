@@ -17,13 +17,22 @@
 // SWAP ORACLE — RAW BYTES, NOT A VERSION STRING: the hosted binaries carry no
 // version stamp, and an embedded git_sha could never equal the server's
 // post-commit sha → an infinite "update" loop. /api/version's git_sha is ONLY a
-// cheap gate to skip the download.
+// cheap gate to skip the rest of the check.
 //
-// NO CODE-SIGNING IN THIS LOOP (owner 2026-07-31). A signature must not become a
-// gate: a self-built certificate fails `codesign --verify` on any machine that
-// never trusted it, so a hard gate would brick every fleet update. Do not conflate
-// this with the TCC identity anchor (cli/officraft), which is recognised by its
-// BYTES and never overwritten.
+// ONLY SIGNED PROGRAMS, IN A RELEASE'S WARDEN (signedRelease). It replaces a
+// program only with one whose sha256 is in the list OffiCraft signed, which the
+// station serves (shared/signed_files.go). A warden somebody built takes whatever
+// its station serves: a station built from source has nothing to sign with.
+//   - The public keys are inside this program, so no computer has to trust any
+//     certificate. This is not macOS code signing, which must not become a gate: a
+//     self-made certificate fails `codesign --verify` on every machine that does
+//     not trust it, and no machine would update again.
+//   - It has nothing to do with the TCC identity anchor (cli/officraft), which
+//     macOS recognises by its BYTES and which is never overwritten.
+//   - An older signed release is accepted: a station owner may put one back, and
+//     the machines have to follow.
+//   - A refusal changes nothing but the programs: the loop, credential renewal,
+//     the heartbeat and the members go on as before.
 //
 // After replacing ocagent the warden does NOTHING: ocagent is spawned fresh per
 // session, so the next spawn execs the new sibling.
@@ -42,6 +51,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"shared"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -71,6 +81,9 @@ const (
 	selfUpdateInterval     = 15 * time.Minute
 	selfUpdateBackoffStart = 1 * time.Minute
 	selfUpdateBackoffCap   = 30 * time.Minute
+	// How long refused programs are not downloaded again while the station still
+	// offers the same version with the same signed list.
+	selfUpdateRefusedRetry = 6 * time.Hour
 	// Not for the binary downloads: a wall-clock ceiling cut a slow but
 	// progressing ocagent download mid-body (host-m5, 2026-08-03 and 08-04).
 	selfUpdateRequestBudget = 60 * time.Second
@@ -95,6 +108,21 @@ type selfUpdateEvent struct {
 	OldHash string `json:"old_hash"`
 	NewHash string `json:"new_hash"`
 	At      string `json:"at"`
+}
+
+// stationOffer is what makes a check of the station's programs worth repeating.
+type stationOffer struct {
+	sha  string
+	list string // sha256 of the signed list; "" when the station has none
+}
+
+// refusedOffer is what the station is told about programs this machine did not take.
+type refusedOffer struct {
+	reason  string
+	program string
+	at      string
+	// The same refusal of the same thing has the same key, and is reported once.
+	key string
 }
 
 func hashPrefix(data []byte) string {
@@ -278,7 +306,24 @@ type updater struct {
 
 	lastSwap *selfUpdateEvent
 
+	// lastSHA is the station version whose programs this machine has. A refused
+	// version must not become it, or it is never checked again.
 	lastSHA string
+
+	// signatureKeys are a field only so that tests can sign. Nothing outside this
+	// program may choose them.
+	signedOnly    bool
+	signatureKeys shared.SignatureKeys
+	// updateDemanded (UpdateNow) tells the station owner's `update` command from a
+	// reconnect: only the command may download refused programs early.
+	updateDemanded atomic.Bool
+	offer          stationOffer
+	// noDownloadBefore and mismatchedOnce are about offer, and refused is its
+	// refusal (nil: not refused).
+	noDownloadBefore time.Time
+	mismatchedOnce   bool
+	refused          *refusedOffer
+	reportedRefusals map[string]bool
 
 	// credLifetimeSecs is the station's auth.warden_credential_lifetime_secs (GET
 	// /api/machines/credential-policy); ZERO means never answered, and
@@ -322,13 +367,14 @@ func (u *updater) run(ctx context.Context) {
 			continue
 		}
 		backoff = u.backoffStart
-		wait = u.interval
+		wait = u.untilNextCheck()
 		// Announced BEFORE the in-place exec: the exec'd process has no memory of
 		// the swap.
 		if u.lastSwap != nil {
 			u.announceSelfUpdate()
 			u.lastSwap = nil
 		}
+		u.announceRefusal()
 		if wardenSwapped {
 			u.execInPlace("self-update: ocwarden replaced")
 			return
@@ -363,8 +409,9 @@ func (u *updater) waitNext(ctx context.Context, wait time.Duration) bool {
 }
 
 // Kick is called by the SSE transport on every successful (re)connect (the
-// server may have moved, i.e. a fresh binary may be served) and by the `update`
-// warden-command. Coalesced (cap 1); each woken cycle is sha-gated cheap.
+// server may have moved, i.e. a fresh binary may be served). Coalesced (cap 1);
+// each woken cycle is sha-gated cheap, and never downloads refused programs
+// early: a connection that keeps dropping would download them every time.
 func (u *updater) Kick() {
 	if u.kick == nil {
 		return
@@ -386,13 +433,41 @@ func (u *updater) RenewNow() {
 	u.Kick()
 }
 
-func (u *updater) checkOnce() (bool, error) {
+// UpdateNow is the `update` warden-command: like Kick, and refused programs are
+// checked again at once. Flag BEFORE kick, as in RenewNow.
+func (u *updater) UpdateNow() {
+	u.updateDemanded.Store(true)
+	u.Kick()
+}
+
+// untilNextCheck is the poll interval, or less when refused programs are due.
+func (u *updater) untilNextCheck() time.Duration {
+	if due := u.noDownloadBefore.Sub(u.clock()); due > 0 && due < u.interval {
+		return due
+	}
+	return u.interval
+}
+
+func (u *updater) checkOnce() (swapped bool, err error) {
+	// Taken before the check, so that a command that arrives during it counts for
+	// the next one; put back when the station could not be asked.
+	demanded := u.updateDemanded.Swap(false)
+	defer func() {
+		if demanded && err != nil {
+			u.updateDemanded.Store(true)
+		}
+	}()
+
 	sha, err := u.serverSHA()
 	if err != nil {
 		return false, err
 	}
 	if sha != "" && sha == u.lastSHA {
+		u.considerOffer(stationOffer{})
 		return false, nil
+	}
+	if u.signedOnly {
+		return u.checkSigned(sha, demanded)
 	}
 
 	// ocagent FIRST, so the fresh ocagent is in place before an ocwarden swap
@@ -415,6 +490,118 @@ func (u *updater) checkOnce() (bool, error) {
 	return wardenSwapped, nil
 }
 
+func (u *updater) considerOffer(offer stationOffer) {
+	if offer == u.offer {
+		return
+	}
+	u.offer = offer
+	u.noDownloadBefore = time.Time{}
+	u.mismatchedOnce = false
+	u.refused = nil
+}
+
+type pendingProgram struct {
+	name, path, livePath string
+	live, fresh          []byte
+}
+
+// checkSigned replaces nothing until every program it has to replace is
+// downloaded and is the signed one. A refusal is not an error.
+func (u *updater) checkSigned(sha string, demanded bool) (bool, error) {
+	signed, err := fetchSignedList(u.get)
+	if err != nil {
+		return false, err
+	}
+	offer := stationOffer{sha: sha}
+	if signed != nil {
+		offer.list = shared.SHA256Hex(signed)
+	}
+	u.considerOffer(offer)
+	if !demanded && u.clock().Before(u.noDownloadBefore) {
+		return false, nil
+	}
+
+	programs, refusal := readSignedList(u.signatureKeys, signed)
+	if refusal != nil {
+		u.refuse(refusal, offer.identity())
+		return false, nil
+	}
+
+	// ocagent FIRST, for the same reason as in checkOnce.
+	var pending []*pendingProgram
+	for _, p := range []*pendingProgram{
+		{name: "ocagent", path: agentBinaryPath, livePath: u.agentPath},
+		{name: "ocwarden", path: wardenBinaryPath, livePath: u.selfPath},
+	} {
+		if p.livePath == "" {
+			continue
+		}
+		if refusal := programs.requireListed(p.name); refusal != nil {
+			u.refuse(refusal, offer.identity())
+			return false, nil
+		}
+		if live, err := u.ops.readFile(p.livePath); err == nil {
+			p.live = live
+			if programs.signs(ownPlatformProgram(p.name), live) {
+				continue
+			}
+		}
+		pending = append(pending, p)
+	}
+
+	for _, p := range pending {
+		if p.fresh, err = u.downloadProgram(p.path, p.name); err != nil {
+			return false, err
+		}
+		if refusal := programs.requireSigned(p.name, p.fresh); refusal != nil {
+			u.programMismatched(refusal, p.fresh)
+			return false, nil
+		}
+	}
+
+	wardenSwapped := false
+	for _, p := range pending {
+		if err := u.swapIn(p.livePath, p.name, p.live, p.fresh); err != nil {
+			return false, err
+		}
+		wardenSwapped = wardenSwapped || p.name == "ocwarden"
+	}
+	u.lastSHA = sha
+	u.considerOffer(stationOffer{})
+	return wardenSwapped, nil
+}
+
+// identity names a missing list by the station version that lacks it.
+func (o stationOffer) identity() string {
+	if o.list == "" {
+		return "version " + o.sha
+	}
+	return "list " + o.list
+}
+
+// programMismatched refuses only the second time: the station may have been
+// replaced between the answer with the list and the one with the program.
+func (u *updater) programMismatched(refusal *programsRefused, served []byte) {
+	if !u.mismatchedOnce {
+		u.mismatchedOnce = true
+		u.noDownloadBefore = u.clock().Add(u.backoffStart)
+		u.logf("[ocwarden] self-update: %v; downloading it once more in %s", refusal, u.backoffStart)
+		return
+	}
+	u.noDownloadBefore = u.clock().Add(selfUpdateRefusedRetry)
+	u.refuse(refusal, "file "+shared.SHA256Hex(served))
+}
+
+func (u *updater) refuse(refusal *programsRefused, what string) {
+	key := strings.Join([]string{refusal.reason, refusal.program, what}, " ")
+	if u.refused != nil && u.refused.key == key {
+		return
+	}
+	u.refused = &refusedOffer{reason: refusal.reason, program: refusal.program,
+		at: u.clock().UTC().Format(time.RFC3339), key: key}
+	u.logf("[ocwarden] self-update: refused the station's programs (%v); keeping the current ones", refusal)
+}
+
 func (u *updater) serverSHA() (string, error) {
 	status, body, err := u.get(versionPath)
 	if err != nil {
@@ -432,13 +619,21 @@ func (u *updater) serverSHA() (string, error) {
 	return v.GitSHA, nil
 }
 
-func (u *updater) reconcileBinary(path, livePath, name string) (bool, error) {
+func (u *updater) downloadProgram(path, name string) ([]byte, error) {
 	status, body, err := u.download(path)
 	if err != nil {
-		return false, fmt.Errorf("download %s: %w", name, err)
+		return nil, fmt.Errorf("download %s: %w", name, err)
 	}
 	if status != http.StatusOK {
-		return false, fmt.Errorf("download %s: status %d", name, status)
+		return nil, fmt.Errorf("download %s: status %d", name, status)
+	}
+	return body, nil
+}
+
+func (u *updater) reconcileBinary(path, livePath, name string) (bool, error) {
+	body, err := u.downloadProgram(path, name)
+	if err != nil {
+		return false, err
 	}
 	if len(body) == 0 {
 		return false, fmt.Errorf("download %s: empty body", name)
@@ -452,6 +647,14 @@ func (u *updater) reconcileBinary(path, livePath, name string) (bool, error) {
 		}
 	}
 
+	if err := u.swapIn(livePath, name, live, body); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// swapIn takes the bytes at livePath as live, nil when there are none.
+func (u *updater) swapIn(livePath, name string, live, body []byte) error {
 	dir := filepath.Dir(livePath)
 	tmp := filepath.Join(dir, fmt.Sprintf(".%s.selfupdate.%d", name, os.Getpid()))
 	cleanup := true
@@ -462,27 +665,27 @@ func (u *updater) reconcileBinary(path, livePath, name string) (bool, error) {
 	}()
 
 	if err := u.ops.writeFile(tmp, body, 0o755); err != nil {
-		return false, fmt.Errorf("write temp %s: %w", name, err)
+		return fmt.Errorf("write temp %s: %w", name, err)
 	}
 	// WriteFile's mode is umask-masked; re-assert 0755.
 	if err := u.ops.chmod(tmp, 0o755); err != nil {
-		return false, fmt.Errorf("chmod temp %s: %w", name, err)
+		return fmt.Errorf("chmod temp %s: %w", name, err)
 	}
 
 	if err := u.ops.probe(tmp); err != nil {
-		return false, fmt.Errorf("verify %s failed — keeping current binary: %w", name, err)
+		return fmt.Errorf("verify %s failed — keeping current binary: %w", name, err)
 	}
 
 	// `.prev`, not `.bak`: stays clear of the CI hygiene `.bak$` denylist.
 	if live != nil {
 		prev := livePath + ".prev"
 		if err := u.ops.writeFile(prev, live, 0o755); err != nil {
-			return false, fmt.Errorf("backup current %s -> %s: %w", name, prev, err)
+			return fmt.Errorf("backup current %s -> %s: %w", name, prev, err)
 		}
 	}
 
 	if err := u.ops.rename(tmp, livePath); err != nil {
-		return false, fmt.Errorf("atomic swap %s -> %s: %w", name, livePath, err)
+		return fmt.Errorf("atomic swap %s -> %s: %w", name, livePath, err)
 	}
 	cleanup = false
 	u.logf("[ocwarden] self-update: replaced %s at %s (backup: %s.prev)", name, livePath, livePath)
@@ -496,7 +699,7 @@ func (u *updater) reconcileBinary(path, livePath, name string) (bool, error) {
 		NewHash: hashPrefix(body),
 		At:      u.clock().UTC().Format(time.RFC3339),
 	}
-	return true, nil
+	return nil
 }
 
 func (u *updater) clock() time.Time {
@@ -527,6 +730,29 @@ func (u *updater) announceSelfUpdate() {
 		return
 	}
 	u.logf("[ocwarden] self-update: announced %s swap %s->%s", ev.Binary, ev.OldHash, ev.NewHash)
+}
+
+// announceRefusal tries again on every turn until the station takes the report.
+func (u *updater) announceRefusal() {
+	r := u.refused
+	if r == nil || u.reportedRefusals[r.key] || u.post == nil || strings.TrimSpace(u.agentID) == "" {
+		return
+	}
+	refused := map[string]any{"reason": r.reason, "at": r.at}
+	if r.program != "" {
+		refused["program"] = r.program
+	}
+	refusal := map[string]any{"self_update": map[string]any{"refused": refused}}
+	status, _ := u.post(selfUpdateReportPath, refusal)
+	if status < 200 || status >= 300 {
+		u.logf("[ocwarden] self-update: reporting the refused programs returned status %d; trying again on the next poll", status)
+		return
+	}
+	if u.reportedRefusals == nil {
+		u.reportedRefusals = map[string]bool{}
+	}
+	u.reportedRefusals[r.key] = true
+	u.logf("[ocwarden] self-update: reported the refused programs to the station (%s)", r.reason)
 }
 
 func nextSelfUpdateBackoff(cur, ceiling time.Duration) time.Duration {
@@ -625,6 +851,9 @@ func buildSelfUpdater(cfg Config, env rawEnv, logf func(string, ...any), executa
 		post:     httpPoster(reportClient, cfg.Base, cfg.Token),
 		agentID:  cfg.ID,
 		now:      time.Now,
+
+		signedOnly:    installsOnlySignedPrograms(),
+		signatureKeys: shared.ReleaseKeys,
 	}
 	// newRenewalWiring builds its own HTTP client: the short announce budget
 	// beside the station request client is one character away.
