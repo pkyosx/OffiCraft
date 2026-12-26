@@ -77,9 +77,9 @@ const (
 	//	claude resolve   <= 2 x claudeProbeBudget (20s)        =  40s
 	//	codex resolve    <= 2 x claudeProbeBudget (20s)        =  40s
 	//	ocagent download <= selfUpdateRequestBudget (60s)      =  60s
-	//	bootout poll     <= bootoutPollAttempts x Interval     =   5s
+	//	bootout poll     <= bootoutPollAttempts x Interval     =  10s
 	//	verify           <= 30 x 1s + 6 x 1s                   =  36s
-	//	                                                   total ~181s
+	//	                                                   total ~186s
 	//
 	// 10 minutes is ~3x headroom; its only job is to stop an install that hung
 	// forever.

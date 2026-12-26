@@ -33,7 +33,7 @@
 - `cutover.failed` 代表本機自動遷移已回滾且永久停止重試；要重試的人必須先讀 cutover log、由 owner/操作員明確清 sentinel 後再 kickstart。不要把「磁碟已有 `officraft`」當成「遷移成功」。
 - 同一套 cutover 也處理「plist 還會限制 CPU」的已安裝機器：self-update 不改 plist，所以 plist 範本的修改只有新安裝會拿到；要讓既有機器套用，就得由 `cutoverReason` 認出舊 plist。
 - member 的 CPU 限制繼承自 tmux server，不是 warden：warden 換成新 plist 後，既有 tmux server 裡的 member（包含之後才啟動的）仍受限，直到該 server 結束。不要為此自動重啟 tmux。
-- plist cutover 會造成短暫 warden offline；加入加密通道的機器，member 經 warden 的本機入口連線，也會跟著斷線，等 warden 回來自動重連，但 tmux session 與 member 程序不受影響。健康判定要等新 job 真正穩定。安裝／遷移任一步失敗應回到舊 shape；只有 rollback 也失敗才是需人工介入的非零狀態。
+- plist cutover 會造成短暫 warden offline；加入加密通道的機器，member 經 warden 的本機入口連線，也會跟著斷線，等 warden 回來自動重連（warden 要拿回 `channel-local.port` 記住的 port；被占用時最多等 30 秒，之後才換 port，換了之後既有 member 要重啟才連得回來），但 tmux session 與 member 程序不受影響。健康判定要等新 job 真正穩定。安裝／遷移任一步失敗應回到舊 shape；只有 rollback 也失敗才是需人工介入的非零狀態。
 
 ## 4. context、telemetry 與 command receipt
 
