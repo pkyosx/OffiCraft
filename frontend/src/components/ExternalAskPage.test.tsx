@@ -718,6 +718,7 @@ describe("changing the answer while it is under review", () => {
     await answerOfSomeoneElse({ text: "別人的" });
     fireEvent.click(send());
     expect(await unsent()).toBe("你的回覆沒有送出，因為這份回覆剛才已經有人改過了。你填的內容：拿掉欄位我的");
+    expect(statusText(), "the reader's own change did not arrive").toBe("審核中");
     expect(answerText()).toBe("你的回覆別人的");
     openForm();
     expect(changeBox().value).toBe("別人的");

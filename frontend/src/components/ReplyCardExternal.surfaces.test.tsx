@@ -240,6 +240,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
@@ -917,6 +918,26 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     await approvable();
     fireEvent.click(button("核准送出"));
     await waitFor(async () => expect((await stored()).status).toBe("answered"));
+  });
+
+  it("核准送出 rests for a whole second after the last of two quick changes", async () => {
+    injectReview();
+    await open("waiting");
+    vi.useFakeTimers();
+    const change = async (text: string) => {
+      const { external } = await stored();
+      await act(async () => void (await mockApi.answerExternalCard("tok", { text, replaces: external!.answeredTs! })));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(answerText()).toBe(`外部回覆${text}`);
+    };
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    await change("第二版");
+    await pass(600);
+    await change("第三版");
+    await pass(900);
+    expect(button("核准送出").disabled).toBe(true);
+    await pass(100);
+    expect(button("核准送出").disabled).toBe(false);
   });
 
   it("a secret on show is masked again once they replace it", async () => {
