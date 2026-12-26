@@ -26,7 +26,6 @@ export function McpIntegrationPage({ crumbs }: { crumbs: Crumb[] }) {
   // Allow is pressed in another tab: read again when the owner comes back.
   const active = useWindowActive();
   useEffect(() => {
-    if (!active) return;
     api.listMcpConnections().then(
       (next) => {
         setList(next);
