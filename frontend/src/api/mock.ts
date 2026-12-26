@@ -5322,7 +5322,11 @@ const mockApiImpl = {
       throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' is not an external reply card`);
     }
     if (change.allowAttachments !== undefined && !mockAwaitsExternal(card)) {
-      throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' takes no more answers`);
+      throw mockApiError(
+        `http 409 for ${path}`,
+        409,
+        `whether reply card '${id}' allows attachments can change only while it waits for the external person's first answer`,
+      );
     }
     card.external = {
       ...card.external,

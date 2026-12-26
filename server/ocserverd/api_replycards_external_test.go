@@ -631,8 +631,8 @@ func TestHandleUpdateReplyCardExternalApiReplyCardsCardIdExternalPatch(t *testin
 		f.mustWrite(t, "POST", expired, "/expire", "")
 		for name, id := range map[string]string{"answered": answered, "confirmed": confirmed, "expired": expired} {
 			status, data := f.write(t, "PATCH", id, "/external", `{"waiting_for":"Bo","allow_attachments":true}`)
-			if status != http.StatusConflict || apiErrorMessage(t, data) != "reply card '"+id+
-				"' takes no more answers, so whether attachments are allowed can no longer change" {
+			if status != http.StatusConflict || apiErrorMessage(t, data) != "whether reply card '"+id+
+				"' allows attachments can change only while it waits for the external person's first answer" {
 				t.Errorf("%s: want 409, got %d %v", name, status, data)
 			}
 			wantWaitingFor(t, f, id, "Sent to **Amy**")

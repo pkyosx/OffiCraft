@@ -432,8 +432,8 @@ func (s *apiServer) HandleUpdateReplyCardExternalApiReplyCardsCardIdExternalPatc
 			return err
 		}
 		if body.AllowAttachments != nil && (card.Status != replyCardStatusWaiting || card.ExternalAnsweredTS > 0) {
-			return refuseInTx(http.StatusConflict, "reply card '"+card.ID+
-				"' takes no more answers, so whether attachments are allowed can no longer change")
+			return refuseInTx(http.StatusConflict, "whether reply card '"+card.ID+
+				"' allows attachments can change only while it waits for the external person's first answer")
 		}
 		return nil
 	}
