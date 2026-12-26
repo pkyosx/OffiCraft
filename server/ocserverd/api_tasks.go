@@ -428,6 +428,7 @@ func (s *apiServer) closeTask(
 	now := nowSecs()
 	trigger := requestTrigger(r)
 	var closed Task
+	cancelledReminders := false
 	err = s.dal.inTx(func(tx *writeTx) error {
 		cur, err := getTaskOn(tx, taskID)
 		if err != nil {
@@ -451,6 +452,9 @@ func (s *apiServer) closeTask(
 		cur.ClosedTS = now
 		cur.UpdatedTS = now
 		closed = *cur
+		if cancelledReminders, err = deleteRemindersOfTaskOn(tx, taskID); err != nil {
+			return err
+		}
 		return putTaskOn(tx, *cur, taskWriteUpsert)
 	})
 	if err != nil {
@@ -458,6 +462,9 @@ func (s *apiServer) closeTask(
 		return
 	}
 	s.afterTaskClosed(&closed, now, trigger)
+	if cancelledReminders {
+		s.publishReminders(trigger)
+	}
 	s.writeTaskWriteReceipt(w, closed)
 }
 

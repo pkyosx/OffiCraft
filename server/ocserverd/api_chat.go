@@ -1285,9 +1285,12 @@ type resumeWakeSnapshot struct {
 	Chat        []chatMessageDTO
 	ChatCut     resumeChatCutDTO
 	Tasks       []resumeTaskDTO
-	Roster      []resumeRosterMemberDTO
-	Machines    resumeMachinesDTO
-	Overview    resumeOverviewDTO
+	Reminders   []resumeReminder
+	// RemindersTotal counts the ones Reminders leaves out too.
+	RemindersTotal int
+	Roster         []resumeRosterMemberDTO
+	Machines       resumeMachinesDTO
+	Overview       resumeOverviewDTO
 }
 
 func hideDeleteNoticesParam(v *string) bool {
@@ -1356,6 +1359,10 @@ func (s *apiServer) resumeSnapshotParts(actor string, hideDeleteNotices bool) (r
 		return resumeWakeSnapshot{}, err
 	}
 	snap.Tasks = tasks
+	snap.Reminders, snap.RemindersTotal, err = s.resumeRemindersFor(actor, names, nowSecs())
+	if err != nil {
+		return resumeWakeSnapshot{}, err
+	}
 	detailChars := 0
 	answeredSteps, answeredStepChars := 0, 0
 	for _, t := range tasks {
