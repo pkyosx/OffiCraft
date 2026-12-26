@@ -2292,10 +2292,10 @@ func artifactBlobFacts(att *ChatAttachment) (artifactBlobFields, bool) {
 	return b, true
 }
 
-// byID is the whole task population the handler already loaded: no per-dep
-// query here — this list is the payload/latency hot path.
+// byID holds the blockers of every listed task, which the handler reads in one
+// query: no per-dep query here — this list is the payload/latency hot path.
 func newTaskListItemDTO(
-	t Task, deps []string, done, total, artifactCount int, byID map[string]Task,
+	t TaskListRow, deps []string, done, total, artifactCount int, byID map[string]TaskListRow,
 	current TaskCurrentStep,
 ) taskListItemDTO {
 	if deps == nil {
@@ -2340,7 +2340,7 @@ func newTaskListItemDTO(
 // A dep missing from byID keeps its id / TaskNo with Title/Status "" (the
 // client's 查無此任務 row); never invent a status — that launders "gone" into
 // "not started".
-func newTaskDepRefDTOs(deps []string, byID map[string]Task) []taskDepRefDTO {
+func newTaskDepRefDTOs(deps []string, byID map[string]TaskListRow) []taskDepRefDTO {
 	out := make([]taskDepRefDTO, 0, len(deps))
 	for _, id := range deps {
 		ref := taskDepRefDTO{ID: id, TaskNo: TaskNo(id)}

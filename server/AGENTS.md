@@ -110,6 +110,6 @@
 
 ## 8. task、conformance 與已知邊界
 
-- task list 的 `statuses` 是可重複 query filter，與既有 `status` 並存；filter 互相 AND。`dep_tasks` 由一次 `ListTasks` map enrich，不做 N+1；`TaskCountDTO.total` 是未過濾總數。改動 tool surface 要同批更新 MCP catalog 與 conformance。
+- task list 的 `statuses` 是可重複 query filter，與既有 `status` 並存；filter 互相 AND。`dep_tasks` 由一次 `TaskRowsByID` 讀齊列出任務的 blocker 再 enrich，不做 N+1；`TaskCountDTO.total` 是未過濾總數。改動 tool surface 要同批更新 MCP catalog 與 conformance。
 - 預設 config 是 CWD-relative；WAL 長 reader 可能讓 WAL 持續偏大，禁止以 read transaction 掩蓋這個約束；watchdog 自己若未啟動，沒有更高層監控替它報警。這些是已知邊界，不要在文件裡假裝已有自動修復。
 - 新增或改 server 行為時，先讀實際 source、spec、manifest、seed 與相關測試，再改文件。新增 route 要同批補 wire/conformance；新增 write path 要確認 pool、transaction、receipt、SSE 與 durable projection；改 agent/worker 互動要同步檢查 mock／frontend parity。不要把 ticket、日期、mutant 計數、事故日記或可變清單重新寫回本檔。

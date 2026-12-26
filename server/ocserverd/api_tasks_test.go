@@ -3082,6 +3082,59 @@ func TestHandleListTasksApiTasksGet(t *testing.T) {
 		}
 	})
 
+	t.Run("a listed task still names a blocker the filter leaves out, beside its own steps and artifacts", func(t *testing.T) {
+		_, h, d, owner := newAPITestServer(t)
+		dalPutTask(t, d, Task{ID: "T-1", Title: "The blocker", Status: TaskStatusDone,
+			Priority: TaskPriorityMid, ExecutorKind: TaskExecutorStaff, ExecutorID: "mira"})
+		dalPutTask(t, d, Task{ID: "T-2", Title: "The listed one", Status: TaskStatusInProgress,
+			Priority: TaskPriorityMid, ExecutorKind: TaskExecutorStaff, ExecutorID: "kip"})
+		dalAddDep(t, d, "T-2", "T-1")
+		dalAddDep(t, d, "T-2", "T-404")
+		dalPutStepWithStatus(t, d, "ts-1", "T-1", StepStatusPending)
+		dalPutStepWithStatus(t, d, "ts-2", "T-2", StepStatusDone)
+		working := dalTestStep("ts-3", "T-2")
+		working.Status, working.Name, working.OrderIdx = StepStatusInProgress, "Load the crate", 1
+		dalPutStep(t, d, working)
+		dalPutArtifact(t, d, dalTestArtifact("ta-1", "T-1"))
+		dalPutArtifact(t, d, dalTestArtifact("ta-2", "T-2"))
+		dalPutArtifact(t, d, dalTestArtifact("ta-3", "T-2"))
+
+		for _, target := range []string{
+			"/api/tasks?executor=kip", "/api/tasks?open=true", "/api/tasks?status=in_progress",
+			"/api/tasks?ids=T-2", "/api/tasks?executors=kip&limit=1", "/api/tasks?q=listed",
+			"/api/tasks?group_by=status&lane=in_progress",
+		} {
+			rec := apiRequest(t, h, "GET", target, owner, "")
+			var got []map[string]any
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || len(got) != 1 {
+				t.Fatalf("%s: want one row, got %d %s", target, rec.Code, rec.Body.String())
+			}
+			facts := map[string]any{}
+			for _, key := range []string{"id", "deps", "dep_tasks", "progress_done", "progress_total",
+				"current_step_id", "current_step_name", "artifact_count"} {
+				facts[key] = got[0][key]
+			}
+			apiWantValue(t, target, any(facts), any(map[string]any{
+				"id":   "T-2",
+				"deps": []any{"T-1", "T-404"},
+				"dep_tasks": []any{
+					map[string]any{"id": "T-1", "task_no": "T-1", "title": "The blocker", "status": "done"},
+					map[string]any{"id": "T-404", "task_no": "T-404", "title": "", "status": ""},
+				},
+				"progress_done": 1, "progress_total": 2,
+				"current_step_id": "ts-3", "current_step_name": "Load the crate", "artifact_count": 2,
+			}))
+		}
+	})
+
+	t.Run("?q= folds case beyond ASCII", func(t *testing.T) {
+		_, h, d, owner := newAPITestServer(t)
+		dalPutTask(t, d, Task{ID: "T-1", Title: "ÄPFEL laden", Status: TaskStatusDone,
+			Priority: TaskPriorityMid, ExecutorKind: TaskExecutorStaff, ExecutorID: "kip"})
+
+		apiWantValue(t, "ids", any(apiListedTaskIDs(t, h, "/api/tasks?q=%C3%A4pfel", owner)), any([]string{"T-1"}))
+	})
+
 	t.Run("tasks with the same sort key come in id order across a page boundary", func(t *testing.T) {
 		_, h, d, owner := newAPITestServer(t)
 		for _, row := range []struct {
@@ -3175,42 +3228,6 @@ func TestParseTaskStatusSet(t *testing.T) {
 		}
 		if set != nil {
 			t.Fatalf("want no set beside the refusal, got %#v", set)
-		}
-	})
-}
-
-func TestTaskStatusSetMatch(t *testing.T) {
-	t.Run("a task whose status is in the set matches", func(t *testing.T) {
-		if !taskStatusSetMatch(Task{Status: "in_progress"}, map[string]bool{"in_progress": true}) {
-			t.Fatal("want a match on the status itself")
-		}
-	})
-
-	t.Run("a task whose status is not in the set does not match", func(t *testing.T) {
-		if taskStatusSetMatch(Task{Status: "not_started"}, map[string]bool{"in_progress": true}) {
-			t.Fatal("want no match")
-		}
-	})
-
-	t.Run("an open task under the handover lock matches the reassigning row", func(t *testing.T) {
-		task := Task{Status: "not_started", Lock: "reassigning"}
-		if !taskStatusSetMatch(task, map[string]bool{"reassigning": true}) {
-			t.Fatal("want the lock to answer the reassigning row")
-		}
-		if taskStatusSetMatch(task, map[string]bool{"in_progress": true}) {
-			t.Fatal("the lock must not answer any other row")
-		}
-	})
-
-	t.Run("a terminated task still carrying the lock residue does not match reassigning", func(t *testing.T) {
-		if taskStatusSetMatch(Task{Status: "terminated", Lock: "reassigning"}, map[string]bool{"reassigning": true}) {
-			t.Fatal("want the residue read as residue, not as intent")
-		}
-	})
-
-	t.Run("an empty set matches nothing", func(t *testing.T) {
-		if taskStatusSetMatch(Task{Status: "in_progress", Lock: "reassigning"}, map[string]bool{}) {
-			t.Fatal("want no match against an empty set")
 		}
 	})
 }
@@ -3368,6 +3385,23 @@ func TestHandleTaskCountApiTasksCountGet(t *testing.T) {
 			}
 			apiWantValue(t, target, any(data), any(want))
 		}
+	})
+
+	t.Run("grouping by due date still announces the next change of a closed task when ?due= is set", func(t *testing.T) {
+		_, h, d, owner := newAPITestServer(t)
+		dalPutTask(t, d, Task{ID: "T-1", Title: "Closed early", Status: TaskStatusDone,
+			Priority: TaskPriorityMid, ExecutorKind: TaskExecutorStaff, ExecutorID: "kip",
+			DueTs: 4102444800, DueSoonLeadMinutes: 1})
+
+		status, data := apiJSON(t, h, "GET", "/api/tasks/count?due=soon&group_by=due", owner, "")
+		if status != 200 {
+			t.Fatalf("want 200, got %d (%v)", status, data)
+		}
+		apiWantBody(t, data, map[string]any{
+			"open": 0, "total": 1, "overdue": 0, "due_soon": 0, "due_next_change_ts": nil,
+			"now": apiAnyNumber, "executor_counts": map[string]any{}, "lanes": []any{},
+			"list_total": 0, "list_due_next_change_ts": float64(4102444740),
+		})
 	})
 
 	t.Run("a ready_for_done lane sits after waiting_external and a removed member's lane after the roster", func(t *testing.T) {
@@ -6401,9 +6435,9 @@ func TestHandleCreateTaskApiTasksPost(t *testing.T) {
 				"task_id": "T-9", "executor_kind": "staff", "executor_id": "kip", "deduped": true,
 				"title": "reconcile the yard ledger", "status": "in_progress",
 			})
-			tasks, err := d.ListTasks()
+			tasks, err := d.ListTaskRows(taskListFilter{})
 			if err != nil {
-				t.Fatalf("ListTasks: %v", err)
+				t.Fatalf("ListTaskRows: %v", err)
 			}
 			if len(tasks) != 1 {
 				t.Fatalf("want only the twin, got %d tasks", len(tasks))

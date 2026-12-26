@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -598,7 +600,7 @@ func (s *apiServer) postReadyForDoneNotice(t Task, trigger string) {
 // it repairs drifted rows, it does not report arrivals — a notice here would post
 // one row per drifted task after any derivation change.
 func (s *apiServer) reconcileTaskStatusesOnBoot() (int, error) {
-	tasks, err := s.dal.ListTasks()
+	tasks, err := s.dal.ListOpenTasks()
 	if err != nil {
 		return 0, err
 	}
@@ -606,9 +608,6 @@ func (s *apiServer) reconcileTaskStatusesOnBoot() (int, error) {
 	fixed := 0
 	for i := range tasks {
 		t := tasks[i]
-		if TaskIsTerminal(t.Status) {
-			continue
-		}
 		steps, err := s.dal.ListTaskSteps(t.ID)
 		if err != nil {
 			return fixed, err
@@ -740,49 +739,24 @@ func (s *apiServer) HandleListTasksApiTasksGet(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusBadRequest, refusal)
 		return
 	}
-	executor := trimmedOrEmpty(params.Executor)
-	typeKey := trimmedOrEmpty(params.Type)
-	openOnly := trimmedOrEmpty(params.Open) == "true"
-	tasks, err := s.dal.ListTasks()
+	filter := page.rowFilter()
+	filter.IDs = setValues(page.ids)
+	filter.Executors = setValues(page.executors)
+	filter.Status = status
+	filter.TypeKey = trimmedOrEmpty(params.Type)
+	filter.Executor = trimmedOrEmpty(params.Executor)
+	filter.Open = trimmedOrEmpty(params.Open) == "true"
+	tasks, err := s.dal.ListTaskRows(filter)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	byID := make(map[string]Task, len(tasks))
-	for _, t := range tasks {
-		byID[t.ID] = t
-	}
 	clock := taskDueClock{now: nowSecs(), globalLead: s.taskDueSoonLeadMinutesSetting()}
-	matched := []Task{}
+	matched := []TaskListRow{}
 	for _, t := range tasks {
-		if openOnly && TaskIsTerminal(t.Status) {
-			continue
+		if page.match(t, clock, taskPageAxes{}) {
+			matched = append(matched, t)
 		}
-		if status != "" && t.Status != status {
-			continue
-		}
-		if typeKey != "" && t.TypeKey != typeKey {
-			continue
-		}
-		switch executor {
-		case "":
-		case TaskExecutorOutsource:
-			if t.ExecutorKind != TaskExecutorOutsource {
-				continue
-			}
-		case "unassigned":
-			if t.ExecutorKind != TaskExecutorOutsource || t.ExecutorID != "" {
-				continue
-			}
-		default:
-			if t.ExecutorID != executor {
-				continue
-			}
-		}
-		if !page.match(t, clock, taskPageAxes{}) {
-			continue
-		}
-		matched = append(matched, t)
 	}
 	if page.groupBy != taskGroupNone {
 		roster, err := s.taskLaneRoster(page.groupBy)
@@ -791,7 +765,7 @@ func (s *apiServer) HandleListTasksApiTasksGet(w http.ResponseWriter, r *http.Re
 			return
 		}
 		lane, ok := page.laneToList(matched, clock, roster)
-		inLane := []Task{}
+		inLane := []TaskListRow{}
 		for _, t := range matched {
 			if ok && page.laneKeyOf(t, clock) == lane {
 				inLane = append(inLane, t)
@@ -802,22 +776,31 @@ func (s *apiServer) HandleListTasksApiTasksGet(w http.ResponseWriter, r *http.Re
 	if page.paged {
 		matched = page.window(matched, clock)
 	}
-	progressByTask, err := s.dal.AllTaskStepProgress()
+	listed := make([]string, 0, len(matched))
+	for _, t := range matched {
+		listed = append(listed, t.ID)
+	}
+	progressByTask, err := s.dal.TaskStepProgressOf(listed)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	currentByTask, err := s.dal.AllTaskCurrentStep()
+	currentByTask, err := s.dal.TaskCurrentStepOf(listed)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	depsByTask, err := s.dal.AllTaskDeps()
+	depsByTask, err := s.dal.TaskDepsOf(listed)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	artifactCountByTask, err := s.dal.AllTaskArtifactCounts()
+	artifactCountByTask, err := s.dal.TaskArtifactCountsOf(listed)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	blockers, err := s.dal.TaskRowsByID(blockerIDs(depsByTask))
 	if err != nil {
 		internalError(w, err)
 		return
@@ -826,10 +809,24 @@ func (s *apiServer) HandleListTasksApiTasksGet(w http.ResponseWriter, r *http.Re
 	for _, t := range matched {
 		p := progressByTask[t.ID]
 		out = append(out, newTaskListItemDTO(
-			t, depsByTask[t.ID], p.Done, p.Total, artifactCountByTask[t.ID], byID,
+			t, depsByTask[t.ID], p.Done, p.Total, artifactCountByTask[t.ID], blockers,
 			currentByTask[t.ID]))
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func blockerIDs(depsByTask map[string][]string) []string {
+	set := map[string]bool{}
+	for _, deps := range depsByTask {
+		for _, id := range deps {
+			set[id] = true
+		}
+	}
+	return setValues(set)
+}
+
+func setValues(set map[string]bool) []string {
+	return slices.Sorted(maps.Keys(set))
 }
 
 // taskListMaxIDs mirrors the spec's maxItems on ?ids=.
@@ -864,19 +861,6 @@ func parseTaskStatusSet(raw *[]string) (set map[string]bool, badStatus string) {
 		set[v] = true
 	}
 	return set, ""
-}
-
-// taskStatusSetMatch accepts `reassigning` (a lock, not a status) because the
-// cockpit's 狀態 dropdown lists 轉派中 and its default view ticks it. The single
-// ?status= param is not widened: that is frozen wire a live client sends. The
-// lock counts only while open: databases written by older binaries hold closed
-// tasks that still carry lock=reassigning.
-func taskStatusSetMatch(t Task, set map[string]bool) bool {
-	if set[t.Status] {
-		return true
-	}
-	return set[TaskStatusFilterReassigning] && t.Lock == TaskLockReassigning &&
-		!TaskIsTerminal(t.Status)
 }
 
 const (
@@ -939,6 +923,16 @@ type taskPageQuery struct {
 	lane      *string
 	limit     int
 	offset    int
+}
+
+// rowFilter is the part of the ask that the list and every number of the count
+// share, so the database can apply it for both. The rest stays in match: the
+// count leaves ids and executors out of some numbers, the due buckets depend on
+// the clock, and SQLite folds case only for ASCII, which ?q= does not.
+func (q taskPageQuery) rowFilter() taskListFilter {
+	return taskListFilter{
+		Statuses: setValues(q.statuses), Types: setValues(q.types), HasDue: len(q.due) > 0,
+	}
 }
 
 type taskDueClock struct {
@@ -1008,7 +1002,7 @@ func parseTaskPageQuery(p taskPageParams) (taskPageQuery, string) {
 	return q, ""
 }
 
-func (c taskDueClock) bucketOf(t Task) string {
+func (c taskDueClock) bucketOf(t TaskListRow) string {
 	if t.DueTs <= 0 {
 		return taskDueNone
 	}
@@ -1021,7 +1015,7 @@ func (c taskDueClock) bucketOf(t Task) string {
 	return taskDueLater
 }
 
-func (c taskDueClock) leadOf(t Task) int {
+func (c taskDueClock) leadOf(t TaskListRow) int {
 	if t.DueSoonLeadMinutes > 0 {
 		return t.DueSoonLeadMinutes
 	}
@@ -1030,7 +1024,7 @@ func (c taskDueClock) leadOf(t Task) int {
 
 // taskExecutorKeyOf is the 負責人 key: a staff task is its member, an outsource
 // task is "outsource" once a worker holds it and "unassigned" before.
-func taskExecutorKeyOf(t Task) string {
+func taskExecutorKeyOf(t TaskListRow) string {
 	if t.ExecutorKind == TaskExecutorStaff {
 		return t.ExecutorID
 	}
@@ -1040,24 +1034,19 @@ func taskExecutorKeyOf(t Task) string {
 	return TaskExecutorOutsource
 }
 
-func taskTypeKeyOf(t Task) string {
+func taskTypeKeyOf(t TaskListRow) string {
 	if t.TypeKey == "" {
 		return taskTypeAdhoc
 	}
 	return t.TypeKey
 }
 
-func (q taskPageQuery) match(t Task, clock taskDueClock, skip taskPageAxes) bool {
+// match decides what rowFilter left open.
+func (q taskPageQuery) match(t TaskListRow, clock taskDueClock, skip taskPageAxes) bool {
 	if !skip.skipIDs && len(q.ids) > 0 && !q.ids[t.ID] {
 		return false
 	}
-	if len(q.statuses) > 0 && !taskStatusSetMatch(t, q.statuses) {
-		return false
-	}
 	if !skip.skipExecutors && len(q.executors) > 0 && !q.executors[taskExecutorKeyOf(t)] {
-		return false
-	}
-	if len(q.types) > 0 && !q.types[taskTypeKeyOf(t)] {
 		return false
 	}
 	if !skip.skipDue && len(q.due) > 0 &&
@@ -1071,7 +1060,7 @@ func (q taskPageQuery) match(t Task, clock taskDueClock, skip taskPageAxes) bool
 	return true
 }
 
-func (q taskPageQuery) laneKeyOf(t Task, clock taskDueClock) string {
+func (q taskPageQuery) laneKeyOf(t TaskListRow, clock taskDueClock) string {
 	switch q.groupBy {
 	case taskGroupDue:
 		return clock.bucketOf(t)
@@ -1107,7 +1096,7 @@ func (s *apiServer) taskLaneRoster(groupBy string) ([]string, error) {
 }
 
 // lanes counts the tasks per lane and orders the non-empty ones for display.
-func (q taskPageQuery) lanes(tasks []Task, clock taskDueClock, roster []string) []taskCountLaneDTO {
+func (q taskPageQuery) lanes(tasks []TaskListRow, clock taskDueClock, roster []string) []taskCountLaneDTO {
 	counts := map[string]int{}
 	for _, t := range tasks {
 		counts[q.laneKeyOf(t, clock)]++
@@ -1151,7 +1140,7 @@ func (q taskPageQuery) lanes(tasks []Task, clock taskDueClock, roster []string) 
 
 // laneToList is the lane the rows answer: the one asked for, else the first
 // non-empty lane. ok is false when no lane was asked for and none has a task.
-func (q taskPageQuery) laneToList(tasks []Task, clock taskDueClock, roster []string) (string, bool) {
+func (q taskPageQuery) laneToList(tasks []TaskListRow, clock taskDueClock, roster []string) (string, bool) {
 	if q.lane != nil {
 		return *q.lane, true
 	}
@@ -1177,7 +1166,7 @@ func taskPageRankOf(p string) int {
 
 // pageLess is the page order. In the dated lanes of group_by=due the due date
 // leads, so the lane reads soonest-first.
-func (q taskPageQuery) pageLess(a, b Task, clock taskDueClock) bool {
+func (q taskPageQuery) pageLess(a, b TaskListRow, clock taskDueClock) bool {
 	if q.groupBy == taskGroupDue {
 		if lane := clock.bucketOf(a); lane != taskDueNone && lane == clock.bucketOf(b) && a.DueTs != b.DueTs {
 			return a.DueTs < b.DueTs
@@ -1200,10 +1189,10 @@ func (q taskPageQuery) pageLess(a, b Task, clock taskDueClock) bool {
 	return a.ID < b.ID
 }
 
-func (q taskPageQuery) window(tasks []Task, clock taskDueClock) []Task {
+func (q taskPageQuery) window(tasks []TaskListRow, clock taskDueClock) []TaskListRow {
 	sort.SliceStable(tasks, func(i, j int) bool { return q.pageLess(tasks[i], tasks[j], clock) })
 	if q.offset >= len(tasks) {
-		return []Task{}
+		return []TaskListRow{}
 	}
 	tasks = tasks[q.offset:]
 	if q.limit > 0 && q.limit < len(tasks) {
@@ -1212,14 +1201,14 @@ func (q taskPageQuery) window(tasks []Task, clock taskDueClock) []Task {
 	return tasks
 }
 
-func (q taskPageQuery) count(badge taskCountDTO, tasks []Task, clock taskDueClock, roster []string) taskPageCountDTO {
+func (q taskPageQuery) count(badge taskCountDTO, tasks []TaskListRow, clock taskDueClock, roster []string) taskPageCountDTO {
 	dto := taskPageCountDTO{
 		taskCountDTO:   badge,
 		ExecutorCounts: map[string]int{},
 		Lanes:          []taskCountLaneDTO{},
 		Now:            clock.now,
 	}
-	matched := []Task{}
+	matched := []TaskListRow{}
 	watchDue := len(q.due) > 0 || q.groupBy == taskGroupDue
 	for _, t := range tasks {
 		if q.match(t, clock, taskPageAxes{skipExecutors: true, skipIDs: true}) {
@@ -1276,7 +1265,7 @@ func (s *apiServer) HandleTaskCountApiTasksCountGet(w http.ResponseWriter, r *ht
 		writeJSON(w, http.StatusOK, badge)
 		return
 	}
-	tasks, err := s.dal.ListTasks()
+	tasks, err := s.dal.ListTaskRows(page.rowFilter())
 	if err != nil {
 		internalError(w, err)
 		return

@@ -70,9 +70,14 @@ func getTaskArtifactOn(q sqlRowQuerier, id string) (*TaskArtifact, error) {
 	return &a, nil
 }
 
-func (d *DAL) AllTaskArtifactCounts() (map[string]int, error) {
+func (d *DAL) TaskArtifactCountsOf(taskIDs []string) (map[string]int, error) {
+	list, err := jsonList(taskIDs)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := d.rdb.Query(
-		`SELECT task_id, COUNT(*) FROM task_artifact GROUP BY task_id`)
+		`SELECT task_id, COUNT(*) FROM task_artifact
+		 WHERE task_id`+sqlInJSONList+` GROUP BY task_id`, list)
 	if err != nil {
 		return nil, err
 	}

@@ -616,20 +616,18 @@ func TestArtifactBlobFacts(t *testing.T) {
 }
 
 func TestNewTaskListItemDTO(t *testing.T) {
-	task := Task{
+	task := TaskListRow{
 		ID: "t-abc", TypeKey: "bugfix", Title: "Fix the thing", DedupeKey: "k1",
 		DuplicateOf: "", Status: TaskStatusInProgress, Lock: TaskLockReassigning,
 		Priority: TaskPriorityMid, ExecutorKind: TaskExecutorOutsource, ExecutorID: "w-1",
 		CreatorID: "owner", ReassignedFrom: "bob", ReassignedFromKind: "staff",
 		WaitingReason: "vendor", CreatedTS: 10, UpdatedTS: 20, ClosedTS: 0,
-		Description: "dropped by the light list",
-		Inputs:      map[string]any{"dropped": true},
 	}
-	population := map[string]Task{
+	population := map[string]TaskListRow{
 		"t-dep": {ID: "t-dep", Title: "The blocker", Status: TaskStatusDone},
 	}
 
-	t.Run("an open task projects the light row: deps resolve, closed_ts is null, the heavy fields are absent", func(t *testing.T) {
+	t.Run("an open task projects the light row: deps resolve, closed_ts is null", func(t *testing.T) {
 		got := newTaskListItemDTO(task, []string{"t-dep", "t-gone"}, 1, 3, 4, population,
 			TaskCurrentStep{ID: "s-2", Name: "build"})
 		want := taskListItemDTO{
@@ -684,7 +682,7 @@ func TestNewTaskListItemDTO(t *testing.T) {
 }
 
 func TestNewTaskDepRefDTOs(t *testing.T) {
-	population := map[string]Task{
+	population := map[string]TaskListRow{
 		"t-1": {ID: "t-1", Title: "First", Status: TaskStatusDone},
 		"t-2": {ID: "t-2", Title: "Second", Status: TaskStatusInProgress},
 	}

@@ -4073,17 +4073,20 @@ func TestContractorTaskFields(t *testing.T) {
 			t.Fatalf("PutOutsourceWorker: %v", err)
 		}
 
-		gotTitle, gotStatus, gotReason, done, total := api.contractorTaskFields("ow-000000000001",
-			map[string]TaskStepProgress{"T-1": {Done: 3, Total: 12}})
+		dalPutStepWithStatus(t, d, "ts-1", "T-1", StepStatusDone)
+		dalPutStepWithStatus(t, d, "ts-2", "T-1", StepStatusPending)
+		dalPutStepWithStatus(t, d, "ts-3", "T-1", StepStatusPending)
+
+		gotTitle, gotStatus, gotReason, done, total := api.contractorTaskFields("ow-000000000001")
 		if gotTitle != strings.Repeat("字", 40)+"…" {
 			t.Fatalf("title = %q", gotTitle)
 		}
-		if gotStatus != "not_started" || gotReason != "" || done != 3 || total != 12 {
+		if gotStatus != "not_started" || gotReason != "" || done != 1 || total != 3 {
 			t.Fatalf("got %q %q %d/%d", gotStatus, gotReason, done, total)
 		}
 	})
 
-	t.Run("a task with no step of its own is simply absent from the progress map and reads 0 of 0", func(t *testing.T) {
+	t.Run("a task with no step of its own reads 0 of 0", func(t *testing.T) {
 		api, h, d, owner := newAPITestServer(t)
 		if status, data := apiJSON(t, h, "POST", "/api/tasks", owner,
 			`{"title":"Ship the crate","executor_member_id":"kip"}`); status != 200 {
@@ -4096,7 +4099,7 @@ func TestContractorTaskFields(t *testing.T) {
 			t.Fatalf("PutOutsourceWorker: %v", err)
 		}
 
-		gotTitle, gotStatus, gotReason, done, total := api.contractorTaskFields("ow-000000000001", nil)
+		gotTitle, gotStatus, gotReason, done, total := api.contractorTaskFields("ow-000000000001")
 		if gotTitle != "Ship the crate" || gotStatus != "not_started" || gotReason != "" ||
 			done != 0 || total != 0 {
 			t.Fatalf("got %q %q %q %d/%d", gotTitle, gotStatus, gotReason, done, total)
@@ -4113,7 +4116,7 @@ func TestContractorTaskFields(t *testing.T) {
 		}
 
 		for _, id := range []string{"ow-nosuchworker", "ow-000000000002"} {
-			title, status, reason, done, total := api.contractorTaskFields(id, nil)
+			title, status, reason, done, total := api.contractorTaskFields(id)
 			if title != "" || status != "" || reason != "" || done != 0 || total != 0 {
 				t.Fatalf("%s: got %q %q %q %d/%d", id, title, status, reason, done, total)
 			}

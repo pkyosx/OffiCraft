@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -63,40 +64,166 @@ func TestScanTask(t *testing.T) {
 	})
 }
 
-func TestListTasks(t *testing.T) {
+func TestListOpenTasks(t *testing.T) {
 	d := newAPITestDAL(t)
+	dalPutTasksOfEveryStatus(t, d)
 
-	t.Run("an empty board reads back as nil", func(t *testing.T) {
-		got, err := d.ListTasks()
+	got, err := d.ListOpenTasks()
+	if err != nil {
+		t.Fatalf("ListOpenTasks: %v", err)
+	}
+	want := []string{"T-not_started", "T-in_progress", "T-waiting_owner", "T-waiting_external", "T-ready_for_done"}
+	if ids := dalIDsOfTasks(got); !reflect.DeepEqual(ids, want) {
+		t.Fatalf("ListOpenTasks: want %v, got %v", want, ids)
+	}
+	if want := dalTaskOfStatus(TaskStatusNotStarted, 1); !reflect.DeepEqual(got[0], want) {
+		t.Fatalf("ListOpenTasks row:\n got %+v\nwant %+v", got[0], want)
+	}
+}
+
+func TestListOpenOrReassigningTasks(t *testing.T) {
+	d := newAPITestDAL(t)
+	dalPutTasksOfEveryStatus(t, d)
+	locked := dalTaskOfStatus(TaskStatusDone, 99)
+	locked.ID, locked.Lock = "T-closed-locked", TaskLockReassigning
+	dalPutTask(t, d, locked)
+
+	got, err := d.ListOpenOrReassigningTasks()
+	if err != nil {
+		t.Fatalf("ListOpenOrReassigningTasks: %v", err)
+	}
+	want := []string{"T-not_started", "T-in_progress", "T-waiting_owner", "T-waiting_external", "T-ready_for_done", "T-closed-locked"}
+	if ids := dalIDsOfTasks(got); !reflect.DeepEqual(ids, want) {
+		t.Fatalf("ListOpenOrReassigningTasks: want %v, got %v", want, ids)
+	}
+}
+
+func dalTaskOfStatus(status string, createdTS float64) Task {
+	task := dalTestTask("T-" + status)
+	task.Status, task.Lock, task.CreatedTS = status, TaskLockNone, createdTS
+	return task
+}
+
+func dalPutTasksOfEveryStatus(t *testing.T, d *DAL) {
+	t.Helper()
+	for i, status := range []string{
+		TaskStatusNotStarted, TaskStatusDone, TaskStatusInProgress, TaskStatusTerminated,
+		TaskStatusWaitingOwner, TaskStatusDuplicated, TaskStatusWaitingExternal, TaskStatusReadyForDone,
+	} {
+		dalPutTask(t, d, dalTaskOfStatus(status, float64(i+1)))
+	}
+}
+
+func dalIDsOfTasks(tasks []Task) []string {
+	ids := []string{}
+	for _, task := range tasks {
+		ids = append(ids, task.ID)
+	}
+	return ids
+}
+
+func TestListTaskRows(t *testing.T) {
+	t.Run("a row carries every column the list shows", func(t *testing.T) {
+		d := newAPITestDAL(t)
+		dalPutTask(t, d, dalTestTask("T-1"))
+
+		got, err := d.ListTaskRows(taskListFilter{})
 		if err != nil {
-			t.Fatalf("ListTasks on an empty board: %v", err)
+			t.Fatalf("ListTaskRows: %v", err)
 		}
-		if got != nil {
-			t.Fatalf("ListTasks on an empty board: want nil, got %+v", got)
+		want := []TaskListRow{{
+			ID: "T-1", TypeKey: "type-alpha", Title: "reconcile the yard ledger", DedupeKey: "dedupe-alpha",
+			Status: "in_progress", Lock: "reassigning", Priority: "high",
+			ExecutorKind: "staff", ExecutorID: "ann", CreatorID: "bob", WaitingReason: "waiting on the yard",
+			CreatedTS: 1700000001, UpdatedTS: 1700000002, ClosedTS: 1700000003, DuplicateOf: "T-900",
+			ReassignedFrom: "carl", ReassignedFromKind: "staff",
+			DueTs: 1700000006, DueSoonLeadMinutes: 4,
+		}}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("ListTaskRows:\n got %+v\nwant %+v", got, want)
 		}
 	})
 
-	newest := dalTestTask("T-3")
-	newest.CreatedTS = 300
-	middle := dalTestTask("T-2")
-	middle.CreatedTS = 200
-	middle.Status = TaskStatusDone
-	oldest := dalTestTask("T-1")
-	oldest.CreatedTS = 100
-	for _, task := range []Task{newest, middle, oldest} {
-		dalPutTask(t, d, task)
+	t.Run("each filter keeps exactly its tasks, oldest first and in insertion order within one second", func(t *testing.T) {
+		d := newAPITestDAL(t)
+		for _, task := range []Task{
+			{ID: "T-9", Status: "in_progress", TypeKey: "tm-a", ExecutorKind: "staff", ExecutorID: "ann", CreatedTS: 200},
+			{ID: "T-3", Status: "not_started", TypeKey: "", ExecutorKind: "outsource", ExecutorID: "", CreatedTS: 200, DueTs: 5},
+			{ID: "T-5", Status: "in_progress", TypeKey: "adhoc", ExecutorKind: "outsource", ExecutorID: "ow-1", CreatedTS: 100, Lock: "reassigning"},
+			{ID: "T-1", Status: "done", TypeKey: "tm-a", ExecutorKind: "staff", ExecutorID: "ann", CreatedTS: 300, Lock: "reassigning", DueTs: 7},
+			{ID: "T-2", Status: "terminated", TypeKey: "tm-b", ExecutorKind: "staff", ExecutorID: "", CreatedTS: 400},
+			{ID: "T-4", Status: "duplicated", TypeKey: "tm-b", ExecutorKind: "outsource", ExecutorID: "ow-2", CreatedTS: 500},
+		} {
+			task.Priority = TaskPriorityMid
+			dalPutTask(t, d, task)
+		}
+
+		for _, tc := range []struct {
+			name   string
+			filter taskListFilter
+			want   []string
+		}{
+			{"nothing set", taskListFilter{}, []string{"T-5", "T-9", "T-3", "T-1", "T-2", "T-4"}},
+			{"open", taskListFilter{Open: true}, []string{"T-5", "T-9", "T-3"}},
+			{"has a due date", taskListFilter{HasDue: true}, []string{"T-3", "T-1"}},
+			{"one status", taskListFilter{Status: "in_progress"}, []string{"T-5", "T-9"}},
+			{"stored type", taskListFilter{TypeKey: "adhoc"}, []string{"T-5"}},
+			{"executor is a member", taskListFilter{Executor: "ann"}, []string{"T-9", "T-1"}},
+			{"executor outsource, taken or not", taskListFilter{Executor: "outsource"}, []string{"T-5", "T-3", "T-4"}},
+			{"executor unassigned", taskListFilter{Executor: "unassigned"}, []string{"T-3"}},
+			{"several statuses", taskListFilter{Statuses: []string{"not_started", "terminated"}}, []string{"T-3", "T-2"}},
+			{"reassigning is the lock on an open task", taskListFilter{Statuses: []string{"reassigning"}}, []string{"T-5"}},
+			{"reassigning beside a status", taskListFilter{Statuses: []string{"done", "reassigning"}}, []string{"T-5", "T-1"}},
+			{"reassigning and another filter both apply", taskListFilter{Statuses: []string{"reassigning"}, Executor: "ann"}, []string{}},
+			{"type keys, adhoc being no type", taskListFilter{Types: []string{"adhoc", "tm-b"}}, []string{"T-5", "T-3", "T-2", "T-4"}},
+			{"executor keys: a member", taskListFilter{Executors: []string{"ann"}}, []string{"T-9", "T-1"}},
+			{"executor keys: outsource is only the taken ones", taskListFilter{Executors: []string{"outsource"}}, []string{"T-5", "T-4"}},
+			{"executor keys: unassigned", taskListFilter{Executors: []string{"unassigned"}}, []string{"T-3"}},
+			{"ids, one of them unknown", taskListFilter{IDs: []string{"T-1", "T-9", "T-404"}}, []string{"T-9", "T-1"}},
+			{"two filters both apply", taskListFilter{Open: true, Executor: "ann"}, []string{"T-9"}},
+			{"a value nobody has", taskListFilter{Types: []string{"tm-z"}}, []string{}},
+		} {
+			got, err := d.ListTaskRows(tc.filter)
+			if err != nil {
+				t.Fatalf("%s: %v", tc.name, err)
+			}
+			ids := []string{}
+			for _, row := range got {
+				ids = append(ids, row.ID)
+			}
+			if !reflect.DeepEqual(ids, tc.want) {
+				t.Errorf("%s: want %v, got %v", tc.name, tc.want, ids)
+			}
+		}
+	})
+}
+
+func TestTaskRowsByID(t *testing.T) {
+	d := newAPITestDAL(t)
+	for _, id := range []string{"T-1", "T-2", "T-3"} {
+		dalPutTask(t, d, dalTestTask(id))
 	}
 
-	t.Run("every task comes back oldest first, terminal ones included", func(t *testing.T) {
-		got, err := d.ListTasks()
+	for _, tc := range []struct{ ask, want []string }{
+		{nil, []string{}},
+		{[]string{"T-3", "T-1", "T-404"}, []string{"T-1", "T-3"}},
+	} {
+		got, err := d.TaskRowsByID(tc.ask)
 		if err != nil {
-			t.Fatalf("ListTasks: %v", err)
+			t.Fatalf("TaskRowsByID(%v): %v", tc.ask, err)
 		}
-		want := []Task{oldest, middle, newest}
-		if !reflect.DeepEqual(got, want) {
-			t.Fatalf("ListTasks:\n got %+v\nwant %+v", got, want)
+		ids := []string{}
+		for id, row := range got {
+			if row.ID != id {
+				t.Fatalf("TaskRowsByID(%v): %s is filed under %s", tc.ask, row.ID, id)
+			}
+			ids = append(ids, id)
 		}
-	})
+		slices.Sort(ids)
+		if !reflect.DeepEqual(ids, tc.want) {
+			t.Fatalf("TaskRowsByID(%v): want %v, got %v", tc.ask, tc.want, ids)
+		}
+	}
 }
 
 func TestGetTask(t *testing.T) {
@@ -553,31 +680,32 @@ func TestListTaskDeps(t *testing.T) {
 	})
 }
 
-func TestAllTaskDeps(t *testing.T) {
+func TestTaskDepsOf(t *testing.T) {
 	d := newAPITestDAL(t)
 
-	t.Run("no edges at all is an empty map, not nil", func(t *testing.T) {
-		got, err := d.AllTaskDeps()
+	t.Run("no task asked for is an empty map, not nil", func(t *testing.T) {
+		got, err := d.TaskDepsOf(nil)
 		if err != nil {
-			t.Fatalf("AllTaskDeps: %v", err)
+			t.Fatalf("TaskDepsOf: %v", err)
 		}
 		if !reflect.DeepEqual(got, map[string][]string{}) {
-			t.Fatalf("AllTaskDeps over an empty table: want an empty map, got %v", got)
+			t.Fatalf("TaskDepsOf for no task: want an empty map, got %v", got)
 		}
 	})
 
-	t.Run("every task's blockers are folded under its own id, each list ordered", func(t *testing.T) {
+	t.Run("the asked tasks' blockers are folded under their own id, each list ordered", func(t *testing.T) {
 		dalAddDep(t, d, "T-1", "T-9")
 		dalAddDep(t, d, "T-1", "T-2")
 		dalAddDep(t, d, "T-7", "T-3")
+		dalAddDep(t, d, "T-not-asked", "T-3")
 
-		got, err := d.AllTaskDeps()
+		got, err := d.TaskDepsOf([]string{"T-1", "T-7", "T-8"})
 		if err != nil {
-			t.Fatalf("AllTaskDeps: %v", err)
+			t.Fatalf("TaskDepsOf: %v", err)
 		}
 		want := map[string][]string{"T-1": {"T-2", "T-9"}, "T-7": {"T-3"}}
 		if !reflect.DeepEqual(got, want) {
-			t.Fatalf("AllTaskDeps: want %v, got %v", want, got)
+			t.Fatalf("TaskDepsOf: want %v, got %v", want, got)
 		}
 	})
 }
@@ -839,16 +967,16 @@ func TestAllTaskSteps(t *testing.T) {
 	})
 }
 
-func TestAllTaskStepProgress(t *testing.T) {
+func TestTaskStepProgressOf(t *testing.T) {
 	d := newAPITestDAL(t)
 
-	t.Run("no steps at all is an empty map, not nil", func(t *testing.T) {
-		got, err := d.AllTaskStepProgress()
+	t.Run("no task asked for is an empty map, not nil", func(t *testing.T) {
+		got, err := d.TaskStepProgressOf(nil)
 		if err != nil {
-			t.Fatalf("AllTaskStepProgress: %v", err)
+			t.Fatalf("TaskStepProgressOf: %v", err)
 		}
 		if !reflect.DeepEqual(got, map[string]TaskStepProgress{}) {
-			t.Fatalf("AllTaskStepProgress over an empty table: want an empty map, got %v", got)
+			t.Fatalf("TaskStepProgressOf for no task: want an empty map, got %v", got)
 		}
 	})
 
@@ -860,10 +988,11 @@ func TestAllTaskStepProgress(t *testing.T) {
 		dalPutStepWithStatus(t, d, "st-5", "T-2", StepStatusPending)
 		dalPutStepWithStatus(t, d, "st-6", "T-3", StepStatusSuperseded)
 		dalPutTask(t, d, dalTestTask("T-9"))
+		dalPutStepWithStatus(t, d, "st-7", "T-not-asked", StepStatusDone)
 
-		got, err := d.AllTaskStepProgress()
+		got, err := d.TaskStepProgressOf([]string{"T-1", "T-2", "T-3", "T-9"})
 		if err != nil {
-			t.Fatalf("AllTaskStepProgress: %v", err)
+			t.Fatalf("TaskStepProgressOf: %v", err)
 		}
 		want := map[string]TaskStepProgress{
 			"T-1": {Done: 2, Total: 3},
@@ -871,21 +1000,21 @@ func TestAllTaskStepProgress(t *testing.T) {
 			"T-3": {Done: 0, Total: 0},
 		}
 		if !reflect.DeepEqual(got, want) {
-			t.Fatalf("AllTaskStepProgress:\n got %v\nwant %v", got, want)
+			t.Fatalf("TaskStepProgressOf:\n got %v\nwant %v", got, want)
 		}
 	})
 }
 
-func TestAllTaskCurrentStep(t *testing.T) {
+func TestTaskCurrentStepOf(t *testing.T) {
 	d := newAPITestDAL(t)
 
-	t.Run("no steps at all is an empty map, not nil", func(t *testing.T) {
-		got, err := d.AllTaskCurrentStep()
+	t.Run("no task asked for is an empty map, not nil", func(t *testing.T) {
+		got, err := d.TaskCurrentStepOf(nil)
 		if err != nil {
-			t.Fatalf("AllTaskCurrentStep: %v", err)
+			t.Fatalf("TaskCurrentStepOf: %v", err)
 		}
 		if !reflect.DeepEqual(got, map[string]TaskCurrentStep{}) {
-			t.Fatalf("AllTaskCurrentStep over an empty table: want an empty map, got %v", got)
+			t.Fatalf("TaskCurrentStepOf for no task: want an empty map, got %v", got)
 		}
 	})
 
@@ -916,17 +1045,18 @@ func TestAllTaskCurrentStep(t *testing.T) {
 		open.Status = StepStatusWaitingOwner
 		open.Name = "wait for the owner"
 		dalPutStep(t, d, open)
+		dalPutStepWithStatus(t, d, "st-7", "T-not-asked", StepStatusPending)
 
-		got, err := d.AllTaskCurrentStep()
+		got, err := d.TaskCurrentStepOf([]string{"T-1", "T-2", "T-3"})
 		if err != nil {
-			t.Fatalf("AllTaskCurrentStep: %v", err)
+			t.Fatalf("TaskCurrentStepOf: %v", err)
 		}
 		want := map[string]TaskCurrentStep{
 			"T-1": {ID: "st-3", Name: "reconcile the yard"},
 			"T-3": {ID: "st-8", Name: "wait for the owner"},
 		}
 		if !reflect.DeepEqual(got, want) {
-			t.Fatalf("AllTaskCurrentStep:\n got %v\nwant %v", got, want)
+			t.Fatalf("TaskCurrentStepOf:\n got %v\nwant %v", got, want)
 		}
 	})
 
@@ -939,13 +1069,13 @@ func TestAllTaskCurrentStep(t *testing.T) {
 			st.Name = "step " + id
 			dalPutStep(t, d, st)
 		}
-		got, err := d.AllTaskCurrentStep()
+		got, err := d.TaskCurrentStepOf([]string{"T-1"})
 		if err != nil {
-			t.Fatalf("AllTaskCurrentStep: %v", err)
+			t.Fatalf("TaskCurrentStepOf: %v", err)
 		}
 		want := map[string]TaskCurrentStep{"T-1": {ID: "st-a", Name: "step st-a"}}
 		if !reflect.DeepEqual(got, want) {
-			t.Fatalf("AllTaskCurrentStep:\n got %v\nwant %v", got, want)
+			t.Fatalf("TaskCurrentStepOf:\n got %v\nwant %v", got, want)
 		}
 	})
 }
