@@ -1193,7 +1193,7 @@ type AuthStatusDTO struct {
 	// MfaRequired Whether an active TOTP secret is enrolled, i.e. whether `/api/login` demands a `code`. Optional for compatibility: a client that does not read it, or an older server that does not send it, behaves exactly as before.
 	MfaRequired *bool `json:"mfa_required,omitempty"`
 
-	// PasskeyJoinAvailable Whether a browser that has not joined the encrypted channel can be offered a passkey join here (`POST /api/channel/join/passkey/start`): enforce mode is on, the channel identity key is loaded, this host can carry a passkey (as `passkey_login_available`), and the request does not come from the console page (`POST /api/channel/console-page`), from which a passkey cannot join. It says NOTHING about whether any passkey is registered, and it does not depend on the OPAQUE record or key material behind `password_join_available` / `password_join_disabled`. Optional for compatibility, like `mfa_required`.
+	// PasskeyJoinAvailable Whether a browser that has not joined the encrypted channel can be offered a passkey join here (`POST /api/channel/join/passkey/start`): enforce mode is on, the channel identity key is loaded, and this host can carry a passkey (as `passkey_login_available`). It says NOTHING about whether any passkey is registered, and it does not depend on the OPAQUE record or key material behind `password_join_available` / `password_join_disabled`. Optional for compatibility, like `mfa_required`.
 	PasskeyJoinAvailable *bool `json:"passkey_join_available,omitempty"`
 
 	// PasskeyLoginAvailable Whether the login wall should offer passkey sign-in on THIS host: the request's host is usable as a WebAuthn RP ID (a domain name, or `localhost` on the port this server listens on; never an IP address). It says NOTHING about whether any passkey is registered. Optional for compatibility, like `mfa_required`.
@@ -6286,6 +6286,12 @@ type VersionDTO struct {
 	Version           string  `json:"version"`
 }
 
+// WebauthnRelatedOriginsDTO The WebAuthn related-origins document (`GET /.well-known/webauthn`).
+type WebauthnRelatedOriginsDTO struct {
+	// Origins Web origins, as the browser spells them in `Origin`.
+	Origins []string `json:"origins"`
+}
+
 // WebhookCreateDTO Create one webhook endpoint on a member (M4 §1). `endpoint_id` is REQUIRED, immutable after creation, per-member-unique, and restricted to letters/digits/`_`/`-` (422 otherwise; 409 on a duplicate id). `purpose` is optional editable free text. The server mints the opaque `token` and returns it once on the WebhookEndpointDTO.
 type WebhookCreateDTO struct {
 	EndpointId string `json:"endpoint_id"`
@@ -7153,6 +7159,9 @@ type ServerInterface interface {
 	// OAuth protected-resource metadata of the MCP server for AI tools (RFC 9728).
 	// (GET /.well-known/oauth-protected-resource/mcp)
 	HandleMcpResourceMetadataWellKnownOauthProtectedResourceMcpGet(w http.ResponseWriter, r *http.Request)
+	// The other origins that may use this host's passkeys.
+	// (GET /.well-known/webauthn)
+	HandleWebauthnRelatedOriginsWellKnownWebauthnGet(w http.ResponseWriter, r *http.Request)
 	// Reset one account's own accumulated spend to zero (owner-only, irreversible). Touches no member or worker figure.
 	// (POST /api/accounts/cost/reset)
 	HandleResetAccountCostApiAccountsCostResetPost(w http.ResponseWriter, r *http.Request)
@@ -8074,6 +8083,20 @@ func (siw *ServerInterfaceWrapper) HandleMcpResourceMetadataWellKnownOauthProtec
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.HandleMcpResourceMetadataWellKnownOauthProtectedResourceMcpGet(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleWebauthnRelatedOriginsWellKnownWebauthnGet operation middleware
+func (siw *ServerInterfaceWrapper) HandleWebauthnRelatedOriginsWellKnownWebauthnGet(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleWebauthnRelatedOriginsWellKnownWebauthnGet(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14792,6 +14815,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/.well-known/oauth-authorization-server/oauth", wrapper.HandleMcpIssuerMetadataWellKnownOauthAuthorizationServerOauthGet)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/.well-known/oauth-protected-resource/mcp", wrapper.HandleMcpResourceMetadataWellKnownOauthProtectedResourceMcpGet)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/.well-known/webauthn", wrapper.HandleWebauthnRelatedOriginsWellKnownWebauthnGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/accounts/cost/reset", wrapper.HandleResetAccountCostApiAccountsCostResetPost)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/accounts/{account_id}", wrapper.HandleUpdateAccountApiAccountsAccountIdPatch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/agent/activity", wrapper.HandleIngestAgentActivityApiAgentActivityPost)

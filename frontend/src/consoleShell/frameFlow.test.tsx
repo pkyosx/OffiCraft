@@ -32,9 +32,9 @@ let status: (init?: RequestInit) => Promise<Response>;
 let reload: ReturnType<typeof vi.fn>;
 let wentTo: string[];
 
-function openConsole(join: GoCall = async () => JOIN_ANSWER) {
+function openConsole(join: GoCall = async () => JOIN_ANSWER, passkey: { passkeyJoinStart?: GoCall; passkeyJoinFinish?: GoCall } = {}) {
   idb = fakeIndexedDb();
-  sw = loadWorker({ joined: false, shellStation: STATION, stored: idb, join });
+  sw = loadWorker({ joined: false, shellStation: STATION, stored: idb, join, ...passkey });
   sw.network.mockImplementation(async (_url: unknown, init?: RequestInit) => status(init));
   vi.stubGlobal("indexedDB", idb);
   Object.defineProperty(navigator, "serviceWorker", {
@@ -95,12 +95,14 @@ async function openedConsole() {
 }
 
 /** Without this no page would offer a passkey, whatever its origin. */
-function browserWithPasskeys() {
-  vi.stubGlobal("PublicKeyCredential", class {
+function browserWithPasskeys(getClientCapabilities?: () => Promise<Record<string, boolean>>, get = vi.fn()) {
+  vi.stubGlobal("PublicKeyCredential", Object.assign(class {
     static parseCreationOptionsFromJSON() {}
-    static parseRequestOptionsFromJSON() {}
-  });
-  Object.defineProperty(navigator, "credentials", { configurable: true, value: { create: vi.fn(), get: vi.fn() } });
+    static parseRequestOptionsFromJSON(json: unknown) {
+      return json;
+    }
+  }, getClientCapabilities && { getClientCapabilities }));
+  Object.defineProperty(navigator, "credentials", { configurable: true, value: { create: vi.fn(), get } });
   expect(passkeysSupported()).toBe(true);
 }
 
@@ -119,6 +121,46 @@ it("from the join page to the console, only the station's status is asked outsid
   expect(credentialRoute()).toBe("worker");
   expect(authedAttachmentUrl("/api/chat/attachment/at-1")).toBe("/api/chat/attachment/at-1?oc_auth=worker");
   expect(new Set(sw.network.mock.calls.map(([url]) => url))).toEqual(new Set([`${STATION}/api/auth/status`]));
+});
+
+it.each([
+  ["reports related origins", async () => ({ relatedOrigins: true }), true],
+  ["reports that it lacks related origins", async () => ({ relatedOrigins: false }), false],
+  ["does not name related origins", async () => ({ conditionalGet: true }), false],
+  ["cannot report its capabilities", undefined, false],
+  ["has not reported its capabilities yet", () => new Promise<Record<string, boolean>>(() => undefined), false],
+  ["fails to report its capabilities", async () => Promise.reject(new Error("no")), false],
+])("in a browser that %s, the join page and the sign-in page offer the passkey button or not (case %#)", async (_what, capabilities, offered) => {
+  browserWithPasskeys(capabilities);
+  await startChannelGuard();
+  const join = show("enforce-not-joined");
+  await waitFor(() => expect(join.getByLabelText("密碼")).toHaveProperty("disabled", false));
+  await act(async () => undefined);
+  expect(join.queryAllByRole("button", { name: "用通行密鑰登入" })).toHaveLength(offered ? 1 : 0);
+  cleanup();
+  const signIn = render(<I18nProvider><LoginPage onSuccess={() => undefined} passkeyLoginAvailable /></I18nProvider>);
+  await act(async () => undefined);
+  expect(signIn.queryAllByRole("button", { name: "用通行密鑰登入" })).toHaveLength(offered ? 1 : 0);
+  expect(signIn.getByRole("button", { name: "登入" })).toBeTruthy();
+});
+
+it("the station's passkey joins from the page and opens the console signed in", async () => {
+  const options = { challenge: "Y2hhbGxlbmdl", rpId: "office.example.com" };
+  const get = vi.fn(async () => ({ toJSON: () => ({ id: "cred-1" }) }));
+  openConsole(undefined, {
+    passkeyJoinStart: async () => ({ join_id: "pj-1", expires_in: 300, options, server_public_key: new Uint8Array([48, 42]) }),
+    passkeyJoinFinish: async () => ({ ...JOIN_ANSWER, token: "passkey-token" }),
+  });
+  browserWithPasskeys(async () => ({ relatedOrigins: true }), get);
+  await startChannelGuard();
+  const utils = show("enforce-not-joined");
+  fireEvent.click(await utils.findByRole("button", { name: "用通行密鑰登入" }));
+  await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  expect(get.mock.calls).toEqual([[{ publicKey: options }]]);
+  expect(sw.programs[0].api.passkeyJoinFinish.mock.calls.map((c) => [c[0], c[4], c[5]])).toEqual([[STATION, "pj-1", '{"id":"cred-1"}']]);
+  expect(localStorage.getItem(TOKEN_KEY)).toBe("passkey-token");
+  cleanup();
+  expect(await startChannelGuard()).toEqual({ kind: "ok" });
 });
 
 it.each([
@@ -188,7 +230,7 @@ it("when the station refuses this browser's key, the person joins again at the s
 
   const refused = show("key-removed", '{"error":{"code":"forbidden"}}');
   expect(refused.container.textContent).not.toContain("forbidden");
-  expect(refused.container.textContent).toContain("站台不再接受這個瀏覽器的加密通道金鑰。可能是站長關閉了從這個網頁開啟站台的功能，或重設過金鑰。按「重新加入」，再輸入一次密碼；如果連不上，請問站長。");
+  expect(refused.container.textContent).toContain("站台不再接受這個瀏覽器的加密通道金鑰。可能是站長關閉了從這個網頁開啟站台的功能，或重設過金鑰。按「重新加入」，再登入一次；如果連不上，請問站長。");
   fireEvent.click(refused.getByRole("button", { name: "重新加入" }));
   await waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
   expect(idb.data.has("browser")).toBe(false);
@@ -256,12 +298,6 @@ it("the event stream's URL carries no token", () => {
   setCredentialRoute("worker");
   httpApi.subscribeEvents(() => undefined)();
   expect(opened).toEqual(["/api/events?oc_auth=worker"]);
-});
-
-it("the sign-in page offers no passkey, which belongs to the station's own address", () => {
-  browserWithPasskeys();
-  const utils = render(<I18nProvider><LoginPage onSuccess={() => undefined} passkeyLoginAvailable /></I18nProvider>);
-  expect(utils.getAllByRole("button").map((b) => b.textContent)).toEqual(["更換", "登入"]);
 });
 
 it("a share link names the station, for people outside this page", async () => {

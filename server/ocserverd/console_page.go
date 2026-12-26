@@ -39,12 +39,13 @@ const (
 	consolePageJoinRefusedMsg  = "the join did not complete: the console page was turned off meanwhile"
 
 	consolePagePasskeyRegisterMsg = "a passkey cannot be added from a browser that joined from the console page on another web address: open the station at its own address to add one"
-	consolePagePasskeyJoinMsg     = "a passkey cannot join from the console page on another web address: join with the password, or open the station at its own address"
+	consolePagePasskeyOffMsg      = "a passkey cannot be used from the console page while that page is turned off"
 )
 
 var (
 	errConsolePageNeedsEnforce = errors.New(consolePageNeedsEnforceMsg)
 	errConsolePageJoinRefused  = errors.New(consolePageJoinRefusedMsg)
+	errConsolePagePasskeyOff   = errors.New(consolePagePasskeyOffMsg)
 )
 
 type consolePageSetting struct {
@@ -278,6 +279,23 @@ func consolePageAllowsOn(q sqlRowQuerier, origin string) (bool, error) {
 	return channelEnforceStoredOn(q)
 }
 
+// GET /.well-known/webauthn
+func (s *apiServer) HandleWebauthnRelatedOriginsWellKnownWebauthnGet(w http.ResponseWriter, r *http.Request) {
+	origin := consolePageOrigin()
+	allowed, err := consolePageAllowsOn(s.dal.rdb, origin)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	// A kept answer would outlive the switch.
+	w.Header().Set("Cache-Control", "no-store")
+	if !allowed {
+		writeError(w, http.StatusNotFound, "no other origin may use this station's passkeys")
+		return
+	}
+	writeJSON(w, http.StatusOK, WebauthnRelatedOriginsDTO{Origins: []string{origin}})
+}
+
 var consolePageURLForm = regexp.MustCompile(`^(https?)://([a-z0-9.-]+(?::[0-9]+)?)/(?:[^?#\\\s]*/)?$`)
 
 // consolePageOrigin is the page's origin exactly as a browser sends it in
@@ -346,31 +364,57 @@ func (s *apiServer) consolePageCORS(next http.Handler) http.Handler {
 	})
 }
 
-// stationOriginConn is a channel connection opened by a page of this station's
-// own: its WebSocket request named the same host in Origin and in Host.
-type stationOriginConn struct {
+// browserOriginConn is a channel connection whose WebSocket request named the
+// page that opened it. own: that page is this station's, by the request's Host.
+type browserOriginConn struct {
 	net.Conn
 	origin string
+	own    bool
 }
 
-func stationOriginOf(ctx context.Context) string {
-	c, ok := ctx.Value(channelConnKey{}).(*tls.Conn)
-	if !ok {
-		return ""
+// passkeyOriginOf is the origin a passkey ceremony on r has to be signed at:
+// the station's own, or the console page's for a ceremony from there, with
+// errConsolePagePasskeyOff while that page is off.
+//
+// The WebSocket's Origin crosses the relay readable and can be altered there.
+// That gains nothing: the browser signs its page's real origin into the answer.
+func (s *apiServer) passkeyOriginOf(r *http.Request) (string, error) {
+	if !passkeyFromConsolePage(r) {
+		return baseURLForHost(r.Host), nil
 	}
-	own, _ := c.NetConn().(stationOriginConn)
-	return own.origin
+	origin := consolePageOrigin()
+	allowed, err := consolePageAllowsOn(s.dal.rdb, origin)
+	if err == nil && !allowed {
+		err = errConsolePagePasskeyOff
+	}
+	return origin, err
 }
 
-// passkeyJoinFromConsolePage is asked while the page is off too: turning it off
-// must not leave a passkey made on it as a way in. The Host inside the channel
-// can be trusted for this: the browser signs its page's origin into the passkey
-// answer, and it has to match that Host.
-// Only an origin that is the page's is refused: behind a proxy that
-// rewrites Host, the station's own address does not look like its own either.
-func passkeyJoinFromConsolePage(r *http.Request) bool {
+// passkeyFromConsolePage holds while the page is off too, and for a request that
+// names the page only in Host: a passkey made at the page's own address must not
+// stay a way in after the page was turned off.
+// Only an origin that is the page's counts: behind a proxy that rewrites Host,
+// the station's own address does not look like its own either.
+func passkeyFromConsolePage(r *http.Request) bool {
+	// Not requestViaChannel: a join connection has no registered key yet.
+	c, ok := r.Context().Value(channelConnKey{}).(*tls.Conn)
+	if !ok {
+		return false
+	}
+	opened, _ := c.NetConn().(browserOriginConn)
 	pageOrigin := consolePageOrigin()
-	return browserOriginOf(r.Host) == pageOrigin && stationOriginOf(r.Context()) != pageOrigin
+	if opened.origin == pageOrigin {
+		return !opened.own
+	}
+	return browserOriginOf(r.Host) == pageOrigin
+}
+
+func writePasskeyOriginError(w http.ResponseWriter, err error) {
+	if errors.Is(err, errConsolePagePasskeyOff) {
+		writeError(w, http.StatusForbidden, consolePagePasskeyOffMsg)
+		return
+	}
+	internalError(w, err)
 }
 
 // passwordJoinSourceOf names the page also while it is off. The browser

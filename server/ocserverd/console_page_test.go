@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -242,7 +243,7 @@ func TestConsolePageAddressOfTheBuild(t *testing.T) {
 		{"http://localhost:4173/OffiCraft/", "http://localhost:4173"},
 		{"http://127.0.0.1/", "http://127.0.0.1"},
 	} {
-		t.Run(tt.url+": a browser there may join, and the status names it", func(t *testing.T) {
+		t.Run(tt.url+": a browser there may join and use the station's passkeys, and the status names it", func(t *testing.T) {
 			cs := newConsolePageStation(t)
 			builtWithPage(t, tt.url)
 			cs.save(t, "true")
@@ -251,6 +252,9 @@ func TestConsolePageAddressOfTheBuild(t *testing.T) {
 			}
 			if got := askCORS(t, cs.api.loopback, "GET", "/api/auth/status", testPageOrigin, "").cors["Access-Control-Allow-Origin"]; got != "" {
 				t.Errorf("a browser at the official page: want it not allowed, got %q", got)
+			}
+			if code, body := channelCall(t, cs.browser, "GET", "/.well-known/webauthn", "", ""); code != http.StatusOK || body != `{"origins":["`+tt.origin+`"]}` {
+				t.Errorf("origins that may use the station's passkeys: want only %s, got %d %s", tt.origin, code, body)
 			}
 			if _, body := channelCall(t, cs.browser, "GET", "/api/channel/status", cs.owner, ""); !strings.HasSuffix(body, `,"console_page":{"enabled":true,"url":"`+tt.url+`"}}`) {
 				t.Errorf("status: want it to name %s, got %s", tt.url, body)
@@ -888,7 +892,7 @@ func TestConsolePageKeyWatch(t *testing.T) {
 
 const (
 	passkeyRegisterFromPageMsg = "a passkey cannot be added from a browser that joined from the console page on another web address: open the station at its own address to add one"
-	passkeyJoinFromPageMsg     = "a passkey cannot join from the console page on another web address: join with the password, or open the station at its own address"
+	passkeyPageOffMsg          = "a passkey cannot be used from the console page while that page is turned off"
 	// Read by its browser as passkeyJoinTestOrigin.
 	passkeyTestPageURL = passkeyJoinTestOrigin + "/console/"
 )
@@ -906,17 +910,9 @@ func (cs consolePageStation) registerPasskeyThrough(t *testing.T, begin, finish 
 		string(softJSON(t, map[string]any{"ceremony_id": begun["ceremony_id"], "credential": a.create(t, options, passkeyJoinTestOrigin), "name": "test key"})))
 }
 
-// pageJoiner is a passkeyJoiner whose WebSocket request carries origin and host.
-func pageJoiner(t *testing.T, st enforceStack, origin, host string) passkeyJoiner {
-	t.Helper()
-	return newPasskeyJoiner(t, st).connectingFrom(t, st, origin, host)
-}
-
-func (j passkeyJoiner) connectingFrom(t *testing.T, st enforceStack, origin, host string) passkeyJoiner {
-	t.Helper()
-	conf := channelTLSConfig(t, j.key, st.api.channelID.spki)
-	conf.NextProtos = []string{shared.ChannelJoinALPN}
-	j.c = &http.Client{Timeout: time.Minute, Transport: &http.Transport{DisableKeepAlives: true,
+// openedFrom is a client whose WebSocket request carries origin and host.
+func openedFrom(st enforceStack, conf *tls.Config, origin, host string) *http.Client {
+	return &http.Client{Timeout: time.Minute, Transport: &http.Transport{DisableKeepAlives: true,
 		DialTLSContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(st.srv.URL, "http")+"/api/channel",
 				&websocket.DialOptions{Host: host, HTTPHeader: http.Header{"Origin": {origin}}})
@@ -926,7 +922,81 @@ func (j passkeyJoiner) connectingFrom(t *testing.T, st enforceStack, origin, hos
 			tc := tls.Client(websocket.NetConn(context.Background(), c, websocket.MessageBinary), conf)
 			return tc, tc.HandshakeContext(ctx)
 		}}}
+}
+
+func pageJoiner(t *testing.T, st enforceStack, origin, host string) passkeyJoiner {
+	t.Helper()
+	return newPasskeyJoiner(t, st).connectingFrom(t, st, origin, host)
+}
+
+func (j passkeyJoiner) connectingFrom(t *testing.T, st enforceStack, origin, host string) passkeyJoiner {
+	t.Helper()
+	conf := channelTLSConfig(t, j.key, st.api.channelID.spki)
+	conf.NextProtos = []string{shared.ChannelJoinALPN}
+	j.c = openedFrom(st, conf, origin, host)
 	return j
+}
+
+// passkeySignIn signs in through c, the browser signing at origin; between runs
+// after begin.
+func passkeySignIn(t *testing.T, c *http.Client, a *softPasskey, origin string, between func()) (int, map[string]any) {
+	t.Helper()
+	code, begun := callAt(t, c, passkeyJoinTestHost, "POST", "/api/auth/passkey-login/begin", "", "")
+	if code != http.StatusOK {
+		return code, begun
+	}
+	if between != nil {
+		between()
+	}
+	options, _ := begun["options"].(map[string]any)
+	return callAt(t, c, passkeyJoinTestHost, "POST", "/api/auth/passkey-login/finish", "",
+		string(softJSON(t, map[string]any{"ceremony_id": begun["ceremony_id"], "credential": a.get(t, options, origin)})))
+}
+
+func (cs consolePageStation) ownPasskey(t *testing.T) *softPasskey {
+	t.Helper()
+	a := newSoftPasskey(t, "own")
+	if code, data := cs.registerPasskeyThrough(t, cs.browser, cs.browser, a); code != http.StatusOK {
+		t.Fatalf("register a passkey: %d %v", code, data)
+	}
+	return a
+}
+
+func TestHandleWebauthnRelatedOriginsWellKnownWebauthnGet(t *testing.T) {
+	const none = `{"error":{"code":"not_found","message":"no other origin may use this station's passkeys"}}`
+	cs := newConsolePageStation(t)
+	want := func(when string, wantCode int, wantBody string) {
+		t.Helper()
+		resp, err := http.Get(cs.srv.URL + "/.well-known/webauthn")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode != wantCode || string(body) != wantBody {
+			t.Errorf("%s: want %d %s, got %d %s", when, wantCode, wantBody, resp.StatusCode, body)
+		}
+		if ct, cc := resp.Header.Get("Content-Type"), resp.Header.Get("Cache-Control"); ct != "application/json" || cc != "no-store" {
+			t.Errorf("%s: want application/json and no-store, got %q and %q", when, ct, cc)
+		}
+	}
+	want("page never set", http.StatusNotFound, none)
+	cs.save(t, "true")
+	want("page on", http.StatusOK, `{"origins":["https://pkyosx.github.io"]}`)
+	cs.save(t, "false")
+	want("page off", http.StatusNotFound, none)
+	cs.save(t, "true")
+	if err := cs.dal.PutSetting(settingChannelEnforce, "false"); err != nil {
+		t.Fatal(err)
+	}
+	want("enforce mode off", http.StatusNotFound, none)
+	if err := cs.dal.PutSetting(settingConsolePage, "damaged"); err != nil {
+		t.Fatal(err)
+	}
+	want("damaged page setting", http.StatusNotFound, none)
 }
 
 func TestConsolePagePasskeys(t *testing.T) {
@@ -982,39 +1052,148 @@ func TestConsolePagePasskeys(t *testing.T) {
 		}
 	})
 
-	t.Run("a passkey already registered at the page's address does not join there, with the page on or off", func(t *testing.T) {
+	fromPage := func(t *testing.T, cs consolePageStation) passkeyJoiner {
+		return pageJoiner(t, cs.enforceStack, testPageOrigin, passkeyJoinTestHost)
+	}
+
+	t.Run("the station's passkey joins from the page, and that browser goes with the page when it is turned off", func(t *testing.T) {
 		cs := newConsolePageStation(t)
-		a := newSoftPasskey(t, "before")
-		if code, data := cs.registerPasskeyThrough(t, cs.browser, cs.browser, a); code != http.StatusOK {
-			t.Fatalf("register: %d %v", code, data)
+		a := cs.ownPasskey(t)
+		cs.save(t, "true")
+		j := fromPage(t, cs)
+		id, options := j.begin(t)
+		if options["rpId"] != "office.example.com" {
+			t.Errorf("rpId: want the station's host, got %v", options["rpId"])
+		}
+		code, data := j.finish(t, id, a.get(t, options, testPageOrigin))
+		keyID, _ := data["key_id"].(string)
+		token, _ := data["token"].(string)
+		if code != http.StatusOK || keyID == "" || token == "" {
+			t.Fatalf("join: want 200 with a key and a token, got %d %v", code, data)
+		}
+		wantKeyStatus(t, cs.dal, keyID, channelKeyStatusActive)
+		cs.wantSignIn(t, "while the page is on", cs.browser, token, true)
+		cs.save(t, "false")
+		wantKeyStatus(t, cs.dal, keyID, channelKeyStatusRevoked)
+		cs.wantSignIn(t, "after it was turned off", cs.browser, token, false)
+	})
+
+	t.Run("a passkey join or sign-in begun on the page before it was turned off does not finish", func(t *testing.T) {
+		cs := newConsolePageStation(t)
+		a := cs.ownPasskey(t)
+		cs.save(t, "true")
+		j := fromPage(t, cs)
+		id, options := j.begin(t)
+		// A key that is not the page's: the page's own is refused by the gateway.
+		cs.joinFrom(t, cs.srv.URL, 0x42)
+		c := openedFrom(cs.enforceStack, channelTLSConfig(t, testEd25519Key(0x42), cs.api.channelID.spki), testPageOrigin, passkeyJoinTestHost)
+		code, data := passkeySignIn(t, c, a, testPageOrigin, func() { cs.save(t, "false") })
+		passkeyTestWantRefused(t, code, data)
+		code, data = j.finish(t, id, a.get(t, options, testPageOrigin))
+		passkeyJoinWantRefused(t, code, data)
+		passkeyJoinWantNoKey(t, cs.enforceStack, j.spki)
+	})
+
+	t.Run("the station's passkey signs in from the page", func(t *testing.T) {
+		cs := newConsolePageStation(t)
+		a := cs.ownPasskey(t)
+		cs.save(t, "true")
+		cs.joinFrom(t, testPageOrigin, 0x41)
+		page := openedFrom(cs.enforceStack, channelTLSConfig(t, testEd25519Key(0x41), cs.api.channelID.spki), testPageOrigin, passkeyJoinTestHost)
+		code, data := passkeySignIn(t, page, a, testPageOrigin, nil)
+		token, _ := data["token"].(string)
+		if code != http.StatusOK || token == "" {
+			t.Fatalf("want 200 with a token, got %d %v", code, data)
+		}
+		cs.wantSignIn(t, "the page's sign-in", page, token, true)
+	})
+
+	t.Run("while the page is on, a passkey answer counts only at the origin its browser opened the channel from", func(t *testing.T) {
+		cs := newConsolePageStation(t)
+		a := cs.ownPasskey(t)
+		cs.save(t, "true")
+		cs.joinFrom(t, cs.srv.URL, 0x42)
+		for _, tt := range []struct{ opened, signed string }{
+			{passkeyJoinTestOrigin, testPageOrigin}, {testPageOrigin, passkeyJoinTestOrigin}, {"https://other.github.io", "https://other.github.io"},
+		} {
+			c := openedFrom(cs.enforceStack, channelTLSConfig(t, testEd25519Key(0x42), cs.api.channelID.spki), tt.opened, passkeyJoinTestHost)
+			code, data := passkeySignIn(t, c, a, tt.signed, nil)
+			passkeyTestWantRefused(t, code, data)
+			j := pageJoiner(t, cs.enforceStack, tt.opened, passkeyJoinTestHost)
+			id, options := j.begin(t)
+			code, data = j.finish(t, id, a.get(t, options, tt.signed))
+			passkeyJoinWantRefused(t, code, data)
+			passkeyJoinWantNoKey(t, cs.enforceStack, j.spki)
+		}
+	})
+
+	t.Run("a passkey join begun on the page does not finish on a connection of the station's own address, where its key would outlive the page", func(t *testing.T) {
+		cs := newConsolePageStation(t)
+		a := cs.ownPasskey(t)
+		cs.save(t, "true")
+		j := fromPage(t, cs)
+		id, options := j.begin(t)
+		code, data := j.connectingFrom(t, cs.enforceStack, passkeyJoinTestOrigin, passkeyJoinTestHost).finish(t, id, a.get(t, options, testPageOrigin))
+		passkeyJoinWantRefused(t, code, data)
+		passkeyJoinWantNoKey(t, cs.enforceStack, j.spki)
+	})
+
+	t.Run("while the page is off, neither a join nor a sign-in with a passkey starts from it", func(t *testing.T) {
+		cs := newConsolePageStation(t)
+		cs.save(t, "false")
+		cs.joinFrom(t, cs.srv.URL, 0x42)
+		c := openedFrom(cs.enforceStack, channelTLSConfig(t, testEd25519Key(0x42), cs.api.channelID.spki), testPageOrigin, passkeyJoinTestHost)
+		for path, client := range map[string]*http.Client{"/api/auth/passkey-login/begin": c, "/api/channel/join/passkey/start": fromPage(t, cs).c} {
+			code, data := callAt(t, client, passkeyJoinTestHost, "POST", path, "", "")
+			if code != http.StatusForbidden {
+				t.Fatalf("%s: want 403, got %d %v", path, code, data)
+			}
+			apiWantError(t, data, "forbidden", passkeyPageOffMsg)
+		}
+	})
+
+	t.Run("a passkey already registered at the page's address is a way in there only while the page is on, and a browser that joined with it goes with the page", func(t *testing.T) {
+		cs := newConsolePageStation(t)
+		a := cs.ownPasskey(t)
+		joiner := func() passkeyJoiner {
+			return pageJoiner(t, cs.enforceStack, passkeyJoinTestOrigin, "station.example")
 		}
 		builtWithPage(t, passkeyTestPageURL)
-		for _, enabled := range []string{"true", "false"} {
-			cs.save(t, enabled)
+		cs.save(t, "true")
+		code, data := joiner().join(t, a)
+		keyID, _ := data["key_id"].(string)
+		if code != http.StatusOK {
+			t.Fatalf("while on: want 200, got %d %v", code, data)
+		}
+		cs.save(t, "false")
+		wantKeyStatus(t, cs.dal, keyID, channelKeyStatusRevoked)
+		for name, j := range map[string]passkeyJoiner{"the page named in Origin": joiner(), "no Origin": newPasskeyJoiner(t, cs.enforceStack)} {
 			for _, host := range []string{passkeyJoinTestHost, "OFFICE.example.com:443"} {
-				j := pageJoiner(t, cs.enforceStack, passkeyJoinTestOrigin, "station.example")
 				code, data := callAt(t, j.c, host, "POST", "/api/channel/join/passkey/start", "", "")
 				if code != http.StatusForbidden {
-					t.Fatalf("enabled %s, start at %s: want 403, got %d %v", enabled, host, code, data)
+					t.Fatalf("while off, %s, start at %s: want 403, got %d %v", name, host, code, data)
 				}
-				apiWantError(t, data, "forbidden", passkeyJoinFromPageMsg)
+				apiWantError(t, data, "forbidden", passkeyPageOffMsg)
 			}
 		}
 
-		cs.save(t, "true")
+		code, data = callAt(t, cs.browser, passkeyJoinTestHost, "POST", "/api/auth/passkey-login/begin", "", "")
+		if code != http.StatusForbidden {
+			t.Fatalf("while off, sign-in: want 403, got %d %v", code, data)
+		}
+		apiWantError(t, data, "forbidden", passkeyPageOffMsg)
+
+		// Begun at the station's own address, which is the page's here too.
 		j := pageJoiner(t, cs.enforceStack, passkeyJoinTestOrigin, passkeyJoinTestHost)
 		id, options := j.begin(t)
-		code, data := j.connectingFrom(t, cs.enforceStack, passkeyJoinTestOrigin, "station.example").finish(t, id, a.get(t, options, passkeyJoinTestOrigin))
+		code, data = j.connectingFrom(t, cs.enforceStack, passkeyJoinTestOrigin, "station.example").finish(t, id, a.get(t, options, passkeyJoinTestOrigin))
 		passkeyJoinWantRefused(t, code, data)
 		passkeyJoinWantNoKey(t, cs.enforceStack, j.spki)
 	})
 
 	t.Run("at the station's own addresses a passkey joins whatever the page is", func(t *testing.T) {
 		cs := newConsolePageStation(t)
-		a := newSoftPasskey(t, "own")
-		if code, data := cs.registerPasskeyThrough(t, cs.browser, cs.browser, a); code != http.StatusOK {
-			t.Fatalf("register: %d %v", code, data)
-		}
+		a := cs.ownPasskey(t)
 		joinAt := func(when, host string) {
 			t.Helper()
 			j := pageJoiner(t, cs.enforceStack, passkeyJoinTestOrigin, host)
@@ -1040,17 +1219,17 @@ func TestConsolePagePasskeys(t *testing.T) {
 		joinAt("damaged page setting", passkeyJoinTestHost)
 	})
 
-	t.Run("the status tells the page that a passkey cannot join, and the station's own address that it can", func(t *testing.T) {
+	t.Run("the status says that a passkey can join, to the page and at the station's own address", func(t *testing.T) {
 		cs := newConsolePageStation(t)
 		cs.save(t, "true")
-		for origin, want := range map[string]bool{testPageOrigin: false, passkeyJoinTestOrigin: true} {
+		for _, origin := range []string{testPageOrigin, passkeyJoinTestOrigin} {
 			req := httptest.NewRequest("GET", "/api/auth/status", nil)
 			req.Host = passkeyJoinTestHost
 			req.Header.Set("Origin", origin)
 			rec := httptest.NewRecorder()
 			cs.api.loopback.ServeHTTP(rec, req)
-			if got := strings.Contains(rec.Body.String(), `"passkey_join_available":true`); got != want {
-				t.Errorf("from %s: want %v, got %s", origin, want, rec.Body.String())
+			if !strings.Contains(rec.Body.String(), `"passkey_join_available":true`) {
+				t.Errorf("from %s: want passkey_join_available true, got %s", origin, rec.Body.String())
 			}
 		}
 	})

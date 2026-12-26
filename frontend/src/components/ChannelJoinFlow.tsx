@@ -13,6 +13,7 @@ import {
 import { joinReadiness, passwordJoin, WorkerRefusal, type JoinReadiness } from "../channel/passwordJoin";
 import { finishPasskeyJoin, startPasskeyJoin, type PasskeyJoinStarted } from "../channel/passkeyJoin";
 import { classifyBrowserError, getPasskeyAssertion, passkeysSupported } from "../lib/webauthn";
+import { usePageMayUsePasskeys } from "../hooks/usePageMayUsePasskeys";
 import { ChannelUnsupportedNotice } from "./ChannelUnsupportedNotice";
 import { SignInError, StationUnreachableNotice } from "./ConsoleShellNotice";
 import { PasskeySignInButton, SignInCard, SignInForm } from "./LoginPage";
@@ -164,7 +165,8 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
   const [offerReload, setOfferReload] = useState(false);
   // Offered by host and enforce mode alone, never by whether a passkey exists,
   // and also while password joining is not ready or disabled.
-  const passkeyOffered = !CONSOLE_SHELL && !!ready?.passkeyJoinAvailable && passkeysSupported() && !block && !enforceOff;
+  const pageMayUsePasskeys = usePageMayUsePasskeys();
+  const passkeyOffered = pageMayUsePasskeys && !!ready?.passkeyJoinAvailable && passkeysSupported() && !block && !enforceOff;
   const passkeyJoin = usePreparedPasskeyJoin(passkeyOffered);
 
   const readReadiness = useCallback(
