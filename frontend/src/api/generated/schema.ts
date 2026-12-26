@@ -2223,9 +2223,9 @@ export interface paths {
         put?: never;
         /**
          * Upgrade Claude Code or Codex on a machine, or install it when missing: its warden runs the runtime's own update command or official installer and reports the version before and after.
-         * @description - Pushes the `runtime_upgrade` warden command; the warden runs the runtime's own update command (`claude update` or `codex update`) with the binary and environment it launches members with, reads the runtime's `--version` again, and reports through `POST /api/monitoring/runtime-upgrade`.
+         * @description - Pushes the `runtime_upgrade` warden command; the warden looks up the newest published version and, unless the machine already has it, runs the runtime's own update command (`claude update` or `codex update`) with the binary and environment it launches members with, reads the runtime's `--version` again, and reports through `POST /api/monitoring/runtime-upgrade`.
          *     - When the machine does not have the runtime, the warden downloads its official installer (`https://claude.ai/install.sh`, or `https://chatgpt.com/codex/install.sh`, told not to prompt) and runs it once all of it has arrived, which installs the latest version for the user the warden runs as. The installed runtime still has to be signed in.
-         *     - An upgrade is `succeeded` only when the version read back is newer than `from_version`; an unchanged version is `failed` with a reason. An install is `succeeded` when the installed runtime answers `--version`.
+         *     - An upgrade is `succeeded` when the version read back is newer than `from_version`, or unchanged because it is already the newest; any other unchanged version is `failed` with a reason. An install is `succeeded` when the installed runtime answers `--version`.
          *     - Members already running keep their running process; a member started afterwards runs the new version.
          *     - Held in server memory only, never persisted; a server restart forgets the upgrade.
          *     - An upgrade with no warden report for 20 minutes becomes `expired`, then is dropped about 10 minutes later.
@@ -10675,7 +10675,7 @@ export interface components {
         };
         /**
          * RuntimeUpgradeDTO
-         * @description One Claude Code or Codex upgrade, or install, the server relays to a machine's warden. The warden runs the runtime's own update command (`claude update` or `codex update`) with the same binary and environment it launches members with, then reads the runtime's `--version` again. `succeeded` means the version read back is newer than `from_version`. When the warden finds no such runtime on the machine, it runs the runtime's official installer (`https://claude.ai/install.sh` or `https://chatgpt.com/codex/install.sh`) in that same environment instead; `succeeded` then means the installed runtime was found and answered `--version`, and `from_version` stays null throughout. Members already running keep the process they were started with; a member started after the upgrade runs the new version. Held in server memory only and never persisted: a server restart forgets every upgrade, and an upgrade is dropped about 10 minutes after it reaches a terminal state (`succeeded`, `failed`, `expired`), after which it reads as 404. A non-terminal upgrade with no warden report for 20 minutes becomes `expired`; that is longer than the warden lets the update command run, so a live upgrade always gets to report its own end first. There is no cancel.
+         * @description One Claude Code or Codex upgrade, or install, the server relays to a machine's warden. The warden reads the runtime's `--version` and looks up the newest published version. When the machine already has it, nothing is run and the upgrade goes straight to `succeeded`. Otherwise, or when the lookup fails, the warden runs the runtime's own update command (`claude update` or `codex update`) with the same binary and environment it launches members with, then reads the version again. `succeeded` means the version read back is newer than `from_version`, or equal to it when that version is already the newest one. When the warden finds no such runtime on the machine, it runs the runtime's official installer (`https://claude.ai/install.sh` or `https://chatgpt.com/codex/install.sh`) in that same environment instead; `succeeded` then means the installed runtime was found and answered `--version`, and `from_version` stays null throughout. Members already running keep the process they were started with; a member started after the upgrade runs the new version. Held in server memory only and never persisted: a server restart forgets every upgrade, and an upgrade is dropped about 10 minutes after it reaches a terminal state (`succeeded`, `failed`, `expired`), after which it reads as 404. A non-terminal upgrade with no warden report for 20 minutes becomes `expired`; that is longer than the warden lets the update command run, so a live upgrade always gets to report its own end first. There is no cancel.
          */
         RuntimeUpgradeDTO: {
             /**
@@ -10687,7 +10687,7 @@ export interface components {
             machine_id: string;
             /**
              * Reason
-             * @description Human-readable cause on `failed` or `expired`. When the version read back equals `from_version` the upgrade is `failed` and the reason says the version did not change: either it was already the latest release, or the update command changed a different install than the binary members launch with; when the output of `codex update` shows it was already the latest release, the reason says only that. When `codex update` cannot tell how Codex was installed, the reason says to upgrade it on that machine the way it was installed. When `claude update` said Homebrew manages the install (it then exits 0 without upgrading), the reason says so instead and names what to run on that machine: the `brew upgrade` command and its target, switching to the `claude-code@latest` cask when Homebrew's newest is below the notify-mod minimum, or that it is already Homebrew's newest.
+             * @description Human-readable cause on `failed` or `expired`. When the version read back equals `from_version` and the update command did not say it was already the newest one, the upgrade is `failed` and the reason says the version did not change: it may already be the latest release, or the update command changed a different install than the binary members launch with. When `codex update` cannot tell how Codex was installed, the reason says to upgrade it on that machine the way it was installed. When `claude update` said Homebrew manages the install (it then exits 0 without upgrading), the reason says so instead and names what to run on that machine: the `brew upgrade` command and its target, or switching to the `claude-code@latest` cask when Homebrew's newest is below the notify-mod minimum.
              */
             reason?: string | null;
             /**
@@ -10708,7 +10708,7 @@ export interface components {
             state: "starting" | "running" | "succeeded" | "failed" | "expired";
             /**
              * To Version
-             * @description The version the warden read after the update command or the installer finished; set on `succeeded`, and on `failed` when the warden could read it.
+             * @description The version the warden read after the update command or the installer finished, or the installed version when it was already the latest and no command ran; set on `succeeded`, and on `failed` when the warden could read it.
              */
             to_version?: string | null;
             /**
@@ -10721,7 +10721,7 @@ export interface components {
         };
         /**
          * RuntimeUpgradeReportDTO
-         * @description A warden's progress report for one runtime upgrade. The warden decides `succeeded` or `failed` by comparing the version it read back with the one it read before, as dotted numbers; an install has no version before it, and succeeds when the installed runtime answers `--version`. Held in server memory only, like the upgrade itself.
+         * @description A warden's progress report for one runtime upgrade. The warden decides `succeeded` or `failed` by comparing the version it read back with the one it read before, as dotted numbers. An unchanged version is `succeeded` when the warden or the update command found it to be the latest. An install has no version before it, and succeeds when the installed runtime answers `--version`. Held in server memory only, like the upgrade itself.
          */
         RuntimeUpgradeReportDTO: {
             /**

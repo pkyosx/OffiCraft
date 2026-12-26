@@ -5,7 +5,7 @@ import { watchFailedReads } from "../lib/failedReads";
 import { isHttpStatus, serverMessageOf } from "../api/errors";
 import { useEscapeLayer } from "../lib/useEscapeLayer";
 import type { RuntimeUpgradeRuntime, RuntimeUpgradeView } from "../types";
-import { AlertTriangleIcon, CheckIcon, TerminalIcon } from "./icons";
+import { AlertTriangleIcon, CheckIcon, CloseIcon, TerminalIcon } from "./icons";
 import "./confirm-modal.css";
 import "./runtime-login.css";
 
@@ -31,9 +31,9 @@ function isInstall(asked: "install" | "upgrade", ranInstall: boolean, upgrade: R
 
 type Failure = { kind: "offline" } | { kind: "noResponse" } | { kind: "error"; message: string };
 
-/** Runs `claude update` or `codex update` on one machine through its warden, or
- * the official installer when the machine lacks the runtime, and shows the
- * version before and after. There is no cancel: closing the dialog leaves the
+/** Upgrades Claude Code or Codex on one machine through its warden, or runs the
+ * official installer when the machine lacks the runtime, and shows the version
+ * before and after, or that it was already the latest. There is no cancel: closing the dialog leaves the
  * upgrade running on the machine. */
 export function RuntimeUpgradeDialog({
   machineId,
@@ -173,6 +173,16 @@ export function RuntimeUpgradeDialog({
         <p className="runtime-login__hint">{codex ? i.codexSignInHint : i.signInHint}</p>
       </Status>
     );
+  } else if (upgrade.state === "succeeded" && upgrade.toVersion === upgrade.fromVersion) {
+    body = (
+      <Status tone="good">
+        <p className="runtime-login__line runtime-login__line--good" data-testid="runtime-upgrade-latest">
+          {m.latestLead}
+          {upgrade.toVersion}
+          {m.latestTail}
+        </p>
+      </Status>
+    );
   } else if (upgrade.state === "succeeded") {
     body = (
       <Status tone="good">
@@ -255,15 +265,22 @@ export function RuntimeUpgradeDialog({
           <div className="runtime-login__head-text">
             <div className="runtime-login__title">{title}</div>
             <p className="runtime-login__subtitle" data-testid="runtime-upgrade-subtitle">
-              {codex && !installing ? m.codexSubtitleLead : w.subtitleLead}
               {machineName}
-              {codex ? w.codexSubtitleTail : w.subtitleTail}
             </p>
           </div>
+          <button
+            type="button"
+            className="runtime-login__close"
+            aria-label={m.close}
+            data-testid="runtime-upgrade-close"
+            onClick={close}
+          >
+            <CloseIcon size={16} />
+          </button>
         </div>
         <div className="confirm-modal__body">{body}</div>
-        <div className="confirm-modal__actions">
-          {ended && !succeeded && (
+        {ended && !succeeded && (
+          <div className="confirm-modal__actions">
             <button
               type="button"
               className="confirm-modal__btn confirm-modal__btn--accent"
@@ -272,8 +289,10 @@ export function RuntimeUpgradeDialog({
             >
               {w.restart}
             </button>
-          )}
-          {succeeded && installing && (
+          </div>
+        )}
+        {succeeded && installing && (
+          <div className="confirm-modal__actions">
             <button
               type="button"
               className="confirm-modal__btn confirm-modal__btn--accent"
@@ -282,11 +301,8 @@ export function RuntimeUpgradeDialog({
             >
               {codex ? i.codexSignIn : i.signIn}
             </button>
-          )}
-          <button type="button" className="confirm-modal__btn" data-testid="runtime-upgrade-close" onClick={close}>
-            {m.close}
-          </button>
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );

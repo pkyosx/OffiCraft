@@ -624,11 +624,14 @@ data: {"topic":"warden-command","data":{"rpc":"start","args":{"member_id":"m-1a2
     exactly the `starting`-forever case the UI timeout covers.
   - `runtime_upgrade` (the Claude Code and Codex upgrade and install relay behind
     `POST /api/machines/{machine_id}/runtime-upgrade`; not the warden's own `update` /
-    `upgrade`): `{member_id, upgrade_id, runtime}` makes the warden run the
-    runtime's own update command (`claude update` or `codex update`) with the binary and
-    environment it launches members with, read the runtime's `--version` before and after, and
-    report through `POST /api/monitoring/runtime-upgrade` (`running`,
-    then `succeeded` or `failed`). `runtime` is `claude` or `codex`; a warden that
+    `upgrade`): `{member_id, upgrade_id, runtime}` makes the warden read the
+    runtime's `--version` and look up the latest published version. When the installed version
+    is already the latest, the warden runs nothing and reports `succeeded` without a `running`
+    first. Otherwise, or when it cannot tell, it runs the runtime's own update command
+    (`claude update` or `codex update`) with the binary and environment it launches members
+    with, reads `--version` again, and reports through
+    `POST /api/monitoring/runtime-upgrade` (`running`, then `succeeded` or `failed`).
+    `runtime` is `claude` or `codex`; a warden that
     supports only `claude` answers a `codex` one with `failed`. When the machine does not have
     the runtime, the warden runs its official installer instead and reports no `from_version`;
     a warden that cannot install answers with `failed`. Members already running keep

@@ -3,6 +3,9 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -166,6 +169,9 @@ type upgradeHarness struct {
 	fake    *fakeUpdater
 	reports chan upgradeReport
 	answer  func(upgradeReport) string
+	// latest is what the version lookup answers; "" makes it fail.
+	latest  string
+	fetched string
 
 	mu     sync.Mutex
 	events []string
@@ -203,6 +209,13 @@ func newHarnessFor(t *testing.T, fake *fakeUpdater, binVar string) *upgradeHarne
 		}
 		return rep.State
 	}, func() { h.note("after") }, nil)
+	h.relay.fetch = func(url string) ([]byte, error) {
+		h.fetched = url
+		if h.latest == "" {
+			return nil, errors.New("offline")
+		}
+		return []byte(h.latest), nil
+	}
 	t.Cleanup(func() {
 		h.relay.mu.Lock()
 		run := h.relay.current
@@ -343,6 +356,22 @@ func TestUpgradeRelay(t *testing.T) {
 		}
 	})
 
+	t.Run("under a claude update that fails around its progress lines and doctor hint, the relay quotes the error", func(t *testing.T) {
+		const progress = "Current version: 2.1.352\nChecking for updates to latest version…\nUpdating to 2.1.358…\n"
+		const failure = "Error: Failed to install native update\n" +
+			"Error: EACCES: permission denied, open '/h/versions/2.1.358'\nTry running \"claude doctor\" for diagnostics\n"
+		for _, out := range []string{progress + failure, failure + progress} {
+			h := newUpgradeHarness(t)
+			h.fake.write(t, h.fake.rc, "1")
+			h.fake.write(t, h.fake.out, out)
+			h.relay.Start("ru-q", "claude")
+			h.next(t)
+			if got, want := h.next(t).Reason, "claude update failed (exit status 1): Error: EACCES: permission denied, open '/h/versions/2.1.358'"; got != want {
+				t.Errorf("after %q: reason = %q, want %q", out, got, want)
+			}
+		}
+	})
+
 	t.Run("under a claude update that raises the version but exits non-zero, the relay reports failed with the exit", func(t *testing.T) {
 		h := newUpgradeHarness(t)
 		h.fake.write(t, h.fake.next, "2.1.290")
@@ -352,6 +381,25 @@ func TestUpgradeRelay(t *testing.T) {
 		if got, want := h.next(t), (upgradeReport{UpgradeID: "ru-r", State: "failed", FromVersion: "2.1.200",
 			ToVersion: "2.1.290", Reason: "claude update failed (exit status 1): Checking for updates..."}); got != want {
 			t.Fatalf("final report = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("under an error printed after the progress, the relay quotes the error even when the progress is read late", func(t *testing.T) {
+		h := newUpgradeHarness(t)
+		start := h.relay.start
+		h.relay.start = func(shell, script, bin string) (*loginProc, error) {
+			proc, err := start(shell, script, bin)
+			if err == nil {
+				proc.stdout = &lateReader{Reader: proc.stdout}
+			}
+			return proc, err
+		}
+		h.fake.write(t, h.fake.rc, "1")
+		h.fake.write(t, h.fake.out, "Error: EACCES: permission denied\n")
+		h.relay.Start("ru-o2", "claude")
+		h.next(t)
+		if got, want := h.next(t).Reason, "claude update failed (exit status 1): Error: EACCES: permission denied"; got != want {
+			t.Fatalf("reason = %q, want %q", got, want)
 		}
 	})
 
@@ -519,15 +567,9 @@ func TestUpgradeRelayForCodex(t *testing.T) {
 	// isolated install; the npm warning, the `ERR!` prefix and the updater that
 	// wants a terminal are written by hand.
 	for _, tc := range []struct{ name, out, rc, want string }{
-		{"a standalone install already at the resolved version says it is the latest",
-			standalone + "==> Updating Codex CLI\n==> Resolved version: 0.171.0\nCodex CLI 0.171.0 installed successfully.\n", "0",
-			"Codex is already the latest version (0.171.0)"},
 		{"an installer that resolved another version keeps the reason about a different copy",
 			standalone + "==> Resolved version: 0.179.0\n", "0",
 			"the version did not change (still 0.171.0): it may already be the latest, or codex update upgraded a different copy of Codex than the one members use"},
-		{"Homebrew already at its newest says so",
-			"Warning: Not upgrading codex, the latest version is already installed\n", "0",
-			"this machine's Codex is managed by Homebrew and is already the newest version on Homebrew (0.171.0)"},
 		{"npm, which does not say whether it was the latest, gets the generic unchanged reason",
 			npm + "changed 2 packages in 2s\n", "0",
 			"the version did not change (still 0.171.0): it may already be the latest, or codex update upgraded a different copy of Codex than the one members use"},
@@ -994,10 +1036,11 @@ func TestWireLoginCheckUpgrade(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			relay := deps.Upgrade.(*upgradeRelay)
+			relay.fetch = func(string) ([]byte, error) { return nil, errors.New("offline") }
 			if err := dispatchCommand(cmd, deps); err != nil {
 				t.Fatal(err)
 			}
-			relay := deps.Upgrade.(*upgradeRelay)
 			deadline := time.Now().Add(10 * time.Second)
 			for {
 				relay.mu.Lock()
@@ -1082,12 +1125,182 @@ const (
 	brewFallbackReason = "this machine's Claude Code is managed by Homebrew, so the control panel cannot upgrade it directly; upgrade it with Homebrew on this machine"
 )
 
+func TestUpgradeRelayAlreadyLatest(t *testing.T) {
+	// The Claude Code lines are the ones built into 2.1.358; the Codex ones are
+	// what the installers printed against an isolated install.
+	for _, tc := range []struct{ name, runtime, version, out, reason string }{
+		{"claude update that names the installed version as up to date", "claude", "2.1.358",
+			"Current version: 2.1.358\nChecking for updates to latest version...\nClaude Code is up to date (2.1.358)\n", ""},
+		{"claude update on a machine ahead of its channel", "claude", "2.1.358",
+			"You're running 2.1.358, which is newer than the stable version (2.1.340).\n", ""},
+		{"claude update that names another version than the one members use", "claude", "2.1.200",
+			"Claude Code is up to date (2.1.358)\n", upgradeUnchangedReason},
+		{"a Homebrew Claude Code at Homebrew's newest", "claude", "2.1.288", brewLatestUpToDate, ""},
+		{"a standalone Codex at the version the installer resolved", "codex", "0.171.0",
+			"==> Updating Codex CLI\n==> Resolved version: 0.171.0\nCodex CLI 0.171.0 installed successfully.\n", ""},
+		{"a Homebrew Codex at Homebrew's newest", "codex", "0.171.0",
+			"Warning: Not upgrading codex, the latest version is already installed\n", ""},
+	} {
+		want := upgradeReport{UpgradeID: "ru-l", State: "succeeded", FromVersion: tc.version, ToVersion: tc.version}
+		name := tc.name + " is reported succeeded with the version unchanged"
+		if tc.reason != "" {
+			want.State, want.Reason = "failed", tc.reason
+			name = tc.name + " is reported failed"
+		}
+		t.Run(name, func(t *testing.T) {
+			h := newUpgradeHarness(t)
+			if tc.runtime == "codex" {
+				h = newCodexUpgradeHarness(t)
+			}
+			h.fake.write(t, h.fake.version, tc.version)
+			h.fake.write(t, h.fake.out, tc.out)
+			h.relay.Start("ru-l", tc.runtime)
+			h.next(t)
+			if got := h.next(t); got != want {
+				t.Fatalf("final report = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestUpgradeRelayLooksUpTheLatestVersionFirst(t *testing.T) {
+	const claudeURL = "https://downloads.claude.ai/claude-code-releases/latest"
+	const codexURL = "https://releases.openai.com/codex/channels/latest"
+	for _, tc := range []struct {
+		name, runtime, version, latest, url string
+		updates                             bool
+	}{
+		{"Claude Code at the latest version", "claude", "2.1.358", "2.1.358\n", claudeURL, false},
+		{"Claude Code ahead of the latest version", "claude", "2.1.360", "2.1.358\n", claudeURL, false},
+		{"Claude Code behind the latest version", "claude", "2.1.99", "2.1.358\n", claudeURL, true},
+		{"an answer that is not a version", "claude", "2.1.358", "<html>sign in</html>", claudeURL, true},
+		{"Codex at the latest version", "codex", "0.180.0", `{"assets":[],"tag_name":"rust-v0.180.0"}`, codexURL, false},
+		{"Codex behind the latest version", "codex", "0.178.0", `{"assets":[],"tag_name":"rust-v0.180.0"}`, codexURL, true},
+		{"a Codex answer that is not JSON", "codex", "0.180.0", "rust-v0.180.0", codexURL, true},
+	} {
+		name := "under " + tc.name + ", the update does not run and the relay reports succeeded with the version unchanged"
+		if tc.updates {
+			name = "under " + tc.name + ", the update runs"
+		}
+		t.Run(name, func(t *testing.T) {
+			h := newUpgradeHarness(t)
+			if tc.runtime == "codex" {
+				h = newCodexUpgradeHarness(t)
+			}
+			h.fake.write(t, h.fake.version, tc.version)
+			h.latest = tc.latest
+			h.relay.Start("ru-n", tc.runtime)
+			first := h.next(t)
+			if tc.updates {
+				h.next(t)
+			}
+			h.waitIdle(t)
+			h.wantNoReport(t)
+			want := upgradeReport{UpgradeID: "ru-n", State: "succeeded", FromVersion: tc.version, ToVersion: tc.version}
+			events := []string{"after", "report succeeded"}
+			if tc.updates {
+				want = upgradeReport{UpgradeID: "ru-n", State: "running", FromVersion: tc.version}
+				events = []string{"report running", "after", "report failed"}
+			}
+			if first != want {
+				t.Errorf("first report = %+v, want %+v", first, want)
+			}
+			if got := h.seen(); !reflect.DeepEqual(got, events) {
+				t.Errorf("events = %v, want %v", got, events)
+			}
+			if h.fake.updateRan() != tc.updates {
+				t.Errorf("the update ran = %v, want %v", h.fake.updateRan(), tc.updates)
+			}
+			if h.fetched != tc.url {
+				t.Errorf("looked up %q, want %q", h.fetched, tc.url)
+			}
+		})
+	}
+}
+
+func TestFetchLatestVersion(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/latest" {
+			w.WriteHeader(http.StatusNotFound)
+		}
+		_, _ = io.WriteString(w, "2.1.358\n")
+	}))
+	defer srv.Close()
+	if body, err := fetchLatestVersion(srv.URL + "/latest"); err != nil || string(body) != "2.1.358\n" {
+		t.Errorf("fetchLatestVersion = %q, %v", body, err)
+	}
+	if body, err := fetchLatestVersion(srv.URL + "/gone"); err == nil {
+		t.Errorf("a 404 answered %q, want an error", body)
+	}
+}
+
+func TestUpgradeRelayLooksUpTheLatestVersionOnAJoinedMachine(t *testing.T) {
+	station := newFakeStation(t, http.NotFoundHandler())
+	if ch := startWarden(t, station.srv.URL, plainTempDir(t), &logLines{}); ch == nil || ch.entry == nil {
+		t.Fatal("control: the machine did not join")
+	}
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "2.1.358\n")
+	}))
+	defer srv.Close()
+	saved := latestVersionTransport
+	t.Cleanup(func() { latestVersionTransport = saved })
+	latestVersionTransport = saved.Clone()
+	latestVersionTransport.TLSClientConfig = srv.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+
+	relay := newUpgradeRelay(newLoginProber(envMap(nil), &wardenRunner{}, shellKeep{}, "linux", &launchEnvCache{}, nil), nil, nil, nil)
+	if body, err := relay.fetch(srv.URL); err != nil || string(body) != "2.1.358\n" {
+		t.Errorf("the lookup answered %q, %v", body, err)
+	}
+}
+
+func TestUpgradeRelayAbandonedDuringTheLookup(t *testing.T) {
+	for name, version := range map[string]string{"at the latest version": "2.1.358", "behind the latest version": "2.1.99"} {
+		t.Run("under a self-update during the lookup "+name+", it reports only the abort and runs nothing", func(t *testing.T) {
+			h := newUpgradeHarness(t)
+			h.fake.write(t, h.fake.version, version)
+			looking, answer := make(chan struct{}), make(chan struct{})
+			h.relay.fetch = func(string) ([]byte, error) {
+				close(looking)
+				<-answer
+				return []byte("2.1.358\n"), nil
+			}
+			h.relay.Start("ru-a", "claude")
+			<-looking
+			abandoned := make(chan struct{})
+			go func() { h.relay.Abandon(); close(abandoned) }()
+			want := upgradeReport{UpgradeID: "ru-a", State: "failed",
+				Reason: "the warden restarted to update itself, so the upgrade was aborted; start the upgrade again"}
+			if got := h.next(t); got != want {
+				t.Errorf("report = %+v, want %+v", got, want)
+			}
+			close(answer)
+			<-abandoned
+			h.waitIdle(t)
+			h.wantNoReport(t)
+			if h.fake.updateRan() {
+				t.Error("the update ran")
+			}
+		})
+	}
+}
+
+// lateReader hands over its first bytes only after a pause, like a reader
+// goroutine that a busy machine schedules late.
+type lateReader struct {
+	io.Reader
+	once sync.Once
+}
+
+func (l *lateReader) Read(p []byte) (int, error) {
+	l.once.Do(func() { time.Sleep(200 * time.Millisecond) })
+	return l.Reader.Read(p)
+}
+
 func TestUpgradeRelayUnderHomebrew(t *testing.T) {
 	cases := []struct {
 		name, version, out, rc, want string
 	}{
-		{"an up-to-date latest cask at or above the notify minimum says it is Homebrew's newest",
-			"2.1.288", brewLatestUpToDate, "0", "this machine's Claude Code is managed by Homebrew and is already the newest version on Homebrew (2.1.288)"},
 		{"an up-to-date stable cask below the notify minimum says to switch to the latest cask, echoing the tip",
 			"2.1.285", brewStableUpToDate, "0", brewLaggingReason},
 		{"a stable cask whose available update is still below the notify minimum says to switch to the latest cask",
@@ -1133,33 +1346,33 @@ func TestUpgradeRelayUnderHomebrew(t *testing.T) {
 	})
 }
 
-func TestHomebrewUnchangedReason(t *testing.T) {
+func TestHomebrewUnchanged(t *testing.T) {
 	t.Run("without the Homebrew line it does not answer", func(t *testing.T) {
-		if reason, ok := homebrewUnchangedReason([]string{"Claude is up to date!"}, "2.1.288"); ok {
-			t.Fatalf("answered %q for output that never mentions Homebrew", reason)
+		if latest, reason := homebrewUnchanged([]string{"Claude is up to date!"}, "2.1.288"); latest || reason != "" {
+			t.Fatalf("answered %v, %q for output that never mentions Homebrew", latest, reason)
 		}
 	})
 	t.Run("an unparseable current version under an up-to-date notice falls back", func(t *testing.T) {
-		if reason, _ := homebrewUnchangedReason([]string{"Claude is managed by Homebrew.", "Claude is up to date!"}, "weird"); reason != brewFallbackReason {
+		if _, reason := homebrewUnchanged([]string{"Claude is managed by Homebrew.", "Claude is up to date!"}, "weird"); reason != brewFallbackReason {
 			t.Fatalf("reason = %q, want the fallback", reason)
 		}
 	})
 	t.Run("without the tip line the lagging reason uses the default latest-cask command", func(t *testing.T) {
-		got, _ := homebrewUnchangedReason([]string{"Claude is managed by Homebrew.", "Claude is up to date!"}, "2.1.285")
+		_, got := homebrewUnchanged([]string{"Claude is managed by Homebrew.", "Claude is up to date!"}, "2.1.285")
 		if got != brewLaggingReason {
 			t.Fatalf("reason = %q, want %q", got, brewLaggingReason)
 		}
 	})
 	t.Run("the lagging reason echoes the tip's command when Homebrew gives one", func(t *testing.T) {
 		tip := "brew uninstall --cask claude-code@beta && brew install --cask claude-code@latest"
-		got, _ := homebrewUnchangedReason([]string{"Claude is managed by Homebrew.", "Claude is up to date!", tip}, "2.1.285")
+		_, got := homebrewUnchanged([]string{"Claude is managed by Homebrew.", "Claude is up to date!", tip}, "2.1.285")
 		if want := strings.Replace(brewLaggingReason, brewDefaultLatestCmd, tip, 1); got != want {
 			t.Fatalf("reason = %q, want %q", got, want)
 		}
 	})
 	t.Run("every reason fits the reason cap", func(t *testing.T) {
 		for _, out := range []string{brewLatestUpToDate, brewStableUpToDate, brewStableBehind} {
-			got, _ := homebrewUnchangedReason(strings.Split(out, "\n"), "2.1.288")
+			_, got := homebrewUnchanged(strings.Split(out, "\n"), "2.1.288")
 			if n := len([]rune(got)); n > upgradeReasonMaxRunes {
 				t.Errorf("reason is %d runes, over the %d cap: %q", n, upgradeReasonMaxRunes, got)
 			}
