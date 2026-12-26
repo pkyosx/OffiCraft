@@ -346,11 +346,14 @@ txt = re.sub(r"(?m)^port\s*=\s*\d+", f"port = {port}", txt, count=1)
 open(p, "w", encoding="utf-8").write(txt)
 ' "$OC_TOML" "$port"
   fi
-  # Migrate + store the argon2id hash in the DB (password rides env, not argv).
+  # Migrate first (set-password refuses a database that has not been migrated),
+  # then store the argon2id hash in the DB (password rides env, not argv).
   # $CANDIDATE_BIN ($REPO_ROOT/.deploy/ocserverd) is where bin/build puts the
   # binary. This line used to read $REPO_ROOT/bin/ocserverd — a path that is
   # gitignored (.gitignore) and produced by nothing in this repo, so the call died
   # with "No such file or directory" on any clean checkout.
+  OC_CONFIG="$OC_TOML" "$CANDIDATE_BIN" migrate >/dev/null \
+    || die "ocserverd migrate failed — cannot create the database to seed"
   OC_CONFIG="$OC_TOML" OC_NEW_PASSWORD="$OWNER_PASSWORD" "$CANDIDATE_BIN" set-password >/dev/null \
     || die "ocserverd set-password failed — cannot seed a known owner password"
   log "seeded oc.toml (port=${port:-$OC_CANONICAL_SERVE_PORT}) + known OWNER_PASSWORD hash → DB ($DB_PATH)"

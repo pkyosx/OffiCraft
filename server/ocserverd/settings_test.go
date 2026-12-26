@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/base64"
 	"fmt"
 	"net/http"
@@ -10,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/pressly/goose/v3"
 )
 
 func settingsTestLoadAuth(t *testing.T, d *DAL, cfg Config) (authSettings, []string, error) {
@@ -471,9 +474,14 @@ func TestEnsureFirstRunClaimToken(t *testing.T) {
 }
 
 func TestOpenAuthDAL(t *testing.T) {
-	t.Run("a sqlite DSN opens and migrates a store and its close function is safe twice", func(t *testing.T) {
+	t.Run("a sqlite DSN opens a store at the current schema and its close function is safe twice", func(t *testing.T) {
 		dir := t.TempDir()
 		dbPath := filepath.Join(dir, "auth.db")
+		db, err := openMigratedSQLite(t, dbPath)
+		if err != nil {
+			t.Fatalf("create the station database: %v", err)
+		}
+		db.Close()
 		env := envOf(map[string]string{
 			envConfigPath:  filepath.Join(dir, "absent.toml"),
 			envDatabaseURL: "sqlite:///" + dbPath,
@@ -498,13 +506,10 @@ func TestOpenAuthDAL(t *testing.T) {
 			t.Fatalf("opened auth snapshot has no fresh signing secret: %d", len(auth.secret))
 		}
 		if got, err := d.GetSetting(settingJWTSecret); err != nil || got == nil {
-			t.Fatalf("migrated DB has no signing secret: %v %v", got, err)
+			t.Fatalf("opened DB has no signing secret: %v %v", got, err)
 		}
 		done()
 		done()
-		if _, err := os.Stat(dbPath); err != nil {
-			t.Fatalf("database file was not created: %v", err)
-		}
 	})
 
 	t.Run("a non-sqlite DSN is refused before a store is opened", func(t *testing.T) {
@@ -550,6 +555,106 @@ func TestOpenAuthDAL(t *testing.T) {
 	})
 }
 
+func TestAdminCommandsNeedACurrentSchema(t *testing.T) {
+	commands := [][]string{
+		{"set-password"},
+		{"mfa-disable"},
+		{"passkey-reset"},
+		{"claim-token"},
+		{"login-link", "enable"},
+		{"login-link", "disable"},
+		{"login-link"},
+		{"channel-enforce"},
+		{"channel-enforce", "on"},
+		{"channel-enforce", "off"},
+		{"channel-browser-reset"},
+		{"channel-browser-reset", "--all"},
+	}
+	oldPath := filepath.Join(t.TempDir(), "old.db")
+	oldDB, err := openSQLite(oldPath)
+	if err != nil {
+		t.Fatalf("open the old database: %v", err)
+	}
+	goose.SetBaseFS(embeddedMigrations)
+	if err := goose.SetDialect("sqlite3"); err != nil {
+		t.Fatalf("goose dialect: %v", err)
+	}
+	if err := goose.UpTo(oldDB, "migrations", 138); err != nil {
+		t.Fatalf("goose up to 138: %v", err)
+	}
+	if err := oldDB.Close(); err != nil {
+		t.Fatalf("close the old database: %v", err)
+	}
+	oldImage, err := os.ReadFile(oldPath)
+	if err != nil {
+		t.Fatalf("read the old database: %v", err)
+	}
+
+	// refuse runs every command against a data folder holding image (nil: no
+	// database, and no folder either) and wants the refusal and an unchanged disk.
+	refuse := func(t *testing.T, image []byte, reason string) {
+		t.Helper()
+		for _, args := range commands {
+			t.Run(strings.Join(args, " "), func(t *testing.T) {
+				dir := t.TempDir()
+				dataDir := filepath.Join(dir, "data")
+				dbPath := filepath.Join(dataDir, "officraft.db")
+				if image != nil {
+					if err := os.Mkdir(dataDir, 0o755); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(dbPath, image, 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				configPath := filepath.Join(dir, "absent.toml")
+				dsn := "sqlite:///" + dbPath
+				var out strings.Builder
+
+				rc := realMain(args, envOf(map[string]string{
+					envConfigPath: configPath, envDatabaseURL: dsn, envNewPassword: "new-password",
+				}), &out)
+
+				name := args[0]
+				want := fmt.Sprintf(
+					"[ocserverd] %[1]s: config file = none (looked at %[2]s, from $OC_CONFIG)\n"+
+						"[ocserverd] %[1]s: to point this run at a config file, set OC_CONFIG=/path/to/oc.toml; it is set now, but names a file that is not there, and while it is set ./oc.toml is not consulted. Without one, nothing is read from oc.toml — $OC_DATABASE_URL and the built-in defaults decide the rest.\n"+
+						"[ocserverd] %[1]s: database    = %[3]s (DSN %[4]s), from $OC_DATABASE_URL\n"+
+						"[ocserverd] FATAL: %[1]s: "+reason+"\n"+
+						"[ocserverd] %[1]s: nothing was changed. Start the server first (it creates or upgrades its database when it starts), then run this command again\n",
+					name, configPath, dbPath, dsn)
+				if rc != 1 || out.String() != want {
+					t.Fatalf("rc %d, want 1; output:\n got %q\nwant %q", rc, out.String(), want)
+				}
+				if image == nil {
+					if _, err := os.Stat(dataDir); !os.IsNotExist(err) {
+						t.Fatalf("the refusal created the data folder: %v", err)
+					}
+					return
+				}
+				entries, err := os.ReadDir(dataDir)
+				if err != nil || len(entries) != 1 {
+					t.Fatalf("data folder: want only the database, got %v (err=%v)", entries, err)
+				}
+				after, err := os.ReadFile(dbPath)
+				if err != nil || !bytes.Equal(after, image) {
+					t.Fatalf("the refusal changed the database: %d bytes before, %d after (err=%v)", len(image), len(after), err)
+				}
+			})
+		}
+	}
+
+	t.Run("without a database", func(t *testing.T) {
+		refuse(t, nil, "there is no database at %[3]s yet")
+	})
+	t.Run("on an empty database file", func(t *testing.T) {
+		refuse(t, []byte{}, "cannot read the schema version of the database at %[3]s: SQL logic error: no such table: goose_db_version (1)")
+	})
+	t.Run("on a database one migration behind", func(t *testing.T) {
+		refuse(t, oldImage, "the database at %[3]s has an older schema than this ocserverd")
+	})
+}
+
 func TestCmdSetPassword(t *testing.T) {
 	t.Run("missing password is a usage error and a valid password is stored without echoing it", func(t *testing.T) {
 		dir := t.TempDir()
@@ -574,6 +679,11 @@ func TestCmdSetPassword(t *testing.T) {
 		if _, err := os.Stat(dbPath); !os.IsNotExist(err) {
 			t.Fatalf("missing password opened a database: stat err=%v", err)
 		}
+		db, err := openMigratedSQLite(t, dbPath)
+		if err != nil {
+			t.Fatalf("create the station database: %v", err)
+		}
+		db.Close()
 
 		var first strings.Builder
 		if rc := cmdSetPassword(env("first-password"), &first); rc != 0 {
@@ -777,6 +887,11 @@ func TestCmdClaimToken(t *testing.T) {
 	t.Run("prints and persists the first-run token then returns no token after a password is set", func(t *testing.T) {
 		dir := t.TempDir()
 		dbPath := filepath.Join(dir, "claim-token.db")
+		db, err := openMigratedSQLite(t, dbPath)
+		if err != nil {
+			t.Fatalf("create the station database: %v", err)
+		}
+		db.Close()
 		configPath := filepath.Join(dir, "absent.toml")
 		dsn := "sqlite:///" + dbPath
 		env := envOf(map[string]string{
