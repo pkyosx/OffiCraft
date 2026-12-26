@@ -822,6 +822,7 @@ export const en: Dict = {
       "To keep the original secret, press \"Cancel\". Anything you send from the text box below will replace it.",
     statusOpen: "Awaiting your reply",
     statusReview: "Under review",
+    statusChanged: "Updated, under review",
     statusHandled: "Handled",
     statusTaken: "Answered by the owner",
     takenGreeting: "This question already has an answer. Thank you!",

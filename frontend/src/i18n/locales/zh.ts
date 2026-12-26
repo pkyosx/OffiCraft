@@ -865,6 +865,7 @@ export const zh = {
     secretRedecideHint: "不用重填的話，按「取消」就好，原本的密鑰還在。從下面的輸入框送出內容，會取代原本的密鑰。",
     statusOpen: "待回覆",
     statusReview: "審核中",
+    statusChanged: "已更新，審核中",
     statusHandled: "已處理",
     statusTaken: "負責人已回覆",
     takenGreeting: "這個問題已經有答案了，謝謝你！",

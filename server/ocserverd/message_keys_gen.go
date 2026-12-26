@@ -52,6 +52,7 @@ var messageKeys = map[string]bool{
 	"ask.sendError":                                    true,
 	"ask.sending":                                      true,
 	"ask.settledNote":                                  true,
+	"ask.statusChanged":                                true,
 	"ask.statusHandled":                                true,
 	"ask.statusOpen":                                   true,
 	"ask.statusReview":                                 true,

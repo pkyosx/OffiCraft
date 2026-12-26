@@ -204,6 +204,7 @@ describe("an open question", () => {
     expect(await storedAnswer()).toEqual(picked());
     expect(statusText()).toBe("審核中");
     expect(answerText()).toBe("你的回覆拿掉欄位");
+    expect(document.activeElement, "the form that held the focus is gone").toBe(screen.getByTestId("ask-your-answer"));
     expect(greeting()).toBe("謝謝你的回覆！");
     expect(screen.queryByRole("textbox")).toBeNull();
   });
@@ -530,7 +531,7 @@ describe("changing the answer while it is under review", () => {
     await startChanging({ text: "放在名稱後面", attachments: [PLAN] });
     fireEvent.click(option(0));
     await waitFor(() => expect(answerText()).toBe("你的回覆保留欄位放在名稱後面欄位順序.xlsx"));
-    expect(statusText()).toBe("審核中");
+    expect(statusText()).toBe("已更新，審核中");
     expect(await storedAnswer()).toEqual(picked({ optionIdxs: [0], text: "放在名稱後面", attachments: [PLAN] }));
   });
 
@@ -597,6 +598,45 @@ describe("changing the answer while it is under review", () => {
     fireEvent.click(send());
     await waitFor(() => expect(answerText()).toBe("你的回覆請問 Bo"));
     expect(await storedAnswer()).toEqual(picked({ optionIdxs: null, text: "請問 Bo" }));
+  });
+
+  it("the status says that the answer was replaced, until the reader starts to change it again", async () => {
+    await startChanging();
+    fireEvent.click(button("取消"));
+    expect(statusText(), "nothing was sent").toBe("審核中");
+    fireEvent.click(button("重新決定"));
+    fireEvent.click(option(0));
+    await waitFor(() => expect(statusText()).toBe("已更新，審核中"));
+    fireEvent.click(button("重新決定"));
+    expect(statusText()).toBe("審核中");
+  });
+
+  it("the status says so too when the reply was lost and the next try finds the answer stored", async () => {
+    await startChanging();
+    retype("改過的");
+    loseNextReply();
+    fireEvent.click(send());
+    await screen.findByTestId("ask-send-error");
+    fireEvent.click(send());
+    await waitFor(() => expect(statusText()).toBe("已更新，審核中"));
+  });
+
+  it.each([
+    ["the first option", {}, {}, () => option(0)],
+    ["the text box of a card without options", { optionIdxs: null, text: "一" }, { options: [] }, () => changeBox()],
+    ["the box of a secret", { optionIdxs: null, secretProvided: true }, SECRET, () => screen.getByTestId("reply-secret-input")],
+  ])("focus goes to %s when the form opens, and back to 重新決定 on 取消", async (_, answer, over, first) => {
+    await startChanging(answer, over);
+    expect(document.activeElement).toBe(first());
+    fireEvent.click(button("取消"));
+    expect(document.activeElement).toBe(button("重新決定"));
+  });
+
+  it("focus goes to the answer once it is sent", async () => {
+    await startChanging();
+    fireEvent.click(option(0));
+    await waitFor(() => expect(answerText()).toBe("你的回覆保留欄位"));
+    expect(document.activeElement).toBe(screen.getByTestId("ask-your-answer"));
   });
 
   it("a secret card says that nothing need be entered again, and only while a secret stands", async () => {
@@ -696,6 +736,7 @@ describe("changing the answer while it is under review", () => {
     await screen.findByTestId("ask-send-error");
     fireEvent.click(button("取消"));
     await waitFor(() => expect(answerText()).toBe("你的回覆拿掉欄位改過的"));
+    expect(document.activeElement).toBe(button("重新決定"));
   });
 
   it("the card cannot be read after a refusal: the words stay, also when the retry finds the earlier answer", async () => {
@@ -956,6 +997,7 @@ describe("an answer that does not go through", () => {
       provide();
       await shown("review");
       expect(await unsent()).toBe(LEFT_OUT);
+      expect(document.activeElement).toBe(screen.getByTestId("ask-unsent"));
       expect(answerText()).toBe("你的回覆已提供");
       expect(greeting(), "the secret did go through").toBe("謝謝你的回覆！");
       expect(document.body.innerHTML).not.toContain("key-1");

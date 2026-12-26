@@ -288,6 +288,9 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.ask__answer:focus {
+  outline: none;
+}
 .ask__unsent {
   display: flex;
   flex-direction: column;

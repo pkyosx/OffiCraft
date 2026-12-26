@@ -51,6 +51,7 @@ export const MESSAGE_KEYS: readonly string[] = [
   "ask.sendError",
   "ask.sending",
   "ask.settledNote",
+  "ask.statusChanged",
   "ask.statusHandled",
   "ask.statusOpen",
   "ask.statusReview",

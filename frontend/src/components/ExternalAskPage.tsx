@@ -5,7 +5,7 @@
 // 🔴 The owner ruled what the reader may learn: their own answer, never the owner's
 // nor whether the owner agreed, and never which member asked.
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { useI18n } from "../i18n";
 import { api } from "../api";
 import type {
@@ -71,6 +71,9 @@ interface Unsent {
   why: "taken" | "changed" | "settled" | "notSent" | "unknown" | "leftOut";
   words: string[];
 }
+
+/** Whether what the reader pressed 送出 for went through. */
+const wentThrough = (unsent?: Unsent) => !unsent || unsent.why === "leftOut";
 
 const besideSecret = (words: string[]): Unsent | undefined =>
   words.length > 0 ? { why: "leftOut", words } : undefined;
@@ -148,6 +151,7 @@ export function ExternalAskPage() {
 function Ask({ token }: { token: string }) {
   const [view, setView] = useState<View>(() => ({ kind: token ? "loading" : "closed" }));
   const [attempt, setAttempt] = useState(0);
+  const [cancelled, setCancelled] = useState(false);
   // Kept across a failed re-read: the next one still has to tell whether the
   // answer was stored, and the form that held the words is gone.
   const refusedRef = useRef<Refusal | null>(null);
@@ -220,8 +224,10 @@ function Ask({ token }: { token: string }) {
             }
             onRefused={onRefused}
             onLost={onLost}
+            focusOnMount={cancelled}
             onReread={() => {
               refusedRef.current = null;
+              setCancelled(true);
               setAttempt((n) => n + 1);
             }}
           />
@@ -277,7 +283,7 @@ function AskBackdrop({ theme }: { theme: AskPageTheme | null }) {
 function AskHost({ card, unsent }: { card: ExternalCardView; unsent?: Unsent }) {
   const { t } = useI18n();
   // Nobody is thanked for an answer that was refused.
-  if (unsent && unsent.why !== "leftOut") return null;
+  if (!wentThrough(unsent)) return null;
   return (
     <div className="ask__host">
       <img src="/logo.svg" alt="" width={70} height={70} />
@@ -288,13 +294,14 @@ function AskHost({ card, unsent }: { card: ExternalCardView; unsent?: Unsent }) 
   );
 }
 
-function AskStatus({ state }: { state: ExternalCardView["state"] }) {
+/** `changed`: the reader has just replaced an answer, which leaves the state as it was. */
+function AskStatus({ state, changed }: { state: ExternalCardView["state"]; changed: boolean }) {
   const { t } = useI18n();
   const [Icon, label] =
     state === "open"
       ? [PencilIcon, t.ask.statusOpen]
       : state === "review"
-        ? [ClockIcon, t.ask.statusReview]
+        ? [ClockIcon, changed ? t.ask.statusChanged : t.ask.statusReview]
         : [CircleCheckIcon, state === "taken" ? t.ask.statusTaken : t.ask.statusHandled];
   return (
     <p className="ask__status" role="status" data-testid="ask-status">
@@ -338,6 +345,7 @@ function AskCard({
   onRefused,
   onLost,
   onReread,
+  focusOnMount,
 }: {
   token: string;
   card: ExternalCardView;
@@ -347,15 +355,43 @@ function AskCard({
   onRefused: (refusal: Refusal) => Promise<void>;
   onLost: (refusal: Refusal) => Promise<void>;
   onReread: () => void;
+  /** The card was read again because the reader pressed 取消. */
+  focusOnMount: boolean;
 }) {
   const { t } = useI18n();
   // Which version of the answer is being changed: another one closes the form.
   const [changingTs, setChangingTs] = useState<number | null>(null);
   const standing = card.state === "review" ? card.externalAnswer : null;
   const changing = standing?.answeredTs === changingTs ? standing : null;
+  const [changed, setChanged] = useState(false);
+
+  const cardRef = useRef<HTMLElement>(null);
+  const answerRef = useRef<HTMLElement>(null);
+  const redecideRef = useRef<HTMLButtonElement>(null);
+  const focusRedecide = () => (redecideRef.current ?? answerRef.current)?.focus();
+  useEffect(() => {
+    if (focusOnMount) focusRedecide();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only as it mounts
+  }, []);
+
+  // The form and the button that opens it take each other's place, and the focus in
+  // them would be lost. What was not sent takes the focus itself (UnsentWords).
+  const form = card.state === "open" ? "first" : (changing?.answeredTs ?? null);
+  const formBefore = useRef(form);
+  useEffect(() => {
+    const before = formBefore.current;
+    formBefore.current = form;
+    if (form === before) return;
+    if (form !== null) cardRef.current?.querySelector<HTMLElement>(".reply-option, textarea")?.focus();
+    else if (before === standing?.answeredTs) focusRedecide();
+    else if (wentThrough(unsent)) {
+      setChanged(before !== "first");
+      if (!unsent) answerRef.current?.focus();
+    }
+  }, [form, standing, unsent]);
   return (
-    <article className="reply-card" data-testid="ask-card" data-state={card.state}>
-      <AskStatus state={card.state} />
+    <article className="reply-card" data-testid="ask-card" data-state={card.state} ref={cardRef}>
+      <AskStatus state={card.state} changed={changed} />
       <div role="heading" aria-level={1}>
         <Markdown source={card.summary} className="reply-card__summary doc-md" stationLinksAsText />
       </div>
@@ -380,12 +416,16 @@ function AskCard({
         <ReplyOptionChips card={card} pickable={false} />
       ) : (
         <>
-          <AskAnswered card={card} />
+          <AskAnswered card={card} sectionRef={answerRef} />
           {standing && (
             <button
               type="button"
               className="reply-card__redecide"
-              onClick={() => setChangingTs(standing.answeredTs)}
+              ref={redecideRef}
+              onClick={() => {
+                setChanged(false);
+                setChangingTs(standing.answeredTs);
+              }}
             >
               {t.replies.redecide}
             </button>
@@ -398,7 +438,7 @@ function AskCard({
   );
 }
 
-function AskAnswered({ card }: { card: ExternalCardView }) {
+function AskAnswered({ card, sectionRef }: { card: ExternalCardView; sectionRef: Ref<HTMLElement> }) {
   const { t } = useI18n();
   const answer = card.externalAnswer;
   const lines = answer
@@ -409,7 +449,7 @@ function AskAnswered({ card }: { card: ExternalCardView }) {
       ]
     : [];
   return (
-    <section className="ask__answer" data-testid="ask-your-answer">
+    <section className="ask__answer" tabIndex={-1} ref={sectionRef} data-testid="ask-your-answer">
       <h2 className="ask__answer-label">{t.ask.yourAnswer}</h2>
       {lines.map((line, i) => (
         <div className="ask__answer-line" key={i}>
