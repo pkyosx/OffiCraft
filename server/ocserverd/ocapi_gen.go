@@ -173,6 +173,63 @@ func (e MachineDiskUsageMemberDTORosterStatus) Valid() bool {
 	}
 }
 
+// Defines values for McpConsentRequestDTODecision.
+const (
+	Allow McpConsentRequestDTODecision = "allow"
+	Deny  McpConsentRequestDTODecision = "deny"
+)
+
+// Valid indicates whether the value is a known member of the McpConsentRequestDTODecision enum.
+func (e McpConsentRequestDTODecision) Valid() bool {
+	switch e {
+	case Allow:
+		return true
+	case Deny:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for McpReadable.
+const (
+	McpReadableChat       McpReadable = "chat"
+	McpReadableReplyCards McpReadable = "reply_cards"
+	McpReadableTasks      McpReadable = "tasks"
+)
+
+// Valid indicates whether the value is a known member of the McpReadable enum.
+func (e McpReadable) Valid() bool {
+	switch e {
+	case McpReadableChat:
+		return true
+	case McpReadableReplyCards:
+		return true
+	case McpReadableTasks:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for McpWritable.
+const (
+	McpWritableChat       McpWritable = "chat"
+	McpWritableReplyCards McpWritable = "reply_cards"
+)
+
+// Valid indicates whether the value is a known member of the McpWritable enum.
+func (e McpWritable) Valid() bool {
+	switch e {
+	case McpWritableChat:
+		return true
+	case McpWritableReplyCards:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MemberActivityDTOState.
 const (
 	MemberActivityDTOStateBusy    MemberActivityDTOState = "busy"
@@ -2899,6 +2956,102 @@ type MarkChatReadDTO struct {
 	Peer       string   `json:"peer"`
 }
 
+// McpConnectionDTO One AI tool the owner allowed. Its credentials are on no wire.
+type McpConnectionDTO struct {
+	// AllMembers Covers every staff and outsource member on the roster at the moment of each call, later ones included. `members` and `all_outsource` are kept but do not count meanwhile.
+	AllMembers bool `json:"all_members"`
+
+	// AllOutsource Covers every outsource member on the roster at the moment of each call, later ones included. Outsource members cannot be picked singly. Kept, but does not count, while `all_members` is on.
+	AllOutsource bool `json:"all_outsource"`
+
+	// CanRead May read what `readable` lists, with each member it covers.
+	CanRead bool `json:"can_read"`
+
+	// CanWrite May write what `writable` lists, as the owner, with each member it covers.
+	CanWrite bool `json:"can_write"`
+
+	// ClientName The name the tool gave itself; may be empty.
+	ClientName string `json:"client_name"`
+
+	// CreatedTs When the owner's Allow was turned into a connection.
+	CreatedTs float64 `json:"created_ts"`
+
+	// Id Address of the disconnect route.
+	Id string `json:"id"`
+
+	// LastUsedTs When it last called a tool; 0.0 when it never has.
+	LastUsedTs *float64 `json:"last_used_ts,omitempty"`
+
+	// Members The staff members picked one by one; it reaches them while `all_members` is off. May be empty.
+	Members []McpMemberDTO `json:"members"`
+
+	// Readable What the read permission covers, taken from the tools the server offers; the same for every connection.
+	Readable []McpReadable `json:"readable"`
+
+	// Writable What the write permission covers, taken from the tools the server offers; the same for every connection.
+	Writable []McpWritable `json:"writable"`
+}
+
+// McpConnectionUpdateDTO What the owner changes about one connection; a field left out stays.
+type McpConnectionUpdateDTO struct {
+	// AllMembers Covers every staff and outsource member on the roster at the moment of each call, later ones included. `members` and `all_outsource` are kept but do not count meanwhile.
+	AllMembers *bool `json:"all_members,omitempty"`
+
+	// AllOutsource Covers every outsource member on the roster at the moment of each call, later ones included. Outsource members cannot be picked singly. Kept, but does not count, while `all_members` is on.
+	AllOutsource *bool `json:"all_outsource,omitempty"`
+
+	// CanRead May read what `readable` lists, with each member it covers.
+	CanRead *bool `json:"can_read,omitempty"`
+
+	// CanWrite May write what `writable` lists, as the owner, with each member it covers.
+	CanWrite *bool `json:"can_write,omitempty"`
+
+	// MemberIds Replaces the staff members picked one by one; may be empty. An outsource member's id is refused like an unknown one.
+	MemberIds *[]string `json:"member_ids,omitempty"`
+}
+
+// McpConsentDTO What the Allow page shows, and after an answer where the browser goes.
+type McpConsentDTO struct {
+	// ClientName The name the tool gave itself; not verified, may be empty.
+	ClientName string `json:"client_name"`
+
+	// Readable What the read permission covers, taken from the tools the server offers; the same for every connection.
+	Readable []McpReadable `json:"readable"`
+
+	// RedirectHost The site the browser returns to.
+	RedirectHost string `json:"redirect_host"`
+
+	// RedirectUrl Set only when a `decision` was sent.
+	RedirectUrl *string `json:"redirect_url,omitempty"`
+
+	// Writable What the write permission covers, taken from the tools the server offers; the same for every connection.
+	Writable []McpWritable `json:"writable"`
+}
+
+// McpConsentRequestDTO A tool's request to connect, as the Allow page received it, and the owner's answer.
+type McpConsentRequestDTO struct {
+	// Decision Omit to read the request without answering it.
+	Decision *McpConsentRequestDTODecision `json:"decision,omitempty"`
+
+	// Query The Allow page's query string, unchanged.
+	Query string `json:"query"`
+}
+
+// McpConsentRequestDTODecision Omit to read the request without answering it.
+type McpConsentRequestDTODecision string
+
+// McpMemberDTO A staff member picked for an AI tool.
+type McpMemberDTO struct {
+	Id   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// McpReadable A kind of thing the read permission of an AI tool covers.
+type McpReadable string
+
+// McpWritable A kind of thing the write permission of an AI tool covers.
+type McpWritable string
+
 // MemberActivateDTO Activate a member (§3.4 #12): write the owner's intent “desired_state="online"“
 // under desired-state reconciliation. “machine_id“ optionally binds the member to
 // a machine by its STABLE machine id (the warden member's own id) — NOT a hand-typed
@@ -3534,7 +3687,9 @@ type ReleaseCheckDTO struct {
 
 // ReplyCardAnswerBriefDTO The decision DIGEST on a light answered list row (“list_reply_cards“): “option_idxs“ (null = free text only) plus “options“ — the ORIGINAL wording of EVERY circled option, one entry per “option_idxs“ entry and in the same order, “text“ truncated to a preview, and “attachments“ as a COUNT. The full answer (the untruncated text, the attachment refs) rides “get_reply_card“.
 type ReplyCardAnswerBriefDTO struct {
-	Attachments *int `json:"attachments,omitempty"`
+	// AnsweredVia The name of the AI tool this answer came through (`/mcp`). Absent for an answer given in OffiCraft, a revision included. Set by the server only.
+	AnsweredVia *string `json:"answered_via,omitempty"`
+	Attachments *int    `json:"attachments,omitempty"`
 
 	// OptionIdxs Indices into ``options`` of every option that was circled; ``null`` when the card was answered with free text / attachments only, or is not answered yet. The server stores it DEDUPED and ASCENDING, so ``[2,0]`` and ``[0,2]`` are indistinguishable once stored. A ``single`` card accepts at most one index (two is a 400).
 	OptionIdxs *[]int `json:"option_idxs"`
@@ -3549,6 +3704,8 @@ type ReplyCardAnswerBriefDTO struct {
 
 // ReplyCardAnswerDTO The stored answer on an answered reply card. “option_idxs“ is null for a pure free-text answer, otherwise the deduped, ascending list of every circled option's index; “attachments“ are served refs into the shared chat-attachment store.
 type ReplyCardAnswerDTO struct {
+	// AnsweredVia The name of the AI tool this answer came through (`/mcp`). Absent for an answer given in OffiCraft, a revision included. Set by the server only.
+	AnsweredVia *string              `json:"answered_via,omitempty"`
 	Attachments *[]ChatAttachmentDTO `json:"attachments,omitempty"`
 
 	// OptionIdxs Indices into ``options`` of every option that was circled; ``null`` when the card was answered with free text / attachments only, or is not answered yet. The server stores it DEDUPED and ASCENDING, so ``[2,0]`` and ``[0,2]`` are indistinguishable once stored. A ``single`` card accepts at most one index (two is a 400).
@@ -6623,6 +6780,12 @@ type HandleSubmitRuntimeLoginCodeApiMachinesMachineIdRuntimeLoginLoginIdCodePost
 // HandleStartRuntimeUpgradeApiMachinesMachineIdRuntimeUpgradePostJSONRequestBody defines body for HandleStartRuntimeUpgradeApiMachinesMachineIdRuntimeUpgradePost for application/json ContentType.
 type HandleStartRuntimeUpgradeApiMachinesMachineIdRuntimeUpgradePostJSONRequestBody = RuntimeUpgradeStartDTO
 
+// HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatchJSONRequestBody defines body for HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch for application/json ContentType.
+type HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatchJSONRequestBody = McpConnectionUpdateDTO
+
+// HandleAnswerMcpConsentApiMcpConsentsPostJSONRequestBody defines body for HandleAnswerMcpConsentApiMcpConsentsPost for application/json ContentType.
+type HandleAnswerMcpConsentApiMcpConsentsPostJSONRequestBody = McpConsentRequestDTO
+
 // HandleHireMemberApiMembersPostJSONRequestBody defines body for HandleHireMemberApiMembersPost for application/json ContentType.
 type HandleHireMemberApiMembersPostJSONRequestBody = MemberHireDTO
 
@@ -6987,6 +7150,12 @@ func (a DiskUsageMemberReportDTO) MarshalJSON() ([]byte, error) {
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// OAuth authorization-server metadata for AI tools (RFC 8414).
+	// (GET /.well-known/oauth-authorization-server/oauth)
+	HandleMcpIssuerMetadataWellKnownOauthAuthorizationServerOauthGet(w http.ResponseWriter, r *http.Request)
+	// OAuth protected-resource metadata of the MCP server for AI tools (RFC 9728).
+	// (GET /.well-known/oauth-protected-resource/mcp)
+	HandleMcpResourceMetadataWellKnownOauthProtectedResourceMcpGet(w http.ResponseWriter, r *http.Request)
 	// Reset one account's own accumulated spend to zero (owner-only, irreversible). Touches no member or worker figure.
 	// (POST /api/accounts/cost/reset)
 	HandleResetAccountCostApiAccountsCostResetPost(w http.ResponseWriter, r *http.Request)
@@ -7369,6 +7538,18 @@ type ServerInterface interface {
 	// MCP JSON-RPC transport (tools/list + tools/call over the routes).
 	// (POST /api/mcp)
 	HandleMcpApiMcpPost(w http.ResponseWriter, r *http.Request)
+	// List the AI tools the owner allowed.
+	// (GET /api/mcp-connections)
+	HandleListMcpConnectionsApiMcpConnectionsGet(w http.ResponseWriter, r *http.Request)
+	// Disconnect one AI tool.
+	// (DELETE /api/mcp-connections/{connection_id})
+	HandleDisconnectMcpToolApiMcpConnectionsConnectionIdDelete(w http.ResponseWriter, r *http.Request, connectionId string)
+	// Change what one AI tool may do.
+	// (PATCH /api/mcp-connections/{connection_id})
+	HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch(w http.ResponseWriter, r *http.Request, connectionId string)
+	// Read or answer an AI tool's request to connect.
+	// (POST /api/mcp-consents)
+	HandleAnswerMcpConsentApiMcpConsentsPost(w http.ResponseWriter, r *http.Request)
 	// List every member that has not been removed, including outsource members and warden rows (kind=warden, one per machine) by default (presence-derived MemberDTO[]). A warden row is not a chat address: post_chat to its id is a 404. fields=light returns an identity-only projection that preserves kind.
 	// (GET /api/members)
 	HandleListMembersApiMembersGet(w http.ResponseWriter, r *http.Request, params HandleListMembersApiMembersGetParams)
@@ -7851,6 +8032,15 @@ type ServerInterface interface {
 	// One-line remote warden installer (curl|bash; one-time code or legacy token in URL query).
 	// (GET /install.sh)
 	HandleInstallScriptInstallShGet(w http.ResponseWriter, r *http.Request, params HandleInstallScriptInstallShGetParams)
+	// MCP server for AI tools the owner allowed (Streamable HTTP, stateless).
+	// (POST /mcp)
+	HandleMcpInletMcpPost(w http.ResponseWriter, r *http.Request)
+	// Register an AI tool as an OAuth client (RFC 7591).
+	// (POST /oauth/register)
+	HandleMcpRegisterOauthRegisterPost(w http.ResponseWriter, r *http.Request)
+	// Exchange a one-time code or a refresh token for an access token (RFC 6749).
+	// (POST /oauth/token)
+	HandleMcpTokenOauthTokenPost(w http.ResponseWriter, r *http.Request)
 	// Deploy probe: version + git sha (autodeploy sha compare).
 	// (GET /version)
 	HandleProbeVersionVersionGet(w http.ResponseWriter, r *http.Request)
@@ -7864,6 +8054,34 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// HandleMcpIssuerMetadataWellKnownOauthAuthorizationServerOauthGet operation middleware
+func (siw *ServerInterfaceWrapper) HandleMcpIssuerMetadataWellKnownOauthAuthorizationServerOauthGet(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleMcpIssuerMetadataWellKnownOauthAuthorizationServerOauthGet(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleMcpResourceMetadataWellKnownOauthProtectedResourceMcpGet operation middleware
+func (siw *ServerInterfaceWrapper) HandleMcpResourceMetadataWellKnownOauthProtectedResourceMcpGet(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleMcpResourceMetadataWellKnownOauthProtectedResourceMcpGet(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // HandleResetAccountCostApiAccountsCostResetPost operation middleware
 func (siw *ServerInterfaceWrapper) HandleResetAccountCostApiAccountsCostResetPost(w http.ResponseWriter, r *http.Request) {
@@ -10571,6 +10789,86 @@ func (siw *ServerInterfaceWrapper) HandleMcpApiMcpPost(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.HandleMcpApiMcpPost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleListMcpConnectionsApiMcpConnectionsGet operation middleware
+func (siw *ServerInterfaceWrapper) HandleListMcpConnectionsApiMcpConnectionsGet(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleListMcpConnectionsApiMcpConnectionsGet(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleDisconnectMcpToolApiMcpConnectionsConnectionIdDelete operation middleware
+func (siw *ServerInterfaceWrapper) HandleDisconnectMcpToolApiMcpConnectionsConnectionIdDelete(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "connection_id" -------------
+	var connectionId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "connection_id", r.PathValue("connection_id"), &connectionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connection_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleDisconnectMcpToolApiMcpConnectionsConnectionIdDelete(w, r, connectionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch operation middleware
+func (siw *ServerInterfaceWrapper) HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "connection_id" -------------
+	var connectionId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "connection_id", r.PathValue("connection_id"), &connectionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connection_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch(w, r, connectionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleAnswerMcpConsentApiMcpConsentsPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleAnswerMcpConsentApiMcpConsentsPost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleAnswerMcpConsentApiMcpConsentsPost(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14290,6 +14588,48 @@ func (siw *ServerInterfaceWrapper) HandleInstallScriptInstallShGet(w http.Respon
 	handler.ServeHTTP(w, r)
 }
 
+// HandleMcpInletMcpPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleMcpInletMcpPost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleMcpInletMcpPost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleMcpRegisterOauthRegisterPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleMcpRegisterOauthRegisterPost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleMcpRegisterOauthRegisterPost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleMcpTokenOauthTokenPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleMcpTokenOauthTokenPost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleMcpTokenOauthTokenPost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // HandleProbeVersionVersionGet operation middleware
 func (siw *ServerInterfaceWrapper) HandleProbeVersionVersionGet(w http.ResponseWriter, r *http.Request) {
 
@@ -14424,6 +14764,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/.well-known/oauth-authorization-server/oauth", wrapper.HandleMcpIssuerMetadataWellKnownOauthAuthorizationServerOauthGet)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/.well-known/oauth-protected-resource/mcp", wrapper.HandleMcpResourceMetadataWellKnownOauthProtectedResourceMcpGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/accounts/cost/reset", wrapper.HandleResetAccountCostApiAccountsCostResetPost)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/accounts/{account_id}", wrapper.HandleUpdateAccountApiAccountsAccountIdPatch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/agent/activity", wrapper.HandleIngestAgentActivityApiAgentActivityPost)
@@ -14531,6 +14873,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/machines/{member_id}/uninstall", wrapper.HandleUninstallMachineApiMachinesMemberIdUninstallPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/machines/{member_id}/upgrade", wrapper.HandleUpgradeMachineApiMachinesMemberIdUpgradePost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mcp", wrapper.HandleMcpApiMcpPost)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mcp-connections", wrapper.HandleListMcpConnectionsApiMcpConnectionsGet)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/mcp-connections/{connection_id}", wrapper.HandleDisconnectMcpToolApiMcpConnectionsConnectionIdDelete)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/mcp-connections/{connection_id}", wrapper.HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mcp-consents", wrapper.HandleAnswerMcpConsentApiMcpConsentsPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/members", wrapper.HandleListMembersApiMembersGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/members", wrapper.HandleHireMemberApiMembersPost)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/members/{member_id}", wrapper.HandleDismissMemberApiMembersMemberIdDelete)
@@ -14667,6 +15013,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/in", wrapper.HandleReceiveWebhookInPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/install-machine.sh", wrapper.HandleInstallMachineScriptInstallMachineShGet)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/install.sh", wrapper.HandleInstallScriptInstallShGet)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/mcp", wrapper.HandleMcpInletMcpPost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/oauth/register", wrapper.HandleMcpRegisterOauthRegisterPost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/oauth/token", wrapper.HandleMcpTokenOauthTokenPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/version", wrapper.HandleProbeVersionVersionGet)
 
 	return m

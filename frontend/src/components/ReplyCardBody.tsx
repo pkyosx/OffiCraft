@@ -58,6 +58,7 @@ import {
 import type { DocCommentRecipient } from "../lib/docComments";
 import { AttachmentStrip } from "./AttachmentStrip";
 import { ReplyComposer } from "./ReplyComposer";
+import { ViaMcpIcon } from "./ViaMcpIcon";
 import { ComposerAttachmentPreview } from "./ComposerAttachmentPreview";
 import { useReplyCardQuoteTarget } from "./ChatSelectionReply";
 import { MentionText } from "./MentionText";
@@ -227,18 +228,21 @@ function ReplyAnswerRow({
   text,
   testId,
   state,
+  via,
 }: {
   card: ReplyCard;
   optionIdxs: number[];
   text: string;
   testId: string;
   state?: string;
+  via?: string;
 }) {
   const { t } = useI18n();
   const mentionRoster = useMentionRosterContext();
   const isAiPick = optionIdxs.some((i) => card.options[i]?.aiPick);
   return (
     <div className="reply-card__answer" data-testid={testId} data-state={state}>
+      {via && <ViaMcpIcon tool={via} on="answer" />}
       <span className="reply-tag reply-tag--pick">{t.replies.yourPick}</span>
       {isAiPick && <span className="reply-tag reply-tag--ai">{t.replies.aiPick}</span>}
       <span className="reply-card__answer-text">
@@ -1127,6 +1131,7 @@ function ReplyCardStandingAnswer({
         optionIdxs={optionIdxs}
         text={ans?.text ?? ""}
         testId="final-answer"
+        via={ans?.answeredVia}
       />
       <ReplyAnswerQuote quote={ans?.replyExcerpt} testId="final-answer-quote" />
       <ReplyAnswerAttachments card={card} />

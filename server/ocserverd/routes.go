@@ -304,8 +304,36 @@ func (routeAuths) GetMemberResumeSummaryApiMembersMemberIdResumeSummaryGet() rou
 // and ignored calls answer the same silent 200 so existence never
 // leaks.
 func (routeAuths) ReceiveWebhookInPost() routeAuth { return Public() }
-func (routeAuths) PostChatApiChatPost() routeAuth  { return Gated(principalMachine) }
-func (routeAuths) ListChatApiChatGet() routeAuth   { return Gated(principalMachine) }
+
+// Public to the token gate only: the handler checks the AI tool's own access
+// token, which is not an OffiCraft credential.
+func (routeAuths) McpInletMcpPost() routeAuth { return Public() }
+
+// What an AI tool needs before it has a token. None of it helps without the
+// one-time code that only the owner's Allow produces.
+func (routeAuths) McpResourceMetadataWellKnownOauthProtectedResourceMcpGet() routeAuth {
+	return Public()
+}
+func (routeAuths) McpIssuerMetadataWellKnownOauthAuthorizationServerOauthGet() routeAuth {
+	return Public()
+}
+func (routeAuths) McpRegisterOauthRegisterPost() routeAuth { return Public() }
+func (routeAuths) McpTokenOauthTokenPost() routeAuth       { return Public() }
+
+// Owner ruling: only the owner lets an outside tool in; the assistant can
+// disconnect one but not allow one.
+func (routeAuths) AnswerMcpConsentApiMcpConsentsPost() routeAuth { return Gated(principalOwner) }
+func (routeAuths) ListMcpConnectionsApiMcpConnectionsGet() routeAuth {
+	return Gated(principalAdminAgent)
+}
+func (routeAuths) UpdateMcpConnectionApiMcpConnectionsConnectionIdPatch() routeAuth {
+	return Gated(principalOwner)
+}
+func (routeAuths) DisconnectMcpToolApiMcpConnectionsConnectionIdDelete() routeAuth {
+	return Gated(principalAdminAgent)
+}
+func (routeAuths) PostChatApiChatPost() routeAuth { return Gated(principalMachine) }
+func (routeAuths) ListChatApiChatGet() routeAuth  { return Gated(principalMachine) }
 func (routeAuths) GetChatAttachmentApiChatAttachmentAttachmentIdGet() routeAuth {
 	return Gated(principalMachine).withShareSig(verifyAttachmentShareSig)
 }

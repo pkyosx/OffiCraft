@@ -24,6 +24,7 @@
 // The `?token=` query fallback is OUTSIDE the OpenAPI contract (the schema has
 // no token query param) — it is pinned only by service/auth.py + these comments.
 
+import type { components } from "./generated/schema";
 import type {
   Member,
   MonitoringView,
@@ -90,6 +91,10 @@ import type {
   GalleryAttachment,
   MemberPatch,
   WebhookEndpoint,
+  McpConnection,
+  McpConsent,
+  McpConnectionChange,
+  McpConsentDecision,
   WebhookCreateInput,
   WebhookUpdate,
   WebhookRequestLog,
@@ -1139,6 +1144,22 @@ function taskPageQueryParams(q: TaskPageQuery): {
   return out;
 }
 
+function mcpConnectionFromWire(c: components["schemas"]["McpConnectionDTO"]): McpConnection {
+  return {
+    id: c.id,
+    clientName: c.client_name,
+    canRead: c.can_read,
+    canWrite: c.can_write,
+    allMembers: c.all_members,
+    allOutsource: c.all_outsource,
+    members: c.members,
+    createdTs: c.created_ts,
+    lastUsedTs: c.last_used_ts ?? 0,
+    readable: c.readable,
+    writable: c.writable,
+  };
+}
+
 export const httpApi: Api = {
   async listMembers(): Promise<Member[]> {
     const wire = unwrap(await client.GET("/api/members", { params: { query: {} } }));
@@ -1466,6 +1487,53 @@ export const httpApi: Api = {
       }),
     );
     return toWebhookEndpoint(wire);
+  },
+
+  async listMcpConnections(): Promise<McpConnection[]> {
+    return unwrap(await client.GET("/api/mcp-connections")).map(mcpConnectionFromWire);
+  },
+
+  async updateMcpConnection(
+    connectionId: string,
+    change: McpConnectionChange,
+  ): Promise<McpConnection> {
+    return mcpConnectionFromWire(
+      unwrap(
+        await client.PATCH("/api/mcp-connections/{connection_id}", {
+          params: { path: { connection_id: connectionId } },
+          body: {
+            can_read: change.canRead,
+            can_write: change.canWrite,
+            all_members: change.allMembers,
+            all_outsource: change.allOutsource,
+            member_ids: change.memberIds,
+          },
+        }),
+      ),
+    );
+  },
+
+  async disconnectMcpTool(connectionId: string): Promise<McpConnection[]> {
+    return unwrap(
+      await client.DELETE("/api/mcp-connections/{connection_id}", {
+        params: { path: { connection_id: connectionId } },
+      }),
+    ).map(mcpConnectionFromWire);
+  },
+
+  async answerMcpConsent(query: string, decision?: McpConsentDecision): Promise<McpConsent> {
+    const wire = unwrap(
+      await client.POST("/api/mcp-consents", {
+        body: { query, ...(decision ? { decision } : {}) },
+      }),
+    );
+    return {
+      clientName: wire.client_name,
+      redirectHost: wire.redirect_host,
+      redirectUrl: wire.redirect_url ?? "",
+      readable: wire.readable,
+      writable: wire.writable,
+    };
   },
 
   async deleteWebhook(memberId: string, endpointId: string): Promise<void> {

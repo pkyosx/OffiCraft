@@ -446,7 +446,9 @@ export function toChatMessage(w: WireChatMessage): ChatMessage {
   // honest null (a plain message).
   const rawCardId = w.meta?.["reply_card_id"];
   const rawTaskId = w.meta?.["task_id"];
+  const viaMcp = w.meta?.["via_mcp"];
   return {
+    ...(typeof viaMcp === "string" && viaMcp !== "" ? { viaMcp } : {}),
     id: w.id,
     from: w.from,
     to: w.to,
@@ -680,6 +682,7 @@ export function toReplyCard(w: WireReplyCard): ReplyCard {
             mime: a.mime ?? "",
             isImage: a.is_image ?? false,
           })),
+          ...(w.answer.answered_via ? { answeredVia: w.answer.answered_via } : {}),
         }
       : null,
   };
@@ -719,6 +722,7 @@ export function toReplyCardWriteReceipt(
             mime: a.mime ?? "",
             isImage: a.is_image ?? false,
           })),
+          ...(w.answer.answered_via ? { answeredVia: w.answer.answered_via } : {}),
         }
       : null,
   };

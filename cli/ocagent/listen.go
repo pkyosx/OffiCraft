@@ -840,7 +840,7 @@ func printChatLine(out io.Writer, m map[string]any, now float64) {
 			content += " " + badge
 		}
 	}
-	sender := pyStr(m["from"]) + webhookPurposeSegment(m)
+	sender := pyStr(m["from"]) + webhookPurposeSegment(m) + viaMCPSegment(m)
 	if len(tag) == 0 {
 		fmt.Fprintf(out, "[ocagent] chat from %s: %s\n", sender, content)
 		return
@@ -867,6 +867,15 @@ func webhookPurposeSegment(m map[string]any) string {
 		return " [webhook purpose: " + string(purpose[:webhookPurposeMaxRunes]) + "… (read the full purpose back with get_chat)]"
 	}
 	return " [webhook purpose: " + string(purpose) + "]"
+}
+
+func viaMCPSegment(m map[string]any) string {
+	meta, _ := m["meta"].(map[string]any)
+	tool, ok := meta[shared.ViaMCPMetaKey].(string)
+	if !ok {
+		return ""
+	}
+	return " [via MCP: " + shared.AIToolName(tool) + "]"
 }
 
 // handleReplyCard: an answer is for the card's initiator and for the executor
@@ -961,8 +970,19 @@ func printReplyCardAnswered(out io.Writer, id string, card map[string]any, about
 	}
 	fmt.Fprintf(out, "[ocagent] reply-card %s answered: %s | asked: %s%s%s — read the full card with %s\n",
 		id, renderReplyCardAnswer(card),
-		renderMessageBody(strOrEmpty(card["summary"]), replyCardFullReadTool), about, byTrigger(trigger),
+		renderMessageBody(strOrEmpty(card["summary"]), replyCardFullReadTool), about, byAnswerer(card, trigger),
 		replyCardReadCall(id))
+}
+
+// Only the owner's own AI tool carries answered_via, so the catch-up, which has
+// no trigger, can still say who answered.
+func byAnswerer(card map[string]any, trigger string) string {
+	answer, _ := card["answer"].(map[string]any)
+	tool := strOrEmpty(answer["answered_via"])
+	if tool == "" {
+		return byTrigger(trigger)
+	}
+	return byTrigger("owner") + " via MCP: " + shared.AIToolName(tool)
 }
 
 // replyCardReadCall is copied verbatim by members: a tool or parameter name
@@ -1008,7 +1028,7 @@ func printReplyCardExpired(out io.Writer, id string, card map[string]any, about,
 //
 // A renamed wire field fails silently (a missed map lookup returns zero) — it
 // happened: the owner circled [0] and the line printed "(empty answer)". The
-// server refuses an empty answer (applyReplyCardAnswer; option_idxs: [] counts
+// server refuses an empty answer (answerReplyCard; option_idxs: [] counts
 // as empty), so an answer that yields no parts is THIS build failing to read it.
 func renderReplyCardAnswer(card map[string]any) string {
 	answer, _ := card["answer"].(map[string]any)

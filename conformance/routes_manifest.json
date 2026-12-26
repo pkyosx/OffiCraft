@@ -455,6 +455,69 @@
     "requires": "public"
   },
   {
+    "auth": "public",
+    "mcp_tool": null,
+    "method": "POST",
+    "path": "/mcp",
+    "requires": "public"
+  },
+  {
+    "auth": "public",
+    "mcp_tool": null,
+    "method": "GET",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "requires": "public"
+  },
+  {
+    "auth": "public",
+    "mcp_tool": null,
+    "method": "GET",
+    "path": "/.well-known/oauth-authorization-server/oauth",
+    "requires": "public"
+  },
+  {
+    "auth": "public",
+    "mcp_tool": null,
+    "method": "POST",
+    "path": "/oauth/register",
+    "requires": "public"
+  },
+  {
+    "auth": "public",
+    "mcp_tool": null,
+    "method": "POST",
+    "path": "/oauth/token",
+    "requires": "public"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": null,
+    "method": "POST",
+    "path": "/api/mcp-consents",
+    "requires": "owner"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": null,
+    "method": "GET",
+    "path": "/api/mcp-connections",
+    "requires": "admin_agent"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": null,
+    "method": "DELETE",
+    "path": "/api/mcp-connections/{connection_id}",
+    "requires": "admin_agent"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": null,
+    "method": "PATCH",
+    "path": "/api/mcp-connections/{connection_id}",
+    "requires": "owner"
+  },
+  {
     "auth": "gated",
     "mcp_tool": "post_chat",
     "method": "POST",
