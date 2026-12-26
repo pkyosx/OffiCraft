@@ -390,6 +390,15 @@ lint-user-operation-contract:
 	python3 bin/tests/user-operation-contract-guard-selftest.py; \
 	$(DONE)
 
+# A pull request that changes a text members read says how it was measured, or why
+# not. Outside a pull request job this only prints the line to put there.
+lint-member-text:
+	@$(P) \
+	echo "[lint-member-text] a changed text that members read was measured, or the pull request says why not"; \
+	python3 bin/member-text-guard.py; \
+	python3 bin/tests/member-text-guard-selftest.py; \
+	$(DONE)
+
 # The conformance suite is the language-agnostic black-box definition of the
 # wire; the moment its test code imports an implementation module it stops being
 # implementation-neutral. Static and fast, so it reddens without waiting on the
