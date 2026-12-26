@@ -482,7 +482,7 @@ function AskNotice({
 }
 
 /** An answer as this page sends it. */
-type SentAnswer = ReplyCardAnswerPartsView & { attachmentNames: string[] };
+type SentAnswer = ReplyCardAnswerPartsView & { attachments: ExternalCardAnswerFileView[] };
 
 interface Refusal {
   /** Whether a stored answer is the one that was refused. */
@@ -497,11 +497,15 @@ interface Refusal {
 /** A name without what the station may have cleaned from it. */
 const nameKey = (name: string) => name.replace(/[^\p{L}\p{N}]/gu, "");
 
+/** The size too: phones give many photos one name. */
+const fileKeys = (files: ExternalCardAnswerFileView[]) =>
+  files.map(({ filename, size }) => `${nameKey(filename)}:${size}`).join("/");
+
 const sameAnswer = (stored: ExternalCardAnswerView, sent: SentAnswer) =>
   stored.text === sent.text &&
   stored.secretProvided === sent.secretProvided &&
   (stored.optionIdxs ?? []).join() === (sent.optionIdxs ?? []).join() &&
-  stored.attachments.map((a) => nameKey(a.filename)).join("/") === sent.attachmentNames.map(nameKey).join("/");
+  fileKeys(stored.attachments) === fileKeys(sent.attachments);
 
 /** A file of the answer being changed that stays with it. */
 interface KeptFile extends ExternalCardAnswerFileView {
@@ -622,11 +626,11 @@ function AskForm({
       ...(staged.length > 0 ? { files: staged.map(({ file, filename }) => ({ file, filename })) } : {}),
       ...(changing ? { replaces, keepAttachmentIdxs: kept.map((a) => a.idx) } : {}),
     };
-    const attachmentNames = [...kept, ...staged].map((a) => a.filename);
+    const attachments = [...kept, ...staged];
     void send(
       () => api.answerExternalCard(token, input),
-      { optionIdxs: optionIdxs.length > 0 ? optionIdxs : null, text: words, attachmentNames, secretProvided: false },
-      [...optionIdxs.map((i) => card.options[i].text), ...(typed ? [typed] : []), ...attachmentNames],
+      { optionIdxs: optionIdxs.length > 0 ? optionIdxs : null, text: words, attachments, secretProvided: false },
+      [...optionIdxs.map((i) => card.options[i].text), ...(typed ? [typed] : []), ...attachments.map((a) => a.filename)],
     ).catch(() => {});
   }
 
@@ -640,7 +644,7 @@ function AskForm({
           onProvide={(value) =>
             send(
               () => api.provideExternalCardSecret(token, value, replaces),
-              { optionIdxs: null, text: "", attachmentNames: [], secretProvided: true },
+              { optionIdxs: null, text: "", attachments: [], secretProvided: true },
               // Never the value itself.
               [],
               value,

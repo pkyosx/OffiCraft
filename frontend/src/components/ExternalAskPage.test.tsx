@@ -337,21 +337,22 @@ describe("attachments", () => {
   });
 
   it.each([
-    ["cleaned by the station, is still the reader's own", "報價\u202e v2.pdf", "報價 v2.pdf", null],
-    ["of someone else who answered first, is not", "a.pdf", "b.pdf", "你的回覆沒有送出，因為已經有人先回覆了。你填的內容：a.pdf"],
-  ])("the reply was lost: a stored file name %s", async (_, picks, stored, notice) => {
+    ["whose name the station cleaned is the reader's own", ["報價\u202e v2.pdf", 3], ["報價 v2.pdf", 3], null],
+    ["of another name is someone else's", ["a.pdf", 3], ["b.pdf", 3], "你的回覆沒有送出，因為已經有人先回覆了。你填的內容：a.pdf"],
+    ["of the same name but another size is someone else's", ["image.jpg", 5000], ["image.jpg", 77], "你的回覆沒有送出，因為已經有人先回覆了。你填的內容：image.jpg"],
+  ] as const)("the reply was lost: a stored file %s", async (_, picks, stored, notice) => {
     __injectMockReplyCard(withFiles());
     renderPage();
     await shown("open");
-    pick(mkFile(picks));
+    pick(mkFile(picks[0], picks[1]));
     const real = mockApi.answerExternalCard.bind(mockApi);
     vi.spyOn(mockApi, "answerExternalCard").mockImplementationOnce(async (token) => {
-      await real(token, { files: [{ file: mkFile(stored), filename: stored }] });
+      await real(token, { files: [{ file: mkFile(stored[0], stored[1]), filename: stored[0] }] });
       throw new TypeError("the reply was lost");
     });
     fireEvent.click(send());
     await shown("review");
-    expect(sentFiles()).toEqual([stored]);
+    expect(sentFiles()).toEqual([stored[0]]);
     expect(screen.queryByTestId("ask-unsent")?.textContent ?? null).toBe(notice);
   });
 
