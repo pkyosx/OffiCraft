@@ -4061,6 +4061,12 @@ SKIPPED_HAPPY: dict[str, str] = {
         "the positive face needs a link from a connected AI tool; it is driven "
         "over HTTP in test_mcp_endpoint.py::test_connect_send_and_disconnect."
     ),
+    "GET /api/binaries/signature": (
+        "the positive face needs a server built with a list signed by the release "
+        "key, which only the release job is given. The 404 of a server built "
+        "without one is pinned in test_binaries_signature_without_a_signed_list "
+        "below; the 200 bytes in the server unit tests (api_machines_test.go)."
+    ),
     "POST /api/auth/activate": (
         "the positive face needs an UNSET password + the serve-log claim token; "
         "the harness seeds the password before serve, so no claim token exists. "
@@ -4255,7 +4261,7 @@ SKIPPED_HAPPY: dict[str, str] = {
         "unroutable on purpose (hermeticity). The no-newer-known 409 is pinned "
         "in the auth matrix owner cell and test_upgrade_no_newer_conflicts "
         "below; the precondition and execution semantics (pin → download → "
-        "sha256 verify via checksums.txt → swap → restart, failures 502 with "
+        "verify against the release's signed list → swap → restart, failures 502 with "
         "the old binary untouched) in the server unit tests "
         "(update_check_test.go / upgrade_test.go)."
     ),
@@ -4478,6 +4484,20 @@ _PLATFORM_HEADERS = {
     ("linux", "arm64"): lambda b: b[:4] == b"\x7fELF" and b[18:20] == b"\xb7\x00",
     ("darwin", "arm64"): lambda b: b[:8] == b"\xcf\xfa\xed\xfe\x0c\x00\x00\x01",
 }
+
+
+def test_binaries_signature_without_a_signed_list(hctx: HCtx) -> None:
+    """A server built from source has no signed list of its member programs. The
+    404 must not be cached: every machine would refuse the next programs."""
+    r = hctx.client.get("/api/binaries/signature")
+    assert r.status_code == 404, r.text[:200]
+    assert r.headers["cache-control"] == "no-store"
+    assert r.json() == {
+        "error": {
+            "code": "not_found",
+            "message": "this server was built without a signed list of its member programs",
+        }
+    }, r.text
 
 
 def test_binary_downloads_serve_the_requested_platform(hctx: HCtx) -> None:

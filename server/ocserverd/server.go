@@ -495,6 +495,7 @@ func newAPIServerWithBuild(dal *DAL, hub *Hub, keys *keyring, tokenTTL int64, ro
 		ctxHigh:                          defaultSseContextHigh(),
 		root:                             root,
 		binHashes:                        bindistBinaryHashes(),
+		releaseKeys:                      shared.ReleaseKeys,
 		reconcileCfg:                     defaultReconcileConfig(),
 		identitySweepAt:                  map[string]float64{},
 		channelStartedAt:                 time.Now(),

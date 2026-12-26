@@ -1280,6 +1280,19 @@ func (s *apiServer) HandleAgentBinaryApiAgentBinaryGet(w http.ResponseWriter, r 
 	s.serveBinaryFor(w, r, "ocagent", requestedBinPlatform(params.Os, params.Arch))
 }
 
+func (s *apiServer) HandleBinariesSignatureApiBinariesSignatureGet(w http.ResponseWriter, r *http.Request) {
+	// On the 404 as well: a cache on the way that kept either answer would make
+	// every machine refuse the station's next programs.
+	w.Header().Set("Cache-Control", "no-store")
+	signed, err := fs.ReadFile(s.bindistRoot(), shared.MembersSignatureFile)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "this server was built without a signed list of its member programs")
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	_, _ = w.Write(signed)
+}
+
 // machineDirectory resolves what a member row names as its machine — a roster
 // id, or the self-reported name of a connection the server has no id for — to a
 // roster id, so two spellings of one machine never read as a move.

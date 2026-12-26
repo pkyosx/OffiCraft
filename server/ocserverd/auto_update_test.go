@@ -10,9 +10,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"shared/signedfilestest"
 )
 
 // autoUpdateTestRig is an armed station whose running binary sits in a temp
@@ -27,7 +30,7 @@ type autoUpdateTestRig struct {
 
 func newAutoUpdateTestRig(t *testing.T, tag string, missing ...string) autoUpdateTestRig {
 	t.Helper()
-	srv := upgradeTestReleaseServer(t, tag, "#!/bin/sh\nexit 0\n", missing...)
+	srv, keys := upgradeTestReleaseServer(t, tag, "#!/bin/sh\nexit 0\n", missing...)
 	hits := &atomic.Int64{}
 	counting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
@@ -43,6 +46,7 @@ func newAutoUpdateTestRig(t *testing.T, tag string, missing ...string) autoUpdat
 		updaterAutoUpdate:        true,
 		updaterCheckIntervalSecs: 300,
 		releaseSiteBase:          counting.URL,
+		releaseKeys:              keys,
 		releasePlatform:          upgradeTestReleasePlatform,
 		upgradeExeOverride:       exe,
 		upgradeRestart:           func(path string, _ []string) { restarted <- path },
@@ -93,7 +97,7 @@ func TestAutoUpdateTick(t *testing.T) {
 	})
 
 	t.Run("armed auto-update with a newer verifiable release installs it and restarts", func(t *testing.T) {
-		srv := upgradeTestReleaseServer(t, "v1.2.3", "#!/bin/sh\nexit 0\n")
+		srv, keys := upgradeTestReleaseServer(t, "v1.2.3", "#!/bin/sh\nexit 0\n")
 		dir := t.TempDir()
 		exe := filepath.Join(dir, "ocserverd")
 		if err := os.WriteFile(exe, []byte("running binary"), 0o755); err != nil {
@@ -104,6 +108,7 @@ func TestAutoUpdateTick(t *testing.T) {
 			updaterAutoUpdate:        true,
 			updaterCheckIntervalSecs: 300,
 			releaseSiteBase:          srv.URL,
+			releaseKeys:              keys,
 			releasePlatform:          upgradeTestReleasePlatform,
 			upgradeExeOverride:       exe,
 			upgradeRestart:           func(path string, _ []string) { restarted <- path },
@@ -278,6 +283,124 @@ func TestAutoUpdateTickGate(t *testing.T) {
 		if got := upgradeTestDirEntries(t, filepath.Dir(rig.exe)); !reflect.DeepEqual(got, []string{"ocserverd", "ocserverd.bak"}) {
 			t.Fatalf("binary directory: %v", got)
 		}
+	})
+}
+
+const (
+	relayedEN = "[OffiCraft system notice]\n\nPlease tell the Owner the notice below, keeping its meaning, in the Owner's preferred language (English). Relay only: do not act on it for the Owner.\n\n"
+	relayedZH = "[OffiCraft system notice]\n\nPlease tell the Owner the notice below, keeping its meaning, in the Owner's preferred language (Traditional Chinese (Taiwan)). Relay only: do not act on it for the Owner.\n\n"
+
+	stillUnsignedEN = "The station did not install v1.2.3: for over an hour the release page has had no signature file for it, so the station cannot tell whether OffiCraft released it. The station still runs 0.0.0, nothing was changed, and it keeps trying. Do not reinstall with the install command for now; it does not check signatures."
+	stillUnsignedZH = "站台沒有安裝 v1.2.3：發佈頁上超過 1 小時都沒有這個版本的簽章檔，所以無法確認它是不是 OffiCraft 發佈的。站台仍在執行 0.0.0，沒有任何變動，會繼續自動重試。請先不要用安裝指令重裝，那個方式不檢查簽章。"
+)
+
+func TestAutoUpdateSignatureNotices(t *testing.T) {
+	t0 := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
+	// tickNow runs one attempt at t0+at whatever the backoff says, the way a
+	// click of the update button makes the next tick try again.
+	tickNow := func(st *signedUpdateStation, at time.Duration) bool {
+		st.api.resetAutoUpdateGate()
+		return st.api.autoUpdateTickAt(t0.Add(at))
+	}
+	wantTold := func(t *testing.T, st *signedUpdateStation, when string, want ...string) {
+		t.Helper()
+		if want == nil {
+			want = []string{}
+		}
+		if got := relayedToAssistant(t, st.d); !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s: relayed\n%q\nwant\n%q", when, got, want)
+		}
+	}
+
+	for _, tc := range signedReleaseCases {
+		t.Run(tc.name, func(t *testing.T) {
+			st := newSignedUpdateStation(t, "en")
+			st.site.publish("v1.2.3", tc.assets(t, st, upgradeTestServerTarball(t, upgradeTestNewBinary)))
+
+			acted := st.api.autoUpdateTickAt(t0)
+
+			if acted != (tc.message == "") {
+				t.Fatalf("acted = %v", acted)
+			}
+			if acted {
+				<-st.restarted
+			}
+			st.wantBinary(t, acted)
+			if tc.message == upgradeTestBadEN {
+				wantTold(t, st, "first attempt", relayedEN+upgradeTestBadEN)
+				return
+			}
+			wantTold(t, st, "first attempt")
+			if !acted && tc.message != upgradeTestMissingEN {
+				tickNow(st, 48*time.Hour)
+				wantTold(t, st, "two days of failed downloads")
+			}
+		})
+	}
+
+	for _, tc := range []struct{ lang, still, bad string }{
+		{"en", relayedEN + stillUnsignedEN, relayedEN + upgradeTestBadEN},
+		{"zh", relayedZH + stillUnsignedZH, relayedZH + upgradeTestBadZH},
+	} {
+		t.Run("each problem of a release is told once, a missing list only after an hour, in "+tc.lang, func(t *testing.T) {
+			st := newSignedUpdateStation(t, tc.lang)
+
+			tickNow(st, 0)
+			tickNow(st, time.Hour-time.Second)
+			wantTold(t, st, "just under an hour")
+			tickNow(st, time.Hour)
+			wantTold(t, st, "an hour", tc.still)
+			tickNow(st, 30*time.Hour)
+			wantTold(t, st, "still missing a day later", tc.still)
+
+			good := upgradeTestServerTarball(t, upgradeTestNewBinary)
+			st.site.publish("v1.2.3", signedRelease(t, signedfilestest.NewSigner(t), "v1.2.3", good, good))
+			tickNow(st, 31*time.Hour)
+			tickNow(st, 32*time.Hour)
+			wantTold(t, st, "then a wrong signature", tc.still, tc.bad)
+			st.wantBinary(t, false)
+		})
+	}
+
+	t.Run("the next release has an hour and notices of its own", func(t *testing.T) {
+		st := newSignedUpdateStation(t, "en")
+		tickNow(st, 0)
+		tickNow(st, time.Hour)
+
+		st.site.publish("v1.2.4", nil)
+		upgradeTestKnownRelease(t, st.api, "v1.2.4")
+		tickNow(st, 2*time.Hour)
+		wantTold(t, st, "v1.2.4 just appeared", relayedEN+stillUnsignedEN)
+		tickNow(st, 3*time.Hour)
+		wantTold(t, st, "v1.2.4 an hour on", relayedEN+stillUnsignedEN, relayedEN+strings.ReplaceAll(stillUnsignedEN, "v1.2.3", "v1.2.4"))
+	})
+
+	t.Run("a list that was there in between starts the hour again", func(t *testing.T) {
+		st := newSignedUpdateStation(t, "en")
+		tickNow(st, 0)
+		st.site.publish("v1.2.3", map[string]http.HandlerFunc{"release.signed": upgradeTestFile([]byte("garbage"))})
+		tickNow(st, 30*time.Minute)
+		st.site.publish("v1.2.3", nil)
+		tickNow(st, 61*time.Minute)
+		wantTold(t, st, "missing again after a bad list", relayedEN+upgradeTestBadEN)
+		tickNow(st, 121*time.Minute)
+		wantTold(t, st, "missing for an hour since", relayedEN+upgradeTestBadEN, relayedEN+stillUnsignedEN)
+	})
+
+	t.Run("the backoff is the one of any other failure", func(t *testing.T) {
+		st := newSignedUpdateStation(t, "en")
+		for _, step := range []struct {
+			at    time.Duration
+			tried int
+		}{{0, 1}, {4 * time.Minute, 1}, {5 * time.Minute, 2}, {14 * time.Minute, 2}, {15 * time.Minute, 3}, {35 * time.Minute, 4}, {74 * time.Minute, 4}} {
+			st.api.autoUpdateTickAt(t0.Add(step.at))
+			if got := st.api.autoUpdateGate.failures; got != step.tried {
+				t.Fatalf("attempts at +%v: %d, want %d", step.at, got, step.tried)
+			}
+		}
+		wantTold(t, st, "74 minutes, last tried at 35")
+		st.api.autoUpdateTickAt(t0.Add(75 * time.Minute))
+		wantTold(t, st, "75 minutes", relayedEN+stillUnsignedEN)
 	})
 }
 
