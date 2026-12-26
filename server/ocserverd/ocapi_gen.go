@@ -1576,7 +1576,7 @@ type ChannelPasskeyJoinStartResultDTO struct {
 	ServerPublicKey string `json:"server_public_key"`
 }
 
-// ChannelStatusDTO The encrypted channel as the console shows it under Account security.
+// ChannelStatusDTO The encrypted channel as the console shows it under End-to-end protection in the avatar menu.
 type ChannelStatusDTO struct {
 	// AutoEnforcePending Present, and then true, only while enforce mode is off and the station carries the first-run mark. First-run activation (`POST /api/auth/activate`) writes the mark when the enforce switch has never been set (`ocserverd channel-enforce on` or `off` on the host before it sets it); only `ocserverd channel-enforce off` removes it. Turning enforce mode on keeps the mark but this field is then absent, and enforce mode can be turned off only by that same command, so this is true only on a station set up by first-run activation that has never had enforce mode on, and stays false there once `ocserverd channel-enforce off` has been run, even if enforce mode was never on. While it is true, a browser that has joined can register its key again through the encrypted channel it opens (`POST /api/channel/browser-key`, idempotent for its active key): if by then the migration is complete, and within two minutes after the server started no member that should be online is still unseen, that registration turns enforce mode on. A registration on a direct connection never does.
 	AutoEnforcePending *bool `json:"auto_enforce_pending,omitempty"`

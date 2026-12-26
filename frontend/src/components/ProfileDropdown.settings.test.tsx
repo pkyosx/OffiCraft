@@ -21,7 +21,6 @@ import { ProfileDropdown } from "./ProfileDropdown";
 import { infoHintText } from "../test/infoHint";
 import { __resetMock, __setMockNoAppearance } from "../api/mock";
 import { api } from "../api";
-import { ChannelStatusProvider, resetChannelStatusForTest } from "../hooks/useChannelStatus";
 
 const seasonalWindows = vi.hoisted(() => [] as LoadableSeasonalWindow[]);
 vi.mock("../lib/seasonalTheme", () => ({ SEASONAL_WINDOWS: seasonalWindows }));
@@ -241,34 +240,6 @@ describe("ProfileDropdown · preferences scope", () => {
   });
 });
 
-describe("ProfileDropdown · encrypted channel row", () => {
-  afterEach(() => {
-    resetChannelStatusForTest();
-    vi.restoreAllMocks();
-  });
-
-  it.each([
-    [false, "尚未強制加密"],
-    [true, "已強制加密"],
-  ])("the row under account security says whether encryption is enforced (enforced: %s)", async (enforce, sub) => {
-    resetChannelStatusForTest();
-    vi.spyOn(api, "getChannelStatus").mockResolvedValue({
-      enforce, channelAvailable: true, migrationComplete: true, unmigratedMachines: [], unmigratedMembers: [], machines: {}, legacyMemberIds: [], autoEnforcePending: false, consolePage: null,
-    });
-    const utils = render(
-      <I18nProvider>
-        <ChannelStatusProvider>
-          <ProfileDropdown open onClose={vi.fn()} userName="使用者" setOwnerName={vi.fn()} ownerAvatarUrl="" uploadOwnerAvatar={vi.fn()} removeOwnerAvatar={vi.fn()} />
-        </ChannelStatusProvider>
-      </I18nProvider>,
-    );
-    fireEvent.click(utils.getByText(p.accountSecurity));
-    const row = utils.getByTestId("profile-channel-row");
-    await waitFor(() => expect(row.querySelector(".profile-dd__row-sub")?.textContent).toBe(sub));
-    expect(row.querySelector(".profile-dd__row-title")?.textContent).toBe("加密通道");
-  });
-});
-
 describe("ProfileDropdown · change password", () => {
   it("changes the password through the seam and confirms inline", async () => {
     const utils = render(
@@ -449,12 +420,13 @@ describe("ProfileDropdown · menu levels", () => {
   };
   const backText = (root: HTMLElement) => root.querySelector(".profile-dd__back")?.textContent;
 
-  it("the first level holds preferences, notification email and account security", () => {
+  it("the first level holds preferences, notification email, account security and end-to-end protection", () => {
     const utils = renderMenu();
     expect(rowTexts(utils.container)).toEqual([
       ["偏好設定", ""],
       ["通知信箱", "必須填寫此信箱才能寄送通知；此信箱會提供給瀏覽器的推播服務，請使用可公開的信箱。"],
       ["帳號安全", ""],
+      ["端到端防護", ""],
       ["登出", ""],
     ]);
     expect(utils.getByRole("button", { name: "偏好設定", description: "" })).toBeTruthy();
@@ -465,6 +437,12 @@ describe("ProfileDropdown · menu levels", () => {
       }),
     ).toBeTruthy();
     expect(utils.getByRole("button", { name: "帳號安全", description: "" })).toBeTruthy();
+    const protection = utils.getByRole("button", { name: "端到端防護", description: "" });
+    expect(
+      protection.querySelector(
+        'svg path[d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"]',
+      ),
+    ).not.toBeNull();
     expect(utils.queryByRole("img", { name: "關於 偏好設定" })).toBeNull();
   });
 
@@ -507,7 +485,7 @@ describe("ProfileDropdown · menu levels", () => {
     }
   });
 
-  it("account security opens a sub-list of password, two-step verification, passkeys and the encrypted channel", () => {
+  it("account security opens a sub-list of password, two-step verification and passkeys", () => {
     const utils = renderMenu();
     fireEvent.click(utils.getByText("帳號安全"));
     expect(backText(utils.container)).toBe("帳號安全");
@@ -515,14 +493,13 @@ describe("ProfileDropdown · menu levels", () => {
       ["修改密碼", ""],
       ["兩步驟驗證", ""],
       ["通行密鑰", ""],
-      ["加密通道", ""],
     ]);
   });
 
   it("each security screen's Back returns to the sub-list, and the sub-list's Back to the first level", async () => {
     const utils = renderMenu();
     fireEvent.click(utils.getByText("帳號安全"));
-    for (const entry of ["修改密碼", "兩步驟驗證", "通行密鑰", "加密通道"]) {
+    for (const entry of ["修改密碼", "兩步驟驗證", "通行密鑰"]) {
       fireEvent.click(utils.getByText(entry));
       expect(backText(utils.container)).toBe(entry);
       fireEvent.click(utils.container.querySelector(".profile-dd__back")!);

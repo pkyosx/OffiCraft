@@ -1863,7 +1863,7 @@
       },
       "ChannelStatusDTO": {
         "additionalProperties": false,
-        "description": "The encrypted channel as the console shows it under Account security.",
+        "description": "The encrypted channel as the console shows it under End-to-end protection in the avatar menu.",
         "properties": {
           "enforce": {
             "description": "true: the station refuses every request that did not arrive through the encrypted channel, apart from a fixed list of entries that carry no credential (see POST /api/channel/enforce).",

@@ -10,11 +10,9 @@ import {
   type BrowserChannelState,
 } from "../channel/browserChannel";
 import { useChannelStatus } from "../hooks/useChannelStatus";
-import { useDeveloperMode } from "../hooks/useDeveloperMode";
 import { useMachines } from "../hooks/useMachines";
 import { useMembers } from "../hooks/useMembers";
 import type { ChannelStatusView, Member } from "../types";
-import { ConsolePageSection } from "./ConsolePageSection";
 import { InfoHint } from "./InfoHint";
 import { InstantHint } from "./InstantHint";
 import { legacyMemberHint, unjoinedMachineHint } from "./ChannelMarks";
@@ -196,14 +194,13 @@ function WaitingNames({ status, members }: { status: ChannelStatusView; members:
   );
 }
 
-/** 頭像選單 › 帳號安全 › 加密通道. There is deliberately no way to stop
+/** 頭像選單 › 端到端防護 › 通道加密. There is deliberately no way to stop
  * enforcing here: that is only the server host's CLI. */
 export function ChannelPanel({ onBack }: { onBack: () => void }) {
   const { t, msg } = useI18n();
   const c = t.channel;
   const { status, error, refresh } = useChannelStatus();
   const browser = useBrowserShown();
-  const developerMode = useDeveloperMode();
   const { members, loading: rosterLoading, error: rosterError } = useMembers({ showsUnread: false });
   const assistant = members.find((m) => m.id === ASSISTANT_ID)?.name || ASSISTANT_ID;
   // An id on the button is not a name: no button until the roster has loaded,
@@ -356,11 +353,6 @@ export function ChannelPanel({ onBack }: { onBack: () => void }) {
           <div className="profile-dd__hint" data-testid="channel-enforce-not-via">
             {c.notViaChannelCannotEnforce}
           </div>
-        )}
-
-        {/* One that is on stays, or it could not be turned off. */}
-        {status.consolePage && (developerMode || status.consolePage.enabled) && (
-          <ConsolePageSection page={status.consolePage} enforce={status.enforce} refresh={refresh} />
         )}
       </div>
     </>

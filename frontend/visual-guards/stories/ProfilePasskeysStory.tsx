@@ -4,14 +4,14 @@
 // mount would hand it slack the app does not have.
 //
 // The fixture is the widest row there is: a long tunnel host that is not usable
-// here AND carries the clone warning, beside an ordinary one. 加密通道 waits on
+// here AND carries the clone warning, beside an ordinary one. 通道加密 waits on
 // a machine and a member whose names have no break opportunity.
 import { useEffect, useState } from "react";
 import { I18nProvider } from "../../src/i18n";
 import { ProfileDropdown } from "../../src/components/ProfileDropdown";
 import { __injectMockPasskey, __resetMock, mockApi } from "../../src/api/mock";
 
-export function ProfilePasskeysStory() {
+export function ProfilePasskeysStory({ enforce = false }: { enforce?: boolean }) {
   const [seeded, setSeeded] = useState(false);
   useEffect(() => {
     __resetMock();
@@ -28,7 +28,7 @@ export function ProfilePasskeysStory() {
       created_ts: now - 86400 * 400, last_used_ts: null, usable_here: false, clone_warning_ts: now - 600,
     });
     mockApi.getChannelStatus = async () => ({
-      enforce: false,
+      enforce,
       channelAvailable: true,
       migrationComplete: false,
       unmigratedMachines: [{ machineId: "m-long", name: "StudioMacMiniInTheBackRoomUnderTheStairs", reason: "not_joined" }],
@@ -36,10 +36,10 @@ export function ProfilePasskeysStory() {
       machines: { "m-long": "not_joined" },
       legacyMemberIds: ["a-long"],
       autoEnforcePending: false,
-      consolePage: null,
+      consolePage: { enabled: true, url: "https://pkyosx.github.io/OffiCraft/", defaultUrl: "https://pkyosx.github.io/OffiCraft/" },
     });
     setSeeded(true);
-  }, []);
+  }, [enforce]);
   if (!seeded) return null;
   return (
     <I18nProvider>
