@@ -107,7 +107,9 @@
 #       result for free.
 #       ⚠️ W4d is NOT a proof that a local action cannot be reached. What it does
 #       not cover is listed beside the assertion itself.
-#   W5  the publish call losing --no-settle (every unattended run would then fail
+#   W5  the version leaving build-release: a second computation, or a re-run that
+#       publishes under another number than the one that was signed.
+#       Also the publish call losing --no-settle (every unattended run would then fail
 #       on a station it cannot reach) or losing --target (it would publish
 #       whatever main points at when the runner starts, not the commit that was
 #       checked).
@@ -139,9 +141,12 @@
 #       None of the three is tested on GitHub by anyone; the first two are not
 #       tested at all, and the third is read off ci.yml's own comment. Whether
 #       this guard should grow to cover them is a decision outside this pack.
-#   W8  the key that signs the console: who can read it, and that the job holding
-#       it runs no installed package and unpacks nothing. Package code in that job
+#   W8  the key that signs a release: who can read it, and that the two jobs holding
+#       it run no installed package and unpack nothing. Package code in such a job
 #       could read the key, and nothing would look different.
+#   W9  the check before the upload: that it runs, before anything is uploaded, and
+#       that no token is in reach of the programs it runs. Removing it changes
+#       nothing visible until every station refuses, or accepts, a release wrongly.
 #   N*  the version rule itself, driven hermetically with fabricated tag lists.
 #
 # HERMETICITY: nothing here runs a workflow, contacts GitHub, or invokes gh/git
@@ -589,8 +594,8 @@ elif what == "publish-call-shape":
         have.append("no-settle")
     if resolves_to(step, flag_value(cmd, "--target"), "${{ github.sha }}"):
         have.append("target-sha")
-    if resolves_to(step, flag_value(cmd, "--beta"), "${{ steps.tag.outputs.tag }}"):
-        have.append("beta-from-tag-step")
+    if resolves_to(step, flag_value(cmd, "--beta"), "${{ needs.build-release.outputs.version }}"):
+        have.append("beta-from-build-release")
     print(",".join(have) or "-")
 
 elif what == "publish-gated-on-freshness":
@@ -659,7 +664,13 @@ elif what == "around-freshness":
                   if norm(unwrap(s.get("if", ""))) != "steps.freshness.outputs.fresh == 'yes'") or "-"))
 
 elif what == "whole-job":
-    print(json.dumps(me, indent=1, sort_keys=True))
+    # Without `needs`, which W1 compares with the declared gates.
+    print(json.dumps({k: v for k, v in me.items() if k != "needs"}, indent=1, sort_keys=True))
+
+elif what == "steps":
+    # What each step is, in order: its name, or the action it uses.
+    for s in (me.get("steps") or []):
+        print(str(s.get("name") or s.get("uses")))
 
 elif what == "workflow-wide":
     # Settings above the jobs that reach into every step.
@@ -693,8 +704,9 @@ elif what == "checkout-with":
         if not str(s.get("uses", "")).startswith("actions/checkout"):
             continue
         w = s.get("with") or {}
-        outs.append("depth=%s,tags=%s" % (w.get("fetch-depth", "<unset>"),
-                                         w.get("fetch-tags", "<unset>")))
+        outs.append("depth=%s,tags=%s,token-kept=%s" % (w.get("fetch-depth", "<unset>"),
+                                         w.get("fetch-tags", "<unset>"),
+                                         w.get("persist-credentials", True)))
     print(";".join(outs) or "-")
 
 else:
@@ -1164,7 +1176,7 @@ for job in sorted(j for j, r in roles.items() if r == NOTGATE):
 
 # The release's own jobs, for the same reason: this role too takes a job out of
 # the set a pull request waits for.
-RELEASE_STEPS = ("build-console", "sign-console")
+RELEASE_STEPS = ("build-console", "build-members", "sign-console", "build-release", "sign-release")
 for job in sorted(j for j, r in roles.items() if r == STEP):
     if job not in RELEASE_STEPS:
         problem("job '%s' declares itself a %s, but RELEASE_STEPS in this guard does not "
@@ -1186,7 +1198,10 @@ def needs_diff(job, wanted):
         ",".join(sorted(declared - set(wanted))) or "-"))
 needs_diff("auto-beta", gates + steps)
 needs_diff("build-console", gates)
-needs_diff("sign-console", ["build-console"])
+needs_diff("build-members", gates)
+needs_diff("sign-console", gates + ["build-console", "build-members"])
+needs_diff("build-release", gates + ["build-console", "build-members", "sign-console"])
+needs_diff("sign-release", gates + [s for s in steps if s != "sign-release"])
 PY
 
 ROLES_OUT="$(python3 "$WORK/roles.py" "$WF" "$JSON" 2>&1)"
@@ -1289,17 +1304,21 @@ else
 fi
 
 # ── W1: needs covers every GATE job and release step, and nothing else ──────
-# build-console waits for the same gates itself: without them it and the signing
-# would run beside the checks, and a red trunk would leave a signed console behind.
+# Every release step waits for the same gates itself: without them it would run
+# beside the checks, and a red trunk would leave something signed behind, or take the
+# one kind of runner that is scarce.
 # Only reachable when the classification above stood up; otherwise the gate set is
 # not known and a verdict here would be invented.
 if [[ -n "$ROLE_PROBLEMS" ]]; then
   bad "W1 $JOB needs EXACTLY the declared gate jobs and release steps (both directions) — NOT CHECKED, because the job roles could not be established (see W1r). This is not a pass."
 else
-  check "W1 $JOB needs EXACTLY the declared gate jobs and release steps, build-console the gate jobs, sign-console build-console (both directions)" \
+  check "W1 $JOB needs EXACTLY the declared gate jobs and release steps, and every release step the gate jobs and the steps before it (both directions)" \
     "auto-beta missing=- extra=-
 build-console missing=- extra=-
-sign-console missing=- extra=-" "$(printf '%s\n' "$ROLES_OUT" | sed -n 's/^NEEDSDIFF://p')"
+build-members missing=- extra=-
+sign-console missing=- extra=-
+build-release missing=- extra=-
+sign-release missing=- extra=-" "$(printf '%s\n' "$ROLES_OUT" | sed -n 's/^NEEDSDIFF://p')"
 fi
 
 # ── W1b: bin/release's required-job list equals the declared gate set ───────
@@ -1395,6 +1414,12 @@ check "W3 contents:write is held by $JOB ALONE and the workflow default stays re
 # review it should get.
 check "W3b $JOB's permission block is EXACTLY \`actions: read\` + \`contents: write\` (a job-level block replaces the set wholesale; dropping actions:read fails the release gate closed and publishes nothing)" \
   "actions=read,contents=write" "$(q job-permissions)"
+check "W3c build-release's is EXACTLY \`actions: read\` + \`contents: read\`, for the same gate" \
+  "actions=read,contents=read" "$(JOB=build-release q job-permissions)"
+for step_job in build-console build-members sign-console sign-release; do
+  check "W3c $step_job asks for no more than the workflow's read-only token" "null" \
+    "$(JOB="$step_job" q permissions-key)"
+done
 
 # ── W4: GA is automated through ONE named, actor-gated workflow — and nowhere
 #        else ────────────────────────────────────────────────────────────────
@@ -2077,8 +2102,11 @@ check "W4f every workflow other than ci.yml fires only on workflow_dispatch or s
 
 # ── W5: the publish invocation's shape ─────────────────────────────────────
 check "W5 exactly one step invokes bin/release publish" "1" "$(q publish-call-count)"
-check "W5 that call carries --no-settle, --target = the triggering SHA, --beta = the computed tag" \
-  "no-settle,target-sha,beta-from-tag-step" "$(q publish-call-shape)"
+check "W5 that call carries --no-settle, --target = the triggering SHA, --beta = the version build-release built and sign-release signed" \
+  "no-settle,target-sha,beta-from-build-release" "$(q publish-call-shape)"
+check "W5 build-release builds the triggering SHA under the version it computed, from the console and the programs that were signed" \
+  '{"GH_TOKEN": "${{ github.token }}", "OC_TAG": "${{ steps.tag.outputs.tag }}", "OC_TARGET_SHA": "${{ github.sha }}"} set -o pipefail; bash bin/release build --beta "$OC_TAG" --target "$OC_TARGET_SHA" --console "$RUNNER_TEMP/console" --members "$RUNNER_TEMP/members" 2>&1 | tee "$RUNNER_TEMP/build.log"' \
+  "$(JOB=build-release q step-env "build and verify the release's files") $(JOB=build-release q step-body "build and verify the release's files" | sed 's/^set -o pipefail$/&;/; s/ *\\$//' | tr -s '\n ' ' ' | sed 's/ $//')"
 check "W5b the publish step is gated on the staleness check (a re-run of an old main run must not republish)" \
   "gated" "$(q publish-gated-on-freshness)"
 
@@ -2269,25 +2297,28 @@ GITSH
   fi
 fi
 
-# The two jobs before the release ask the same question first, and do nothing
-# else when the answer is no.
-for step_job in build-console sign-console; do
+# The jobs before the release ask the same question first, and do nothing else when
+# the answer is no.
+for step_job in build-console build-members sign-console sign-release; do
   check "W5d $step_job checks the commit first, as $JOB does, and every later step waits for the answer" \
     "before: actions/checkout@v5; runs: bash bin/still-main-head; not gated: -" \
     "$(JOB="$step_job" q around-freshness)"
 done
-check "W5d $JOB runs that check too, and only the log upload does not wait for it" \
-  "runs: bash bin/still-main-head; not gated: upload the publish log" \
-  "$(q around-freshness | sed 's/^before: [^;]*; //')"
+check "W5d build-release does too, and only the log upload does not wait for it" \
+  "before: actions/checkout@v5; runs: bash bin/still-main-head; not gated: upload the build log" \
+  "$(JOB=build-release q around-freshness)"
+check "W5d $JOB does too, and only the log upload does not wait for it" \
+  "before: actions/checkout@v5; runs: bash bin/still-main-head; not gated: upload the publish log" \
+  "$(q around-freshness)"
 
 # ── W5v: the version somebody asked for ─────────────────────────────────────
 # The step's own body, run with a stand-in for bin/next-beta-tag that prints what
 # it was asked.
 check "W5v the asked version is this run's own input" \
-  "\${{ github.event.inputs.version }}" "$(q tag-step OC_ASKED_VERSION)"
+  "\${{ github.event.inputs.version }}" "$(JOB=build-release q tag-step OC_ASKED_VERSION)"
 VERDIR="$WORK/version"; mkdir -p "$VERDIR/bin"
 printf '%s\n' '#!/usr/bin/env bash' 'IFS="|"; echo "v[$*]"' > "$VERDIR/bin/next-beta-tag"
-q tag-step run > "$VERDIR/step.sh"
+JOB=build-release q tag-step run > "$VERDIR/step.sh"
 tag_step() { # tag_step <asked version> — the tag the step hands to the publish step
   : > "$VERDIR/out"
   ( cd "$VERDIR" && OC_ASKED_VERSION="$1" GITHUB_OUTPUT="$VERDIR/out" bash -e step.sh >/dev/null 2>&1 )
@@ -2296,13 +2327,22 @@ tag_step() { # tag_step <asked version> — the tag the step hands to the publis
 check "W5v a push publishes the computed version" "tag=v[]" "$(tag_step "")"
 check "W5v a run started by hand publishes the version it was given, as one argument" \
   "tag=v[--as|v1.0.0; echo x]" "$(tag_step "v1.0.0; echo x")"
+check "W5v build-release alone computes a version, and hands on that one" \
+  'ci.yml: 1 {"files": "${{ steps.list.outputs.files }}", "version": "${{ steps.tag.outputs.tag }}"}' \
+  "ci.yml: $(python3 -c 'import json, sys
+print(sum("next-beta-tag" in str(s.get("run", "")) and "GITHUB_OUTPUT" in s["run"]
+          for j in json.load(open(sys.argv[1]))["jobs"].values() for s in j.get("steps") or []))' "$JSON") $(JOB=build-release q job-outputs)"
+# A re-run of auto-beta alone keeps the version of the first attempt.
+check "W5v $JOB asks again whether that version is free and the greatest, right before it publishes" \
+  '7 {"env": {"GH_TOKEN": "${{ github.token }}", "OC_TAG": "${{ needs.build-release.outputs.version }}"}, "if": "steps.freshness.outputs.fresh == '"'"'yes'"'"'", "name": "is the version still greater than every existing one", "run": "bash bin/next-beta-tag --as \"$OC_TAG\""}' \
+  "$(q step-named "is the version still greater than every existing one")"
 
 # The form is checked before the long checks, in a run started by hand only.
 check "W5v a run started by hand checks the version's form right after the checkout of linux-go-checks" \
   '1 {"env": {"OC_ASKED_VERSION": "${{ github.event.inputs.version }}"}, "if": "github.event_name == '"'"'workflow_dispatch'"'"'", "name": "a version somebody asked for has the right form", "run": "bash bin/next-beta-tag --check-form \"$OC_ASKED_VERSION\""}' \
   "$(JOB=linux-go-checks q step-named "a version somebody asked for has the right form")"
 
-# ── W8: who can read the key that signs the console ────────────────────────
+# ── W8: who can read the key that signs a release ──────────────────────────
 # Every string of every parsed file under .github/ that reaches the secret, by
 # name or by reading the whole secrets context.
 cat > "$WORK/secret-readers.py" <<'PY'
@@ -2336,8 +2376,9 @@ secret_readers() { # secret_readers <dir>
     fi
   done
 }
-check "W8 the console signing key reaches sign-console's sign step and nothing else under .github/" \
-  "workflows/ci.yml: jobs > sign-console > steps > sign the console > env > OC_CONSOLE_SIGNING_KEY" \
+check "W8 the signing key reaches the sign step of sign-console and of sign-release and nothing else under .github/" \
+  "workflows/ci.yml: jobs > sign-console > steps > sign the console and the member programs > env > OC_CONSOLE_SIGNING_KEY
+workflows/ci.yml: jobs > sign-release > steps > sign the list of the release's files > env > OC_CONSOLE_SIGNING_KEY" \
   "$(secret_readers "$ROOT/.github")"
 ENVIRONMENTS="$(for f in "$WF_DIR"/*; do
   parse_yaml "$f" "$WORK/environment.json" || { echo "$f: NOT PARSED"; continue; }
@@ -2345,56 +2386,92 @@ ENVIRONMENTS="$(for f in "$WF_DIR"/*; do
 for name, job in json.load(open(sys.argv[1]))["jobs"].items():
     if "environment" in job: print(name, job["environment"])' "$WORK/environment.json"
 done)"
-check "W8e sign-console alone, of all workflows, runs in the environment that holds the key" \
-  "sign-console release" "$ENVIRONMENTS"
+check "W8e the two signing jobs alone, of all workflows, run in the environment that holds the key" \
+  "sign-console release
+sign-release release" "$ENVIRONMENTS"
 
-# The whole job, word for word: a container, an env, a shell or a line more in the
+# The whole of both jobs, word for word: a container, an env, a shell or a line more in the
 # sign step can hand the key to somebody as well as a new step can.
 cat > "$WORK/sign-job.yml" <<'YML'
 jobs:
   sign-console:
-    needs: [build-console]
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     environment: release
     timeout-minutes: 10
     outputs:
-      signed: ${{ steps.sign.outputs.signed }}
+      console: ${{ steps.sign.outputs.console }}
+      members: ${{ steps.sign.outputs.members }}
     steps:
       - uses: actions/checkout@v5
       - name: is this commit still main's head
         id: freshness
         run: bash bin/still-main-head
-      - name: sign the console
+      - name: sign the console and the member programs
         id: sign
         if: steps.freshness.outputs.fresh == 'yes'
         env:
           OC_CONSOLE_SIGNING_KEY: ${{ secrets.OC_CONSOLE_SIGNING_KEY }}
           OC_CONSOLE_FILES: ${{ needs.build-console.outputs.files }}
+          OC_SIGN_FILES: ${{ needs.build-members.outputs.files }}
         run: |
           set -o pipefail
           if [[ -z "$OC_CONSOLE_SIGNING_KEY" ]]; then
-            echo "::error::the environment 'release' has no secret OC_CONSOLE_SIGNING_KEY, so the console cannot be signed and no beta is published." >&2
+            echo "::error::the environment 'release' has no secret OC_CONSOLE_SIGNING_KEY, so nothing can be signed and no beta is published." >&2
             exit 1
           fi
           printf '%s\n' "$OC_CONSOLE_SIGNING_KEY" \
             | node frontend/scripts/sign-console-bundle.mjs "$(git show -s --format=%ct HEAD)" "$RUNNER_TEMP/console-bundle.signed"
-          SIGNED="$(base64 < "$RUNNER_TEMP/console-bundle.signed" | tr -d '\n')"
-          echo "signed=$SIGNED" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$OC_CONSOLE_SIGNING_KEY" \
+            | node frontend/scripts/sign-file-list.mjs members "$RUNNER_TEMP/members.signed"
+          CONSOLE="$(base64 < "$RUNNER_TEMP/console-bundle.signed" | tr -d '\n')"
+          MEMBERS="$(base64 < "$RUNNER_TEMP/members.signed" | tr -d '\n')"
+          echo "console=$CONSOLE" >> "$GITHUB_OUTPUT"
+          echo "members=$MEMBERS" >> "$GITHUB_OUTPUT"
+  sign-release:
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 10
+    outputs:
+      release: ${{ steps.sign.outputs.release }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: is this commit still main's head
+        id: freshness
+        run: bash bin/still-main-head
+      - name: sign the list of the release's files
+        id: sign
+        if: steps.freshness.outputs.fresh == 'yes'
+        env:
+          OC_CONSOLE_SIGNING_KEY: ${{ secrets.OC_CONSOLE_SIGNING_KEY }}
+          OC_SIGN_FILES: ${{ needs.build-release.outputs.files }}
+          OC_TAG: ${{ needs.build-release.outputs.version }}
+        run: |
+          set -o pipefail
+          if [[ -z "$OC_CONSOLE_SIGNING_KEY" ]]; then
+            echo "::error::the environment 'release' has no secret OC_CONSOLE_SIGNING_KEY, so nothing can be signed and no beta is published." >&2
+            exit 1
+          fi
+          printf '%s\n' "$OC_CONSOLE_SIGNING_KEY" \
+            | node frontend/scripts/sign-file-list.mjs release "$RUNNER_TEMP/release.signed" "$OC_TAG"
+          RELEASE="$(base64 < "$RUNNER_TEMP/release.signed" | tr -d '\n')"
+          echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
 YML
 parse_yaml "$WORK/sign-job.yml" "$WORK/sign-job.json" || fatal "W8s could not parse its own copy of the job"
-JSON="$WORK/sign-job.json" JOB=sign-console q whole-job > "$WORK/sign-job.want"
-JOB=sign-console q whole-job > "$WORK/sign-job.got"
-check "W8s sign-console is this job word for word: whatever else runs or is set in it can take the key" "" \
-  "$(diff "$WORK/sign-job.want" "$WORK/sign-job.got" 2>&1)"
-check "W8s …and nothing above the jobs sets an environment or a shell for it" "{}" "$(q workflow-wide)"
-check "W8s …and build-console asks for no more than the workflow's read-only token" "null" \
-  "$(JOB=build-console q permissions-key)"
+for sign_job in sign-console sign-release; do
+  JSON="$WORK/sign-job.json" JOB="$sign_job" q whole-job > "$WORK/sign-job.want"
+  JOB="$sign_job" q whole-job > "$WORK/sign-job.got"
+  check "W8s $sign_job is this job word for word: whatever else runs or is set in it can take the key" "" \
+    "$(diff "$WORK/sign-job.want" "$WORK/sign-job.got" 2>&1)"
+done
+check "W8s …and nothing above the jobs sets an environment or a shell for them" "{}" "$(q workflow-wide)"
 
 # W8c: a Go cache is shared by every job with the same key, and some of them run npm
 # packages. What such a package leaves in it is compiled and run by whoever restores
-# it, and these two jobs hold a token that can change this repo. setup-go caches
-# unless it is told not to, so each use has to say so.
+# it: two of these jobs hold a token that can change this repo, and the others build
+# what gets signed. setup-go caches unless it is told not to, so each use has to say
+# so. build-console is not in this list: npm packages make its files in any case.
 cat > "$WORK/go-caches.py" <<'PY'
 import json, sys
 file, job = sys.argv[1:]
@@ -2406,16 +2483,17 @@ for step in json.load(open(file))["jobs"][job]["steps"]:
         print(job, "setup-go cache:", (step.get("with") or {}).get("cache", "on"))
 PY
 parse_yaml "$WF_DIR/go-security-bump.yml" "$WORK/bump.json" || fatal "W8c could not parse go-security-bump.yml"
-check "W8c the jobs with a token that can write restore no Go cache" \
-  "$(printf '%s\n' "$JOB setup-go cache: False" "go-security-bump setup-go cache: False" "go-security-bump setup-go cache: False")" \
-  "$(python3 "$WORK/go-caches.py" "$JSON" "$JOB"; python3 "$WORK/go-caches.py" "$WORK/bump.json" go-security-bump)"
+check "W8c the jobs with a token that can write, and those that build programs to be signed, restore no Go cache" \
+  "$(printf '%s\n' "build-members setup-go cache: False" "build-release setup-go cache: False" "$JOB setup-go cache: False" "go-security-bump setup-go cache: False" "go-security-bump setup-go cache: False")" \
+  "$(for j in build-members build-release "$JOB"; do python3 "$WORK/go-caches.py" "$JSON" "$j"; done; python3 "$WORK/go-caches.py" "$WORK/bump.json" go-security-bump)"
 
-# ── W8r: the three steps between the built console and bin/release ─────────
+# ── W8r: the steps between what is built and bin/release ───────────────────
 # Their own bodies, each fed what the one before it wrote. The console brings along
 # what npm, node or a shell would pick up from a folder they run in.
 SIGNDIR="$WORK/sign"; DIST="$SIGNDIR/repo/frontend/dist"
 mkdir -p "$SIGNDIR/bin" "$SIGNDIR/repo/frontend" "$SIGNDIR/signer" "$SIGNDIR/beta" "$DIST/node_modules/crypto"
 ln -s "$ROOT/frontend/scripts" "$SIGNDIR/repo/frontend/scripts"
+ln -s "$ROOT/bin" "$SIGNDIR/repo/bin"
 SIGN_PUBLIC="$(node "$ROOT/frontend/scripts/new-console-signing-key.mjs" "$SIGNDIR/key.pem")" \
   || fatal "W8r could not make a throwaway signing key"
 grep -v -- '-----' "$SIGNDIR/key.pem" > "$SIGNDIR/key-lines"
@@ -2435,34 +2513,97 @@ run_step() { # run_step <job> <step> <RUNNER_TEMP> [<NAME=value>...] — sets OU
     bash -e "$SIGNDIR/step.sh" 2>&1)"
   RC=$?
 }
-sign_step() { # sign_step <key> <list>
-  run_step sign-console "sign the console" "$SIGNDIR/signer" "OC_CONSOLE_SIGNING_KEY=$1" "OC_CONSOLE_FILES=$2"
+sign_step() { # sign_step <key> <console list> <member list>
+  run_step sign-console "sign the console and the member programs" "$SIGNDIR/signer" \
+    "OC_CONSOLE_SIGNING_KEY=$1" "OC_CONSOLE_FILES=$2" "OC_SIGN_FILES=$3"
 }
-check "W8r the list and the signed file travel by these outputs" \
-  '{"files": "${{ steps.list.outputs.files }}"} {"OC_SIGNED_CONSOLE": "${{ needs.sign-console.outputs.signed }}"}' \
-  "$(JOB=build-console q job-outputs) $(q step-env "put the signed file beside the console")"
-check "W8d $JOB unpacks the console with a version that keeps every file inside the folder" \
-  'actions/download-artifact@v8 {"name": "console-dist", "path": "${{ runner.temp }}/console"}' "$(q downloads)"
+sign_release_step() { # sign_release_step <key> <list> <version>
+  run_step sign-release "sign the list of the release's files" "$SIGNDIR/signer" \
+    "OC_CONSOLE_SIGNING_KEY=$1" "OC_SIGN_FILES=$2" "OC_TAG=$3"
+}
+# signed_by <members | release <version>> — reads the signed list on stdin with the
+# files in $WANT_FILES.
+signed_by() {
+  OC_FRAME_KEYS_JS="self.OC_FRAME_KEYS = [$SIGN_PUBLIC];" OC_WANT_FILES="$WANT_FILES" \
+    node "$ROOT/frontend/scripts/verify-file-list.mjs" "$@" 2>&1
+}
+check "W8r the lists and the signed files travel by these outputs" \
+  '{"files": "${{ steps.list.outputs.files }}"} {"files": "${{ steps.list.outputs.files }}"} {"OC_SIGNED_CONSOLE": "${{ needs.sign-console.outputs.console }}", "OC_SIGNED_MEMBERS": "${{ needs.sign-console.outputs.members }}"} {"OC_SIGNED_RELEASE": "${{ needs.sign-release.outputs.release }}"}' \
+  "$(JOB=build-console q job-outputs) $(JOB=build-members q job-outputs) $(JOB=build-release q step-env "put the signed lists beside the files they list") $(q step-env "put the signed list beside the release's files")"
+check "W8d build-release and $JOB unpack what other jobs built with a version that keeps every file inside the folder" \
+  'actions/download-artifact@v8 {"name": "console-dist", "path": "${{ runner.temp }}/console"}
+actions/download-artifact@v8 {"name": "member-programs", "path": "${{ runner.temp }}/members"}
+actions/download-artifact@v8 {"name": "release-files", "path": "dist/release"}' "$(JOB=build-release q downloads; q downloads)"
+check "W8m build-members alone builds programs that ask for signatures" \
+  'build-members build the member programs {"OC_SIGNED_RELEASE_MARK": "1"} bash bin/build-bindist' \
+  "$(python3 -c 'import json, sys
+for job, spec in json.load(open(sys.argv[1]))["jobs"].items():
+    for s in spec.get("steps") or []:
+        if "SIGNED_RELEASE_MARK" in json.dumps(s) or "build-bindist" in str(s.get("run", "")):
+            print(job, s.get("name"), json.dumps(s.get("env")), s["run"])' "$JSON")"
 run_step build-console "list the console's files" "$SIGNDIR/signer"
 FILES_LINE="$(cat "$SIGNDIR/outputs")"; LISTED="${FILES_LINE#files=}"
 check "W8r the list step hands on one line with every built file" "0 1 4" \
   "$RC $(grep -c '^files=' <<<"$FILES_LINE") $(wc -w <<<"$LISTED" | tr -d ' ')"
-sign_step "" "$LISTED"
+MEMBER_SRC="$SIGNDIR/repo/server/ocserverd/bindist"
+for p in darwin-arm64 linux-amd64 linux-arm64; do
+  mkdir -p "$MEMBER_SRC/$p"
+  for b in ocwarden ocagent officraft; do printf '%s %s' "$p" "$b" > "$MEMBER_SRC/$p/$b"; done
+done
+run_step build-members "list the member programs" "$SIGNDIR/signer"
+MEMBERS_LINE="$(cat "$SIGNDIR/outputs")"; MEMBERS_LISTED="${MEMBERS_LINE#files=}"
+check "W8r build-members hands on one line with ocwarden and ocagent of every platform, and no anchor" \
+  "0 files= /darwin-arm64/ocwarden /darwin-arm64/ocagent /linux-amd64/ocwarden /linux-amd64/ocagent /linux-arm64/ocwarden /linux-arm64/ocagent" \
+  "$RC $(sed -E 's/files=/files= /; s/[0-9a-f]{64}=//g' <<<"$MEMBERS_LINE")"
+sign_step "" "$LISTED" "$MEMBERS_LISTED"
 check "W8r without the secret the sign step fails, names the environment and signs nothing" "1 1 " \
   "$RC $(grep -c "^::error::the environment 'release' has no secret OC_CONSOLE_SIGNING_KEY" <<<"$OUT") $(cat "$SIGNDIR/outputs")"
 sign_step "$(cat "$SIGNDIR/key.pem")" "$LISTED
-signed=own"
-check "W8r a list with a line more is refused, and nothing is signed" "1 " "$RC $(cat "$SIGNDIR/outputs")"
-sign_step "$(cat "$SIGNDIR/key.pem")" "$LISTED"
-SIGNED_LINE="$(cat "$SIGNDIR/outputs")"
-check "W8r the sign step signs the list and hands on one line" "0 1" "$RC $(grep -c '^signed=[A-Za-z0-9+/=]*$' <<<"$SIGNED_LINE")"
+console=own" "$MEMBERS_LISTED"
+check "W8r a console list with a line more is refused, and nothing is signed" "1 " "$RC $(cat "$SIGNDIR/outputs")"
+sign_step "$(cat "$SIGNDIR/key.pem")" "$LISTED" "$MEMBERS_LISTED
+members=own"
+check "W8r a member list with a line more is refused, and nothing is signed" "1 " "$RC $(cat "$SIGNDIR/outputs")"
+sign_step "$(cat "$SIGNDIR/key.pem")" "$LISTED" ""
+check "W8r without a member list nothing is signed" "1 " "$RC $(cat "$SIGNDIR/outputs")"
+sign_step "$(cat "$SIGNDIR/key.pem")" "$LISTED" "$MEMBERS_LISTED"
+SIGNED_CONSOLE="$(sed -n 's/^console=//p' "$SIGNDIR/outputs")"; SIGNED_MEMBERS="$(sed -n 's/^members=//p' "$SIGNDIR/outputs")"
+check "W8r the sign step signs both lists and hands on one line for each" "0 2 2" \
+  "$RC $(grep -cE '^(console|members)=[A-Za-z0-9+/]+=*$' "$SIGNDIR/outputs") $(grep -c . "$SIGNDIR/outputs")"
 check "W8r …and leaves the key in no output and no file" "0 0" \
-  "$(printf '%s\n%s\n' "$OUT" "$(base64 --decode <<<"${SIGNED_LINE#signed=}")" | grep -cFf "$SIGNDIR/key-lines") $(grep -rlFf "$SIGNDIR/key-lines" "$SIGNDIR/signer" | grep -c .)"
+  "$({ echo "$OUT"; base64 --decode <<<"$SIGNED_CONSOLE"; base64 --decode <<<"$SIGNED_MEMBERS"; } | grep -cFf "$SIGNDIR/key-lines") $(grep -rlFf "$SIGNDIR/key-lines" "$SIGNDIR/signer" | grep -c .)"
 cp -R "$DIST" "$SIGNDIR/beta/console"
-run_step "$JOB" "put the signed file beside the console" "$SIGNDIR/beta" "OC_SIGNED_CONSOLE=${SIGNED_LINE#signed=}"
-check "W8r $JOB then holds the console with its signature, the commit's time as the sequence" \
+mkdir "$SIGNDIR/beta/members"
+run_step build-release "put the signed lists beside the files they list" "$SIGNDIR/beta" \
+  "OC_SIGNED_CONSOLE=$SIGNED_CONSOLE" "OC_SIGNED_MEMBERS=$SIGNED_MEMBERS"
+check "W8r build-release then holds the signed list of exactly the member programs" "6 files, key 1 of 1" \
+  "$(WANT_FILES="$MEMBERS_LISTED" signed_by members < "$SIGNDIR/beta/members/members.signed")"
+check "W8r …and the console with its signature, the commit's time as the sequence" \
   "0 4 files, sequence 1767323045, key 1 of 1" \
   "$RC $(OC_FRAME_KEYS_JS="self.OC_FRAME_KEYS = [$SIGN_PUBLIC];" node "$ROOT/frontend/scripts/verify-console-bundle.mjs" 1767323045 "$SIGNDIR/beta/console" 2>&1)"
+# sign-release, with the list bin/release prints of an output dir.
+RELEASE_DIR="$SIGNDIR/release-files"; mkdir "$RELEASE_DIR"
+for f in officraft-v1.2.3-darwin-arm64.tar.gz officraft-v1.2.3-linux-amd64.tar.gz officraft-v1.2.3-linux-arm64.tar.gz install.sh; do
+  printf '%s' "$f" > "$RELEASE_DIR/$f"
+done
+run_step build-release "list the release's files" "$SIGNDIR/signer" OC_TAG=v1.2.3 "OC_RELEASE_OUT=$RELEASE_DIR"
+RELEASE_LINE="$(cat "$SIGNDIR/outputs")"; RELEASE_LISTED="${RELEASE_LINE#files=}"
+check "W8r build-release hands on one line with every tarball and install.sh, and not checksums.txt" \
+  "0 files= /officraft-v1.2.3-darwin-arm64.tar.gz /officraft-v1.2.3-linux-amd64.tar.gz /officraft-v1.2.3-linux-arm64.tar.gz /install.sh" \
+  "$RC $(sed -E 's/files=/files= /; s/[0-9a-f]{64}=//g' <<<"$RELEASE_LINE")"
+sign_release_step "" "$RELEASE_LISTED" v1.2.3
+check "W8r without the secret sign-release fails, names the environment and signs nothing" "1 1 " \
+  "$RC $(grep -c "^::error::the environment 'release' has no secret OC_CONSOLE_SIGNING_KEY" <<<"$OUT") $(cat "$SIGNDIR/outputs")"
+sign_release_step "$(cat "$SIGNDIR/key.pem")" "$RELEASE_LISTED" ""
+check "W8r without a version it signs nothing" "1 " "$RC $(cat "$SIGNDIR/outputs")"
+sign_release_step "$(cat "$SIGNDIR/key.pem")" "$RELEASE_LISTED" v1.2.3
+SIGNED_RELEASE="$(sed -n 's/^release=//p' "$SIGNDIR/outputs")"
+check "W8r with both it hands on one line, without the key" "0 1 1 0" \
+  "$RC $(grep -cE '^release=[A-Za-z0-9+/]+=*$' "$SIGNDIR/outputs") $(grep -c . "$SIGNDIR/outputs") $({ echo "$OUT"; base64 --decode <<<"$SIGNED_RELEASE"; } | grep -cFf "$SIGNDIR/key-lines")"
+mkdir -p "$SIGNDIR/repo/dist/release"
+run_step "$JOB" "put the signed list beside the release's files" "$SIGNDIR/beta" "OC_SIGNED_RELEASE=$SIGNED_RELEASE"
+check "W8r $JOB then holds the signed list of exactly those files, for that version" "0 4 files, v1.2.3, key 1 of 1" \
+  "$RC $(WANT_FILES="$RELEASE_LISTED" signed_by release v1.2.3 < "$SIGNDIR/repo/dist/release/release.signed")"
 check "W8r …and no step ran a package manager or a built file" "" "$(cat "$SIGNDIR/ran" 2>/dev/null)"
 mkdir -p "$WORK/secret-pc"
 cat > "$WORK/secret-pc/a.yml" <<'YML'
@@ -2488,9 +2629,31 @@ a.yml: jobs > a > env > OTHER_CASE
 a.yml: jobs > a > env > WHOLE_OTHER_CASE
 a.yml: jobs > b > secrets" "$(secret_readers "$WORK/secret-pc")"
 
+# ── W9: the check before the upload ────────────────────────────────────────
+check "W9 $JOB runs exactly these steps in this order: the check comes before the upload" \
+  "actions/checkout@v5
+is this commit still main's head
+actions/setup-go@v6
+actions/setup-node@v5
+actions/download-artifact@v8
+put the signed list beside the release's files
+check the release, with its own programs too
+is the version still greater than every existing one
+publish the beta (prerelease) for this commit
+upload the publish log" "$(q steps)"
+check "W9 the check step is this one, with no token: it runs programs that were just built" \
+  '6 {"env": {"OC_TAG": "${{ needs.build-release.outputs.version }}", "OC_TARGET_SHA": "${{ github.sha }}"}, "if": "steps.freshness.outputs.fresh == '"'"'yes'"'"'", "name": "check the release, with its own programs too", "run": "bash bin/release check --beta \"$OC_TAG\" --target \"$OC_TARGET_SHA\""}' \
+  "$(q step-named "check the release, with its own programs too")"
+check "W9 …and $JOB sets no environment, shell or container for all its steps" "if needs permissions runs-on steps timeout-minutes" \
+  "$(python3 -c 'import json, sys; print(" ".join(sorted(json.load(open(sys.argv[1]))["jobs"][sys.argv[2]])))' "$JSON" "$JOB")"
+
 # ── W6: the checkout is deep AND brings tags ───────────────────────────────
-check "W6 $JOB checks out with fetch-depth: 0 AND fetch-tags: true (worktree add <sha> + the tag union need both)" \
-  "depth=0,tags=True" "$(q checkout-with)"
+check "W6 build-release checks out with fetch-depth: 0 AND fetch-tags: true (worktree add <sha> + the tag union need both)" \
+  "depth=0,tags=True,token-kept=True" "$(JOB=build-release q checkout-with)"
+check "W6 build-members does as well: from a shallow clone ocagent's stamp is shorter than the one bin/release wants" \
+  "depth=0,tags=True,token-kept=True" "$(JOB=build-members q checkout-with)"
+check "W6 $JOB does as well, and leaves its token out of .git/config, where a built program could read it" \
+  "depth=0,tags=True,token-kept=False" "$(q checkout-with)"
 
 # ═══════════════════════════════════════════════════════════════════════════
 # N — the version rule in bin/next-beta-tag, driven with fabricated tag lists.

@@ -1,9 +1,17 @@
 #!/usr/bin/env bash
-# officraft — THE release command. Two subcommands, one job each:
+# officraft — THE release command.
 #
-#   bin/release publish --beta <tag> --target <sha> --console <dir> [--no-settle]
-#   bin/release publish --beta <tag> --target <sha> --dry-run [--console <dir>]
+#   bin/release build   --beta <tag> --target <sha> --console <dir> --members <dir>
+#   bin/release check   --beta <tag> --target <sha>
+#   bin/release publish --beta <tag> --target <sha> [--no-settle]
+#   bin/release publish --beta <tag> --target <sha> --dry-run [--console <dir>] [--members <dir>]
 #   bin/release promote <tag> --notes <file> [--no-announce] [--dry-run]
+#   bin/release list-members <dir> | list-files <tag>
+#
+# A beta is built, signed, checked and uploaded in jobs of their own
+# (.github/workflows/ci.yml): building needs a Mac, signing a key that no program
+# we build may reach, and uploading a token that no program we build may read. What
+# they hand on is the output dir, plus release.signed, the signed list of its files.
 #
 # WHY THIS FILE HAS SUBCOMMANDS (T-588c). The old form was `bin/release <tag>`:
 # it built from whatever the CURRENT worktree's HEAD happened to be, packaged
@@ -18,11 +26,10 @@
 #     can see it;
 #   * the artifacts are fine, the release is fine, and the running station never
 #     actually moves onto the new build — nobody looked.
-# — and a printed command verifies nothing. So: publish owns the whole arc and
-# READS BACK what GitHub actually stored, and promote owns the beta->final flip
-# WITHOUT rebuilding anything.
+# — and a printed command verifies nothing. So: publish READS BACK what GitHub
+# actually stored, and promote owns the beta->final flip WITHOUT rebuilding anything.
 #
-# ── publish ─────────────────────────────────────────────────────────────────
+# ── build ───────────────────────────────────────────────────────────────────
 #   1. gates      — tag shape v*, --target resolves to a real commit, darwin/arm64.
 #   2. staging    — a THROWAWAY detached worktree at exactly <sha> (git worktree
 #                   add --detach). Not "the current tree is clean": the bytes come
@@ -34,7 +41,7 @@
 #                   head_sha must be <sha> exactly, and every gate job must
 #                   be present with conclusion exactly "success". Evidence goes to
 #                   a per-run directory under the output dir. Not green ⇒ nothing
-#                   is built, packaged, uploaded or tagged. Publish no longer runs
+#                   is built, packaged, uploaded or tagged. This command does not run
 #                   CI itself (owner rulings rc-56fecb4d5aa3 / rc-538d9ca1ad1d) —
 #                   see run_release_ci for why that is a WIDER gate, not a weaker
 #                   one, and for the one path (a hand-run publish) that carries no
@@ -45,11 +52,10 @@
 #                   with appVersion stamped to <tag> and buildSHA/buildTime to
 #                   <sha> (so /api/version self-identifies the release), plus one
 #                   cross-built ocserverd per other RELEASE_PLATFORMS entry.
-#                   Each embeds the console from --console: built and signed
-#                   elsewhere, because building runs npm packages and signing
-#                   needs a key they must not reach. Before the build its files
-#                   are checked against the signed list. Without --console only a
-#                   --dry-run gets past step 1; it builds an unsigned one.
+#                   Each embeds the console from --console and the member programs
+#                   from --members, which were built and signed elsewhere: the
+#                   signing key must not be where programs are built. Before the
+#                   build their files are checked against the signed lists.
 #   4. package    — dist/release/officraft-<tag>-<os>-<arch>.tar.gz, one per
 #                   RELEASE_PLATFORMS entry (ocserverd,
 #                   ocwarden, ocagent, officraft, install.sh, LICENSE, README.md)
@@ -61,10 +67,25 @@
 #   5. VERIFY THE ARTIFACTS before anything is uploaded — member list, each
 #                   tarball's binaries being its own platform's format, the version/sha actually linked into ocserverd
 #                   (`go version -m`, i.e. the linker flags, not a hopeful grep),
-#                   the signed console inside each ocserverd against the public
-#                   keys in <sha>'s frontend/frame/keys.js,
+#                   the signed console and the signed member list inside each
+#                   ocserverd against the public keys in <sha>'s
+#                   frontend/frame/keys.js,
 #                   and `shasum -c` against the checksums file we are about to
 #                   publish.
+#
+# ── check ───────────────────────────────────────────────────────────────────
+#   Everything of step 5 again, on the output dir with release.signed in it, plus
+#   that list itself, file by file. Then the programs just built check the release
+#   the way an installed station and ocwarden will: ocserverd the release list and
+#   the files, ocwarden the member list and the programs. Each must also refuse
+#   every file with one byte changed. 🔴 A release whose programs verify wrongly
+#   installs fine, and then no station can leave it.
+#   It runs what was built, so it refuses to start with a GitHub token in its
+#   environment.
+#
+# ── publish ─────────────────────────────────────────────────────────────────
+#   The CI gate (2b) once more, and step 5 with release.signed, without running
+#   anything that was built. Then:
 #   6. upload     — ONE `gh release create --prerelease --target <sha>` carrying
 #                   every asset. One call, so there is no window where the
 #                   release exists with a partial asset set.
@@ -112,18 +133,19 @@
 #     the check must not print anything a reader could mistake for having made it.
 # It does NOT touch step 7: what GitHub stored is still read back and still fatal.
 #
-# --dry-run stops after step 5 and prints the exact upload command it would have
-# run. That is the shape used to rehearse a release, because steps 6-8 mutate
-# GitHub and must only ever be run for real by the person actually shipping. It
-# DOES run the CI gate — a rehearsal that skipped the gate would not rehearse the
-# step most likely to stop the release.
+# publish --dry-run is steps 1 to 5 and then prints the exact upload command: the
+# whole build on one Mac, to rehearse a release. It needs neither --console nor
+# --members; without them it builds both itself, unsigned, and what it leaves can
+# never be published. It DOES run the CI gate — a rehearsal that skipped the gate
+# would not rehearse the step most likely to stop the release.
 #
 # ── promote ─────────────────────────────────────────────────────────────────
 # Turns an EXISTING, ALREADY-VERIFIED prerelease into the final release. It
 # rebuilds NOTHING — the bytes people have been testing are the bytes that ship,
 # which is the entire point of a beta. It first re-verifies the prerelease
 # (exists, not a draft, is a prerelease, expected asset set, all uploaded, a
-# targetCommitish on record), then flips it, then READS BACK that the flip landed
+# targetCommitish on record; it signs nothing, so a beta without release.signed
+# cannot be promoted), then flips it, then READS BACK that the flip landed
 # and that the asset set and target commit are the same ones it verified. An
 # asset set that changed under promote means someone re-uploaded behind our back,
 # and that is a failure, not a warning.
@@ -131,7 +153,9 @@
 # them back: a station that reaches the GA reads its station-owner announcement once and
 # never again, so a GA must not exist without the notes it was meant to carry.
 #
-# ── RELEASES ARE NOT CODE-SIGNED, AND THERE IS NO OPTION TO SIGN ────────────
+# ── RELEASES HAVE NO macOS CODE SIGNATURE, AND NO OPTION TO ADD ONE ─────────
+# (Not to be confused with the signed lists above, which say that OffiCraft made
+# the files. Stations and ocwarden check those; macOS does not know them.)
 # (owner ruling, T-0398, 2026-07-31: take the whole thing out, INCLUDING the
 # manual escape hatch.) A published release carries whatever `go build`
 # produced — an adhoc signature whose cdhash changes every build. There is no
@@ -202,17 +226,32 @@ fail_item() { echo "[release] VERIFY-FAILED [$1]: $2" >&2; exit 6; }
 usage() {
   cat >&2 <<'USAGE'
 usage:
-  bin/release publish --beta <tag> --target <sha> [--dry-run] [--no-settle]
+  bin/release build   --beta <tag> --target <sha> --console <dir> --members <dir>
+  bin/release check   --beta <tag> --target <sha>
+  bin/release publish --beta <tag> --target <sha> [--no-settle]
+  bin/release publish --beta <tag> --target <sha> --dry-run [--console <dir>] [--members <dir>]
   bin/release promote <tag> --notes <file> [--no-announce] [--dry-run]
+  bin/release list-members <dir>
+  bin/release list-files <tag>
 
-  publish   build <tag> from a clean staging worktree at <sha>, verify the
-            artifacts, upload them as a PRERELEASE in one call, read back what
-            GitHub stored, then wait for the live station to be on <sha>.
+  build     on a Mac: build <tag> from a clean staging worktree at <sha>, package
+            it into the output dir and verify the artifacts. Uploads nothing.
+  check     verify the output dir once release.signed is in it, and have the
+            programs just built check it as an installed station and ocwarden do.
+            Runs what was built, so it takes no GitHub token.
+  publish   upload the built, signed output dir as a PRERELEASE in one call, read
+            back what GitHub stored, then wait for the live station to be on <sha>.
             For a version number of your choice, run the "ci" workflow by hand
             on main and enter it there.
   --console <dir>
-            publish: the console to ship, built from <sha> and signed. Only
-            GitHub Actions has the key that signs it. Not needed with --dry-run.
+            the console to ship, built from <sha> and signed.
+  --members <dir>
+            the member programs to ship, as <os>-<arch>/<program>, built from <sha>
+            with OC_SIGNED_RELEASE_MARK=1, and members.signed beside them.
+            Only GitHub Actions has the key that signs these for OffiCraft.
+  list-members, list-files
+            print the one line that frontend/scripts/sign-file-list.mjs signs: the
+            member programs in <dir>, or the output dir's files of <tag>.
   promote   flip an existing, verified prerelease to the final release.
             Rebuilds nothing. Reads back that the flip landed.
   --notes <file>
@@ -226,8 +265,9 @@ usage:
             promote: required exactly when <file> has no announcement
             section, refused when it has one.
 
-  --dry-run publish: stop after artifact verification and print the upload
-            command; without --console the console is unsigned. promote:
+  --dry-run publish: rehearse the build instead, on a Mac, and print the upload
+            command; without --console or --members those are built here and not
+            signed. promote:
             verify the notes file, the prerelease and its current notes, print
             the notes it would write and the flip command; write and flip
             nothing.
@@ -247,64 +287,124 @@ require_tag_shape() {
 }
 
 # ── artifact naming, in ONE place ────────────────────────────────────────────
-# publish builds these and promote re-verifies them, so the expected asset set
+# build makes these, publish uploads them and promote re-verifies them, so the expected asset set
 # must have exactly one definition. Drift between "what we upload" and "what we
 # check for" is otherwise invisible.
-# darwin-arm64 is the host platform publish is gated to: its ocserverd is bin/build's
+# darwin-arm64 is the host platform build is gated to: its ocserverd is bin/build's
 # native .deploy/ocserverd, every other entry is cross-built.
 . "$ROOT/bin/lib/member-platforms.sh"
 RELEASE_PLATFORMS="${OC_MEMBER_PLATFORMS//\//-}"
 
-asset_names() { # asset_names <tag>
+signed_names() { # signed_names <tag> — the files release.signed lists
   local p
   for p in $RELEASE_PLATFORMS; do
     printf '%s\n' "officraft-$1-$p.tar.gz"
   done
-  printf '%s\n' "install.sh" "checksums.txt"
+  printf '%s\n' "install.sh"
+}
+
+asset_names() { # asset_names <tag>
+  signed_names "$1"
+  printf '%s\n' "checksums.txt" "release.signed"
+}
+
+member_names() { # the programs members.signed lists
+  local p
+  for p in $RELEASE_PLATFORMS; do
+    printf '%s\n' "$p/ocwarden" "$p/ocagent"
+  done
+}
+
+# file_list <folder> <name>... — those files as the one line a signer takes; the
+# form is described in frontend/scripts/console-file-list.mjs.
+file_list() {
+  local dir="$1" name sha line=""
+  shift
+  for name in "$@"; do
+    sha="$(shasum -a 256 "$dir/$name")" || die "$dir holds no $name."
+    line="$line${line:+ }${sha%% *}=/$name"
+  done
+  printf '%s\n' "$line"
+}
+
+cmd_list_members() {
+  [[ $# -eq 1 ]] || usage
+  # shellcheck disable=SC2046
+  file_list "$1" $(member_names)
+}
+
+cmd_list_files() {
+  [[ $# -eq 1 ]] || usage
+  require_tag_shape "$1"
+  # shellcheck disable=SC2046
+  file_list "$OUT" $(signed_names "$1")
+}
+
+# parse_release_args <subcommand> <the options it takes> <arguments> — fills TAG,
+# SHA, SHORT, CONSOLE, MEMBERS, DRY and NO_SETTLE, which the caller declares.
+parse_release_args() {
+  local sub="$1" takes=" $2 " target=""
+  shift 2
+  while [[ $# -gt 0 ]]; do
+    [[ "$takes" == *" $1 "* ]] || { echo "[release] unknown $sub argument: $1" >&2; usage; }
+    case "$1" in
+      --dry-run)   DRY=1;       shift; continue ;;
+      --no-settle) NO_SETTLE=1; shift; continue ;;
+    esac
+    [[ $# -ge 2 && -n "$2" && "$2" != -* ]] || { echo "[release] $1 needs a value" >&2; usage; }
+    case "$1" in
+      --beta)    TAG="$2" ;;
+      --target)  target="$2" ;;
+      --console) CONSOLE="$2" ;;
+      --members) MEMBERS="$2" ;;
+    esac
+    shift 2
+  done
+  [[ -n "$TAG"    ]] || { echo "[release] $sub needs --beta <tag>" >&2; usage; }
+  [[ -n "$target" ]] || { echo "[release] $sub needs --target <sha>" >&2; usage; }
+  require_tag_shape "$TAG"
+  # --target is resolved HERE, against the source repo, so a typo dies before a
+  # build rather than after an upload.
+  SHA="$(git -C "$SRC" rev-parse --verify "${target}^{commit}" 2>/dev/null)" \
+    || die "--target '$target' does not resolve to a commit in $SRC." 2
+  SHORT="$(git -C "$SRC" rev-parse --short "$SHA")"
+  if [[ -n "$CONSOLE" ]]; then
+    [[ -d "$CONSOLE" ]] || die "--console '$CONSOLE' is not a folder." 2
+    CONSOLE="$(cd "$CONSOLE" && pwd)"
+  fi
+  if [[ -n "$MEMBERS" ]]; then
+    [[ -d "$MEMBERS" ]] || die "--members '$MEMBERS' is not a folder." 2
+    MEMBERS="$(cd "$MEMBERS" && pwd)"
+  fi
+}
+
+# unsigned_die <tag> <what is missing> — with the way to get a signed release.
+unsigned_die() {
+  die "$2 Nothing was built or published.
+  Only GitHub Actions has the key that signs a release. To publish main's newest commit under a version of your choice, run the ci workflow there:
+    gh workflow run ci.yml --repo $GH_REPO --ref main -f version=$1
+  To rehearse the build without a signature, use publish --dry-run." 2
 }
 
 # ═══════════════════════════════════════════════════════════════════════════
-# publish
+# build
 # ═══════════════════════════════════════════════════════════════════════════
-cmd_publish() {
-  local TAG="" TARGET="" CONSOLE="" DRY=0 NO_SETTLE=0
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-      --beta)       TAG="${2:-}";    shift 2 ;;
-      --target)     TARGET="${2:-}"; shift 2 ;;
-      --console)
-        [[ $# -ge 2 && -n "$2" && "$2" != -* ]] || { echo "[release] --console needs a folder" >&2; usage; }
-        CONSOLE="$2"; shift 2 ;;
-      --dry-run)    DRY=1;           shift ;;
-      --no-settle)  NO_SETTLE=1;     shift ;;
-      *) echo "[release] unknown publish argument: $1" >&2; usage ;;
-    esac
-  done
-  [[ -n "$TAG"    ]] || { echo "[release] publish needs --beta <tag>" >&2; usage; }
-  [[ -n "$TARGET" ]] || { echo "[release] publish needs --target <sha>" >&2; usage; }
-  require_tag_shape "$TAG"
+cmd_build() {
+  local TAG="" SHA="" SHORT="" CONSOLE="" MEMBERS="" DRY=0 NO_SETTLE=0
+  parse_release_args build "--beta --target --console --members" "$@"
+  [[ -n "$CONSOLE" && -n "$MEMBERS" ]] \
+    || unsigned_die "$TAG" "build needs --console <dir> and --members <dir>, both signed: without them the page on the static host could not open this release's console, and machines would refuse its programs."
+  build_release
+  say "built: $TAG at $SHORT in $OUT. Next: sign the list 'bin/release list-files $TAG' prints, put the result there as release.signed, then bin/release check."
+}
 
-  # 1. gates. --target is resolved HERE, against the source repo, so a typo dies
-  #    before a build rather than after an upload.
-  local SHA SHORT
-  SHA="$(git -C "$SRC" rev-parse --verify "${TARGET}^{commit}" 2>/dev/null)" \
-    || die "--target '$TARGET' does not resolve to a commit in $SRC." 2
-  SHORT="$(git -C "$SRC" rev-parse --short "$SHA")"
+# build_release — steps 1 to 5 with the caller's TAG, SHA, SHORT, CONSOLE, MEMBERS.
+build_release() {
   if [[ "$(uname -s)" != "Darwin" || "$(uname -m)" != "arm64" ]]; then
     die "release builds run on darwin/arm64 (the darwin-arm64 asset is built natively)."
   fi
 
-  if [[ -n "$CONSOLE" ]]; then
-    [[ -d "$CONSOLE" ]] || die "--console '$CONSOLE' is not a folder." 2
-    CONSOLE="$(cd "$CONSOLE" && pwd)"
-  elif [[ "$DRY" == 0 ]]; then
-    die "without --console <dir> this release's console would be unsigned and the page on the static host could not open it. Nothing was built or published.
-  Only GitHub Actions has the key that signs it. To publish main's newest commit under a version of your choice, run the ci workflow there:
-    gh workflow run ci.yml --repo $GH_REPO --ref main -f version=$TAG
-  To rehearse without a signed console, add --dry-run." 2
-  fi
-
-  say "publish $TAG (prerelease) from $SHORT ($SHA)"
+  say "build $TAG from $SHORT ($SHA)"
 
   # 2. staging worktree at exactly $SHA. Detached, throwaway, removed on exit.
   #    `git worktree add` refuses to reuse an existing path, so leftovers are a
@@ -333,18 +433,23 @@ cmd_publish() {
   if [[ -n "$CONSOLE" ]]; then
     verify_console "--console" "$SHA" "$CONSOLE"
   fi
+  if [[ -n "$MEMBERS" ]]; then
+    [[ -f "$MEMBERS/members.signed" ]] || fail_item signed-members "--members: the folder has no members.signed"
+    local FILES
+    FILES="$(cmd_list_members "$MEMBERS")"
+    verify_file_list signed-members "--members" "$SHA" "$FILES" members < "$MEMBERS/members.signed"
+  fi
 
   # 3. build. bin/build owns the embed ordering (SPA -> webdist, seeds ->
-  #    seedsdist, fresh ocwarden/ocagent -> bindist, then the ocserverd build
-  #    that embeds all three). There is exactly ONE builder — no signed variant
-  #    (T-0398).
+  #    seedsdist, ocwarden/ocagent -> bindist, then the ocserverd build that embeds
+  #    all three). There is exactly ONE builder.
   local BUILDER="bin/build"
   local CROSS="" p
   for p in $RELEASE_PLATFORMS; do
     [[ "$p" == darwin-arm64 ]] || CROSS="${CROSS:+$CROSS }${p/-//}"
   done
   say "build: OC_APP_VERSION=$TAG OC_BUILD_CROSS_PLATFORMS=\"$CROSS\" bash $BUILDER (in the staging worktree)"
-  ( cd "$STAGE" && OC_CONSOLE_DIST="$CONSOLE" OC_APP_VERSION="$TAG" OC_BUILD_CROSS_PLATFORMS="$CROSS" bash "$STAGE/$BUILDER" ) \
+  ( cd "$STAGE" && OC_CONSOLE_DIST="$CONSOLE" OC_MEMBERS_DIST="$MEMBERS" OC_APP_VERSION="$TAG" OC_BUILD_CROSS_PLATFORMS="$CROSS" bash "$STAGE/$BUILDER" ) \
     || die "the release build failed — nothing was uploaded."
 
   # 4. package. bindist still holds the exact ocwarden/ocagent builds that were
@@ -377,6 +482,7 @@ cmd_publish() {
   # bootstrap downloads THIS file) — publish the SAME bytes that went in the tarballs.
   cp "$STAGE/bin/install.sh" "$OUT/install.sh"
   chmod +x "$OUT/install.sh"
+  # Stations older than release.signed, and install.sh, read this file.
   ( cd "$OUT" && shasum -a 256 "${TARBALLS[@]}" install.sh > checksums.txt )
 
   # 5. verify the artifacts BEFORE any upload.
@@ -386,13 +492,42 @@ cmd_publish() {
   else
     say "⚠️  NO --console: the console in these artifacts is NOT signed, and publish would refuse to release them."
   fi
+  if [[ -n "$MEMBERS" ]]; then
+    verify_packaged_members "$TAG" "$SHA"
+  else
+    say "⚠️  NO --members: the member programs in these artifacts are NOT signed, and publish would refuse to release them."
+  fi
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# check
+# ═══════════════════════════════════════════════════════════════════════════
+cmd_check() {
+  local TAG="" SHA="" SHORT="" CONSOLE="" MEMBERS="" DRY=0 NO_SETTLE=0
+  parse_release_args check "--beta --target" "$@"
+  # A program can read the environment of the script that started it, so removing
+  # the token for the program alone would not keep it away.
+  [[ -z "${GITHUB_TOKEN:-}${GH_TOKEN:-}" ]] \
+    || die "check runs the programs that were just built, so it must not have GITHUB_TOKEN or GH_TOKEN in its environment." 2
+  verify_signed_release "$TAG" "$SHA" "$SHORT"
+  check_with_programs "$TAG"
+  say "checked: $TAG at $SHORT is signed, and its own programs accept it and refuse every changed file"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# publish
+# ═══════════════════════════════════════════════════════════════════════════
+cmd_publish() {
+  local TAG="" SHA="" SHORT="" CONSOLE="" MEMBERS="" DRY=0 NO_SETTLE=0
+  parse_release_args publish "--beta --target --console --members --dry-run --no-settle" "$@"
 
   local -a ASSETS=()
   local a
   while IFS= read -r a; do ASSETS+=("$OUT/$a"); done < <(asset_names "$TAG")
 
   if [[ "$DRY" == 1 ]]; then
-    say "DRY RUN — artifacts verified, NOTHING uploaded. The upload step would be:"
+    build_release
+    say "DRY RUN — artifacts verified, NOTHING uploaded. Once release.signed is there, the upload step would be:"
     say "  gh release create $TAG --repo $GH_REPO --prerelease --target $SHA \\"
     say "    --title \"OffiCraft $TAG\" --notes \"...\" ${ASSETS[*]}"
     if [[ "$NO_SETTLE" == 1 ]]; then
@@ -402,6 +537,16 @@ cmd_publish() {
     fi
     return 0
   fi
+
+  [[ -z "$CONSOLE$MEMBERS" ]] \
+    || die "publish uploads what 'bin/release build' left in $OUT and builds nothing: --console and --members belong to build, or to publish --dry-run." 2
+  [[ -s "$OUT/release.signed" ]] \
+    || unsigned_die "$TAG" "$OUT holds no release.signed: a release without it would be refused by every station."
+
+  say "publish $TAG (prerelease) from $SHORT ($SHA)"
+  # The gate again: this is another job than the build, and may be run alone.
+  run_release_ci "$SHA" "$SHORT"
+  verify_signed_release "$TAG" "$SHA" "$SHORT"
 
   # 6. upload — ONE call with all assets, so no partial release can exist.
   say "upload: one gh release create with ${#ASSETS[@]} assets"
@@ -915,7 +1060,7 @@ macos-e2e"
 # unique directory whose creation is `mkdir` without -p, so a name collision is a
 # hard error rather than a run quietly adopting somebody else's verdict.
 #
-# NULL IS RE-READ. auto-beta `needs:` every gate job, so here a null cannot mean
+# NULL IS RE-READ. Both jobs that ask `needs:` every gate job, so here a null cannot mean
 # "still running": it is the jobs endpoint lagging (finished jobs have been
 # measured reading null minutes after completing). When null conclusions are the
 # ONLY defect, the job list is re-read up to CI_TRIES times, CI_SLEEP apart, and
@@ -933,10 +1078,10 @@ macos-e2e"
 # outage of the shipping path, not a false green.
 #
 # So the request authenticates whenever a token is reachable — GITHUB_TOKEN (the
-# runner exports it) or GH_TOKEN (what the auto-beta step already sets) — and
+# runner exports it) or GH_TOKEN (what the workflow's steps set) — and
 # falls back to anonymous when neither is set, which is what keeps a hand-run
-# `bin/release` working on a laptop with no credentials. ⚠️ `auto-beta` must
-# therefore declare `actions: read` ALONGSIDE `contents: write`: a job-level
+# `bin/release` working on a laptop with no credentials. ⚠️ build-release and
+# auto-beta must therefore declare `actions: read` ALONGSIDE `contents`: a job-level
 # permissions block REPLACES the set wholesale, so without that key `actions` is
 # `none` and the token is worse than no token at all.
 #
@@ -966,7 +1111,7 @@ macos-e2e"
 # says only which mode was used.
 #
 # 🔴 THE ONE PATH WITH NO VERDICT: A HAND-RUN PUBLISH. In practice a rehearsal:
-# without a console signed in Actions nothing but a --dry-run gets this far.
+# without the lists signed in Actions nothing but a --dry-run gets this far.
 # Outside Actions there is no GITHUB_RUN_ID, hence no round of this commit's own to read, and the owner
 # ruled on card rc-538d9ca1ad1d that this WARNS AND PUBLISHES rather than
 # refusing. That is a real cost, accepted explicitly: a publish run by hand
@@ -1054,7 +1199,7 @@ run_release_ci() {
   # would then be parsed as a verdict. A rejected token is NOT retried
   # anonymously — see the ruling in the header above.
   run_json="$(gh_api_get "$api/repos/$GH_REPO/actions/runs/$run_id" 2>/dev/null)" \
-    || fail_item release-ci "could not read GitHub Actions run $run_id from $GH_REPO using $authnote — this publish is inside a run whose verdict it cannot read, which is not permission to ship. If the token was rejected, check that auto-beta still declares \`actions: read\` next to \`contents: write\` (a job-level permissions block replaces the set wholesale)."
+    || fail_item release-ci "could not read GitHub Actions run $run_id from $GH_REPO using $authnote — this publish is inside a run whose verdict it cannot read, which is not permission to ship. If the token was rejected, check that this job still declares \`actions: read\` (a job-level permissions block replaces the set wholesale)."
   printf '%s\n' "$run_json" > "$dir/run.json"
 
   local ci_read=0 still_null
@@ -1148,7 +1293,7 @@ verify_artifacts() {
   while IFS= read -r f; do
     [[ -f "$OUT/$f" ]] || fail_item artifact-present "expected artifact $f is missing from $OUT."
     [[ -s "$OUT/$f" ]] || fail_item artifact-nonempty "artifact $f is empty."
-  done < <(asset_names "$TAG")
+  done < <(signed_names "$TAG"; echo checksums.txt)
 
   local p
   for p in $RELEASE_PLATFORMS; do
@@ -1160,10 +1305,10 @@ verify_artifacts() {
   # makes install.sh refuse that platform; an empty file is how its sha256 step
   # would start silently passing on nothing.
   local lines want_lines
-  want_lines="$(asset_names "$TAG" | grep -cvx checksums.txt)"
+  want_lines="$(signed_names "$TAG" | grep -c .)"
   lines="$(awk 'NF' "$OUT/checksums.txt" | wc -l | tr -d '[:space:]')"
   [[ "$lines" == "$want_lines" ]] \
-    || fail_item checksums-scope "checksums.txt has $lines entries; expected exactly $want_lines ($(asset_names "$TAG" | grep -vx checksums.txt | paste -sd' ' -))."
+    || fail_item checksums-scope "checksums.txt has $lines entries; expected exactly $want_lines ($(signed_names "$TAG" | paste -sd' ' -))."
   ( cd "$OUT" && shasum -a 256 -c checksums.txt >/dev/null 2>&1 ) \
     || fail_item checksums-match "shasum -c checksums.txt FAILED — the published digests do not match the published files."
   say "  checksums OK ($want_lines entries, shasum -c clean)"
@@ -1235,12 +1380,11 @@ for m in tarfile.open(sys.argv[1]).getmembers(): print(m.name)' "$OUT/$NAME.tar.
   # `go version -m` reads the LINKER FLAGS, not the bytes: `ocagent version` would
   # need the artifact to be executable on this host, and a grep for the sha would
   # match the auto-embedded vcs.revision (cli/ocagent has no -buildvcs=false).
-  # ⚠️ $SHORT and the stamp must abbreviate to the SAME LENGTH, and they do only
-  # because $STAGE is `git worktree add`-ed from $SRC and therefore shares its
-  # object database — git picks the abbreviation from the object count, and a
-  # clone of the same commit really does abbreviate differently (measured: 7 vs 8
-  # characters for the same sha). If $STAGE ever becomes a clone, this comparison
-  # starts failing on a correctly stamped binary.
+  # ⚠️ $SHORT and the stamp must abbreviate to the SAME LENGTH, and git picks the
+  # length from the object count: a shallow clone of the same commit really does
+  # abbreviate differently (measured: 7 vs 8 characters for the same sha). $STAGE
+  # shares $SRC's objects; a --members folder built in another clone needs that
+  # clone to be a full one too, which is why build-members fetches everything.
   local agent_ldflags
   agent_ldflags="$(go version -m "$vdir/$NAME/ocagent" 2>/dev/null | grep -F -- '-ldflags' || true)"
   [[ -n "$agent_ldflags" ]] \
@@ -1274,6 +1418,123 @@ verify_packaged_consoles() {
     name="officraft-$TAG-$p"
     tar -xzOf "$OUT/$name.tar.gz" "$name/ocserverd" | verify_console "$name" "$SHA" || exit $?
   done
+}
+
+# verify_file_list <item> <what> <sha> <file list> <members | release <tag>> — the
+# signed list on stdin: signed by a key <sha> itself lists, and naming exactly
+# these files.
+verify_file_list() {
+  local ITEM="$1" WHAT="$2" SHA="$3" FILES="$4" keys said
+  shift 4
+  keys="$(git -C "$SRC" show "$SHA:frontend/frame/keys.js")" \
+    || fail_item "$ITEM" "$SHA has no frontend/frame/keys.js, so there is no public key to check a signature against."
+  said="$(OC_FRAME_KEYS_JS="$keys" OC_WANT_FILES="$FILES" node "$ROOT/frontend/scripts/verify-file-list.mjs" "$@" 2>&1)" \
+    || fail_item "$ITEM" "$WHAT: $said"
+  say "  $WHAT: signed $1 list OK ($said)"
+}
+
+# verify_packaged_members <tag> <sha> — the member list inside every platform's
+# ocserverd against the programs all the tarballs ship, and that each ocwarden is
+# one that asks for signatures: one without the mark works the same and would never
+# check anything.
+verify_packaged_members() {
+  local TAG="$1" SHA="$2" p name dir files flags
+  dir="$(mktemp -d -t oc-release-members.XXXXXX)"
+  for p in $RELEASE_PLATFORMS; do
+    name="officraft-$TAG-$p"
+    mkdir "$dir/$p"
+    tar -xzf "$OUT/$name.tar.gz" -C "$dir/$p" --strip-components 1 "$name/ocserverd" "$name/ocwarden" "$name/ocagent"
+    flags="$(go version -m "$dir/$p/ocwarden" 2>/dev/null | grep -F -- '-ldflags' || true)"
+    [[ " ${flags//\"/ } " == *" -X main.signedRelease=1 "* ]] \
+      || fail_item warden-mark "$name: ocwarden was not built with -X main.signedRelease=1 (its -ldflags: ${flags:-<none>}), so it would take unsigned updates."
+  done
+  files="$(cmd_list_members "$dir")"
+  for p in $RELEASE_PLATFORMS; do
+    verify_file_list signed-members "officraft-$TAG-$p" "$SHA" "$files" members < "$dir/$p/ocserverd"
+  done
+  rm -rf "$dir"
+}
+
+# verify_signed_release <tag> <sha> <short> — the whole output dir, without running
+# anything in it.
+verify_signed_release() {
+  local TAG="$1" SHA="$2" SHORT="$3" files
+  [[ -s "$OUT/release.signed" ]] || fail_item signed-release "$OUT holds no release.signed."
+  files="$(cmd_list_files "$TAG")"
+  verify_file_list signed-release "release.signed" "$SHA" "$files" release "$TAG" < "$OUT/release.signed"
+  verify_artifacts "$TAG" "$SHA" "$SHORT"
+  verify_packaged_consoles "$TAG" "$SHA"
+  verify_packaged_members "$TAG" "$SHA"
+}
+
+# check_with_programs <tag> — the release judged by its own programs, the ones for
+# this computer: a station and ocwarden run this same code on the next release.
+check_with_programs() {
+  local TAG="$1" platform name work f
+  case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64)  platform=darwin-arm64 ;;
+    Linux-x86_64)  platform=linux-amd64 ;;
+    Linux-aarch64) platform=linux-arm64 ;;
+    *) die "this release has no programs for $(uname -s) $(uname -m), so check cannot run here." ;;
+  esac
+  name="officraft-$TAG-$platform"
+  work="$(mktemp -d -t oc-release-check.XXXXXX)"
+  mkdir "$work/home" "$work/release" "$work/members"
+  tar -xzf "$OUT/$name.tar.gz" -C "$work" --strip-components 1 "$name/ocserverd" "$name/ocwarden"
+  while IFS= read -r f; do cp "$OUT/$f" "$work/release/$f"; done < <(signed_names "$TAG"; echo release.signed)
+
+  must_accept check-release "$work" ocserverd check-release "$TAG" "$work/release"
+  while IFS= read -r f; do
+    must_refuse check-release "$work" "$work/release/$f" ocserverd check-release "$TAG" "$work/release"
+  done < <(signed_names "$TAG"; echo release.signed)
+  must_accept check-release "$work" ocserverd check-release "$TAG" "$work/release"
+
+  must_accept export-members "$work" ocserverd export-members "$work/members"
+  must_accept check-members "$work" ocwarden check-members "$work/members"
+  while IFS= read -r f; do
+    must_refuse check-members "$work" "$work/members/$f" ocwarden check-members "$work/members"
+  done < <(member_names; echo members.signed)
+  must_accept check-members "$work" ocwarden check-members "$work/members"
+  rm -rf "$work"
+}
+
+# run_built <work> <program> <args> — sets SAID and SAID_RC. The bare environment
+# and the empty home keep it off this computer's own OffiCraft.
+run_built() {
+  local work="$1" program="$2"
+  shift 2
+  SAID_RC=0
+  SAID="$(env -i HOME="$work/home" PATH=/usr/bin:/bin "$work/$program" "$@" 2>&1 </dev/null)" || SAID_RC=$?
+}
+
+must_accept() { # must_accept <item> <work> <program> <args>
+  local item="$1" SAID SAID_RC
+  shift
+  run_built "$@"
+  [[ "$SAID_RC" == 0 ]] || fail_item "$item" "the $2 of this release refused it (exit $SAID_RC): $SAID"
+  say "  $2 $3 accepted: $SAID"
+}
+
+# must_refuse <item> <work> <file> <program> <args> — with one byte of <file>
+# changed. Only exit 1 is a refusal: a crash or an unknown command is not one.
+must_refuse() {
+  local item="$1" work="$2" file="$3" SAID SAID_RC
+  shift 3
+  flip_byte "$file"
+  run_built "$work" "$@"
+  flip_byte "$file"
+  [[ "$SAID_RC" == 1 && -n "$SAID" ]] \
+    || fail_item "$item" "the $1 of this release did not refuse ${file##*/} with one byte changed (exit $SAID_RC): ${SAID:-<said nothing>}"
+  say "  $1 $2 refused a changed ${file#"$work"/*/}: $SAID"
+}
+
+flip_byte() { # flip_byte <file> — one bit in its middle; twice restores the file
+  chmod u+w "$1"
+  python3 -I -c 'import sys
+with open(sys.argv[1], "r+b") as f:
+    at = f.seek(0, 2) // 2
+    f.seek(at); byte = f.read(1)[0]
+    f.seek(at); f.write(bytes([byte ^ 1]))' "$1"
 }
 
 # verify_stored_release <tag> <expected-target-or-empty> <prerelease|final> <expected-latest-or-empty: true|false>
@@ -1416,6 +1677,8 @@ for a in (rel.get("assets") or []):
     by_name[a.get("name")] = a
 want = [n for n in os.environ["WANT_ASSETS"].splitlines() if n]
 for n in want:
+    if n == "release.signed" and n not in by_name:
+        fail("release-unsigned", "%s has no release.signed, the signed list of its files. It was published before releases had one, or its upload is incomplete. Every station that checks signatures would refuse it, and nothing here can sign it afterwards: publish a new beta and use that one." % tag)
     if n not in by_name:
         fail("asset-present", "%s is missing asset %r (has: %s) - a half-populated release 404s the documented install command." % (tag, n, ", ".join(sorted(str(k) for k in by_name)) or "none"))
     state = by_name[n].get("state")
@@ -1549,8 +1812,12 @@ fi
 SUB="${1:-}"
 shift || true
 case "$SUB" in
+  build)   cmd_build "$@" ;;
+  check)   cmd_check "$@" ;;
   publish) cmd_publish "$@" ;;
   promote) cmd_promote "$@" ;;
+  list-members) cmd_list_members "$@" ;;
+  list-files)   cmd_list_files "$@" ;;
   ""|-h|--help|help) usage ;;
   # LEGACY `bin/release <tag>` — refuse LOUDLY, never silently reinterpret.
   # The old command built from whatever the current worktree's HEAD was and only
@@ -1565,12 +1832,12 @@ case "$SUB" in
 [release]
 [release] It built from the CURRENT worktree HEAD and only printed a
 [release] 'gh release create' line for you to paste - no artifact verification,
-[release] no read-back, no check that the station ever moved. Publishing is now
-[release] one command that owns the whole arc:
+[release] no read-back, no check that the station ever moved. A beta is now built,
+[release] signed and published by the ci workflow on main, under a version you give:
 [release]
-[release]   bin/release publish --beta $SUB --target <sha> --console <dir>
+[release]   gh workflow run ci.yml --repo $GH_REPO --ref main -f version=$SUB
 [release]
-[release] Rehearse it first with --dry-run (builds + verifies, uploads nothing):
+[release] Rehearse the build on a Mac with --dry-run (builds + verifies, uploads nothing):
 [release]
 [release]   bin/release publish --beta $SUB --target <sha> --dry-run
 [release]

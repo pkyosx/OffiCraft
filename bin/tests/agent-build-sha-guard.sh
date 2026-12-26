@@ -21,6 +21,11 @@
 # distinguish them: the suite stays green with the flag deleted. That is what this
 # guard buys, and it is the whole reason it is a shell script.
 #
+# The second link-time variable, main.signedRelease in ocwarden, is pinned here too:
+# only a release build sets it, it is the same in every release, and no commit is in
+# that ocwarden, so one whose code did not change stays the same file. Without it a
+# machine takes unsigned updates, and that looks like everything working.
+#
 # It also pins the ONE binary that must NOT be stamped, and this guard is the ONLY
 # thing that does. cli/officraft is the one committed prebuilt
 # (dist/officraft/officraft); its -trimpath -buildvcs=false keep the git revision
@@ -242,6 +247,92 @@ else
     fi
   fi
 fi
+
+# ═════════════════════════════════════════════════════════════════════════════
+# 11–13. The release settings of bin/build-bindist, in a repository of its own: a
+# plain checkout like a runner's, where go writes the commit into a program unless it
+# is told not to, and where a second commit can be made.
+same() { # same <what> <expected> <actual>
+  if [[ "$2" == "$3" ]]; then ok "$1"; else bad "$1 (want '$2', got '$3')"; fi
+}
+RTMP="$(mktemp -d -t oc-release-members.XXXXXX)"
+trap 'rm -rf "$RTMP" "${BUILD_LOG:-}" "${REBUILT_ANCHOR:-}"' EXIT
+REPO="$RTMP/repo"
+mkdir "$REPO"
+(cd "$ROOT" && git ls-files -co --exclude-standard bin/build-bindist bin/lib cli shared dist/officraft spec/mcp-catalog.json server/ocserverd/bindist \
+  | while IFS= read -r f; do [[ ! -f "$f" ]] || printf '%s\n' "$f"; done | tar -cf - -T - | tar -xf - -C "$REPO")
+commit() { git -C "$REPO" -c user.name=guard -c user.email=guard@example.invalid -c commit.gpgsign=false commit -q --allow-empty -m "$1"; }
+git -C "$REPO" init -q && git -C "$REPO" add bin cli shared dist spec && git -C "$REPO" add -f server && commit one
+STAGED="$REPO/server/ocserverd/bindist"
+stage() { OUT="$(cd "$REPO" && env "$@" bash bin/build-bindist 2>&1)"; RC=$?; }
+ldflags() { go version -m "$1" | sed -n 's/^.*build.-ldflags=//p'; }
+warden_flags() { local w; for w in "$STAGED"/*/ocwarden; do printf '%s %s\n' "$(basename "$(dirname "$w")")" "$(ldflags "$w")"; done; }
+
+# ── 11. the mark is in a release build and in no other ──────────────────────
+stage A=1
+[[ "$RC" == 0 ]] || bad "bin/build-bindist failed in a plain checkout: $(tail -3 <<<"$OUT")"
+same "an ocwarden built without the release setting carries no mark: a station built from source has no signature to give it" \
+  'darwin-arm64 "-s -w"
+linux-amd64 "-s -w"
+linux-arm64 "-s -w"' "$(warden_flags)"
+same "…and there is no members.signed" "no" "$([[ -e "$STAGED/members.signed" ]] && echo yes || echo no)"
+stage OC_SIGNED_RELEASE_MARK=1
+[[ "$RC" == 0 ]] || bad "bin/build-bindist failed with OC_SIGNED_RELEASE_MARK=1: $(tail -3 <<<"$OUT")"
+same "a release's ocwarden carries exactly the fixed mark on every platform, and nothing of the commit" \
+  'darwin-arm64 "-s -w -X main.signedRelease=1"
+linux-amd64 "-s -w -X main.signedRelease=1"
+linux-arm64 "-s -w -X main.signedRelease=1"' "$(warden_flags)"
+# The linker says nothing when -X names a variable that does not exist.
+(cd "$REPO/cli/ocwarden" && GOWORK=off go build -ldflags="-X main.signedRelease=1" -o "$RTMP/warden" ./...) >/dev/null 2>&1
+same "…and it lands in a variable that ocwarden has and uses" "1" "$(go tool nm "$RTMP/warden" 2>/dev/null | grep -c ' main\.signedRelease\.str$')"
+stage OC_SIGNED_RELEASE_MARK=v1.2.3
+same "any other mark is refused, a version for example" \
+  "1 build-bindist: OC_SIGNED_RELEASE_MARK is 'v1.2.3'; the only mark is 1" "$RC $OUT"
+
+# ── 12. two releases with the same code have the same ocwarden ──────────────
+cp -R "$STAGED" "$RTMP/first"
+commit two
+stage OC_SIGNED_RELEASE_MARK=1
+for plat in darwin-arm64 linux-amd64 linux-arm64; do
+  same "$plat: the next commit's release has the same ocwarden and anchor, byte for byte, and another ocagent" "same same differs" \
+    "$(for b in ocwarden officraft ocagent; do cmp -s "$RTMP/first/$plat/$b" "$STAGED/$plat/$b" && echo same || echo differs; done | paste -sd' ' -)"
+done
+same "…with the committed anchor for macOS" "0" "$(cmp -s "$ROOT/dist/officraft/officraft" "$STAGED/darwin-arm64/officraft"; echo $?)"
+
+# ── 13. OC_MEMBERS_DIST stages what was signed, untouched ───────────────────
+MEMBERS="$RTMP/first"
+echo signed > "$MEMBERS/members.signed"
+echo stray > "$MEMBERS/stray"; chmod 644 "$MEMBERS"/*/*
+refused() { # refused <what> <message> <members folder>
+  local before
+  before="$(cd "$STAGED" && find . -type f -exec shasum {} +)"
+  stage OC_MEMBERS_DIST="$3"
+  same "$1 is refused, and nothing that was staged is touched" "1 build-bindist: $2|same" \
+    "$RC $OUT|$([[ "$(cd "$STAGED" && find . -type f -exec shasum {} +)" == "$before" ]] && echo same || echo touched)"
+}
+refused "a folder without members.signed" "OC_MEMBERS_DIST=$REPO/bin holds no members.signed" "$REPO/bin"
+cp -R "$MEMBERS" "$RTMP/partial"; mv "$RTMP/partial/linux-arm64/ocagent" "$RTMP/moved"
+refused "a folder that lacks a program" "OC_MEMBERS_DIST=$RTMP/partial holds no linux-arm64/ocagent" "$RTMP/partial"
+cp "$MEMBERS/linux-arm64/officraft" "$RTMP/partial/linux-arm64/ocagent"; cp "$MEMBERS/linux-amd64/ocagent" "$RTMP/partial/linux-arm64/ocwarden"
+stage OC_MEMBERS_DIST="$RTMP/partial"
+same "a program of another platform is refused by its name" "1 1" "$RC $(grep -cF "$RTMP/partial/linux-arm64/ocwarden is not a linux/arm64 executable" <<<"$OUT")"
+cp -R "$MEMBERS" "$RTMP/anchor"; echo x >> "$RTMP/anchor/darwin-arm64/officraft"
+refused "another macOS anchor than the committed one" \
+  "$RTMP/anchor/darwin-arm64/officraft is not the committed dist/officraft/officraft, whose bytes every Mac's permissions belong to" "$RTMP/anchor"
+echo signed > "$STAGED/members.signed"
+refused "the folder this script empties" \
+  "OC_MEMBERS_DIST=server/ocserverd/bindist is inside server/ocserverd/bindist, which this script empties; copy it somewhere else first" server/ocserverd/bindist
+stage OC_MEMBERS_DIST="$MEMBERS"
+same "the given programs are staged byte for byte with their list and the catalog, and nothing else" \
+  "0 ./.gitkeep ./darwin-arm64/ocagent ./darwin-arm64/ocwarden ./darwin-arm64/officraft ./linux-amd64/ocagent ./linux-amd64/ocwarden ./linux-amd64/officraft ./linux-arm64/ocagent ./linux-arm64/ocwarden ./linux-arm64/officraft ./mcp-catalog.json ./members.signed" \
+  "$RC $(cd "$STAGED" && find . -type f | LC_ALL=C sort | paste -sd' ' -)"
+same "…each the same bytes as in the folder" "Only in $MEMBERS: stray" \
+  "$(diff -r "$MEMBERS" "$STAGED" | grep -vE ': (\.gitkeep|mcp-catalog\.json)$')"
+same "…executable again, which a workflow artifact does not keep" "9" "$(find "$STAGED" -type f -perm -111 | grep -c .)"
+same "…and this host's anchor is the one a local build of ocwarden would embed" "0" \
+  "$(cmp -s "$MEMBERS/$(go env GOOS)-$(go env GOARCH)/officraft" "$REPO/cli/ocwarden/anchordist/officraft"; echo $?)"
+stage A=1
+same "a build without the setting leaves no members.signed behind" "0 no" "$RC $([[ -e "$STAGED/members.signed" ]] && echo yes || echo no)"
 
 echo "ocagent build-sha stamp contract tests: $PASS ok, $FAIL failed"
 [[ "$FAIL" == "0" ]]
