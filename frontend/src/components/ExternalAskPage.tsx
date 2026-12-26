@@ -412,8 +412,8 @@ function AskAnswered({ card }: { card: ExternalCardView }) {
           <span>{line}</span>
         </div>
       ))}
-      {(answer?.attachments ?? []).map((file) => (
-        <div className="ask__answer-line" key={file.id} data-testid="ask-sent-file">
+      {(answer?.attachments ?? []).map((file, i) => (
+        <div className="ask__answer-line" key={i} data-testid="ask-sent-file">
           <PaperclipIcon size={18} aria-hidden="true" />
           <span>{file.filename}</span>
         </div>
@@ -503,10 +503,18 @@ const sameAnswer = (stored: ExternalCardAnswerView, sent: SentAnswer) =>
   (stored.optionIdxs ?? []).join() === (sent.optionIdxs ?? []).join() &&
   stored.attachments.map((a) => nameKey(a.filename)).join("/") === sent.attachmentNames.map(nameKey).join("/");
 
-const asPreview = ({ id, filename, size }: ExternalCardAnswerFileView): PreviewedAttachment => ({
-  key: id,
-  filename,
-  size,
+/** A file of the answer being changed that stays with it. */
+interface KeptFile extends ExternalCardAnswerFileView {
+  /** Its place in that answer. */
+  idx: number;
+}
+
+const keptKey = (file: KeptFile) => `kept-${file.idx}`;
+
+const asPreview = (file: KeptFile): PreviewedAttachment => ({
+  key: keptKey(file),
+  filename: file.filename,
+  size: file.size,
   // The page cannot read it back, so a picture is a name here as well.
   previewUri: "",
   isImage: false,
@@ -547,7 +555,9 @@ function AskForm({
   const [text, setText] = useState(changing?.text ?? "");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<SendFailure | null>(null);
-  const [kept, setKept] = useState<ExternalCardAnswerFileView[]>(changing?.attachments ?? []);
+  const [kept, setKept] = useState<KeptFile[]>(() =>
+    (changing?.attachments ?? []).map((file, idx) => ({ ...file, idx })),
+  );
   const staging = useAttachmentStaging(STAGING_TARGET_PER_MOUNT, card.attachmentLimits, kept.length);
   const staged = staging.pendingAttachments;
   const mayHaveLanded = useRef(false);
@@ -610,7 +620,7 @@ function AskForm({
       ...(optionIdxs.length > 0 ? { optionIdxs } : {}),
       ...(words ? { text: words } : {}),
       ...(staged.length > 0 ? { files: staged.map(({ file, filename }) => ({ file, filename })) } : {}),
-      ...(changing ? { replaces, keepAttachmentIds: kept.map((a) => a.id) } : {}),
+      ...(changing ? { replaces, keepAttachmentIdxs: kept.map((a) => a.idx) } : {}),
     };
     const attachmentNames = [...kept, ...staged].map((a) => a.filename);
     void send(
@@ -662,8 +672,8 @@ function AskForm({
         invalid={tooLong}
         busy={busy}
         kept={kept}
-        onDropKept={(id) => {
-          setKept((prev) => prev.filter((a) => a.id !== id));
+        onDropKept={(key) => {
+          setKept((prev) => prev.filter((a) => keptKey(a) !== key));
           staging.setAttachError(null);
         }}
         staging={card.attachmentLimits ? staging : null}
@@ -724,9 +734,8 @@ function AskComposer({
   placeholder: string;
   invalid: boolean;
   busy: boolean;
-  /** Files of the answer being changed that stay with it. */
-  kept: ExternalCardAnswerFileView[];
-  onDropKept: (id: string) => void;
+  kept: KeptFile[];
+  onDropKept: (key: string) => void;
   /** Null while the card takes no attachments. */
   staging: AttachmentStaging | null;
   canSend: boolean;
@@ -749,7 +758,7 @@ function AskComposer({
           attachError={staging?.attachError ?? null}
           onRemove={(key) => {
             if (busy) return;
-            if (kept.some((a) => a.id === key)) onDropKept(key);
+            if (kept.some((a) => keptKey(a) === key)) onDropKept(key);
             else staging?.removeAttachment(key);
           }}
         />

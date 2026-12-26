@@ -20,7 +20,7 @@ const WIRE_CARD = {
     answered_ts: 1700000000.25,
     option_idxs: [1],
     text: "",
-    attachments: [{ id: "att-2", filename: "plan.pdf", size_bytes: 12 }],
+    attachments: [{ filename: "plan.pdf", size_bytes: 12 }],
     secret_provided: false,
   },
   look: {
@@ -35,7 +35,7 @@ const ANSWER = {
   answeredTs: 1700000000.25,
   optionIdxs: [1],
   text: "",
-  attachments: [{ id: "att-2", filename: "plan.pdf", size: 12 }],
+  attachments: [{ filename: "plan.pdf", size: 12 }],
   secretProvided: false,
 };
 const RECEIPT = { state: "review", external_answer: WIRE_CARD.external_answer };
@@ -110,7 +110,7 @@ describe("the external person's calls", () => {
     expect(await httpApi.answerExternalCard("tok", { optionIdxs: [1] })).toEqual(ANSWER);
     await httpApi.answerExternalCard("tok", { text: "later" });
     expect(await httpApi.provideExternalCardSecret("tok", "key-1")).toEqual(ANSWER);
-    const first = { replaces: null, keep_attachment_ids: null };
+    const first = { replaces: null, keep_attachment_idxs: null };
     expect(sent).toEqual([
       { method: "POST", url: "/api/external-cards/tok/answer", auth: null, body: { option_idxs: [1], text: "", ...first } },
       { method: "POST", url: "/api/external-cards/tok/answer", auth: null, body: { option_idxs: null, text: "later", ...first } },
@@ -120,10 +120,10 @@ describe("the external person's calls", () => {
 
   it("names the answer it replaces, to the last digit, and the files that stay", async () => {
     answer = { status: 200, body: RECEIPT };
-    await httpApi.answerExternalCard("tok", { text: "b", replaces: 1798252351.1015441, keepAttachmentIds: ["att-2"] });
+    await httpApi.answerExternalCard("tok", { text: "b", replaces: 1798252351.1015441, keepAttachmentIdxs: [1] });
     await httpApi.provideExternalCardSecret("tok", "key-2", 1798252351.1015441);
     expect(sent.map((r) => r.body)).toEqual([
-      { option_idxs: null, text: "b", replaces: 1798252351.1015441, keep_attachment_ids: ["att-2"] },
+      { option_idxs: null, text: "b", replaces: 1798252351.1015441, keep_attachment_idxs: [1] },
       { value: "key-2", replaces: 1798252351.1015441 },
     ]);
   });
@@ -151,7 +151,7 @@ describe("the external person's calls", () => {
       part instanceof File ? [name, part.name, part.size] : [name, part],
     );
     expect(parts).toEqual([
-      ["answer", `{"option_idxs":null,"text":"both","replaces":null,"keep_attachment_ids":null}`],
+      ["answer", `{"option_idxs":null,"text":"both","replaces":null,"keep_attachment_idxs":null}`],
       ["files", "a.txt", 1],
       ["files", "圖.png", 2],
     ]);

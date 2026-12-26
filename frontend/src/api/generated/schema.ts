@@ -15387,11 +15387,11 @@ export interface components {
              */
             replaces: number | null;
             /**
-             * Keep Attachment Ids
-             * @description Which files of the replaced answer this one keeps, by the ids in ``external_answer.attachments``. They come before the new files and count towards ``max_count``; the others are deleted. An id that is not there is a 400.
+             * Keep Attachment Idxs
+             * @description Which files of the replaced answer this one keeps: indices into its ``external_answer.attachments``. They stay in that order, before the new files, and count towards ``max_count``; the others are deleted. An index given twice counts once; one that is negative or past the end is a 400, and so is any index in a first answer.
              * @default null
              */
-            keep_attachment_ids: string[] | null;
+            keep_attachment_idxs: number[] | null;
         };
         /**
          * ExternalCardSecretPostDTO
@@ -15431,7 +15431,7 @@ export interface components {
             answered_ts: number;
             /**
              * Attachments
-             * @description The files sent with the answer. Their content cannot be read through the link.
+             * @description The files sent with the answer, in the order that ``keep_attachment_idxs`` counts in. Their content cannot be read through the link.
              */
             attachments: components["schemas"]["ExternalCardAnswerAttachmentDTO"][];
             /**
@@ -15453,14 +15453,9 @@ export interface components {
         };
         /**
          * ExternalCardAnswerAttachmentDTO
-         * @description One file of an external answer, as the holder of a link sees it.
+         * @description One file of an external answer, as the holder of a link sees it. It carries no id: with one, a member who opened the link could download the file before the owner confirmed the answer.
          */
         ExternalCardAnswerAttachmentDTO: {
-            /**
-             * Id
-             * @description For ``keep_attachment_ids``. It opens nothing.
-             */
-            id: string;
             /** Filename */
             filename: string;
             /** Size Bytes */

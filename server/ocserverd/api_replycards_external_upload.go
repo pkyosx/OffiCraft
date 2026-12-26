@@ -15,6 +15,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"os"
+	"slices"
 	"time"
 
 	"ocserverd/txguard"
@@ -33,7 +34,7 @@ const (
 	externalAttachmentsOffMsg = "this question does not take attachments"
 	externalUploadBusyMsg     = "files for this question are still being received; try again in a moment"
 	externalUploadTooManyMsg  = "at most %d files may be sent with an answer"
-	externalKeptFileMsg       = "keep_attachment_ids names a file that the answer does not have"
+	externalKeptFileMsg       = "keep_attachment_idxs names a file that the answer does not have"
 	externalUploadTooLargeMsg = "a file is over the %d-byte limit"
 	externalUploadTotalMsg    = "the request is over the size limit"
 	externalUploadPartsMsg    = "expected one answer part and then only files"
@@ -124,7 +125,7 @@ func decodeExternalAnswer(card ReplyCard, raw []byte) (externalAnswer, error) {
 	if problem != "" {
 		return externalAnswer{}, refuseInTx(http.StatusBadRequest, problem)
 	}
-	kept, err := keptExternalFiles(card, body.KeepAttachmentIds)
+	kept, err := keptExternalFiles(card, body.KeepAttachmentIdxs)
 	if err != nil {
 		return externalAnswer{}, err
 	}
@@ -132,23 +133,16 @@ func decodeExternalAnswer(card ReplyCard, raw []byte) (externalAnswer, error) {
 }
 
 // keptExternalFiles keeps the order the files have in the card's answer.
-func keptExternalFiles(card ReplyCard, ids *[]string) ([]any, error) {
-	if ids == nil {
+func keptExternalFiles(card ReplyCard, idxs *[]int) ([]any, error) {
+	if idxs == nil {
 		return nil, nil
 	}
-	asked := map[string]bool{}
-	for _, id := range *ids {
-		asked[id] = true
-	}
 	var kept []any
-	for _, ref := range card.ExternalAnswerAttachments {
-		if id := attachmentRefID(ref); asked[id] {
-			kept = append(kept, ref)
-			delete(asked, id)
+	for _, idx := range slices.Compact(slices.Sorted(slices.Values(*idxs))) {
+		if idx < 0 || idx >= len(card.ExternalAnswerAttachments) {
+			return nil, refuseInTx(http.StatusBadRequest, externalKeptFileMsg)
 		}
-	}
-	if len(asked) > 0 {
-		return nil, refuseInTx(http.StatusBadRequest, externalKeptFileMsg)
+		kept = append(kept, card.ExternalAnswerAttachments[idx])
 	}
 	return kept, nil
 }

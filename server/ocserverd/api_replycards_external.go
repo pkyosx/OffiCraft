@@ -800,6 +800,8 @@ func (s *apiServer) HandleGetExternalCardApiExternalCardsTokenGet(w http.Respons
 	writeJSON(w, http.StatusOK, dto)
 }
 
+// 🔴 It shows no attachment id: a member can open the link too, and an id is all a
+// member needs to download the file, which only the owner may read until then.
 func (s *apiServer) answerShownToItsWriter(c ReplyCard) (*externalCardAnswerDTO, error) {
 	if c.ExternalAnsweredTS <= 0 {
 		return nil, nil
@@ -810,7 +812,7 @@ func (s *apiServer) answerShownToItsWriter(c ReplyCard) (*externalCardAnswerDTO,
 		if err != nil {
 			return nil, err
 		}
-		files = append(files, ExternalCardAnswerAttachmentDTO{Id: a.ID, Filename: a.Filename, SizeBytes: size})
+		files = append(files, ExternalCardAnswerAttachmentDTO{Filename: a.Filename, SizeBytes: size})
 	}
 	return &externalCardAnswerDTO{
 		AnsweredTS: c.ExternalAnsweredTS,

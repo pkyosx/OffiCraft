@@ -497,7 +497,6 @@ export interface ExternalCardAnswerView extends ReplyCardAnswerPartsView {
 }
 
 export interface ExternalCardAnswerFileView {
-  id: string;
   filename: string;
   /** In bytes. */
   size: number;
@@ -509,8 +508,9 @@ export interface ExternalCardAnswerInput {
   files?: { file: Blob; filename: string }[];
   /** `answeredTs` of the answer this one replaces whole; left out for the first. */
   replaces?: number;
-  /** Which files of that answer stay; the others are deleted. */
-  keepAttachmentIds?: string[];
+  /** Which files of that answer stay, by their place in its `attachments`; the others
+   * are deleted. */
+  keepAttachmentIdxs?: number[];
 }
 
 /** Where a `secret` card's value stands (wire `ReplyCardSecretDTO`). Never the value. */

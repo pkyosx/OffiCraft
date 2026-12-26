@@ -19,7 +19,7 @@ const toAnswer = (w: WireAnswer): ExternalCardAnswerView => ({
   answeredTs: w.answered_ts,
   optionIdxs: w.option_idxs,
   text: w.text ?? "",
-  attachments: w.attachments.map((a) => ({ id: a.id, filename: a.filename, size: a.size_bytes })),
+  attachments: w.attachments.map((a) => ({ filename: a.filename, size: a.size_bytes })),
   secretProvided: w.secret_provided ?? false,
 });
 
@@ -107,7 +107,7 @@ export async function postExternalCardAnswer(
     option_idxs: answer.optionIdxs?.length ? answer.optionIdxs : null,
     text: answer.text ?? "",
     replaces: answer.replaces ?? null,
-    keep_attachment_ids: answer.keepAttachmentIds ?? null,
+    keep_attachment_idxs: answer.keepAttachmentIdxs ?? null,
   };
   if (!answer.files?.length) return post(token, "answer", body);
   const form = new FormData();

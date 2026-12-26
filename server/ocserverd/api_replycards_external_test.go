@@ -1757,7 +1757,7 @@ func TestUnconfirmedExternalAnswerReachesNoMember(t *testing.T) {
 	if status, data := f.outside(t, "POST", tokens[2]+"/secret", `{"value":"`+secretValue+`-2","replaces":`+f.version(t, secret)+`}`); status != http.StatusOK {
 		t.Fatalf("changing the secret: %d %v", status, data)
 	}
-	f.upload(t, tokens[3], `{"replaces":`+f.version(t, filed)+`,"keep_attachment_ids":["`+leaks[8]+`"]}`, apiTestOutsideFile{"price-list-2.pdf", "%PDF"})
+	f.upload(t, tokens[3], `{"replaces":`+f.version(t, filed)+`,"keep_attachment_idxs":[0]}`, apiTestOutsideFile{"price-list-2.pdf", "%PDF"})
 
 	t.Run("a changed answer changes nothing a member reads", func(t *testing.T) {
 		for where, now := range membersRead(t) {

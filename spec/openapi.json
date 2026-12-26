@@ -15340,11 +15340,11 @@
             "title": "Replaces",
             "description": "The ``external_answer.answered_ts`` of the answer this one replaces; left out or ``null`` for the first answer. 409 when it is not the current one, or when there is none yet."
           },
-          "keep_attachment_ids": {
+          "keep_attachment_idxs": {
             "anyOf": [
               {
                 "items": {
-                  "type": "string"
+                  "type": "integer"
                 },
                 "type": "array"
               },
@@ -15353,8 +15353,8 @@
               }
             ],
             "default": null,
-            "title": "Keep Attachment Ids",
-            "description": "Which files of the replaced answer this one keeps, by the ids in ``external_answer.attachments``. They come before the new files and count towards ``max_count``; the others are deleted. An id that is not there is a 400."
+            "title": "Keep Attachment Idxs",
+            "description": "Which files of the replaced answer this one keeps: indices into its ``external_answer.attachments``. They stay in that order, before the new files, and count towards ``max_count``; the others are deleted. An index given twice counts once; one that is negative or past the end is a 400, and so is any index in a first answer."
           }
         },
         "title": "ExternalCardAnswerPostDTO",
@@ -15426,7 +15426,7 @@
             },
             "type": "array",
             "title": "Attachments",
-            "description": "The files sent with the answer. Their content cannot be read through the link."
+            "description": "The files sent with the answer, in the order that ``keep_attachment_idxs`` counts in. Their content cannot be read through the link."
           },
           "option_idxs": {
             "anyOf": [
@@ -15465,13 +15465,8 @@
       },
       "ExternalCardAnswerAttachmentDTO": {
         "additionalProperties": false,
-        "description": "One file of an external answer, as the holder of a link sees it.",
+        "description": "One file of an external answer, as the holder of a link sees it. It carries no id: with one, a member who opened the link could download the file before the owner confirmed the answer.",
         "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id",
-            "description": "For ``keep_attachment_ids``. It opens nothing."
-          },
           "filename": {
             "type": "string",
             "title": "Filename"
@@ -15483,7 +15478,6 @@
         },
         "required": [
           "filename",
-          "id",
           "size_bytes"
         ],
         "title": "ExternalCardAnswerAttachmentDTO",

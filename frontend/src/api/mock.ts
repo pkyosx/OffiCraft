@@ -1951,7 +1951,7 @@ function mockAnswerOfItsWriter(card: ReplyCard): ExternalCardAnswerView | null {
     optionIdxs,
     text,
     secretProvided,
-    attachments: attachments.map(({ id, filename }) => ({ id, filename, size: mockBlobs[id]?.size ?? 0 })),
+    attachments: attachments.map(({ id, filename }) => ({ filename, size: mockBlobs[id]?.size ?? 0 })),
   };
 }
 
@@ -5430,15 +5430,15 @@ const mockApiImpl = {
     const idxs = storedOptionIdxs(answer.optionIdxs ?? []);
     const text = (answer.text ?? "").trim();
     const files = answer.files ?? [];
-    const keepIds = answer.keepAttachmentIds ?? [];
-    const kept = (card.externalAnswer?.attachments ?? []).filter((a) => keepIds.includes(a.id));
+    const keepIdxs = answer.keepAttachmentIdxs ?? [];
+    const kept = (card.externalAnswer?.attachments ?? []).filter((_, i) => keepIdxs.includes(i));
     if (files.length > 0 && !card.external!.allowAttachments) {
       throw mockApiError(`http 409 for ${path}`, 409, "this question does not take attachments");
     }
     if (
       (idxs.length === 0 && !text && kept.length + files.length === 0) ||
       kept.length + files.length > MOCK_EXTERNAL_MAX_FILES ||
-      kept.length !== new Set(keepIds).size ||
+      kept.length !== new Set(keepIdxs).size ||
       files.some(({ file }) => file.size === 0 || file.size > MOCK_EXTERNAL_FILE_MAX_BYTES) ||
       idxs.some((i) => !card.options[i]) ||
       (card.selectMode !== "multi" && idxs.length > 1) ||

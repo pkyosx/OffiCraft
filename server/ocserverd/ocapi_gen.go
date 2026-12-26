@@ -2348,12 +2348,9 @@ type ExternalBaseURLDTO struct {
 	BaseUrl string `json:"base_url"`
 }
 
-// ExternalCardAnswerAttachmentDTO One file of an external answer, as the holder of a link sees it.
+// ExternalCardAnswerAttachmentDTO One file of an external answer, as the holder of a link sees it. It carries no id: with one, a member who opened the link could download the file before the owner confirmed the answer.
 type ExternalCardAnswerAttachmentDTO struct {
-	Filename string `json:"filename"`
-
-	// Id For ``keep_attachment_ids``. It opens nothing.
-	Id        string `json:"id"`
+	Filename  string `json:"filename"`
 	SizeBytes int    `json:"size_bytes"`
 }
 
@@ -2362,7 +2359,7 @@ type ExternalCardAnswerDTO struct {
 	// AnsweredTs When the answer was sent, and which version of it this is: every change gets a later one. Send it back as ``replaces`` to change the answer.
 	AnsweredTs float64 `json:"answered_ts"`
 
-	// Attachments The files sent with the answer. Their content cannot be read through the link.
+	// Attachments The files sent with the answer, in the order that ``keep_attachment_idxs`` counts in. Their content cannot be read through the link.
 	Attachments []ExternalCardAnswerAttachmentDTO `json:"attachments"`
 
 	// OptionIdxs Indices into ``options``; ``null`` when no option was picked.
@@ -2375,9 +2372,9 @@ type ExternalCardAnswerDTO struct {
 
 // ExternalCardAnswerPostDTO An external answer. A “single“ card takes at most one option, a “multi“ card any number, and either may add a text; a “secret“ card takes a text here and its value on “/secret“. An answer with no option, no visible text and no file, kept or new, is a 400. An answer that replaces another replaces all of it.
 type ExternalCardAnswerPostDTO struct {
-	// KeepAttachmentIds Which files of the replaced answer this one keeps, by the ids in ``external_answer.attachments``. They come before the new files and count towards ``max_count``; the others are deleted. An id that is not there is a 400.
-	KeepAttachmentIds *[]string `json:"keep_attachment_ids,omitempty"`
-	OptionIdxs        *[]int    `json:"option_idxs,omitempty"`
+	// KeepAttachmentIdxs Which files of the replaced answer this one keeps: indices into its ``external_answer.attachments``. They stay in that order, before the new files, and count towards ``max_count``; the others are deleted. An index given twice counts once; one that is negative or past the end is a 400, and so is any index in a first answer.
+	KeepAttachmentIdxs *[]int `json:"keep_attachment_idxs,omitempty"`
+	OptionIdxs         *[]int `json:"option_idxs,omitempty"`
 
 	// Replaces The ``external_answer.answered_ts`` of the answer this one replaces; left out or ``null`` for the first answer. 409 when it is not the current one, or when there is none yet.
 	Replaces *float64 `json:"replaces,omitempty"`

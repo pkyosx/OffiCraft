@@ -1519,11 +1519,15 @@ def test_a_replaced_outside_answer_keeps_only_the_files_it_names(client, owner_t
     r = send({}, "a.txt", "b.txt")
     assert r.status_code == 200, r.text
     first = r.json()["external_answer"]
-    dropped, kept = (a["id"] for a in first["attachments"])
+    assert first["attachments"] == [
+        {"filename": "a.txt", "size_bytes": 1}, {"filename": "b.txt", "size_bytes": 1}
+    ], first
+    stored = _get_card(client, owner_token, card_id)["external_answer"]["attachments"]
+    dropped, kept = (a["id"] for a in stored)
     replaces = {"replaces": first["answered_ts"]}
-    assert send({**replaces, "keep_attachment_ids": ["att-000000000000"]}, "c.txt").status_code == 400
-    assert send({**replaces, "keep_attachment_ids": [kept]}, *["c.txt"] * 5).status_code == 400
-    r = send({**replaces, "keep_attachment_ids": [kept]}, "c.txt")
+    assert send({**replaces, "keep_attachment_idxs": [2]}, "c.txt").status_code == 400
+    assert send({**replaces, "keep_attachment_idxs": [1]}, *["c.txt"] * 5).status_code == 400
+    r = send({**replaces, "keep_attachment_idxs": [1]}, "c.txt")
     assert r.status_code == 200, r.text
     assert [a["filename"] for a in r.json()["external_answer"]["attachments"]] == ["b.txt", "c.txt"], r.text
     for att_id, want in ((dropped, 404), (kept, 200)):
