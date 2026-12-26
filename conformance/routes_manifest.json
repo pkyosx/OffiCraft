@@ -465,6 +465,13 @@
     "auth": "public",
     "mcp_tool": null,
     "method": "GET",
+    "path": "/mcp/file/{token}",
+    "requires": "public"
+  },
+  {
+    "auth": "public",
+    "mcp_tool": null,
+    "method": "GET",
     "path": "/.well-known/oauth-protected-resource/mcp",
     "requires": "public"
   },

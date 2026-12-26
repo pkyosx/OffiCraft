@@ -130,6 +130,37 @@ def test_connect_send_and_disconnect(
     r = client.get("/api/chat", params={"ids": r.json()["id"]}, headers=owner)
     assert r.json()["messages"][0]["meta"] == {}, r.text
 
+    # A file the member sent opens without logging in, by the link show_file gives.
+    data = b"conformance file"
+    r = client.post(
+        "/api/chat",
+        json={
+            "to": "owner",
+            "attachments": [
+                {"data_b64": base64.b64encode(data).decode(), "filename": "conf.html"}
+            ],
+        },
+        headers=_auth(agent_a.token),
+    )
+    assert r.status_code == 200, r.text
+    show = {
+        **call,
+        "params": {
+            "name": "show_file",
+            "arguments": {"member": member, "file": r.json()["attachments"][0]["id"]},
+        },
+    }
+    r = client.post(address, json=show, headers=access)
+    assert r.status_code == 200 and r.json()["result"]["isError"] is False, r.text
+    said = r.json()["result"]["content"][0]["text"]
+    link = next(urlparse(w).path for w in said.split() if "/mcp/file/" in w)
+    r = client.get(link)
+    assert r.status_code == 200 and r.content == data, r.text
+    assert r.headers["Content-Disposition"].startswith("attachment;"), r.headers
+    assert r.headers["Cache-Control"] == "private, no-store", r.headers
+    r = client.get(link, headers={"Range": "bytes=0-3"})
+    assert r.status_code == 206 and r.content == data[:4], r.text
+
     # The tool's token is no OffiCraft credential.
     assert client.get("/api/members", headers=access).status_code == 401
 
@@ -151,3 +182,4 @@ def test_connect_send_and_disconnect(
     assert r.status_code == 200, r.text
     assert connection["id"] not in [c["id"] for c in r.json()], r.text
     assert client.post(address, json=call, headers=access).status_code == 401
+    assert client.get(link).status_code == 404

@@ -1778,7 +1778,7 @@ export interface McpConnection {
   writable: McpWritable[];
 }
 
-export type McpReadable = "chat" | "reply_cards" | "tasks";
+export type McpReadable = "chat" | "reply_cards" | "files" | "tasks";
 export type McpWritable = "chat" | "reply_cards";
 
 /** What the owner changes about one connection; a field left out stays. */

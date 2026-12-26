@@ -9405,7 +9405,7 @@ for (const write of [
 const mockMcpMembers = () => wireMembers.filter((m) => m.kind === "staff").map(({ id, name }) => ({ id, name }));
 
 const mockMcpAccess: Pick<McpConnection, "readable" | "writable"> = {
-  readable: ["chat", "reply_cards", "tasks"],
+  readable: ["chat", "reply_cards", "files", "tasks"],
   writable: ["chat", "reply_cards"],
 };
 

@@ -309,6 +309,9 @@ func (routeAuths) ReceiveWebhookInPost() routeAuth { return Public() }
 // token, which is not an OffiCraft credential.
 func (routeAuths) McpInletMcpPost() routeAuth { return Public() }
 
+// Public to the token gate only: the handler checks the link's own signed token.
+func (routeAuths) McpFileMcpFileTokenGet() routeAuth { return Public() }
+
 // What an AI tool needs before it has a token. None of it helps without the
 // one-time code that only the owner's Allow produces.
 func (routeAuths) McpResourceMetadataWellKnownOauthProtectedResourceMcpGet() routeAuth {
