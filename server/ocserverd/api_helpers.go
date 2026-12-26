@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 func currentActor(r *http.Request) string {
@@ -887,6 +888,18 @@ func trimString(s string) string {
 	return strings.TrimSpace(s)
 }
 
+// onOneLine turns control characters, line breaks and runs of space into single spaces.
+func onOneLine(s string) string {
+	spaced := strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, s)
+	// Fields also splits on the Unicode line and paragraph separators.
+	return strings.Join(strings.Fields(spaced), " ")
+}
+
 func strOrEmpty(p *string) string {
 	if p == nil {
 		return ""
@@ -896,6 +909,13 @@ func strOrEmpty(p *string) string {
 
 func trimmedOrEmpty(p *string) string {
 	return strings.TrimSpace(strOrEmpty(p))
+}
+
+func boolOr(p *bool, fallback bool) bool {
+	if p == nil {
+		return fallback
+	}
+	return *p
 }
 
 func intOr(p *int, fallback int) int {

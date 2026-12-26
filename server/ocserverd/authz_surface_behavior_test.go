@@ -667,6 +667,11 @@ var authzOutsideRouteTable = map[string]string{
 		"author may. The admin half is the part the route floor used to carry alone — " +
 		"it stays here because the floor is now principalAgent, so this function is the " +
 		"only thing distinguishing the two callers.",
+	"api_replycards_external.go :: externalReaderOf :: s.principalOfRequest(r) == principalOwner": "" +
+		"REFUSES NOBODY: the card reads have already answered. It only picks whether " +
+		"this caller also reads an outside answer the owner has not confirmed yet, and the " +
+		"external link (the owner, the card's author, the task's acting executor), which are " +
+		"per-card facts no route floor can state.",
 	"api_replycards.go :: callerMayExpireCard :: currentActor(r) == card.FromMember": "" +
 		"the author half of the same rule: an agent retires the ask IT opened. " +
 		"Caller-vs-resource — 'is this MY card' is a per-card fact (FromMember, stamped " +

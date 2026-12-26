@@ -296,3 +296,26 @@ func TestVerifyDiffSigAnyKey(t *testing.T) {
 		})
 	}
 }
+
+func TestExternalCardSigFor(t *testing.T) {
+	const want = "B8xB9Lg9YGmLDzWnTWaRui1bhD8vdu86"
+	if got := externalCardSigFor([]byte("server signing secret"), "rc-0123456789ab"); got != want {
+		t.Fatalf("external card signature = %q, want %q", got, want)
+	}
+	if got := externalCardSigFor([]byte("server signing secret"), "rc-0123456789ac"); got == want {
+		t.Fatal("another card has the same signature")
+	}
+	if got := externalCardSigFor([]byte("another signing secret"), "rc-0123456789ab"); got == want {
+		t.Fatal("another signing secret makes the same signature")
+	}
+}
+
+func TestExternalCardSigForRing(t *testing.T) {
+	kr := newKeyring([]signingKey{{ID: "k-old", Key: []byte("old")}, {ID: "k-active", Key: []byte("active")}}, "k-active")
+	if got, want := externalCardSigForRing(kr, "rc-1"), externalCardSigFor([]byte("active"), "rc-1"); got != want {
+		t.Fatalf("ring signature = %q, want the active key's, %q", got, want)
+	}
+	if got := externalCardSigForRing(newKeyring(nil, ""), "rc-1"); got != "" {
+		t.Fatalf("a ring without a signing key signed %q", got)
+	}
+}

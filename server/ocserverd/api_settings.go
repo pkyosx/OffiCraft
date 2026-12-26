@@ -618,6 +618,14 @@ func (s *apiServer) HandleUpdateSettingsApiSettingsPatch(w http.ResponseWriter, 
 			return
 		}
 	}
+	var externalCardLook string
+	if body.ExternalCardLook != nil {
+		if !body.ExternalCardLook.Valid() {
+			writeError(w, http.StatusUnprocessableEntity, externalCardLookRefusal)
+			return
+		}
+		externalCardLook = string(*body.ExternalCardLook)
+	}
 	if body.DisplayThemeSet != nil && body.DisplayThemeSchedule != nil {
 		writeError(w, http.StatusUnprocessableEntity, themeSetWithScheduleRefusal)
 		return
@@ -890,6 +898,9 @@ func (s *apiServer) HandleUpdateSettingsApiSettingsPatch(w http.ResponseWriter, 
 			put(settingDisplayThemeSet, "", func() {})
 		}
 	}
+	if body.ExternalCardLook != nil && externalCardLook != s.externalCardLook {
+		put(settingExternalCardLook, externalCardLook, func() { s.externalCardLook = externalCardLook })
+	}
 	if body.SuggestedRepliesReplyCard != nil {
 		put(settingSuggestedRepliesReplyCard, encodeSuggestedReplies(suggestedRepliesReplyCard),
 			func() { s.suggestedRepliesReplyCard = suggestedRepliesReplyCard })
@@ -1078,6 +1089,7 @@ func (s *apiServer) settingsView() settingsDTO {
 		DisplaySeasonalTheme:             s.displaySeasonalTheme,
 		DisplayThemeSchedule:             append([]ThemeScheduleEntryDTO{}, s.displayThemeSchedule...),
 		DisplayThemeSet:                  s.displayThemeSet,
+		ExternalCardLook:                 s.externalCardLook,
 		// Never null on the wire (spec types these as arrays); copied so no response
 		// shares a slice with the live snapshot.
 		SuggestedRepliesReplyCard:   append([]string{}, s.suggestedRepliesReplyCard...),

@@ -25,6 +25,12 @@ func (s *apiServer) publishTask(t Task, trigger string) {
 		audienceMembers(t.ExecutorID), trigger)
 }
 
+func (s *apiServer) publishTaskToOwnerOnly(t Task, trigger string) {
+	s.hub.Publish("task", "patch", "task", wireOwnerID+"::"+t.ID,
+		map[string]any{"id": t.ID, "status": t.Status, "priority": t.Priority},
+		audienceOwnerOnly(), trigger)
+}
+
 type dispatchSpec struct {
 	Runtime string
 	Model   string
@@ -124,7 +130,7 @@ func (s *apiServer) taskDTOOf(t Task) (taskDTO, error) {
 	if err != nil {
 		return taskDTO{}, err
 	}
-	dto := newTaskDTO(t, steps, deps, s.replyCardStatusesForSteps(steps), s.stepNoteCap(), nowSecs())
+	dto := newTaskDTO(t, steps, deps, s.replyCardsForSteps(steps), s.stepNoteCap(), nowSecs())
 	artifactCount, err := s.dal.CountTaskArtifacts(t.ID)
 	if err != nil {
 		return taskDTO{}, err
@@ -181,8 +187,8 @@ func (s *apiServer) taskArtifactDTOs(taskID string) ([]taskArtifactDTO, error) {
 	return out, nil
 }
 
-func (s *apiServer) replyCardStatusesForSteps(steps []TaskStep) map[string]string {
-	out := map[string]string{}
+func (s *apiServer) replyCardsForSteps(steps []TaskStep) map[string]stepReplyCard {
+	out := map[string]stepReplyCard{}
 	for _, st := range steps {
 		if st.ReplyCardID == "" {
 			continue
@@ -191,7 +197,7 @@ func (s *apiServer) replyCardStatusesForSteps(steps []TaskStep) map[string]strin
 			continue
 		}
 		if c, err := s.dal.GetReplyCard(st.ReplyCardID); err == nil && c != nil {
-			out[st.ReplyCardID] = c.Status
+			out[st.ReplyCardID] = stepReplyCard{Status: c.Status, External: c.IsExternal}
 		}
 	}
 	return out
@@ -205,8 +211,7 @@ func stepCardSettledOn(q sqlRowQuerier, st TaskStep) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return c != nil && (c.Status == replyCardStatusAnswered ||
-		c.Status == replyCardStatusExpired), nil
+	return c != nil && c.Status != replyCardStatusWaiting, nil
 }
 
 func (s *apiServer) writeTask(w http.ResponseWriter, t Task) {
@@ -685,6 +690,8 @@ func (s *apiServer) resumeTasksFor(actor string) ([]resumeTaskDTO, int, error) {
 						StepID:   st.ID,
 						StepName: st.Name,
 						CardID:   st.ReplyCardID,
+
+						AnsweredExternally: answeredExternally(*c),
 					})
 				}
 			}
@@ -2618,6 +2625,10 @@ func (s *apiServer) HandleUpdateTaskStepStatusApiTasksTaskIdStepsStepIdStatusPos
 				"step itself when a new plan is submitted (submit_plan)")
 		return
 	}
+	if err := stepHeldByExternalCardRefusal(s.dal.rdb, *step); err != nil {
+		writeTxError(w, err)
+		return
+	}
 	if err := stepTransitionRefusal(*step, status); err != nil {
 		writeTxError(w, err)
 		return
@@ -2646,6 +2657,9 @@ func (s *apiServer) HandleUpdateTaskStepStatusApiTasksTaskIdStepsStepIdStatusPos
 		}
 		if st == nil || st.TaskID != taskId {
 			return refuseInTx(http.StatusNotFound, "step '"+stepId+"' not found")
+		}
+		if err := stepHeldByExternalCardRefusal(tx, *st); err != nil {
+			return err
 		}
 		if err := stepTransitionRefusal(*st, status); err != nil {
 			return err
@@ -2700,10 +2714,10 @@ func stepTransitionRefusal(step TaskStep, status string) error {
 // (putReplyCardWithChatStepAndTaskOn) — a card without its hold once answered 500
 // and made the asker open a second card.
 func prepareStepHeldByCardOn(
-	q sqlQuerier, t *Task, step *TaskStep, cardID string, now float64,
+	q sqlQuerier, t *Task, step *TaskStep, card ReplyCard, now float64, language string,
 ) (*Task, error) {
-	step.Status = StepStatusWaitingOwner
-	step.ReplyCardID = cardID
+	step.Status, step.WaitingReason = cardWaitOf(card, language)
+	step.ReplyCardID = card.ID
 	step.IsGate = true
 	if step.StartedTS == 0 {
 		step.StartedTS = now
@@ -2720,8 +2734,8 @@ func prepareStepHeldByCardOn(
 			steps[i] = *step
 		}
 	}
-	// Not rederiveTask: a waiting_owner step always derives the task to
-	// waiting_owner, so no ready_for_done arrival can happen here.
+	// Not rederiveTask: a waiting step always derives the task to a wait, so no
+	// ready_for_done arrival can happen here.
 	RecomputeTaskStatus(t, steps)
 	t.UpdatedTS = now
 	return t, nil

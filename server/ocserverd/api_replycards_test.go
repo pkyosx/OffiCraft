@@ -367,7 +367,7 @@ func TestWriteReplyCard(t *testing.T) {
 	t.Run("a waiting action card is encoded with every full-card field", func(t *testing.T) {
 		api, _, _, _ := newAPITestServer(t)
 		rec := httptest.NewRecorder()
-		api.writeReplyCard(rec, ReplyCard{
+		api.writeReplyCard(rec, httptest.NewRequest("GET", "/api/reply-cards/rc-1", nil), ReplyCard{
 			ID: "rc-1", FromMember: "mira", Kind: "action",
 			Summary: "do it", Body: "details", Options: []ReplyCardOption{{Text: "yes", AIPick: true}},
 			SelectMode: "multi", Status: "waiting", CreatedTS: 12, ChatMessageID: "c-1",
@@ -398,7 +398,8 @@ func TestWriteReplyCardCreateReceipt(t *testing.T) {
 		}
 		apiWantBody(t, apiTestDecodeJSONBody(t, rec), map[string]any{
 			"id": "rc-1", "chat_message_id": "c-1", "created_ts": 12, "attachments": []any{},
-			"hold_note": "the task will not wait",
+			"hold_note":     "the task will not wait",
+			"external_link": nil,
 		})
 	})
 }
@@ -463,6 +464,7 @@ func TestHandleCreateReplyCardApiReplyCardsPost(t *testing.T) {
 			"created_ts":      apiAnyNumber,
 			"attachments":     []any{},
 			"hold_note":       "",
+			"external_link":   nil,
 		})
 		cardID, _ := data["id"].(string)
 		messageID, _ := data["chat_message_id"].(string)
@@ -646,6 +648,7 @@ func TestHandleCreateReplyCardApiReplyCardsPost(t *testing.T) {
 					"created_ts":      apiAnyNumber,
 					"attachments":     []any{},
 					"hold_note":       tc.wantNote,
+					"external_link":   nil,
 				})
 				cardID, _ := data["id"].(string)
 				stored, err := d.GetReplyCard(cardID)
@@ -852,6 +855,7 @@ func TestHandleCreateReplyCardApiReplyCardsPost(t *testing.T) {
 			"created_ts":      apiAnyNumber,
 			"attachments":     []any{},
 			"hold_note":       "",
+			"external_link":   nil,
 		})
 		apiTestWantStepStatuses(t, d, "T-1", StepStatusWaitingOwner, StepStatusPending)
 	})
@@ -1236,7 +1240,7 @@ func TestReplyCardListItemOf(t *testing.T) {
 	answerText := strings.Repeat("字", replyCardAnswerTextPreview+1)
 	excerpt := strings.Repeat("段", replyCardAnswerTextPreview+1)
 	answeredAt := 14.0
-	got, err := api.replyCardListItemOf(ReplyCard{
+	got, err := api.replyCardListItemOf(externalReader{}, ReplyCard{
 		ID: "rc-1", FromMember: "mira", Kind: replyCardKindDecision,
 		Summary: "choose a route", Body: "private question body",
 		Options: []ReplyCardOption{{Text: "first"}, {Text: "second"}, {Text: "third"}},
@@ -1266,7 +1270,7 @@ func TestReplyCardListItemOf(t *testing.T) {
 		t.Fatalf("answered list item = %#v, want %#v", got, want)
 	}
 
-	if got, err := api.replyCardListItemOf(ReplyCard{
+	if got, err := api.replyCardListItemOf(externalReader{}, ReplyCard{
 		ID: "rc-waiting", FromMember: "mira", Kind: replyCardKindAction,
 		Summary: "still waiting", Status: replyCardStatusWaiting, CreatedTS: 10,
 	}); err != nil {
@@ -1276,7 +1280,7 @@ func TestReplyCardListItemOf(t *testing.T) {
 	}
 
 	expiredAt := 15.0
-	if got, err := api.replyCardListItemOf(ReplyCard{
+	if got, err := api.replyCardListItemOf(externalReader{}, ReplyCard{
 		ID: "rc-expired", FromMember: "mira", Kind: replyCardKindAction,
 		Summary: "stale ask", Status: replyCardStatusExpired, CreatedTS: 11,
 		ExpiredTS: expiredAt, AnswerText: "must not become a digest",
@@ -1292,12 +1296,12 @@ func TestReplyCardOptionWording(t *testing.T) {
 		Options:          []ReplyCardOption{{Text: "first"}, {Text: "second"}, {Text: "third"}},
 		AnswerOptionIdxs: []int{2, 0, 99, -1, 0},
 	}
-	got := replyCardOptionWording(card)
+	got := replyCardOptionWording(card, card.AnswerOptionIdxs)
 	want := []string{"third", "first", "first"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("replyCardOptionWording = %#v, want %#v", got, want)
 	}
-	if got := replyCardOptionWording(ReplyCard{AnswerOptionIdxs: []int{0}}); got == nil || len(got) != 0 {
+	if got := replyCardOptionWording(ReplyCard{}, []int{0}); got == nil || len(got) != 0 {
 		t.Fatalf("replyCardOptionWording with no options = %#v, want empty", got)
 	}
 }

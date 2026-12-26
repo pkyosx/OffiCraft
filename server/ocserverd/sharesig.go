@@ -1,7 +1,9 @@
 package main
 
 // Share links: an HMAC over exactly what they grant, with no expiry, no
-// per-link revocation and no stored state (owner-approved minimal design).
+// per-link revocation and no stored state (owner-approved minimal design). An
+// external reply card's link is signed the same way, but its card is also looked
+// up on every request, so that one can be ended.
 //
 // KEY: domain-separated from the signing key (SHA-256 over a versioned label +
 // the key), NEVER the JWT key used raw — a share sig must not be convertible
@@ -58,10 +60,27 @@ func verifyDiffSig(secret []byte, before, after, labelBefore, labelAfter, sig st
 	return hmac.Equal([]byte(diffSigFor(secret, before, after, labelBefore, labelAfter)), []byte(sig))
 }
 
-// 🔴 Both sig kinds live exactly as long as the ring key that signed them:
+// Its own label keeps a card's sig from opening a file or a comparison, and
+// theirs from opening a card.
+func deriveExternalCardKey(secret []byte) []byte {
+	sum := sha256.Sum256(append([]byte("officraft.external-card.hmac.v1:"), secret...))
+	return sum[:]
+}
+
+func externalCardSigFor(secret []byte, cardID string) string {
+	mac := hmac.New(sha256.New, deriveExternalCardKey(secret))
+	mac.Write([]byte(cardID))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))[:shareSigLen]
+}
+
+func verifyExternalCardSig(secret []byte, cardID, sig string) bool {
+	return hmac.Equal([]byte(externalCardSigFor(secret, cardID)), []byte(sig))
+}
+
+// 🔴 Every sig kind lives exactly as long as the ring key that signed them:
 // removing a key kills every link made under it at once, with no grace period —
 // intentionally, since a key removed as possibly leaked must not keep its
-// reading authority alive through either kind of link. The one exception is
+// reading authority alive through any kind of link. The one exception is
 // turning on channel enforce mode: the keys it drops stay valid for share links
 // (keyring.shareOnly), because share links must survive that switch.
 func shareSigForRing(kr *keyring, attachmentID string) string {
@@ -72,7 +91,7 @@ func shareSigForRing(kr *keyring, attachmentID string) string {
 	return shareSigFor(secret, attachmentID)
 }
 
-// No early exit (here and in verifyDiffSigAnyKey): the time taken must not say
+// No early exit (here and in the other AnyKey checks): the time taken must not say
 // WHICH key matched, or whether an early key matched at all.
 func verifyShareSigAnyKey(kr *keyring, attachmentID, sig string) bool {
 	ok := false
@@ -96,6 +115,24 @@ func verifyDiffSigAnyKey(kr *keyring, before, after, labelBefore, labelAfter, si
 	ok := false
 	for _, secret := range kr.shareVerifySecrets() {
 		if verifyDiffSig(secret, before, after, labelBefore, labelAfter, sig) {
+			ok = true
+		}
+	}
+	return ok
+}
+
+func externalCardSigForRing(kr *keyring, cardID string) string {
+	secret := kr.signingSecret()
+	if len(secret) == 0 {
+		return ""
+	}
+	return externalCardSigFor(secret, cardID)
+}
+
+func verifyExternalCardSigAnyKey(kr *keyring, cardID, sig string) bool {
+	ok := false
+	for _, secret := range kr.shareVerifySecrets() {
+		if verifyExternalCardSig(secret, cardID, sig) {
 			ok = true
 		}
 	}

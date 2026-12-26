@@ -748,7 +748,7 @@ func TestCmdServe(t *testing.T) {
 			}); err != nil {
 				t.Fatalf("seed card: %v", err)
 			}
-			if err := insertReplyCardSecretOn(seed.wdb, ReplyCardSecret{
+			if err := putReplyCardSecretOn(seed.wdb, ReplyCardSecret{
 				CardID: id, Nonce: []byte("dummy-aaaaaaaa"), ValueCT: []byte("dummy-aaaaaaaaaaaa"), KeyVersion: 1,
 			}); err != nil {
 				t.Fatalf("seed ciphertext: %v", err)

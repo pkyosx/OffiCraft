@@ -29,7 +29,7 @@ func (s *apiServer) HandleGetTaskStepApiTasksTaskIdStepsStepIdGet(w http.Respons
 	}
 	step := steps[at]
 	// Same read-time card join and step times as newTaskDTO, so the two faces of one step agree.
-	cardStatus := s.replyCardStatusesForSteps([]TaskStep{step})
+	cards := s.replyCardsForSteps([]TaskStep{step})
 	times := taskStepTimes(*t, steps, nowSecs())
-	writeJSON(w, http.StatusOK, newTaskStepDetailDTO(step, cardStatus, s.stepNoteCap(), times[step.ID]))
+	writeJSON(w, http.StatusOK, newTaskStepDetailDTO(step, cards, s.stepNoteCap(), times[step.ID]))
 }
