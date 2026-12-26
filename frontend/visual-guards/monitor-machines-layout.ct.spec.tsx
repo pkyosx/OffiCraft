@@ -297,7 +297,7 @@ test(`${fonts} fonts: the 磁碟 total with its chevron, and 尚未量測, each 
   await mount(<MonitorMachinesLayoutStory states={["normal", "chips"]} />);
   const cells = await page.evaluate(() =>
     Array.from(document.querySelectorAll('[data-testid="mon-disk"]')).map((cell) => {
-      const value = cell.querySelector(".disk-usage__trigger, .disk-usage__unmeasured")!;
+      const value = cell.querySelector(".runtime-menu__trigger")!;
       const c = cell.getBoundingClientRect();
       const v = value.getBoundingClientRect();
       const lineHeight = parseFloat(getComputedStyle(value).lineHeight) || 20;
@@ -314,9 +314,9 @@ test(`${fonts} fonts: the 磁碟 total with its chevron, and 尚未量測, each 
     { text: "尚未量測", inside: true, oneLine: true, unclipped: true },
   ]);
   expect(
-    await page.locator('[data-testid="disk-usage-trigger"] .disk-usage__chevron svg').count(),
-    "the total carries the chevron the row's other triggers carry"
-  ).toBe(1);
+    await page.locator('[data-testid="disk-usage-menu"] .runtime-menu__chevron svg').count(),
+    "both carry the chevron the row's other triggers carry"
+  ).toBe(2);
 });
 }
 
@@ -913,7 +913,7 @@ test("at 996px a control reached by keyboard is scrolled fully into the frame an
   // The very long name with two marks: the row that still scrolls at 996px.
   await mount(<MonitorMachinesLayoutStory width={996} states={["longmarks"]} />);
   const wrap = page.locator(".mon-table-wrap");
-  const disk = page.getByTestId("disk-usage-trigger");
+  const disk = page.getByTestId("disk-usage-menu");
   // Control: at rest the 磁碟 value lies past the frame's right edge.
   const cut = await disk.evaluate((el) => {
     const wrap = el.closest(".mon-table-wrap")!;
@@ -945,6 +945,12 @@ test("at 996px a control reached by keyboard is scrolled fully into the frame an
   expect(await focusedOnTop(page), "the focused Claude version is not hidden under 機器").toBe(true);
 });
 
+/** Opens the machine's detail dialog from its 磁碟 menu. */
+async function openMachineDetail(page: Page) {
+  await page.getByTestId("disk-usage-menu").click();
+  await page.getByTestId("disk-usage-menu-detail").click();
+}
+
 /** Lets a scroll queued by the last input land, and its listeners run. */
 async function nextFrames(page: Page) {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
@@ -961,21 +967,21 @@ test("clicking the uncovered part of a control half under a pinned column opens 
   const diskAt = await page.evaluate(() => {
     const wrap = document.querySelector(".mon-table-wrap")!;
     const inner = () => wrap.getBoundingClientRect().left + wrap.clientLeft + wrap.clientWidth;
-    const trigger = document.querySelector('[data-testid="disk-usage-trigger"]')!.getBoundingClientRect();
+    const trigger = document.querySelector('[data-testid="disk-usage-menu"]')!.getBoundingClientRect();
     wrap.scrollLeft += trigger.left + 20 - inner();
-    const t = document.querySelector('[data-testid="disk-usage-trigger"]')!.getBoundingClientRect();
+    const t = document.querySelector('[data-testid="disk-usage-menu"]')!.getBoundingClientRect();
     return { x: t.left + 10, y: t.top + t.height / 2, covered: t.right > inner(), scrollLeft: wrap.scrollLeft };
   });
   expect(diskAt.covered, "control: the 磁碟 value is partly past the right edge").toBe(true);
   await nextFrames(page);
   await page.mouse.click(diskAt.x, diskAt.y);
   await nextFrames(page);
-  await expect(page.getByTestId("mon-machine-detail-modal")).toHaveCount(1);
+  await expect(page.getByRole("menu")).toHaveCount(1);
   expect(await wrap.evaluate((el) => el.scrollLeft)).toBe(diskAt.scrollLeft);
 
   // Claude version half under the 機器 column (760px frame).
   await page.keyboard.press("Escape");
-  await expect(page.getByTestId("mon-machine-detail-modal")).toHaveCount(0);
+  await expect(page.getByRole("menu")).toHaveCount(0);
   await page.setViewportSize({ width: 760, height: 900 });
   await story.update(<MonitorMachinesLayoutStory width={760} states={["normal"]} />);
   const claudeAt = await page.evaluate(() => {
@@ -1002,7 +1008,7 @@ test("on a short window the machine detail stays inside the window and scrolls i
 }) => {
   await page.setViewportSize({ width: 1500, height: 220 });
   await mount(<MonitorMachinesLayoutStory width={1200} states={["normal"]} />);
-  await page.getByTestId("disk-usage-trigger").click();
+  await openMachineDetail(page);
   const box = page.locator(".mon-detailbox");
   await expect(box).toBeVisible();
   const at = await box.evaluate((el) => {
@@ -1052,7 +1058,7 @@ test("the machine detail's bar draws each category at its share, one colour per 
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mount(<MonitorMachinesLayoutStory width={996} states={["normal"]} />);
-  await page.getByTestId("disk-usage-trigger").click();
+  await openMachineDetail(page);
   const segs = await barGeometry(page);
   expect(segs.map((s) => s.key)).toEqual(["database", "backups", "workspaces", "logs", "old_version_backups", "other"]);
   for (const s of segs) {
@@ -1110,7 +1116,7 @@ test("a category that is a sliver of the total, at the bar's rounded start or in
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mount(<MonitorMachinesLayoutStory width={996} states={["tiny"]} />);
-  await page.getByTestId("disk-usage-trigger").click();
+  await openMachineDetail(page);
   const geo = await page.evaluate(() => {
     const bar = document.querySelector('[data-testid="disk-usage-bar"]')!;
     const segs = Array.from(bar.children) as HTMLElement[];
@@ -1161,7 +1167,7 @@ for (const { width, language, squeezed } of LABEL_CASES) {
     await page.setViewportSize({ width, height: 900 });
     await loadProductionFonts(page, FONTS);
     await mount(<MonitorMachinesLayoutStory width={Math.min(width, 996)} states={["zerologs"]} />);
-    await page.getByTestId("disk-usage-trigger").click();
+    await openMachineDetail(page);
     if (squeezed) {
       await page.locator(".mon-detailbox").evaluate((el) => ((el as HTMLElement).style.maxWidth = "190px"));
     }
@@ -1265,7 +1271,7 @@ for (const width of [320, 375, 390, 414]) for (const DETAIL_LONG_NAME of DETAIL_
     await page.setViewportSize({ width, height: 800 });
     await loadProductionFonts(page, FONTS);
     await mount(<MonitorMachinesLayoutStory states={["named"]} name={DETAIL_LONG_NAME} />);
-    await page.getByTestId("disk-usage-trigger").click();
+    await openMachineDetail(page);
     await expect(page.getByTestId("mon-machine-detail-modal")).toBeVisible();
     const geo = await page.evaluate(() => {
       const r = (sel: string) => document.querySelector(sel)!.getBoundingClientRect();
@@ -1472,7 +1478,7 @@ test("at 996px (the 1280px desktop) a table of real-length machine names fits it
   expect(fit.minWidth).toBeLessThanOrEqual(fit.frame);
   expect(fit.overflow).toBe(0);
   await expect.poll(() => shades(page)).toEqual({ left: 0, right: 0 });
-  const disk = await page.getByTestId("disk-usage-trigger").evaluate((el) => {
+  const disk = await page.getByTestId("disk-usage-menu").evaluate((el) => {
     const r = el.getBoundingClientRect();
     const wrap = el.closest(".mon-table-wrap")!;
     const inner = wrap.getBoundingClientRect().left + wrap.clientLeft + wrap.clientWidth;
@@ -1512,7 +1518,7 @@ for (const [language, state] of [
     const [diskHead, diskCell, diskValue, frame] = await Promise.all([
       box(".mon-table--machines thead th:nth-child(7)"),
       box('[data-testid="mon-disk"]'),
-      box('[data-testid="disk-usage-trigger"]'),
+      box('[data-testid="disk-usage-menu"]'),
       box(".mon-table-wrap"),
     ]);
     const right = (b: { x: number; width: number }) => b.x + b.width;
