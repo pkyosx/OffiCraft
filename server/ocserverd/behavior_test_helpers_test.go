@@ -277,12 +277,13 @@ const interopSecret = "interop-unit-test-signing-secret"
 // that do not need the API read pool or HTTP route table.
 func newTestDAL(t *testing.T) *DAL {
 	t.Helper()
-	db, err := openMigratedSQLite(t, filepath.Join(t.TempDir(), "behavior-test.db"))
+	path := filepath.Join(t.TempDir(), "behavior-test.db")
+	db, err := openMigratedSQLite(t, path)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	t.Cleanup(func() { db.Close() })
-	return NewDAL(db)
+	return withTestAttachments(t, NewDAL(db), path)
 }
 
 // newWiredTestServer is the route/auth fixture used by behavior checks that
@@ -291,12 +292,13 @@ func newTestDAL(t *testing.T) *DAL {
 // file.
 func newWiredTestServer(t *testing.T) (*httptest.Server, []byte, *Hub) {
 	t.Helper()
-	db, err := openMigratedSQLite(t, filepath.Join(t.TempDir(), "behavior-server.db"))
+	path := filepath.Join(t.TempDir(), "behavior-server.db")
+	db, err := openMigratedSQLite(t, path)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	t.Cleanup(func() { db.Close() })
-	dal := NewDAL(db)
+	dal := withTestAttachments(t, NewDAL(db), path)
 	if err := seedOutOfBox(dal); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
@@ -322,12 +324,13 @@ func newWiredTestServer(t *testing.T) (*httptest.Server, []byte, *Hub) {
 // test can seed a deterministic overlay before exercising the REST surface.
 func newDocCapTestServer(t *testing.T) (*httptest.Server, *DAL, []byte) {
 	t.Helper()
-	db, err := openMigratedSQLite(t, filepath.Join(t.TempDir(), "behavior-doccap.db"))
+	path := filepath.Join(t.TempDir(), "behavior-doccap.db")
+	db, err := openMigratedSQLite(t, path)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	t.Cleanup(func() { db.Close() })
-	dal := NewDAL(db)
+	dal := withTestAttachments(t, NewDAL(db), path)
 	if err := seedOutOfBox(dal); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
@@ -350,12 +353,13 @@ func newDocCapTestServer(t *testing.T) (*httptest.Server, *DAL, []byte) {
 
 func newReconcileTestServer(t *testing.T) *apiServer {
 	t.Helper()
-	db, err := openMigratedSQLite(t, filepath.Join(t.TempDir(), "behavior-reconcile.db"))
+	path := filepath.Join(t.TempDir(), "behavior-reconcile.db")
+	db, err := openMigratedSQLite(t, path)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	t.Cleanup(func() { db.Close() })
-	dal := NewDAL(db)
+	dal := withTestAttachments(t, NewDAL(db), path)
 	if err := seedOutOfBox(dal); err != nil {
 		t.Fatalf("seed: %v", err)
 	}

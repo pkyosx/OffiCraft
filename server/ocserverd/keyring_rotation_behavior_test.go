@@ -28,12 +28,13 @@ import (
 // does. It returns the live handler, the ring and the DAL.
 func t62Stack(t *testing.T, legacySecret []byte) (*httptest.Server, *keyring, *DAL, *apiServer) {
 	t.Helper()
-	db, err := openMigratedSQLite(t, filepath.Join(t.TempDir(), "t62-rotation.db"))
+	path := filepath.Join(t.TempDir(), "t62-rotation.db")
+	db, err := openMigratedSQLite(t, path)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	t.Cleanup(func() { db.Close() })
-	dal := NewDAL(db)
+	dal := withTestAttachments(t, NewDAL(db), path)
 	if err := seedOutOfBox(dal); err != nil {
 		t.Fatalf("seed: %v", err)
 	}

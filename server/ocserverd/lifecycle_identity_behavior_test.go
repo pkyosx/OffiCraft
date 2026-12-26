@@ -1778,6 +1778,10 @@ var lifecycleNonRosterTicks = map[string]string{
 	"autoUpdateTick": "" +
 		"the station's self-update cadence — binaries and versions, no member rows " +
 		"involved at all.",
+	"attachmentUpkeepTick": "" +
+		"attachments only: it moves them out of the main database and removes the " +
+		"deleted ones. It reads which attachments member rows refer to, and changes " +
+		"no member row.",
 	"backupTick": "" +
 		"the SQLite backup cadence; a free function over the *sql.DB, not a method on " +
 		"apiServer, and it touches no domain rows.",

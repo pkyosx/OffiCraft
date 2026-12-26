@@ -254,7 +254,7 @@ func (s *apiServer) HandleUploadChatAttachmentApiChatAttachmentsPost(w http.Resp
 		writeError(w, http.StatusBadRequest, rerr.Error())
 		return
 	}
-	if err := s.dal.inTx(func(*writeTx) error { return s.dal.PutChatAttachment(*att) }); err != nil {
+	if err := s.dal.PutChatAttachment(*att); err != nil {
 		internalError(w, err)
 		return
 	}

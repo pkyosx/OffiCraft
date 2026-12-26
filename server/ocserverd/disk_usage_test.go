@@ -15,6 +15,7 @@ import (
 //
 //	officraft.db      8192 B  -> 8192
 //	officraft.db-wal  5000 B  -> 8192
+//	officraft-attachments.db  4096 B  -> 4096
 //	backups/officraft-20261004-074132-scheduled.db     4096 B  -> 4096
 //	backups/officraft-20261004-135205-manual.db           1 B  -> 4096
 //	backups/officraft-20261005-101345-premigration.db 10000 B  -> 12288
@@ -24,6 +25,7 @@ func diskTestStation(t *testing.T) (root, dbPath string) {
 	data := filepath.Join(root, "server", "data")
 	diskTestWrite(t, filepath.Join(data, "officraft.db"), 8192)
 	diskTestWrite(t, filepath.Join(data, "officraft.db-wal"), 5000)
+	diskTestWrite(t, filepath.Join(data, "officraft-attachments.db"), 4096)
 	diskTestWrite(t, filepath.Join(data, "backups", "officraft-20261004-074132-scheduled.db"), 4096)
 	diskTestWrite(t, filepath.Join(data, "backups", "officraft-20261004-135205-manual.db"), 1)
 	diskTestWrite(t, filepath.Join(data, "backups", "officraft-20261005-101345-premigration.db"), 10000)
@@ -93,7 +95,7 @@ func TestMeasureServerDisk(t *testing.T) {
 		}
 
 		apiWantValue(t, "sample", any(measureServerDisk(dbPath, root, at)), any(serverDiskSample{
-			DatabaseBytes:   diskTestInt(16384),
+			DatabaseBytes:   diskTestInt(20480),
 			BackupsBytes:    diskTestInt(20480 + int(metadataBytes)),
 			OldCopiesBytes:  diskTestInt(0),
 			MeasuredAt:      1759500000.5,
@@ -105,7 +107,7 @@ func TestMeasureServerDisk(t *testing.T) {
 		root, dbPath := diskTestStation(t)
 
 		apiWantValue(t, "sample", any(measureServerDisk(dbPath, root, at)), any(serverDiskSample{
-			DatabaseBytes:   diskTestInt(16384),
+			DatabaseBytes:   diskTestInt(20480),
 			BackupsBytes:    diskTestInt(20480),
 			OldCopiesBytes:  diskTestInt(0),
 			MeasuredAt:      1759500000.5,
@@ -117,7 +119,7 @@ func TestMeasureServerDisk(t *testing.T) {
 		root, dbPath := diskTestStation(t)
 		diskTestOldCopies(t, dbPath)
 		apiWantValue(t, "sample", any(measureServerDisk(dbPath, root, at)), any(serverDiskSample{
-			DatabaseBytes:   diskTestInt(16384),
+			DatabaseBytes:   diskTestInt(20480),
 			BackupsBytes:    diskTestInt(20480),
 			OldCopiesBytes:  diskTestInt(diskTestOldCopiesBytes(t)),
 			MeasuredAt:      1759500000.5,
@@ -133,7 +135,7 @@ func TestMeasureServerDisk(t *testing.T) {
 		diskTestWrite(t, filepath.Join(dir, "old", "officraft-20250101-000000-scheduled.db"), 4096)
 		diskTestWrite(t, filepath.Join(dir, "notes.txt"), 1)
 		apiWantValue(t, "sample", any(measureServerDisk(dbPath, root, at)), any(serverDiskSample{
-			DatabaseBytes:   diskTestInt(16384),
+			DatabaseBytes:   diskTestInt(20480),
 			BackupsBytes:    diskTestInt(20480),
 			OldCopiesBytes:  diskTestInt(8192 + 4096 + 4096 + 4096 + diskTestDirBytes(t)),
 			MeasuredAt:      1759500000.5,
@@ -146,7 +148,7 @@ func TestMeasureServerDisk(t *testing.T) {
 		diskTestWrite(t, dbPath+"-shm", 100)
 
 		apiWantValue(t, "sample", any(measureServerDisk(dbPath, root, at)), any(serverDiskSample{
-			DatabaseBytes:   diskTestInt(20480),
+			DatabaseBytes:   diskTestInt(24576),
 			BackupsBytes:    diskTestInt(20480),
 			OldCopiesBytes:  diskTestInt(0),
 			MeasuredAt:      1759500000.5,
@@ -158,7 +160,7 @@ func TestMeasureServerDisk(t *testing.T) {
 		_, dbPath := diskTestStation(t)
 		for name, stationRoot := range map[string]string{"elsewhere": t.TempDir(), "unknown": ""} {
 			apiWantValue(t, name, any(measureServerDisk(dbPath, stationRoot, at)), any(serverDiskSample{
-				DatabaseBytes:  diskTestInt(16384),
+				DatabaseBytes:  diskTestInt(20480),
 				BackupsBytes:   diskTestInt(20480),
 				OldCopiesBytes: diskTestInt(0),
 				MeasuredAt:     1759500000.5,
@@ -174,7 +176,7 @@ func TestMeasureServerDisk(t *testing.T) {
 		}
 
 		apiWantValue(t, "sample", any(measureServerDisk(dbPath, link, at)), any(serverDiskSample{
-			DatabaseBytes:   diskTestInt(16384),
+			DatabaseBytes:   diskTestInt(20480),
 			BackupsBytes:    diskTestInt(20480),
 			OldCopiesBytes:  diskTestInt(0),
 			MeasuredAt:      1759500000.5,
@@ -188,7 +190,7 @@ func TestMeasureServerDisk(t *testing.T) {
 			t.Fatalf("remove backups: %v", err)
 		}
 		apiWantValue(t, "no backups", any(measureServerDisk(dbPath, root, at)), any(serverDiskSample{
-			DatabaseBytes:   diskTestInt(16384),
+			DatabaseBytes:   diskTestInt(20480),
 			BackupsBytes:    diskTestInt(0),
 			OldCopiesBytes:  diskTestInt(0),
 			MeasuredAt:      1759500000.5,
@@ -293,7 +295,7 @@ func TestRunServerDiskUsage(t *testing.T) {
 		}
 		apiWantValue(t, "waits", any(waits), any(wantWaits))
 		apiWantValue(t, "sample at the first wait", any(*seenAtFirstWait), any(serverDiskSample{
-			DatabaseBytes:   diskTestInt(16384),
+			DatabaseBytes:   diskTestInt(20480),
 			BackupsBytes:    diskTestInt(20480),
 			OldCopiesBytes:  diskTestInt(0),
 			MeasuredAt:      1759500000,
