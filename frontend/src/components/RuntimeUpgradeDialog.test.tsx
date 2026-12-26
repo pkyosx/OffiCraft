@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { ApiError } from "../api/errors";
 import { codeForStatus } from "../api/errorCodes";
@@ -89,7 +89,7 @@ describe("RuntimeUpgradeDialog", () => {
     expect(startRuntimeUpgrade).toHaveBeenCalledWith("m-box", "claude");
     await flush();
     expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("升級 Claude Code");
-    expect(text("runtime-upgrade-subtitle")).toBe("在 工作站 上執行 claude update，升級成員使用的 Claude Code");
+    expect(text("runtime-upgrade-subtitle")).toBe("工作站");
     expect(text("runtime-upgrade-preparing")).toBe("正在請 工作站 開始升級…");
 
     await emit(upgrade({ state: "running", fromVersion: "2.1.200" }));
@@ -103,13 +103,23 @@ describe("RuntimeUpgradeDialog", () => {
     expect(screen.queryByTestId("runtime-upgrade-restart")).toBeNull();
   });
 
-  it("under runtime codex, it starts a codex upgrade and names codex update, and the 30s give-up names Codex", async () => {
+  it("under a runtime that was already the latest, it says no upgrade is needed and offers no retry", async () => {
+    startRuntimeUpgrade.mockResolvedValueOnce(upgrade({}));
+    mount();
+    await flush();
+    await emit(upgrade({ state: "succeeded", fromVersion: "2.1.358", toVersion: "2.1.358" }));
+    expect(text("runtime-upgrade-latest")).toBe("已是最新版（2.1.358），不需要升級");
+    expect(screen.queryByTestId("runtime-upgrade-restart")).toBeNull();
+    expect(within(screen.getByRole("dialog")).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["關閉"]);
+  });
+
+  it("under runtime codex, it starts a codex upgrade naming the machine, and the 30s give-up names Codex", async () => {
     vi.useFakeTimers();
     mount(undefined, "codex");
     expect(startRuntimeUpgrade).toHaveBeenCalledWith("m-box", "codex");
     await flush();
     expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("升級 Codex");
-    expect(text("runtime-upgrade-subtitle")).toBe("在 工作站 上執行 codex update，升級成員使用的 Codex");
+    expect(text("runtime-upgrade-subtitle")).toBe("工作站");
     await act(async () => {
       vi.advanceTimersByTime(30_000);
     });
@@ -233,7 +243,6 @@ describe("RuntimeUpgradeDialog installing a missing runtime", () => {
     {
       runtime: "claude" as const,
       title: "安裝 Claude Code",
-      subtitle: "在 工作站 上執行官方安裝程式，安裝最新版的 Claude Code",
       version: "2.1.355",
       signInHint: "登入後，成員才能在這台機器上使用 Claude Code",
       signIn: "登入 Claude Code",
@@ -241,20 +250,19 @@ describe("RuntimeUpgradeDialog installing a missing runtime", () => {
     {
       runtime: "codex" as const,
       title: "安裝 Codex",
-      subtitle: "在 工作站 上執行官方安裝程式，安裝最新版的 Codex",
       version: "0.179.0",
       signInHint: "登入後，成員才能在這台機器上使用 Codex",
       signIn: "登入 Codex",
     },
   ])(
     "under a $runtime install the warden carries through, it shows preparing, then installing, then the version with a sign-in button",
-    async ({ runtime, title, subtitle, version, signInHint, signIn }) => {
+    async ({ runtime, title, version, signInHint, signIn }) => {
       const onSignIn = vi.fn();
       mount(undefined, runtime, "install", onSignIn);
       expect(startRuntimeUpgrade).toHaveBeenCalledWith("m-box", runtime);
       await flush();
       expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe(title);
-      expect(text("runtime-upgrade-subtitle")).toBe(subtitle);
+      expect(text("runtime-upgrade-subtitle")).toBe("工作站");
       expect(text("runtime-upgrade-preparing")).toBe("正在請 工作站 開始安裝…");
 
       await emit(upgrade({ runtime, state: "running" }));

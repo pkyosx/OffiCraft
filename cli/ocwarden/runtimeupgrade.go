@@ -2,9 +2,11 @@ package main
 
 import (
 	"bufio"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"regexp"
 	"strings"
@@ -16,8 +18,9 @@ import (
 // The runtime-upgrade relay: the owner starts a Claude Code or Codex upgrade
 // from the cockpit, the server sends runtime_upgrade, and this file runs the
 // runtime's own update command with the binary and environment members launch
-// with, reading its --version before and after. On a machine without the
-// runtime it runs the runtime's official installer instead.
+// with, reading its --version before and after. A runtime already at the newest
+// published version is not updated. On a machine without the runtime it runs the
+// runtime's official installer instead.
 
 const (
 	rpcRuntimeUpgrade = "runtime_upgrade"
@@ -30,6 +33,10 @@ const (
 	upgradeProcessCap = 10 * time.Minute
 
 	upgradeReasonMaxRunes = 300
+
+	// Well under the 5 seconds a warden restart waits for a running upgrade.
+	latestVersionTimeout = 3 * time.Second
+	latestVersionMaxBody = 1 << 20
 
 	// upgradeTailLines bounds what is kept of a command's output: enough
 	// for Homebrew's whole notice, whatever else the update printed before it.
@@ -54,17 +61,25 @@ type upgradeTarget struct {
 	// gives for this runtime.
 	installerURL   string
 	installerShell string
+	// latestURL is where that installer reads the newest version from, and
+	// parseLatest picks the version out of the answer.
+	latestURL   string
+	parseLatest func(body []byte) string
 	// command answers the shell script that execs `<bin> <subcommand>` under the
 	// member's launch environment, and the env render it sources.
 	command func(p *loginProber, bin, renderName, subcommand string, opts claudeCommandOpts) (string, string)
 	// parseVersion picks the version out of the non-empty fields of `--version`.
 	parseVersion func(fields []string) string
-	// unchangedReason explains an unchanged version from the update's output;
-	// false keeps the generic reason.
-	unchangedReason func(output []string, version string) (string, bool)
+	// unchanged reads the update's output after the version did not change:
+	// latest when it says that version is the newest one, else why it did not
+	// change, "" to keep the generic reason.
+	unchanged func(output []string, version string) (latest bool, reason string)
 	// failureReason explains a non-zero exit from the update's output; false
-	// keeps the generic reason, which quotes the last line.
+	// keeps the generic reason, which quotes causeLine.
 	failureReason func(output []string) (string, bool)
+	// notCause matches the lines of a failed update that are never its cause; nil
+	// for none.
+	notCause *regexp.Regexp
 	// failsAfterUpgrading marks an update that can exit non-zero once the CLI
 	// itself is upgraded: `codex update` then also updates its background
 	// server, which members do not use.
@@ -82,14 +97,17 @@ func (t upgradeTarget) installScript() (bin, subcommand string) {
 
 var upgradeTargets = map[string]upgradeTarget{
 	"claude": {
-		label:           "Claude Code",
-		cli:             "claude",
-		installerURL:    "https://claude.ai/install.sh",
-		installerShell:  "bash",
-		command:         (*loginProber).claudeCommand,
-		parseVersion:    func(fields []string) string { return fields[0] },
-		unchangedReason: homebrewUnchangedReason,
-		failureReason:   func([]string) (string, bool) { return "", false },
+		label:          "Claude Code",
+		cli:            "claude",
+		installerURL:   "https://claude.ai/install.sh",
+		installerShell: "bash",
+		latestURL:      "https://downloads.claude.ai/claude-code-releases/latest",
+		parseLatest:    func(body []byte) string { return strings.TrimSpace(string(body)) },
+		command:        (*loginProber).claudeCommand,
+		parseVersion:   func(fields []string) string { return fields[0] },
+		unchanged:      claudeUnchanged,
+		failureReason:  func([]string) (string, bool) { return "", false },
+		notCause:       claudeNotCauseLine,
 	},
 	"codex": {
 		label:        "Codex",
@@ -97,12 +115,14 @@ var upgradeTargets = map[string]upgradeTarget{
 		installerURL: "https://chatgpt.com/codex/install.sh",
 		// Without CODEX_NON_INTERACTIVE the installer offers to start Codex.
 		installerShell: "CODEX_NON_INTERACTIVE=1 sh",
+		latestURL:      "https://releases.openai.com/codex/channels/latest",
+		parseLatest:    parseCodexRelease,
 		command: func(p *loginProber, bin, renderName, subcommand string, opts claudeCommandOpts) (string, string) {
 			return p.codexCommand(renderName, "exec "+shellQuote(bin)+" "+subcommand, opts)
 		},
-		parseVersion:    func(fields []string) string { return fields[len(fields)-1] },
-		unchangedReason: codexUnchangedReason,
-		failureReason:   codexUpdateFailureReason,
+		parseVersion:  func(fields []string) string { return fields[len(fields)-1] },
+		unchanged:     codexUnchanged,
+		failureReason: codexUpdateFailureReason,
 
 		failsAfterUpgrading: true,
 	},
@@ -142,8 +162,9 @@ type upgradeStep struct {
 	bin        string
 	subcommand string
 	// failureReason explains a non-zero exit from the output; false keeps the
-	// generic reason, which quotes the last line.
+	// generic reason, which quotes causeLine.
 	failureReason func(output []string) (string, bool)
+	notCause      *regexp.Regexp
 }
 
 type upgradeRelay struct {
@@ -152,6 +173,7 @@ type upgradeRelay struct {
 	start      loginStarter
 	resolveBin func(runtime string) string
 	remove     func(string) error
+	fetch      func(url string) ([]byte, error)
 	cap        time.Duration
 	// afterUpgrade runs once the update command has ended, however it ended, so
 	// the next heartbeat reads the version again instead of the cached one.
@@ -175,6 +197,7 @@ func newUpgradeRelay(prober *loginProber, progress upgradeReporter, afterUpgrade
 			return resolveClaudeBin(prober.env)
 		},
 		remove:       prober.remove,
+		fetch:        fetchLatestVersion,
 		cap:          upgradeProcessCap,
 		afterUpgrade: afterUpgrade,
 		logf:         logf,
@@ -246,6 +269,22 @@ func (r *upgradeRelay) run(run *upgradeRun) (installed bool) {
 		return false
 	}
 	rep.FromVersion = from
+	if r.isNewest(target, from) {
+		if r.wasAbandoned(run) {
+			return false
+		}
+		// The machine list can still show the version before this one.
+		if r.afterUpgrade != nil {
+			r.afterUpgrade()
+		}
+		rep.State, rep.ToVersion = "succeeded", from
+		r.log("%s: %s is already the latest; %s was not run", run.id, from, target.updateCmd())
+		r.progress(rep)
+		return false
+	}
+	if r.wasAbandoned(run) {
+		return false
+	}
 	rep.State = "running"
 	r.log("%s: running %s from %s", run.id, target.updateCmd(), from)
 	if r.serverEnded(rep) {
@@ -253,7 +292,8 @@ func (r *upgradeRelay) run(run *upgradeRun) (installed bool) {
 	}
 
 	procReason, output := r.runStep(run, upgradeStep{
-		name: target.updateCmd(), bin: bin, subcommand: "update", failureReason: target.failureReason,
+		name: target.updateCmd(), bin: bin, subcommand: "update",
+		failureReason: target.failureReason, notCause: target.notCause,
 	})
 	if r.wasAbandoned(run) {
 		return false
@@ -275,6 +315,53 @@ func (r *upgradeRelay) run(run *upgradeRun) (installed bool) {
 		r.conclude(target, rep, output)
 	}
 	return false
+}
+
+// isNewest answers whether no newer version than have is published. Anything it
+// cannot tell is false: the update then runs and says for itself. So does a
+// machine on Claude Code's stable channel, which trails the version read here.
+func (r *upgradeRelay) isNewest(target upgradeTarget, have string) bool {
+	body, err := r.fetch(target.latestURL)
+	if err != nil {
+		r.log("could not look up the latest %s: %v", target.label, err)
+		return false
+	}
+	latest, okLatest := parseDottedVersion(target.parseLatest(body))
+	installed, okInstalled := parseDottedVersion(have)
+	return okLatest && okInstalled && compareCodexModelVersions(installed, latest) >= 0
+}
+
+// Not http.DefaultTransport: on a machine that joined the channel, that one
+// refuses every https host but the station.
+var latestVersionTransport = &http.Transport{
+	Proxy: http.ProxyFromEnvironment,
+	// The client's timeout does not end a connection attempt still in progress.
+	DialContext:         (&net.Dialer{Timeout: latestVersionTimeout}).DialContext,
+	TLSHandshakeTimeout: latestVersionTimeout,
+	ForceAttemptHTTP2:   true,
+	DisableKeepAlives:   true,
+}
+
+func fetchLatestVersion(url string) ([]byte, error) {
+	resp, err := (&http.Client{Timeout: latestVersionTimeout, Transport: latestVersionTransport}).Get(url)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%s answered %s", url, resp.Status)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, latestVersionMaxBody))
+}
+
+func parseCodexRelease(body []byte) string {
+	var release struct {
+		TagName string `json:"tag_name"`
+	}
+	if json.Unmarshal(body, &release) != nil {
+		return ""
+	}
+	return strings.TrimPrefix(release.TagName, "rust-v")
 }
 
 // serverEnded reports rep and answers whether the server had already ended
@@ -353,23 +440,32 @@ func (r *upgradeRelay) conclude(target upgradeTarget, rep upgradeReport, output 
 		r.log("%s: succeeded %s -> %s", rep.UpgradeID, rep.FromVersion, rep.ToVersion)
 		r.progress(rep)
 	case compareCodexModelVersions(have, had) == 0:
-		if reason, ok := target.unchangedReason(output, rep.ToVersion); ok {
+		latest, reason := target.unchanged(output, rep.ToVersion)
+		switch {
+		case latest:
+			rep.State = "succeeded"
+			r.log("%s: %s is already the latest", rep.UpgradeID, rep.ToVersion)
+			r.progress(rep)
+		case reason != "":
 			r.fail(rep, reason)
-			return
+		default:
+			r.fail(rep, "the version did not change (still "+rep.ToVersion+"): it may already be the latest, "+
+				"or "+target.updateCmd()+" upgraded a different copy of "+target.label+" than the one members use")
 		}
-		r.fail(rep, "the version did not change (still "+rep.ToVersion+"): it may already be the latest, "+
-			"or "+target.updateCmd()+" upgraded a different copy of "+target.label+" than the one members use")
 	default:
 		r.fail(rep, "the version after the upgrade, "+rep.ToVersion+", is older than the one before it, "+rep.FromVersion)
 	}
 }
 
 // runStep answers "" when the command exited 0, else why it did not,
-// and the last upgradeTailLines non-blank lines it printed on either stream.
+// and the last upgradeTailLines non-blank lines it printed on either stream, in the
+// order it printed them.
 func (r *upgradeRelay) runStep(run *upgradeRun, step upgradeStep) (string, []string) {
 	script, rendered := run.target.command(r.prober, step.bin, loginRenderPrefix+run.id, step.subcommand,
 		claudeCommandOpts{selfDeleteRender: true})
-	proc, err := r.start(r.prober.shell(), script, step.bin)
+	// One stream for both: read from two pipes, the lines can arrive in another
+	// order than they were printed, and the last one is quoted as the cause.
+	proc, err := r.start(r.prober.shell(), "exec 2>&1; "+script, step.bin)
 	if err != nil {
 		if rendered != "" {
 			_ = r.remove(rendered)
@@ -434,12 +530,23 @@ func (r *upgradeRelay) runStep(run *upgradeRun, step upgradeStep) (string, []str
 		}
 		reason := step.name + " failed (" + waitErr.Error() + ")"
 		if len(output) > 0 {
-			reason += ": " + clipRunes(output[len(output)-1], upgradeReasonMaxRunes)
+			reason += ": " + clipRunes(causeLine(output, step.notCause), upgradeReasonMaxRunes)
 		}
 		return reason, output
 	}
 	r.log("%s: %s exited 0", run.id, step.name)
 	return "", output
+}
+
+// causeLine answers the last line that can be the cause, or the last line when
+// none can.
+func causeLine(output []string, notCause *regexp.Regexp) string {
+	for i := len(output) - 1; i >= 0 && notCause != nil; i-- {
+		if !notCause.MatchString(output[i]) {
+			return output[i]
+		}
+	}
+	return output[len(output)-1]
 }
 
 // eachBoundedLine calls fn with every line of stream, keeping only the first
@@ -462,6 +569,23 @@ func eachBoundedLine(stream io.Reader, fn func(string)) {
 	}
 }
 
+// What the native installs' `claude update` prints when there is nothing to
+// upgrade to (Claude Code 2.1.358). The second is a machine ahead of its channel.
+var claudeLatestLine = regexp.MustCompile(`(?:^|\s)(?:Claude Code is up to date \(([0-9][0-9A-Za-z.+-]*)\)|You're running ([0-9][0-9A-Za-z.+-]*), which is newer than the )`)
+
+// `claude update` ends a failure with the doctor hint, and its progress lines can
+// arrive after the error (both seen with Claude Code 2.1.352).
+var claudeNotCauseLine = regexp.MustCompile(`^(?:Current version: |Checking for updates|Updating to |Try running "claude doctor")`)
+
+func claudeUnchanged(output []string, version string) (bool, string) {
+	for _, line := range output {
+		if m := claudeLatestLine.FindStringSubmatch(line); m != nil && (m[1] == version || m[2] == version) {
+			return true, ""
+		}
+	}
+	return homebrewUnchanged(output, version)
+}
+
 var (
 	brewManagedLine   = regexp.MustCompile(`(?i)managed by homebrew`)
 	brewUpToDateLine  = regexp.MustCompile(`(?i)\bup to date\b`)
@@ -475,10 +599,10 @@ const (
 	brewDefaultLatestCmd  = "brew uninstall --cask claude-code && brew install --cask claude-code@latest"
 )
 
-// homebrewUnchangedReason explains an unchanged version when `claude update`
+// homebrewUnchanged explains an unchanged version when `claude update`
 // said Homebrew manages this install: it then only prints what to run and
 // exits 0 without upgrading anything, so the generic reason would mislead.
-func homebrewUnchangedReason(output []string, current string) (string, bool) {
+func homebrewUnchanged(output []string, current string) (latest bool, reason string) {
 	managed, upToDate := false, false
 	target, upgradeCmd, latestCmd := "", brewDefaultUpgradeCmd, brewDefaultLatestCmd
 	for _, line := range output {
@@ -497,7 +621,7 @@ func homebrewUnchangedReason(output []string, current string) (string, bool) {
 		}
 	}
 	if !managed {
-		return "", false
+		return false, ""
 	}
 	lagging := func(v string) string {
 		return "this machine's Claude Code is managed by Homebrew's regular cask, whose newest version is only " + v +
@@ -506,21 +630,21 @@ func homebrewUnchangedReason(output []string, current string) (string, bool) {
 	if target != "" {
 		if below, known := claudeBelowNotifyMinimum(target); known {
 			if below {
-				return lagging(target), true
+				return false, lagging(target)
 			}
-			return "this machine's Claude Code is managed by Homebrew, so the control panel cannot upgrade it directly; on this machine run `" +
-				upgradeCmd + "` (it can upgrade to " + target + ")", true
+			return false, "this machine's Claude Code is managed by Homebrew, so the control panel cannot upgrade it directly; on this machine run `" +
+				upgradeCmd + "` (it can upgrade to " + target + ")"
 		}
 	}
 	if upToDate && target == "" {
 		if below, known := claudeBelowNotifyMinimum(current); known {
 			if below {
-				return lagging(current), true
+				return false, lagging(current)
 			}
-			return "this machine's Claude Code is managed by Homebrew and is already the newest version on Homebrew (" + current + ")", true
+			return true, ""
 		}
 	}
-	return "this machine's Claude Code is managed by Homebrew, so the control panel cannot upgrade it directly; upgrade it with Homebrew on this machine", true
+	return false, "this machine's Claude Code is managed by Homebrew, so the control panel cannot upgrade it directly; upgrade it with Homebrew on this machine"
 }
 
 // The lines `codex update` and the installers it runs print, as measured with
@@ -542,16 +666,16 @@ var (
 	codexNpmDetailLine = regexp.MustCompile(`^(?:code|errno|syscall|path|dest) |^A complete log of this run`)
 )
 
-func codexUnchangedReason(output []string, version string) (string, bool) {
+func codexUnchanged(output []string, version string) (latest bool, reason string) {
 	for _, line := range output {
 		if m := codexResolvedLine.FindStringSubmatch(line); m != nil && m[1] == version {
-			return "Codex is already the latest version (" + version + ")", true
+			return true, ""
 		}
 		if codexBrewLatestLine.MatchString(line) {
-			return "this machine's Codex is managed by Homebrew and is already the newest version on Homebrew (" + version + ")", true
+			return true, ""
 		}
 	}
-	return "", false
+	return false, ""
 }
 
 // codexUpdateFailureReason exists because the last line `codex update` prints

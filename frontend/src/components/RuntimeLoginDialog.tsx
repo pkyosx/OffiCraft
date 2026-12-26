@@ -9,6 +9,7 @@ import {
   AlertTriangleIcon,
   CheckIcon,
   ClockIcon,
+  CloseIcon,
   CopyIcon,
   ExternalLinkIcon,
   KeyIcon,
@@ -514,19 +515,18 @@ export function RuntimeLoginDialog({
               {codex ? m.codexSubtitleTail : m.subtitleTail}
             </p>
           </div>
-        </div>
-        <div className="confirm-modal__body">{body}</div>
-        <div className="confirm-modal__actions">
-          {ended && !succeeded && restartButton}
           <button
             type="button"
-            className="confirm-modal__btn"
+            className="runtime-login__close"
+            aria-label={m.close}
             data-testid="runtime-login-close"
             onClick={close}
           >
-            {m.close}
+            <CloseIcon size={16} />
           </button>
         </div>
+        <div className="confirm-modal__body">{body}</div>
+        {ended && !succeeded && <div className="confirm-modal__actions">{restartButton}</div>}
       </div>
     </div>
   );
