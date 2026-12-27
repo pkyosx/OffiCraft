@@ -944,7 +944,7 @@ export interface OutsourceWorkerView {
   /** Absent when the worker has no per-state personal image. */
   avatarStateUrls?: MemberAvatarStateUrls;
   /** The worker's name: its task's number, "-n" for the nth worker on it.
-   * Workers hired earlier keep an O-7 style codename. */
+   * Workers who left before names followed the task keep an O-7 style one. */
   codename: string;
   /** The owner-CONFIGURED launch trio — what the settings dialog round-trips. */
   runtime?: "claude" | "codex";
