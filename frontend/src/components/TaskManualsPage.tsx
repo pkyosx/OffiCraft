@@ -180,7 +180,7 @@ export function TaskManualsList({
             className="set-entry-row__delete"
             data-testid={`manual-delete-${m.typeKey}`}
             aria-label={t.settings.deleteManual}
-            title={t.settings.deleteManual}
+            data-hint={t.settings.deleteManual}
             disabled={m.isSeed}
             aria-disabled={m.isSeed || undefined}
             onClick={() => {
@@ -894,7 +894,7 @@ function DefinitionCard({
                   type="button"
                   className="manual-field__remove"
                   aria-label={t.settings.manualRemoveField}
-                  title={t.settings.manualRemoveField}
+                  data-hint={t.settings.manualRemoveField}
                   data-testid={`manual-field-remove-${idx}`}
                   onClick={() =>
                     setFieldsDraft((prev) => prev.filter((_, i) => i !== idx))

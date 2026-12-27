@@ -17,6 +17,7 @@ import {
   type ChannelGuardResult,
 } from "./channel/browserChannel";
 import { setCredentialRoute } from "./channel/channelCredential";
+import { HintLayer } from "./components/HintLayer";
 import "./styles/theme.css";
 import "./styles/global.css";
 
@@ -77,6 +78,7 @@ if (httpsTarget !== null) {
           ) : (
             <AuthGate authed={<DiffPage params={diffRoute} />} />
           )}
+          <HintLayer />
         </I18nProvider>
       </StrictMode>
     );

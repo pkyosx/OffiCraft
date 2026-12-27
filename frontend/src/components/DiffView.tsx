@@ -253,7 +253,8 @@ export function DiffView({
         type="button"
         className={`${className} diff-view__label--link`}
         data-testid={`diff-view-side-${side}`}
-        title={t.diff.openSide(label)}
+        data-hint={t.diff.openSide(label)}
+        aria-description={t.diff.openSide(label)}
         onClick={() => onOpenSide(side)}
       >
         {glyph}
@@ -300,14 +301,16 @@ export function DiffView({
           <span
             className="diff-view__stat diff-view__stat--added"
             data-testid="diff-view-stat-added"
-            title={t.diff.addedLine}
+            data-hint={t.diff.addedLine}
+            aria-description={t.diff.addedLine}
           >
             {`+${addedCount}`}
           </span>
           <span
             className="diff-view__stat diff-view__stat--removed"
             data-testid="diff-view-stat-removed"
-            title={t.diff.removedLine}
+            data-hint={t.diff.removedLine}
+            aria-description={t.diff.removedLine}
           >
             {`-${removedCount}`}
           </span>

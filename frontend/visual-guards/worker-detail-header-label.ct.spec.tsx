@@ -30,7 +30,7 @@ for (const width of [375, 390, 1280]) {
     await expect(title).toBeVisible();
     expect(await line.textContent()).toBe("#t-23cf5291a001OffiCraft 開發");
     expect(await title.textContent()).toBe(TITLE);
-    await expect(title).toHaveAttribute("title", TITLE);
+    await expect(title).toHaveAttribute("data-hint", TITLE);
 
     const m = await page.evaluate(() => {
       const card = document.querySelector(".mp-identity") as HTMLElement;

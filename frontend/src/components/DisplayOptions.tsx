@@ -95,7 +95,7 @@ export function DisplayOptions<V extends string>({
         aria-expanded={open}
         aria-controls={open && !mobile ? panelId : undefined}
         aria-label={changedLabel}
-        title={changedLabel}
+        data-hint={changedLabel}
         data-testid="display-options"
         onClick={() => setOpen((v) => !v)}
       >

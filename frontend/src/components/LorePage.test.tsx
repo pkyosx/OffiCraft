@@ -225,7 +225,7 @@ describe("LorePage — 變灰", () => {
     expect([foldedBody.textContent, foldedBody.classList.contains("lore-row__body--clamped")]).toEqual(["短", true]);
     expect(mid.querySelector('.lore-row__actions [data-testid="lore-edit"]')!.getAttribute("aria-label")).toBe("編輯 #mid 短");
     expect(mid.lastElementChild!.getAttribute("data-testid")).toBe("lore-message-box");
-    expect(mid.querySelector<HTMLElement>('[data-testid="lore-fold-mark"]')!.title).toBe("展開");
+    expect(mid.querySelector<HTMLElement>('[data-testid="lore-fold-mark"]')!.dataset.hint).toBe("展開");
 
     fireEvent.click(mid);
     const opened = rowById(container, "mid");
@@ -1190,7 +1190,7 @@ describe("LorePage — 卡片收合", () => {
     ]);
     expect(row.querySelector('[data-testid="lore-body"]')!.textContent).toBe("第一行第二行第三行第四行");
     const mark = row.querySelector<HTMLElement>('[data-testid="lore-fold-mark"]')!;
-    expect([mark.tagName, mark.getAttribute("aria-hidden"), mark.title]).toEqual(["SPAN", "true", "收合"]);
+    expect([mark.tagName, mark.getAttribute("aria-hidden"), mark.dataset.hint]).toEqual(["SPAN", "true", "收合"]);
 
     fireEvent.click(row.querySelector('[data-testid="lore-type"]')!);
     fireEvent.click(row.querySelector('[data-testid="lore-body"] a')!);
@@ -1223,7 +1223,7 @@ describe("LorePage — 卡片收合", () => {
     expect(folded.querySelector('[data-testid="lore-entry-id"]')!.textContent).toBe("#L-7");
     expect(folded.querySelector(".lore-row__title")!.textContent).toBe("標題 L-7");
     expect(folded.querySelector('[data-testid="lore-type"]')!.textContent).toBe("Owner 決策");
-    expect(folded.querySelector<HTMLElement>(".lore-row__fold")!.title).toBe("展開");
+    expect(folded.querySelector<HTMLElement>(".lore-row__fold")!.dataset.hint).toBe("展開");
     const foldedBody = folded.querySelector('[data-testid="lore-body"]')!;
     expect([foldedBody.textContent, foldedBody.classList.contains("lore-row__body--clamped")]).toEqual([
       "第一行第二行第三行第四行",
@@ -3269,7 +3269,7 @@ function expectHeadActions(row: HTMLElement) {
       b.getAttribute("data-testid"),
       b.textContent,
       b.getAttribute("aria-label"),
-      b.getAttribute("title"),
+      b.getAttribute("data-hint"),
       b.querySelector("svg") !== null,
     ]),
   ).toEqual([

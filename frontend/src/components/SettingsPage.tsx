@@ -3540,7 +3540,7 @@ function RolesLog({
                   className="set-entry-row__delete"
                   data-testid={`role-delete-${r.key}`}
                   aria-label={t.settings.deleteRole}
-                  title={t.settings.deleteRole}
+                  data-hint={t.settings.deleteRole}
                   onClick={() => {
                     setConfirmKey(r.key);
                     setDeleteError(null);

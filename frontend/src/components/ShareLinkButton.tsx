@@ -46,7 +46,7 @@ export function ShareLinkButton({
         className={className}
         data-testid="share-link"
         aria-label={t.share.button}
-        title={t.share.button}
+        data-hint={t.share.button}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
@@ -172,21 +172,21 @@ function ShareLinkDialog({
               type="button"
               className="share-link__icon-btn"
               aria-label={t.share.back}
-              title={t.share.back}
+              data-hint={t.share.back}
               autoFocus
               onClick={() => setView("link-again")}
             >
               <ChevronLeftIcon size={16} />
             </button>
           )}
-          <h2 id={titleId} className="confirm-modal__title share-link__title" title={showsQr ? name : undefined}>
+          <h2 id={titleId} className="confirm-modal__title share-link__title" data-hint={showsQr ? name : undefined}>
             <span className={showsQr ? "share-link__title-clamp" : undefined}>{msg.shareTitle(name)}</span>
           </h2>
           <button
             type="button"
             className="share-link__icon-btn share-link__icon-btn--bare"
             aria-label={t.share.close}
-            title={t.share.close}
+            data-hint={t.share.close}
             onClick={onClose}
           >
             <CloseIcon size={16} />
@@ -211,7 +211,7 @@ function ShareLinkDialog({
                   value={link ?? ""}
                   placeholder="…"
                   aria-label={t.share.linkLabel}
-                  title={link ?? undefined}
+                  data-hint={link ?? undefined}
                   onFocus={(e) => e.currentTarget.select()}
                 />
                 <button
@@ -219,7 +219,7 @@ function ShareLinkDialog({
                   className="share-link__icon-btn"
                   data-testid="share-link-copy"
                   aria-label={copied ? t.share.copied : t.share.copy}
-                  title={copied ? t.share.copied : t.share.copy}
+                  data-hint={copied ? t.share.copied : t.share.copy}
                   onClick={() => void onCopy()}
                 >
                   {copied ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
@@ -229,7 +229,7 @@ function ShareLinkDialog({
                     type="button"
                     className="share-link__icon-btn"
                     aria-label={t.share.qr}
-                    title={t.share.qr}
+                    data-hint={t.share.qr}
                     autoFocus={view === "link-again"}
                     disabled={link === null}
                     onClick={() => setView("qr")}

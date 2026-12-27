@@ -21,7 +21,7 @@ export function MemberChip({
   return (
     <span className="card-meta__chip" data-testid={testId}>
       {avatar ? <Avatar size={18} {...avatar} /> : null}
-      <span className="card-meta__chip-name" data-testid={nameTestId} title={name}>
+      <span className="card-meta__chip-name" data-testid={nameTestId} data-hint={name}>
         {name}
       </span>
     </span>
@@ -51,13 +51,13 @@ export function MemberChatChip({
     <button
       type="button"
       className="card-meta__chip card-meta__chip--link"
-      title={label}
+      data-hint={label}
       aria-label={label}
       data-testid={testId}
       onClick={onOpen}
     >
       {avatar ? <Avatar size={18} {...avatar} /> : null}
-      <span className="card-meta__chip-name" data-testid={nameTestId} title={name}>
+      <span className="card-meta__chip-name" data-testid={nameTestId} data-hint={name}>
         {name}
       </span>
       <ChatBubbleIcon size={13} />

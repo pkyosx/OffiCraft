@@ -690,11 +690,18 @@ const REGISTRY = [
       "in the walk only because ReplyCardBody imports `OutsourceTaskLine` from OutsourcePanel, which imports this file; ChatArea never renders the group menus or dialogs that own these. All five are the office chat list's own menu/sheet plumbing: the one-shot capture click/pointerdown pair that swallows the click after an outside press, the visualViewport resize/scroll that sizes a phone sheet, and the outside-press pointerdown that closes a menu. They only close or size that menu, read no server data, carry no conversation's value, and are removed by their own cleanup (the swallow pair by its next press)",
   },
   {
+    file: "components/HintBubble.tsx",
+    kind: "addEventListener",
+    count: 2,
+    verdict:
+      "scroll + resize while a hint is shown; both only close the one hint on screen, carry no conversation's value, and are removed by the effect cleanup when the hint closes or its host unmounts",
+  },
+  {
     file: "components/InstantHint.tsx",
     kind: "addEventListener",
-    count: 3,
+    count: 1,
     verdict:
-      "scroll + resize + capture-phase document click while a hint is shown (Escape goes through useEscapeLayer); all three only close this mount's own hint, carry no conversation's value, and are removed by the effect cleanup when the hint closes or the host unmounts",
+      "the capture-phase document click while a hint is shown (Escape goes through useEscapeLayer); it only closes this mount's own hint, carries no conversation's value, and is removed by the effect cleanup when the hint closes or the host unmounts",
   },
   {
     file: "hooks/useChannelStatus.tsx",
@@ -1100,7 +1107,13 @@ const MODULE_STATE = [
       "the one request in flight that may replace the session's owner token (turning enforce mode on), or null; app-wide, read only to decide whether a 401 for the old token signs out. It holds no conversation's value, and it clears itself when that request settles",
   },
   {
-    file: "components/InstantHint.tsx",
+    file: "lib/escapeLayers.ts",
+    name: "watchers",
+    verdict:
+      "callbacks told about every Escape without taking it, keyed by nothing: the app-wide hint layer registers its own close while a hint shows and removes it when the hint goes. No conversation's value is stored here",
+  },
+  {
+    file: "components/HintBubble.tsx",
     name: "closeOpenHint",
     verdict:
       "the close callback of the one hint on screen, or null; keyed by nothing because at most one hint shows app-wide. It carries no conversation's value — calling it only closes that mount's own hint — and the mount clears it when its hint closes or it unmounts",

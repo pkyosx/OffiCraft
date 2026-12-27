@@ -574,7 +574,7 @@ button.task-artifacts__chip:hover {
   color: var(--color-accent);
   border-color: color-mix(in srgb, var(--color-accent) 40%, transparent);
 }
-/* Overlong names truncate here; the full name stays reachable via `title=`. */
+/* Overlong names truncate here; the full name stays reachable in the hint. */
 .task-artifacts__chip-name {
   overflow: hidden;
   text-overflow: ellipsis;

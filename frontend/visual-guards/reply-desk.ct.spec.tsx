@@ -96,7 +96,7 @@ async function expectOpenerCutWithEllipsis(meta: Locator, what: string, oneLine:
     const typeEl = (await line.evaluate((el) => el.matches(".outsource-row__task-line, .outsource-row__chip")))
       ? meta.locator(".outsource-row__type")
       : line;
-    expect(await typeEl.getAttribute("title"), `${what}: 「${text}」 whole on hover`).toBe(await typeEl.textContent());
+    expect(await typeEl.getAttribute("data-hint"), `${what}: 「${text}」 whole on hover`).toBe(await typeEl.textContent());
     expect(await drawsEllipsis(line), `${what}: 「${text}」 ends in 「…」`).toBe(true);
   }
   return cutTexts;
@@ -203,8 +203,8 @@ async function expectTaskRow(card: Locator, cardBox: Box) {
   const jump = row.getByRole("button", { name: "查看任務", exact: true });
   await expect(row.getByRole("button"), `${id}: the chip is the row's only button`).toHaveCount(1);
   await expect(jump).toHaveAttribute("data-testid", "reply-task-no");
-  await expect(jump).toHaveAttribute("title", "查看任務");
-  await expect(jump, "named by aria-label, not only by the title fallback").toHaveAttribute("aria-label", "查看任務");
+  await expect(jump).toHaveAttribute("data-hint", "查看任務");
+  await expect(jump, "named by aria-label").toHaveAttribute("aria-label", "查看任務");
   await expect(jump.locator("svg"), `${id}: the jump icon in the chip`).toHaveCount(1);
   expect(await textLines(jump), `${id}: the task number on one line`).toBe(1);
   const j = await box(jump);
@@ -227,7 +227,7 @@ async function expectTaskRow(card: Locator, cardBox: Box) {
     const t = await box(title);
     expect(Math.abs((t.top + t.bottom) / 2 - jMid), `${id}: the title on the task number's line`).toBeLessThanOrEqual(1);
     expect(await textLines(title), "the task title on one line").toBe(1);
-    await expect(title, "the task title whole on hover").toHaveAttribute("title", (await title.textContent()) ?? "");
+    await expect(title, "the task title whole on hover").toHaveAttribute("data-hint", (await title.textContent()) ?? "");
     if (await isCut(title)) expect(await drawsEllipsis(title), `${id}: the cut task title ends in 「…」`).toBe(true);
     firstLineBottom = Math.max(firstLineBottom, t.bottom);
   }
@@ -315,7 +315,7 @@ test("width 1440: 跳到原訊息, 稍後再看, 標為過期 and 複製整張�
     const boxes: Box[] = [];
     for (const name of names) {
       const button = card.getByRole("button", { name, exact: true });
-      await expect(button).toHaveAttribute("title", name);
+      await expect(button).toHaveAttribute("data-hint", name);
       expect(await contentFits(button), `${name}'s icon inside its button`).toBe(true);
       const b = await box(button);
       expect(inside(b, cardBox), `${name} inside the card`).toBe(true);
@@ -353,7 +353,7 @@ const HEAD_SCENES = [
 for (const { width, mode } of HEAD_SCENES) {
   test.describe(() => {
     test.use({ hasTouch: mode === "touch" });
-    test(`width ${width}, ${mode}: every card's first line leads with its state icon and id and ends at the head's right end with the chevron, at the same x on every card — waiting and snoozed cards with the 64px pill before it (an hourglass and one unit, or the clock and MM/DD, the words only in its title), after the buttons with a mouse; the asker block and task stay inside the card, their cut lines ending in 「…」`, async ({
+    test(`width ${width}, ${mode}: every card's first line leads with its state icon and id and ends at the head's right end with the chevron, at the same x on every card — waiting and snoozed cards with the 64px pill before it (an hourglass and one unit, or the clock and MM/DD, the words only in its hint), after the buttons with a mouse; the asker block and task stay inside the card, their cut lines ending in 「…」`, async ({
       mount,
       page,
     }) => {
@@ -366,7 +366,7 @@ for (const { width, mode } of HEAD_SCENES) {
       await expect(pills).toHaveText(["1m", "5m", "40m", "45m", "55m", "2h", "12d", "30d"]);
       const full = ["已等你 1 分", "已等你 5 分", "已等你 40 分", "已等你 45 分", "已等你 55 分", "已等你 2 小時 57 分", "已等你 12 天 23 小時 30 分", "已等你 30 天"];
       for (const [i, pill] of (await pills.all()).entries()) {
-        await expect(pill).toHaveAttribute("title", full[i]);
+        await expect(pill).toHaveAttribute("data-hint", full[i]);
         await expect(pill).toHaveAttribute("aria-label", full[i]);
       }
 
@@ -399,7 +399,7 @@ for (const { width, mode } of HEAD_SCENES) {
       const snoozed = cmp.getByTestId("snoozed-card");
       const until = snoozed.getByTestId("snoozed-pill");
       await expect(until).toHaveText(/^\d{2}\/\d{2}$/);
-      await expect(until).toHaveAttribute("title", /回來$/);
+      await expect(until).toHaveAttribute("data-hint", /回來$/);
       await expect(until.locator('svg polyline[points="12 7 12 12 15 14"]'), "the 稍後再看 clock").toHaveCount(1);
       const snoozedHead = await expectHeadLine(snoozed, "snoozed", mode);
       rights.push(snoozedHead.fold.right);
@@ -469,7 +469,7 @@ for (const width of [320, 390, 1440]) {
 
 for (const width of [1440, 1728]) {
   for (const language of ["zh", "en"]) {
-    test(`width ${width}, ${language}: the waited stamp is a pill of one width on every card — an hourglass and one unit, the full wait in its title and accessible name — so 跳到原訊息 and 標為過期 sit at the same x on every waiting card; the snoozed card's pill is the 稍後再看 clock and MM/DD, the full return time in its title and name, and fits the same width`, async ({
+    test(`width ${width}, ${language}: the waited stamp is a pill of one width on every card — an hourglass and one unit, the full wait in its hint and accessible name — so 跳到原訊息 and 標為過期 sit at the same x on every waiting card; the snoozed card's pill is the 稍後再看 clock and MM/DD, the full return time in its hint and name, and fits the same width`, async ({
       mount,
       page,
     }) => {
@@ -486,7 +486,7 @@ for (const width of [1440, 1728]) {
           : ["Waiting 5 minutes", "Waiting 2 hours 57 minutes", "Waiting 12 days 23 hours 30 minutes"];
       for (const [i, pill] of (await pills.all()).entries()) {
         await expect(pill).toHaveAttribute("aria-label", full[i]);
-        await expect(pill).toHaveAttribute("title", full[i]);
+        await expect(pill).toHaveAttribute("data-hint", full[i]);
         await expect(cards.nth(i).getByRole("img", { name: full[i], exact: true })).toBeVisible();
         expect(await contentFits(pill), `${full[i]}: the pill's content inside it`).toBe(true);
         expect((await box(pill)).right - (await box(pill)).left, `${full[i]}: the pill 64px wide`).toBeCloseTo(64, 0);
@@ -512,7 +512,7 @@ for (const width of [1440, 1728]) {
       const until = snoozed.getByTestId("snoozed-pill");
       await expect(until).toBeVisible();
       await expect(until).toHaveText(/^\d{2}\/\d{2}$/);
-      const words = (await until.getAttribute("title")) ?? "";
+      const words = (await until.getAttribute("data-hint")) ?? "";
       expect(words, "control: the full return time").toMatch(language === "zh" ? /^\d{4}\/\d{1,2}\/\d{1,2}（.） \d{2}:\d{2} 回來$/ : /^Back /);
       await expect(until).toHaveAttribute("aria-label", words);
       await expect(until.locator('svg polyline[points="12 7 12 12 15 14"]'), "the 稍後再看 clock").toHaveCount(1);

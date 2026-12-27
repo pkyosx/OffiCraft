@@ -376,8 +376,8 @@ describe("DiffView", () => {
     expect(after.tagName).toBe("BUTTON");
     // The label the reader reads is what the tooltip names — a heading that
     // says 「版本 #1」 must not offer to open something else.
-    expect(before.getAttribute("title")).toBe(zh.diff.openSide("版本 #1"));
-    expect(after.getAttribute("title")).toBe(zh.diff.openSide("目前存檔內容"));
+    expect(before.getAttribute("data-hint")).toBe(zh.diff.openSide("版本 #1"));
+    expect(after.getAttribute("data-hint")).toBe(zh.diff.openSide("目前存檔內容"));
 
     fireEvent.click(before);
     fireEvent.click(after);

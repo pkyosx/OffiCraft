@@ -328,7 +328,7 @@ describe("RepliesPage", () => {
       expect(cards[2].querySelector('[data-testid="reply-card-asker-name"]')?.textContent).toBe("Mira")
     );
     // 已等你 {t} computed from createdTs.
-    expect(cards[2].querySelector('[data-testid="waited-pill"]')?.getAttribute("title")).toBe(
+    expect(cards[2].querySelector('[data-testid="waited-pill"]')?.getAttribute("data-hint")).toBe(
       "已等你 3 小時"
     );
     // …in the HEAD, to the RIGHT OF 標為過期 (owner 2026-09-11). The relative
@@ -833,7 +833,7 @@ describe("RepliesPage", () => {
         ]
       );
     const tab = (v: string) => getByTestId(`replies-tab-${v}`);
-    const label = (v: string) => tab(v).querySelector<HTMLElement>(".replies__tab-label")!.title;
+    const label = (v: string) => tab(v).querySelector<HTMLElement>(".replies__tab-label")!.dataset.hint;
     const line = () => getByTestId("replies-count-line").textContent;
     expect(tab("waiting").getAttribute("aria-selected")).toBe("true");
     expect([label("waiting"), label("snoozed"), label("answered")]).toEqual(["等待回覆", "稍後再看", "近期已回覆"]);
@@ -1423,7 +1423,7 @@ describe("RepliesPage", () => {
     await waitFor(() => expect(paneIds("waiting-card")).toEqual(["rc-83935a1b2c3d"]));
     const card = document.querySelector<HTMLElement>('[data-reply-card-id="rc-83935a1b2c3d"]')!;
     const chip = card.querySelector<HTMLElement>('[data-testid="reply-card-id"]')!;
-    expect([chip.textContent, chip.getAttribute("aria-label"), chip.title]).toEqual([
+    expect([chip.textContent, chip.getAttribute("aria-label"), chip.dataset.hint]).toEqual([
       "#rc-83935a",
       "複製完整請示卡 ID rc-83935a1b2c3d",
       "複製完整請示卡 ID rc-83935a1b2c3d",
@@ -1480,7 +1480,7 @@ describe("RepliesPage", () => {
       expect(pill.getAttribute("data-testid")).toBe("waited-pill");
       expect(pill.textContent, id).toBe(short);
       expect(pill.getAttribute("aria-label")).toBe(full);
-      expect(pill.getAttribute("title")).toBe(full);
+      expect(pill.getAttribute("data-hint")).toBe(full);
       expect(pill.querySelector('svg path[d="M5 22h14"]'), "an hourglass").not.toBeNull();
     }
 
@@ -1491,7 +1491,7 @@ describe("RepliesPage", () => {
     expect(snoozed.querySelector('svg polyline[points="12 7 12 12 15 14"]'), "the 稍後再看 clock").not.toBeNull();
     expect(snoozed.querySelector('svg path[d="M3 3v5h5"]'), "not the 取消延後 glyph").toBeNull();
     expect(snoozed.getAttribute("aria-label")).toBe("2026/11/6（五） 14:30 回來");
-    expect(snoozed.getAttribute("title")).toBe("2026/11/6（五） 14:30 回來");
+    expect(snoozed.getAttribute("data-hint")).toBe("2026/11/6（五） 14:30 回來");
   });
 
   it("starts every card collapsed — first line, asker, title and 相關任務 only, no question and no options", async () => {
@@ -1830,16 +1830,15 @@ describe("RepliesPage", () => {
     const overdue = due.querySelector(".task-card__due-remaining")!;
     expect(overdue.textContent).toMatch(/^已逾期 \d+ 天$/);
     expect(overdue.className).toBe("task-card__due-remaining task-card__due-date--overdue");
-    expect(due.getAttribute("title")).toBe(`${date} 到期 · ${overdue.textContent}`);
     expect(due.textContent).toBe(`${date} 到期 ${overdue.textContent}`);
-    expect(over.querySelector(".reply-card__task-title")!.getAttribute("title")).toBe("修好登入");
+    expect(over.querySelector(".reply-card__task-title")!.getAttribute("data-hint")).toBe("修好登入");
     expect(over.querySelector('[data-testid="reply-task-due"]')!.className).toBe(
       "card-meta__chip task-card__due-date task-card__due-chip task-card__due-date--overdue"
     );
     const jump = over.querySelector<HTMLElement>('[data-testid="reply-task-no"]')!;
     expect(within(over as HTMLElement).getAllByRole("button")).toEqual([jump]);
     expect(within(over as HTMLElement).getByRole("button", { name: "查看任務" })).toBe(jump);
-    expect(jump.getAttribute("title")).toBe("查看任務");
+    expect(jump.getAttribute("data-hint")).toBe("查看任務");
     expect(jump.getAttribute("aria-label")).toBe("查看任務");
     expect(over.textContent).not.toContain("x");
 
@@ -1863,7 +1862,6 @@ describe("RepliesPage", () => {
     const closedDue = rowOf("rc-closed").querySelector('[data-testid="reply-task-due"]')!;
     expect(closedDue.className).toBe("card-meta__chip task-card__due-date task-card__due-chip");
     expect(closedDue.textContent).toBe(`${date} 到期`);
-    expect(closedDue.getAttribute("title")).toBe(`${date} 到期`);
 
     fireEvent.click(jump);
     expect(window.location.hash).toBe("#tasks/T-11");
@@ -1926,7 +1924,7 @@ describe("RepliesPage", () => {
     expect(paneIds("snoozed-card")).toEqual(["rc-2"]);
     expect(getByTestId("replies-count").textContent).toBe("1 張請示卡");
     const snoozedCard = document.querySelector('[data-testid="snoozed-card"]')!;
-    expect(snoozedCard.querySelector('[data-testid="snoozed-pill"]')!.getAttribute("title")).toBe("2026/11/5（四） 13:00 回來");
+    expect(snoozedCard.querySelector('[data-testid="snoozed-pill"]')!.getAttribute("data-hint")).toBe("2026/11/5（四） 13:00 回來");
     expect(
       [...snoozedCard.querySelectorAll(".reply-card__head button")]
         .slice(1)

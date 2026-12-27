@@ -163,7 +163,7 @@ describe("進度條看得見 — the fill width tracks the SERVER's counts", () 
     expect(getByTestId("task-progress").textContent).toBe("步驟 2/5");
     const elapsed = getByTestId("task-elapsed");
     expect(elapsed.textContent).toBe("1d");
-    expect(elapsed.getAttribute("title")).toBe("已歷時 1d 6h");
+    expect(elapsed.getAttribute("data-hint")).toBe("已歷時 1d 6h");
     expect(elapsed.getAttribute("aria-label")).toBe("已歷時 1d 6h");
     expect(fill(container)!.style.width).toBe("40%");
 

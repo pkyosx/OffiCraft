@@ -87,7 +87,7 @@ describe("TaskReplyCard", () => {
     const { findByRole } = renderCard();
 
     const jump = await findByRole("button", { name: "跳到原訊息" });
-    expect(jump.getAttribute("title")).toBe("跳到原訊息");
+    expect(jump.getAttribute("data-hint")).toBe("跳到原訊息");
     expect(jump.textContent).toBe("");
     fireEvent.click(jump);
 
@@ -186,8 +186,9 @@ describe("TaskReplyCard", () => {
     expect(stub.textContent).toBe("核准步驟");
     const icon = within(stub).getByRole("img", { name: "已回覆" });
     expect(icon.getAttribute("data-state")).toBe("answered");
-    expect(icon.getAttribute("title")).toBe("已回覆");
-    expect(screen.getByRole("button", { name: "展開回覆卡", description: "已回覆" })).toBe(stub);
+    expect(icon.getAttribute("data-hint")).toBe("已回覆");
+    expect(screen.getByRole("button", { name: "展開回覆卡" })).toBe(stub);
+    expect(stub.getAttribute("aria-describedby")).toBe(icon.id);
     expect(getSpy).not.toHaveBeenCalled();
   });
 

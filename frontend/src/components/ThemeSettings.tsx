@@ -969,7 +969,7 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
                 const alpha = follows ? null : alphaPercent(value);
                 return (
                   <div key={token} className="ts-color-row">
-                    <span className="ts-color-name" title={token}>
+                    <span className="ts-color-name" data-hint={token} aria-description={token}>
                       {meta.label}
                     </span>
                     <input
@@ -1431,7 +1431,7 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
                     type="button"
                     className="ts-icon-btn"
                     aria-label={`${t.profile.themeExport} ${name}`}
-                    title={t.profile.themeExport}
+                    data-hint={t.profile.themeExport}
                     disabled={isBundledBuiltinTheme(b.id) && busyId !== null}
                     onClick={() =>
                       isBuiltinTheme(b.id)
@@ -1447,7 +1447,7 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
                     disabled
                     aria-disabled="true"
                     aria-label={`${t.profile.themeEdit} ${name}`}
-                    title={t.profile.themeEdit}
+                    data-hint={t.profile.themeEdit}
                   >
                     <PencilIcon size={15} />
                   </button>
@@ -1457,7 +1457,7 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
                     disabled
                     aria-disabled="true"
                     aria-label={`${t.profile.themeDelete} ${name}`}
-                    title={t.profile.themeDelete}
+                    data-hint={t.profile.themeDelete}
                   >
                     <TrashIcon size={15} />
                   </button>
@@ -1485,7 +1485,7 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
                   className="ts-icon-btn"
                   disabled={busyId !== null}
                   aria-label={`${t.profile.themeExport} ${b.name}`}
-                  title={t.profile.themeExport}
+                  data-hint={t.profile.themeExport}
                   onClick={() => handleExportTheme(b.id)}
                 >
                   <DownloadIcon size={15} />
@@ -1495,7 +1495,7 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
                   className="ts-icon-btn"
                   disabled={busyId !== null}
                   aria-label={`${t.profile.themeEdit} ${b.name}`}
-                  title={t.profile.themeEdit}
+                  data-hint={t.profile.themeEdit}
                   onClick={() => handleEditTheme(b.id)}
                 >
                   <PencilIcon size={15} />
@@ -1504,7 +1504,7 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
                   type="button"
                   className="ts-icon-btn ts-icon-btn--danger"
                   aria-label={`${t.profile.themeDelete} ${b.name}`}
-                  title={t.profile.themeDelete}
+                  data-hint={t.profile.themeDelete}
                   onClick={() => setConfirmDeleteId(b.id)}
                 >
                   <TrashIcon size={15} />
@@ -1725,7 +1725,7 @@ function ThemeSetLibrary() {
               className="ts-icon-btn"
               disabled={set.builtin || busy}
               aria-label={`${t.settings.themeSetExport} ${name}`}
-              title={t.settings.themeSetExport}
+              data-hint={t.settings.themeSetExport}
               onClick={() => void exportSet(set)}
             >
               <DownloadIcon size={15} />
@@ -1735,7 +1735,7 @@ function ThemeSetLibrary() {
               className="ts-icon-btn"
               disabled={set.builtin || busy}
               aria-label={`${t.settings.themeSetRename} ${name}`}
-              title={t.settings.themeSetRename}
+              data-hint={t.settings.themeSetRename}
               onClick={() => {
                 setRenameError("");
                 setRenaming(set);
@@ -1748,7 +1748,7 @@ function ThemeSetLibrary() {
               className="ts-icon-btn ts-icon-btn--danger"
               disabled={set.builtin || busy}
               aria-label={`${t.settings.themeSetDelete} ${name}`}
-              title={t.settings.themeSetDelete}
+              data-hint={t.settings.themeSetDelete}
               onClick={() => setDeleting(set)}
             >
               <TrashIcon size={15} />

@@ -403,7 +403,7 @@ describe("ProfileDropdown · avatar", () => {
     const button = withImage.getByRole("button", { name: zh.mp.avatarsOpen });
     expect(button.className).toContain("avatar-settings__open");
     expect(button.getAttribute("aria-haspopup")).toBe("dialog");
-    expect(button.getAttribute("title")).toBe(zh.mp.avatarsOpen);
+    expect(button.getAttribute("data-hint")).toBe(zh.mp.avatarsOpen);
     expect(Array.from(button.children).map((c) => c.className)).toEqual(["avatar"]);
     expect(button.querySelector("img.avatar__img")?.getAttribute("src")).toBe("blob:owner-face");
     withImage.unmount();

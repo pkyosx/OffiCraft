@@ -332,7 +332,7 @@ describe("T-c21e ④ 徽章不得吃掉 dep 標題的無障礙名稱", () => {
     // cannot see the visually truncated row. Adding a badge must not tempt
     // anyone to "tidy" the name with one.
     expect(dep.getAttribute("aria-label")).toBeNull();
-    expect(dep.getAttribute("title")).toBe("跳到 T-ffff");
+    expect(dep.getAttribute("data-hint")).toBe("跳到 T-ffff");
     // The badge is plain text, so a screen reader gets status THEN name —
     // added to the accname, not substituted for it. aria-hidden would make
     // the badge invisible to the very readers who cannot see its colour.

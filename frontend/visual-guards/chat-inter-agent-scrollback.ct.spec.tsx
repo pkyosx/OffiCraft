@@ -196,7 +196,7 @@ test("長對話不停往上轉滾輪,不必停下來也一頁接一頁載入", a
 const VIEWER = ".md-preview";
 
 async function rowTop(page: Page, filename: string) {
-  const row = page.locator("[data-msg-id]").filter({ has: page.getByTitle(filename) });
+  const row = page.locator("[data-msg-id]").filter({ has: page.locator(`[data-hint="${filename}"]`) });
   return (await row.boundingBox())!.y;
 }
 
@@ -218,7 +218,7 @@ test("檢視畫面開著時往上轉滾輪載入更早的訊息,檢視畫面不�
   await expect(page.locator(".chat__msg")).toHaveCount(2);
   const rowsBefore = await rows.count();
 
-  await page.getByTitle(NORMAL_ATTACHMENT).click();
+  await page.locator(`[data-hint="${NORMAL_ATTACHMENT}"]`).click();
   await expect(page.locator(VIEWER)).toBeVisible();
   const b = (await page.locator(".chat__messages").boundingBox())!;
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
@@ -289,7 +289,7 @@ test("在展開的成員間對話裡開著附件時更早的訊息落地,檢視�
   await page.waitForTimeout(300);
   await page.mouse.wheel(0, -5000);
   await page.waitForTimeout(100);
-  await page.getByTitle(INTER_ATTACHMENT).click();
+  await page.locator(`[data-hint="${INTER_ATTACHMENT}"]`).click();
   await expect(page.locator(VIEWER)).toBeVisible();
   expect(await rows.count(), "這一格必須在那一頁落地之前量到").toBe(rowsBefore);
 
@@ -298,6 +298,6 @@ test("在展開的成員間對話裡開著附件時更早的訊息落地,檢視�
   await expect(page.locator(VIEWER)).toBeVisible();
   await expect(page.locator('.chat__inter-toggle[aria-expanded="true"]')).toHaveCount(1);
   await expect(
-    page.locator(".chat__inter--expanded").getByTitle(INTER_ATTACHMENT),
+    page.locator(".chat__inter--expanded").locator(`[data-hint="${INTER_ATTACHMENT}"]`),
   ).toBeVisible();
 });

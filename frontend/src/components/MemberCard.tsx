@@ -70,7 +70,7 @@ export function MemberCard({
           type="button"
           className="member-card__avatar"
           aria-label={t.office.viewProfile}
-          title={t.office.viewProfile}
+          data-hint={t.office.viewProfile}
           onClick={(e) => {
             e.stopPropagation();
             onOpenDetail();

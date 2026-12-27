@@ -162,11 +162,11 @@ describe("OutsourcePanel", () => {
     expect(typeLine.querySelector(".lifecycle-dot")).toBeNull();
     // line 3 (T-3451, owner 2026-07-23 REVERSES the 2026-07-16 "no title" rule):
     // the bound task's real TITLE now rides its own line, with the full text on
-    // the `title` tooltip (hover). The TYPE line stays the type — the title is a
+    // its hint (hover). The TYPE line stays the type — the title is a
     // SEPARATE element, not folded into it.
     const titleLine = within(row).getByTestId("outsource-task-title-ow-a");
     expect(titleLine.textContent).toBe("修 PR 回饋");
-    expect(titleLine.getAttribute("title")).toBe("修 PR 回饋");
+    expect(titleLine.getAttribute("data-hint")).toBe("修 PR 回饋");
     expect(typeLine.textContent).not.toContain("修 PR 回饋");
     // …and never the model / 識別鍵 / status word (those stay off the row).
     expect(row.textContent).not.toContain("Opus");
@@ -576,7 +576,7 @@ describe("OutsourcePanel", () => {
     const typeLine = await findByTestId("outsource-type-ow-named");
     expect(typeLine.textContent).toBe("審查 PR");
     // Whole on hover when the line is cut, and still the display name there.
-    expect(typeLine.getAttribute("title")).toBe("審查 PR");
+    expect(typeLine.getAttribute("data-hint")).toBe("審查 PR");
   });
 
   it("an ad-hoc task (typeKey '') reads 自由代辦 on the type line", async () => {

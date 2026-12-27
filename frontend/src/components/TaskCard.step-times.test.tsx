@@ -105,7 +105,7 @@ describe("TaskCard step times", () => {
     expect(step().querySelector(HOURGLASS)).toBeNull();
     const task = screen.getByTestId("task-elapsed");
     expect(task.querySelector(HOURGLASS)).not.toBeNull();
-    expect(task.getAttribute("title")).toBe("已歷時 2h");
+    expect(task.getAttribute("data-hint")).toBe("已歷時 2h");
   });
 
   it("keeps a running step's work time ticking from the server's figure, not from its start stamp", async () => {

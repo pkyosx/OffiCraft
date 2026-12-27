@@ -1388,7 +1388,7 @@ export function RepliesPage({
               type="button"
               className="card-head__icon-btn"
               aria-label={t.replies.jumpToChat}
-              title={t.replies.jumpToChat}
+              data-hint={t.replies.jumpToChat}
               onClick={() => void jumpToChat(row)}
             >
               <JumpToMessageIcon size={14} />
@@ -1400,7 +1400,7 @@ export function RepliesPage({
                 className="card-head__icon-btn"
                 data-testid="expire-card"
                 aria-label={t.replies.expire}
-                title={t.replies.expire}
+                data-hint={t.replies.expire}
                 onClick={() => setExpireTarget(row)}
               >
                 <ExpireActionIcon size={14} />
@@ -1575,7 +1575,7 @@ export function RepliesPage({
       // answered「我不想知道絕對時間 相對時間已經夠了」. A snoozed card says when it
       // comes back instead.
       // A fixed-width pill (icon + one unit, or MM/DD) on every device, the
-      // full words only in its title and accessible name.
+      // full words only in its hint and accessible name.
       stamp:
         asSnoozed && until !== null ? (
           <span className="reply-card__waited" data-testid="snoozed-until">
@@ -1584,7 +1584,7 @@ export function RepliesPage({
               data-testid="snoozed-pill"
               role="img"
               aria-label={msg.replySnoozeBack(until)}
-              title={msg.replySnoozeBack(until)}
+              data-hint={msg.replySnoozeBack(until)}
             >
               <SnoozeActionIcon size={12} />
               <span className="reply-card__waited-short">{snoozeBackShort(until)}</span>
@@ -1597,7 +1597,7 @@ export function RepliesPage({
               data-testid="waited-pill"
               role="img"
               aria-label={msg.replyWaitedFull(nowTs - row.createdTs)}
-              title={msg.replyWaitedFull(nowTs - row.createdTs)}
+              data-hint={msg.replyWaitedFull(nowTs - row.createdTs)}
             >
               <HourglassIcon size={12} />
               <span className="reply-card__waited-short">
@@ -1613,7 +1613,7 @@ export function RepliesPage({
           className="card-head__icon-btn"
           data-testid="unsnooze-card"
           aria-label={t.replies.unsnooze}
-          title={t.replies.unsnooze}
+          data-hint={t.replies.unsnooze}
           onClick={() => void doUnsnooze(row.id)}
         >
           <UnsnoozeActionIcon size={14} />
@@ -1972,7 +1972,7 @@ function ReplyListTabs({
             data-testid={`replies-tab-${v}`}
             onClick={() => onSelect(v)}
           >
-            <span className="choice-chip__label replies__tab-label" title={labels[v]}>
+            <span className="choice-chip__label replies__tab-label" data-hint={labels[v]}>
               {shortLabels[v] === labels[v] ? (
                 labels[v]
               ) : (

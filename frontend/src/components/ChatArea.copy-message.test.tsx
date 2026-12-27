@@ -166,7 +166,7 @@ describe("ChatArea 複製訊息", () => {
     expect(status.firstElementChild!.className).toBe("chat__sr-text");
     expect(status.textContent).toBe("已複製");
     expect(copyButtonIn(row)!.getAttribute("aria-label")).toBe("已複製");
-    expect(copyButtonIn(row)!.getAttribute("title")).toBe("已複製");
+    expect(copyButtonIn(row)!.getAttribute("data-hint")).toBe("已複製");
 
     act(() => {
       vi.advanceTimersByTime(1600);
@@ -215,7 +215,7 @@ describe("ChatArea 複製訊息", () => {
     expect(status.children).toHaveLength(0);
     expect(status.textContent).toBe("複製失敗");
     expect(copyButtonIn(row)!.getAttribute("aria-label")).toBe("複製失敗");
-    expect(copyButtonIn(row)!.getAttribute("title")).toBe("複製失敗");
+    expect(copyButtonIn(row)!.getAttribute("data-hint")).toBe("複製失敗");
   });
 
   it("offers 複製 on every message with text, reply cards included", () => {

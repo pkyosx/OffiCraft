@@ -57,7 +57,8 @@ export function TopbarBrand({ onHome }: { onHome: () => void }) {
         type="button"
         className="topbar__logo"
         aria-label="OffiCraft"
-        title={t.nav.home}
+        data-hint={t.nav.home}
+        aria-description={t.nav.home}
         onClick={onHome}
       >
         <BrandLogo className="brand-logo" />

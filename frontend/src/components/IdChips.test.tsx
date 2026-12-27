@@ -37,7 +37,7 @@ describe("CopyIdChip", () => {
     const { chip, icon, copied } = renderChip();
     expect(chip.firstElementChild?.tagName).toBe("svg");
     expect(icon()).toEqual(COPY_ICON);
-    expect([chip.textContent, chip.getAttribute("aria-label"), chip.title]).toEqual([
+    expect([chip.textContent, chip.getAttribute("aria-label"), chip.dataset.hint]).toEqual([
       "#rc-83935a",
       "複製請示卡完整 ID rc-83935a1b2c3d",
       "複製請示卡完整 ID rc-83935a1b2c3d",

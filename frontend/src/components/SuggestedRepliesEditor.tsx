@@ -158,7 +158,7 @@ export function SuggestedRepliesEditor({
           <button
             type="button"
             className="sugg-edit__btn"
-            title={t.settings.suggestedReplyMoveUp}
+            data-hint={t.settings.suggestedReplyMoveUp}
             aria-label={`${label} ${t.settings.suggestedReplyMoveUp} ${i + 1}`}
             disabled={i === 0}
             onClick={() => {
@@ -172,7 +172,7 @@ export function SuggestedRepliesEditor({
           <button
             type="button"
             className="sugg-edit__btn"
-            title={t.settings.suggestedReplyMoveDown}
+            data-hint={t.settings.suggestedReplyMoveDown}
             aria-label={`${label} ${t.settings.suggestedReplyMoveDown} ${i + 1}`}
             disabled={i === rows.length - 1}
             onClick={() => {
@@ -186,7 +186,7 @@ export function SuggestedRepliesEditor({
           <button
             type="button"
             className="sugg-edit__btn sugg-edit__btn--remove"
-            title={t.settings.suggestedReplyRemove}
+            data-hint={t.settings.suggestedReplyRemove}
             aria-label={`${label} ${t.settings.suggestedReplyRemove} ${i + 1}`}
             onClick={() => {
               removedRef.current = keepFocusOnRemove;
@@ -211,7 +211,8 @@ export function SuggestedRepliesEditor({
         type="button"
         className="sugg-edit__add"
         disabled={full}
-        title={full ? t.settings.suggestedRepliesFull : undefined}
+        data-hint={full ? t.settings.suggestedRepliesFull : undefined}
+        aria-description={full ? t.settings.suggestedRepliesFull : undefined}
         onClick={() => {
           onTouch?.();
           // The twentieth row disables this button, and focus falling off a

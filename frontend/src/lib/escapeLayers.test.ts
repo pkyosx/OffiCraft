@@ -3,7 +3,7 @@
 // no matter what order the layers registered in.
 
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { pushEscapeLayer, escapeLayerCount } from "./escapeLayers";
+import { onEscapePressed, pushEscapeLayer, escapeLayerCount } from "./escapeLayers";
 
 function pressEscape() {
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
@@ -187,5 +187,32 @@ describe("pushEscapeLayer", () => {
 
     expect(latest).toHaveBeenCalledTimes(1);
     expect(lower).not.toHaveBeenCalled();
+  });
+});
+
+describe("onEscapePressed", () => {
+  it("hears every Escape, with or without a layer open, and leaves the key to the layer", () => {
+    const watcher = vi.fn();
+    const layer = vi.fn();
+    opened.push(onEscapePressed(watcher));
+
+    pressEscape();
+    expect(watcher).toHaveBeenCalledTimes(1);
+
+    open(layer);
+    pressEscape();
+    expect(watcher).toHaveBeenCalledTimes(2);
+    expect(layer).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops after it is released, while the layers keep getting the key", () => {
+    const watcher = vi.fn();
+    const layer = vi.fn();
+    open(layer);
+    onEscapePressed(watcher)();
+
+    pressEscape();
+    expect(watcher).not.toHaveBeenCalled();
+    expect(layer).toHaveBeenCalledTimes(1);
   });
 });

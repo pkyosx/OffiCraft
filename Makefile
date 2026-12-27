@@ -112,7 +112,7 @@ REGEN_PAIR_GATE = $(P) \
   lint-kind-vocab \
   lint-shadow-claim lint-user-operation-contract \
   lint-conformance-blackbox lint-ts lint-css-tokens lint-css-token-roles \
-  lint-async-landing lint-chat-area-key lint-chat-pushdown \
+  lint-async-landing lint-chat-area-key lint-native-title lint-chat-pushdown \
   lint-ci-round \
   build-embed-assets build-go build-frontend-deps \
   test-e2e-isolation-guard test-bin-guards test-go test-system-interaction-examples \
@@ -509,6 +509,15 @@ lint-chat-area-key: build-frontend-deps
 	NPM="$$(oc_npm)"; \
 	echo "[lint-chat-area-key] <ChatArea> is mounted per conversation"; \
 	(cd frontend && "$$NPM" run --silent lint:chat-area-key); \
+	$(DONE)
+
+# A hover hint is `data-hint`, not a native `title`, which the browser shows
+# about a second late. Both type-check, and jsdom draws neither.
+lint-native-title: build-frontend-deps
+	@$(P) \
+	NPM="$$(oc_npm)"; \
+	echo "[lint-native-title] hover hints use data-hint, not a native title"; \
+	(cd frontend && "$$NPM" run --silent lint:native-title); \
 	$(DONE)
 
 # ===========================================================================

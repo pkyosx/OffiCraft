@@ -6,23 +6,12 @@ import {
   type MutableRefObject,
   useEffect,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
-  type CSSProperties,
   type HTMLAttributes,
 } from "react";
-import { createPortal } from "react-dom";
 import { useEscapeLayer } from "../lib/useEscapeLayer";
-import "./instant-hint.css";
-
-const GAP = 6;
-const EDGE = 8;
-
-/** Closes whichever hint is open now. Hover and focus never produce a click, so
- * the click-outside listener alone would leave a pinned hint open beside one
- * the pointer just moved onto. */
-let closeOpenHint: (() => void) | null = null;
+import { type AnchorBox, HintBubble, useOnlyHint } from "./HintBubble";
 
 /** Whether a press landed on a hint. Hints are portalled to <body>, so a host's
  * click-outside check must not count a press on the hint of one of its own rows
@@ -34,7 +23,7 @@ export function isInHint(target: EventTarget | null): boolean {
 /** The trigger's box without its padding. A host may pad the trigger to widen
  * its tap area on touch screens; placing the hint against the padded box would
  * float it that far away from what it explains. */
-function contentRect(el: HTMLElement): { top: number; bottom: number; left: number } {
+function contentRect(el: HTMLElement): AnchorBox {
   const r = el.getBoundingClientRect();
   const cs = getComputedStyle(el);
   return {
@@ -49,9 +38,7 @@ function contentRect(el: HTMLElement): { top: number; bottom: number; left: numb
  * click or tap pins it open until the next click on the trigger or anywhere
  * outside it, Escape, a scroll, a resize or another hint opening (only one
  * shows at a time), so phones (no hover) can read it too. Each `\n` in `hint`
- * starts a new line. The hint is portalled to <body> with fixed
- * positioning because its hosts sit inside ellipsis / overflow-hidden rows that
- * would clip anything rendered in place.
+ * starts a new line.
  *
  * With `onActivate` the trigger is a button instead: a click or Enter/Space
  * calls it and no longer pins the hint; hover and focus still show it, and a
@@ -93,54 +80,21 @@ export function InstantHint({
   const [closeSelf] = useState(() => () => setState("closed"));
   useEscapeLayer(closeSelf, triggerRef, open);
 
-  useEffect(() => {
-    if (!open) return;
-    if (closeOpenHint !== closeSelf) closeOpenHint?.();
-    closeOpenHint = closeSelf;
-    return () => {
-      if (closeOpenHint === closeSelf) closeOpenHint = null;
-    };
-  }, [open, closeSelf]);
-
-  const [pos, setPos] = useState<CSSProperties | null>(null);
-
-  useLayoutEffect(() => {
-    if (!open) {
-      setPos(null);
-      return;
-    }
-    const trigger = triggerRef.current && contentRect(triggerRef.current);
-    const box = hintRef.current?.getBoundingClientRect();
-    if (!trigger || !box) return;
-    const below = trigger.bottom + GAP;
-    const above = trigger.top - GAP - box.height;
-    const fitsBelow = below + box.height <= window.innerHeight - EDGE;
-    const top = fitsBelow || above < EDGE ? below : above;
-    const maxLeft = Math.max(EDGE, window.innerWidth - EDGE - box.width);
-    const left = Math.min(Math.max(EDGE, trigger.left), maxLeft);
-    setPos({ top, left });
-  }, [open, hint]);
+  useOnlyHint(open, closeSelf);
+  const [anchorBox] = useState(() => () => triggerRef.current && contentRect(triggerRef.current));
 
   useEffect(() => {
     if (!open) return;
-    const close = () => setState("closed");
     const closeOutside = (e: MouseEvent) => {
       const target = e.target as Node;
       if (triggerRef.current?.contains(target) || hintRef.current?.contains(target)) return;
-      close();
+      closeSelf();
     };
-    // A fixed hint does not follow its trigger when something scrolls.
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
     // Capture phase: another hint's trigger stops its click from bubbling, so a
     // bubbling listener would leave this one open beside the next.
     document.addEventListener("click", closeOutside, true);
-    return () => {
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-      document.removeEventListener("click", closeOutside, true);
-    };
-  }, [open]);
+    return () => document.removeEventListener("click", closeOutside, true);
+  }, [open, closeSelf]);
 
   // Enter/Space clicks carry no pointerdown, so the type is cleared after each
   // click rather than left over from the previous tap.
@@ -150,6 +104,8 @@ export function InstantHint({
 
   const triggerProps = {
     ...rest,
+    // Tells HintLayer that this element shows its own hint.
+    "data-instant-hint": "",
     "aria-describedby": open ? id : undefined,
     onMouseEnter: show,
     onMouseLeave: hide,
@@ -213,24 +169,18 @@ export function InstantHint({
           {children}
         </span>
       )}
-      {open &&
-        createPortal(
-          <div
-            ref={hintRef}
-            id={id}
-            role="tooltip"
-            className={state === "pinned" ? "instant-hint instant-hint--pinned" : "instant-hint"}
-            // React bubbles portal events through the trigger's tree, so a tap
-            // on the hint would otherwise open the row too.
-            onClick={(e) => e.stopPropagation()}
-            style={pos ?? { top: 0, left: 0, visibility: "hidden" }}
-          >
-            {hint.split("\n").map((line, i) => (
-              <div key={i}>{line}</div>
-            ))}
-          </div>,
-          document.body,
-        )}
+      {open && (
+        <HintBubble
+          text={hint}
+          anchorBox={anchorBox}
+          id={id}
+          pinned={state === "pinned"}
+          bubbleRef={hintRef}
+          // React bubbles portal events through the trigger's tree, so a tap
+          // on the hint would otherwise open the row too.
+          onClick={(e) => e.stopPropagation()}
+        />
+      )}
     </>
   );
 }

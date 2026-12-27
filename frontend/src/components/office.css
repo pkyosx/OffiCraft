@@ -3092,8 +3092,8 @@ button.chat__msg-file {
  * ONE shared class across the Outsource roster row and the Outsource chat
  * header (CurrentTaskTitle.tsx) so truncation + hover behave identically
  * everywhere:
- *   · roster ROW (--clamp): a 2-line ellipsis; the full text rides the native
- *     `title` tooltip. Mobile has no hover, so the truncated row is the honest
+ *   · roster ROW (--clamp): a 2-line ellipsis; the full text rides its
+ *     hint. Mobile has no hover, so the truncated row is the honest
  *     ceiling there — the FULL title lives in the chat header instead.
  *   · chat HEADER (no clamp): the full title, wrapping naturally, no ellipsis
  *     (owner 圖2: 完整 title 不截斷). */

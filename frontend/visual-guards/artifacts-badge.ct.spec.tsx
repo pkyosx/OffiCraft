@@ -294,7 +294,7 @@ test("image and markdown previews stay open on backdrop clicks without dismissin
 
 // T-90df — the alignment guard. This is the ONLY layer that can prove the
 // owner's requirement: jsdom computes no layout, so the vitest suite can assert
-// the markup and the title= but never that the chips came out equal width or
+// the markup and the data-hint but never that the chips came out equal width or
 // that the buttons line up. Reverting the CSS (chip back to sizing with its
 // text) reddens this and nothing else.
 test("desktop 1024: a short and an overlong name give EQUAL chip widths and one action column", async ({ mount, page }) => {
@@ -357,16 +357,16 @@ test("desktop 1024: every kind puts its action column on the same right edge", a
     expect(Math.abs(right - rights[0])).toBeLessThanOrEqual(1);
   }
 
-  // Every kind renders a chip whose full name is on title= (requirement ②).
+  // Every kind renders a chip whose full name is on data-hint (requirement ②).
   // Asserted against the fixture's actual names, NOT `length > 0`: the chip
   // falls back to the generic 「下載附件」 string when the name is missing, and
   // that fallback is non-empty — so a length check passes on exactly the shape
   // this guard exists to catch (T-92 moved the display name onto `name`, and a
   // row that loses it renders the fallback for every kind).
-  const titles = await cmp
+  const hints = await cmp
     .locator(".task-artifacts__item .task-artifacts__chip")
-    .evaluateAll((els) => els.map((el) => el.getAttribute("title") ?? ""));
-  expect(titles).toEqual([
+    .evaluateAll((els) => els.map((el) => el.getAttribute("data-hint") ?? ""));
+  expect(hints).toEqual([
     "a.md",
     "2026-07-20-座艙產物彈窗列表對齊-超長檔名回歸測試用-really-long-artifact-filename.md",
     "一張檔名也很長的截圖-artifacts-popover-alignment-before.png",

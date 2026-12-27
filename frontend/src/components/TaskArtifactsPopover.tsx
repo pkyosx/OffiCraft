@@ -219,7 +219,7 @@ export function TaskArtifactsBadge({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={t.tasks.artifacts.open}
-        title={t.tasks.artifacts.open}
+        data-hint={t.tasks.artifacts.open}
         onClick={(e) => {
           e.stopPropagation();
           setOpen((v) => !v);
@@ -421,7 +421,7 @@ function ArtifactsPopover({
               <div className="task-artifacts__links">
                 {links.map((a) => (
                   <div key={a.id} className="task-artifacts__item">
-                    {/* `title` carries the FULL name (the label truncates). The
+                    {/* `data-hint` carries the FULL name (the label truncates). The
                         aria-label must keep the NAME in it — a bare 「開啟連結」
                         would override the link text and make every link row
                         announce identically to a screen reader (T-90df). The
@@ -438,7 +438,7 @@ function ArtifactsPopover({
                       href={a.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      title={artifactDisplayName(a)}
+                      data-hint={artifactDisplayName(a)}
                       aria-label={`${artifactDisplayName(a)} — ${artifactMetaLabel(a, nowTs)} — ${t.tasks.artifacts.openLinkHint}`}
                     >
                       <ExternalLinkIcon size={14} />
@@ -518,7 +518,7 @@ function RemoveButton({
       className="card-head__icon-btn card-head__icon-btn--danger"
       data-testid={`task-artifact-remove-${artifactId}`}
       aria-label={t.tasks.artifacts.remove}
-      title={t.tasks.artifacts.remove}
+      data-hint={t.tasks.artifacts.remove}
       disabled={busy}
       onClick={() => {
         if (!window.confirm(t.tasks.artifacts.removeConfirm)) return;

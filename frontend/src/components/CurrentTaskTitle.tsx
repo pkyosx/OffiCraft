@@ -5,7 +5,7 @@
 // empty-state behaviour.
 //
 // `clamp` gives the 2-line ellipsis (-webkit-line-clamp:2); every shape carries
-// the full text on the native `title` tooltip (owner: 超出「…」截斷, hover 顯示
+// the full text in its hint (owner: 超出「…」截斷, hover 顯示
 // 全文). Without `clamp` the title renders in full.
 //
 // Empty state (owner: 沒有的顯示適當空狀態): a member may hold no open task. The
@@ -49,7 +49,7 @@ export function CurrentTaskTitle({
   return (
     <span
       className={`current-task-title${clamp ? " current-task-title--clamp" : ""}`}
-      title={title}
+      data-hint={title}
       data-testid={testid}
     >
       {title}

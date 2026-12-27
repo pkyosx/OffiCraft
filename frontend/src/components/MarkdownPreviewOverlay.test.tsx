@@ -2148,7 +2148,7 @@ describe("MarkdownPreviewOverlay 分享", () => {
 
     fireEvent.click(screen.getByTestId("share-link-copy"));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(link));
-    await waitFor(() => expect(screen.getByTestId("share-link-copy").title).toBe("已複製"));
+    await waitFor(() => expect(screen.getByTestId("share-link-copy").dataset.hint).toBe("已複製"));
 
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryByTestId("share-link-dialog")).toBeNull());
@@ -2212,7 +2212,7 @@ describe("MarkdownPreviewOverlay 分享", () => {
       expect(dialog.querySelector(".confirm-modal__error")?.textContent).toBe("無法產生連結"),
     );
     expect(writeText).not.toHaveBeenCalled();
-    expect(screen.getByTestId("share-link-copy").title).toBe("複製連結");
+    expect(screen.getByTestId("share-link-copy").dataset.hint).toBe("複製連結");
   });
 
   // T-59 — the COMPARE mode. A comparison stopped being an attachment the day

@@ -231,7 +231,7 @@ describe("設定 › 任務手冊 — list", () => {
     });
     const row = getByTestId(`manual-open-${manual.typeKey}`);
     expect(
-      row.querySelector(".set-entry__name")?.getAttribute("title")
+      row.querySelector(".set-entry__name")?.getAttribute("data-hint")
     ).toBeNull();
   });
 
@@ -612,7 +612,7 @@ describe("設定 › 任務手冊 — detail", () => {
     // Opening another block is a live affordance, never a dead one…
     const third = getByTestId("manual-def-edit-3") as HTMLButtonElement;
     expect(third.disabled).toBe(false);
-    expect(third.getAttribute("title")).toBe(third.getAttribute("aria-label"));
+    expect(third.getAttribute("data-hint")).toBe(third.getAttribute("aria-label"));
     fireEvent.click(third);
     fireEvent.change(await findByTestId("manual-sop-input"), {
       target: { value: "# ③的草稿" },

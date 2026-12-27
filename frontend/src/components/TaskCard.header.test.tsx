@@ -288,7 +288,7 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
       '[data-testid="task-type"]'
     )!;
     expect(named.textContent).toBe("審查 PR");
-    expect(named.getAttribute("title")).toBeNull();
+    expect(named.getAttribute("data-hint")).toBeNull();
 
     // No manual to resolve → honest raw-key fallback (jump still works).
     const gone = byTitle("手冊已刪").querySelector(

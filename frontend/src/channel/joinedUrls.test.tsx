@@ -43,7 +43,7 @@ describe("attachment URLs on the page", () => {
   it("joined: the image and the preview's download link ask the worker for the credential", async () => {
     setCredentialRoute("worker");
     const utils = renderStrip();
-    fireEvent.click(utils.getByTitle("notes.md"));
+    fireEvent.click(utils.getByRole("button", { name: "notes.md" }));
     await waitFor(() => document.body.querySelector("a.md-preview__download"));
     expect(urlsOnPage()).toEqual([
       "/api/chat/attachment/i1?oc_auth=worker",
@@ -55,7 +55,7 @@ describe("attachment URLs on the page", () => {
 
   it("not joined: the credential rides in the URL as before", async () => {
     const utils = renderStrip();
-    fireEvent.click(utils.getByTitle("notes.md"));
+    fireEvent.click(utils.getByRole("button", { name: "notes.md" }));
     await waitFor(() => document.body.querySelector("a.md-preview__download"));
     expect(urlsOnPage()).toEqual([
       "/api/chat/attachment/i1?token=owner-token",

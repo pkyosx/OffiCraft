@@ -54,7 +54,7 @@ export function ChatNewMsgPreview({
         className="chat__new-msg__x"
         data-testid="chat-new-msg-dismiss"
         aria-label={t.chat.newMsgPreviewDismiss}
-        title={t.chat.newMsgPreviewDismiss}
+        data-hint={t.chat.newMsgPreviewDismiss}
         onClick={onDismiss}
       >
         <CloseIcon size={14} />

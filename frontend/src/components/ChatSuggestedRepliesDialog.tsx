@@ -117,7 +117,7 @@ export function ChatSuggestedRepliesDialog({
             type="button"
             className="chat-suggested-replies__close"
             aria-label={t.chat.suggestedRepliesClose}
-            title={t.chat.suggestedRepliesClose}
+            data-hint={t.chat.suggestedRepliesClose}
             onClick={onClose}
           >
             <CloseIcon size={16} />

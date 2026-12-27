@@ -84,7 +84,8 @@ export function DocUsage({
     <span
       className="doc-card__usage"
       data-testid={testId}
-      title={t.settings.docUsage}
+      data-hint={t.settings.docUsage}
+      aria-description={t.settings.docUsage}
     >
       {shownDocSize(size, storedText, draft)} / {cap}
     </span>

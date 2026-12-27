@@ -239,7 +239,7 @@ describe("SettingsPage · InsightCard (T-3809)", () => {
 
     const history = within(card).getByTestId("doc-history-entry-insight");
     expect(history.getAttribute("aria-label")).toBe(`${s.historyTitle} ${mp.insight}`);
-    expect(history.getAttribute("title")).toBe(s.historyTitle);
+    expect(history.getAttribute("data-hint")).toBe(s.historyTitle);
     expect(history.textContent).toBe("");
     fireEvent.click(history);
 

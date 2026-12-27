@@ -95,7 +95,7 @@ describe("主導覽分頁", () => {
 
     const home = screen.getByRole("button", { name: "OffiCraft" });
     expect(Array.from(document.querySelector(".topbar__brand")?.children ?? [])).toEqual([home]);
-    expect(home.title).toBe("回首頁");
+    expect(home.dataset.hint).toBe("回首頁");
     expect(Array.from(home.children, (el) => el.tagName)).toEqual(["svg"]);
     const picture = document.querySelector(".profile-pill__avatar > .avatar > img.avatar__img");
     expect(picture?.getAttribute("src")).toBe(SECRETS_IMG);

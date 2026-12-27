@@ -903,7 +903,7 @@ export const zh = {
       stopping: "停止中",
       stopped: "已停止",
     },
-    // Roster avatar-button aria-label/title: the row itself opens the chat
+    // Roster avatar-button aria-label/hint: the row itself opens the chat
     // (the old dedicated 聊聊 button is gone); the avatar alone opens the
     // member detail panel.
     viewProfile: "成員詳情",

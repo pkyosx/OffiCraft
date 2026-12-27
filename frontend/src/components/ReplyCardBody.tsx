@@ -603,7 +603,7 @@ export function ReplyCardStatusIcon({ state, id }: { state: ReplyCardState; id?:
       className={`reply-card__status-icon reply-card__status-icon--${state}`}
       role="img"
       aria-label={label}
-      title={label}
+      data-hint={label}
       data-testid="reply-status-icon"
       data-state={state}
     >
@@ -641,7 +641,7 @@ export function ReplyCardTaskRow({
         <TaskIdChip taskNo={task.id} label={t.replies.openTask} onOpen={onJump} testId="reply-task-no" />
         {task.priority && <TaskPriorityBadge priority={task.priority} testId="reply-task-priority" />}
         {task.title && (
-          <span className="reply-card__task-title" title={task.title} data-testid="reply-task-title">
+          <span className="reply-card__task-title" data-hint={task.title} data-testid="reply-task-title">
             {task.title}
           </span>
         )}

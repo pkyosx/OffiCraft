@@ -610,7 +610,7 @@ for (const size of [NARROW, WIDE]) {
     expect(layout.panel.bottom).toBeLessThanOrEqual(layout.vh);
 
     const name = page.locator(".md-preview__title-text");
-    await expect(name).toHaveAttribute("title", "引用回覆導入提案.md");
+    await expect(name).toHaveAttribute("data-hint", "引用回覆導入提案.md");
     const cut = await name.evaluate((el) => ({
       clipped: el.scrollWidth > el.clientWidth,
       textOverflow: getComputedStyle(el).textOverflow,

@@ -88,7 +88,8 @@ export function ClampedText({
               role: "button",
               tabIndex: 0,
               "aria-expanded": expanded,
-              title: label,
+              "data-hint": label,
+              "aria-description": label,
               onClick: (e: MouseEvent<HTMLElement>) => {
                 if (isCardToggleClick(e)) setExpanded((v) => !v);
               },

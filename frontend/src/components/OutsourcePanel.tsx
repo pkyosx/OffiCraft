@@ -104,7 +104,7 @@ export function OutsourceTaskLine({
       <span
         className="outsource-row__type"
         data-testid={`${idPrefix}-type-${w.id}`}
-        title={typeLabel}
+        data-hint={typeLabel}
       >
         {typeLabel}
       </span>
@@ -267,7 +267,7 @@ function OutsourceRow({
             type="button"
             className="outsource-row__avatar-btn"
             aria-label={t.office.outsource.viewDetail}
-            title={t.office.outsource.viewDetail}
+            data-hint={t.office.outsource.viewDetail}
             data-testid={`outsource-detail-${w.id}`}
             onClick={(e) => {
               e.stopPropagation();
@@ -287,7 +287,7 @@ function OutsourceRow({
               testId={`activity-icon-${w.id}`}
               layout="list"
             >
-              <span className="outsource-row__codename" title={w.codename}>
+              <span className="outsource-row__codename" data-hint={w.codename}>
                 {w.codename}
               </span>
             </NameWithActivity>

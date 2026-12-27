@@ -432,7 +432,7 @@ for (const cards of [[4, 1, 3], [99, 18, 23]] as const) {
               box: r(tab),
               text: l.innerText,
               tabText: tab.innerText,
-              title: l.title,
+              hint: l.dataset.hint,
               lines: new Set(shown.map((x) => Math.round(x.top))).size,
               cut: l.scrollWidth > l.clientWidth + 0.5,
               fill: getComputedStyle(tab).backgroundColor,
@@ -469,7 +469,7 @@ for (const cards of [[4, 1, 3], [99, 18, 23]] as const) {
         const want = LABELS[language][full ? "full" : "short"];
         expect(m.tabs.map((t) => t.text)).toEqual(want);
         expect(m.tabs.map((t) => t.tabText), "a chip shows only its label").toEqual(want);
-        expect(m.tabs.map((t) => t.title), "the full label in its title").toEqual(LABELS[language].full);
+        expect(m.tabs.map((t) => t.hint), "the full label in its hint").toEqual(LABELS[language].full);
         m.tabs.forEach((t, i) => {
           expect(t.lines, `${t.text} on one line`).toBe(1);
           expect(t.cut, `${t.text} whole`).toBe(false);

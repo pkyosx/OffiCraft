@@ -193,10 +193,10 @@ describe("產物 popover — the one list (T-49fb)", () => {
     ).toBe(0);
   });
 
-  it("truncates an overlong name in a CHIP that keeps the full name in title=", async () => {
+  it("truncates an overlong name in a CHIP that keeps the full name in its hint", async () => {
     // T-90df: the chip must not size to its text (that was the bug — a long
     // name stretched the row and pushed the actions out of column). It
-    // truncates via CSS, so the whole name has to survive on `title=`.
+    // truncates via CSS, so the whole name has to survive in the hint.
     const longName =
       "2026-07-20-座艙產物彈窗列表對齊-超長檔名回歸測試用-really-long-artifact-filename.pdf";
     const { container } = renderBadge(
@@ -209,7 +209,7 @@ describe("產物 popover — the one list (T-49fb)", () => {
     const chip = container.querySelector(".task-artifacts__chip");
     expect(chip).toBeTruthy();
     // The full name is recoverable on hover…
-    expect(chip!.getAttribute("title")).toBe(longName);
+    expect(chip!.getAttribute("data-hint")).toBe(longName);
     // …and the visible text sits in the element the ellipsis rule targets.
     const name = chip!.querySelector(".task-artifacts__chip-name");
     expect(name).toBeTruthy();
@@ -247,7 +247,7 @@ describe("產物 popover — the one list (T-49fb)", () => {
       const row = view.container.querySelector(".task-artifacts__item")!;
       const chip = row.querySelector(".task-artifacts__chip");
       expect(chip, `${c.fullName}: row must carry a chip`).toBeTruthy();
-      expect(chip!.getAttribute("title")).toBe(c.fullName);
+      expect(chip!.getAttribute("data-hint")).toBe(c.fullName);
       expect(chip!.querySelector(".task-artifacts__chip-name")!.textContent).toBe(c.fullName);
       // Exactly one trailing actions column, and it is the row's LAST child —
       // that is what makes the buttons line up across rows and tabs.
@@ -258,8 +258,8 @@ describe("產物 popover — the one list (T-49fb)", () => {
     }
   });
 
-  it("keeps the link row's navigation behaviour while title= carries the name", async () => {
-    // Behaviour freeze (owner requirement ③): title= moved to the full name,
+  it("keeps the link row's navigation behaviour while its hint carries the name", async () => {
+    // Behaviour freeze (owner requirement ③): the hint holds the full name,
     // so the ACTION description has to survive on aria-label, and the anchor
     // must still open in a new tab with the safe rel.
     const { container } = renderBadge(
@@ -273,7 +273,7 @@ describe("產物 popover — the one list (T-49fb)", () => {
     expect(anchor.getAttribute("href")).toBe("https://github.com/x/y/pull/999");
     expect(anchor.getAttribute("target")).toBe("_blank");
     expect(anchor.getAttribute("rel")).toBe("noopener noreferrer");
-    expect(anchor.getAttribute("title")).toBe("PR #999");
+    expect(anchor.getAttribute("data-hint")).toBe("PR #999");
     // The accessible name must still IDENTIFY this link — an aria-label of
     // just the action would make every link row announce identically.
     const ariaLabel = anchor.getAttribute("aria-label")!;

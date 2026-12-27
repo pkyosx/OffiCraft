@@ -252,7 +252,8 @@ export function DocumentHistoryWindows({
                       data-testid={`doc-history-open-${v.id}`}
                       role="button"
                       tabIndex={0}
-                      title={t.settings.historyOpen}
+                      data-hint={t.settings.historyOpen}
+                      aria-description={t.settings.historyOpen}
                       onClick={() => setReading({ kind: "version", version: v })}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
@@ -320,7 +321,8 @@ export function DocumentHistoryWindows({
                     data-testid="doc-history-seed-open"
                     role="button"
                     tabIndex={0}
-                    title={t.settings.historyOpen}
+                    data-hint={t.settings.historyOpen}
+                    aria-description={t.settings.historyOpen}
                     onClick={() => setReading({ kind: "seed" })}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {

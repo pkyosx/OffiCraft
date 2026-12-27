@@ -83,7 +83,7 @@ for (const width of [390, 1440]) {
     const menu = dialog.getByRole("menu", { name: "更多儲存方式" });
     await expect(menu.getByRole("menuitem")).toHaveText(["儲存時段", `更新「${LONG}」`, "存成新套組…"]);
     const update = menu.getByRole("menuitem", { name: `更新「${LONG}」`, exact: true });
-    await expect(update).toHaveAttribute("title", `更新「${LONG}」`);
+    await expect(update).toHaveAttribute("data-hint", `更新「${LONG}」`);
     expect(await update.locator(".ts-save-menu__name").evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
     const [menuBox, outer] = [(await menu.boundingBox())!, (await box.boundingBox())!];
     expect(menuBox.x).toBeGreaterThanOrEqual(outer.x);

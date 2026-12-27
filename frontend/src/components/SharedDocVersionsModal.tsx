@@ -102,7 +102,8 @@ export function SharedDocVersionsModal({
                   data-testid={`sd-versions-open-${v.id}`}
                   role="button"
                   tabIndex={0}
-                  title={s.historyOpen}
+                  data-hint={s.historyOpen}
+                  aria-description={s.historyOpen}
                   onClick={() => setReading(v)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {

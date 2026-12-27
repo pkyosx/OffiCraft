@@ -89,7 +89,7 @@ export function ChatMessageCopyButton({
       type="button"
       className={onCard ? "card-head__icon-btn" : "chat__msg-copy"}
       aria-label={label}
-      title={label}
+      data-hint={label}
       onClick={onCopy}
     >
       {state === "copied" ? (

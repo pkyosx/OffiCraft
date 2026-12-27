@@ -1,9 +1,9 @@
 // T-3451: the shared CurrentTaskTitle presentational contract — the ONE place
 // the four surfaces render the current-task line, so truncation/hover/empty
 // behave identically everywhere. Locked here:
-//   · clamp → the --clamp variant + full text on `title`.
+//   · clamp → the --clamp variant + full text in its hint.
 //   · !clamp → no --clamp (header shows the full title, un-truncated).
-//   · empty + showEmpty (default) → muted placeholder, no title attr.
+//   · empty + showEmpty (default) → muted placeholder, no hint.
 //   · empty + showEmpty=false → renders nothing (the chat header omits the line
 //     rather than growing a "no task" row).
 import { describe, it, expect } from "vitest";
@@ -29,7 +29,7 @@ describe("CurrentTaskTitle (T-3451)", () => {
     const { getByTestId } = renderCTT({ title: "一個很長的任務標題", clamp: true });
     const el = getByTestId("ctt");
     expect(el.textContent).toBe("一個很長的任務標題");
-    expect(el.getAttribute("title")).toBe("一個很長的任務標題");
+    expect(el.getAttribute("data-hint")).toBe("一個很長的任務標題");
     expect(el.className).toContain("current-task-title--clamp");
   });
 
@@ -45,7 +45,7 @@ describe("CurrentTaskTitle (T-3451)", () => {
     const el = getByTestId("ctt");
     expect(el.textContent).toBe(zh.office.noCurrentTask);
     expect(el.className).toContain("current-task-title--empty");
-    expect(el.getAttribute("title")).toBeNull();
+    expect(el.getAttribute("data-hint")).toBeNull();
   });
 
   it("empty + showEmpty=false: renders nothing", () => {

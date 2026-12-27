@@ -387,7 +387,7 @@ export function ChatReplyCard({
           aria-expanded={false}
           aria-label={t.tasks.expandReply}
           aria-describedby={stubIconId}
-          title={t.tasks.expandReply}
+          data-hint={t.tasks.expandReply}
           data-testid="chat-reply-card-expand"
           onClick={() => setExpanded(true)}
         >
@@ -466,7 +466,7 @@ export function ChatReplyCard({
                     className="card-head__icon-btn"
                     data-testid="chat-reply-card-expire"
                     aria-label={t.replies.expire}
-                    title={t.replies.expire}
+                    data-hint={t.replies.expire}
                     onClick={() => setExpireConfirmOpen(true)}
                   >
                     <ExpireActionIcon size={14} />

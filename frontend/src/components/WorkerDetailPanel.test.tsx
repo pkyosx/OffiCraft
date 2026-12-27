@@ -889,7 +889,7 @@ describe("WorkerDetailPanel — identity card matches the worker chat header", (
     const title = await findByTestId("worker-detail-header-task-title");
     expect(title.className).toBe("current-task-title current-task-title--clamp");
     expect(title.textContent).toBe("Planning for big change");
-    expect(title.getAttribute("title")).toBe("Planning for big change");
+    expect(title.getAttribute("data-hint")).toBe("Planning for big change");
     expect(title.parentElement).toBe(header.parentElement);
     expect(title.previousElementSibling).toBe(header);
     // Real presence: online → the shared lifecycle dot's ONLINE class (the
@@ -1070,7 +1070,7 @@ describe("WorkerDetailPanel — lifecycle ops (T-32e1/T-f190)", () => {
       const { findByTestId } = renderOfficeAt("#office/worker/ow-1");
       const btn = (await findByTestId("worker-detail-refocus")) as HTMLButtonElement;
       expect(btn.disabled).toBe(disabled);
-      expect(btn.getAttribute("title")).toBe(title);
+      expect(btn.getAttribute("data-hint")).toBe(title);
     },
   );
 

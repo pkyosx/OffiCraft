@@ -38,8 +38,8 @@ function stationAt(origin: string) {
 const copyName = () => {
   const button = screen.getByTestId("share-link-copy");
   expect(button.textContent).toBe("");
-  expect(button.title).toBe(button.getAttribute("aria-label"));
-  return button.title;
+  expect(button.dataset.hint).toBe(button.getAttribute("aria-label"));
+  return button.dataset.hint;
 };
 const qrIcon = () => screen.queryByRole("button", { name: "QR Code" }) as HTMLButtonElement | null;
 const hint = () => screen.getByTestId("share-link-dialog").querySelector(".share-link__hint")?.textContent;
@@ -206,7 +206,7 @@ describe("ShareLinkButton", () => {
     await openMinted(LINK);
     expect(screen.getByTestId("share-link-copy").previousElementSibling).toBe(screen.getByTestId("share-link-url"));
     expect(screen.getByTestId("share-link-copy").nextElementSibling).toBe(qrIcon());
-    expect([qrIcon()!.textContent, qrIcon()!.title]).toEqual(["", "QR Code"]);
+    expect([qrIcon()!.textContent, qrIcon()!.dataset.hint]).toEqual(["", "QR Code"]);
     const dialog = screen.getByTestId("share-link-dialog");
 
     fireEvent.click(qrIcon()!);
@@ -216,7 +216,7 @@ describe("ShareLinkButton", () => {
     expect(dialog.textContent).toBe("分享「報告.md」");
     expect(dialog.querySelector("input")).toBeNull();
     const buttons = within(dialog).getAllByRole("button");
-    expect(buttons.map((b) => [b.getAttribute("aria-label"), b.title])).toEqual([
+    expect(buttons.map((b) => [b.getAttribute("aria-label"), (b as HTMLElement).dataset.hint])).toEqual([
       ["返回", "返回"],
       ["關閉", "關閉"],
     ]);
@@ -320,7 +320,7 @@ describe("ShareLinkButton", () => {
     const button = screen.getByRole("button", { name: zh.share.button });
     expect(button.textContent).toBe("");
     expect(button.querySelector("svg")).toBeTruthy();
-    expect(button.getAttribute("title")).toBe("分享");
+    expect(button.getAttribute("data-hint")).toBe("分享");
     expect(button.getAttribute("type")).toBe("button");
   });
 

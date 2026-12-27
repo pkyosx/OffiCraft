@@ -291,7 +291,7 @@ export function TaskReplyCard({
           aria-expanded={false}
           aria-label={t.tasks.expandReply}
           aria-describedby={stubIconId}
-          title={t.tasks.expandReply}
+          data-hint={t.tasks.expandReply}
           data-testid="task-reply-card-expand"
           onClick={() => setOpen(true)}
         >
@@ -363,7 +363,7 @@ export function TaskReplyCard({
                   type="button"
                   className="card-head__icon-btn"
                   aria-label={t.replies.jumpToChat}
-                  title={t.replies.jumpToChat}
+                  data-hint={t.replies.jumpToChat}
                   onClick={jumpToChat}
                 >
                   <JumpToMessageIcon size={14} />
@@ -375,7 +375,7 @@ export function TaskReplyCard({
                 type="button"
                 className="reply-card__fold reply-card__fold--open task-reply-card__collapse"
                 aria-label={t.tasks.collapseReply}
-                title={t.tasks.collapseReply}
+                data-hint={t.tasks.collapseReply}
                 data-testid="task-reply-card-collapse"
                 onClick={() => setOpen(false)}
               >
