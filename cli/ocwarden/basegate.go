@@ -140,7 +140,8 @@ func haltNoBase(env func(string) string, out io.Writer, now func() time.Time, bl
 // unconfigured warden exit and the package still passed.
 var gateBlock = blockUntilSignal
 
-// Seam so the body of blockUntilSignal is testable. Evidence: `func() {}` for
+// Seam so a test can stop realMain's serve branch without a real signal, and so
+// the body of blockUntilSignal is testable. Evidence: `func() {}` for
 // gateBlock, or `_ = ctx` for `<-ctx.Done()`, each made the warden exit instead of
 // halting while a closure-counting test stayed green.
 var notifyContext = signal.NotifyContext
