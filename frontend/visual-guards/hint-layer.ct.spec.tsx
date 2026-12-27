@@ -27,6 +27,18 @@ for (const engine of ["", " @webkit"]) {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(hint(page)).toHaveCount(0);
   });
+
+  test(`a button that focus scrolls into view shows its hint and keeps it${engine}`, async ({ mount, page }) => {
+    await mount(<HintLayerStory />);
+    await page.getByRole("button", { name: "below the fold" }).evaluate(
+      (button) =>
+        new Promise((afterScroll) => {
+          button.parentElement!.addEventListener("scroll", () => setTimeout(afterScroll, 300), { once: true });
+          button.focus();
+        }),
+    );
+    await expect(hint(page)).toHaveText("捲動後才看得到");
+  });
 }
 
 test("the hint is on screen by the frame after the mouse arrives", async ({ mount, page }) => {

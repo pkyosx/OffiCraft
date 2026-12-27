@@ -24,6 +24,7 @@ export function HintLayer() {
   useEffect(() => {
     // What was pressed keeps its hint closed until the pointer leaves it.
     let pressed: HTMLElement | null = null;
+    let focusFrame = 0;
 
     const onPointerOver = (e: PointerEvent) => {
       if (e.pointerType === "touch") return;
@@ -44,7 +45,14 @@ export function HintLayer() {
     const onFocusIn = (e: FocusEvent) => {
       const el = e.target as Element;
       // A text field counts as :focus-visible even when it was clicked.
-      if (el.matches(":focus-visible") && !el.matches("input, textarea, select")) setHint(hintAt(el));
+      if (!el.matches(":focus-visible") || el.matches("input, textarea, select")) return;
+      // Focus on something off screen scrolls it into view, and a scroll closes
+      // the hint. That scroll event comes before the next animation frame.
+      focusFrame = requestAnimationFrame(() => setHint(hintAt(el)));
+    };
+    const onFocusOut = () => {
+      cancelAnimationFrame(focusFrame);
+      close();
     };
 
     // Capture phase, so a handler that stops the event cannot hide it from here.
@@ -52,15 +60,16 @@ export function HintLayer() {
     document.addEventListener("pointerout", onPointerOut, true);
     document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener("focusin", onFocusIn, true);
-    document.addEventListener("focusout", close, true);
+    document.addEventListener("focusout", onFocusOut, true);
     // Not the capture phase: that would also receive every element's own blur.
     window.addEventListener("blur", close);
     return () => {
+      cancelAnimationFrame(focusFrame);
       document.removeEventListener("pointerover", onPointerOver, true);
       document.removeEventListener("pointerout", onPointerOut, true);
       document.removeEventListener("pointerdown", onPointerDown, true);
       document.removeEventListener("focusin", onFocusIn, true);
-      document.removeEventListener("focusout", close, true);
+      document.removeEventListener("focusout", onFocusOut, true);
       window.removeEventListener("blur", close);
     };
   }, [close]);

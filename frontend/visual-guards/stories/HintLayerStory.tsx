@@ -51,6 +51,10 @@ export function HintLayerStory() {
           寫在一行裡的長標題
         </span>
       </div>
+      <div data-testid="scroller" style={{ height: 60, width: 200, overflow: "auto" }}>
+        <div style={{ height: 300 }} />
+        <button data-hint="捲動後才看得到">below the fold</button>
+      </div>
       <Dialog />
       <HintLayer />
     </>

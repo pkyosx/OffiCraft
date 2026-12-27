@@ -61,17 +61,24 @@ describe("HintLayer", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the hint of a button on keyboard focus until it loses focus, and none for a text field", () => {
+  it("shows the hint of a button on keyboard focus until it loses focus, and none for a text field", async () => {
     renderPage(
       <>
         <button data-hint="複製" data-testid="copy" />
         <input data-hint="連結" data-testid="link" />
       </>,
     );
+    const nextFrame = () => act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
     act(() => screen.getByTestId("copy").focus());
+    await nextFrame();
     expect(shown()).toEqual(["複製"]);
     act(() => screen.getByTestId("link").focus());
+    await nextFrame();
     expect(shown()).toEqual([]);
+    act(() => screen.getByTestId("copy").focus());
+    act(() => screen.getByTestId("copy").blur());
+    await nextFrame();
+    expect(shown(), "focus that only passed by").toEqual([]);
   });
 
   it("closes on a press and stays closed on that element until the mouse leaves it", () => {
