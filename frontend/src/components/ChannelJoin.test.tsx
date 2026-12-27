@@ -124,7 +124,7 @@ describe("ChannelBlockedPage password join", () => {
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
     await waitFor(() => utils.getByText(/升級後 Owner 還沒有用密碼登入過/));
     expect(Array.from(utils.getByTestId("channel-join").querySelectorAll(".login__hint")).map((el) => el.textContent)[1]).toBe(
-      "這個站台只接受加密通道，而這個瀏覽器還沒有加入。請改用已加入的瀏覽器。沒有已加入的瀏覽器時：在 server 主機上用這個站台的設定執行 ocserverd channel-enforce off，在這個瀏覽器登入一次（登入時就會加入），再到「帳號安全 › 加密通道」重新按「強制加密」。",
+      "這個站台只接受加密通道，而這個瀏覽器還沒有加入。請改用已加入的瀏覽器。沒有已加入的瀏覽器時：在 server 主機上用這個站台的設定執行 ocserverd channel-enforce off，在這個瀏覽器登入一次（登入時就會加入），再到個人選單的「端到端防護 › 通道加密」重新按「強制加密」。",
     );
     expect(utils.queryByLabelText("密碼")).toBeNull();
   });
@@ -677,6 +677,18 @@ describe("ChannelBlockedPage passkey join", () => {
     expect(utils.queryByRole("button", { name: BUTTON }) !== null).toBe(shown);
     expect(utils.getByRole("button", { name: "登入" })).not.toBeNull();
     expect(types()).toEqual(shown ? ["generate-key", "passkey-join-start"] : []);
+  });
+
+  it.each([
+    { pointer: "a finger", coarse: true, offered: true, focused: false },
+    { pointer: "a finger", coarse: true, offered: false, focused: true },
+    { pointer: "a mouse", coarse: false, offered: true, focused: true },
+  ])("with $pointer and the button shown: $offered, the password is focused once the form is usable: $focused", async ({ coarse, offered, focused }) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: coarse && query === "(pointer: coarse)", addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    const utils = setUp({ station: { ...STATION, passkey_join_available: offered } });
+    await waitFor(() => expect(utils.getByLabelText("密碼")).toHaveProperty("disabled", false));
+    expect(utils.queryAllByRole("button", { name: BUTTON })).toHaveLength(offered ? 1 : 0);
+    expect(document.activeElement === utils.getByLabelText("密碼")).toBe(focused);
   });
 
   it.each([

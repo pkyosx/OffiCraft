@@ -9,15 +9,16 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"net/netip"
-	"net/url"
 	"regexp"
-	"shared"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 )
+
+// The one page browsers may join from. A var so bin/build can stamp another one
+// at link time (OC_CONSOLE_PAGE_URL): only the page of whoever signs a console
+// opens it, so a build signed with other keys needs its own.
+var consolePageURL = "https://pkyosx.github.io/OffiCraft/"
 
 const (
 	// 🔴 Keep both out of GET/PATCH /api/settings, for the reason
@@ -28,9 +29,6 @@ const (
 	// missing here outlives turning the page off.
 	settingConsolePageKeys = "transport.console_page_keys"
 
-	consolePageDefaultURL  = "https://pkyosx.github.io/OffiCraft/"
-	consolePageURLMaxBytes = 2048
-
 	consolePagePreflightMaxAge = "600"
 	// How long the connection that carried the call stays open when its own key
 	// was revoked by it: the answer still has to cross the relay to the browser.
@@ -38,24 +36,27 @@ const (
 
 	consolePageNeedsEnforceMsg = "the console page can be turned on only while enforce mode is on: turn enforce mode on first"
 	consolePageOffJoinMsg      = "a browser cannot join from the console page while that page is turned off"
-	consolePageJoinRefusedMsg  = "the join did not complete: the console page was turned off or its address changed meanwhile"
+	consolePageJoinRefusedMsg  = "the join did not complete: the console page was turned off meanwhile"
 
 	consolePagePasskeyRegisterMsg = "a passkey cannot be added from a browser that joined from the console page on another web address: open the station at its own address to add one"
-	consolePagePasskeyJoinMsg     = "a passkey cannot join from the console page on another web address: join with the password, or open the station at its own address"
+	consolePagePasskeyOffMsg      = "a passkey cannot be used from the console page while that page is turned off"
 )
 
 var (
 	errConsolePageNeedsEnforce = errors.New(consolePageNeedsEnforceMsg)
 	errConsolePageJoinRefused  = errors.New(consolePageJoinRefusedMsg)
+	errConsolePagePasskeyOff   = errors.New(consolePagePasskeyOffMsg)
 )
 
 type consolePageSetting struct {
-	Enabled bool   `json:"enabled"`
-	URL     string `json:"url"`
+	Enabled bool `json:"enabled"`
+	// The page the recorded keys joined from. It differs from consolePageURL only
+	// until adoptConsolePageURL has run.
+	URL string `json:"url"`
 }
 
 func (p consolePageSetting) dto() ChannelConsolePageStateDTO {
-	return ChannelConsolePageStateDTO{Enabled: p.Enabled, Url: p.URL, DefaultUrl: consolePageDefaultURL}
+	return ChannelConsolePageStateDTO{Enabled: p.Enabled, Url: consolePageURL}
 }
 
 // unreadableSettingError: the value was read but makes no sense, unlike a
@@ -73,7 +74,7 @@ func isUnreadableSetting(err error) bool {
 
 // readConsolePage answers the page as never set beside an unreadableSettingError.
 func readConsolePage(q sqlRowQuerier) (consolePageSetting, error) {
-	neverSet := consolePageSetting{URL: consolePageDefaultURL}
+	neverSet := consolePageSetting{URL: consolePageURL}
 	raw, err := getSettingOn(q, settingConsolePage)
 	if err != nil || raw == nil {
 		return neverSet, err
@@ -153,12 +154,47 @@ func channelEnforceStoredOn(q sqlRowQuerier) (bool, error) {
 	return v != nil && *v == "true", err
 }
 
-// changeConsolePage stores want and, when that changes anything, revokes the
-// keys recorded so far and returns them.
+// storeConsolePageOn revokes the keys recorded so far and returns them.
+func storeConsolePageOn(tx *writeTx, p consolePageSetting) ([]string, error) {
+	if err := putConsolePageOn(tx, p); err != nil {
+		return nil, err
+	}
+	revoked, unreadable, err := revokeConsolePageKeysOn(tx)
+	if unreadable {
+		log.Printf("[channel] WARN: %s", consolePageKeysUnreadableMsg)
+	}
+	return revoked, err
+}
+
+// adoptConsolePageURL cuts off the browsers that joined from the page of an
+// earlier build, or from one the Owner could still set in an earlier version:
+// this build lets nobody join there. The page stays on or off. earlier is ""
+// when there was no other page.
+func (d *DAL) adoptConsolePageURL() (earlier string, revoked int, err error) {
+	err = d.inTx(func(tx *writeTx) error {
+		cur, err := readConsolePage(tx)
+		if isUnreadableSetting(err) {
+			// It counts as off, and saving it again revokes the keys.
+			log.Printf("[channel] WARN: %v", err)
+			return nil
+		}
+		if err != nil || cur.URL == consolePageURL {
+			return err
+		}
+		ids, err := storeConsolePageOn(tx, consolePageSetting{Enabled: cur.Enabled, URL: consolePageURL})
+		earlier, revoked = cur.URL, len(ids)
+		return err
+	})
+	return earlier, revoked, err
+}
+
+// changeConsolePage turns the page on or off and, when that changes anything,
+// revokes the keys recorded so far and returns them.
 // callerKeyIDs are the channel key the request came through and the one its owner
 // token is tied to, "" for none: without them, a save the page had waiting would
 // turn it on again right after the Owner turned it off.
-func (d *DAL) changeConsolePage(want consolePageSetting, callerKeyIDs ...string) (revoked []string, err error) {
+func (d *DAL) changeConsolePage(enabled bool, callerKeyIDs ...string) (revoked []string, err error) {
+	want := consolePageSetting{Enabled: enabled, URL: consolePageURL}
 	err = d.inTx(func(tx *writeTx) error {
 		for _, id := range callerKeyIDs {
 			if id == "" {
@@ -168,7 +204,7 @@ func (d *DAL) changeConsolePage(want consolePageSetting, callerKeyIDs ...string)
 				return err
 			}
 		}
-		if want.Enabled {
+		if enabled {
 			on, err := channelEnforceStoredOn(tx)
 			if err != nil {
 				return err
@@ -183,17 +219,8 @@ func (d *DAL) changeConsolePage(want consolePageSetting, callerKeyIDs ...string)
 		} else if err != nil || cur == want {
 			return err
 		}
-		if err := putConsolePageOn(tx, want); err != nil {
-			return err
-		}
-		var unreadable bool
-		if revoked, unreadable, err = revokeConsolePageKeysOn(tx); err != nil {
-			return err
-		}
-		if unreadable {
-			log.Printf("[channel] WARN: %s", consolePageKeysUnreadableMsg)
-		}
-		return nil
+		revoked, err = storeConsolePageOn(tx, want)
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -238,91 +265,56 @@ func turnConsolePageOffOn(tx *writeTx) (off consolePageTurnedOff, err error) {
 // page being turned off, in this process or by the host CLI, are ordered by
 // their transactions.
 func consolePageAllowsOn(q sqlRowQuerier, origin string) (bool, error) {
+	if origin != consolePageOrigin() {
+		return false, nil
+	}
 	page, err := readConsolePage(q)
-	if err != nil || !page.Enabled || consolePageOrigin(page.URL) != origin {
+	if isUnreadableSetting(err) {
+		log.Printf("[channel] WARN: console page counted as off: %v", err)
+		return false, nil
+	}
+	if err != nil || !page.Enabled {
 		return false, err
 	}
 	return channelEnforceStoredOn(q)
 }
 
-var (
-	consolePageHost   = regexp.MustCompile(`^[a-z0-9_-]+(\.[a-z0-9_-]+)*\.?$`)
-	numberAsLastLabel = regexp.MustCompile(`(^|\.)([0-9]+|0x[0-9a-f]*)\.?$`)
-)
-
-// parseConsolePageURL answers the address as stored and its origin exactly as
-// a browser sends it in Origin: any other spelling would never match and would
-// look configured. refusal is "" when raw is accepted.
-func parseConsolePageURL(raw string) (page, origin, refusal string) {
-	if len(raw) > consolePageURLMaxBytes {
-		return "", "", fmt.Sprintf("url must be at most %d bytes", consolePageURLMaxBytes)
+// GET /.well-known/webauthn
+func (s *apiServer) HandleWebauthnRelatedOriginsWellKnownWebauthnGet(w http.ResponseWriter, r *http.Request) {
+	origin := consolePageOrigin()
+	allowed, err := consolePageAllowsOn(s.dal.rdb, origin)
+	if err != nil {
+		internalError(w, err)
+		return
 	}
-	// Looked for in the text: net/url drops an empty query or fragment, and
-	// browsers read a backslash as a slash.
-	if strings.ContainsAny(raw, `?#\`) {
-		return "", "", "url must not have a query, a fragment or a backslash"
+	// A kept answer would outlive the switch.
+	w.Header().Set("Cache-Control", "no-store")
+	if !allowed {
+		writeError(w, http.StatusNotFound, "no other origin may use this station's passkeys")
+		return
 	}
-	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" || u.Opaque != "" {
-		return "", "", "url must be a full address like " + consolePageDefaultURL
-	}
-	if u.User != nil {
-		return "", "", "url must not have a user name or password"
-	}
-	host, port, portOK := consolePageHostPort(strings.ToLower(u.Host))
-	if !portOK {
-		return "", "", "url has a port that is not a number from 1 to 65535"
-	}
-	if !consolePageHost.MatchString(host) || !browserKeepsHostAsWritten(host) {
-		return "", "", "url must name its host in plain letters, digits, dots and hyphens (an international name in its xn-- form)"
-	}
-	defaultPort := "443"
-	switch {
-	case u.Scheme == "https":
-	case u.Scheme == "http" && shared.IsLoopbackHost(host):
-		defaultPort = "80"
-	default:
-		return "", "", "url must use https (http only for localhost and 127.0.0.1)"
-	}
-	origin = u.Scheme + "://" + host
-	if port != "" && port != defaultPort {
-		origin += ":" + port
-	}
-	path := u.EscapedPath()
-	if dir, ok := strings.CutSuffix(path, "/index.html"); ok {
-		path = dir
-	}
-	if !strings.HasSuffix(path, "/") {
-		path += "/"
-	}
-	return origin + path, origin, ""
+	writeJSON(w, http.StatusOK, WebauthnRelatedOriginsDTO{Origins: []string{origin}})
 }
 
-func consolePageHostPort(hostport string) (host, port string, ok bool) {
-	host, port, hasPort := strings.Cut(hostport, ":")
-	if !hasPort {
-		return host, "", true
+var consolePageURLForm = regexp.MustCompile(`^(https?)://([a-z0-9.-]+(?::[0-9]+)?)/(?:[^?#\\\s]*/)?$`)
+
+// consolePageOrigin is the page's origin exactly as a browser sends it in
+// Origin, or "" when the binary was built with an address no browser matches.
+func consolePageOrigin() string {
+	m := consolePageURLForm.FindStringSubmatch(consolePageURL)
+	if m == nil || m[1]+"://"+m[2] != browserOriginOf(m[2]) {
+		return ""
 	}
-	n, err := strconv.ParseUint(port, 10, 16)
-	if err != nil || n == 0 {
-		return host, "", false
-	}
-	return host, strconv.FormatUint(n, 10), true
+	return m[1] + "://" + m[2]
 }
 
-// browserKeepsHostAsWritten: a browser reads a host whose last label is a
-// number as an IPv4 address and rewrites it (127.1 becomes 127.0.0.1).
-func browserKeepsHostAsWritten(host string) bool {
-	if !numberAsLastLabel.MatchString(host) {
-		return true
+// browserOriginOf writes the origin of a Host header the way browsers do.
+func browserOriginOf(host string) string {
+	origin := strings.ToLower(baseURLForHost(host))
+	if strings.HasPrefix(origin, "https:") {
+		return strings.TrimSuffix(origin, ":443")
 	}
-	addr, err := netip.ParseAddr(host)
-	return err == nil && addr.Is4()
-}
-
-func consolePageOrigin(pageURL string) string {
-	_, origin, _ := parseConsolePageURL(pageURL)
-	return origin
+	return strings.TrimSuffix(origin, ":80")
 }
 
 // consolePagePaths is everything the console page asks of the API on a direct
@@ -372,59 +364,69 @@ func (s *apiServer) consolePageCORS(next http.Handler) http.Handler {
 	})
 }
 
-// stationOriginConn is a channel connection opened by a page of this station's
-// own: its WebSocket request named the same host in Origin and in Host.
-type stationOriginConn struct {
+// browserOriginConn is a channel connection whose WebSocket request named the
+// page that opened it. own: that page is this station's, by the request's Host.
+type browserOriginConn struct {
 	net.Conn
 	origin string
+	own    bool
 }
 
-func stationOriginOf(ctx context.Context) string {
-	c, ok := ctx.Value(channelConnKey{}).(*tls.Conn)
+// passkeyOriginOf is the origin a passkey ceremony on r has to be signed at:
+// the station's own, or the console page's for a ceremony from there, with
+// errConsolePagePasskeyOff while that page is off.
+//
+// The WebSocket's Origin crosses the relay readable and can be altered there.
+// That gains nothing: the browser signs its page's real origin into the answer.
+func (s *apiServer) passkeyOriginOf(r *http.Request) (string, error) {
+	if !passkeyFromConsolePage(r) {
+		return baseURLForHost(r.Host), nil
+	}
+	origin := consolePageOrigin()
+	allowed, err := consolePageAllowsOn(s.dal.rdb, origin)
+	if err == nil && !allowed {
+		err = errConsolePagePasskeyOff
+	}
+	return origin, err
+}
+
+// passkeyFromConsolePage holds while the page is off too, and for a request that
+// names the page only in Host: a passkey made at the page's own address must not
+// stay a way in after the page was turned off.
+// Only an origin that is the page's counts: behind a proxy that rewrites Host,
+// the station's own address does not look like its own either.
+func passkeyFromConsolePage(r *http.Request) bool {
+	// Not requestViaChannel: a join connection has no registered key yet.
+	c, ok := r.Context().Value(channelConnKey{}).(*tls.Conn)
 	if !ok {
-		return ""
+		return false
 	}
-	own, _ := c.NetConn().(stationOriginConn)
-	return own.origin
+	opened, _ := c.NetConn().(browserOriginConn)
+	pageOrigin := consolePageOrigin()
+	if opened.origin == pageOrigin {
+		return !opened.own
+	}
+	return browserOriginOf(r.Host) == pageOrigin
 }
 
-// passkeyJoinFromConsolePage is asked while the page is off too: turning it off
-// must not leave a passkey made on it as a way in. The Host inside the channel
-// can be trusted for this: the browser signs its page's origin into the passkey
-// answer, and it has to match that Host.
-// Only an origin that is the stored page's is refused: behind a proxy that
-// rewrites Host, the station's own address does not look like its own either.
-func (s *apiServer) passkeyJoinFromConsolePage(r *http.Request) (bool, error) {
-	page, err := readConsolePage(s.dal.rdb)
-	if isUnreadableSetting(err) {
-		log.Printf("[channel] WARN: %v", err)
-		return false, nil
+func writePasskeyOriginError(w http.ResponseWriter, err error) {
+	if errors.Is(err, errConsolePagePasskeyOff) {
+		writeError(w, http.StatusForbidden, consolePagePasskeyOffMsg)
+		return
 	}
-	if err != nil {
-		return false, err
-	}
-	pageOrigin := consolePageOrigin(page.URL)
-	return pageOrigin != "" && consolePageOrigin(baseURLForHost(r.Host)) == pageOrigin && stationOriginOf(r.Context()) != pageOrigin, nil
+	internalError(w, err)
 }
 
-// passwordJoinSourceOf names the stored page also while it is off. The browser
+// passwordJoinSourceOf names the page also while it is off. The browser
 // refuses the page the answer then, but not when a proxy in front of the station
 // adds CORS headers of its own.
-func (s *apiServer) passwordJoinSourceOf(r *http.Request) (browserKeySource, error) {
+func (s *apiServer) passwordJoinSourceOf(r *http.Request) browserKeySource {
 	from := s.browserKeySourceOf(r)
 	origin := r.Header.Get("Origin")
-	if from.consolePageOrigin != "" || origin == "" || originIsOwn(origin, r.Host) {
-		return from, nil
-	}
-	page, err := readConsolePage(s.dal.rdb)
-	if isUnreadableSetting(err) {
-		log.Printf("[channel] WARN: %v", err)
-		return from, nil
-	}
-	if err == nil && consolePageOrigin(page.URL) == origin {
+	if origin != "" && !originIsOwn(origin, r.Host) && origin == consolePageOrigin() {
 		from.consolePageOrigin = origin
 	}
-	return from, err
+	return from
 }
 
 // refusePasskeyFromConsolePageOn: a passkey would let its page back in after it
@@ -457,17 +459,11 @@ func (s *apiServer) consolePageAllows(origin string) bool {
 // POST /api/channel/console-page
 func (s *apiServer) HandleChannelConsolePageApiChannelConsolePagePost(w http.ResponseWriter, r *http.Request) {
 	var body ChannelConsolePageDTO
-	if !decodeJSONBodyRequired(w, r, &body, "enabled", "url") {
+	if !decodeJSONBodyRequired(w, r, &body, "enabled") {
 		return
 	}
-	page, _, refusal := parseConsolePageURL(body.Url)
-	if refusal != "" {
-		writeError(w, http.StatusUnprocessableEntity, refusal)
-		return
-	}
-	want := consolePageSetting{Enabled: body.Enabled, URL: page}
 	peer, _ := channelPeerFrom(r.Context())
-	revoked, err := s.changeConsolePage(want, peer.KeyID, s.presentedTokenKeyID(r))
+	revoked, err := s.changeConsolePage(body.Enabled, peer.KeyID, s.presentedTokenKeyID(r))
 	if errors.Is(err, errConsolePageNeedsEnforce) {
 		writeError(w, http.StatusConflict, consolePageNeedsEnforceMsg)
 		return
@@ -481,7 +477,7 @@ func (s *apiServer) HandleChannelConsolePageApiChannelConsolePagePost(w http.Res
 		internalError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, want.dto())
+	writeJSON(w, http.StatusOK, consolePageSetting{Enabled: body.Enabled}.dto())
 	s.closeRevokedConsolePageConns(r, revoked)
 }
 
@@ -489,17 +485,17 @@ func (s *apiServer) closeRevokedConsolePageConns(r *http.Request, revoked []stri
 	if len(revoked) == 0 || s.channel == nil {
 		return
 	}
-	log.Printf("[channel] console page turned off or changed: revoked %d browser key(s) that joined from it", len(revoked))
+	log.Printf("[channel] console page setting changed: revoked %d browser key(s) that joined from it", len(revoked))
 	caller, _ := r.Context().Value(channelConnKey{}).(net.Conn)
 	go s.channel.closeKeyConns(revoked, caller)
 	time.AfterFunc(consolePageCallerCloseDelay, func() { s.channel.closeKeyConns(revoked, nil) })
 }
 
-func (s *apiServer) changeConsolePage(want consolePageSetting, callerKeyIDs ...string) ([]string, error) {
+func (s *apiServer) changeConsolePage(enabled bool, callerKeyIDs ...string) ([]string, error) {
 	if s.channelEnforce == nil {
-		return s.dal.changeConsolePage(want, callerKeyIDs...)
+		return s.dal.changeConsolePage(enabled, callerKeyIDs...)
 	}
-	return s.channelEnforce.consolePageKeys.change(func() ([]string, error) { return s.dal.changeConsolePage(want, callerKeyIDs...) })
+	return s.channelEnforce.consolePageKeys.change(func() ([]string, error) { return s.dal.changeConsolePage(enabled, callerKeyIDs...) })
 }
 
 // registerBrowserKey is the one way a browser key is stored by this process.

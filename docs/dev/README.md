@@ -66,7 +66,7 @@ cd e2e_test && bash run_all.sh
 
 連結可以先填好站台網址：`<頁面網址>#station=<站台 origin，percent-encoded>`，例如 `https://pkyosx.github.io/OffiCraft/#station=https%3A%2F%2Foffice.example.com`。放在 `#` 後面，瀏覽器就不會把站台網址送給 GitHub。頁面只填進欄位，不會自己連線；這個瀏覽器正在使用別的站台時，那個站台的控制台會先問要不要更換。
 
-站台要允許這個頁面的網址，瀏覽器才能從那裡登入（頭像選單 › 帳號安全 › 加密通道，要先打開開發者模式才看得到這個開關；或 `POST /api/channel/console-page`）；要先開啟「強制加密」才能允許，關掉強制加密時會一起關閉。簽過的控制台本身是公開檔案，任何頁面都能下載，不受這個開關影響。
+站台要打開這個功能，瀏覽器才能從頁面登入（頭像選單 › 端到端防護 › 網站簽章，要先打開開發者模式才看得到這個開關；或 `POST /api/channel/console-page`）；要先開啟「強制加密」才能打開，關掉強制加密時會一起關閉。站台只接受一個頁面，網址在建置時就固定（`server/ocserverd/console_page.go` 的 `consolePageURL`），站長不能更改；自建版用 `OC_CONSOLE_PAGE_URL` 換成自己的，見下面的〈fork〉。簽過的控制台本身是公開檔案，任何頁面都能下載，不受這個開關影響。
 
 同一個 origin 底下的其他網站讀得到這個控制台的登入憑證和外框保存的序號；那些網站要跟控制台一樣可信。
 
@@ -141,11 +141,11 @@ bash bin/publish-console-shell
 
 #### fork
 
-- **只替官方版本放頁面**：檔案原封不動，照上面發佈就好，不用 Go、不用建置、也不用金鑰。官方頁面換了內容（例如金鑰）才要同步 fork 並重新發佈。
-- **改了 OffiCraft 本身**：官方頁面不會執行你的控制台，要用自己的一套。
-  1. 做兩把金鑰，把 `keys.js` 的內容**換成**自己的兩把公鑰，合併到 fork 的 `main`，再發佈自己的頁面。
-  2. 用自己的私鑰簽，照〈發版時怎麼簽〉最後那幾步。`bin/ocserver install` 會呼叫 `bin/build`，所以把最後一行換成帶著同一個 `OC_CONSOLE_DIST` 跑它即可。
-  3. 要由 fork 的 GitHub Actions 發版，就在 fork 建立 environment `release` 和它的 secret，並把 `ci.yml` 裡 `bin/next-beta-tag` 與 `bin/release` 兩步的 `OC_RELEASE_GH_REPO` 設成自己的 repo：不設就會對官方 repo 操作。站台檢查更新的來源是 `server/ocserverd/update_check.go` 的 `releaseRepo`，安裝腳本的是 `OC_INSTALL_REPO`，也要一起改，否則站台會更新回官方版本。
+改了 OffiCraft 本身，官方頁面就不會執行你的控制台，要用自己的一套金鑰、自己的頁面，並把頁面網址建進站台。
+
+1. 做兩把金鑰，把 `keys.js` 的內容**換成**自己的兩把公鑰，合併到 fork 的 `main`，再發佈自己的頁面。發佈用的 GitHub 帳號或網域不要有別的網站：`<owner>.github.io` 底下的網站都是同一個 origin，讀得到登入憑證。
+2. 用自己的私鑰簽，照〈發版時怎麼簽〉最後那幾步。`bin/ocserver install` 會呼叫 `bin/build`，所以把最後一行換成帶著同一個 `OC_CONSOLE_DIST` 跑它即可。同一行再加上 `OC_CONSOLE_PAGE_URL=<自己的頁面網址>`，例如 `https://<owner>.github.io/<repo>/`：沒設的話，站台只接受官方頁面。網址要是 `https://`（`localhost` 和 `127.0.0.1` 用 `http://`），主機名稱用小寫、不寫預設的埠號、結尾是 `/`；寫錯的話 `ocserverd serve` 會印出原因，不啟動。之後每次建置都要帶著它：換了頁面網址的版本第一次啟動時，從原本頁面登入的瀏覽器都會斷線。
+3. 要由 fork 的 GitHub Actions 發版，就在 fork 建立 environment `release` 和它的 secret，並把 `ci.yml` 裡 `bin/next-beta-tag` 與 `bin/release` 兩步的 `OC_RELEASE_GH_REPO` 設成自己的 repo：不設就會對官方 repo 操作。`bin/release` 那一步也要設 `OC_CONSOLE_PAGE_URL`。站台檢查更新的來源是 `server/ocserverd/update_check.go` 的 `releaseRepo`，安裝腳本的是 `OC_INSTALL_REPO`，也要一起改，否則站台會更新回官方版本。
 
 ### 本機測試的核心上限：`OC_LOCAL_TEST_WORKERS`（預設 4）
 

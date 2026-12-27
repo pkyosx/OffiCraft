@@ -1193,7 +1193,7 @@ type AuthStatusDTO struct {
 	// MfaRequired Whether an active TOTP secret is enrolled, i.e. whether `/api/login` demands a `code`. Optional for compatibility: a client that does not read it, or an older server that does not send it, behaves exactly as before.
 	MfaRequired *bool `json:"mfa_required,omitempty"`
 
-	// PasskeyJoinAvailable Whether a browser that has not joined the encrypted channel can be offered a passkey join here (`POST /api/channel/join/passkey/start`): enforce mode is on, the channel identity key is loaded, this host can carry a passkey (as `passkey_login_available`), and the request does not come from the console page (`POST /api/channel/console-page`), from which a passkey cannot join. It says NOTHING about whether any passkey is registered, and it does not depend on the OPAQUE record or key material behind `password_join_available` / `password_join_disabled`. Optional for compatibility, like `mfa_required`.
+	// PasskeyJoinAvailable Whether a browser that has not joined the encrypted channel can be offered a passkey join here (`POST /api/channel/join/passkey/start`): enforce mode is on, the channel identity key is loaded, and this host can carry a passkey (as `passkey_login_available`). It says NOTHING about whether any passkey is registered, and it does not depend on the OPAQUE record or key material behind `password_join_available` / `password_join_disabled`. Optional for compatibility, like `mfa_required`.
 	PasskeyJoinAvailable *bool `json:"passkey_join_available,omitempty"`
 
 	// PasskeyLoginAvailable Whether the login wall should offer passkey sign-in on THIS host: the request's host is usable as a WebAuthn RP ID (a domain name, or `localhost` on the port this server listens on; never an IP address). It says NOTHING about whether any passkey is registered. Optional for compatibility, like `mfa_required`.
@@ -1484,23 +1484,17 @@ type ChannelBrowserKeyResultDTO struct {
 	Token *string `json:"token,omitempty"`
 }
 
-// ChannelConsolePageDTO The console page setting (`POST /api/channel/console-page`, owner only). Both fields are required.
+// ChannelConsolePageDTO The console page setting (`POST /api/channel/console-page`, owner only).
 type ChannelConsolePageDTO struct {
 	Enabled bool `json:"enabled"`
-
-	// Url The page's address; see the operation for what is accepted. Send `default_url` to go back to the default.
-	Url string `json:"url"`
 }
 
 // ChannelConsolePageStateDTO The console page: the one page on another web address from which a browser may join this station.
 type ChannelConsolePageStateDTO struct {
-	// DefaultUrl The address this version of the server suggests: `https://pkyosx.github.io/OffiCraft/`.
-	DefaultUrl string `json:"default_url"`
-
 	// Enabled true: browsers may join from `url` while enforce mode is on.
 	Enabled bool `json:"enabled"`
 
-	// Url The address as stored, ending in `/`; `default_url` until another one is set. Kept while the page is off.
+	// Url The page's address, ending in `/`. Fixed when the server is built; an official release answers `https://pkyosx.github.io/OffiCraft/`.
 	Url string `json:"url"`
 }
 
@@ -1636,7 +1630,7 @@ type ChannelPasskeyJoinStartResultDTO struct {
 	ServerPublicKey string `json:"server_public_key"`
 }
 
-// ChannelStatusDTO The encrypted channel as the console shows it under Account security.
+// ChannelStatusDTO The encrypted channel as the console shows it under End-to-end protection in the avatar menu.
 type ChannelStatusDTO struct {
 	// AutoEnforcePending Present, and then true, only while enforce mode is off and the station carries the first-run mark. First-run activation (`POST /api/auth/activate`) writes the mark when the enforce switch has never been set (`ocserverd channel-enforce on` or `off` on the host before it sets it); only `ocserverd channel-enforce off` removes it. Turning enforce mode on keeps the mark but this field is then absent, and enforce mode can be turned off only by that same command, so this is true only on a station set up by first-run activation that has never had enforce mode on, and stays false there once `ocserverd channel-enforce off` has been run, even if enforce mode was never on. While it is true, a browser that has joined can register its key again through the encrypted channel it opens (`POST /api/channel/browser-key`, idempotent for its active key): if by then the migration is complete, and within two minutes after the server started no member that should be online is still unseen, that registration turns enforce mode on. A registration on a direct connection never does.
 	AutoEnforcePending *bool `json:"auto_enforce_pending,omitempty"`
@@ -6292,6 +6286,12 @@ type VersionDTO struct {
 	Version           string  `json:"version"`
 }
 
+// WebauthnRelatedOriginsDTO The WebAuthn related-origins document (`GET /.well-known/webauthn`).
+type WebauthnRelatedOriginsDTO struct {
+	// Origins Web origins, as the browser spells them in `Origin`.
+	Origins []string `json:"origins"`
+}
+
 // WebhookCreateDTO Create one webhook endpoint on a member (M4 §1). `endpoint_id` is REQUIRED, immutable after creation, per-member-unique, and restricted to letters/digits/`_`/`-` (422 otherwise; 409 on a duplicate id). `purpose` is optional editable free text. The server mints the opaque `token` and returns it once on the WebhookEndpointDTO.
 type WebhookCreateDTO struct {
 	EndpointId string `json:"endpoint_id"`
@@ -7159,6 +7159,9 @@ type ServerInterface interface {
 	// OAuth protected-resource metadata of the MCP server for AI tools (RFC 9728).
 	// (GET /.well-known/oauth-protected-resource/mcp)
 	HandleMcpResourceMetadataWellKnownOauthProtectedResourceMcpGet(w http.ResponseWriter, r *http.Request)
+	// The other origins that may use this host's passkeys.
+	// (GET /.well-known/webauthn)
+	HandleWebauthnRelatedOriginsWellKnownWebauthnGet(w http.ResponseWriter, r *http.Request)
 	// Reset one account's own accumulated spend to zero (owner-only, irreversible). Touches no member or worker figure.
 	// (POST /api/accounts/cost/reset)
 	HandleResetAccountCostApiAccountsCostResetPost(w http.ResponseWriter, r *http.Request)
@@ -7261,7 +7264,7 @@ type ServerInterface interface {
 	// Register this browser's channel client key (owner login) and learn the server's identity key.
 	// (POST /api/channel/browser-key)
 	HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost(w http.ResponseWriter, r *http.Request)
-	// Turn the console page on another web address on or off, or change its address (owner only).
+	// Turn the console page on another web address on or off (owner only).
 	// (POST /api/channel/console-page)
 	HandleChannelConsolePageApiChannelConsolePagePost(w http.ResponseWriter, r *http.Request)
 	// Turn encrypted-channel enforce mode on (owner only; off only on the server host). Invalidates every previously issued credential.
@@ -8080,6 +8083,20 @@ func (siw *ServerInterfaceWrapper) HandleMcpResourceMetadataWellKnownOauthProtec
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.HandleMcpResourceMetadataWellKnownOauthProtectedResourceMcpGet(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleWebauthnRelatedOriginsWellKnownWebauthnGet operation middleware
+func (siw *ServerInterfaceWrapper) HandleWebauthnRelatedOriginsWellKnownWebauthnGet(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleWebauthnRelatedOriginsWellKnownWebauthnGet(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14798,6 +14815,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/.well-known/oauth-authorization-server/oauth", wrapper.HandleMcpIssuerMetadataWellKnownOauthAuthorizationServerOauthGet)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/.well-known/oauth-protected-resource/mcp", wrapper.HandleMcpResourceMetadataWellKnownOauthProtectedResourceMcpGet)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/.well-known/webauthn", wrapper.HandleWebauthnRelatedOriginsWellKnownWebauthnGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/accounts/cost/reset", wrapper.HandleResetAccountCostApiAccountsCostResetPost)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/accounts/{account_id}", wrapper.HandleUpdateAccountApiAccountsAccountIdPatch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/agent/activity", wrapper.HandleIngestAgentActivityApiAgentActivityPost)
