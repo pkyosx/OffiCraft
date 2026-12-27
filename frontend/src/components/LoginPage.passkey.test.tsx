@@ -81,6 +81,18 @@ describe("LoginPage — passkey sign-in", () => {
     expect(current.queryByText(UNSUPPORTED)).toBeNull();
   });
 
+  it.each([
+    { pointer: "a finger", coarse: true, offered: true, focused: false },
+    { pointer: "a finger", coarse: true, offered: false, focused: true },
+    { pointer: "a mouse", coarse: false, offered: true, focused: true },
+  ])("with $pointer and the button shown: $offered, the password is focused on arrival: $focused", ({ coarse, offered, focused }) => {
+    stubWebAuthn();
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: coarse && query === "(pointer: coarse)", addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    const utils = renderWall(offered);
+    expect(utils.queryAllByText(BUTTON)).toHaveLength(offered ? 1 : 0);
+    expect(document.activeElement === utils.getByLabelText("密碼")).toBe(focused);
+  });
+
   it("signs in with the passkey and stores the token the way a password login does", async () => {
     stubWebAuthn();
     get.mockResolvedValue({ toJSON: () => ({ id: "cred", type: "public-key", response: {} }) });

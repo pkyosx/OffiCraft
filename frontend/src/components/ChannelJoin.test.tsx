@@ -680,6 +680,18 @@ describe("ChannelBlockedPage passkey join", () => {
   });
 
   it.each([
+    { pointer: "a finger", coarse: true, offered: true, focused: false },
+    { pointer: "a finger", coarse: true, offered: false, focused: true },
+    { pointer: "a mouse", coarse: false, offered: true, focused: true },
+  ])("with $pointer and the button shown: $offered, the password is focused once the form is usable: $focused", async ({ coarse, offered, focused }) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: coarse && query === "(pointer: coarse)", addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    const utils = setUp({ station: { ...STATION, passkey_join_available: offered } });
+    await waitFor(() => expect(utils.getByLabelText("密碼")).toHaveProperty("disabled", false));
+    expect(utils.queryAllByRole("button", { name: BUTTON })).toHaveLength(offered ? 1 : 0);
+    expect(document.activeElement === utils.getByLabelText("密碼")).toBe(focused);
+  });
+
+  it.each([
     ["password joining is not ready yet", { password_join_available: false }, /升級後 Owner 還沒有用密碼登入過/],
     ["password joining is disabled", { password_join_available: false, password_join_disabled: true }, /啟動紀錄/],
   ])("%s: the passkey button is still offered, without the password form", async (_when, over, sentence) => {

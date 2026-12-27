@@ -289,6 +289,13 @@ export function SignInForm({
   footer?: ReactNode;
 }) {
   const { t } = useI18n();
+  // With a finger as the pointer, focusing the password opens the on-screen
+  // keyboard over the passkey button. The console shell learns only after the
+  // first render whether it can show that button, too late for autoFocus.
+  const keyboardWouldCoverPasskey =
+    (!!onPasskey || CONSOLE_SHELL) &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(pointer: coarse)").matches;
   return (
     <div className="login" data-testid={testId}>
       <form className="login__card" aria-label={t.login.submit} onSubmit={onSubmit}>
@@ -299,7 +306,7 @@ export function SignInForm({
           className="login__input"
           type="password"
           value={password}
-          autoFocus
+          autoFocus={!keyboardWouldCoverPasskey}
           autoComplete="current-password"
           placeholder={t.login.passwordPlaceholder}
           aria-label={t.login.passwordPlaceholder}
