@@ -90,7 +90,7 @@ func noConfigInLine(dir string) string {
 func labMissingConfigOutput(lookedAt string) string {
 	return labStationLine +
 		"[ocserverd] set-password: config file = none (looked at " + lookedAt + ")\n" +
-		"[ocserverd] set-password: this station's config file is missing: its name and database location are taken from its folder, and its port is taken to be 7755, which may be wrong. " +
+		"[ocserverd] set-password: this station's config file is missing: its name and database location are taken from its folder, and serve uses the port this station last used, or 7755 if none is stored. " +
 		"Put the file back, or set OC_CONFIG=/path/to/oc.toml; ./oc.toml is not consulted.\n" +
 		labDatabaseLine
 }
@@ -236,6 +236,33 @@ func TestAnnounceResolutionByProgramFolder(t *testing.T) {
 			port, got := h.resolve(t, tc.program, tc.cwd, tc.env)
 			if port != tc.wantPort || got != tc.want {
 				t.Fatalf("want port %d and\n%s\ngot port %d and\n%s", tc.wantPort, tc.want, port, got)
+			}
+		})
+	}
+}
+
+func TestPortWithoutConfig(t *testing.T) {
+	const fallback = "[ocserverd] serve: port        = 7755, the default, because the port this station last used is not stored; it may be another station's\n"
+	for _, tc := range []struct {
+		name, stored string
+		wantPort     int
+		wantOut      string
+	}{
+		{"nothing is stored", "", 7755, fallback},
+		{"a port is stored", "7798", 7798, "[ocserverd] serve: port        = 7798, the one this station last used\n"},
+		{"the stored value is not a number", "x", 7755, fallback},
+		{"the stored value is not a port", "70000", 7755, fallback},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newTestDAL(t)
+			if tc.stored != "" {
+				if err := d.PutSetting("server.last_port", tc.stored); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var out strings.Builder
+			if port := portWithoutConfig(d, &out); port != tc.wantPort || out.String() != tc.wantOut {
+				t.Fatalf("want %d and %q, got %d and %q", tc.wantPort, tc.wantOut, port, out.String())
 			}
 		})
 	}

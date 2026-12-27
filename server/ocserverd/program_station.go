@@ -1,9 +1,12 @@
 package main
 
 import (
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"shared"
+	"strconv"
 	"strings"
 )
 
@@ -104,4 +107,28 @@ func namespaceOfStationFolder(name string) (ns string, ok bool) {
 	}
 	ns, ok = strings.CutPrefix(name, shared.OfficraftRootFor("", "")+"-")
 	return ns, ok && shared.ValidNamespace(ns)
+}
+
+// portWithoutConfig answers for a station whose own config file is missing. The
+// default port is usually the main station's, and a station that takes it keeps
+// the main one from starting.
+func portWithoutConfig(d *DAL, out io.Writer) int {
+	stored, err := d.GetSetting(settingServerLastPort)
+	if err != nil {
+		fmt.Fprintf(out, "[ocserverd] WARN: read the port this station last used: %v\n", err)
+	}
+	if stored != nil {
+		if port, err := strconv.Atoi(*stored); err == nil && port > 0 && port <= 65535 {
+			fmt.Fprintf(out, "[ocserverd] serve: port        = %d, the one this station last used\n", port)
+			return port
+		}
+	}
+	fmt.Fprintf(out, "[ocserverd] serve: port        = %d, the default, because the port this station last used is not stored; it may be another station's\n", defaultPort)
+	return defaultPort
+}
+
+func rememberPort(d *DAL, port int, out io.Writer) {
+	if err := d.PutSetting(settingServerLastPort, strconv.Itoa(port)); err != nil {
+		fmt.Fprintf(out, "[ocserverd] WARN: store the port this station uses: %v\n", err)
+	}
 }

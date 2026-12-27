@@ -44,7 +44,8 @@ type ServerConfig struct {
 	Port      int
 	Namespace string
 	// PortUnknown: the station's own config file is missing, so Port is only
-	// the default, which is usually another station's port.
+	// the default, which is usually another station's port. serve then asks
+	// portWithoutConfig.
 	PortUnknown bool
 }
 

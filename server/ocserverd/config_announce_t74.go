@@ -87,7 +87,7 @@ func announcedTarget(dsn string) string {
 func howToPointAtAConfigFile(c configChoice) string {
 	const tail = "Without one, nothing is read from oc.toml — $" + envDatabaseURL + " and the built-in defaults decide the rest."
 	if c.stationOwnFile() {
-		return fmt.Sprintf("this station's config file is missing: its name and database location are taken from its folder, and its port is taken to be %d, which may be wrong. Put the file back, or set %s=/path/to/oc.toml; ./oc.toml is not consulted.", defaultPort, envConfigPath)
+		return fmt.Sprintf("this station's config file is missing: its name and database location are taken from its folder, and serve uses the port this station last used, or %d if none is stored. Put the file back, or set %s=/path/to/oc.toml; ./oc.toml is not consulted.", defaultPort, envConfigPath)
 	}
 	if c.fromEnv {
 		return fmt.Sprintf("to point this run at a config file, set %s=/path/to/oc.toml; it is set now, but names a file that is not there, and while it is set ./oc.toml is not consulted. %s", envConfigPath, tail)
