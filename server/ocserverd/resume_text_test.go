@@ -221,6 +221,7 @@ func TestRenderResumeText(t *testing.T) {
 						AnswerText: "why", AnsweredAtDisplay: "2026-01-02 02:01:00 +08:00"}},
 				{ID: "c-6", From: "mira", FromName: "Mira", To: "kip", ToName: "Kip",
 					TSDisplay: "2026-01-02 01:07:03 +08:00", Meta: map[string]any{"reply_card_id": "rc-4"},
+					Attachments:     []chatAttachmentDTO{{ID: "att-2", Filename: "old.pdf", Deleted: &attachmentDeletionDTO{TS: 1, By: "owner"}}},
 					ReplyCardStatus: "waiting"},
 			},
 			Roster: []resumeRosterMemberDTO{
@@ -269,7 +270,7 @@ Older messages may exist and are not shown. To check: get_chat with=<the person'
 01-02 01:06 you→Owner #c-5
   more?
 [reply card rc-3, answered 01-02 02:01: no option picked, wrote "why"]
-01-02 01:07 "Mira" (mira)→you #c-6
+01-02 01:07 "Mira" (mira)→you #c-6 📎"att-2" "old.pdf" (deleted)
 [reply card rc-4, waiting]
 
 ## Members

@@ -96,6 +96,9 @@ func (s *apiServer) showMcpFile(c *mcpCall, m *Member) (string, bool) {
 		return mcpBroken, false
 	}
 	if att == nil {
+		if sent, err := s.dal.HasSentOwnerFile(m.ID, c.args.File); err == nil && sent {
+			return "This file was deleted.", false
+		}
 		return m.Name + " has not sent the user a file with this id. Use the file id listed with the message.", false
 	}
 	token, err := sealMcpFile(s.keys, mcpFileGrant{

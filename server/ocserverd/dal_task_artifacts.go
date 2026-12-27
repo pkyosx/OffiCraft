@@ -70,6 +70,28 @@ func getTaskArtifactOn(q sqlRowQuerier, id string) (*TaskArtifact, error) {
 	return &a, nil
 }
 
+// TaskIDsOfArtifacts is keyed by artifact id.
+func (d *DAL) TaskIDsOfArtifacts(ids []string) (map[string]string, error) {
+	list, err := jsonList(ids)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := d.rdb.Query(`SELECT id, task_id FROM task_artifact WHERE id`+sqlInJSONList, list)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var id, taskID string
+		if err := rows.Scan(&id, &taskID); err != nil {
+			return nil, err
+		}
+		out[id] = taskID
+	}
+	return out, rows.Err()
+}
+
 func (d *DAL) TaskArtifactCountsOf(taskIDs []string) (map[string]int, error) {
 	list, err := jsonList(taskIDs)
 	if err != nil {
@@ -116,10 +138,8 @@ func (d *DAL) PutTaskArtifact(a TaskArtifact) error {
 // would never be found.
 func (d *DAL) PutTaskArtifactMintingBlob(a TaskArtifact, blob *ChatAttachment) error {
 	return d.inTx(func(tx *writeTx) error {
-		if blob != nil {
-			if err := putChatAttachmentOn(tx, *blob); err != nil {
-				return err
-			}
+		if err := d.bindAttachmentOn(tx, a.AttachmentID, blob); err != nil {
+			return err
 		}
 		_, err := tx.Exec(`
 			INSERT INTO task_artifact (`+taskArtifactColumns+`)
@@ -131,12 +151,9 @@ func (d *DAL) PutTaskArtifactMintingBlob(a TaskArtifact, blob *ChatAttachment) e
 }
 
 func (d *DAL) ReplaceTaskArtifactMintingBlob(next TaskArtifact, blob *ChatAttachment) (bool, error) {
-	if blob == nil {
-		return d.ReplaceTaskArtifact(next)
-	}
 	var replaced bool
 	err := d.inTx(func(tx *writeTx) error {
-		if err := putChatAttachmentOn(tx, *blob); err != nil {
+		if err := d.bindAttachmentOn(tx, next.AttachmentID, blob); err != nil {
 			return err
 		}
 		ok, err := replaceTaskArtifactOn(tx, next)
@@ -210,16 +227,6 @@ const taskArtifactHistoryColumns = `id, artifact_id, kind, attachment_id, name,
 // ⚠️ created_ts/created_by become the CURRENT version's facts, and
 // ListTaskArtifacts orders by created_ts, so a replaced deliverable moves to
 // the end of the card's pin order.
-func (d *DAL) ReplaceTaskArtifact(next TaskArtifact) (bool, error) {
-	var replaced bool
-	err := d.inTx(func(tx *writeTx) error {
-		ok, err := replaceTaskArtifactOn(tx, next)
-		replaced = ok
-		return err
-	})
-	return replaced, err
-}
-
 func replaceTaskArtifactOn(tx *writeTx, next TaskArtifact) (bool, error) {
 	var replaced bool
 	err := func() error {

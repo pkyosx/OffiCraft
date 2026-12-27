@@ -48,10 +48,11 @@ func TestLiveErrorCodes(t *testing.T) {
 
 func sampleSharedValues() sharedValuesDocument {
 	return sharedValuesDocument{
-		GeneratedBy:        "gen",
-		ChatBodyMaxChars:   21,
-		ChatAttachmentsMax: 22,
-		ShortLabelMaxChars: 23,
+		GeneratedBy:         "gen",
+		ChatBodyMaxChars:    21,
+		ChatAttachmentsMax:  22,
+		AttachmentActionMax: 24,
+		ShortLabelMaxChars:  23,
 		BootDocs: []sharedBootDoc{
 			{Kind: "offboard", Keys: []string{"global"}, CapCharsDefault: 10},
 			{Kind: "boot_sequence", Keys: []string{"claude", "codex"}, ReadOnly: true, HasHead: true, CapCharsDefault: 20},
@@ -70,6 +71,7 @@ func TestRenderSharedValuesTS(t *testing.T) {
 		"export const NAV_ICON_KEYS = [\n  \"office\",\n  \"guide\",\n] as const;\n",
 		"export const CHAT_BODY_MAX_CHARS = 21;\n",
 		"export const CHAT_ATTACHMENTS_MAX_COUNT = 22;\n",
+		"export const ATTACHMENT_ACTION_IDS_MAX_COUNT = 24;\n",
 		"export const SHORT_LABEL_MAX_CHARS = 23;\n",
 		"export const REPLY_EXCERPT_MAX_CHARS = 7;\n",
 		"export const REPLY_QUOTE_MAX_CHARS = 8;\n",

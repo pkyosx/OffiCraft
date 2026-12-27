@@ -436,6 +436,8 @@ Restoring means replacing the database in `~/.officraft/server/data/` with a bac
 
 Leave `officraft-attachments.db` where it is: it is not part of the backup. A deleted attachment is kept for seven days, so after restoring a backup from the last seven days its attachments open again (allow a minute after the start). After restoring an older one, for example a pre-upgrade backup from three weeks ago, attachments that were deleted since then and more than seven days ago do not open.
 
+Files that you or the assistant deleted on purpose stay deleted after restoring a backup: `officraft-attachments.db` remembers them, and if an old backup still contains such a file, the server removes that copy too. If `officraft-attachments.db` was lost and reset, this memory is gone with it.
+
 Commands to stop and start the server on macOS:
 
 ```bash

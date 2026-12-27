@@ -1158,6 +1158,20 @@ func TestMcpAttachments(t *testing.T) {
 	if strings.Contains(said, "att-secret2") || strings.Contains(said, "/api/") {
 		t.Errorf("the id of the owner's own file, or a link, leaked: %q", said)
 	}
+
+	dalPutBlobs(t, st.dal, "att-secret1", "att-secret2")
+	if status, out := st.owner(t, "POST", "/api/attachments/delete", `{"ids":["att-secret1"]}`); status != 200 {
+		t.Fatalf("delete answered %d %v", status, out)
+	}
+	_, said, _ = st.call(t, access, "read_replies", map[string]any{"member": "Mira"})
+	for _, want := range []string{
+		"] Mira: [1 image attached: plan.png (deleted)]\n",
+		"] The user: 看這兩個 [1 image and 1 file attached: plan.png (deleted), 租約 .pdf — the user can see it in OffiCraft]\n",
+	} {
+		if !strings.Contains(said, want) {
+			t.Errorf("after deleting the image: %q is not in %q", want, said)
+		}
+	}
 }
 
 // A long absence comes back in parts, none of them lost or repeated.

@@ -320,7 +320,8 @@ func (s *apiServer) resolveChatAttachmentInputs(inputs []ChatAttachmentInputDTO)
 func (s *apiServer) storedChatAttachment(refID string) (*ChatAttachment, error) {
 	att, err := s.dal.GetChatAttachment(refID)
 	if err == nil && att == nil {
-		err = refuseInTx(http.StatusBadRequest, "attachment '"+refID+"' not found")
+		err = refuseInTx(http.StatusBadRequest,
+			s.attachmentGoneText(refID, "attachment '"+refID+"' not found"))
 	}
 	return att, err
 }
@@ -803,6 +804,10 @@ func (s *apiServer) writeChatPageWithCount(w http.ResponseWriter, msgs []ChatMes
 		}
 		out = append(out, dto)
 	}
+	if err := s.markDeletedInChat(out); err != nil {
+		internalError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, chatListDTO{Messages: out, NextCursor: nextCursor, MatchCount: matchCount})
 }
 
@@ -1086,7 +1091,8 @@ func (s *apiServer) HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(w ht
 		return
 	}
 	if att == nil {
-		writeError(w, http.StatusNotFound, "attachment '"+attachmentId+"' not found")
+		writeError(w, http.StatusNotFound,
+			s.attachmentGoneText(attachmentId, "attachment '"+attachmentId+"' not found"))
 		return
 	}
 	filename := attachmentFilename(*att)
@@ -1158,7 +1164,8 @@ func (s *apiServer) HandleGetChatAttachmentShareLinkApiChatAttachmentsAttachment
 		return
 	}
 	if att == nil {
-		writeError(w, http.StatusNotFound, "attachment '"+attachmentId+"' not found")
+		writeError(w, http.StatusNotFound,
+			s.attachmentGoneText(attachmentId, "attachment '"+attachmentId+"' not found"))
 		return
 	}
 	writeJSON(w, http.StatusOK, ChatAttachmentShareLinkDTO{
@@ -1187,6 +1194,16 @@ func (s *apiServer) HandleListChatAttachmentsApiChatAttachmentsGet(w http.Respon
 	for _, m := range members {
 		names[m.ID] = m.Name
 	}
+	ids := make([]string, len(refs))
+	for i, r := range refs {
+		ids[i] = r.AttachmentID
+	}
+	deletions, err := s.dal.AttachmentDeletions(ids)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	now := nowSecs()
 	// The "never fabricate a serve URL" guard lives in the migration: its backfill
 	// and triggers drop id-less refs.
 	entries := []chatGalleryEntryDTO{}
@@ -1206,6 +1223,7 @@ func (s *apiServer) HandleListChatAttachmentsApiChatAttachmentsGet(w http.Respon
 			FromName:  names[r.Sender],
 			To:        r.Recipient,
 			TS:        r.TS,
+			Deleted:   attachmentDeletionDTOOf(deletions, r.AttachmentID, now),
 		})
 	}
 	writeJSON(w, http.StatusOK, entries)
@@ -1525,6 +1543,12 @@ func (s *apiServer) resumeChatBlock(subject string, msgs []ChatMessage, names ma
 	// exists — one wasted get_chat beats a conversation the reader never learns of.
 	atFetchCap := len(msgs) >= resumeChatFetch
 
+	deletions, err := s.dal.AttachmentDeletions(attachmentIDsOfMessages(msgs))
+	if err != nil {
+		return nil, resumeChatCutDTO{}, 0, err
+	}
+	now := nowSecs()
+
 	used := 0
 	dropped := false
 	rev := make([]chatMessageDTO, 0, len(msgs))
@@ -1533,6 +1557,7 @@ func (s *apiServer) resumeChatBlock(subject string, msgs []ChatMessage, names ma
 		if err != nil {
 			return nil, resumeChatCutDTO{}, 0, err
 		}
+		markDeleted(d.Attachments, deletions, now)
 		cost := resumeChatMessageChars(d)
 		if used+cost > budget {
 			dropped = true

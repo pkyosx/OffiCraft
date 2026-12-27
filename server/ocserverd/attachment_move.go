@@ -33,7 +33,7 @@ const (
 var errAttachmentCopiesDiffer = errors.New("the two copies differ")
 
 // startAttachmentUpkeep is called by serve only. It wakes with the backup
-// cadence; a round with nothing to do costs two indexed lookups.
+// cadence; a round with nothing to do costs a few indexed lookups.
 func (s *apiServer) startAttachmentUpkeep(dbPath string) {
 	if err := s.dal.attachments.unavailable; err != nil {
 		return
@@ -59,6 +59,13 @@ func (d *DAL) attachmentUpkeepTick(dbPath string, now time.Time) {
 		log.Printf("[attachments] could not look for deleted attachments: %v", err)
 	} else if marked > 0 {
 		d.settleAndLogDeletedAttachments(now)
+	}
+	if purged, err := d.purgeExpiredAttachmentDeletions(epochOf(now)); err != nil {
+		log.Printf("[attachments] removing the content of files deleted more than %d days ago: %v",
+			int(attachmentDeletedKeep.Hours()/24), err)
+	} else if purged > 0 {
+		log.Printf("[attachments] removed the content of %d file(s) deleted more than %d days ago",
+			purged, int(attachmentDeletedKeep.Hours()/24))
 	}
 }
 
@@ -160,9 +167,10 @@ func (d *DAL) copyLegacyAttachment(id string) error {
 	}
 	defer tx.Rollback()
 	// Deleted since the list was read: the deletion brought it over itself, and
-	// writing it again would take the mark off.
+	// writing it again would take the mark off, or bring back what a person deleted.
 	var known int
-	if err := tx.QueryRow(`SELECT COUNT(*) FROM attachment WHERE id = ?`, id).Scan(&known); err != nil || known > 0 {
+	if err := tx.QueryRow(`SELECT (SELECT COUNT(*) FROM attachment WHERE id = ?1) +
+		(SELECT COUNT(*) FROM attachment_deletion WHERE id = ?1)`, id).Scan(&known); err != nil || known > 0 {
 		return err
 	}
 	if err := storeAttachment(tx, *a, nil); err != nil {
@@ -215,11 +223,15 @@ func (d *DAL) removeLegacyAttachments(legacy []legacyAttachment, pause time.Dura
 }
 
 // removeLegacyBatch compares and deletes in one main write transaction, so the
-// main copy cannot change between the two.
+// main copy cannot change between the two. A copy of what a person deleted (a
+// restored backup brings one back) has nothing to be compared with and just goes.
 func (d *DAL) removeLegacyBatch(batch []legacyAttachment) (differ []string, err error) {
 	err = d.inTx(func(tx *writeTx) error {
 		for _, l := range batch {
-			err := d.compareAttachmentCopies(tx, l.id)
+			recorded, err := attachmentDeletionRecordedOn(d.attachments.r, l.id)
+			if err == nil && !recorded {
+				err = d.compareAttachmentCopies(tx, l.id)
+			}
 			if errors.Is(err, errAttachmentCopiesDiffer) {
 				differ = append(differ, l.id)
 				continue
@@ -227,7 +239,7 @@ func (d *DAL) removeLegacyBatch(batch []legacyAttachment) (differ []string, err 
 			if err != nil {
 				return err
 			}
-			if _, err := tx.Exec(`DELETE FROM chat_attachment WHERE id = ?`, l.id); err != nil {
+			if err := removeLegacyCopyOn(tx, l.id); err != nil {
 				return err
 			}
 		}

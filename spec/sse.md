@@ -120,7 +120,8 @@ data: {"seq":42,"topic":"member","op":"patch","data":{"entity":"member","key":"o
     clause are computed per path, and that band's `reason` wording is explicitly not
     contract. Audience is the member itself and — like every delta — any owner/dashboard
     connection, which reads no key of it.
-  - `chat` (new message, or the owner deleting one): `{id, from, to}`; the delete's
+  - `chat` (new message, the owner deleting one, or a file it carries being deleted or
+    restored): `{id, from, to}`; the message delete's
     delta adds `deleted_ts` (epoch seconds), so an owner tab holding the row can mark it
     without a refetch. A delete also appends a `system` notice to the recipient, which
     emits its own `chat` delta `{id, from, to}`
@@ -254,13 +255,13 @@ is the M1 freeze):
 | topic | trigger | op |
 |---|---|---|
 | `member` | any roster write, including outsource assignment / claim / release; a telemetry ingest that changes a member's derived warnings (`runtime_login_warnings`, `model_call_warnings`); an activity report that changes a member's derived `activity` (owner-only); a usage-limit reset timer firing at a reported `resets_at`; a member or machine coming online or going offline (owner-only); a wake that passes its time limit (owner-only) | patch / remove |
-| `chat` | message append; the owner deleting a message (`DELETE /api/chat/{message_id}`) | patch |
+| `chat` | message append; the owner deleting a message (`DELETE /api/chat/{message_id}`); deleting or restoring a file the message carries (`POST /api/attachments/delete`, `POST /api/attachments/restore`) | patch |
 | `chat_read` | read-watermark advance | patch |
 | `chat_group` | group set replaced (`PUT /api/chat/groups`); a new outsource worker auto-joined to a group by its task type | patch |
 | `chat_suggested_reply` | one member's list replaced (`PUT /api/chat/suggested-replies/{member_id}`) | patch |
 | `settings` | a `PATCH /api/settings` that stored at least one field; a `PUT /api/owner/avatar`, or a `DELETE /api/owner/avatar` that removed one; a theme delete that also cleared `display_theme` or rewrote `display_theme_schedule` (`DELETE /api/themes/{theme_id}`). Creating, editing or deleting a theme without touching those two settings does NOT emit it — a theme list is re-read when the theme settings are opened | patch |
-| `reply_card` | reply-card create / answer / answer revision / expire / the owner's snooze or unsnooze | patch |
-| `task` | any durable task write (create / status / priority / plan / step / deps / executor assignment / terminate); a change to the workspace due-soon lead | patch |
+| `reply_card` | reply-card create / answer / answer revision / expire / the owner's snooze or unsnooze; deleting or restoring a file the card or its answer carries | patch |
+| `task` | any durable task write (create / status / priority / plan / step / deps / executor assignment / terminate); a change to the workspace due-soon lead; deleting or restoring a file that a deliverable or one of its earlier versions holds | patch |
 | `reminder` | reminder create / change / cancel; a reminder sent; a task close that cancelled its reminders; a change of who executes a task that has some, or of its title | patch |
 | `task_manual` | manual create / edit / delete | patch |
 | `task_manual_suggested_reply` | one task type's list replaced (`PUT /api/task-manual-suggested-replies/{type_key}`); a manual delete that removed that type's list | patch |
@@ -344,6 +345,11 @@ A blank id in an audience (an unassigned executor) is dropped — it narrows the
 set, never widens it. An implementation MAY carry a
 system-broadcast audience (reaches every agent); `shared_doc` is the only producer that
 emits one.
+
+Deleting or restoring a file (`POST /api/attachments/delete`, `POST /api/attachments/restore`) emits
+one `chat`, `reply_card` or `task` delta, with that topic's usual payload, for every message, card
+and task that shows the file. These are owner cockpit only: members act on these topics, and a
+deleted file gives them nothing to do. They see it when they read the message, card or task.
 
 ## 5. Presence = pure connection projection
 

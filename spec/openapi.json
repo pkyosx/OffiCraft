@@ -926,6 +926,372 @@
         "title": "AliasUpdateDTO",
         "type": "object"
       },
+      "AttachmentChangeDTO": {
+        "additionalProperties": false,
+        "description": "One file as a delete or restore left it.",
+        "properties": {
+          "deleted": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttachmentDeletionDTO"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only when the file was deleted with ``POST /api/attachments/delete``."
+          },
+          "filename": {
+            "default": "",
+            "description": "``\"\"`` for a file without a name.",
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "mime": {
+            "default": "",
+            "title": "Mime",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "AttachmentChangeDTO",
+        "type": "object"
+      },
+      "AttachmentChangeListDTO": {
+        "additionalProperties": false,
+        "description": "The files a delete or restore was asked about, one entry per id in the order asked.",
+        "properties": {
+          "attachments": {
+            "description": "One entry per id.",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentChangeDTO"
+            },
+            "title": "Attachments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "attachments"
+        ],
+        "title": "AttachmentChangeListDTO",
+        "type": "object"
+      },
+      "AttachmentChatUseDTO": {
+        "additionalProperties": false,
+        "description": "A chat message that carries the file. The message that opened a reply card is listed as the card instead.",
+        "properties": {
+          "from": {
+            "title": "From",
+            "type": "string"
+          },
+          "from_name": {
+            "default": "",
+            "description": "The sender's display name; ``\"\"`` for the owner and for an id nobody has.",
+            "title": "From Name",
+            "type": "string"
+          },
+          "message_deleted": {
+            "description": "The owner deleted this message, so the chat no longer shows it; the file is still stored with it.",
+            "title": "Message Deleted",
+            "type": "boolean"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "to": {
+            "title": "To",
+            "type": "string"
+          },
+          "to_name": {
+            "default": "",
+            "description": "Like ``from_name``, for the recipient.",
+            "title": "To Name",
+            "type": "string"
+          },
+          "ts": {
+            "title": "Ts",
+            "type": "number"
+          }
+        },
+        "required": [
+          "from",
+          "message_deleted",
+          "message_id",
+          "to",
+          "ts"
+        ],
+        "title": "AttachmentChatUseDTO",
+        "type": "object"
+      },
+      "AttachmentCollectionUseDTO": {
+        "additionalProperties": false,
+        "description": "A document in Collection that holds the file.",
+        "properties": {
+          "doc_id": {
+            "title": "Doc Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "description": "``current``, or ``earlier`` for a retained previous version.",
+            "enum": [
+              "current",
+              "earlier"
+            ],
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "doc_id",
+          "name",
+          "version"
+        ],
+        "title": "AttachmentCollectionUseDTO",
+        "type": "object"
+      },
+      "AttachmentDeletionDTO": {
+        "additionalProperties": false,
+        "description": "The file was deleted: nobody can open it, and only its name, type and size are kept.",
+        "properties": {
+          "by": {
+            "description": "Who deleted it: ``owner`` or a member id.",
+            "title": "By",
+            "type": "string"
+          },
+          "restorable_until": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Until when ``POST /api/attachments/restore`` brings it back; ``null`` once that time has passed and the content is gone for good.",
+            "title": "Restorable Until"
+          },
+          "ts": {
+            "description": "When it was deleted, in epoch seconds.",
+            "title": "Ts",
+            "type": "number"
+          }
+        },
+        "required": [
+          "by",
+          "restorable_until",
+          "ts"
+        ],
+        "title": "AttachmentDeletionDTO",
+        "type": "object"
+      },
+      "AttachmentIdsDTO": {
+        "additionalProperties": false,
+        "description": "The files to act on.",
+        "properties": {
+          "ids": {
+            "description": "Attachment ids (``att-…``). An id sent twice counts once.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "AttachmentIdsDTO",
+        "type": "object"
+      },
+      "AttachmentReplyCardUseDTO": {
+        "additionalProperties": false,
+        "description": "A reply card that carries the file.",
+        "properties": {
+          "card_id": {
+            "title": "Card Id",
+            "type": "string"
+          },
+          "side": {
+            "description": "``question``, or ``answer`` for a file the answer carries.",
+            "enum": [
+              "question",
+              "answer"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "card_id",
+          "side",
+          "summary"
+        ],
+        "title": "AttachmentReplyCardUseDTO",
+        "type": "object"
+      },
+      "AttachmentTaskUseDTO": {
+        "additionalProperties": false,
+        "description": "A task deliverable that holds the file.",
+        "properties": {
+          "artifact_id": {
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          },
+          "title": {
+            "description": "The task's title.",
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "description": "``current``, or ``earlier`` for a retained previous version.",
+            "enum": [
+              "current",
+              "earlier"
+            ],
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "artifact_id",
+          "task_id",
+          "title",
+          "version"
+        ],
+        "title": "AttachmentTaskUseDTO",
+        "type": "object"
+      },
+      "AttachmentUsesDTO": {
+        "additionalProperties": false,
+        "description": "Where one file appears, and whether it can be deleted.",
+        "properties": {
+          "chats": {
+            "description": "Newest first.",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentChatUseDTO"
+            },
+            "title": "Chats",
+            "type": "array"
+          },
+          "collection": {
+            "description": "A file listed here cannot be deleted.",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentCollectionUseDTO"
+            },
+            "title": "Collection",
+            "type": "array"
+          },
+          "deletable": {
+            "description": "Whether ``POST /api/attachments/delete`` accepts this id. An already deleted file is accepted and left as it is.",
+            "title": "Deletable",
+            "type": "boolean"
+          },
+          "deleted": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttachmentDeletionDTO"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only when the file was deleted with ``POST /api/attachments/delete``."
+          },
+          "filename": {
+            "default": "",
+            "description": "``\"\"`` for a file without a name and for an id no file has.",
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "mime": {
+            "default": "",
+            "title": "Mime",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "description": "Why it cannot be deleted: ``collection``, ``avatar``, ``link`` or ``not_found``; ``\"\"`` when it can. More may be added.",
+            "title": "Reason",
+            "type": "string"
+          },
+          "reason_text": {
+            "default": "",
+            "description": "The same reason as a sentence.",
+            "title": "Reason Text",
+            "type": "string"
+          },
+          "reply_cards": {
+            "description": "Newest first.",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentReplyCardUseDTO"
+            },
+            "title": "Reply Cards",
+            "type": "array"
+          },
+          "tasks": {
+            "description": "Task deliverables, earlier versions included.",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentTaskUseDTO"
+            },
+            "title": "Tasks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "chats",
+          "collection",
+          "deletable",
+          "id",
+          "reply_cards",
+          "tasks"
+        ],
+        "title": "AttachmentUsesDTO",
+        "type": "object"
+      },
+      "AttachmentUsesListDTO": {
+        "additionalProperties": false,
+        "description": "Where files appear, one entry per id in the order asked.",
+        "properties": {
+          "attachments": {
+            "description": "One entry per id.",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentUsesDTO"
+            },
+            "title": "Attachments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "attachments"
+        ],
+        "title": "AttachmentUsesListDTO",
+        "type": "object"
+      },
       "AuthStatusDTO": {
         "additionalProperties": false,
         "description": "First-run probe (`GET /api/auth/status`, PUBLIC): whether an owner password\nhas been set. The UI branches first-run setup vs login on this; /api/login\nitself stays a flat 401 either way and never discloses the first-run state.\n\n`mfa_required` says whether the login wall must also collect a TOTP code. It is disclosed to an unauthenticated caller DELIBERATELY: the wall has to render the right number of fields before anyone has a token, and the alternative (a distinguishable \"password ok, code missing\" refusal) discloses strictly more — it confirms a correct password. What leaks here is one bit an attacker learns from a single login attempt anyway.\n\n`passkey_login_available` is a fact about the HOST the page was opened on, never about enrolment: whether a passkey exists stays undisclosed before sign-in, so `/api/auth/passkey-login/begin` answers the same either way.",
@@ -2152,6 +2518,17 @@
         "additionalProperties": false,
         "description": "Served-surface view of ONE attachment on a chat message (a pasted image OR\nan uploaded file; image is the case where ``mime`` is ``image/*``). ``url`` is\nthe per-blob serve path (``/api/chat/attachment/<id>``) — the bytes stay a\nseparate blob (the stream stays light); the message only references them.\nDerived entirely from the ``meta[\"attachments\"]`` refs stamped at post time,\nso building the DTO needs no blob read.",
         "properties": {
+          "deleted": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttachmentDeletionDTO"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only when the file was deleted with ``POST /api/attachments/delete``."
+          },
           "filename": {
             "default": "",
             "title": "Filename",
@@ -2273,6 +2650,17 @@
         "additionalProperties": false,
         "description": "ONE row of the member gallery (``GET /api/chat/attachments?with=<id>``) —\nan attachment plus its message's sender identity + send time, flattened\nserver-side so the FE renders 「是誰傳的 / 何時傳的」 without a second\nroster lookup.\n\nExtends the attachment view (id / url / filename / mime / is_image) with:\n\n  - ``message_id`` — the carrying message (stable row key for the FE).\n  - ``from`` (field ``from_``; reserved word, same aliasing as\n    ``ChatMessageDTO``) — the verified sender id (``\"owner\"`` or a member id).\n  - ``from_name`` — the sender's DISPLAY name, resolved server-side from the\n    owner's roster (ANY status, so a dismissed member still reads by name).\n    ``\"\"`` for the owner (the FE renders its own 「我」label) and for an\n    unresolvable sender (honest empty — never fabricated).\n  - ``to`` — the addressee id (lets the FE tell owner↔member from\n    inter-agent rows without re-deriving direction).\n  - ``ts`` — the message's epoch-second send time.",
         "properties": {
+          "deleted": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttachmentDeletionDTO"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only when the file was deleted with ``POST /api/attachments/delete``."
+          },
           "filename": {
             "default": "",
             "title": "Filename",
@@ -10485,6 +10873,17 @@
             "title": "Created Ts",
             "type": "number"
           },
+          "deleted": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttachmentDeletionDTO"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only when the file was deleted with ``POST /api/attachments/delete``."
+          },
           "description": {
             "default": "",
             "description": "Prose about this deliverable, for a reader deciding whether it is the one they want (T-92 — the half of the old ``label`` that was not a title). MAY BE EMPTY, and MAY BE LONGER THAN THE 256-RUNE WRITE CAP: the cap binds new writes only and never touched the values migrated in from ``label``. Do not size a buffer or a column on 256.",
@@ -10519,7 +10918,7 @@
           },
           "url": {
             "default": "",
-            "description": "Where to go for this deliverable's content — ONE meaning, both kinds (T-92): the blob serve path (``/api/chat/attachment/{attachment_id}``) for a file/image, the external address for a link. Resolved read-time, and honest-empty when a file/image's blob is gone.",
+            "description": "Where to go for this deliverable's content — ONE meaning, both kinds (T-92): the blob serve path (``/api/chat/attachment/{attachment_id}``) for a file/image, the external address for a link. Resolved read-time, and honest-empty when a file/image's blob is gone or deleted; a deleted one still has its ``filename`` and ``mime``.",
             "title": "Url",
             "type": "string"
           },
@@ -10769,6 +11168,17 @@
             "title": "Created Ts",
             "type": "number"
           },
+          "deleted": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttachmentDeletionDTO"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only when the file was deleted with ``POST /api/attachments/delete``."
+          },
           "description": {
             "default": "",
             "description": "This version's prose (T-92 — the half of the old ``label`` that was not a title). May be empty, and may exceed the 256-rune write cap for the same reason the live artifact's may: the cap never touched migrated values.",
@@ -10810,7 +11220,7 @@
           },
           "url": {
             "default": "",
-            "description": "Where THIS version's content is. For a file/image it is the retained blob's serve path (``/api/chat/attachment/{attachment_id}``), exactly as on the live artifact; for a link it is the external url that version pointed at, read out of that version's ``text/uri-list`` blob. There is no stored ``url`` column on either artifact table — every kind's url is computed read-time.",
+            "description": "Where THIS version's content is. For a file/image it is the retained blob's serve path (``/api/chat/attachment/{attachment_id}``), exactly as on the live artifact; for a link it is the external url that version pointed at, read out of that version's ``text/uri-list`` blob. There is no stored ``url`` column on either artifact table — every kind's url is computed read-time. Empty for a deleted file, which still has its ``filename`` and ``mime``.",
             "title": "Url",
             "type": "string"
           }
@@ -15770,6 +16180,210 @@
           },
           "name": "ingest_agent_context",
           "order": 36
+        }
+      }
+    },
+    "/api/attachments/delete": {
+      "post": {
+        "description": "- All or nothing: any id that cannot be deleted refuses the call and changes nothing. 409 for a file in Collection, an avatar or a link; 404 when the only problem is an id no file has. The message names every such id.\n- An already deleted id is accepted and keeps its first deletion time.\n- Where the file appears nothing else changes: its entry gains ``deleted``.\n- Its download, share links, comparisons and tool links stop working.\n- The content is kept for 7 days, then removed for good; the name, type and size stay.",
+        "operationId": "handle_delete_attachments_api_attachments_delete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachmentIdsDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentChangeListDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Delete files everywhere they appear.",
+        "x-mcp": {
+          "description": "Delete files everywhere they appear. Messages, cards and tasks keep the file name, marked as deleted; nobody can open the file, and its share links stop working. restore_attachments undoes it for 7 days, then the content is gone for good. All or nothing: one id that cannot be deleted refuses the call. For a file in Collection, ask the owner to delete it there.",
+          "include": true,
+          "legacy": {
+            "descriptor": "{\n      \"description\": \"Delete files everywhere they appear. Messages, cards and tasks keep the file name, marked as deleted; nobody can open the file, and its share links stop working. restore_attachments undoes it for 7 days, then the content is gone for good. All or nothing: one id that cannot be deleted refuses the call. For a file in Collection, ask the owner to delete it there.\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"ids\": {\n            \"description\": \"Attachment ids (``att-…``), at most {{attachment_action_ids_max_count}}.\",\n            \"items\": {\n              \"type\": \"string\"\n            },\n            \"title\": \"Ids\",\n            \"type\": \"array\"\n          }\n        },\n        \"required\": [\n          \"ids\"\n        ],\n        \"additionalProperties\": false,\n        \"type\": \"object\"\n      },\n      \"name\": \"delete_attachments\"\n    }"
+          },
+          "name": "delete_attachments",
+          "order": 142
+        }
+      }
+    },
+    "/api/attachments/restore": {
+      "post": {
+        "description": "- All or nothing. 409 when the 7 days have passed, or when nothing refers to the file any more; 404 when the only problem is an id no file has. The message names every such id.\n- An id that is not deleted is accepted and left as it is.\n- Share links made before the deletion work again.",
+        "operationId": "handle_restore_attachments_api_attachments_restore_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachmentIdsDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentChangeListDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Restore files deleted less than 7 days ago, everywhere they appear.",
+        "x-mcp": {
+          "description": "Restore files deleted with delete_attachments less than 7 days ago, everywhere they appear. All or nothing.",
+          "include": true,
+          "legacy": {
+            "descriptor": "{\n      \"description\": \"Restore files deleted with delete_attachments less than 7 days ago, everywhere they appear. All or nothing.\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"ids\": {\n            \"description\": \"Attachment ids (``att-…``), at most {{attachment_action_ids_max_count}}.\",\n            \"items\": {\n              \"type\": \"string\"\n            },\n            \"title\": \"Ids\",\n            \"type\": \"array\"\n          }\n        },\n        \"required\": [\n          \"ids\"\n        ],\n        \"additionalProperties\": false,\n        \"type\": \"object\"\n      },\n      \"name\": \"restore_attachments\"\n    }"
+          },
+          "name": "restore_attachments",
+          "order": 143
+        }
+      }
+    },
+    "/api/attachments/uses": {
+      "post": {
+        "description": "- One entry per id, in the order asked; an id no file has gets an entry with ``reason`` ``not_found``.\n- Changes nothing.",
+        "operationId": "handle_list_attachment_uses_api_attachments_uses_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachmentIdsDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentUsesListDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "List where files appear: chats, reply cards, tasks and Collection.",
+        "x-mcp": {
+          "description": "List where files appear: chats, reply cards, tasks and Collection. Read this before delete_attachments. Answers one entry per id; `deletable` is false, with the reason, for a file in Collection, an avatar or a link.",
+          "include": true,
+          "legacy": {
+            "descriptor": "{\n      \"description\": \"List where files appear: chats, reply cards, tasks and Collection. Read this before delete_attachments. Answers one entry per id; `deletable` is false, with the reason, for a file in Collection, an avatar or a link.\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"ids\": {\n            \"description\": \"Attachment ids (``att-…``), at most {{attachment_action_ids_max_count}}.\",\n            \"items\": {\n              \"type\": \"string\"\n            },\n            \"title\": \"Ids\",\n            \"type\": \"array\"\n          }\n        },\n        \"required\": [\n          \"ids\"\n        ],\n        \"additionalProperties\": false,\n        \"type\": \"object\"\n      },\n      \"name\": \"list_attachment_uses\"\n    }"
+          },
+          "name": "list_attachment_uses",
+          "order": 141
         }
       }
     },

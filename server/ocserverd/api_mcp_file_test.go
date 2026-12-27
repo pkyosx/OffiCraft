@@ -376,3 +376,25 @@ func TestMcpFileUnreadable(t *testing.T) {
 		t.Errorf("logged %q", logged)
 	}
 }
+
+func TestMcpFileFollowsADeletionOfTheFile(t *testing.T) {
+	st := newMcpStack(t)
+	access, _ := st.connect(t, "Claude")
+	st.sendsFile(t, "mira", wireOwnerID, "att-plan", "text/plain", "plan.txt", []byte("the plan"))
+	link := st.link(t, access, "att-plan")
+
+	if status, out := st.owner(t, "POST", "/api/attachments/delete", `{"ids":["att-plan"]}`); status != 200 {
+		t.Fatalf("delete answered %d %v", status, out)
+	}
+	st.refused(t, "the link of a deleted file", link)
+	if said, image, isError := st.showFile(t, access, "att-plan"); !isError || said != "This file was deleted." || image != nil {
+		t.Fatalf("show_file of a deleted file: %v %q", isError, said)
+	}
+
+	if status, out := st.owner(t, "POST", "/api/attachments/restore", `{"ids":["att-plan"]}`); status != 200 {
+		t.Fatalf("restore answered %d %v", status, out)
+	}
+	if got := st.open(t, "GET", link, ""); got.status != 200 || got.body != "the plan" {
+		t.Fatalf("the same link after the restore: %d %q", got.status, got.body)
+	}
+}

@@ -5169,6 +5169,69 @@
         "type": "object"
       },
       "name": "update_reminder"
+    },
+    {
+      "description": "List where files appear: chats, reply cards, tasks and Collection. Read this before delete_attachments. Answers one entry per id; `deletable` is false, with the reason, for a file in Collection, an avatar or a link.",
+      "inputSchema": {
+        "properties": {
+          "ids": {
+            "description": "Attachment ids (``att-…``), at most 100.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "name": "list_attachment_uses"
+    },
+    {
+      "description": "Delete files everywhere they appear. Messages, cards and tasks keep the file name, marked as deleted; nobody can open the file, and its share links stop working. restore_attachments undoes it for 7 days, then the content is gone for good. All or nothing: one id that cannot be deleted refuses the call. For a file in Collection, ask the owner to delete it there.",
+      "inputSchema": {
+        "properties": {
+          "ids": {
+            "description": "Attachment ids (``att-…``), at most 100.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "name": "delete_attachments"
+    },
+    {
+      "description": "Restore files deleted with delete_attachments less than 7 days ago, everywhere they appear. All or nothing.",
+      "inputSchema": {
+        "properties": {
+          "ids": {
+            "description": "Attachment ids (``att-…``), at most 100.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "name": "restore_attachments"
     }
   ]
 }

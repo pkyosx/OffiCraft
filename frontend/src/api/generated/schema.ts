@@ -121,6 +121,73 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/attachments/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete files everywhere they appear.
+         * @description - All or nothing: any id that cannot be deleted refuses the call and changes nothing. 409 for a file in Collection, an avatar or a link; 404 when the only problem is an id no file has. The message names every such id.
+         *     - An already deleted id is accepted and keeps its first deletion time.
+         *     - Where the file appears nothing else changes: its entry gains ``deleted``.
+         *     - Its download, share links, comparisons and tool links stop working.
+         *     - The content is kept for 7 days, then removed for good; the name, type and size stay.
+         */
+        post: operations["handle_delete_attachments_api_attachments_delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/attachments/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore files deleted less than 7 days ago, everywhere they appear.
+         * @description - All or nothing. 409 when the 7 days have passed, or when nothing refers to the file any more; 404 when the only problem is an id no file has. The message names every such id.
+         *     - An id that is not deleted is accepted and left as it is.
+         *     - Share links made before the deletion work again.
+         */
+        post: operations["handle_restore_attachments_api_attachments_restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/attachments/uses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List where files appear: chats, reply cards, tasks and Collection.
+         * @description - One entry per id, in the order asked; an id no file has gets an entry with ``reason`` ``not_found``.
+         *     - Changes nothing.
+         */
+        post: operations["handle_list_attachment_uses_api_attachments_uses_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/change-password": {
         parameters: {
             query?: never;
@@ -6278,6 +6345,223 @@ export interface components {
             display_name?: string | null;
         };
         /**
+         * AttachmentChangeDTO
+         * @description One file as a delete or restore left it.
+         */
+        AttachmentChangeDTO: {
+            /** @description Present only when the file was deleted with ``POST /api/attachments/delete``. */
+            deleted?: components["schemas"]["AttachmentDeletionDTO"] | null;
+            /**
+             * Filename
+             * @description ``""`` for a file without a name.
+             * @default
+             */
+            filename: string;
+            /** Id */
+            id: string;
+            /**
+             * Mime
+             * @default
+             */
+            mime: string;
+        };
+        /**
+         * AttachmentChangeListDTO
+         * @description The files a delete or restore was asked about, one entry per id in the order asked.
+         */
+        AttachmentChangeListDTO: {
+            /**
+             * Attachments
+             * @description One entry per id.
+             */
+            attachments: components["schemas"]["AttachmentChangeDTO"][];
+        };
+        /**
+         * AttachmentChatUseDTO
+         * @description A chat message that carries the file. The message that opened a reply card is listed as the card instead.
+         */
+        AttachmentChatUseDTO: {
+            /** From */
+            from: string;
+            /**
+             * From Name
+             * @description The sender's display name; ``""`` for the owner and for an id nobody has.
+             * @default
+             */
+            from_name: string;
+            /**
+             * Message Deleted
+             * @description The owner deleted this message, so the chat no longer shows it; the file is still stored with it.
+             */
+            message_deleted: boolean;
+            /** Message Id */
+            message_id: string;
+            /** To */
+            to: string;
+            /**
+             * To Name
+             * @description Like ``from_name``, for the recipient.
+             * @default
+             */
+            to_name: string;
+            /** Ts */
+            ts: number;
+        };
+        /**
+         * AttachmentCollectionUseDTO
+         * @description A document in Collection that holds the file.
+         */
+        AttachmentCollectionUseDTO: {
+            /** Doc Id */
+            doc_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Version
+             * @description ``current``, or ``earlier`` for a retained previous version.
+             * @enum {string}
+             */
+            version: "current" | "earlier";
+        };
+        /**
+         * AttachmentDeletionDTO
+         * @description The file was deleted: nobody can open it, and only its name, type and size are kept.
+         */
+        AttachmentDeletionDTO: {
+            /**
+             * By
+             * @description Who deleted it: ``owner`` or a member id.
+             */
+            by: string;
+            /**
+             * Restorable Until
+             * @description Until when ``POST /api/attachments/restore`` brings it back; ``null`` once that time has passed and the content is gone for good.
+             */
+            restorable_until: number | null;
+            /**
+             * Ts
+             * @description When it was deleted, in epoch seconds.
+             */
+            ts: number;
+        };
+        /**
+         * AttachmentIdsDTO
+         * @description The files to act on.
+         */
+        AttachmentIdsDTO: {
+            /**
+             * Ids
+             * @description Attachment ids (``att-…``). An id sent twice counts once.
+             */
+            ids: string[];
+        };
+        /**
+         * AttachmentReplyCardUseDTO
+         * @description A reply card that carries the file.
+         */
+        AttachmentReplyCardUseDTO: {
+            /** Card Id */
+            card_id: string;
+            /**
+             * Side
+             * @description ``question``, or ``answer`` for a file the answer carries.
+             * @enum {string}
+             */
+            side: "question" | "answer";
+            /** Summary */
+            summary: string;
+        };
+        /**
+         * AttachmentTaskUseDTO
+         * @description A task deliverable that holds the file.
+         */
+        AttachmentTaskUseDTO: {
+            /** Artifact Id */
+            artifact_id: string;
+            /** Task Id */
+            task_id: string;
+            /**
+             * Title
+             * @description The task's title.
+             */
+            title: string;
+            /**
+             * Version
+             * @description ``current``, or ``earlier`` for a retained previous version.
+             * @enum {string}
+             */
+            version: "current" | "earlier";
+        };
+        /**
+         * AttachmentUsesDTO
+         * @description Where one file appears, and whether it can be deleted.
+         */
+        AttachmentUsesDTO: {
+            /**
+             * Chats
+             * @description Newest first.
+             */
+            chats: components["schemas"]["AttachmentChatUseDTO"][];
+            /**
+             * Collection
+             * @description A file listed here cannot be deleted.
+             */
+            collection: components["schemas"]["AttachmentCollectionUseDTO"][];
+            /**
+             * Deletable
+             * @description Whether ``POST /api/attachments/delete`` accepts this id. An already deleted file is accepted and left as it is.
+             */
+            deletable: boolean;
+            /** @description Present only when the file was deleted with ``POST /api/attachments/delete``. */
+            deleted?: components["schemas"]["AttachmentDeletionDTO"] | null;
+            /**
+             * Filename
+             * @description ``""`` for a file without a name and for an id no file has.
+             * @default
+             */
+            filename: string;
+            /** Id */
+            id: string;
+            /**
+             * Mime
+             * @default
+             */
+            mime: string;
+            /**
+             * Reason
+             * @description Why it cannot be deleted: ``collection``, ``avatar``, ``link`` or ``not_found``; ``""`` when it can. More may be added.
+             * @default
+             */
+            reason: string;
+            /**
+             * Reason Text
+             * @description The same reason as a sentence.
+             * @default
+             */
+            reason_text: string;
+            /**
+             * Reply Cards
+             * @description Newest first.
+             */
+            reply_cards: components["schemas"]["AttachmentReplyCardUseDTO"][];
+            /**
+             * Tasks
+             * @description Task deliverables, earlier versions included.
+             */
+            tasks: components["schemas"]["AttachmentTaskUseDTO"][];
+        };
+        /**
+         * AttachmentUsesListDTO
+         * @description Where files appear, one entry per id in the order asked.
+         */
+        AttachmentUsesListDTO: {
+            /**
+             * Attachments
+             * @description One entry per id.
+             */
+            attachments: components["schemas"]["AttachmentUsesDTO"][];
+        };
+        /**
          * AuthStatusDTO
          * @description First-run probe (`GET /api/auth/status`, PUBLIC): whether an owner password
          *     has been set. The UI branches first-run setup vs login on this; /api/login
@@ -7094,6 +7378,8 @@ export interface components {
          *     so building the DTO needs no blob read.
          */
         ChatAttachmentDTO: {
+            /** @description Present only when the file was deleted with ``POST /api/attachments/delete``. */
+            deleted?: components["schemas"]["AttachmentDeletionDTO"] | null;
             /**
              * Filename
              * @default
@@ -7210,6 +7496,8 @@ export interface components {
          *       - ``ts`` — the message's epoch-second send time.
          */
         ChatGalleryEntryDTO: {
+            /** @description Present only when the file was deleted with ``POST /api/attachments/delete``. */
+            deleted?: components["schemas"]["AttachmentDeletionDTO"] | null;
             /**
              * Filename
              * @default
@@ -12345,6 +12633,8 @@ export interface components {
              * @default 0
              */
             created_ts: number;
+            /** @description Present only when the file was deleted with ``POST /api/attachments/delete``. */
+            deleted?: components["schemas"]["AttachmentDeletionDTO"] | null;
             /**
              * Description
              * @description Prose about this deliverable, for a reader deciding whether it is the one they want (T-92 — the half of the old ``label`` that was not a title). MAY BE EMPTY, and MAY BE LONGER THAN THE 256-RUNE WRITE CAP: the cap binds new writes only and never touched the values migrated in from ``label``. Do not size a buffer or a column on 256.
@@ -12375,7 +12665,7 @@ export interface components {
             name: string;
             /**
              * Url
-             * @description Where to go for this deliverable's content — ONE meaning, both kinds (T-92): the blob serve path (``/api/chat/attachment/{attachment_id}``) for a file/image, the external address for a link. Resolved read-time, and honest-empty when a file/image's blob is gone.
+             * @description Where to go for this deliverable's content — ONE meaning, both kinds (T-92): the blob serve path (``/api/chat/attachment/{attachment_id}``) for a file/image, the external address for a link. Resolved read-time, and honest-empty when a file/image's blob is gone or deleted; a deleted one still has its ``filename`` and ``mime``.
              * @default
              */
             url: string;
@@ -12512,6 +12802,8 @@ export interface components {
              * @default 0
              */
             created_ts: number;
+            /** @description Present only when the file was deleted with ``POST /api/attachments/delete``. */
+            deleted?: components["schemas"]["AttachmentDeletionDTO"] | null;
             /**
              * Description
              * @description This version's prose (T-92 — the half of the old ``label`` that was not a title). May be empty, and may exceed the 256-rune write cap for the same reason the live artifact's may: the cap never touched migrated values.
@@ -12551,7 +12843,7 @@ export interface components {
             name: string;
             /**
              * Url
-             * @description Where THIS version's content is. For a file/image it is the retained blob's serve path (``/api/chat/attachment/{attachment_id}``), exactly as on the live artifact; for a link it is the external url that version pointed at, read out of that version's ``text/uri-list`` blob. There is no stored ``url`` column on either artifact table — every kind's url is computed read-time.
+             * @description Where THIS version's content is. For a file/image it is the retained blob's serve path (``/api/chat/attachment/{attachment_id}``), exactly as on the live artifact; for a link it is the external url that version pointed at, read out of that version's ``text/uri-list`` blob. There is no stored ``url`` column on either artifact table — every kind's url is computed read-time. Empty for a deleted file, which still has its ``filename`` and ``mime``.
              * @default
              */
             url: string;
@@ -15699,6 +15991,159 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentContextReceiptDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_delete_attachments_api_attachments_delete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachmentIdsDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentChangeListDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_restore_attachments_api_attachments_restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachmentIdsDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentChangeListDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_list_attachment_uses_api_attachments_uses_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachmentIdsDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentUsesListDTO"];
                 };
             };
             /** @description Validation error (unified error envelope). */

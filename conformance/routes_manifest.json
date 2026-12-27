@@ -1818,5 +1818,26 @@
     "method": "PATCH",
     "path": "/api/reminders/{reminder_id}",
     "requires": "agent"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": "list_attachment_uses",
+    "method": "POST",
+    "path": "/api/attachments/uses",
+    "requires": "admin_agent"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": "delete_attachments",
+    "method": "POST",
+    "path": "/api/attachments/delete",
+    "requires": "admin_agent"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": "restore_attachments",
+    "method": "POST",
+    "path": "/api/attachments/restore",
+    "requires": "admin_agent"
   }
 ]
