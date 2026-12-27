@@ -949,8 +949,8 @@ export function OfficePage({
               selectedId={workerPeer?.id ?? ""}
               onOpenChat={(id) => setSelectedId(id)}
               onOpenDetail={(id) => setWorkerDetailId(id)}
-              // The row's task-id chip jumps to the bound task's card — the same
-              // #tasks/<id> locate-anchor route the reply cards use.
+              // The row's open-task icon or task-id chip jumps to the bound task's
+              // card — the same #tasks/<id> locate-anchor route the reply cards use.
               onOpenTask={(taskId) => setRoute({ page: "tasks", taskId })}
               grouping={{
                 groups: chatGroups.groups,

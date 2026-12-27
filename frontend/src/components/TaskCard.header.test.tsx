@@ -354,6 +354,26 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
     );
   });
 
+  it("a task handed over to another 外包 names the new one while the previous one is still listed", async () => {
+    const task = mkTask({
+      title: "外包轉派中",
+      executorKind: "outsource",
+      executorId: "ow-new",
+      reassignedFrom: "ow-old",
+      reassignedFromKind: "outsource",
+    });
+    __injectMockTask(task);
+    for (const [id, codename] of [["ow-old", "T-5-2"], ["ow-new", "T-5-3"]]) {
+      __injectMockOutsourceWorker({ id, codename, model: "", effort: "", taskId: task.id });
+    }
+    const { findByTestId } = renderPage();
+    expect((await findByTestId("task-executor")).textContent).toBe("T-5-3");
+    expect((await findByTestId("task-previous-assignee")).textContent).toBe("T-5-2");
+    expect((await findByTestId("task-msg-input")).getAttribute("placeholder")).toBe(
+      "傳訊息給 T-5-3…"
+    );
+  });
+
   it("an executor missing from the live lists shows its name from the lazy cache, the raw id only when unresolvable, and opens its chat", async () => {
     __injectMockTask(
       mkTask({

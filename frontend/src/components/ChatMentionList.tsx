@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useI18n } from "../i18n";
 import { mentionOptionId, type MentionCandidate } from "../lib/chatMention";
+import { nameShowsTaskNo } from "../lib/taskNo";
 import "./chat-mention.css";
 
 export interface ChatMentionListProps {
@@ -53,7 +54,9 @@ export function ChatMentionList({
           {c.roleName && <span className="chat-mention__meta">{c.roleName}</span>}
           {c.taskNo && (
             <>
-              <span className="chat-mention__task-no">{c.taskNo}</span>
+              {!nameShowsTaskNo(c.name, c.taskNo) && (
+                <span className="chat-mention__task-no">{c.taskNo}</span>
+              )}
               <span className="chat-mention__meta">{c.taskTitle}</span>
             </>
           )}

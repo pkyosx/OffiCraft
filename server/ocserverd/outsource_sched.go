@@ -238,8 +238,6 @@ func (s *apiServer) runOutsourceTick(now float64) {
 		return
 	}
 
-	// Codenames fold over released rows too: a codename is never reused
-	// (contract §A.4).
 	typeOf := make(map[string]string, len(tasks))
 	openTask := make(map[string]bool, len(tasks))
 	for _, t := range tasks {
@@ -248,9 +246,7 @@ func (s *apiServer) runOutsourceTick(now float64) {
 	}
 	liveByType := map[string]int{}
 	liveTotal := 0
-	codenames := make([]string, 0, len(workers))
 	for _, w := range workers {
-		codenames = append(codenames, w.Codename)
 		if w.Status == WorkerStatusReleased {
 			continue
 		}
@@ -407,7 +403,6 @@ func (s *apiServer) runOutsourceTick(now float64) {
 		}
 		worker := OutsourceWorker{
 			ID:           "ow-" + newHexID(12),
-			Codename:     DeriveCodename(codenames),
 			Runtime:      NormalizeRuntime(d.Runtime),
 			Model:        d.Model,
 			Effort:       d.Effort,
@@ -416,7 +411,6 @@ func (s *apiServer) runOutsourceTick(now float64) {
 			CreatedTS:    now,
 			DesiredState: DesiredStateOnline,
 		}
-		codenames = append(codenames, worker.Codename)
 		// The worker and the bind land together, on the task row as it is now: a
 		// task closed or taken since the read above is left alone, and a bind
 		// that fails leaves no worker behind.
@@ -426,6 +420,11 @@ func (s *apiServer) runOutsourceTick(now float64) {
 			if err != nil || cur == nil || !outsourceAwaitingAssignment(*cur) {
 				return err
 			}
+			earlier, err := countWorkersOfTaskOn(tx, cur.ID)
+			if err != nil {
+				return err
+			}
+			worker.Codename = OutsourceCodename(cur.ID, earlier)
 			if err := createMemberOn(tx, memberFromWorker(worker)); err != nil {
 				return err
 			}

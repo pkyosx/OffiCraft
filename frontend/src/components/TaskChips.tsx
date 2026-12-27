@@ -2,6 +2,7 @@
 // row, the outsource row). Same classes as the owners' own, so a task's number,
 // priority and due colour look the same wherever it is named.
 
+import type { ReactNode } from "react";
 import { useI18n } from "../i18n";
 import { useDueState } from "../hooks/useDueState";
 import { dueRemaining, formatDue } from "../lib/dueDate";
@@ -11,25 +12,24 @@ import "./tasks.css";
 import "./office.css";
 import "./card-meta.css";
 
-/** The task-number chip that jumps to the task, led by the jump icon every
- * id that takes you somewhere wears: the outsource rail row's, the worker chat
- * header's and the reply card's. stopPropagation so the jump never also
- * toggles the row or card it sits in. */
-export function TaskIdChip({
-  taskNo,
-  label,
-  onOpen,
-  testId,
-}: {
-  taskNo: string;
+interface TaskJumpProps {
   label: string;
   onOpen: () => void;
   testId?: string;
-}) {
+}
+
+/** stopPropagation so the jump never also toggles the row or card it sits in. */
+function TaskJumpButton({
+  label,
+  onOpen,
+  testId,
+  className,
+  children,
+}: TaskJumpProps & { className: string; children: ReactNode }) {
   return (
     <button
       type="button"
-      className="outsource-row__chip outsource-row__chip--task"
+      className={className}
       title={label}
       aria-label={label}
       data-testid={testId}
@@ -39,9 +39,30 @@ export function TaskIdChip({
       }}
       onKeyDown={(e) => e.stopPropagation()}
     >
+      {children}
+    </button>
+  );
+}
+
+/** The task-number chip that jumps to the task, led by the jump icon every
+ * id that takes you somewhere wears: the outsource rail row's, the worker chat
+ * header's and the reply card's. */
+export function TaskIdChip({ taskNo, ...jump }: TaskJumpProps & { taskNo: string }) {
+  return (
+    <TaskJumpButton {...jump} className="outsource-row__chip outsource-row__chip--task">
       <JumpToMessageIcon size={11} />
       {idChipText(taskNo)}
-    </button>
+    </TaskJumpButton>
+  );
+}
+
+/** The same jump as the icon alone, beside a name that already is the task's
+ * number. */
+export function TaskOpenIcon(jump: TaskJumpProps) {
+  return (
+    <TaskJumpButton {...jump} className="outsource-row__task-open">
+      <JumpToMessageIcon size={13} />
+    </TaskJumpButton>
   );
 }
 

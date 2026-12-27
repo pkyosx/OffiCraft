@@ -81,10 +81,10 @@
 |---|------|-----------|-----------|--------|---------|
 | A1 | 返回鍵 | `mp__back`（共用面板畫） | 同 | 同 | 維持共用，不動 |
 | A2 | 頭像上傳／移除 | `AvatarEditor`，未傳 handler 時降級成唯讀 `Avatar` | 同（kind=`outsource`） | 同 | 維持 |
-| A3 | 名字 | `InlineEdit` 就地改名 → `onRename` | 無；顯示系統建立的代號 `worker.codename` | 差（結構性） | **保留現狀**。外包代號是系統建立的匿名識別，不是人取的名字；給外包改名等於發明一個後端沒有的欄位 |
+| A3 | 名字 | `InlineEdit` 就地改名 → `onRename` | 無；顯示系統建立的代號 `worker.codename` | 差（結構性） | **保留現狀**。外包代號是系統依任務編號建立的識別，不是人取的名字；給外包改名等於發明一個後端沒有的欄位 |
 | A4 | 身分 id chip | `member.id` badge（T-5dab 起顯示真 id；在那之前是由 id 推導的 `MB-XXX###` 標籤） | 無 | 差（結構性） | **保留現狀**，理由同 A3（代號本身就是識別） |
 | A5 | presence 指示 | `PresenceBadge`（點＋角色名） | `LifecycleDot` + `presenceVisual`（同一份映射） | 視覺元件不同、映射同源 | **保留現狀**：`frontend/CLAUDE.md` 明文「presence→視覺的推導只有一份」，兩者都走 `presenceVisual`，未漂移；外包沒有角色名可顯示，套 `PresenceBadge` 會多出一個空欄 |
-| A6 | 任務 chip（任務編號，T-5291 起即 task id 本身）+ 任務類型 | 無 | 有，可點 → `#tasks/<id>` | 外包獨有 | **保留**。外包的「角色」就是它綁的任務類型，這是 rail 列形的同一條裁定（`frontend/CLAUDE.md` 外包面板節），移除等於拔掉外包唯一的身分線索 |
+| A6 | 開任務的圖示（代號不是任務編號的外包是任務編號 chip）+ 任務類型 | 無 | 有，可點 → `#tasks/<id>` | 外包獨有 | **保留**。外包的「角色」就是它綁的任務類型，這是 rail 列形的同一條裁定（`frontend/CLAUDE.md` 外包面板節），移除等於拔掉外包唯一的身分線索 |
 | A7 | 動作鍵列（喚醒／停止／加速停止／強制停止） | `MemberActionButtons`，依 `visual` 五態切換按鈕集合 | 同一個 `MemberActionButtons`，前面接 `worker-detail-change`；沒有活 session 時換成 `worker-detail-wake` | 同 | ✅ 喚醒中兩邊都是「更改＋停止」（owner `rc-8b3d3a366c54`）；停止中兩邊都是「更改＋階梯」、**沒有喚醒**（owner `rc-2e1c96250169`：「停止中不提供喚醒，等它停完再喚醒」，聊天室 ⚡喚醒同）。停止／加速停止／強制停止任一失敗，兩邊都顯示 `mp.stopError`「操作失敗，請稍後重試」，強制停止確認框同時關掉（owner `rc-b2c4fbb5f2b1`） |
 | A8 | 「更改」鍵 | `mp-change`，線上、停止中與喚醒中出現，開啟動設定 dialog | `worker-detail-change`，有 session（喚醒中、線上、停止中）時出現，開同形狀的設定 dialog | 同 | ✅ 喚醒中的更改只存設定：換了機器會移到新機器、用新設定重新開起來，只換型號／執行環境／思考強度則下次開起來才生效。⚠️ 換機器的生效時機兩邊不同：外包當場殺掉重派；正職等它開起來後收尾、再到新機器開（或這次開機逾時後下一次直接派到新機器）。註記只寫兩邊都成立的那一句 |
 | A9 | 未派送警示 | `DispatchAlert`（`mp-wake-undispatched` / `mp-relocate-undispatched`） | `DispatchAlert`（`worker-detail-wake-undispatched` / `worker-detail-relocate-undispatched`；外包聊天室 ⚡喚醒同正職，`chat-wake-undispatched`） | 同（一處刻意不同） | ✅ owner `rc-e0207591ae4d`：同一則警示。喚醒讀 `activation_pending`；換機器讀 `relocation_pending && !relocation_deferred`。⚠️ 外包的 `relocation_pending` 在 desired_state=offline（已停止、或排在停止後）時也是 true——那是刻意排到下次開機，不是失敗，所以外包只在 desired_state 不是 offline 時才看換機器回執；喚醒模式不送換機器（機器由喚醒自己帶著），只看喚醒回執 |
@@ -107,7 +107,7 @@
 | C1 | 狀態欄 + 停止／喚醒 | 狀態字收在 `PresenceBadge`；停止走 A7 的 `MemberActionButtons` | ~~`worker-detail-status` 欄 + `worker-detail-stop-toggle`~~ **狀態欄已刪、鍵已搬到身分卡動作列** | ~~位置不同~~ **已對齊** | ✅ **owner 2026-07-31 裁定**：狀態欄整個退場（見下方裁定段），鍵搬到身分卡右上角 |
 | C2 | 離線原因 | 無對應（正職走 `最近操作` 卡） | `worker-detail-stuck-reason`：presence=offline 時攤 `lastOpReason`；**狀態欄刪掉後移到身分卡的點下面** | 外包多 | **保留**（位置改了、東西沒少）。理由：spawn 默默失敗時光一個灰點對 owner 無資訊，而 `最近操作` 卡只在 `lastOp` 非空時才渲染——「從沒派出去」正好就是它不渲染的情況 |
 | C3 | 委託人 | 無 | 無 | 已對齊 | **owner 裁定拿掉**：外包詳情不再顯示委託人（wire 的 `creator_id` 不變） |
-| C4 | 委託任務卡 | 無 | 無；任務編號、類型與完整標題畫在身分卡裡，與聊天室 header 同一組元件（`OutsourceTaskLine` ＋ `CurrentTaskTitle`），任務編號可點 → `#tasks/<id>` | 外包多身分卡那兩行 | **owner 裁定**：獨立的委託任務卡整張拿掉，身分卡改成與聊天室 header 同樣三行 |
+| C4 | 委託任務卡 | 無 | 無；開任務的圖示（或任務編號）、類型與完整標題畫在身分卡裡，與聊天室 header 同一組元件（`OutsourceTaskLine` ＋ `CurrentTaskTitle`），可點 → `#tasks/<id>` | 外包多身分卡那兩行 | **owner 裁定**：獨立的委託任務卡整張拿掉，身分卡改成與聊天室 header 同樣三行 |
 
 ## D. 正職獨有
 

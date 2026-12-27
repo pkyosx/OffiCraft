@@ -163,7 +163,7 @@
   min-width: 0;
   font-size: 12px;
 }
-/* The rail's task line (chip + type) in the value column, which on a
+/* The rail's task line (chip or open-task icon, then type) in the value column, which on a
  * narrow head is far narrower than on the rail. As a flex row its chip, an
  * inline-flex box, is cut mid-character once the column is narrower than it,
  * and the type gets a sliver too thin for 「…」. Laid out as one line of text
@@ -180,9 +180,21 @@
   margin-right: 6px;
   vertical-align: middle;
 }
+.reply-card__worker-task .outsource-row__task-line > .outsource-row__task-open {
+  margin-right: 4px;
+  vertical-align: middle;
+}
 .reply-card__worker-task .outsource-row__task-line > .outsource-row__type {
   display: inline;
   vertical-align: middle;
+}
+/* The line above clips at its padding box, which would cut off the part of the
+ * open-task icon's tap area that hangs below the line. */
+@media (hover: none) {
+  .reply-card__worker-task .outsource-row__task-line:has(> .outsource-row__task-open) {
+    padding-bottom: 15px;
+    margin-bottom: -15px;
+  }
 }
 /* A quiet text button (secondary action). */
 /* nowrap: a CJK label's min-content is one character, so a squeezed row
