@@ -1,4 +1,4 @@
-import type { ReplyCard, ReplyCardExternalAnswerView, ReplyCardRow } from "../api/adapter";
+import type { ReplyCard, ReplyCardAnswer, ReplyCardExternalAnswerView, ReplyCardRow } from "../api/adapter";
 import { stationPublicOrigin } from "../consoleShell/station";
 import { isLoopbackHost } from "./httpsRedirect";
 
@@ -12,19 +12,31 @@ export function awaitsConfirmation(card: Pick<ReplyCardRow, "status" | "external
   return card.status === "waiting" && card.external?.answeredTs != null;
 }
 
+type AnsweredCard = Pick<ReplyCard, "answer" | "external">;
+
+/** What the owner added to the external answer he confirmed. */
+export function ownerAdditionOf(card: AnsweredCard): ReplyCardAnswer | null {
+  return card.external?.ownerAdded ? card.answer : null;
+}
+
+/** The owner's own answer: not an external one, nor what he added to one. */
+export function ownerAnswerOf(card: AnsweredCard): ReplyCardAnswer | null {
+  return card.external?.ownerAdded ? null : card.answer;
+}
+
 /** The external person's answer when it is the card's answer: still to be
  * confirmed, or confirmed. Null once the owner answered instead. */
 export function standingExternalAnswer(
-  card: Pick<ReplyCard, "answer" | "externalAnswer">,
+  card: AnsweredCard & Pick<ReplyCard, "externalAnswer">,
 ): ReplyCardExternalAnswerView | null {
-  return card.answer === null ? (card.externalAnswer ?? null) : null;
+  return ownerAnswerOf(card) === null ? (card.externalAnswer ?? null) : null;
 }
 
 /** What a full card says that the light row carries too. */
 export function rowFactsOf(
   card: ReplyCard,
 ): Pick<ReplyCardRow, "status" | "external" | "ownerAnswered"> {
-  return { status: card.status, external: card.external, ownerAnswered: card.answer !== null };
+  return { status: card.status, external: card.external, ownerAnswered: ownerAnswerOf(card) !== null };
 }
 
 export type Answerer = "me" | "external";

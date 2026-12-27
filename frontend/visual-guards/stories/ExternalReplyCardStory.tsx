@@ -112,6 +112,35 @@ export function ExternalSecretReviewStory({ value }: { value?: string }) {
   );
 }
 
+/** One external card in a task that somebody outside has answered: under the owner's
+ * review unless `over` settles it. */
+export function ExternalAnsweredCardStory({ over = {} }: { over?: Partial<ReplyCard> }) {
+  const now = Date.now() / 1000;
+  __injectMockReplyCard({
+    id: "rc-review",
+    from: "mira",
+    kind: "decision",
+    summary: "紙舟展要用哪個場地？",
+    body: "預計 60 人參加。",
+    options: ["白室", "青室"].map((text) => ({ text, aiPick: false })),
+    selectMode: "single",
+    status: "waiting",
+    attachments: [],
+    createdTs: now - 600,
+    answeredTs: null,
+    chatMessageId: "msg-review",
+    answer: null,
+    external: { waitingFor: "小禾（活動組）", allowAttachments: false, answeredTs: now - 90, link: "https://station.example/ask#review" },
+    externalAnswer: { optionIdxs: [1], text: "不過要加 20 張椅子", attachments: [], secretProvided: false },
+    ...over,
+  });
+  return (
+    <I18nProvider>
+      <TaskReplyCard replyCardId="rc-review" />
+    </I18nProvider>
+  );
+}
+
 export function ExternalAskStory() {
   seed();
   window.history.replaceState({}, "", `/ask#${TOKEN}`);

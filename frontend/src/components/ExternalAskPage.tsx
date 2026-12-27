@@ -23,6 +23,7 @@ import {
   useAttachmentStaging,
   type AttachmentStaging,
 } from "../hooks/useAttachmentStaging";
+import { useEarlyPress } from "../hooks/useEarlyPress";
 import { useIsMobile } from "../hooks/useIsMobile";
 import {
   askPageThemeAt,
@@ -599,9 +600,6 @@ const asPreview = (file: KeptFile): PreviewedAttachment => ({
 /** Why the last try failed, as far as it changes what to do next. */
 type SendFailure = "again" | "attachmentsOff" | "attachmentsRefused";
 
-/** Long enough for the second press of a double click. */
-const OPENING_PRESS_MS = 500;
-
 /** The answer box of an open card, or of an answer being changed: a single card's
  * option answers on the click, as on the owner's pages; a multi card collects and
  * sends with the button. */
@@ -653,24 +651,7 @@ function AskForm({
   const startRef = useRef<HTMLDivElement>(null);
   useEffect(() => startRef.current?.focus(), []);
   const [openedAt] = useState(() => performance.now());
-  const opening = () => performance.now() - openedAt < OPENING_PRESS_MS;
-  // A pointer pressed that early stays too early however late it is let go. Not every
-  // press ends in a click (a scroll, a disabled button), so a key ends it too.
-  const earlyPress = useRef(false);
-  useEffect(() => {
-    const press = () => void (earlyPress.current = opening());
-    const pressDone = () => void (earlyPress.current = false);
-    document.addEventListener("pointerdown", press, true);
-    document.addEventListener("click", pressDone);
-    document.addEventListener("keydown", pressDone, true);
-    return () => {
-      document.removeEventListener("pointerdown", press, true);
-      document.removeEventListener("click", pressDone);
-      document.removeEventListener("keydown", pressDone, true);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reads only when the form opened
-  }, []);
-  const tooEarly = () => changing !== null && (opening() || earlyPress.current);
+  const tooEarly = useEarlyPress(changing ? openedAt : null);
 
   // The owner turned attachments off: a card read again after a failed try says so.
   const { clearAttachments } = staging;

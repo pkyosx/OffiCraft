@@ -33,8 +33,9 @@
 //
 // An EXTERNAL card (one that someone without an account answers through a link)
 // waits with the same box as any other: the owner may answer it himself. Once
-// that person has answered, the waiting body asks the owner to confirm it or
-// decide anew, and every later body shows it above the owner's own answer.
+// that person has answered, the waiting body asks the owner to confirm it, adding
+// something or not, or to answer instead, and every later body shows it above what
+// the owner added or answered.
 //
 // A `secret` card has no options. Its waiting body swaps the chips for the masked
 // box and keeps the composer as is; its answered body is the value's state unless
@@ -49,6 +50,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -57,6 +59,8 @@ import type { ReactNode } from "react";
 import { useI18n } from "../i18n";
 import type {
   ReplyCard,
+  ReplyCardAdditionInput,
+  ReplyCardAnswer,
   ReplyCardAnswerInput,
   ReplyCardExternalAnswerView,
   ReplyCardSecretView,
@@ -72,6 +76,7 @@ import { ComposerAttachmentPreview } from "./ComposerAttachmentPreview";
 import { useReplyCardQuoteTarget } from "./ChatSelectionReply";
 import { MentionText } from "./MentionText";
 import { useMentionRosterContext } from "../hooks/useMentionComposer";
+import { useEarlyPress } from "../hooks/useEarlyPress";
 import {
   ChevronRightIcon,
   GlyphWithGlobe,
@@ -81,6 +86,7 @@ import { ExternalAnswerRow } from "./ReplyCardExternal";
 import { ExpireActionIcon } from "./replyCardActionIcons";
 import { CopyIdChip } from "./IdChips";
 import { TaskDueChip, TaskIdChip, TaskPriorityBadge } from "./TaskChips";
+import { ownerAdditionOf, ownerAnswerOf } from "../lib/externalCard";
 import { effectiveLeadMinutes } from "../lib/dueDate";
 import { TERMINAL_TASK_STATUSES } from "../lib/taskStatus";
 import { CurrentTaskTitle } from "./CurrentTaskTitle";
@@ -95,10 +101,13 @@ import { SecretValueInput } from "./SecretValueInput";
 import {
   clearChatDraft,
   getChatDraft,
+  moveChatDraft,
+  replyCardAdditionDraftKey,
   replyCardAnswerDraftKey,
   replyCardReanswerDraftKey,
   restoreChatDraft,
   saveChatDraftQuote,
+  setChatAttachError,
   subscribeChatDraft,
 } from "../lib/chatDraftStore";
 import { api } from "../api";
@@ -233,17 +242,19 @@ function reopenAnswer(draftKey: string, id: string): number[] {
   return back.payload.optionIdxs;
 }
 
-/** 你選的 (+ AI 建議 when a circled option carries aiPick), the circled
- * options and the typed text: the answer a card stores, and the one still on
- * its way in the same place. */
+/** `tag` (+ AI 建議 when a circled option carries aiPick), the circled
+ * options and the typed text: what the owner stored on a card, and what is still
+ * on its way in the same place. */
 function ReplyAnswerRow({
   card,
+  tag,
   optionIdxs,
   text,
   testId,
   state,
 }: {
   card: ReplyCard;
+  tag: string;
   optionIdxs: number[];
   text: string;
   testId: string;
@@ -254,7 +265,7 @@ function ReplyAnswerRow({
   const isAiPick = optionIdxs.some((i) => card.options[i]?.aiPick);
   return (
     <div className="reply-card__answer" data-testid={testId} data-state={state}>
-      <span className="reply-tag reply-tag--pick">{t.replies.yourPick}</span>
+      <span className="reply-tag reply-tag--pick">{tag}</span>
       {isAiPick && <span className="reply-tag reply-tag--ai">{t.replies.aiPick}</span>}
       <span className="reply-card__answer-text">
         {optionIdxs.map((i) => (
@@ -297,6 +308,47 @@ export function ReplyOptionsToggle({ expanded, onToggle }: { expanded: boolean; 
   );
 }
 
+/** What the owner sent and the server has not taken yet. */
+function OutgoingOwnerWords({
+  card,
+  message,
+  tag,
+  optionIdxs = [],
+  testId,
+  onResend,
+}: {
+  card: ReplyCard;
+  message: OutgoingMessage<{ replyExcerpt: string }>;
+  tag: string;
+  optionIdxs?: number[];
+  testId: string;
+  onResend: () => void;
+}) {
+  return (
+    <>
+      <ReplyAnswerRow
+        card={card}
+        tag={tag}
+        optionIdxs={optionIdxs}
+        text={message.text}
+        testId={testId}
+        state={message.state}
+      />
+      <ReplyAnswerQuote quote={message.payload.replyExcerpt} />
+      <div className="reply-card__outgoing">
+        <OutgoingFileChips
+          message={message}
+          className="reply-card__answer-atts"
+          imageClassName="reply-card__answer-image"
+        />
+        <div className="chat__msg-sidemeta">
+          <OutgoingSendState message={message} onResend={onResend} />
+        </div>
+      </div>
+    </>
+  );
+}
+
 /** An answer the owner sent that the server has not taken yet, drawn where the
  * answered card shows its answer. Once it failed, 查看當初選項 → 重新決定 takes
  * it back into the box to change it. */
@@ -319,24 +371,14 @@ function ReplyCardOutgoingAnswer({
   const failed = message.state === "failed";
   return (
     <>
-      <ReplyAnswerRow
+      <OutgoingOwnerWords
         card={card}
+        message={message}
+        tag={t.replies.yourPick}
         optionIdxs={message.payload.optionIdxs}
-        text={message.text}
         testId="outgoing-answer"
-        state={message.state}
+        onResend={() => setResendHeld(!onResend())}
       />
-      <ReplyAnswerQuote quote={message.payload.replyExcerpt} />
-      <div className="reply-card__outgoing">
-        <OutgoingFileChips
-          message={message}
-          className="reply-card__answer-atts"
-          imageClassName="reply-card__answer-image"
-        />
-        <div className="chat__msg-sidemeta">
-          <OutgoingSendState message={message} onResend={() => setResendHeld(!onResend())} />
-        </div>
-      </div>
       {resendHeld && (
         <ComposerAttachmentPreview pendingAttachments={[]} attachError={t.channel.sendHeldForReload} onRemove={() => {}} />
       )}
@@ -355,14 +397,15 @@ function ReplyCardOutgoingAnswer({
   );
 }
 
-/** A card that is no longer waiting cannot take the answer that was on its way
- * to it: answered elsewhere, expired, or this very answer landed with its reply
- * lost. Kept, it would be drawn nowhere and would hold off the reload to a new
- * build. */
+/** A card that is no longer waiting cannot take the answer or addition that was on
+ * its way to it: answered elsewhere, expired, or this very one landed with its reply
+ * lost. Kept, they would be drawn nowhere and would hold off the reload to a new
+ * build. (An addition still in the box: `dropAdditionsExceptOf`.) */
 function useDropUnsentAnswer(cardId: string) {
   useEffect(() => {
-    const key = replyCardAnswerDraftKey(cardId);
-    for (const m of getOutgoing(key)) discardOutgoing(key, m.id);
+    for (const key of [replyCardAnswerDraftKey(cardId), replyCardAdditionDraftKey(cardId)]) {
+      for (const m of getOutgoing(key)) discardOutgoing(key, m.id);
+    }
   }, [cardId]);
 }
 
@@ -513,15 +556,35 @@ export function ReplySelectionBar({
  * blobs): images inline, files as download chips — the SHARED AttachmentStrip
  * under this card face's existing classes. Renders nothing when the answer
  * carries none. */
-function ReplyAnswerAttachments({ card }: { card: ReplyCard }) {
+function ReplyAnswerAttachments({ answer }: { answer: ReplyCardAnswer | null }) {
   const docComments = useAttachmentLinkComments();
   return (
     <AttachmentStrip
-      attachments={card.answer?.attachments ?? []}
+      attachments={answer?.attachments ?? []}
       docCommentsFor={docComments === null ? undefined : () => docComments}
       className="reply-card__answer-atts"
       imageClassName="reply-card__answer-image"
     />
+  );
+}
+
+/** What the owner added to the external answer above it. */
+function ReplyCardOwnerAddition({ card }: { card: ReplyCard }) {
+  const { t } = useI18n();
+  const addition = ownerAdditionOf(card);
+  if (!addition) return null;
+  return (
+    <>
+      <ReplyAnswerRow
+        card={card}
+        tag={t.replies.additionTag}
+        optionIdxs={[]}
+        text={addition.text}
+        testId="owner-addition"
+      />
+      <ReplyAnswerQuote quote={addition.replyExcerpt} testId="owner-addition-quote" />
+      <ReplyAnswerAttachments answer={addition} />
+    </>
   );
 }
 
@@ -976,6 +1039,10 @@ interface WaitingBodyProps {
   onSecretAutoFocused?: () => void;
 }
 
+/** Pass on the external answer of that version, the one on screen, with what the owner
+ * adds to it. False: it had changed, so nothing was passed on. */
+type ConfirmExternal = (answeredTs: number, addition?: ReplyCardAdditionInput) => Promise<boolean>;
+
 /** A WAITING card's interior: pickable chips + the typed composer. `onAnswer`
  * rejecting must be surfaced by the caller (the chips can simply be clicked
  * again; the composer keeps its content). A secret card shows the masked box in
@@ -985,9 +1052,8 @@ export function ReplyCardWaitingBody({
   onConfirmExternal,
   ...box
 }: WaitingBodyProps & {
-  /** Pass on the external answer of that version, the one on screen. Every surface
-   * that shows real cards gives it. */
-  onConfirmExternal?: (answeredTs: number) => Promise<void>;
+  /** Every surface that shows real cards gives it. */
+  onConfirmExternal?: ConfirmExternal;
 }) {
   // Held here because the box below is another one once someone outside answers.
   const [touched, onTouched] = useState<number[] | null>(null);
@@ -1007,28 +1073,40 @@ interface OwnerPicks {
 /** Longer than a press already on its way when the answer on screen changes. */
 const CHANGED_ANSWER_PAUSE_MS = 1000;
 
-/** The answer of someone outside that the owner has not passed on yet. 重新決定
- * opens the ordinary answer box; an answer the owner had already begun or sent
- * opens it by itself, so nothing he wrote goes out of sight. */
+/** The answer of someone outside that the owner has not passed on yet, with a box
+ * for what he adds to it. 另行決定 opens the ordinary answer box in its place and
+ * takes along what is in the box, 取消 brings it back; an answer the owner had
+ * already begun or sent opens that box by itself, so nothing he wrote goes out of
+ * sight. */
 function ReplyCardExternalReview({
   answer,
   onConfirm,
   ...box
 }: WaitingBodyProps & OwnerPicks & {
   answer: ReplyCardExternalAnswerView;
-  onConfirm?: (answeredTs: number) => Promise<void>;
+  onConfirm?: ConfirmExternal;
 }) {
   const { t } = useI18n();
   const { card } = box;
-  const draftKey = replyCardAnswerDraftKey(card.id);
-  const sending = useOutgoing<OutgoingAnswer>(draftKey).length > 0;
-  const [editing, setEditing] = useState(
-    () => sending || box.touched !== null || hasComposedAnswer(draftKey),
+  const answerKey = replyCardAnswerDraftKey(card.id);
+  const additionKey = replyCardAdditionDraftKey(card.id);
+  const sendingAnswer = useOutgoing<OutgoingAnswer>(answerKey).length > 0;
+  const [overriding, setOverriding] = useState(
+    () => sendingAnswer || box.touched !== null || getChatDraft(answerKey) !== undefined,
   );
-  const [busy, setBusy] = useState(false);
+  const [swappedAt, setSwappedAt] = useState<number | null>(null);
+  const tooEarly = useEarlyPress(swappedAt);
+  /** The one move of what is written between the two boxes. */
+  function swap(toOverride: boolean) {
+    if (toOverride) moveChatDraft(additionKey, answerKey);
+    else moveChatDraft(answerKey, additionKey);
+    setOverriding(toOverride);
+    setSwappedAt(performance.now());
+  }
+  useFailedAdditionBack(additionKey);
   const answeredTs = card.external?.answeredTs ?? 0;
   const [firstShownTs] = useState(answeredTs);
-  // 🔴 核准送出 names the answer on screen, so the server takes it: a press aimed at
+  // 🔴 同意 names the answer on screen, so the server takes it: a press aimed at
   // the one before would approve what the owner has not read.
   const [approvableTs, setApprovableTs] = useState(answeredTs);
   useEffect(() => {
@@ -1036,18 +1114,6 @@ function ReplyCardExternalReview({
     const pause = window.setTimeout(() => setApprovableTs(answeredTs), CHANGED_ANSWER_PAUSE_MS);
     return () => window.clearTimeout(pause);
   }, [approvableTs, answeredTs]);
-
-  async function confirm() {
-    if (busy || !onConfirm) return;
-    setBusy(true);
-    try {
-      await onConfirm(answeredTs);
-    } catch {
-      // The caller says what went wrong.
-    } finally {
-      setBusy(false);
-    }
-  }
 
   return (
     <>
@@ -1058,44 +1124,206 @@ function ReplyCardExternalReview({
           {t.replies.externalAnswerChanged}
         </div>
       )}
-      {editing ? (
-        <>
-          <ReplyCardAnswerBox {...box} revising={answer} />
-          {!sending && (
-            <button
-              type="button"
-              className="reply-card__cancel"
-              onClick={() => {
-                clearChatDraft(draftKey);
-                box.onTouched(null);
-                setEditing(false);
-              }}
-            >
-              {t.common.cancel}
-            </button>
-          )}
-        </>
+      <div
+        className="reply-external__swap"
+        onClickCapture={(e) => {
+          if (!tooEarly()) return;
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+      >
+        {overriding ? (
+          <>
+            <ReplyCardAnswerBox {...box} revising={answer} />
+            {!sendingAnswer && (
+              <button
+                type="button"
+                className="reply-card__cancel"
+                onClick={() => {
+                  box.onTouched(null);
+                  swap(false);
+                }}
+              >
+                {t.common.cancel}
+              </button>
+            )}
+          </>
+        ) : (
+          <ReplyCardExternalApproval
+            card={card}
+            answeredTs={answeredTs}
+            paused={approvableTs !== answeredTs}
+            onConfirm={onConfirm}
+            onOverride={() => swap(true)}
+          />
+        )}
+      </div>
+    </>
+  );
+}
+
+/** What an addition in the outbox carries besides its text and files. */
+interface OutgoingAddition {
+  /** The version of the external answer it was written for. */
+  answeredTs: number;
+  replyExcerpt: string;
+}
+
+function additionTransport(
+  draftKey: string,
+  cardId: string,
+  confirm: ConfirmExternal,
+): OutgoingTransport<OutgoingAddition> {
+  return {
+    deliver: async (m, ids) => {
+      const { answeredTs, replyExcerpt } = m.payload;
+      try {
+        const confirmed = await confirm(answeredTs, {
+          text: m.text,
+          ...(replyExcerpt ? { replyExcerpt } : {}),
+          attachments: ids.map((id) => ({ id })),
+        });
+        if (!confirmed) throw new Error("the external answer changed meanwhile");
+      } catch (e) {
+        // A settled card can never take it (see `answerTransport`); one whose
+        // answer only changed still can.
+        if (isHttpStatus(e, 409) && (await isSettled(cardId))) discardOutgoing(draftKey, m.id);
+        throw e;
+      }
+    },
+  };
+}
+
+async function isSettled(cardId: string): Promise<boolean> {
+  return api.getReplyCard(cardId).then(
+    (card) => card.status !== "waiting",
+    () => false,
+  );
+}
+
+/** An addition that could not be sent goes back into its box, also when it failed
+ * while the card was folded or another page was open. */
+function useFailedAdditionBack(draftKey: string) {
+  const { t } = useI18n();
+  const failed = useOutgoing<OutgoingAddition>(draftKey).find((m) => m.state === "failed");
+  useLayoutEffect(() => {
+    if (!failed) return;
+    const back = takeOutgoing<OutgoingAddition>(draftKey, failed.id);
+    if (!back) return;
+    restoreChatDraft(draftKey, {
+      text: unlinkMentions(back.text),
+      attachments: back.files,
+      quote: back.payload.replyExcerpt,
+    });
+    // The caller only says what went wrong with the confirmation itself.
+    if (!failed.deliverAttempted) setChatAttachError(draftKey, t.replies.confirmExternalError);
+  }, [draftKey, failed, t]);
+}
+
+/** Whether a draft can be sent. A quote alone cannot. */
+function isSendable(draftKey: string): boolean {
+  const draft = getChatDraft(draftKey);
+  return !!draft && (draft.text.trim() !== "" || draft.attachments.length > 0);
+}
+
+/** 同意, with what the owner adds when the box holds something, and 另行決定. The
+ * two never change their words. */
+function ReplyCardExternalApproval({
+  card,
+  answeredTs,
+  paused,
+  onConfirm,
+  onOverride,
+}: {
+  card: ReplyCard;
+  answeredTs: number;
+  /** The answer on screen has only just changed. */
+  paused: boolean;
+  onConfirm?: ConfirmExternal;
+  onOverride: () => void;
+}) {
+  const { t } = useI18n();
+  const draftKey = replyCardAdditionDraftKey(card.id);
+  const [excerpt, setExcerpt] = useDraftQuote(draftKey);
+  const sendNowRef = useRef<(() => void) | null>(null);
+  const focusRef = useRef<(() => void) | null>(null);
+  useReplyCardQuoteTarget(card.id, (quoted) => {
+    setExcerpt(quoted);
+    focusRef.current?.();
+  });
+  const [confirming, setConfirming] = useState(false);
+  const sending = useOutgoing<OutgoingAddition>(draftKey).find((m) => m.state === "sending");
+  const busy = confirming || sending !== undefined;
+  const blocked = busy || paused || !onConfirm;
+
+  async function approve() {
+    if (isSendable(draftKey)) {
+      sendNowRef.current?.();
+      return;
+    }
+    if (blocked || !onConfirm) return;
+    setConfirming(true);
+    try {
+      if (await onConfirm(answeredTs)) clearChatDraft(draftKey);
+    } catch {
+      // The caller says what went wrong.
+    } finally {
+      setConfirming(false);
+    }
+  }
+
+  return (
+    <>
+      {sending ? (
+        <OutgoingOwnerWords
+          card={card}
+          message={sending}
+          tag={t.replies.additionTag}
+          testId="outgoing-addition"
+          onResend={() => {}}
+        />
       ) : (
-        <div className="reply-external__decide">
-          <button
-            type="button"
-            className="reply-card__redecide reply-card__redecide--primary"
-            disabled={busy || !onConfirm || approvableTs !== answeredTs}
-            onClick={() => void confirm()}
-            data-testid="external-confirm"
-          >
-            {t.replies.confirmExternal}
-          </button>
-          <button
-            type="button"
-            className="reply-card__redecide"
-            disabled={busy}
-            onClick={() => setEditing(true)}
-          >
-            {t.replies.redecide}
-          </button>
-        </div>
+        <ReplyComposer
+          draftKey={draftKey}
+          authorId={card.from}
+          taskTypeKey={card.task?.typeKey}
+          placeholder={t.replies.additionPlaceholder}
+          sendButton={false}
+          sendBlocked={blocked}
+          sendNowRef={sendNowRef}
+          focusRef={focusRef}
+          quote={excerpt}
+          onClearQuote={() => setExcerpt("")}
+          onSend={(text, files) =>
+            onConfirm !== undefined &&
+            sendOutgoing<OutgoingAddition>(
+              draftKey,
+              { text, files, payload: { answeredTs, replyExcerpt: excerpt } },
+              additionTransport(draftKey, card.id, onConfirm),
+            ) !== null
+          }
+        />
       )}
+      <div className="reply-external__decide">
+        <button
+          type="button"
+          className="reply-card__redecide reply-card__redecide--primary"
+          disabled={blocked}
+          onClick={() => void approve()}
+          data-testid="external-confirm"
+        >
+          {t.replies.confirmExternal}
+        </button>
+        <button
+          type="button"
+          className="reply-card__redecide"
+          disabled={busy}
+          onClick={onOverride}
+          data-testid="external-override"
+        >
+          {t.replies.overrideExternal}
+        </button>
+      </div>
     </>
   );
 }
@@ -1229,22 +1457,24 @@ export function ReplyCardExpiredBody({ card }: { card: ReplyCard }) {
 
 /** A secret card holding (or having held) a value, opened: its state only,
  * no timestamp, by owner ruling. Collapsed it reads as any answered card. A value
- * from outside wears that person's tag; one the owner gave instead stands under
- * their answer. */
+ * from outside wears that person's tag, with what the owner added under it; one the
+ * owner gave instead stands under their answer. */
 function ReplyCardSecretValueFace({ card, secret }: { card: ReplyCard; secret: ReplyCardSecretView }) {
   const { t } = useI18n();
   const external = card.externalAnswer;
+  const ownersValue = ownerAnswerOf(card) !== null;
   return (
     <>
-      {external && card.answer && <ExternalAnswerRow card={card} answer={external} />}
+      {external && ownersValue && <ExternalAnswerRow card={card} answer={external} />}
       <div className="reply-card__answer" data-testid="secret-face" data-secret-state={secret.state}>
-        {external && !card.answer && (
+        {external && !ownersValue && (
           <span className="reply-tag reply-tag--pick">{t.replies.externalAnswerTag}</span>
         )}
         <span className="reply-tag reply-tag--answered" data-testid="secret-tag">
           {secret.state === "retrieved" ? t.replies.secretRetrievedTag : t.replies.secretProvidedTag}
         </span>
       </div>
+      <ReplyCardOwnerAddition card={card} />
     </>
   );
 }
@@ -1286,7 +1516,7 @@ function ReplyCardStandingAnswer({
   const [expanded, setExpanded] = useState(() => hasComposedAnswer(draftKey));
   const [editing, setEditing] = useState(() => hasComposedAnswer(draftKey));
 
-  const ans = card.answer;
+  const ans = ownerAnswerOf(card);
   const externalAnswer = card.externalAnswer;
   // A confirmed external answer stands until the owner gives his own.
   const optionIdxs = (ans ?? externalAnswer)?.optionIdxs ?? [];
@@ -1354,19 +1584,21 @@ function ReplyCardStandingAnswer({
   return (
     <>
       {externalAnswer && <ExternalAnswerRow card={card} answer={externalAnswer} />}
+      <ReplyCardOwnerAddition card={card} />
       {/* An answer may carry SEVERAL options AND typed text — all of them
        * render; showing only the first would silently drop the rest of the
        * decision. */}
       {(ans || !externalAnswer) && (
         <ReplyAnswerRow
           card={card}
+          tag={t.replies.yourPick}
           optionIdxs={optionIdxs}
           text={ans?.text ?? ""}
           testId="final-answer"
         />
       )}
       <ReplyAnswerQuote quote={ans?.replyExcerpt} testId="final-answer-quote" />
-      <ReplyAnswerAttachments card={card} />
+      <ReplyAnswerAttachments answer={ans} />
 
       {!noOptionsToReview && (
         <ReplyOptionsToggle expanded={expanded} onToggle={toggleExpanded} />

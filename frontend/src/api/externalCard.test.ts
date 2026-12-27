@@ -198,11 +198,36 @@ describe("the owner's calls", () => {
     const want = { id: "rc-1", status: "answered", answer: null, answeredTs: 9, expiredTs: null };
     expect(await httpApi.turnBackExternalReplyCard("rc-1")).toMatchObject(want);
     expect(await httpApi.revokeExternalLink("rc-1")).toMatchObject(want);
-    expect(await httpApi.confirmExternalAnswer("rc-1", 1798252351.1015441)).toMatchObject(want);
+    expect(await httpApi.confirmExternalAnswer("rc-1", 1798252351.1015441)).toEqual(want);
     expect(sent.map(({ method, url, body }) => [`${method} ${url}`, body])).toEqual([
       ["DELETE /api/reply-cards/rc-1/external", null],
       ["DELETE /api/reply-cards/rc-1/external-link", null],
-      ["POST /api/reply-cards/rc-1/external-answer/confirm", { answered_ts: 1798252351.1015441 }],
+      ["POST /api/reply-cards/rc-1/external-answer/confirm", { answered_ts: 1798252351.1015441, text: "", reply_excerpt: "" }],
+    ]);
+  });
+
+  it("confirms an answer with what the owner adds, and says that the card's answer is only that", async () => {
+    answer = {
+      status: 200,
+      body: {
+        id: "rc-1",
+        status: "answered",
+        answer: { option_idxs: null, text: "10 chairs", reply_excerpt: "how many", attachments: [] },
+        answered_ts: 9,
+        expired_ts: null,
+      },
+    };
+    const addition = { text: "10 chairs", replyExcerpt: "how many", attachments: [{ id: "att-1" }] };
+    expect(await httpApi.confirmExternalAnswer("rc-1", 5, addition)).toEqual({
+      id: "rc-1",
+      status: "answered",
+      answer: { optionIdxs: null, text: "10 chairs", replyExcerpt: "how many", attachments: [] },
+      answeredTs: 9,
+      expiredTs: null,
+      ownerAdded: true,
+    });
+    expect(sent.map((r) => r.body)).toEqual([
+      { answered_ts: 5, text: "10 chairs", reply_excerpt: "how many", attachments: [{ id: "att-1" }] },
     ]);
   });
 

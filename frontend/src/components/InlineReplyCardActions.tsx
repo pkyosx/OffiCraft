@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from "react";
 import { useI18n } from "../i18n";
 import { api } from "../api";
-import type { ReplyCard, ReplyCardExternalPatch, ReplyCardExternalWrite, ReplyCardRow } from "../api/adapter";
+import type { ReplyCard, ReplyCardAdditionInput, ReplyCardExternalPatch, ReplyCardExternalWrite, ReplyCardRow } from "../api/adapter";
 import { replyCardActionKeys, type ReplyCardActionKey } from "../lib/externalCard";
 import {
   mergeReplyCardExternal,
@@ -75,7 +75,9 @@ export interface InlineReplyCardActions {
   /** Drawn wherever the card is, outside it. */
   dialogs: ReactNode;
   updateExternal: (change: ReplyCardExternalPatch) => Promise<void>;
-  confirmExternal: (answeredTs: number) => Promise<void>;
+  /** False: nothing was confirmed, because the answer had changed; the card shows
+   * the new one. */
+  confirmExternal: (answeredTs: number, addition?: ReplyCardAdditionInput) => Promise<boolean>;
 }
 
 export function useInlineReplyCardActions({
@@ -128,20 +130,23 @@ export function useInlineReplyCardActions({
       if (receipt.link) setLinkWindow({ cardId, link: receipt.link, answerable: true, fromMenu });
     }, null);
 
-  const confirmExternal = async (answeredTs: number) => {
+  const confirmExternal = async (answeredTs: number, addition?: ReplyCardAdditionInput) => {
+    let confirmed = true;
     await write(async () => {
       try {
-        const receipt = await api.confirmExternalAnswer(cardId, answeredTs);
+        const receipt = await api.confirmExternalAnswer(cardId, answeredTs, addition);
         onWrite((c) => mergeReplyCardWrite(c, receipt));
       } catch (e) {
         const changed = await cardWithChangedAnswer(e, cardId, answeredTs);
         if (!changed) throw e;
         // The answer's own place says that it has changed.
         onWrite(() => changed);
+        confirmed = false;
       }
     }, t.replies.confirmExternalError);
     // A secret's deadline is not on the receipt.
     await reread();
+    return confirmed;
   };
 
   const confirmed: Record<ReplyCardConfirmKind, () => Promise<void>> = {

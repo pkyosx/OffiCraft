@@ -422,7 +422,7 @@ export function ChatRow({
           {card.answerText !== "" && (
             <div data-testid="mp-resume-card-answer-text">
               <span className="mp-resume__generatedlabel">
-                {r.cardAnswerTextLabel}
+                {card.externalAnswer ? t.replies.additionTag : r.cardAnswerTextLabel}
               </span>{" "}
               <Markdown
                 source={card.answerText}

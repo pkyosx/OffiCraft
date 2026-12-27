@@ -99,6 +99,7 @@ import type {
   ReplyCard,
   ReplyCardRow,
   ReplyCardWriteReceipt,
+  ReplyCardAdditionInput,
   ReplyCardAnswerInput,
   ReplyCardCounts,
   ReplyCardSnoozeReceipt,
@@ -1115,13 +1116,20 @@ function attachmentRefs(attachments: ChatAttachmentInput[]) {
  * flattened to null: `[]` is a 400 server-side and the caller means for it to
  * be, so a caller with nothing circled omits the field. */
 function toAnswerBody(answer: ReplyCardAnswerInput) {
-  const attachments = answer.attachments ?? [];
   return {
     option_idxs: answer.optionIdxs
       ? [...new Set(answer.optionIdxs)].sort((x, y) => x - y)
       : null,
-    text: answer.text ?? "",
-    reply_excerpt: answer.replyExcerpt ?? "",
+    ...toOwnerWords(answer),
+  };
+}
+
+/** What an answer and an addition to an external answer both carry. */
+function toOwnerWords(words: ReplyCardAdditionInput) {
+  const attachments = words.attachments ?? [];
+  return {
+    text: words.text ?? "",
+    reply_excerpt: words.replyExcerpt ?? "",
     ...(attachments.length > 0
       ? {
           attachments: attachmentRefs(attachments),
@@ -2139,15 +2147,21 @@ export const httpApi: Api = {
     );
   },
 
-  async confirmExternalAnswer(id: string, answeredTs: number): Promise<ReplyCardWriteReceipt> {
-    return toReplyCardWriteReceipt(
+  async confirmExternalAnswer(
+    id: string,
+    answeredTs: number,
+    addition: ReplyCardAdditionInput = {},
+  ): Promise<ReplyCardWriteReceipt> {
+    const receipt = toReplyCardWriteReceipt(
       unwrap(
         await client.POST("/api/reply-cards/{card_id}/external-answer/confirm", {
           params: { path: { card_id: id } },
-          body: { answered_ts: answeredTs },
+          body: { answered_ts: answeredTs, ...toOwnerWords(addition) },
         }),
       ),
     );
+    // The receipt does not say it: an answer on this route is always an addition.
+    return receipt.answer ? { ...receipt, ownerAdded: true } : receipt;
   },
 
   async revealExternalSecret(id: string): Promise<string> {

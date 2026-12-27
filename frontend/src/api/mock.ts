@@ -97,6 +97,7 @@ import type {
   ExternalCardView,
   ExternalCardAnswerInput,
   ExternalCardAnswerView,
+  ReplyCardAdditionInput,
   ReplyCardAnswerInput,
   ReplyCardCounts,
   RolePatch,
@@ -222,6 +223,7 @@ import {
 } from "./docCap";
 import { docJoinHeadBody, docSplitHeadBody } from "./docSplit";
 import {
+  CHAT_ATTACHMENTS_MAX_COUNT,
   BOOT_DOCS,
   // How much of a quoted message a quote line carries: the server's
   // chatReplyQuoteMaxChars, generated from server/ocserverd/wire.go.
@@ -1741,6 +1743,7 @@ function storedOptionIdxs(idxs: number[]): number[] {
  * on nothing); an out-of-range index is rejected; and a `single` card given
  * more than one index is rejected. */
 function validateReplyAnswer(card: ReplyCard, answer: ReplyCardAnswerInput) {
+  validateOwnerWords(answer, `answer /api/reply-cards/${card.id}/answer`);
   const idxs = answer.optionIdxs ?? [];
   const hasOption = idxs.length > 0;
   const hasText = (answer.text ?? "").trim().length > 0;
@@ -1768,10 +1771,17 @@ function validateReplyAnswer(card: ReplyCard, answer: ReplyCardAnswerInput) {
       "this card takes at most one option"
     );
   }
-  const excerpt = normalizeReplyExcerpt(answer.replyExcerpt ?? "");
+}
+
+/** The refusals an answer and an addition to an external answer share. */
+function validateOwnerWords(words: ReplyCardAdditionInput, where: string) {
+  if ((words.attachments ?? []).length > CHAT_ATTACHMENTS_MAX_COUNT) {
+    throw mockApiError(`http 400 for ${where}`, 400, "an answer may carry at most 10 attachments");
+  }
+  const excerpt = normalizeReplyExcerpt(words.replyExcerpt ?? "");
   if (replyExcerptTooLong(excerpt)) {
     throw mockApiError(
-      `http 400 for answer /api/reply-cards/${card.id}/answer`,
+      `http 400 for ${where}`,
       400,
       `reply_excerpt is ${[...excerpt].length} chars, over the ` +
         `${REPLY_EXCERPT_MAX_CHARS}-char limit — it is refused rather than ` +
@@ -1783,13 +1793,10 @@ function validateReplyAnswer(card: ReplyCard, answer: ReplyCardAnswerInput) {
 /** Build the stored answer view from the input — attachments are the uploaded
  * blobs the answer names, the SAME rule as postChat. */
 function toStoredReplyAnswer(
-  cardId: string,
   answer: ReplyCardAnswerInput,
+  where: string,
 ): NonNullable<ReplyCard["answer"]> {
-  const attachments = mockReferencedAttachments(
-    answer.attachments,
-    `answer /api/reply-cards/${cardId}/answer`,
-  );
+  const attachments = mockReferencedAttachments(answer.attachments, where);
   const idxs = answer.optionIdxs ?? [];
   const replyExcerpt = normalizeReplyExcerpt(answer.replyExcerpt ?? "");
   return {
@@ -1798,6 +1805,26 @@ function toStoredReplyAnswer(
     ...(replyExcerpt ? { replyExcerpt } : {}),
     attachments,
   };
+}
+
+/** What the owner adds to the external answer he confirms; null when it is nothing. */
+function mockOwnerAddition(
+  addition: ReplyCardAdditionInput | undefined,
+  where: string,
+): ReplyCard["answer"] {
+  validateOwnerWords(addition ?? {}, where);
+  const { text, replyExcerpt, attachments } = addition ?? {};
+  const stored = toStoredReplyAnswer({ text, replyExcerpt, attachments }, where);
+  if (stored.text || stored.attachments.length > 0) return stored;
+  if (stored.replyExcerpt) {
+    throw mockApiError(`http 400 for ${where}`, 400, "reply_excerpt adds nothing on its own");
+  }
+  return null;
+}
+
+/** The owner's own answer settled the card, not one from outside that he confirmed. */
+function mockOwnerAnswered(card: ReplyCard): boolean {
+  return card.answer !== null && !card.external?.ownerAdded;
 }
 
 function findReplyCard(id: string): ReplyCard {
@@ -2061,7 +2088,7 @@ function mockReplyCardRowOf(c: ReplyCard): ReplyCardRow {
     snoozedUntilTs: mockSnoozeOf(c),
     secret: c.secret ?? null,
     external: mockExternalOf(c),
-    ownerAnswered: c.answer !== null,
+    ownerAnswered: mockOwnerAnswered(c),
   };
 }
 
@@ -2072,6 +2099,7 @@ function mockReplyCardWriteReceipt(card: ReplyCard): ReplyCardWriteReceipt {
     answer: card.answer,
     answeredTs: card.answeredTs,
     expiredTs: card.expiredTs ?? null,
+    ...(card.external?.ownerAdded ? { ownerAdded: true as const } : {}),
   });
 }
 
@@ -4636,7 +4664,7 @@ const mockApiImpl = {
             stepName: s.name,
             cardId: s.replyCardId,
             answeredExternally: replyCards.some(
-              (c) => c.id === s.replyCardId && c.externalAnswer != null && c.answer === null
+              (c) => c.id === s.replyCardId && c.externalAnswer != null && !mockOwnerAnswered(c)
             ),
           }));
         return {
@@ -5320,7 +5348,7 @@ const mockApiImpl = {
   ): Promise<ReplyCardRow[]> {
     const stamp = (c: ReplyCard) => (status === "expired" ? c.expiredTs : c.answeredTs) ?? 0;
     const pane = replyCards
-      .filter((c) => c.status === status && c.external && (status === "expired" || c.answer === null))
+      .filter((c) => c.status === status && c.external && (status === "expired" || !mockOwnerAnswered(c)))
       .sort((a, b) => stamp(b) - stamp(a));
     let from = 0;
     if (page.beforeId) {
@@ -5520,9 +5548,14 @@ const mockApiImpl = {
     return mockStoreExternalAnswer(card, { optionIdxs: null, text: "", attachments: [], secretProvided: true });
   },
 
-  async confirmExternalAnswer(id: string, answeredTs: number): Promise<ReplyCardWriteReceipt> {
+  async confirmExternalAnswer(
+    id: string,
+    answeredTs: number,
+    addition?: ReplyCardAdditionInput,
+  ): Promise<ReplyCardWriteReceipt> {
     const path = `POST /api/reply-cards/${id}/external-answer/confirm`;
     const card = findReplyCard(id);
+    const added = mockOwnerAddition(addition, path);
     if (card.status !== "waiting" || !card.externalAnswer) {
       throw mockApiError(`http 409 for ${path}`, 409, `reply card '${id}' has no external answer to confirm`);
     }
@@ -5531,7 +5564,8 @@ const mockApiImpl = {
     }
     card.status = "answered";
     card.answeredTs = Date.now() / 1000;
-    card.answer = null;
+    card.answer = added;
+    if (added) card.external = { ...card.external, ownerAdded: true };
     card.snoozedUntilTs = null;
     if (card.secret) {
       card.secret = card.externalAnswer.secretProvided
@@ -5618,7 +5652,7 @@ const mockApiImpl = {
       );
     }
     validateReplyAnswer(card, answer);
-    const stored = toStoredReplyAnswer(id, answer);
+    const stored = toStoredReplyAnswer(answer, `answer /api/reply-cards/${id}/answer`);
     const stamp = Date.now();
     card.status = "answered";
     card.answeredTs = stamp / 1000;
@@ -5653,9 +5687,10 @@ const mockApiImpl = {
       );
     }
     validateReplyAnswer(card, answer);
-    const stored = toStoredReplyAnswer(id, answer);
+    const stored = toStoredReplyAnswer(answer, `answer /api/reply-cards/${id}/answer`);
     card.answeredTs = Date.now() / 1000;
     card.answer = stored;
+    delete card.external?.ownerAdded;
     emitTopic("reply_card");
     return mockReplyCardWriteReceipt(card);
   },

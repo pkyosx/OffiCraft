@@ -34,7 +34,7 @@ import { formatAbsolute } from "../lib/dateFormat";
 import { avatarKindForMember } from "../lib/avatarKind";
 import { OWNER_ID } from "../lib/ownerUnread";
 import { useReplyCardSnoozed, useWaitingReplyCardRow } from "../hooks/useReplyCards";
-import { awaitsExternal, standingExternalAnswer } from "../lib/externalCard";
+import { awaitsExternal, ownerAdditionOf, standingExternalAnswer } from "../lib/externalCard";
 import { useLongPress } from "../hooks/useLongPress";
 import { useWorkerAvatarUrls, useWorkerCodenames } from "../hooks/useWorkerCodenames";
 import { Markdown } from "./Markdown";
@@ -323,6 +323,7 @@ export function TaskReplyCard({
     // as a narrower decision than the owner made. Free text is the fallback
     // only when no option was circled at all.
     const external = card ? standingExternalAnswer(card) : null;
+    const addition = card ? ownerAdditionOf(card) : null;
     const pickedOptions = ((external ?? card?.answer)?.optionIdxs ?? []).map(
       (i) => card?.options[i]?.text ?? "",
     );
@@ -366,6 +367,13 @@ export function TaskReplyCard({
                     )}
                     {external && answerText && " "}
                     {answerText}
+                    {addition && (
+                      <>
+                        {" "}
+                        <span className="reply-tag reply-tag--pick">{t.replies.additionTag}</span>{" "}
+                        {unlinkMentions(addition.text)}
+                      </>
+                    )}
                   </span>
                 )}
               </>

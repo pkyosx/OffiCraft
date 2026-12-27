@@ -229,7 +229,7 @@ describe("a value someone outside provided, under the owner's review", () => {
     });
   const body = (card: ReplyCard) => (
     <I18nProvider>
-      <ReplyCardWaitingBody card={card} onAnswer={() => Promise.resolve()} onConfirmExternal={() => Promise.resolve()} />
+      <ReplyCardWaitingBody card={card} onAnswer={() => Promise.resolve()} onConfirmExternal={() => Promise.resolve(true)} />
     </I18nProvider>
   );
   const eye = () => screen.getByTestId("external-secret-toggle");

@@ -295,9 +295,16 @@ const REGISTRY = [
   {
     file: "components/ReplyCardBody.tsx",
     kind: "await",
-    count: 4,
+    count: 6,
     verdict:
-      "secret send (keyed row / keyed card), the outbox's already-answered check, which reads the card by its own id and writes nothing, and the outbox's answer deliver, whose 409 only discards that message from the card's own draft key by its client id; confirming an external answer writes only its own buttons' busy state",
+      "secret send (keyed row / keyed card), the outbox's already-answered check, which reads the card by its own id and writes nothing, and the outbox's deliver of an answer or of an addition to an external one, whose 409 (for an addition, once a read by its own id says the card is settled) only discards that message from the card's own draft key by its client id; confirming an external answer writes only its own buttons' busy state and clears that card's own draft key",
+  },
+  {
+    file: "components/ReplyCardBody.tsx",
+    kind: ".then/.catch/.finally",
+    count: 1,
+    verdict:
+      "whether a card is settled, read by its own id for the addition's deliver above; writes nothing",
   },
   {
     file: "lib/outbox.ts",
@@ -338,6 +345,13 @@ const REGISTRY = [
     count: 1,
     verdict:
       "the delete POST. Its writes are this hook's own deleted-id map, dialog target and error, all keyed by message id; the hook lives in ChatArea, mounted under `key={peerId}`, so a response that lands after a room switch writes into a discarded component",
+  },
+  {
+    file: "hooks/useEarlyPress.ts",
+    kind: "addEventListener",
+    count: 3,
+    verdict:
+      "whether the press under way began as the card's controls were swapped: one ref of its own, removed on unmount and re-armed by the next swap, so it can hold back a press on that card only",
   },
   {
     file: "hooks/useLongPress.ts",
@@ -468,7 +482,7 @@ const REGISTRY = [
     kind: "setTimeout/setInterval",
     count: 1,
     verdict:
-      "the one-second pause of 核准送出 after an external answer on screen changed; it only sets this card's own mark of which version may be approved, to the version that armed it, and is cleared on unmount and when the version changes again, so it reaches neither another card nor another room",
+      "the one-second pause of 同意 after an external answer on screen changed; it only sets this card's own mark of which version may be approved, to the version that armed it, and is cleared on unmount and when the version changes again, so it reaches neither another card nor another room",
   },
   {
     file: "components/ReplyCardBody.tsx",

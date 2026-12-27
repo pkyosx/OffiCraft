@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRef, useState } from "react";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { ChatMessagePressMenu, type PressMenuItem } from "./ChatMessagePressMenu";
 import { ChatReplyCard } from "./ChatReplyCard";
@@ -12,7 +12,15 @@ import { ReplyCardsProvider } from "../hooks/useReplyCards";
 import { __injectMockReplyCard, __resetMock, __setMockExternalBaseUrl, mockApi } from "../api/mock";
 import type { ReplyCard } from "../api/adapter";
 import { ApiError } from "../api/errors";
-import { resetChatDrafts } from "../lib/chatDraftStore";
+import {
+  replyCardAdditionDraftKey,
+  replyCardAnswerDraftKey,
+  resetChatDrafts,
+  getChatDraft,
+  saveChatDraftQuote,
+  saveChatDraftText,
+} from "../lib/chatDraftStore";
+import { resetOutgoing } from "../lib/outbox";
 import { hasUnsentInput, trackPageTextFields } from "../lib/unsavedInput";
 import { selectRepliesTab } from "../test/tasksFilter";
 import { UserIcon } from "./icons";
@@ -214,10 +222,38 @@ const edit = () => fireEvent.click(button("編輯等待外部對象"));
 const press = (name: "套用" | "取消") =>
   fireEvent.mouseDown(within(screen.getByTestId("external-waiting-for")).getByRole("button", { name }));
 const editing = () => screen.queryByRole("textbox", { name: "等待外部對象" }) !== null;
+/** 另行決定 or its 取消, and the wait after which a press is no longer part of a double
+ * click on it. */
+let waited = 0;
+function swapBy(name: "另行決定" | "取消") {
+  fireEvent.click(button(name));
+  waited += 500;
+}
 const answerText = () => screen.getByTestId("external-answer").textContent;
-/** 核准送出 rests for a moment after the answer on screen changed. */
-const approvable = () => waitFor(() => expect(button("核准送出").disabled).toBe(false), { timeout: 3000 });
+/** 同意 rests for a moment after the answer on screen changed. */
+const approvable = () => waitFor(() => expect(button("同意").disabled).toBe(false), { timeout: 3000 });
 const stored = () => mockApi.getReplyCard(CARD_ID);
+/** The answer box of the card, whichever it is. */
+const box = () => cardEl().querySelector<HTMLTextAreaElement>(".reply-composer textarea")!;
+const write = (value: string) => fireEvent.change(box(), { target: { value } });
+const pickFile = (name: string) =>
+  fireEvent.change(cardEl().querySelector(".chat__file-input")!, {
+    target: { files: [new File(["%PDF"], name, { type: "application/pdf" })] },
+  });
+const pickedFiles = () => [...cardEl().querySelectorAll(".chat__preview-file-name")].map((el) => el.textContent);
+const boxQuote = () => within(cardEl()).queryByTestId("reply-composer-quote")?.textContent ?? null;
+/** Fold the card and open it again, which mounts its body anew. */
+async function reopen() {
+  fold();
+  await waitFor(() => expect(screen.queryByText("背景")).toBeNull());
+  fireEvent.click(cardEl().querySelector("[data-testid$='reply-card-expand']") ?? cardEl());
+  await screen.findByText("背景");
+}
+const ADDITION_BOX = "補充說明（選填）…";
+const OVERRIDE_BOX = "或直接打字改寫回覆…";
+const ADDED = { optionIdxs: null, text: "椅子最多 10 張", replyExcerpt: "保留", attachments: [] };
+const injectAdded = (over: Partial<ReplyCard> = {}) =>
+  injectConfirmed({ external: { ...ASKED, answeredTs: now() - 60, ownerAdded: true }, answer: ADDED, ...over });
 const linkWindow = () => screen.findByTestId("share-link-dialog");
 const shownLink = () => screen.getByTestId<HTMLInputElement>("share-link-url").value;
 const linkWindowText = () => screen.getByTestId("share-link-dialog").textContent;
@@ -228,8 +264,11 @@ const focusTarget = () =>
 
 let clipboard: string[];
 beforeEach(() => {
+  const now = performance.now.bind(performance);
+  vi.spyOn(performance, "now").mockImplementation(() => now() + waited);
   __resetMock();
   resetChatDrafts();
+  resetOutgoing();
   localStorage.clear();
   window.location.hash = "";
   clipboard = [];
@@ -241,6 +280,18 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+it("an addition left on a folded card goes once the card is settled elsewhere; one on a card that still waits stays, put off or not", async () => {
+  injectReview();
+  injectReview({ id: "rc-bbbbbbbbbbbb" });
+  injectReview({ id: "rc-cccccccccccc", snoozedUntilTs: Date.now() / 1000 + 3600 });
+  page(<ChatRoom status="waiting" />);
+  const drafts = ["rc-bbbbbbbbbbbb", "rc-cccccccccccc", CARD_ID].map(replyCardAdditionDraftKey);
+  act(() => drafts.forEach((key) => saveChatDraftText(key, "椅子最多 10 張")));
+  const left = () => drafts.map((key) => getChatDraft(key)?.text);
+  await act(async () => void (await mockApi.answerReplyCard(CARD_ID, { text: "先留", attachments: [] })));
+  await waitFor(() => expect(left()).toEqual(["椅子最多 10 張", "椅子最多 10 張", undefined]));
 });
 
 describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
@@ -753,27 +804,27 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     await waitFor(async () => expect((await stored()).status).toBe("expired"));
   });
 
-  it("their answer says 外部回覆 and never who, as plain text, and 核准送出 passes it on", async () => {
+  it("their answer says 外部回覆 and never who, as plain text, and 同意 passes it on", async () => {
     const text = "**先留著** [點我](https://x.example) https://y.example";
     injectReview({ externalAnswer: words({ optionIdxs: null, text }) });
     await open("waiting");
     expect(answerText()).toBe(`外部回覆${text}`);
     expect(screen.getByTestId("external-answer").querySelector("a, strong")).toBeNull();
     expect(screen.queryByTestId("reply-option")).toBeNull();
-    fireEvent.click(button("核准送出"));
+    fireEvent.click(button("同意"));
     await waitFor(async () => expect((await stored()).status).toBe("answered"));
     expect((await stored()).answer).toBeNull();
     await waitFor(() => expect(screen.queryByTestId("external-confirm")).toBeNull());
   });
 
-  it("重新決定 shows their answer above the options, can be cancelled, and sends the owner's own", async () => {
+  it("另行決定 shows their answer above the options, can be cancelled, and sends the owner's own", async () => {
     injectReview();
     await open("waiting");
-    fireEvent.click(button("重新決定"));
+    swapBy("另行決定");
     expect(answerText()).toBe("外部回覆拿掉欄位");
-    fireEvent.click(button("取消"));
-    expect(button("核准送出")).toBeTruthy();
-    fireEvent.click(button("重新決定"));
+    swapBy("取消");
+    expect(button("同意")).toBeTruthy();
+    swapBy("另行決定");
     fireEvent.click(screen.getAllByTestId("reply-option")[0]);
     await waitFor(async () => expect((await stored()).answer?.optionIdxs).toEqual([0]));
     expect((await stored()).externalAnswer).toEqual(words());
@@ -792,7 +843,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     expect(answerText()).toBe("外部回覆已提供••••••••••••");
     fireEvent.click(button("顯示內容"));
     await screen.findByText("mock-not-a-real-secret");
-    fireEvent.click(button("核准送出"));
+    fireEvent.click(button("同意"));
     await waitFor(async () => expect((await stored()).secret?.state).toBe("provided"));
     await waitFor(() => expect(document.body.textContent).not.toContain("mock-not-a-real-secret"));
     expect(screen.queryByTestId("external-secret-toggle")).toBeNull();
@@ -847,14 +898,14 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     });
   });
 
-  it("a card whose link was disabled during the review is still approved or decided anew", async () => {
+  it("a card whose link was disabled during the review is still approved or decided differently", async () => {
     injectReview();
     await open("waiting");
     fireEvent.click(button("讓連結失效"));
     fireEvent.click(screen.getByTestId("revoke-link-confirm-btn"));
     await waitFor(() => expect(headLabels(cardEl())).not.toContain("讓連結失效"));
-    expect(button("重新決定")).toBeTruthy();
-    fireEvent.click(button("核准送出"));
+    expect(button("另行決定")).toBeTruthy();
+    fireEvent.click(button("同意"));
     await waitFor(async () => expect((await stored()).status).toBe("answered"));
   });
 
@@ -879,7 +930,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     await open("external");
     expect(screen.getAllByTestId("reply-option")).toHaveLength(2);
     await act(() => mockApi.answerExternalCard("tok", { optionIdxs: [1] }));
-    await waitFor(() => expect(button("核准送出")).toBeTruthy());
+    await waitFor(() => expect(button("同意")).toBeTruthy());
     expect(answerText()).toBe("外部回覆拿掉欄位");
     expect(screen.queryByTestId("reply-option")).toBeNull();
   });
@@ -905,13 +956,13 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     await act(() => mockApi.answerExternalCard("tok", { optionIdxs: [1] }));
     await waitFor(() => expect(answerText()).toBe("外部回覆乙"));
     expect(ticked()).toEqual(["true", "false", "true"]);
-    fireEvent.click(button("取消"));
-    expect(button("核准送出")).toBeTruthy();
-    fireEvent.click(button("重新決定"));
+    swapBy("取消");
+    expect(button("同意")).toBeTruthy();
+    swapBy("另行決定");
     expect(ticked()).toEqual(["false", "true", "false"]);
   });
 
-  it("核准送出 on an answer that changed since does not go through; the new one shows, with a line, and can be approved", async () => {
+  it("同意 on an answer that changed since does not go through; the new one shows, with a line, and can be approved", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     // Without live updates only the refusal can bring the change.
     vi.spyOn(mockApi, "subscribeEvents").mockReturnValue(() => {});
@@ -921,25 +972,25 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     await act(async () => void (await mockApi.answerExternalCard("tok", { optionIdxs: [0], replaces: seen })));
     expect(answerText()).toBe("外部回覆拿掉欄位");
     expect(screen.queryByTestId("external-answer-changed")).toBeNull();
-    fireEvent.click(button("核准送出"));
+    fireEvent.click(button("同意"));
     await waitFor(() => expect(answerText()).toBe("外部回覆保留欄位"));
     expect(screen.getByTestId("external-answer-changed").textContent).toBe("對方剛才改了回覆，請再看一次");
     expect(screen.queryByText("這張卡剛才已經有變更，請先看最新的內容"), "said once, on the answer").toBeNull();
-    expect(screen.queryByText("核准送出失敗，請稍後重試")).toBeNull();
+    expect(screen.queryByText("送出失敗，請稍後重試")).toBeNull();
     expect((await stored()).status).toBe("waiting");
     await approvable();
-    fireEvent.click(button("核准送出"));
+    fireEvent.click(button("同意"));
     await waitFor(async () => expect((await stored()).status).toBe("answered"));
     expect((await stored()).externalAnswer).toMatchObject({ optionIdxs: [0] });
   });
 
-  it("核准送出 on a card that was settled elsewhere says that the card has changed", async () => {
+  it("同意 on a card that was settled elsewhere says that the card has changed", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(mockApi, "subscribeEvents").mockReturnValue(() => {});
     injectReview();
     await open("waiting");
     await act(async () => void (await mockApi.answerReplyCard(CARD_ID, { text: "先留", attachments: [] })));
-    fireEvent.click(button("核准送出"));
+    fireEvent.click(button("同意"));
     expect(await screen.findByText("這張卡剛才已經有變更，請先看最新的內容")).toBeTruthy();
     expect((await stored()).answer?.text).toBe("先留");
   });
@@ -952,15 +1003,15 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     await waitFor(() => expect(answerText()).toBe("外部回覆改成這樣"));
     expect(screen.getByTestId("external-answer-changed").textContent).toBe("對方剛才改了回覆，請再看一次");
     const confirm = vi.spyOn(mockApi, "confirmExternalAnswer");
-    fireEvent.click(button("核准送出"));
+    fireEvent.click(button("同意"));
     expect(confirm, "a press meant for the answer before").not.toHaveBeenCalled();
-    expect(button("重新決定").disabled).toBe(false);
+    expect(button("另行決定").disabled).toBe(false);
     await approvable();
-    fireEvent.click(button("核准送出"));
+    fireEvent.click(button("同意"));
     await waitFor(async () => expect((await stored()).status).toBe("answered"));
   });
 
-  it("核准送出 rests for a whole second after the last of two quick changes", async () => {
+  it("同意 rests for a whole second after the last of two quick changes", async () => {
     injectReview();
     await open("waiting");
     vi.useFakeTimers();
@@ -975,9 +1026,9 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     await pass(600);
     await change("第三版");
     await pass(900);
-    expect(button("核准送出").disabled).toBe(true);
+    expect(button("同意").disabled).toBe(true);
     await pass(100);
-    expect(button("核准送出").disabled).toBe(false);
+    expect(button("同意").disabled).toBe(false);
   });
 
   it("a secret on show is masked again once they replace it", async () => {
@@ -990,18 +1041,294 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     await waitFor(() => expect(answerText()).toBe("外部回覆已提供••••••••••••"));
   });
 
-  it("核准送出 pressed twice passes the answer on once", async () => {
+  it("under their answer stand a box for an addition, without a send button of its own, and the two buttons, whose words never change", async () => {
+    injectReview();
+    await open("waiting");
+    const words = () => ["external-confirm", "external-override"].map((id) => screen.getByTestId(id).textContent);
+    expect(box().placeholder).toBe(ADDITION_BOX);
+    expect(cardEl().querySelector(".chat__send")).toBeNull();
+    expect(screen.queryByTestId("reply-option")).toBeNull();
+    expect(words()).toEqual(["同意", "另行決定"]);
+    write("椅子最多 10 張");
+    expect(words()).toEqual(["同意", "另行決定"]);
+  });
+
+  it("同意 with an empty box, or one with only spaces or a quote, approves without an addition", async () => {
+    injectReview();
+    await open("waiting");
+    const confirm = vi.spyOn(mockApi, "confirmExternalAnswer");
+    const seen = (await stored()).external!.answeredTs!;
+    act(() => saveChatDraftQuote(replyCardAdditionDraftKey(CARD_ID), "保留"));
+    expect(boxQuote()).toBe("引用原文保留");
+    write("  ");
+    fireEvent.click(button("同意"));
+    await waitFor(async () => expect((await stored()).status).toBe("answered"));
+    expect(confirm.mock.calls).toEqual([[CARD_ID, seen, undefined]]);
+    expect((await stored()).answer).toBeNull();
+    expect((await stored()).external!.ownerAdded).toBeUndefined();
+    await waitFor(() => expect(hasUnsentInput()).toBe(false));
+  });
+
+  it("同意 with words, a file and a quote passes both on: the member reads their answer and the addition", async () => {
+    injectReview();
+    await open("waiting");
+    act(() => saveChatDraftQuote(replyCardAdditionDraftKey(CARD_ID), "保留"));
+    write(" 椅子最多 10 張 ");
+    pickFile("座位表.pdf");
+    await waitFor(() => expect(pickedFiles()).toEqual(["座位表.pdf"]));
+    fireEvent.click(button("同意"));
+    await waitFor(async () => expect((await stored()).status).toBe("answered"));
+    const card = await stored();
+    expect(card.answer).toMatchObject({ optionIdxs: null, text: "椅子最多 10 張", replyExcerpt: "保留" });
+    expect(card.answer!.attachments.map((a) => a.filename)).toEqual(["座位表.pdf"]);
+    expect(card.external!.ownerAdded).toBe(true);
+    expect(card.externalAnswer).toEqual(words());
+    await waitFor(() => expect(screen.queryByTestId("external-confirm")).toBeNull());
+    expect(hasUnsentInput()).toBe(false);
+  });
+
+  it("Enter with something in the box presses 同意; in an empty box, or with Shift, it does nothing", async () => {
+    injectReview();
+    await open("waiting");
+    const confirm = vi.spyOn(mockApi, "confirmExternalAnswer");
+    const enter = (over: object = {}) => fireEvent.keyDown(box(), { key: "Enter", ...over });
+    enter();
+    act(() => saveChatDraftQuote(replyCardAdditionDraftKey(CARD_ID), "保留"));
+    enter();
+    write("椅子最多 10 張");
+    enter({ shiftKey: true });
+    enter({ isComposing: true });
+    expect(confirm).not.toHaveBeenCalled();
+    enter();
+    await waitFor(async () => expect((await stored()).answer?.text).toBe("椅子最多 10 張"));
+    expect((await stored()).external!.ownerAdded).toBe(true);
+  });
+
+  it("另行決定 takes the words, the file and the quote along to the answer, and 取消 brings them back", async () => {
+    injectReview();
+    await open("waiting");
+    act(() => saveChatDraftQuote(replyCardAdditionDraftKey(CARD_ID), "保留"));
+    write("不要，用白室");
+    pickFile("座位表.pdf");
+    await waitFor(() => expect(pickedFiles()).toEqual(["座位表.pdf"]));
+    const held = () => [box().placeholder, box().value, pickedFiles(), boxQuote()];
+    swapBy("另行決定");
+    expect(screen.getAllByTestId("reply-option")).toHaveLength(2);
+    expect(held()).toEqual([OVERRIDE_BOX, "不要，用白室", ["座位表.pdf"], "引用原文保留"]);
+    swapBy("取消");
+    expect(screen.queryByTestId("reply-option")).toBeNull();
+    expect(held()).toEqual([ADDITION_BOX, "不要，用白室", ["座位表.pdf"], "引用原文保留"]);
+    swapBy("另行決定");
+    fireEvent.click(cardEl().querySelector(".chat__send")!);
+    await waitFor(async () => expect((await stored()).answer?.text).toBe("不要，用白室"));
+    expect((await stored()).external!.ownerAdded).toBeUndefined();
+  });
+
+  it("an unsent addition comes back as an addition, and an unsent override as an override, a quote alone included", async () => {
+    injectReview();
+    await open("waiting");
+    write("不要，用白室");
+    await reopen();
+    expect([box().placeholder, box().value]).toEqual([ADDITION_BOX, "不要，用白室"]);
+    expect(hasUnsentInput(), "it holds off a reload").toBe(true);
+    swapBy("另行決定");
+    await reopen();
+    expect([box().placeholder, box().value]).toEqual([OVERRIDE_BOX, "不要，用白室"]);
+    expect(screen.queryByTestId("external-confirm")).toBeNull();
+    write("");
+    act(() => saveChatDraftQuote(replyCardAnswerDraftKey(CARD_ID), "保留"));
+    await reopen();
+    expect([box().placeholder, boxQuote()]).toEqual([OVERRIDE_BOX, "引用原文保留"]);
+    swapBy("取消");
+    fireEvent.click(within(cardEl()).getByRole("button", { name: "取消引用" }));
+    expect(hasUnsentInput()).toBe(false);
+  });
+
+  it.each([
+    ["the station cannot be reached", () => vi.spyOn(mockApi, "confirmExternalAnswer").mockRejectedValueOnce(new TypeError("offline"))],
+    ["a file cannot be uploaded", () => vi.spyOn(mockApi, "uploadAttachment").mockRejectedValueOnce(new TypeError("offline"))],
+  ])("when %s it says so once, and everything the owner wrote is still in the box to send again", async (_, fail) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    injectReview();
+    await open("waiting");
+    act(() => saveChatDraftQuote(replyCardAdditionDraftKey(CARD_ID), "保留"));
+    write("椅子最多 10 張");
+    pickFile("座位表.pdf");
+    await waitFor(() => expect(pickedFiles()).toEqual(["座位表.pdf"]));
+    fail();
+    fireEvent.click(button("同意"));
+    expect(screen.getByTestId("outgoing-addition").textContent).toBe("你的補充椅子最多 10 張");
+    expect([button("同意").disabled, button("另行決定").disabled]).toEqual([true, true]);
+    expect(await screen.findAllByText("送出失敗，請稍後重試")).toHaveLength(1);
+    expect([box().placeholder, box().value, pickedFiles(), boxQuote()]).toEqual([
+      ADDITION_BOX,
+      "椅子最多 10 張",
+      ["座位表.pdf"],
+      "引用原文保留",
+    ]);
+    expect((await stored()).status).toBe("waiting");
+    fireEvent.click(button("同意"));
+    await waitFor(async () => expect((await stored()).answer?.text).toBe("椅子最多 10 張"));
+  });
+
+  it("an answer that changes while the owner's file uploads is not approved: the words and the file are back in the box under the new one", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    injectReview();
+    await open("waiting");
+    write("椅子最多 10 張");
+    pickFile("座位表.pdf");
+    await waitFor(() => expect(pickedFiles()).toEqual(["座位表.pdf"]));
+    const upload = mockApi.uploadAttachment;
+    let uploaded = () => {};
+    vi.spyOn(mockApi, "uploadAttachment").mockImplementationOnce(async (...file) => {
+      await new Promise<void>((done) => (uploaded = done));
+      return upload(...file);
+    });
+    fireEvent.click(button("同意"));
+    const seen = (await stored()).external!.answeredTs!;
+    await act(async () => void (await mockApi.answerExternalCard("tok", { optionIdxs: [0], replaces: seen })));
+    await waitFor(() => expect(answerText()).toBe("外部回覆保留欄位"));
+    await act(async () => uploaded());
+    await waitFor(() => expect(screen.queryByTestId("outgoing-addition")).toBeNull());
+    expect((await stored()).status).toBe("waiting");
+    expect([box().value, pickedFiles()]).toEqual(["椅子最多 10 張", ["座位表.pdf"]]);
+  });
+
+  it("an addition the station refuses stays in the box while the card cannot be read again", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    injectReview();
+    await open("waiting");
+    write("椅子最多 10 張");
+    vi.spyOn(mockApi, "confirmExternalAnswer").mockRejectedValueOnce(new ApiError("http 409", 409, "conflict", ""));
+    const unread = vi.spyOn(mockApi, "getReplyCard").mockRejectedValue(new TypeError("offline"));
+    fireEvent.click(button("同意"));
+    await waitFor(() => expect(screen.queryByTestId("outgoing-addition")).toBeNull());
+    expect([box().placeholder, box().value]).toEqual([ADDITION_BOX, "椅子最多 10 張"]);
+    unread.mockRestore();
+    fireEvent.click(button("同意"));
+    await waitFor(async () => expect((await stored()).answer?.text).toBe("椅子最多 10 張"));
+  });
+
+  it("an addition sent for an answer that changed since is not sent: it stays in the box under the new answer, and can go after a moment", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(mockApi, "subscribeEvents").mockReturnValue(() => {});
+    injectReview();
+    await open("waiting");
+    write("椅子最多 10 張");
+    const seen = (await stored()).external!.answeredTs!;
+    await act(async () => void (await mockApi.answerExternalCard("tok", { optionIdxs: [0], replaces: seen })));
+    fireEvent.click(button("同意"));
+    await waitFor(() => expect(answerText()).toBe("外部回覆保留欄位"));
+    await waitFor(() => expect(box()?.value).toBe("椅子最多 10 張"));
+    expect(screen.getByTestId("external-answer-changed").textContent).toBe("對方剛才改了回覆，請再看一次");
+    expect(button("同意").disabled).toBe(true);
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(box().value, "Enter is held back like the button").toBe("椅子最多 10 張");
+    expect((await stored()).status).toBe("waiting");
+    await approvable();
+    fireEvent.click(button("同意"));
+    await waitFor(async () => expect((await stored()).answer?.text).toBe("椅子最多 10 張"));
+    expect((await stored()).externalAnswer).toMatchObject({ optionIdxs: [0] });
+  });
+
+  it.each([
+    ["answered", () => mockApi.answerReplyCard(CARD_ID, { text: "先留", attachments: [] })],
+    ["voided", () => mockApi.expireReplyCard(CARD_ID)],
+  ] as const)("an addition still in the box when the card is %s elsewhere goes with the card and holds off no reload", async (_, settle) => {
+    injectReview();
+    await open("waiting");
+    write("椅子最多 10 張");
+    await act(async () => void (await settle()));
+    await waitFor(() => expect(hasUnsentInput()).toBe(false));
+  });
+
+  it("disabling the link during the review leaves the addition in the box", async () => {
+    injectReview();
+    await open("waiting");
+    write("椅子最多 10 張");
+    fireEvent.click(button("讓連結失效"));
+    fireEvent.click(screen.getByTestId("revoke-link-confirm-btn"));
+    await waitFor(() => expect(headLabels(cardEl())).not.toContain("讓連結失效"));
+    expect([box().placeholder, box().value]).toEqual([ADDITION_BOX, "椅子最多 10 張"]);
+  });
+
+  it("a secret from outside can be approved with an addition, and stays the member's to fetch", async () => {
+    injectReview(SECRET);
+    await open("waiting");
+    write("只能用在測試環境");
+    fireEvent.click(button("同意"));
+    await waitFor(async () => expect((await stored()).secret?.state).toBe("provided"));
+    expect((await stored()).answer?.text).toBe("只能用在測試環境");
+    await waitFor(() => expect(screen.queryByTestId("external-confirm")).toBeNull());
+  });
+
+  it("另行決定 on a secret card shows the secret box, and the words typed before stand in the text box", async () => {
+    injectReview(SECRET);
+    await open("waiting");
+    write("用舊的那把");
+    swapBy("另行決定");
+    expect(screen.getByTestId<HTMLTextAreaElement>("reply-secret-input").value).toBe("");
+    expect([box().placeholder, box().value]).toEqual([OVERRIDE_BOX, "用舊的那把"]);
+  });
+
+  it("a settled card shows their answer, then the addition as 你的補充 with its quote and files, and 目前 marks what they picked", async () => {
+    injectAdded({ answer: { ...ADDED, attachments: [...FILES.attachments] } });
+    await open("answered");
+    expect(answerText()).toBe("外部回覆拿掉欄位");
+    expect(screen.getByTestId("owner-addition").textContent).toBe("你的補充椅子最多 10 張");
+    expect(screen.getByTestId("owner-addition-quote").textContent).toBe("引用原文保留");
+    expect(screen.queryByTestId("final-answer")).toBeNull();
+    const files = screen.getByTestId("owner-addition-quote").nextElementSibling!;
+    expect(files.querySelector("button")!.textContent).toBe("場地報價.pdf");
+    const order = screen.getByTestId("external-answer").compareDocumentPosition(screen.getByTestId("owner-addition"));
+    expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(screen.getByText("查看當初選項"));
+    expect(screen.getAllByTestId("reply-option").map((o) => o.textContent)).toEqual(["1保留欄位AI 建議", "2拿掉欄位目前"]);
+  });
+
+  it("重新決定 after an addition starts from an empty box without its quote, and replaces both", async () => {
+    injectAdded();
+    await open("answered");
+    fireEvent.click(screen.getByText("查看當初選項"));
+    fireEvent.click(button("重新決定"));
+    expect([box().value, boxQuote()]).toEqual(["", null]);
+    write("改用白室");
+    fireEvent.click(cardEl().querySelector(".chat__send")!);
+    await waitFor(() => expect(screen.queryByTestId("final-answer")?.textContent).toBe("你選的改用白室"));
+    expect(screen.queryByTestId("owner-addition")).toBeNull();
+    expect((await stored()).external!.ownerAdded).toBeUndefined();
+  });
+
+  it("a settled secret from outside shows the addition under its state", async () => {
+    injectAdded({ ...SECRET, secret: { state: "provided", providedTs: now() - 30, retrievedTs: null, expiresTs: now() + 900 } });
+    await open("answered");
+    expect(screen.getByTestId("secret-face").textContent).toBe("外部回覆已提供");
+    expect(screen.getByTestId("owner-addition").textContent).toBe("你的補充椅子最多 10 張");
+    expect(screen.queryByTestId("external-answer")).toBeNull();
+  });
+
+  it("changing whom a settled card waited for leaves the addition an addition", async () => {
+    injectAdded();
+    await open("answered");
+    edit();
+    type("Bo");
+    press("套用");
+    await waitFor(() => expect(waitingFor()).toBe("等待外部對象Bo"));
+    expect(screen.getByTestId("owner-addition").textContent).toBe("你的補充椅子最多 10 張");
+  });
+
+  it("同意 pressed twice passes the answer on once", async () => {
     injectReview();
     await open("waiting");
     let finish = () => {};
     const confirm = vi
       .spyOn(mockApi, "confirmExternalAnswer")
       .mockImplementation(() => new Promise((_, reject) => (finish = () => reject(new TypeError("offline")))));
-    fireEvent.click(button("核准送出"));
-    fireEvent.click(button("核准送出"));
+    fireEvent.click(button("同意"));
+    fireEvent.click(button("同意"));
     expect(confirm).toHaveBeenCalledTimes(1);
     await act(async () => finish());
-    await waitFor(() => expect(button("核准送出").disabled).toBe(false));
+    await waitFor(() => expect(button("同意").disabled).toBe(false));
   });
 });
 
@@ -1026,6 +1353,61 @@ it("a settled task card folded back to its row keeps the status icon with its gl
   const row = screen.getByTestId("task-reply-card-expand");
   expect(iconOf(row)).toBe("外部請示卡 · 已回覆 + globe");
   expect(row.textContent).toBe(`已回覆${TITLE}外部回覆 拿掉欄位`);
+});
+
+it.each([
+  ["words", { ...ADDED, text: "椅子最多\n10 張" }, "外部回覆 拿掉欄位 你的補充 椅子最多\n10 張"],
+  ["only a file", { ...ADDED, text: "", attachments: [...FILES.attachments] }, "外部回覆 拿掉欄位 你的補充 "],
+])("folded, a task card with an addition of %s names it after their answer", async (_, answer, want) => {
+  injectAdded({ answer });
+  page(<TaskReplyCard replyCardId={CARD_ID} initialStatus="answered" />);
+  fireEvent.click(screen.getByTestId("task-reply-card-expand"));
+  await screen.findByText("背景");
+  fireEvent.click(screen.getByTestId("task-reply-card-collapse"));
+  expect(document.querySelector(".task-reply-card__collapsed-answer")!.textContent).toBe(want);
+});
+
+it("on a phone Enter breaks the line in the addition box, and only 同意 sends", async () => {
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    value: (query: string) => ({
+      matches: /max-width/.test(query),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }),
+  });
+  try {
+    injectReview();
+    await surfaces[0].open("waiting");
+    write("椅子最多 10 張");
+    const confirm = vi.spyOn(mockApi, "confirmExternalAnswer");
+    expect(fireEvent.keyDown(box(), { key: "Enter" }), "left to the box").toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+    fireEvent.click(button("同意"));
+    await waitFor(async () => expect((await stored()).answer?.text).toBe("椅子最多 10 張"));
+  } finally {
+    delete (window as unknown as { matchMedia?: unknown }).matchMedia;
+  }
+});
+
+it("an addition that fails after the owner left the card is back in its box on return, as an addition", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  injectReview();
+  const { open } = surfaces[0];
+  await open("waiting");
+  let fail = () => {};
+  vi.spyOn(mockApi, "confirmExternalAnswer").mockImplementationOnce(
+    () => new Promise((_, reject) => (fail = () => reject(new TypeError("offline")))),
+  );
+  write("椅子最多 10 張");
+  fireEvent.click(button("同意"));
+  await waitFor(() => expect(mockApi.confirmExternalAnswer).toHaveBeenCalled());
+  cleanup();
+  await act(async () => fail());
+  expect(hasUnsentInput(), "it holds off a reload").toBe(true);
+  await surfaces[1].open("waiting");
+  expect([box().placeholder, box().value]).toEqual([ADDITION_BOX, "椅子最多 10 張"]);
 });
 
 it.each([

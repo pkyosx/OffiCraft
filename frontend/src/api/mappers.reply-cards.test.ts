@@ -155,6 +155,16 @@ describe("an external card", () => {
       wireRow({ status: "answered", external, answer: { option_idxs: [0], options: ["Keep"], text: "", reply_excerpt: "" } }),
     );
     expect(mine.ownerAnswered).toBe(true);
+    const added = toReplyCardRow(
+      wireRow({
+        status: "answered",
+        external: { ...external, owner_added: true },
+        external_answer: { ...answer, attachments: 1, options: ["Drop"] },
+        answer: { option_idxs: null, options: [], text: "10 chairs", reply_excerpt: "" },
+      }),
+    );
+    expect(added.external).toEqual({ ...want, ownerAdded: true });
+    expect(added.ownerAnswered, "an addition is not an answer").toBe(false);
     expect(toReplyCardRow(wireRow({})).external).toBeNull();
   });
 

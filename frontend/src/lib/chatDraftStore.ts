@@ -66,6 +66,13 @@ export function replyCardAnswerDraftKey(cardId: string): string {
   return `reply-card:${cardId}:answer`;
 }
 
+/** What the owner adds to an external answer he may confirm. 🔴 Not the answer's
+ * key: "do not, use the white room" sent as an addition would confirm the opposite.
+ * Only a press moves a draft from one to the other (`moveChatDraft`). */
+export function replyCardAdditionDraftKey(cardId: string): string {
+  return `reply-card:${cardId}:addition`;
+}
+
 export function replyCardReanswerDraftKey(cardId: string): string {
   return `reply-card:${cardId}:reanswer`;
 }
@@ -74,7 +81,7 @@ export function taskMessageDraftKey(taskId: string): string {
   return `task-message:${taskId}`;
 }
 
-/** The two prefixes above, which no chat peer id (`m-…`, `ow-…`, `mira`) has. */
+/** The prefixes above, which no chat peer id (`m-…`, `ow-…`, `mira`) has. */
 function isChatPeerKey(key: string): boolean {
   return !key.startsWith("reply-card:") && !key.startsWith("task-message:");
 }
@@ -218,6 +225,16 @@ export function clearChatDraft(draftKey: string): void {
   if (drafts.delete(draftKey)) notify(draftKey);
 }
 
+/** Nothing can be added to a card that no longer waits, so what was left in its
+ * addition box is dropped: nothing draws it any more, and it would hold off the
+ * reload to a new build. */
+export function dropAdditionsExceptOf(waitingCardIds: ReadonlySet<string>): void {
+  for (const key of [...drafts.keys()]) {
+    const cardId = /^reply-card:(.+):addition$/.exec(key)?.[1];
+    if (cardId !== undefined && !waitingCardIds.has(cardId)) clearChatDraft(key);
+  }
+}
+
 /** Put back a draft a failed send had cleared. Whatever was composed into the
  * box while the send was in flight wins over the snapshot; files from both are
  * kept. */
@@ -229,6 +246,19 @@ export function restoreChatDraft(draftKey: string, snapshot: ChatDraft): void {
     replyTo: cur?.replyTo ?? snapshot.replyTo,
     replyExcerpt: cur?.replyTo ? cur.replyExcerpt : snapshot.replyExcerpt,
     quote: cur?.quote ?? snapshot.quote,
+  });
+}
+
+/** Hand a whole draft on to another box. What that box already holds stays, first. */
+export function moveChatDraft(fromKey: string, toKey: string): void {
+  const from = drafts.get(fromKey);
+  if (!from) return;
+  const to = drafts.get(toKey);
+  clearChatDraft(fromKey);
+  write(toKey, {
+    text: [to?.text, from.text].filter(Boolean).join("\n"),
+    attachments: [...(to?.attachments ?? []), ...from.attachments],
+    quote: from.quote ?? to?.quote,
   });
 }
 

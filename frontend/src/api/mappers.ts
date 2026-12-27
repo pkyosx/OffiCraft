@@ -642,6 +642,7 @@ function toReplyCardExternal(
         allowAttachments: w.external_allow_attachments,
         answeredTs: w.answered_ts,
         link: w.link,
+        ...(w.owner_added ? { ownerAdded: true } : {}),
       }
     : null;
 }
@@ -680,7 +681,7 @@ export function toReplyCardRow(w: WireReplyCardRow): ReplyCardRow {
     snoozedUntilTs: w.snoozed_until_ts ?? null,
     secret: toReplyCardSecret(w.secret),
     external: toReplyCardExternal(w.external),
-    ownerAnswered: w.answer != null,
+    ownerAnswered: w.answer != null && !w.external?.owner_added,
   };
 }
 

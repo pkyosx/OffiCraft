@@ -69,6 +69,7 @@ import {
 import type {
   OutsourceWorkerView,
   ReplyCard,
+  ReplyCardAdditionInput,
   ReplyCardAnswerInput,
   ReplyCardExternalPatch,
   ReplyCardExternalWrite,
@@ -1539,11 +1540,13 @@ export function RepliesPage({
     }
   }
 
-  async function doConfirmExternal(id: string, answeredTs: number) {
+  /** False: nothing was confirmed, because the answer had changed; the card shows the new one. */
+  async function doConfirmExternal(id: string, answeredTs: number, addition?: ReplyCardAdditionInput) {
     try {
-      await confirmExternal(id, answeredTs);
+      await confirmExternal(id, answeredTs, addition);
       setActionError(null);
       setLookupNonce((n) => n + 1);
+      return true;
     } catch (e) {
       console.warn("RepliesPage: confirming the external answer failed", e);
       const changed = await cardWithChangedAnswer(e, id, answeredTs);
@@ -1554,7 +1557,7 @@ export function RepliesPage({
         await refresh().catch((err) =>
           console.warn("RepliesPage: refresh after a changed external answer failed", err)
         );
-        return;
+        return false;
       }
       await reportExternalFailure(e, t.replies.confirmExternalError);
       throw e;
@@ -1939,7 +1942,7 @@ export function RepliesPage({
                 card={card}
                 onAnswer={(input) => doAnswer(card.id, input)}
                 onProvideSecret={(value) => doProvideSecret(card.id, value)}
-                onConfirmExternal={(answeredTs) => doConfirmExternal(card.id, answeredTs)}
+                onConfirmExternal={(answeredTs, addition) => doConfirmExternal(card.id, answeredTs, addition)}
                 autoFocusSecret={secretFocusPendingRef.current.has(card.id)}
                 onSecretAutoFocused={() => secretFocusPendingRef.current.delete(card.id)}
               />

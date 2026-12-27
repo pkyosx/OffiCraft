@@ -9,10 +9,13 @@
 // One press on 重新決定 or 取消 changes no answer: only a real browser repeats a held
 // Enter on whatever has the focus, and gives a double click's second press to whatever
 // has come under the pointer. The option of the answer being changed is tagged, and not
-// painted as chosen.
+// painted as chosen. The face that reviews an answer keeps its box and both its buttons
+// whole on the narrowest phone, in both languages, and so does a settled card what the
+// owner added.
 import { expect, test } from "@playwright/experimental-ct-react";
 import type { Locator, Page } from "@playwright/test";
 import {
+  ExternalAnsweredCardStory,
   ExternalAskChangeStory,
   ExternalAskStory,
   ExternalChatCardsStory,
@@ -246,6 +249,44 @@ for (const engine of ["chromium", "@webkit"]) {
   });
 }
 
+for (const engine of ["chromium", "@webkit"]) {
+  test.describe(`${engine}: the owner's review`, () => {
+    for (const width of [390, 1280]) {
+      for (const late of [false, true]) {
+        for (const [from, shown] of [
+          ["另行決定", "取消"],
+          ["取消", "另行決定"],
+        ] as const) {
+          test(`width ${width}: a double click on ${from}${late ? " whose second press is let go late" : ""} only swaps the box, and the next press counts`, async ({ mount, page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            const cmp = await mount(<ExternalAnsweredCardStory over={{ options: ["白室", "青室", "紅室", "藍室"].map((text) => ({ text, aiPick: false })) }} />);
+            await cmp.locator("header").first().click({ position: { x: 3, y: 3 } });
+            if (from === "取消") {
+              await cmp.getByRole("button", { name: "另行決定" }).click();
+              await page.waitForTimeout(PAST_OPENING_MS);
+            }
+            const at = (await cmp.getByRole("button", { name: from }).boundingBox())!;
+            const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+            await page.mouse.click(x, y);
+            if (from === "另行決定") {
+              const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("button")?.dataset.testid, [x, y]);
+              expect(under, "the second press does land on an option").toBe("reply-option");
+            }
+            await page.mouse.down({ clickCount: 2 });
+            if (late) await page.waitForTimeout(PAST_OPENING_MS);
+            await page.mouse.up({ clickCount: 2 });
+            await page.waitForTimeout(PAST_OPENING_MS);
+            await expect(cmp.getByRole("button", { name: shown })).toBeVisible();
+            await expect(cmp.getByTestId("final-answer")).toHaveCount(0);
+            await cmp.getByRole("button", { name: shown }).click();
+            await expect(cmp.getByRole("button", { name: from })).toBeVisible();
+          });
+        }
+      }
+    }
+  });
+}
+
 for (const width of [320, 1280]) {
   test(`width ${width}: the option of the answer being changed is painted as the others, before and while an answer is sent, with its tag inside`, async ({ mount, page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -447,14 +488,14 @@ test("the status icon, its globe and the tag after the id take the colour of the
   });
 });
 
-test("核准送出 and 重新決定 have one frame", async ({ mount, page }) => {
+test("同意 and 另行決定 have one frame", async ({ mount, page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const cmp = await mount(<ExternalTaskCardsStory />);
   const card = cmp.locator('[data-reply-card-id="rc-review"]');
   await card.locator("header").click({ position: { x: 3, y: 3 } });
   await page.mouse.move(0, 0);
   const frames = await Promise.all(
-    ["核准送出", "重新決定"].map((name) =>
+    ["同意", "另行決定"].map((name) =>
       card.getByRole("button", { name }).evaluate((el) => {
         const { borderTopWidth, borderTopColor } = getComputedStyle(el);
         return `${borderTopWidth} ${borderTopColor}`;
@@ -463,6 +504,71 @@ test("核准送出 and 重新決定 have one frame", async ({ mount, page }) => 
   );
   expect(frames).toEqual(Array(2).fill("1px color(srgb 1 1 1 / 0.08)"));
 });
+
+for (const width of [320, 360, 1280]) {
+  for (const language of ["zh", "en"] as const) {
+    test(`width ${width}, ${language}: under an answer to review the box and both buttons stay whole inside the card, whatever is in the box, and so does the answer box that 另行決定 opens`, async ({ mount, page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate((l) => localStorage.setItem("oc.language", l), language);
+      const cmp = await mount(<ExternalAnsweredCardStory />);
+      await cmp.locator("header").click({ position: { x: 3, y: 3 } });
+      const buttons = [cmp.getByTestId("external-confirm"), cmp.getByTestId("external-override")];
+      const box = cmp.locator(".reply-composer textarea");
+      const wholeInside = async () => {
+        expect(await measure(page)).toEqual({ overflow: 0, outside: [] });
+        const card = (await page.getByTestId("task-reply-card").boundingBox())!;
+        for (const part of [box, ...buttons]) {
+          const at = await part.evaluate((el) => {
+            const { left, right, height } = el.getBoundingClientRect();
+            return { left, right, height, clipped: el.scrollWidth - el.clientWidth };
+          });
+          expect(at.left).toBeGreaterThanOrEqual(card.x);
+          expect(at.right).toBeLessThanOrEqual(card.x + card.width);
+          expect(at.height).toBeGreaterThan(20);
+          expect(at.clipped).toBe(0);
+        }
+        const answer = (await cmp.getByTestId("external-answer").boundingBox())!;
+        const typed = (await box.boundingBox())!;
+        expect(typed.y, "the box is under their answer").toBeGreaterThanOrEqual(answer.y + answer.height);
+        for (const button of buttons)
+          expect((await button.boundingBox())!.y, "the buttons are under the box").toBeGreaterThanOrEqual(typed.y + typed.height);
+      };
+      await expect(buttons[0]).toHaveText(language === "zh" ? "同意" : "Approve");
+      await expect(buttons[1]).toHaveText(language === "zh" ? "另行決定" : "Decide differently");
+      await wholeInside();
+      expect((await box.boundingBox())!.width, "room to type").toBeGreaterThan(150);
+      await box.fill("x".repeat(160));
+      await wholeInside();
+      await buttons[1].click();
+      await expect(box).toHaveValue("x".repeat(160));
+      await expect(cmp.getByTestId("reply-option")).toHaveCount(2);
+      expect(await measure(page)).toEqual({ overflow: 0, outside: [] });
+    });
+  }
+
+  test(`width ${width}: what the owner added stays inside a settled card, folded and open`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const long = "x".repeat(160);
+    const now = Date.now() / 1000;
+    const cmp = await mount(
+      <ExternalAnsweredCardStory
+        over={{
+          status: "answered",
+          answeredTs: now - 30,
+          external: { waitingFor: "Amy", allowAttachments: false, answeredTs: now - 90, link: null, ownerAdded: true },
+          answer: { optionIdxs: null, text: long, replyExcerpt: long, attachments: [] },
+        }}
+      />,
+    );
+    await cmp.getByTestId("task-reply-card-expand").click();
+    await expect(cmp.getByTestId("owner-addition")).toContainText("你的補充");
+    await expect(cmp.getByTestId("owner-addition-quote")).toBeVisible();
+    expect(await measure(page)).toEqual({ overflow: 0, outside: [] });
+    await cmp.getByTestId("task-reply-card-collapse").click();
+    await expect(cmp.locator(".task-reply-card__collapsed-answer")).toContainText("你的補充");
+    expect(await measure(page)).toEqual({ overflow: 0, outside: [] });
+  });
+}
 
 test("selecting text in the window past its edge keeps the window, what was typed and the card open", async ({ mount, page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });

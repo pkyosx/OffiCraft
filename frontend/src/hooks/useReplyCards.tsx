@@ -108,6 +108,7 @@ import {
 import type {
   ReplyCardRow,
   ReplyCardWriteReceipt,
+  ReplyCardAdditionInput,
   ReplyCardAnswerInput,
   ReplyCardExternalPatch,
   ReplyCardExternalReceipt,
@@ -122,6 +123,7 @@ import {
   withoutExternalLink,
   withoutExternalSide,
 } from "../lib/replyCardReceipt";
+import { dropAdditionsExceptOf } from "../lib/chatDraftStore";
 import { awaitsConfirmation, awaitsExternal } from "../lib/externalCard";
 import { turnReplyCardExternal } from "../lib/turnReplyCardExternal";
 import { MAX_TIMEOUT_MS } from "./useNowSeconds";
@@ -151,7 +153,7 @@ interface UseReplyCards {
   /** Stop the link of a card that has been answered, settled or not. */
   revokeExternalLink: (id: string) => Promise<void>;
   /** Pass an external person's answer on to the member. */
-  confirmExternal: (id: string, answeredTs: number) => Promise<void>;
+  confirmExternal: (id: string, answeredTs: number, addition?: ReplyCardAdditionInput) => Promise<void>;
   /** Waiting cards the owner put aside with 延後, soonest back first. A card
    * moves back into `waiting` by itself at its `snoozedUntilTs`. */
   snoozed: ReplyCardRow[];
@@ -322,6 +324,7 @@ function useReplyCardsState(): UseReplyCards {
           );
         }
       }
+      dropAdditionsExceptOf(new Set(w.map((c) => c.id)));
       setWaiting(next);
       setClock(Date.now() / 1000);
       setNextChangeTs(counts.waitingNextChangeTs ?? null);
@@ -615,8 +618,8 @@ function useReplyCardsState(): UseReplyCards {
   }, []);
 
   const confirmExternal = useCallback(
-    async (id: string, answeredTs: number) => {
-      adoptWrite(await api.confirmExternalAnswer(id, answeredTs));
+    async (id: string, answeredTs: number, addition?: ReplyCardAdditionInput) => {
+      adoptWrite(await api.confirmExternalAnswer(id, answeredTs, addition));
     },
     [adoptWrite]
   );

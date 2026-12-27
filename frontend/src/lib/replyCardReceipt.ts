@@ -29,9 +29,9 @@ import type {
 
 /** The receipt carries no `secret` block, so the transition is read off it here;
  * the surfaces re-read the card for the deadline it just fixed. An empty answer
- * only ever comes from a provide: the answer route refuses one. No answer at all
- * is the external person's, confirmed: `external` says what that one was, when
- * the caller knows. */
+ * only ever comes from a provide: the answer route refuses one. No answer at all,
+ * or one that only adds, is the external person's, confirmed: `external` says what
+ * that one was, when the caller knows. */
 function secretAfterWrite(
   before: ReplyCardSecretView | null | undefined,
   receipt: ReplyCardWriteReceipt,
@@ -42,7 +42,7 @@ function secretAfterWrite(
     return { ...before, state: "expired", expiresTs: null };
   }
   if (receipt.status !== "answered") return before;
-  const answer = receipt.answer;
+  const answer = receipt.ownerAdded ? null : receipt.answer;
   if (!answer && !external) return before;
   const worded = answer
     ? !!answer.text || (answer.optionIdxs?.length ?? 0) > 0 || (answer.attachments?.length ?? 0) > 0
@@ -89,12 +89,15 @@ export function mergeReplyCardWrite(
   };
 }
 
-/** Voiding ends the link with the card; an answered card's link goes on. */
+/** Voiding ends the link with the card; an answered card's link goes on. Every
+ * write replaces the whole answer, so an earlier addition goes with it. */
 function externalAfterWrite(
   before: Pick<ReplyCardRow, "external">,
   receipt: ReplyCardWriteReceipt,
 ): Pick<ReplyCardRow, "external"> {
-  const kept = { external: before.external };
+  if (!before.external) return { external: before.external };
+  const { ownerAdded: _, ...settings } = before.external;
+  const kept = { external: { ...settings, ...(receipt.ownerAdded ? { ownerAdded: receipt.ownerAdded } : {}) } };
   return receipt.status === "expired" ? withoutExternalLink(kept) : kept;
 }
 
@@ -118,6 +121,7 @@ export function mergeReplyCardExternal<T extends Pick<ReplyCard, "external">>(
   return {
     ...before,
     external: {
+      ...before.external,
       waitingFor: write.waitingFor ?? before.external?.waitingFor ?? "",
       allowAttachments: write.allowAttachments ?? before.external?.allowAttachments ?? false,
       link: receipt.link,
@@ -143,7 +147,7 @@ export function mergeReplyCardRowWrite(
     expiredTs: receipt.expiredTs,
     // Answering or expiring clears a snooze server-side.
     snoozedUntilTs: null,
-    ownerAnswered: receipt.answer !== null,
+    ownerAnswered: receipt.answer !== null && !receipt.ownerAdded,
     ...externalAfterWrite(before, receipt),
     ...(before.secret ? { secret: secretAfterWrite(before.secret, receipt) } : {}),
   };

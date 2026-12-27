@@ -669,6 +669,29 @@ describe("RepliesPage", () => {
     expect(card.querySelector('[data-testid="outgoing-resend"]')).not.toBeNull();
   });
 
+  it("回覆這段 on a card under review quotes into the addition box, and after 另行決定 into the answer box", async () => {
+    __injectMockReplyCard(
+      mkCard({
+        body: "收件人寫在附件裡",
+        external: { waitingFor: "Amy", allowAttachments: false, answeredTs: Date.now() / 1000 - 60, link: null },
+        externalAnswer: { optionIdxs: [0], text: "", attachments: [], secretProvided: false },
+      })
+    );
+    const { findAllByTestId, getByPlaceholderText, getByTestId } = renderPage();
+    const [card] = await findAllByTestId("waiting-card");
+    await openCards();
+    const quote = () => card.querySelector('[data-testid="reply-composer-quote"]')?.textContent;
+
+    quoteStartOf(card.querySelector(".reply-card__body")!, 3);
+    expect(quote()).toBe("引用原文收件人");
+    expect(document.activeElement).toBe(getByPlaceholderText("補充說明（選填）…"));
+
+    fireEvent.click(getByTestId("external-override"));
+    quoteStartOf(card.querySelector(".reply-card__body")!, 2);
+    expect(quote()).toBe("引用原文收件");
+    expect(document.activeElement).toBe(getByPlaceholderText("或直接打字改寫回覆…"));
+  });
+
   it("answering via the typed composer closes the card with the free text as the answer, quoting the passage selected from the question", async () => {
     __injectMockReplyCard(mkCard({ body: "收件人寫在附件裡" }));
     const { findAllByTestId, findByTestId, getByPlaceholderText } =

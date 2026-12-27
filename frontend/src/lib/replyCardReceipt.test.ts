@@ -126,6 +126,26 @@ describe("an external card's own transitions", () => {
     expect(merged.secret).toMatchObject({ state: "replied" });
   });
 
+  it("an addition leaves the outside answer standing, on the card and on its row, until the owner answers instead", () => {
+    const added = { optionIdxs: null, text: "10 張", attachments: [] };
+    const confirmedWith = receipt({ answer: added, ownerAdded: true });
+    const provided = { ...words, optionIdxs: null, secretProvided: true };
+    const merged = mergeReplyCardWrite({ ...card(waiting), external, externalAnswer: provided }, confirmedWith);
+    expect(merged).toMatchObject({ answer: added, external: { ...external, ownerAdded: true } });
+    expect(merged.secret).toEqual({ ...waiting, state: "provided", providedTs: 50 });
+
+    const row = { id: "rc-1", from: "mira", kind: "decision", summary: "s", status: "waiting", createdTs: 1, answeredTs: null, external } as const;
+    const settledRow = mergeReplyCardRowWrite(row, confirmedWith);
+    expect(settledRow).toMatchObject({ ownerAnswered: false, external: { ownerAdded: true } });
+
+    const renamed = mergeReplyCardExternal(merged, { id: "rc-1", link: external.link }, { waitingFor: "Bo" });
+    expect(renamed.external).toEqual({ ...external, waitingFor: "Bo", ownerAdded: true });
+
+    const instead = receipt({ answer: { optionIdxs: [0], text: "", attachments: [] } });
+    expect(mergeReplyCardWrite(merged, instead).external).toEqual(external);
+    expect(mergeReplyCardRowWrite(settledRow, instead)).toMatchObject({ ownerAnswered: true, external });
+  });
+
   it("a settled one can still change: its link may end, and whom it waits for is never fixed", () => {
     expect(settledCardMayStillChange({ ...card(null), status: "answered", external })).toBe(true);
     expect(

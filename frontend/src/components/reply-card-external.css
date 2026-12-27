@@ -130,6 +130,11 @@
 .reply-external__input.chat__input:focus {
   border-color: var(--color-accent);
 }
+/* Only there to catch presses: its children lay out as the card's own. */
+.reply-external__swap {
+  display: contents;
+}
+
 .reply-external__decide {
   display: flex;
   flex-wrap: wrap;

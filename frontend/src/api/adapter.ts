@@ -403,6 +403,9 @@ export interface ReplyCardExternalView {
   answeredTs: number | null;
   /** Null unless the link works right now. */
   link: string | null;
+  /** The owner confirmed the external answer and added to it: the card's `answer`
+   * then holds only the addition. Absent otherwise. */
+  ownerAdded?: true;
 }
 
 /** The parts of one answer as a page shows it. */
@@ -581,9 +584,9 @@ export interface ReplyCard {
   secret?: ReplyCardSecretView | null;
   /** Present only on an external card. */
   external?: ReplyCardExternalView | null;
-  /** What the external person answered. It is the card's answer only while
-   * `answer` is null: once the owner answers instead, `answer` holds that and
-   * this stays for the owner to read. */
+  /** What the external person answered. It is the card's answer while `answer` is
+   * null or only adds to it (`external.ownerAdded`): once the owner answers
+   * instead, `answer` holds that and this stays for the owner to read. */
   externalAnswer?: ReplyCardExternalAnswerView | null;
 }
 
@@ -627,7 +630,8 @@ export interface ReplyCardRow {
   secret?: ReplyCardSecretView | null;
   /** Present only on an external card. */
   external?: ReplyCardExternalView | null;
-  /** The answer is the owner's own, not one he confirmed for someone outside.
+  /** The answer is the owner's own, not one he confirmed for someone outside,
+   * whether or not he added to it.
    * Absent on hand-built rows, where it reads as false. */
   ownerAnswered?: boolean;
 }
@@ -652,6 +656,8 @@ export interface ReplyCardWriteReceipt {
   answer: ReplyCardAnswer | null;
   answeredTs: number | null;
   expiredTs: number | null;
+  /** `answer` only adds to the external answer this write confirmed. */
+  ownerAdded?: true;
 }
 
 /** The LIGHT task reference riding a reply card that names a task (wire
@@ -688,6 +694,10 @@ export interface ReplyCardAnswerInput {
   replyExcerpt?: string;
   attachments?: ChatAttachmentInput[];
 }
+
+/** What the owner adds to an external answer he confirms: an answer without
+ * options. A `replyExcerpt` alone is refused (400). */
+export type ReplyCardAdditionInput = Omit<ReplyCardAnswerInput, "optionIdxs">;
 
 /** Mirrors `ReplyCardCountDTO`. `waiting` drives the nav badge; `answered` +
  * `expired` are the recently-answered / recently-expired (24h) counts. */
@@ -2827,8 +2837,14 @@ export interface Api {
   /** Confirm the external person's answer, which hands it to the member
    * (`POST /api/reply-cards/{id}/external-answer/confirm`). `answeredTs` is
    * `external.answeredTs` of the card on the owner's screen: 409 when that person
-   * changed the answer since, has not answered yet, or the card no longer waits. */
-  confirmExternalAnswer(id: string, answeredTs: number): Promise<ReplyCardWriteReceipt>;
+   * changed the answer since, has not answered yet, or the card no longer waits.
+   * With `addition` the member reads both, and the owner's words win where the two
+   * differ; the person outside never learns of it. */
+  confirmExternalAnswer(
+    id: string,
+    answeredTs: number,
+    addition?: ReplyCardAdditionInput,
+  ): Promise<ReplyCardWriteReceipt>;
   /** The `secret` value that person provided, for the owner to look at before
    * confirming it (`POST /api/reply-cards/{id}/external-answer/secret/reveal`);
    * looking changes nothing. 🔴 Untrusted, and a secret: keep it in the state of

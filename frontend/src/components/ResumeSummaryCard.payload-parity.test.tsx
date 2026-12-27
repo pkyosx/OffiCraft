@@ -970,6 +970,21 @@ describe("ResumeSummaryCard renders the SAME snapshot the agent receives", () =>
     expect(
       u.getAllByTestId("mp-resume-card-option").map((o) => o.getAttribute("data-picked")),
     ).toEqual(["false", "true"]);
+    expect(u.queryByTestId("mp-resume-card-answer-text")).toBeNull();
+  });
+
+  it("names the owner's words beside an outside answer an addition to it", async () => {
+    const snapshot = structuredClone(WIRE);
+    const card = snapshot.chat![0].card!;
+    card.answer_option_idxs = null;
+    card.answer_text = "at most 10 chairs";
+    card.external_answer = { notice: "Written by someone outside.", option_idxs: [1], text_chars: 0, attachments: 0, secret_provided: false };
+    OVERRIDE.value = toMemberResumeSummary(snapshot);
+    const u = await open();
+    expect(txt(u.getByTestId("mp-resume-card-answer-text"))).toBe(`${zh.replies.additionTag} at most 10 chairs`);
+    expect(
+      u.getAllByTestId("mp-resume-card-option").map((o) => o.getAttribute("data-picked")),
+    ).toEqual(["false", "true"]);
   });
 
   it("keeps every section NAMED even while its body is folded away", async () => {

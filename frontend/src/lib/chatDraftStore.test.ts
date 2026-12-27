@@ -26,6 +26,8 @@ import {
   clearChatDraft,
   getChatDraft,
   openDraftAttachErrorScope,
+  moveChatDraft,
+  replyCardAdditionDraftKey,
   replyCardAnswerDraftKey,
   restoreChatDraft,
   getChatDraftAttachments,
@@ -149,6 +151,21 @@ describe("chatDraftStore", () => {
       replyExcerpt: undefined,
       quote: "原本的引用",
     });
+  });
+
+  it("moves a whole draft to another key, behind what that one already holds", () => {
+    const from = replyCardAdditionDraftKey("rc-1");
+    const to = replyCardAnswerDraftKey("rc-1");
+    const file = (key: string) => ({ key, file: new Blob(), previewUri: "", filename: key, size: 1, isImage: false });
+    restoreChatDraft(from, { text: "不要", attachments: [file("a")], quote: "段落" });
+    moveChatDraft(from, to);
+    expect(getChatDraft(from)).toBeUndefined();
+    expect(getChatDraft(to)).toEqual({ text: "不要", attachments: [file("a")], quote: "段落" });
+    restoreChatDraft(from, { text: "用白室", attachments: [file("b")] });
+    moveChatDraft(from, to);
+    expect(getChatDraft(to)).toEqual({ text: "不要\n用白室", attachments: [file("a"), file("b")], quote: "段落" });
+    moveChatDraft(from, to);
+    expect(getChatDraft(to)?.text, "nothing to move").toBe("不要\n用白室");
   });
 
   it("drops a draft key's notice when its last composer closes, and leaves a chat room's notice to the chat page", async () => {

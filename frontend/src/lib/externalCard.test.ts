@@ -5,7 +5,11 @@ import {
   awaitsConfirmation,
   awaitsExternal,
   externalBaseUrl,
+  ownerAdditionOf,
+  ownerAnswerOf,
   replyCardActionKeys,
+  rowFactsOf,
+  standingExternalAnswer,
 } from "./externalCard";
 
 const ASKED: ReplyCardExternalView = {
@@ -41,6 +45,24 @@ describe("whose card it is, and whom it waits for", () => {
     expect(answererOf(card)).toBe(answerer);
     expect(awaitsExternal(card)).toBe(waitsFor === "them");
     expect(awaitsConfirmation(card)).toBe(waitsFor === "confirmation");
+  });
+});
+
+describe("whose words a settled card holds", () => {
+  const theirs = { optionIdxs: [1], text: "", attachments: [], secretProvided: false };
+  const owners = { optionIdxs: null, text: "10 chairs", attachments: [] };
+  it.each([
+    ["confirmed", { answer: null, external: ANSWERED }, { standing: theirs, addition: null, own: null }],
+    ["confirmed with an addition", { answer: owners, external: { ...ANSWERED, ownerAdded: true } }, { standing: theirs, addition: owners, own: null }],
+    ["answered by the owner instead", { answer: owners, external: ANSWERED }, { standing: null, addition: null, own: owners }],
+  ] as const)("%s", (_name, card, want) => {
+    expect({
+      standing: standingExternalAnswer({ ...card, externalAnswer: theirs } as never),
+      addition: ownerAdditionOf(card as never),
+      own: ownerAnswerOf(card as never),
+    }).toEqual(want);
+    const facts = rowFactsOf({ status: "answered", ...card } as never);
+    expect(answererOf(facts)).toBe(want.own ? "me" : "external");
   });
 });
 
