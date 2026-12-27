@@ -4,8 +4,9 @@ import type { Dict } from "../i18n/locales/zh";
 import { formatBytes } from "../lib/bytes";
 import { formatDuration } from "../lib/duration";
 import type { MachineDiskUsageCategoryView, MachineDiskUsageView } from "../types";
-import { ChevronDownIcon } from "./icons";
+import { BroomIcon, FileTextIcon } from "./icons";
 import { TitleWithInfo } from "./InfoHint";
+import { RuntimeActionMenu } from "./RuntimeActionMenu";
 import "./disk-usage.css";
 
 const TOP_MEMBERS = 5;
@@ -34,8 +35,13 @@ function segmentOf(key: string): string {
 export interface DiskUsageCellProps {
   /** The machine's `diskUsage`; null or undefined reads as never measured. */
   usage: MachineDiskUsageView | null | undefined;
+  online: boolean;
+  /** The roster has loaded and has no assistant to ask. */
+  noAssistant: boolean;
   /** Opens the machine's detail dialog, where the breakdown lives. */
   onOpen: () => void;
+  /** Has the system ask the assistant to clean this machine up. */
+  onClean: () => void;
 }
 
 interface Row {
@@ -50,40 +56,34 @@ interface Row {
   segment?: string;
 }
 
-/** A machine's OffiCraft disk total in the 磁碟 column. Clicking it opens the
- * machine's detail dialog; never measured reads 尚未量測 and opens nothing. */
-export function DiskUsageCell({ usage, onOpen }: DiskUsageCellProps) {
+/** A machine's OffiCraft disk total in the 磁碟 column, as the trigger of its
+ * menu: 詳細內容 and 清理. */
+export function DiskUsageCell({ usage, online, noAssistant, onOpen, onClean }: DiskUsageCellProps) {
   const { t } = useI18n();
   const d = t.monitor.diskUsage;
-
-  if (!usage) {
-    return (
-      <span className="disk-usage__unmeasured" data-testid="disk-usage-unmeasured">
-        {d.notMeasured}
-      </span>
-    );
-  }
-
-  const totalText = usage.totalBytes === null ? t.monitor.dash : formatBytes(usage.totalBytes);
+  const totalText = !usage ? d.notMeasured : usage.totalBytes === null ? t.monitor.dash : formatBytes(usage.totalBytes);
+  // The server refuses the same cases (disk_cleanup_ask.go).
+  const measured = !!usage && usage.measuredAt !== null && usage.totalBytes !== null;
+  const cleanBlocked = noAssistant ? d.cleanNoAssistant : !online ? d.cleanOffline : !measured ? d.cleanNotMeasured : undefined;
   return (
-    <span className="disk-usage">
-      <button
-        type="button"
-        className="disk-usage__trigger"
-        aria-label={`${d.open} ${totalText}`}
-        aria-haspopup="dialog"
-        data-testid="disk-usage-trigger"
-        onClick={(e) => {
-          e.stopPropagation();
-          onOpen();
-        }}
-      >
-        {totalText}
-        <span className="disk-usage__chevron" aria-hidden="true">
-          <ChevronDownIcon size={12} />
-        </span>
-      </button>
-    </span>
+    <RuntimeActionMenu
+      label={[d.column, totalText, t.monitor.runtimeLogin.menuLabel].join(" ")}
+      testIdPrefix="disk-usage"
+      alignEnd
+      items={[
+        { key: "detail", label: d.open, icon: <FileTextIcon size={14} />, onSelect: onOpen },
+        {
+          key: "clean",
+          label: d.clean,
+          icon: <BroomIcon size={14} />,
+          disabled: cleanBlocked !== undefined,
+          disabledReason: cleanBlocked,
+          onSelect: onClean,
+        },
+      ]}
+    >
+      <span className={usage ? "disk-usage__total" : "disk-usage__unmeasured"}>{totalText}</span>
+    </RuntimeActionMenu>
   );
 }
 

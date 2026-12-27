@@ -205,6 +205,8 @@ export interface Messages {
   monitorMeasuredAgo: (age: string) => string;
   // ── monitor › machines › disk usage ──
   monitorDiskOtherMembers: (count: number) => string;
+  monitorDiskCleanAction: (machine: string) => string;
+  monitorDiskCleanNext: (assistant: string) => string;
   monitorLimitReached: (resetsAt: number | null, now: number) => string;
   monitorAutoCompactWindowHint: (window: number, expected: number) => string;
   // ── monitor › machines ──
@@ -241,6 +243,12 @@ export interface Messages {
   docSize: (size: number) => string;
   deleteManualConfirm: (key: string) => string;
   manualEditSection: (section: string) => string;
+  // ── a button that hands work to the assistant ──
+  /** `next` is a full sentence: what the assistant does next. */
+  assistantAskSent: (assistant: string, action: string, next: string) => string;
+  /** `reason` is why it was not sent again, without its final punctuation. */
+  assistantAskAlreadySent: (assistant: string, action: string, reason: string) => string;
+  assistantAskFailed: (reason: string) => string;
   // ── profile menu › end-to-end protection › channel encryption ──
   channelAskAssistant: (assistant: string) => string;
   channelAskSent: (assistant: string) => string;
@@ -375,6 +383,8 @@ export function makeMessages(t: Dict, language: Lang): Messages {
       `${mon.measuredAgoLead} ${age} ${mon.measuredAgoTail}`,
     monitorDiskOtherMembers: (count) =>
       `${mon.diskUsage.othersLead}${count}${count === 1 ? mon.diskUsage.othersTailOne : mon.diskUsage.othersTailMany}`,
+    monitorDiskCleanAction: (machine) => `${mon.diskUsage.cleanActionLead}${machine}`,
+    monitorDiskCleanNext: (assistant) => `${assistant}${mon.diskUsage.cleanNextTail}`,
     monitorLimitReached: (resetsAt, now) =>
       resetsAt === null
         ? mon.limitReached
@@ -871,6 +881,16 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     // Reports the longer side's line count, the only number the refused diff
     // still knows (lib/lineDiff returns the counts even when it declines).
     diffTooLarge: (lines) => `${diff.tooLargeLead}${lines}${diff.tooLargeTail}`,
+    assistantAskSent: (assistant, action, next) =>
+      `${t.assistantAsk.sentLead}${assistant}${t.assistantAsk.sentMid}${action}${t.assistantAsk.sentEnd}${next}`,
+    assistantAskAlreadySent: (assistant, action, reason) => {
+      const a = t.assistantAsk;
+      const tail = `${a.alreadySentMid}${reason}${a.alreadySentTail}`;
+      if (language !== "zh") return `${assistant}${a.alreadySentLead}${action}${tail}`;
+      const gap = /[A-Za-z0-9]$/.test(action) ? " " : "";
+      return `${action}${gap}${a.alreadySentLead}${assistant}${tail}`;
+    },
+    assistantAskFailed: (reason) => `${t.assistantAsk.failedLead}${reason}`,
     channelAskAssistant: (assistant) => `${ch.askAssistantLead}${assistant}${ch.askAssistantTail}`,
     channelAskSent: (assistant) => `${ch.askSentLead}${assistant}${ch.askSentMid}${assistant}${ch.askSentTail}`,
     channelAskAlreadySent: (assistant) => `${ch.askAlreadySentLead}${assistant}${ch.askAlreadySentTail}`,

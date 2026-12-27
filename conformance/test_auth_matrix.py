@@ -1488,6 +1488,13 @@ MATRIX: dict[str, Route] = {
     ),
     # Runtime upgrade: the same offline-warden 409 on start, and a read of an
     # upgrade that does not exist is 404.
+    # The scratch machine is offline, so the one caller the floor admits is
+    # answered 409 and nothing is sent.
+    "POST /api/machines/{machine_id}/disk-cleanup/ask-assistant": Route(
+        requires="owner",
+        overrides={"owner": 409},
+        path=lambda ctx, _i: f"/api/machines/{ctx.machine_id}/disk-cleanup/ask-assistant",
+    ),
     "POST /api/machines/{machine_id}/runtime-upgrade": Route(
         requires="admin_agent",
         overrides={"owner": 409, "admin_agent": 409},
