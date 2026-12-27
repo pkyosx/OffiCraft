@@ -27,6 +27,8 @@ import type { ChatMessage } from "../api/adapter";
 // hook) so the component's anchoring/bookkeeping sees a real state commit.
 let initialMessages: ChatMessage[] = [];
 let olderPage: ChatMessage[] = [];
+// New messages that land in the same commit as the older page.
+let arrivingWithOlder: ChatMessage[] = [];
 let hasMore = true;
 let loadOlderCalls = 0;
 // Optional test hook run inside loadOlder BEFORE the prepend commits (used to
@@ -49,7 +51,7 @@ vi.mock("../hooks/useChat", () => ({
         loadOlderCalls += 1;
         if (hangLoadOlder) return new Promise<void>(() => {});
         onLoadOlder?.();
-        setMsgs((prev) => [...olderPage, ...prev]);
+        setMsgs((prev) => [...olderPage, ...prev, ...arrivingWithOlder]);
       },
     };
   },
@@ -128,6 +130,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   initialMessages = [];
   olderPage = [];
+  arrivingWithOlder = [];
   hasMore = true;
   loadOlderCalls = 0;
   onLoadOlder = null;
@@ -497,6 +500,33 @@ describe("scroll-top history loading", () => {
       container.querySelector("[data-testid='chat-new-msg-preview']"),
     ).toBeNull();
     expect(container.querySelector(".chat__unread-divider")).toBeNull();
+  });
+
+  it("在底部時,只有更早的訊息落地不跟到底,同時有新訊息落地才跟", async () => {
+    const landOlderPage = async () => {
+      initialMessages = [mkMsg("c2", "b", "owner", 2000)];
+      olderPage = [mkMsg("c1", "b", "owner", 1000)];
+      const { container, unmount } = renderChat();
+      const list = container.querySelector(".chat__messages")!;
+      // 內容只比面板高 50px:在頂端也算在底部。
+      setScrollGeometry(list, {
+        scrollHeight: 250,
+        clientHeight: 200,
+        scrollTop: 0,
+      });
+      const follow = vi.fn();
+      Element.prototype.scrollIntoView = follow;
+      await act(async () => {
+        fireEvent.scroll(list);
+      });
+      expect(list.querySelector('[data-msg-id="c1"]')).not.toBeNull();
+      unmount();
+      return follow.mock.calls.length;
+    };
+
+    expect(await landOlderPage()).toBe(0);
+    arrivingWithOlder = [mkMsg("c3", "b", "owner", 3000)];
+    expect(await landOlderPage()).toBe(1);
   });
 
   it("hasMore=false shows the 已到最早訊息 marker and never loads", async () => {

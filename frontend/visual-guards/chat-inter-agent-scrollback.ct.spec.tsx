@@ -237,6 +237,39 @@ test("檢視畫面開著時往上轉滾輪載入更早的訊息,檢視畫面不�
   ).toBeLessThanOrEqual(2);
 });
 
+// 內容只比面板高一點點時,捲到最頂仍在「離底 80px 以內」,而 scrollTop 是 0 時
+// 瀏覽器的 scroll anchoring 不補位:兩件事都要對,那一列才會留在原處。
+test("內容只比面板高一點點時捲到最頂,更早的訊息落地後那一列留在原處", async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mount(<ChatInterAgentScrollbackStory heightPx={480} olderLatencyMs={1500} />);
+  const box = page.locator(".chat__messages");
+  const rows = page.locator("[data-msg-id]");
+  await expect(page.locator(".chat__msg")).toHaveCount(2);
+  const rowsBefore = await rows.count();
+  const overflow = await box.evaluate((el) => el.scrollHeight - el.clientHeight);
+  expect(overflow, "這個情境要求內容比面板高,但不到 80px").toBeGreaterThan(0);
+  expect(overflow, "這個情境要求內容比面板高,但不到 80px").toBeLessThan(80);
+
+  await box.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await page.waitForTimeout(300);
+  expect(await rows.count(), "這一格必須在那一頁落地之前量到").toBe(rowsBefore);
+  expect(await box.evaluate((el) => el.scrollTop)).toBe(0);
+  const before = await rowTop(page, NORMAL_ATTACHMENT);
+
+  await waitForOlderPage(page, rowsBefore);
+
+  const after = await rowTop(page, NORMAL_ATTACHMENT);
+  expect(
+    Math.abs(after - before),
+    `那一列被搬了 ${Math.round(after - before)}px(內容比面板高 ${overflow}px)`,
+  ).toBeLessThanOrEqual(2);
+});
+
 // 展開之後面板捲得動,檢視畫面蓋著時滾輪捲不到它,所以先往上捲到頂、在那一頁
 // 還沒落地時打開附件。先往下捲一下,是讓面板記得讀的人已經不在最底下。
 test("在展開的成員間對話裡開著附件時更早的訊息落地,檢視畫面不關、那一塊仍展開", async ({

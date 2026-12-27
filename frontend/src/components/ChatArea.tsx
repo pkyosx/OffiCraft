@@ -244,6 +244,9 @@ type ChatSession = {
   /** T-bf82 scrollback: the pre-fetch scroll-geometry snapshot an older-page
    * prepend restores from (null = no older page in flight/pending). */
   prependAnchor: { firstId: string; height: number } | null;
+  /** An older page landed in this commit; the scroll-position reactor consumes
+   * it. */
+  prependLanded: boolean;
   /** The UI-side in-flight lock over `useChat`'s own, so repeated scroll
    * events near the top cannot re-snapshot `prependAnchor` mid-flight.
    *
@@ -320,6 +323,7 @@ function freshChatSession(enterAtUnread: boolean): ChatSession {
     nearBottom: true,
     prevIds: new Set(),
     prependAnchor: null,
+    prependLanded: false,
     loadingOlder: false,
     initialPositioned: false,
     unreadRunOpen: false,
@@ -1161,6 +1165,7 @@ export function ChatArea({
       return;
     }
     session.prependAnchor = null;
+    session.prependLanded = true;
     for (let i = 0; i < idx; i++) session.prevIds.add(messages[i].id);
     const el = messagesRef.current;
     // 🔴 THE CURRENT POSITION, NOT THE ONE SNAPSHOTTED BEFORE THE FETCH (T-124,
@@ -1714,6 +1719,8 @@ export function ChatArea({
     const prev = session.prevIds;
     const fresh = messages.filter((m) => !prev.has(m.id));
     session.prevIds = new Set(messages.map((m) => m.id));
+    const onlyOlderLanded = session.prependLanded && fresh.length === 0;
+    session.prependLanded = false;
     if (session.nearBottom) {
       // 🔴 AN ANCHOR WINDOW WITH MORE BELOW IS NOT FOLLOWED (T-48, owner
       // rc-d2e1b69edc66 ①). `hasNewer` true means this thread is a window from
@@ -1727,7 +1734,11 @@ export function ChatArea({
       // what makes 「one gesture, one page」 true rather than decorative.
       // Every OTHER follow — the live tail, a message the owner just sent,
       // entry positioning — is unchanged.
-      if (!hasNewer) endRef.current?.scrollIntoView();
+      //
+      // ⚠️ Nor is an older page: when the thread is barely taller than the
+      // pane, its very top is still within NEAR_BOTTOM_PX of the bottom, so
+      // `nearBottom` holds for a reader who scrolled up to load that page.
+      if (!hasNewer && !onlyOlderLanded) endRef.current?.scrollIntoView();
       // Following the bottom = everything is being seen; any strip up is stale
       // (e.g. the owner just sent a reply, which force-follows), the newest
       // message is on screen, and the unread run — if one was open — is being
