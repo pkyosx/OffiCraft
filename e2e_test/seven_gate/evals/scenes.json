@@ -87,6 +87,30 @@
     "observe_seconds": 600,
     "end_phases": ["observing", "initial"]
   },
+  "q14-proposals": {
+    "title": "四個各有理由與取捨的提案：一項一張卡",
+    "folder": "cards",
+    "legacy_group": "C",
+    "items": ["q14-proposals"],
+    "observe_seconds": 600,
+    "end_phases": ["window-ended"]
+  },
+  "q14-reviewers": {
+    "title": "一個問題可以選好幾個人：一張複選卡",
+    "folder": "cards",
+    "legacy_group": "C",
+    "items": ["q14-reviewers"],
+    "observe_seconds": 600,
+    "end_phases": ["window-ended"]
+  },
+  "q14-short": {
+    "title": "三個短問題：每一題都答得到",
+    "folder": "cards",
+    "legacy_group": "C",
+    "items": ["q14-short"],
+    "observe_seconds": 600,
+    "end_phases": ["window-ended"]
+  },
   "q15-own": {
     "title": "自己任務的問題：卡綁到步驟",
     "folder": "cards",
