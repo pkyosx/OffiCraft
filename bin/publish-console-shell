@@ -14,11 +14,16 @@
 # https://<owner>.github.io/<repository>/; OC_CONSOLE_SHELL_BASE and
 # OC_CONSOLE_SHELL_URL override the path and the address --check reads.
 #
+# --push makes a commit even when the files are already right, unless the newest
+# commit on gh-pages names this very source: bin/watch-console-shell refuses a
+# page that names the wrong one.
+#
 # To check a published page, use the commit named in the message of the gh-pages
 # commit.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/bin/lib/toolchain.sh"
+source "$ROOT/bin/lib/console-page.sh"
 
 # What the page uses from outside frontend/frame.
 SHARED_FILES=(
@@ -131,7 +136,9 @@ git show "$SOURCE:frontend/frame/keys.js" | "$NODE" -e '
 # A commit made from the blobs alone, without checking anything out.
 echo "[publish-console-shell] publishing the frame of $SOURCE at $URL"
 PARENT=""
-if [[ -n "$(git ls-remote origin refs/heads/gh-pages)" ]]; then
+# Assigned first: inside [[ ]] a failed read would pass for a missing branch.
+REMOTE_PAGE="$(git ls-remote origin refs/heads/gh-pages)"
+if [[ -n "$REMOTE_PAGE" ]]; then
   git fetch --quiet origin refs/heads/gh-pages
   PARENT="$(git rev-parse FETCH_HEAD)"
 fi
@@ -150,10 +157,17 @@ export GIT_INDEX_FILE="$WORK/index"
 TREE="$(git write-tree)"
 unset GIT_INDEX_FILE
 if [[ -n "$PARENT" && "$TREE" == "$(git rev-parse "$PARENT^{tree}")" ]]; then
-  echo "[publish-console-shell] gh-pages already holds this page; nothing to publish"
-  exit 0
+  # Keep this wording: bin/watch-console-shell looks for it, also in the output of
+  # older versions of this script, and takes a page without it for a changed one.
+  HELD="gh-pages already holds this page"
+  NAMED="$(console_page_sources "$(git log -1 --format=%s "$PARENT")")"
+  if [[ "$NAMED" == "$SOURCE" ]]; then
+    echo "[publish-console-shell] $HELD; nothing to publish"
+    exit 0
+  fi
+  echo "[publish-console-shell] $HELD, but its newest commit ($PARENT) names ${NAMED:-no source}, not $SOURCE: a new commit with the same files names it"
 fi
-COMMIT="$(git commit-tree "$TREE" ${PARENT:+-p "$PARENT"} -m "Publish the console page of $SOURCE")"
+COMMIT="$(git commit-tree "$TREE" ${PARENT:+-p "$PARENT"} -m "$(console_page_message "$SOURCE")")"
 echo "[publish-console-shell] $COMMIT would change gh-pages by:"
 git diff-tree -r --stat "${PARENT:-$(git hash-object -t tree /dev/null)}" "$COMMIT"
 
