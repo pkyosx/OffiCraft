@@ -26,7 +26,6 @@ import type {
   BackupHealthView,
   SigningKeyView,
   ChannelStatusView,
-  ConsolePageView,
   ChannelMigrationAskOutcome,
   DiskCleanupAskOutcome,
   LoreCleanupAskOutcome,
@@ -3215,18 +3214,13 @@ export interface Api {
    * `healthy`.
    */
   getBackupHealth(): Promise<BackupHealthView>;
-  /** GET /api/channel/status — encrypted channel state for 頭像選單 › 端到端防護. */
+  /** GET /api/channel/status — encrypted channel state for 頭像選單 › 通道加密. */
   getChannelStatus(): Promise<ChannelStatusView>;
   /** POST /api/channel/enforce — turn enforce mode ON (owner only; must come
    * through the channel). A wrong password rejects with 401. Every older
    * credential dies, this session's too: the implementation stores the fresh
    * owner token it answers. There is no off. */
   enableChannelEnforce(currentPassword: string): Promise<void>;
-  /** POST /api/channel/console-page — whether browsers may join from the
-   * official page (owner only). Turning it off cuts off every browser that joined
-   * from it, this one too when it did. Rejects with 409 while enforce mode is
-   * off. */
-  setConsolePage(enabled: boolean): Promise<ConsolePageView>;
   /** POST /api/channel/migration/ask-assistant — ask the assistant to help
    * move what is left onto the channel (owner only). Rejects with the 409
    * ApiError when the roster has no assistant. */

@@ -51,7 +51,7 @@
 # thing that can exercise the version-stamp check, which reads `go version -m`).
 # It is resolved by absolute path the same way bin/ci.sh does it, because the
 # launchd autodeploy job runs with a minimal PATH. `node` is required too: the
-# fixture's console, programs and release are signed and checked by the real
+# fixture's programs and release are signed and checked by the real
 # scripts, with throwaway keys.
 set -uo pipefail
 
@@ -851,6 +851,7 @@ echo "builder=bin/build" > "$BUILD_WIRE"
 echo "OC_APP_VERSION=${OC_APP_VERSION:-unset}" >> "$BUILD_WIRE"
 echo "OC_BUILD_CROSS_PLATFORMS=${OC_BUILD_CROSS_PLATFORMS:-unset}" >> "$BUILD_WIRE"
 echo "OC_MEMBERS_DIST=${OC_MEMBERS_DIST:-none}" >> "$BUILD_WIRE"
+echo "OC_CONSOLE_DIST=${OC_CONSOLE_DIST:-none}" >> "$BUILD_WIRE"
 echo "build" >> "$ORDER_WIRE"
 SHORT="$(git -C "$R" rev-parse --short HEAD)"
 LDFLAGS="-s -w -X main.appVersion=${OC_APP_VERSION} -X main.buildSHA=${SHORT} -X main.keys=$FIXTURE_KEYS -X main.members=$FIXTURE_MEMBERS -X main.fault=${FIXTURE_FAULT:-}"
@@ -877,13 +878,8 @@ done
 # with -X main.buildSHA and verify_artifacts reads that stamp off the packaged
 # copy. A fixture that shipped an unstamped ocagent would make every E case here
 # fail for a reason none of them are about.
-# The check finds the signed console by its bytes, wherever they are in the
+# The check finds the member list by its bytes, wherever they are in the
 # binary, so appending does what go:embed does in the real build.
-if [[ -n "${OC_CONSOLE_DIST:-}" ]]; then
-  for server in ocserverd linux-amd64/ocserverd linux-arm64/ocserverd; do
-    [[ "$server" == "${FIXTURE_UNSIGNED:-}" ]] || cat "$OC_CONSOLE_DIST/console-bundle.signed" >> "$R/.deploy/$server"
-  done
-fi
 if [[ -n "${OC_MEMBERS_DIST:-}" ]]; then
   for server in ocserverd linux-amd64/ocserverd linux-arm64/ocserverd; do
     [[ "$server" == "${FIXTURE_NO_MEMBER_LIST:-}" ]] || cat "$OC_MEMBERS_DIST/members.signed" >> "$R/.deploy/$server"
@@ -929,14 +925,7 @@ chmod +x "$SRC/bin/build" "$SRC/bin/install.sh" "$SRC/bin/ci.sh"
 E_SHA="$(git -C "$SRC" rev-parse HEAD)"
 E_SHORT="$(git -C "$SRC" rev-parse --short HEAD)"
 E_TAG="v9.9.9-e2e"
-E_SEQUENCE="$(git -C "$SRC" show -s --format=%ct HEAD)"
-signed_console() { # signed_console <name> <key> [<sequence>] — a new built console, signed
-  mkdir -p "$WORK/$1/assets"
-  echo page > "$WORK/$1/index.html"; echo worker > "$WORK/$1/sw.js"; echo app > "$WORK/$1/assets/app.js"
-  OC_CONSOLE_FILES="$(node "$SCRIPTS/list-console-files.mjs" "$WORK/$1")" \
-    node "$SCRIPTS/sign-console-bundle.mjs" "${3:-$E_SEQUENCE}" "$WORK/$1/console-bundle.signed" < "$WORK/$2.pem" >/dev/null
-}
-signed_console console main || { echo "FATAL: could not sign the fixture's console" >&2; exit 2; }
+mkdir "$WORK/console"; echo page > "$WORK/console/index.html"
 # The programs of build-members, once per platform: every member of a platform is
 # the same file here.
 MEMBER_FLAGS="-X main.buildSHA=$E_SHORT -X main.signedRelease=1"
@@ -1135,6 +1124,8 @@ check "E0 the non-host platforms reached the build as OC_BUILD_CROSS_PLATFORMS" 
   "OC_BUILD_CROSS_PLATFORMS=linux/amd64 linux/arm64" "$(sed -n '3p' "$BUILD_WIRE")"
 check "E0 the signed programs reached the build as OC_MEMBERS_DIST" \
   "OC_MEMBERS_DIST=$WORK/members" "$(sed -n '4p' "$BUILD_WIRE")"
+check "E0 the given console reached the build as OC_CONSOLE_DIST" \
+  "OC_CONSOLE_DIST=$WORK/console" "$(sed -n '5p' "$BUILD_WIRE")"
 
 # E1 — the happy full arc.
 STATION_VERSION_JSON="{\"git_sha\":\"$E_SHORT\"}" STATION_HEALTH_RC=0 e2e
@@ -1151,20 +1142,10 @@ check "E1 it uploaded every tarball, install.sh, checksums.txt and release.signe
   "$(grep 'release create' "$GHWIRE" | grep -oE "$EOUT/[^ ]+" | sed 's|.*/||' | paste -sd' ' -)"
 check "E1 publish built nothing itself" "1" "$(grep -c '^build$' "$ORDER_WIRE")"
 
-# ── K: THE SIGNED CONSOLE ───────────────────────────────────────────────────
-echo "── K: the console's signature"
-signed_lines() { printf '%s\n' "$OUT" | grep 'signed console OK'; }
-
-check "K1 the given console and every platform's packaged server were checked against the commit's own public keys, the servers once more before the upload" \
-  "[release]   --console: signed console OK (3 files, sequence $E_SEQUENCE, key 1 of 2)
-[release]   officraft-$E_TAG-darwin-arm64: signed console OK (3 files, sequence $E_SEQUENCE, key 1 of 2)
-[release]   officraft-$E_TAG-linux-amd64: signed console OK (3 files, sequence $E_SEQUENCE, key 1 of 2)
-[release]   officraft-$E_TAG-linux-arm64: signed console OK (3 files, sequence $E_SEQUENCE, key 1 of 2)
-[release]   officraft-$E_TAG-darwin-arm64: signed console OK (3 files, sequence $E_SEQUENCE, key 1 of 2)
-[release]   officraft-$E_TAG-linux-amd64: signed console OK (3 files, sequence $E_SEQUENCE, key 1 of 2)
-[release]   officraft-$E_TAG-linux-arm64: signed console OK (3 files, sequence $E_SEQUENCE, key 1 of 2)" "$(signed_lines)"
+# ── K: WHAT THE RELEASE IS MADE FROM ────────────────────────────────────────
+echo "── K: the console, the programs and the keys"
 list_lines() { grep -E 'signed (members|release) list OK' <<<"$OUT"; }
-check "K1 so were the given programs, the list in every server and, before the upload, the list of the release's files" \
+check "K1 the given programs, the list in every server and, before the upload, the list of the release's files were checked against the commit's own public keys" \
   "[release]   --members: signed members list OK (9 files, key 1 of 2)
 [release]   officraft-$E_TAG-darwin-arm64: signed members list OK (9 files, key 1 of 2)
 [release]   officraft-$E_TAG-linux-amd64: signed members list OK (9 files, key 1 of 2)
@@ -1174,26 +1155,25 @@ check "K1 so were the given programs, the list in every server and, before the u
 [release]   officraft-$E_TAG-linux-amd64: signed members list OK (9 files, key 1 of 2)
 [release]   officraft-$E_TAG-linux-arm64: signed members list OK (9 files, key 1 of 2)" "$(list_lines)"
 
-signed_console by-spare spare
 cp -R "$WORK/members" "$WORK/members-by-spare"; sign_members members-by-spare spare
-E2E_CONSOLE="$WORK/by-spare" E2E_MEMBERS="$WORK/members-by-spare" E2E_KEY=spare e2e --no-settle
+E2E_MEMBERS="$WORK/members-by-spare" E2E_KEY=spare e2e --no-settle
 check "K2 a release signed with the spare key is published as well" "0 1" "$RC $(grep -c 'release create' "$GHWIRE")"
 
 E2E_CONSOLE="" e2e --no-settle
-check "K3 without a signed console build refuses, before asking GitHub or building anything" "2 " \
+check "K3 without a console build refuses, before asking GitHub or building anything" "2 " \
   "$RC $(cat "$GHWIRE" "$API_WIRE" "$BUILD_WIRE")"
 case "$OUT" in
-  *"build needs --console <dir> and --members <dir>, both signed"*"gh workflow run ci.yml --repo guard/fixture --ref main -f version=$E_TAG"*"--dry-run"*)
+  *"build needs --console <dir> and --members <dir>, the programs signed"*"gh workflow run ci.yml --repo guard/fixture --ref main -f version=$E_TAG"*"--dry-run"*)
     ok "K3 …and says what to do instead" ;;
   *) bad "K3 …and says what to do instead (out: $OUT)" ;;
 esac
 E2E_MEMBERS="" e2e --no-settle
 check "K3 without signed programs it refuses the same way" "2 1 " \
-  "$RC $(grep -cF 'build needs --console <dir> and --members <dir>, both signed' <<<"$OUT") $(cat "$GHWIRE" "$API_WIRE" "$BUILD_WIRE")"
+  "$RC $(grep -cF 'build needs --console <dir> and --members <dir>, the programs signed' <<<"$OUT") $(cat "$GHWIRE" "$API_WIRE" "$BUILD_WIRE")"
 E2E_CONSOLE="" E2E_MEMBERS="" e2e --dry-run
-check "K4 a dry run needs neither, and lets the build make both" "0 OC_MEMBERS_DIST=none" "$RC $(sed -n '4p' "$BUILD_WIRE")"
-check "K4 …and says that neither is signed" "1 1 0 0" \
-  "$(grep -c 'NO --console: the console in these artifacts is NOT signed' <<<"$OUT") $(grep -c 'NO --members: the member programs in these artifacts are NOT signed' <<<"$OUT") $(signed_lines | grep -c .) $(list_lines | grep -c .)"
+check "K4 a dry run needs neither, and lets the build make both" "0 OC_MEMBERS_DIST=none OC_CONSOLE_DIST=none" "$RC $(sed -n '4,5p' "$BUILD_WIRE" | paste -sd' ' -)"
+check "K4 …and says so, and that the programs are not signed" "1 1 0" \
+  "$(grep -c 'NO --console: the console in these artifacts was built here' <<<"$OUT") $(grep -c 'NO --members: the member programs in these artifacts are NOT signed' <<<"$OUT") $(list_lines | grep -c .)"
 reset_wires; release_run publish --no-settle
 check "K4 publish refuses what a dry run left, before asking GitHub or uploading anything" "2 1 " \
   "$RC $(grep -cF "$EOUT holds no release.signed: a release without it would be refused by every station. Nothing was built or published." <<<"$OUT") $(cat "$GHWIRE" "$API_WIRE")"
@@ -1201,37 +1181,8 @@ reset_wires; release_run publish --console "$WORK/console" --no-settle
 check "K4 publish takes no console: it builds nothing" "2 1 " \
   "$RC $(grep -cF -- '--console and --members belong to build, or to publish --dry-run.' <<<"$OUT") $(cat "$GHWIRE" "$API_WIRE")"
 
-signed_console by-other other
-signed_console other-commit main 5
-signed_console changed main;  echo evil > "$WORK/changed/assets/app.js"
-signed_console missing main;  mv "$WORK/missing/assets/app.js" "$WORK/missing-app.js"
-signed_console extra main;    echo evil > "$WORK/extra/assets/extra.js"
-signed_console linked main;   ln -s "$WORK/main.pem" "$WORK/linked/assets/key"
-signed_console unsigned main; mv "$WORK/unsigned/console-bundle.signed" "$WORK/unsigned-list"
-while IFS='|' read -r console what said; do
-  E2E_CONSOLE="$WORK/$console" e2e --no-settle
-  named_failure "K5 $what" signed-console "$RC" "$OUT"
-  check "K5 …says why, before anything is built or uploaded" "1 " \
-    "$(grep -cF -- "$said" <<<"$OUT") $(cat "$GHWIRE" "$BUILD_WIRE")"
-done <<EOF
-by-other|a key whose public half the commit does not list|--console: none of the 2 public keys in frontend/frame/keys.js made this signature
-other-commit|a sequence that is not the commit's time|--console: the signed sequence is 5, not $E_SEQUENCE
-changed|a file that was changed after signing|--console: these files are not the signed ones: /assets/app.js (changed)
-missing|a signed file that is missing|--console: these files are not the signed ones: /assets/app.js (missing)
-extra|a file nobody signed|--console: these files are not the signed ones: /assets/extra.js (not signed)
-linked|a link|assets/key is not a regular file
-unsigned|a console without a signature|--console: the folder has no console-bundle.signed
-EOF
 E2E_CONSOLE="$WORK/nowhere" e2e --no-settle
 check "K5 a folder that does not exist is refused by its name" "2 1" "$RC $(grep -cF -- "--console '$WORK/nowhere' is not a folder." <<<"$OUT")"
-
-FIXTURE_UNSIGNED=linux-arm64/ocserverd e2e --no-settle
-named_failure "K6 one platform's server without a signed console" signed-console "$RC" "$OUT"
-case "$OUT" in
-  *"officraft-$E_TAG-linux-arm64: the server holds 0 signed consoles instead of one"*) ok "K6 …and names that platform" ;;
-  *) bad "K6 …and names that platform (out: $(tail -c 400 <<<"$OUT"))" ;;
-esac
-check "K6 …and nothing was uploaded" "" "$(cat "$GHWIRE")"
 
 # ── M: THE SIGNED MEMBER PROGRAMS ───────────────────────────────────────────
 echo "── M: the member programs' signature"
@@ -1240,7 +1191,6 @@ changed_members m-other;    sign_members m-other other
 changed_members m-changed;  echo x >> "$WORK/m-changed/linux-amd64/ocagent"
 changed_members m-anchor;   echo x >> "$WORK/m-anchor/linux-amd64/officraft"
 changed_members m-unsigned; mv "$WORK/m-unsigned/members.signed" "$WORK/m-unsigned-list"
-changed_members m-console;  cp "$WORK/console/console-bundle.signed" "$WORK/m-console/members.signed"
 changed_members m-release
 OC_SIGN_FILES="$(bash "$RELEASE" list-members "$WORK/m-release")" node "$SCRIPTS/sign-file-list.mjs" release \
   "$WORK/m-release/members.signed" "$E_TAG" < "$WORK/main.pem" >/dev/null
@@ -1257,7 +1207,6 @@ m-other|a key whose public half the commit does not list|--members: none of the 
 m-changed|a program that was changed after signing|--members: these files are not the signed ones: linux-amd64/ocagent (changed)
 m-anchor|a Linux officraft that was replaced after signing|--members: these files are not the signed ones: linux-amd64/officraft (changed)
 m-unsigned|programs without a signature|--members: the folder has no members.signed
-m-console|the console's list instead|--members: found 0 signed members lists instead of one
 m-release|a release's list instead|--members: found 0 signed members lists instead of one
 m-fewer|a program nobody signed|--members: these files are not the signed ones: linux-arm64/officraft (not signed)
 EOF

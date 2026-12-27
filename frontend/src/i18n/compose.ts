@@ -252,7 +252,7 @@ export interface Messages {
   /** `reason` is why it was not sent again, without its final punctuation. */
   assistantAskAlreadySent: (assistant: string, action: string, reason: string) => string;
   assistantAskFailed: (reason: string) => string;
-  // ── profile menu › end-to-end protection › channel encryption ──
+  // ── profile menu › channel encryption ──
   /** assistantAskSent's last sentence. */
   channelAskNext: (assistant: string) => string;
   // ── diff ──

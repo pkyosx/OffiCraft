@@ -23,8 +23,6 @@ type jwtClaims struct {
 	Iat       int64  `json:"iat"`
 	Exp       *int64 `json:"exp,omitempty"`
 	MachineID string `json:"machine_id,omitempty"`
-	// Owner scope only (owner_signin.go).
-	ChannelKeyID string `json:"channel_key_id,omitempty"`
 }
 
 func b64uEncode(raw []byte) string {
@@ -130,6 +128,12 @@ func verifyJWT(token string, secret []byte, now int64) (map[string]any, error) {
 		if float64(now) >= exp {
 			return nil, errExpiredToken
 		}
+	}
+	// Some versions from v1.0.79 on tied owner sign-ins to a browser key that
+	// serve revokes (revokeGitHubPageKeys). Nothing checks such a key's status, so
+	// without this those sign-ins would outlive it.
+	if _, tied := claims["channel_key_id"]; tied {
+		return nil, fmt.Errorf("%w: tied to a channel key", errInvalidToken)
 	}
 	if sub, _ := claims["sub"].(string); sub == "" {
 		return nil, fmt.Errorf("%w: token has no sub (identity id)", errInvalidToken)

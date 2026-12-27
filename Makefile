@@ -1027,7 +1027,7 @@ drift-fonts: build-frontend-deps
 	@$(call REGEN_PAIR_GATE,font whitelist,gen:fonts,frontend/src/styles/themeFonts.generated.ts,server/ocserverd/theme_fonts_gen.go); \
 	$(DONE)
 
-# The keys the station and ocwarden check a release with come from the page's
+# The keys the station and ocwarden check a release with come from
 # frontend/frame/keys.js. Stale, a new key would sign releases nobody installs.
 drift-release-keys:
 	@echo "[drift-release-keys] regenerate shared/release_keys_gen.go from frontend/frame/keys.js + diff committed"

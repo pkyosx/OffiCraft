@@ -17,12 +17,6 @@ import {
   type ChannelGuardResult,
 } from "./channel/browserChannel";
 import { setCredentialRoute } from "./channel/channelCredential";
-import { ConsoleShellLinks } from "./components/ConsoleShellLinks";
-import { ConsoleShellLinkedStation } from "./components/ConsoleShellStation";
-import { CONSOLE_SHELL } from "./consoleShell/mode";
-import { installRequestGuard } from "./consoleShell/requestGuard";
-import { claimStationStorage } from "./consoleShell/station";
-import { watchStationLinks } from "./consoleShell/stationLink";
 import "./styles/theme.css";
 import "./styles/global.css";
 
@@ -47,11 +41,6 @@ const diffRoute = diffRouteFromLocation();
 // An AI tool opens this path to ask for access (server/ocserverd/api_mcp_oauth.go
 // names it), so it is a real path too. Only the owner may answer: inside the wall.
 const mcpConsent = mcpConsentFromLocation();
-
-if (CONSOLE_SHELL) {
-  installRequestGuard();
-  claimStationStorage();
-}
 
 // Rendering on a remote http page would put the login wall on screen and could
 // redeem a one-time ?login= code over plain http. prePaint has normally already
@@ -88,8 +77,6 @@ if (httpsTarget !== null) {
           ) : (
             <AuthGate authed={<DiffPage params={diffRoute} />} />
           )}
-          <ConsoleShellLinks />
-          <ConsoleShellLinkedStation />
         </I18nProvider>
       </StrictMode>
     );
@@ -99,7 +86,6 @@ if (httpsTarget !== null) {
   void startChannelGuard()
     .catch((err): ChannelGuardResult => ({ kind: "blocked", reason: "no-control", detail: String(err) }))
     .then((guard) => {
-      if (CONSOLE_SHELL) watchStationLinks();
       render(guard);
       if (guard.kind === "ok") {
         installAutoJoin();

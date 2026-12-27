@@ -437,7 +437,6 @@ type channelStatusDTO struct {
 	UnmigratedMachines []channelUnmigratedMachineDTO `json:"unmigrated_machines"`
 	UnmigratedMembers  []channelUnmigratedMemberDTO  `json:"unmigrated_members"`
 	Machines           []channelMachineStateDTO      `json:"machines"`
-	ConsolePage        ChannelConsolePageStateDTO    `json:"console_page"`
 	AutoEnforcePending bool                          `json:"auto_enforce_pending,omitempty"`
 }
 

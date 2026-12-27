@@ -192,7 +192,7 @@ function WaitingNames({ status, members }: { status: ChannelStatusView; members:
   );
 }
 
-/** 頭像選單 › 端到端防護 › 通道加密. There is deliberately no way to stop
+/** 頭像選單 › 通道加密. There is deliberately no way to stop
  * enforcing here: that is only the server host's CLI. */
 export function ChannelPanel({ onBack }: { onBack: () => void }) {
   const { t, msg } = useI18n();

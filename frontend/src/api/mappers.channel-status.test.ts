@@ -42,7 +42,6 @@ describe("toChannelStatus", () => {
       },
       legacyMemberIds: ["a-ada"],
       autoEnforcePending: false,
-      consolePage: null,
     });
   });
 
@@ -53,17 +52,5 @@ describe("toChannelStatus", () => {
     };
     expect(toChannelStatus({ ...base, auto_enforce_pending: true }).autoEnforcePending).toBe(true);
     expect(toChannelStatus(base).autoEnforcePending).toBe(false);
-  });
-
-  it("maps the console page a station sends", () => {
-    const wire: WireChannelStatus = {
-      enforce: true, channel_available: true, migration_complete: true,
-      unmigrated_machines: [], unmigrated_members: [], machines: [],
-      console_page: { enabled: true, url: "https://pkyosx.github.io/OffiCraft/" },
-    };
-    expect(toChannelStatus(wire).consolePage).toEqual({
-      enabled: true,
-      url: "https://pkyosx.github.io/OffiCraft/",
-    });
   });
 });

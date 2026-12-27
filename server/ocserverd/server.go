@@ -201,14 +201,12 @@ const authTokenQueryParam = "token"
 // reaches a roster read; it also binds every exp-less credential to an active
 // warden row — no other signed JWT may become permanent.
 func requireAuth(keys *keyring, ownerIatFloor func() int64, lookup func(id string) (*Member, error), next http.Handler) http.Handler {
-	return gateAuth(keys, ownerIatFloor, nil, lookup, false, next)
+	return gateAuth(keys, ownerIatFloor, lookup, false, next)
 }
 
 // rosterRefusalInHandler skips memberRemovedRefusal for a route whose handler
 // answers a roster-removed caller itself (RouteSpec.RosterRefusalInHandler).
-// channelKeyActive judges the key an owner token is tied to; nil refuses every
-// such token.
-func gateAuth(keys *keyring, ownerIatFloor func() int64, channelKeyActive func(keyID string) bool, lookup func(id string) (*Member, error), rosterRefusalInHandler bool, next http.Handler) http.Handler {
+func gateAuth(keys *keyring, ownerIatFloor func() int64, lookup func(id string) (*Member, error), rosterRefusalInHandler bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if keys == nil || len(keys.verifySecrets()) == 0 {
 			writeError(w, http.StatusUnauthorized, "auth not configured")
@@ -232,10 +230,6 @@ func gateAuth(keys *keyring, ownerIatFloor func() int64, channelKeyActive func(k
 					return
 				}
 			}
-		}
-		if keyID, tied := ownerTokenKeyID(claims); tied && (channelKeyActive == nil || !channelKeyActive(keyID)) {
-			writeError(w, http.StatusUnauthorized, "invalid token")
-			return
 		}
 		if agentIatFloorRefusal(claims, lookup) {
 			// Named on a header so the process holding the superseded session stops
@@ -306,24 +300,19 @@ func buildAPIHandler(api *apiServer, lookup func(id string) (*Member, error)) (h
 		cut = api.hub.CutDirectStreams
 	}
 	api.channelEnforce = newChannelEnforceState(api.dal, api.keys, cut)
-	h, err := buildHandlerWithShell(specsFor(api), api.keys, lookup, api.authPasswordChangedAt, api.channelKeyActive, api.channelEnforce.enabled)
+	h, err := buildHandlerWithShell(specsFor(api), api.keys, lookup, api.authPasswordChangedAt, api.channelEnforce.enabled)
 	if err != nil {
 		return nil, err
 	}
-	api.channelEnforce.consolePageKeys.closeConns = func(ids []string) {
-		if api.channel != nil {
-			api.channel.closeKeyConns(ids, nil)
-		}
-	}
-	return api.consolePageCORS(channelEnforceGate(api.channelEnforce, h)), nil
+	return channelEnforceGate(api.channelEnforce, h), nil
 }
 
 func buildHandler(specs []RouteSpec, keys *keyring, lookup func(id string) (*Member, error), ownerIatFloor func() int64) (http.Handler, error) {
-	return buildHandlerWithShell(specs, keys, lookup, ownerIatFloor, nil, nil)
+	return buildHandlerWithShell(specs, keys, lookup, ownerIatFloor, nil)
 }
 
 // channelOnly (nil = always off) is stamped into the served SPA shell.
-func buildHandlerWithShell(specs []RouteSpec, keys *keyring, lookup func(id string) (*Member, error), ownerIatFloor func() int64, channelKeyActive func(keyID string) bool, channelOnly func() bool) (http.Handler, error) {
+func buildHandlerWithShell(specs []RouteSpec, keys *keyring, lookup func(id string) (*Member, error), ownerIatFloor func() int64, channelOnly func() bool) (http.Handler, error) {
 	mux := http.NewServeMux()
 	for _, spec := range specs {
 		var h http.Handler = spec.Handler
@@ -331,7 +320,7 @@ func buildHandlerWithShell(specs []RouteSpec, keys *keyring, lookup func(id stri
 			if spec.Requires != principalMachine {
 				h = requirePrincipalClass(spec.Requires, lookup, h)
 			}
-			h = gateAuth(keys, ownerIatFloor, channelKeyActive, lookup, spec.RosterRefusalInHandler, h)
+			h = gateAuth(keys, ownerIatFloor, lookup, spec.RosterRefusalInHandler, h)
 			if spec.ShareSig != nil {
 				h = shareSigGate(keys, spec.ShareSig, spec.Handler, h)
 			}
@@ -560,11 +549,6 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 	if rc != 0 {
 		return rc
 	}
-	if consolePageOrigin() == "" {
-		fmt.Fprintf(out, "[ocserverd] FATAL: this server was built with OC_CONSOLE_PAGE_URL=%q, which cannot be the console page's address: "+
-			"it must be https (http for localhost and 127.0.0.1), with the host in lowercase and no default port, query or fragment, and end in /\n", consolePageURL)
-		return 1
-	}
 	dbPath, ok := sqliteFilePath(dsn)
 	if !ok {
 		fmt.Fprintf(out, "[ocserverd] FATAL: serve supports sqlite DSNs only for now (got %q)\n", dsn)
@@ -618,13 +602,9 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 		fmt.Fprintf(out, "[ocserverd] FATAL: load settings: %v\n", err)
 		return 1
 	}
-	// Not in loadAuthSettings: the host commands run that too, and
-	// `channel-enforce off` counts the keys it revokes itself.
-	if earlier, revoked, err := dal.adoptConsolePageURL(); err != nil {
-		fmt.Fprintf(out, "[ocserverd] FATAL: change the console page from an earlier address: %v\n", err)
+	if err := dal.revokeGitHubPageKeys(out); err != nil {
+		fmt.Fprintf(out, "[ocserverd] FATAL: %v\n", err)
 		return 1
-	} else if earlier != "" {
-		fmt.Fprintf(out, "[ocserverd] the console page is now %s instead of %s: the %d browser key(s) that joined from the earlier page are revoked, which signs those browsers out\n", consolePageURL, earlier, revoked)
 	}
 	keys, err := loadKeyring(dal, auth.secret)
 	if err != nil {

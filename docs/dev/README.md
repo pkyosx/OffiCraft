@@ -56,69 +56,32 @@ conformance/run.sh --target go
 cd e2e_test && bash run_all.sh
 ```
 
-### 從靜態主機（GitHub Pages）開啟的控制台
+### 發版時怎麼簽
 
-控制台平常由站台自己提供，所以能改 tunnel 內容的人也能換掉網頁程式。`frontend/frame/` 是放在靜態主機上的一個小頁面（以下叫外框）：它向站台下載站台自己那一版控制台，確認是用 `frontend/frame/keys.js` 列出的其中一把金鑰簽的，才在靜態主機的 origin 上執行。登入、加入通道、加密和控制台都在站台那一版裡，外框一概不懂，所以同一個頁面能開啟不同版本的站台，站台更新時不用重新發佈頁面。
-
-🔴 **外框與站台之間的約定是凍結的**，寫在 `frontend/frame/sw.js` 檔頭：簽過的清單、`/console-bundle/` 的兩種路徑、`ocFrame` 的內容、`<頁面>?frame#station=`。發佈一次的頁面會遇到之後每一版站台，所以這幾項不能改；要遵守它的檔案列在根目錄 [AGENTS.md](../../AGENTS.md#copies-with-no-single-source)。控制台自己的 worker（`frontend/public/sw.js`）、IndexedDB 內容和登入憑證的存放位置都不在約定裡，可以跟著版本改。
-
-瀏覽器會記住每個站台執行過的最大序號，拒絕較小的，頁面上沒有略過的辦法。序號是建置那顆 commit 的 committer 時間（`git show -s --format=%ct`）。
-
-連結可以先填好站台網址：`<頁面網址>#station=<站台 origin，percent-encoded>`，例如 `https://pkyosx.github.io/OffiCraft/#station=https%3A%2F%2Foffice.example.com`。放在 `#` 後面，瀏覽器就不會把站台網址送給 GitHub。頁面只填進欄位，不會自己連線；這個瀏覽器正在使用別的站台時，那個站台的控制台會先問要不要更換。
-
-站台要打開這個功能，瀏覽器才能從頁面登入（頭像選單 › 端到端防護 › 網站簽章，要先打開開發者模式才看得到這個開關；或 `POST /api/channel/console-page`）；要先開啟「強制加密」才能打開，關掉強制加密時會一起關閉。站台只接受一個頁面，網址在建置時就固定（`server/ocserverd/console_page.go` 的 `consolePageURL`），站長不能更改；自建版用 `OC_CONSOLE_PAGE_URL` 換成自己的，見下面的〈fork〉。簽過的控制台本身是公開檔案，任何頁面都能下載，不受這個開關影響。
-
-同一個 origin 底下的其他網站讀得到這個控制台的登入憑證和外框保存的序號；那些網站要跟控制台一樣可信。
-
-#### 發版時怎麼簽
-
-同一把私鑰簽三份清單，每份都列出檔案的 sha256：
+同一把私鑰簽兩份清單，每份都列出檔案的 sha256：
 
 | 清單 | 列什麼 | 誰驗 |
 |---|---|---|
-| `console-bundle.signed`（建進 `ocserverd`） | 控制台的每個檔案 | 靜態主機上的外框 |
 | `members.signed`（建進 `ocserverd`） | 每個平台的 `ocwarden`、`ocagent`、`officraft` | 發版流程建的 `ocwarden`，換上新程式之前 |
 | `release.signed`（發佈頁） | 版本號、每個平台的壓縮檔、`install.sh` | 站台，更新之前 |
 
-後兩份的格式與驗證在 `shared/signed_files.go`。🔴 格式與清單裡的檔名是凍結的：已安裝的站台和機器要驗之後的每一版，讀不懂，或找不到自己要的檔名，就再也不能更新。
+格式與驗證在 `shared/signed_files.go`。🔴 格式與清單裡的檔名是凍結的：已安裝的站台和機器要驗之後的每一版，讀不懂，或找不到自己要的檔名，就再也不能更新。
 
 私鑰外洩就收不回來，而建置會執行每個 npm 套件的程式，它們改得到同一個 job 裡的任何檔案、也讀得到其他程式的記憶體。所以 `ci.yml` 把建置、簽名、上傳分開，每個 job 都等全部檢查通過才開始：
 
-1. `build-console`：沒有任何 secret。用 `bin/build-console` 建出 `frontend/dist`，上傳成 artifact；再用 `frontend/scripts/list-console-files.mjs` 列出每個檔案的路徑和 sha256，一行文字，當成 job output 交出去。
-2. `build-members`：沒有任何 secret，也不跑 npm。用 `OC_SIGNED_RELEASE_MARK=1 bin/build-bindist` 建出每個平台的成員程式，一樣交出一行清單。這個記號讓 `ocwarden` 只接受簽過的程式；自己建的沒有記號，不驗。
-3. `sign-console`：拿得到私鑰。它不下載任何東西，只收到那兩行清單，逐項檢查格式後簽名（`sign-console-bundle.mjs`、`sign-file-list.mjs`），簽好的檔案也用 job output 交出去。
+1. `build-console`：沒有任何 secret。用 `bin/build-console` 建出 `frontend/dist`，上傳成 artifact。
+2. `build-members`：沒有任何 secret，也不跑 npm。用 `OC_SIGNED_RELEASE_MARK=1 bin/build-bindist` 建出每個平台的成員程式，上傳成 artifact；再列出每個檔案的路徑和 sha256，一行文字，當成 job output 交出去。這個記號讓 `ocwarden` 只接受簽過的程式；自己建的沒有記號，不驗。
+3. `sign-console`：拿得到私鑰。它不下載任何東西，只收到第 2 步那一行清單，逐項檢查格式後簽名（`sign-file-list.mjs`），簽好的檔案也用 job output 交出去。
 4. `build-release`：在 Mac 上，沒有私鑰、不能寫入。算出版本號，用 `bin/release build` 把前面的成品建進 `ocserverd` 並打包，再交出一行發佈檔案的清單。
 5. `sign-release`：拿得到私鑰，規則和 `sign-console` 相同，只簽第 4 步那一行。
 6. `auto-beta`：唯一能寫入的 job，什麼都不建。先用 `bin/release check` 檢查，再用 `bin/release publish` 上傳。
 
 - 🔴 不要在第 3、5 步加任何 action、下載、安裝或還原 cache 的步驟：解壓縮別人做的壓縮檔，就可能寫到資料夾外面、蓋掉簽名程式。`bin/tests/auto-beta-guard.sh` 逐字釘住這兩個 job。
-- `bin/release` 用**那顆 commit** 的 `keys.js` 驗三份清單，並逐檔核對：不多也不少。成品打包後，再從每個平台的 `ocserverd` 取出裡面的兩份清單驗一次。任何一項不過就不上傳。
+- `bin/release` 用**那顆 commit** 的 `keys.js` 驗兩份清單，並逐檔核對：不多也不少。成品打包後，再從每個平台的 `ocserverd` 取出裡面的成員程式清單驗一次。任何一項不過就不上傳。
 - `bin/release check` 另外執行**剛建好的** `ocserverd` 與 `ocwarden` 來驗這一版，每個檔案改掉一個位元組時也必須被拒絕。🔴 這一步不能省：站台是用它正在跑的版本驗下一版，驗證程式有錯的版本裝得上去，之後就再也換不掉。它會執行剛建好的程式，所以環境裡有 GitHub token 時拒絕執行。
-- 這樣分開，是為了不讓 npm 套件**偷走私鑰**。擋不住**壞套件改掉這一版的內容**：它在 `build-console` 裡改的東西照樣會被簽進去。
+- 這樣分開，是為了不讓 npm 套件**偷走私鑰**。擋不住**壞套件改掉這一版的內容**：控制台沒有自己的清單，它在 `build-console` 裡改的東西會照樣包進 `ocserverd`，再由 `release.signed` 一起簽進去。
 - 私鑰（PKCS#8 PEM，ECDSA P-256）是 GitHub 上 environment `release` 的 secret `OC_CONSOLE_SIGNING_KEY`。🔴 不要改放成 repository secret：任何人推一條分支，用自己寫的 workflow 就能把它印出來。這個 environment 要在 GitHub 設定成只有 `main` 能用，repo 裡沒有東西替你檢查。能把改動合併進 `main` 的人和 token，都能改 workflow 把私鑰拿走，收回權限也收不回私鑰：給這種權限之前先想清楚，懷疑外流就換鑰匙。
-- 直接跑 `bin/build` 會自己建一份沒簽的控制台與成員程式。站台在自己的網址上完全正常，機器也照常更新；只是外框打不開它，會說「這個站台還不能從這裡開啟」，而從官方版站台安裝的機器不會換上它的程式。
-
-自己簽一份控制台，再建進 `ocserverd`（fork 或本機測試用），也要分開做。🔴 私鑰不能放在跑過 npm 的帳號讀得到的地方：真的要用的私鑰，放在另一台機器或另一個使用者帳號；只有拿來測試、用完就丟的金鑰才可以都在同一處。
-
-在平常的 checkout 建置並列出檔案（指令都在 repo 根目錄跑）：
-
-```bash
-bash bin/build-console
-node frontend/scripts/list-console-files.mjs frontend/dist > console-files
-```
-
-在放私鑰的地方，另外 `git clone` 一份沒跑過 npm 的、切到同一個 commit，只把 `console-files` 帶過去簽：
-
-```bash
-OC_CONSOLE_FILES="$(cat console-files)" node frontend/scripts/sign-console-bundle.mjs \
-  "$(git show -s --format=%ct HEAD)" console-bundle.signed < <私鑰檔>
-```
-
-把 `console-bundle.signed` 帶回第一個 checkout，放進 `frontend/dist/`，再建置：
-
-```bash
-OC_CONSOLE_DIST="$PWD/frontend/dist" bash bin/build
-```
+- 直接跑 `bin/build` 會自己建控制台與沒簽的成員程式。站台完全正常，機器也照常更新；只是從官方版站台安裝的機器不會換上它的程式。
 
 #### 金鑰
 
@@ -126,58 +89,24 @@ OC_CONSOLE_DIST="$PWD/frontend/dist" bash bin/build
 cd frontend && node scripts/new-console-signing-key.mjs <新的私鑰檔>
 ```
 
-私鑰寫進只有自己能讀的新檔（檔案已存在就報錯，不覆蓋），公鑰印在畫面上，格式就是 `keys.js` 的一列。`keys.js` 至少要列兩把不同的金鑰，主要的和備用的；少於兩把，`bin/publish-console-shell` 不發佈。
+私鑰寫進只有自己能讀的新檔（檔案已存在就報錯，不覆蓋），公鑰印在畫面上，格式就是 `keys.js` 的一列。`keys.js` 至少要列兩把不同的金鑰，主要的和備用的；少於兩把，下面的產生器會報錯。
 
-站台和 `ocwarden` 認的也是這幾把，從 `shared/release_keys_gen.go` 編進程式。改了 `keys.js` 就重新產生它（`make drift-release-keys` 會檢查）：
+站台和 `ocwarden` 認的就是這幾把，從 `shared/release_keys_gen.go` 編進程式。改了 `keys.js` 就重新產生它（`make drift-release-keys` 會檢查）：
 
 ```bash
 node frontend/scripts/gen-release-keys.mjs
 ```
 
-- **換成備用金鑰**：把 environment `release` 的 secret 換成備用私鑰，下一版就用它簽。已發佈的頁面、已安裝的站台和機器本來就認得它。之後再做一把新的備用金鑰，加進 `keys.js` 並重新發佈頁面。
-- **私鑰外洩**：只換 secret 不夠，已發佈的頁面仍然相信外洩的那把。還要從 `keys.js` 拿掉它、補上一把新的備用金鑰，重新發佈頁面。頁面換上之後，用外洩那把簽的站台都打不開，要更新到用新金鑰簽的版本。已安裝的站台和機器會繼續相信外洩的那把，直到更新到不列它的版本。
-- 🔴 **用新加的金鑰簽之前，先發佈列有它的頁面，並等列有它的版本發出去一段時間。** `bin/release` 只對 commit 裡的 `keys.js` 驗，不知道已發佈的頁面、已安裝的站台和機器有沒有這把金鑰。它們認得的金鑰都不再使用時（例如停用很久，中間換過兩次），就會拒絕之後的每一版，只能用安裝指令重裝。
-
-#### 發佈頁面
-
-只有 `frontend/frame/`（包括 `keys.js`）或它用到的圖示改了，才要重新發佈；站台發新版不用。瀏覽器要等這個頁面的所有分頁都關掉，才會換上新的外框。
-
-```bash
-bash bin/publish-console-shell           # 只演練：做出 commit、列出 gh-pages 會有的變動，不推送
-bash bin/publish-console-shell --push    # 同上，再推上 gh-pages
-bash bin/publish-console-shell --check   # 逐檔比對已發佈的頁面與這個 commit
-```
-
-沒有建置：頁面就是 HEAD 那顆 commit 裡的檔案，直接從 git 取出，所以被 git 忽略的檔案進不去；工作樹有未提交的變動時直接拒絕。推送時 HEAD 必須就是 `origin/main` 的最新 commit，演練與比對不限分支。整條 `gh-pages` 會變成這個頁面，原有的其他檔案都會刪除，演練會列出來。`gh-pages` 的 commit 訊息寫著來源的 commit。檔案已經相同，而且最新一顆 commit 寫的就是這個來源，才不再發佈；寫的是別的來源或沒寫，`--push` 會補一顆檔案相同、寫著這個來源的 commit。要驗證已發佈的頁面，切到那個 commit 再跑 `--check`。
-
-repo 的 Pages 設定要選 `gh-pages` 分支的根目錄。網址跟著 repo 名稱，所以 fork 會發佈到自己的 `https://<owner>.github.io/<repo>/`。🔴 頁面不能放在網域的最上層，外框在那裡分不出自己的檔案和控制台要問站台的請求，所以不開啟任何站台。名為 `<owner>.github.io` 的 repo 就會落在最上層，要自己指定資料夾，三個指令前面都加上這兩個變數：
-
-```bash
-OC_CONSOLE_SHELL_BASE=/<owner>.github.io/OffiCraft/ \
-OC_CONSOLE_SHELL_URL=https://<owner>.github.io/OffiCraft/ \
-bash bin/publish-console-shell
-```
-
-`OC_CONSOLE_SHELL_BASE` 的第一段是 repo，後面才是分支裡的資料夾；`OC_CONSOLE_SHELL_URL` 是 `--check` 讀的網址。
-
-#### 每天檢查已發佈的頁面
-
-`.github/workflows/watch-console-shell.yml` 每天跑一次 `bin/watch-console-shell`（也能手動觸發，或在本機執行；只讀不寫）。兩項都檢查完，任一項不對就失敗，GitHub 會寄信給最後改動排程那一行的人：
-
-1. **同一個網域下沒有別的網站**：repo 擁有者名下其他公開 repo 都沒有開 GitHub Pages。名單讀不到或不完整也算失敗。
-2. **頁面來自 `main`**：`gh-pages` 整條分支和瀏覽器實際拿到的檔案，都等於 commit 訊息寫的那個來源 commit 產生的頁面；那個 commit 在 `main` 的歷史裡，而且不比以前發佈過的舊。`main` 改了外框但還沒重新發佈，不算失敗。
-
-連線 GitHub 或讀取頁面失敗時會隔兩分鐘再試，三次都失敗才算失敗。
-
-看不到的有兩種：開著 Pages 的私有 repo（內建 token 讀不到），以及退回舊頁面的同時也改寫了 `gh-pages` 歷史。repo 連續 60 天沒有活動時，GitHub 會停掉排程，要到 Actions 頁面重新啟用。只在官方 repo 執行，fork 不跑。
+- **換成備用金鑰**：把 environment `release` 的 secret 換成備用私鑰，下一版就用它簽。已安裝的站台和機器本來就認得它。之後再做一把新的備用金鑰，加進 `keys.js`。
+- **私鑰外洩**：只換 secret 不夠，還要從 `keys.js` 拿掉它、補上一把新的備用金鑰，並發新版。已安裝的站台和機器會繼續相信外洩的那把，直到更新到不列它的版本。
+- 🔴 **用新加的金鑰簽之前，先等列有它的版本發出去一段時間。** `bin/release` 只對 commit 裡的 `keys.js` 驗，不知道已安裝的站台和機器有沒有這把金鑰。它們認得的金鑰都不再使用時（例如停用很久，中間換過兩次），就會拒絕之後的每一版，只能用安裝指令重裝。
 
 #### fork
 
-改了 OffiCraft 本身，官方頁面就不會執行你的控制台，要用自己的一套金鑰、自己的頁面，並把頁面網址建進站台。
+fork 要自己發版，就用自己的一套金鑰。
 
-1. 做兩把金鑰，把 `keys.js` 的內容**換成**自己的兩把公鑰，重新產生 `shared/release_keys_gen.go`，合併到 fork 的 `main`，再發佈自己的頁面。發佈用的 GitHub 帳號或網域不要有別的網站：`<owner>.github.io` 底下的網站都是同一個 origin，讀得到登入憑證。
-2. 用自己的私鑰簽，照〈發版時怎麼簽〉最後那幾步。`bin/ocserver install` 會呼叫 `bin/build`，所以把最後一行換成帶著同一個 `OC_CONSOLE_DIST` 跑它即可。同一行再加上 `OC_CONSOLE_PAGE_URL=<自己的頁面網址>`，例如 `https://<owner>.github.io/<repo>/`：沒設的話，站台只接受官方頁面。網址要是 `https://`（`localhost` 和 `127.0.0.1` 用 `http://`），主機名稱用小寫、不寫預設的埠號、結尾是 `/`；寫錯的話 `ocserverd serve` 會印出原因，不啟動。之後每次建置都要帶著它：換了頁面網址的版本第一次啟動時，從原本頁面登入的瀏覽器都會斷線。
-3. 要由 fork 的 GitHub Actions 發版，就在 fork 建立 environment `release` 和它的 secret，並把 `ci.yml` 裡每個執行 `bin/next-beta-tag` 或 `bin/release` 的步驟的 `OC_RELEASE_GH_REPO` 設成自己的 repo，在自己電腦上跑 `bin/release`（例如 `promote`）時也要設：不設就會對官方 repo 操作。`build-release` 裡執行 `bin/release build` 的那一步也要設 `OC_CONSOLE_PAGE_URL`。站台檢查更新的來源是 `server/ocserverd/update_check.go` 的 `releaseRepo`，安裝腳本的是 `OC_INSTALL_REPO`，也要一起改，否則站台會一直去拿官方版本，並因為簽章不是你的而拒絕安裝。
+1. 做兩把金鑰，把 `keys.js` 的內容**換成**自己的兩把公鑰，重新產生 `shared/release_keys_gen.go`，合併到 fork 的 `main`。
+2. 要由 fork 的 GitHub Actions 發版，就在 fork 建立 environment `release` 和它的 secret，並把 `ci.yml` 裡每個執行 `bin/next-beta-tag` 或 `bin/release` 的步驟的 `OC_RELEASE_GH_REPO` 設成自己的 repo，在自己電腦上跑 `bin/release`（例如 `promote`）時也要設：不設就會對官方 repo 操作。站台檢查更新的來源是 `server/ocserverd/update_check.go` 的 `releaseRepo`，安裝腳本的是 `OC_INSTALL_REPO`，也要一起改，否則站台會一直去拿官方版本，並因為簽章不是你的而拒絕安裝。
 
 ### 本機測試的核心上限：`OC_LOCAL_TEST_WORKERS`（預設 4）
 
@@ -483,7 +412,7 @@ isDraft False | isPrerelease True | targetCommitish fb89a69aad8c
 
 - **`bin/next-beta-tag`** —— 唯讀算版號,`v<major>.<minor>.<patch+1>`(不帶後綴 —— rc-d388651a4e2a option 0 定案:發出來那一刻就叫 vX.Y.Z,不分 beta/final 兩種名字),基底是**現存最大 semver**。「現存」= **git tag ∪ GitHub release 的 tag** 兩者聯集(release 被刪掉會留下 git tag、手推的 tag 從來沒有 release,只讀一邊算出來的名字會撞);比較是 **semver 語意**不是字串排序(`beta.10` > `beta.9`,`v0.5.78` > `v0.5.9`),這也涵蓋轉正前遺留的舊式 `-beta.1` tag(不重寫舊 tag,只是新算出來的名字不再帶後綴);候選集合是空的就**硬失敗**,不會退回 `v0.0.1`(空集合的現實原因是查詢壞了,而那個「貼心的」退路會在一個有上百個 release 的 repo 上重發史前版號)。任一邊查詢失敗一律致命。腳本名字和「next beta tag」這個說法還沒改 —— 它已經不算 beta 了,改名是另一個決定(見 PR)。帶 `--as <version>` 時改為檢查指定的版號:格式要是 `v<major>.<minor>.<patch>`、每段最多 6 位,而且大於所有現存版本,通過就原樣印出。
 - **`ci.yml` 的 `auto-beta` job** —— `needs` 是**全部** gate job(「主幹綠」必須是指全部檢查)加上前面每一個發版步驟,`if` 要求 `event_name` 是 `push` 或 `workflow_dispatch`(手動指定版號),而且 `ref == 'refs/heads/main'`,跑在 Linux(要在 Mac 上做的建置在 `build-release`),上傳前讀的是**這一輪 workflow 對這顆 commit 已經跑出來的判決**,不是自己另外跑一輪,`permissions: contents: write` **只掛在這一個 job**、workflow 層維持 `read`、用內建 `GITHUB_TOKEN`(無 PAT),沒有任何 secret。執行剛建好的程式的那一步拿不到 token,checkout 也不把它留在 `.git/config`。publish 那一步釘的是**觸發那一顆 commit**、不是 job 開跑時 `main` 指到哪,而值是**走 `env:` 進去的**(`OC_TARGET_SHA: ${{ github.sha }}`,`run:` 裡用加引號的 `"$OC_TARGET_SHA"`)——**不是把 `${{ }}` 直接插進 `run:` 腳本本體**。⚠️ 這一句以前寫的是插值形狀,而樹上早就是 `env:` 了;照舊文改回插值不會有任何東西紅(守衛只認語意、不認寫法,見下一條),所以這裡把實際形狀寫死。理由在 `ci.yml` 那段註解裡:插值是 shell 之前的文字替換,`env:` 不需要「值剛好安全」這種運氣。
-- **`bin/tests/auto-beta-guard.sh`** —— 由 `bin/tests/run.sh` 派出(即 `make test-bin-guards`)。⚠️ **這是全 repo 唯一會解析 `.github/workflows/*.yml` 的東西**:曾經有一次改動本機全綠、GitHub 直接 startup failure(零 job、什麼都沒跑,而畫面上跟「沒紅」一樣),所以第一條斷言就是「它 parse 得動」,而且**拿不到 parser 是 FAIL 不是 skip**。parser 用 **ruby + 內建 psych**——hosted macOS runner **沒有 PyYAML**,ruby 兩邊都有;另有一組**陽性對照**先確認那個 parser 是真的(餵一份確定無效的 YAML 必須被拒、餵一份最小合法 workflow 必須被接受),因為「解析器有解析到」是其餘每條斷言的前提,而審查者實測用一個假 `ruby` 讓一份壞掉的 ci.yml 拿到滿分。其餘擋:`needs` 與**已宣告的 gate job 集合**的**差集兩個方向都必須為空**(判準是計算式不是列舉表:少一個 gate 會叫,把非 gate 的 job 塞進 `needs` 也會叫)。⚠️ **差集的對象是 gate 集合、不是「全部 job 扣掉自己」**——T-5d3b 的 `notify-main-red` 只在失敗時跑,`auto-beta` 等它就永遠不會跑,而 `notify-main-red` 又必須 needs `auto-beta`,兩條加起來會是 `needs` 循環、GitHub 整份拒絕零個 job。**哪個 job 是 gate 由 job 自己在 `ci.yml` 裡用 `# oc-job-role:` 標記宣告,並且由守衛強制**:沒標記、標兩個、值讀不懂、或文字掃描與 YAML parser 對「有哪些 job」看法不一致,一律 **FAIL 並點名那幾行**(分類不出來絕不默默歸邊);標記還要被佐證——宣告非 gate 的 job 必須把 `if` 釘在 `refs/heads/main`,宣告 gate 的不准釘,所以「給一道真的閘加 `if` 讓它在 PR 上跳過」不能拿來把它移出必等集合。⚠️ **另有 W1x:宣告 not-a-gate 的 job 集合必須恰好是 `{notify-main-red, auto-beta}`**——老實標、`if` 也釘對的**第三個**非閘 job 一樣會紅並被點名行號。理由是「離開 auto-beta 的必等集合」是一個有 owner 裁定在背後的決定:裁定豁免的 job 就是這道守衛裡 `RULED_EXEMPT` 列的那些,沒有別的名單;新增一個要先有它自己的 owner 裁定,再加進這道守衛,而那就是裁定要求的有意識動作。發版流程中自成一個 job 的部分另有角色 `release-step`:它**留在** `auto-beta` 的必等集合裡,`if` 必須和 `auto-beta` 相同,名單是守衛裡的 `RELEASE_STEPS`。其餘擋:`if` 兩個條件都在、`contents: write` 只在這個 job、`.github/` 底下**除了 `ga-promote.yml` 那一支之外不得出現** beta→final 那個子命令的名字、**也不得出現會搬動 Latest 指向或發佈 draft 的那組 `gh release edit` 旗標**(W4/W4b;而豁免的那一支要付代價,見 W4e)、publish 呼叫必須帶 `--no-settle` 且 `--target`／`--beta` 的值**在語意上**綁到觸發 commit 的 SHA 與算出來的 tag(走 `env:` 或直接插值都算,守衛不寫死其中一種形狀)、publish step 必須被 staleness 那一關 gate 住、checkout 必須 `fetch-depth: 0` **且** `fetch-tags: true`、`.github/workflows/` 底下**除 `ci.yml` 外只能有 `ga-promote.yml`、`go-security-bump.yml` 與 `watch-console-shell.yml`,第一個只能 `workflow_dispatch` 觸發,另外兩個只能 `schedule` 加 `workflow_dispatch`**(W4c/W4f)。版號規則本身用假 tag 清單直接餵函式測(`beta.9` vs `beta.10`、只有正式版、清單為空、撞名拒絕),**候選集怎麼湊出來的另有一組(S 段)直接驅動 `nbt_collect_candidate_tags`**:兩源聯集真的是聯集、任一源非零退出致命、任一源 rc=0 但回空**也**致命。
+- **`bin/tests/auto-beta-guard.sh`** —— 由 `bin/tests/run.sh` 派出(即 `make test-bin-guards`)。⚠️ **這是全 repo 唯一會解析 `.github/workflows/*.yml` 的東西**:曾經有一次改動本機全綠、GitHub 直接 startup failure(零 job、什麼都沒跑,而畫面上跟「沒紅」一樣),所以第一條斷言就是「它 parse 得動」,而且**拿不到 parser 是 FAIL 不是 skip**。parser 用 **ruby + 內建 psych**——hosted macOS runner **沒有 PyYAML**,ruby 兩邊都有;另有一組**陽性對照**先確認那個 parser 是真的(餵一份確定無效的 YAML 必須被拒、餵一份最小合法 workflow 必須被接受),因為「解析器有解析到」是其餘每條斷言的前提,而審查者實測用一個假 `ruby` 讓一份壞掉的 ci.yml 拿到滿分。其餘擋:`needs` 與**已宣告的 gate job 集合**的**差集兩個方向都必須為空**(判準是計算式不是列舉表:少一個 gate 會叫,把非 gate 的 job 塞進 `needs` 也會叫)。⚠️ **差集的對象是 gate 集合、不是「全部 job 扣掉自己」**——T-5d3b 的 `notify-main-red` 只在失敗時跑,`auto-beta` 等它就永遠不會跑,而 `notify-main-red` 又必須 needs `auto-beta`,兩條加起來會是 `needs` 循環、GitHub 整份拒絕零個 job。**哪個 job 是 gate 由 job 自己在 `ci.yml` 裡用 `# oc-job-role:` 標記宣告,並且由守衛強制**:沒標記、標兩個、值讀不懂、或文字掃描與 YAML parser 對「有哪些 job」看法不一致,一律 **FAIL 並點名那幾行**(分類不出來絕不默默歸邊);標記還要被佐證——宣告非 gate 的 job 必須把 `if` 釘在 `refs/heads/main`,宣告 gate 的不准釘,所以「給一道真的閘加 `if` 讓它在 PR 上跳過」不能拿來把它移出必等集合。⚠️ **另有 W1x:宣告 not-a-gate 的 job 集合必須恰好是 `{notify-main-red, auto-beta}`**——老實標、`if` 也釘對的**第三個**非閘 job 一樣會紅並被點名行號。理由是「離開 auto-beta 的必等集合」是一個有 owner 裁定在背後的決定:裁定豁免的 job 就是這道守衛裡 `RULED_EXEMPT` 列的那些,沒有別的名單;新增一個要先有它自己的 owner 裁定,再加進這道守衛,而那就是裁定要求的有意識動作。發版流程中自成一個 job 的部分另有角色 `release-step`:它**留在** `auto-beta` 的必等集合裡,`if` 必須和 `auto-beta` 相同,名單是守衛裡的 `RELEASE_STEPS`。其餘擋:`if` 兩個條件都在、`contents: write` 只在這個 job、`.github/` 底下**除了 `ga-promote.yml` 那一支之外不得出現** beta→final 那個子命令的名字、**也不得出現會搬動 Latest 指向或發佈 draft 的那組 `gh release edit` 旗標**(W4/W4b;而豁免的那一支要付代價,見 W4e)、publish 呼叫必須帶 `--no-settle` 且 `--target`／`--beta` 的值**在語意上**綁到觸發 commit 的 SHA 與算出來的 tag(走 `env:` 或直接插值都算,守衛不寫死其中一種形狀)、publish step 必須被 staleness 那一關 gate 住、checkout 必須 `fetch-depth: 0` **且** `fetch-tags: true`、`.github/workflows/` 底下**除 `ci.yml` 外只能有 `ga-promote.yml` 與 `go-security-bump.yml`,前者只能 `workflow_dispatch` 觸發,後者只能 `schedule` 加 `workflow_dispatch`**(W4c/W4f)。版號規則本身用假 tag 清單直接餵函式測(`beta.9` vs `beta.10`、只有正式版、清單為空、撞名拒絕),**候選集怎麼湊出來的另有一組(S 段)直接驅動 `nbt_collect_candidate_tags`**:兩源聯集真的是聯集、任一源非零退出致命、任一源 rc=0 但回空**也**致命。
   - ⚠️ **兩個宣稱要讀窄**:①「GA 只能由具名的人手動觸發」實際保證的是「那個子命令的名字 + 那組旗標」這兩個形狀**在 `ga-promote.yml` 以外**不出現,加上那一支**確實帶著會擋人的權限閘**(W4e/W4eD 把它的 `run:` body 抓出來**真的執行**——餵一支假 `gh`,逐格驗 admin／write 放行、read／none／triage 擋、以及查詢失敗一律擋——不是讀 wiring);workflow 仍可經由它呼叫的腳本、`gh api` 或 REST 繞過這兩個形狀。②「主幹綠 = 全部檢查」實際作用域是 **ci.yml 這一個檔案內的 job**(GitHub 沒有跨檔 `needs`)。守衛原本用「只能有 ci.yml」來釘這個前提,現在改釘**真正的前提**:「ci.yml 以外的 workflow 一律只能 `workflow_dispatch` 或 `schedule` 觸發」——這兩種觸發的檔案在 push/PR 上排 0 個 job,所以 W1 推理的集合仍然等於 push 那一輪實際產生的集合。排程那一輪會在 main 最新的 commit 上掛自己的 check(失敗時那顆 commit 會出現紅叉),但 auto-beta 跑在 push 那一輪、`bin/release` 只讀自己那一輪的 job,兩者都不讀它。⚠️ **W1 本身沒有被放寬、也還是不能跨檔看**:要是哪天真需要一支帶 push/PR 觸發的第二個 workflow,那是要當場做的決定(併回 ci.yml,或把 W1 改成讀全部檔案),不是往白名單加一個 key。
 
 **這條路徑上仍然沒有任何跳過開關**:`build` 與 `publish` 開始前讀那一輪 GitHub Actions 判決那道閘照跑(⚠️ T-7e6c 把證據來源從「自己跑一輪 `bin/ci.sh`」換成「讀該 commit 已經跑出來的判決」,閘本身沒有被移除也沒有被放寬,只是換了來源),第 7 步回讀照跑。

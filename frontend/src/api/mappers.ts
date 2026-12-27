@@ -47,7 +47,6 @@ import type {
   BackupPoolInventoryView,
   SigningKeyView,
   ChannelStatusView,
-  ConsolePageView,
   ChannelMachineState,
   SecretView,
   PasskeyView,
@@ -95,7 +94,6 @@ import type {
   WireBackupHealth,
   WireSigningKeys,
   WireChannelStatus,
-  WireConsolePage,
   WireSecret,
   WirePasskey,
   WireSecrets,
@@ -1814,12 +1812,7 @@ export function toChannelStatus(w: WireChannelStatus): ChannelStatusView {
     machines,
     legacyMemberIds: w.unmigrated_members.map((m) => m.member_id),
     autoEnforcePending: w.auto_enforce_pending === true,
-    consolePage: w.console_page ? toConsolePage(w.console_page) : null,
   };
-}
-
-export function toConsolePage(w: WireConsolePage): ConsolePageView {
-  return { enabled: w.enabled, url: w.url };
 }
 
 export function toPasskey(w: WirePasskey): PasskeyView {

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/ecdsa"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -15,6 +16,7 @@ import (
 	"reflect"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -218,6 +220,30 @@ func (js joinedStation) signInThroughChannel(t *testing.T) string {
 	return tokenFromLogin(t, code, body)
 }
 
+// revokeOnNextLookup revokes keyID right after the next request's key was looked
+// up and found active.
+func (js joinedStation) revokeOnNextLookup(t *testing.T, keyID string) {
+	t.Helper()
+	lookUp := js.api.channel.lookUpKey
+	var once sync.Once
+	js.api.channel.lookUpKey = func(spki []byte) (*ChannelClientKey, error) {
+		k, err := lookUp(spki)
+		once.Do(func() { revokeTestChannelKey(t, js.api, keyID) })
+		return k, err
+	}
+}
+
+func wantNoTestBrowserKey(t *testing.T, d *DAL, seed byte) {
+	t.Helper()
+	spki, err := x509.MarshalPKIXPublicKey(testEd25519Key(seed).Public())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k, err := d.GetChannelClientKeyByPublicKey(spki); err != nil || k != nil {
+		t.Errorf("stored key: want none, got %+v %v", k, err)
+	}
+}
+
 // joinBrowser registers the Ed25519 key built from seed as a browser key and
 // returns its key id.
 func (js joinedStation) joinBrowser(t *testing.T, owner string, seed byte) string {
@@ -306,7 +332,7 @@ const loginProtectionPath = "/api/auth/login-protection"
 const (
 	cliOnOutput = "[ocserverd] channel-enforce: on — only the encrypted channel is accepted; every credential issued before now has stopped working (share links keep working)\n" +
 		cliOnOthersLine
-	cliOnOthersLine = "[ocserverd] channel-enforce: any other member still connected the old direct way is cut off too (the console lists them under the avatar menu › End-to-end protection › Channel encryption before it is turned on); one whose machine has joined is started again through the encrypted channel by the server within a few minutes, and one whose machine has not joined stays offline until that machine is installed again\n"
+	cliOnOthersLine = "[ocserverd] channel-enforce: any other member still connected the old direct way is cut off too (the console lists them under the avatar menu › Channel encryption before it is turned on); one whose machine has joined is started again through the encrypted channel by the server within a few minutes, and one whose machine has not joined stays offline until that machine is installed again\n"
 	// The status lines also name the station's key: the fixed test identity.
 	hostCLIFingerprintLine = "[ocserverd] channel-enforce: server key fingerprint (SHA-256): " + testServerFingerprint + "\n"
 	cliStatusOff           = "[ocserverd] channel-enforce: off\n" + hostCLIFingerprintLine
@@ -987,11 +1013,7 @@ func TestCmdChannelEnforce(t *testing.T) {
                  already on it changes nothing
   off            accept old direct connections again; credentials that stopped
                  working when it was turned on stay invalid, and a new station
-                 no longer turns enforce mode on by itself when a browser joins.
-                 The console page on another web address is turned off too, and
-                 the browsers that joined from it are signed out and their
-                 keys revoked; other browsers, members and machines stay
-                 signed in
+                 no longer turns enforce mode on by itself when a browser joins
                  (only here, not in the console)
 on and off return once the running server follows the new setting, normally
 after about 2 seconds. When no server answers they return at once, and the
@@ -1195,13 +1217,11 @@ var keyIDPattern = regexp.MustCompile(`^ck-[0-9a-f]{12}$`)
 // outside this code.
 const testServerFingerprint = "76805a63a6980c18075424a13f32772d02d7c71b4965754c1ce84f5841220327"
 
-const consolePageNeverSet = `"console_page":{"enabled":false,"url":"https://pkyosx.github.io/OffiCraft/"}`
-
 // statusOf is GET /api/channel/status on a station whose migration is
 // complete.
 func statusOf(enforce bool, machines string) string {
 	return `{"enforce":` + fmt.Sprint(enforce) + `,"channel_available":true,"migration_complete":true,"unmigrated_machines":[],` +
-		`"unmigrated_members":[],"machines":[` + machines + `],` + consolePageNeverSet + `}`
+		`"unmigrated_members":[],"machines":[` + machines + `]}`
 }
 
 const serverHostNotJoined = `{"machine_id":"m-server-self","state":"not_joined"}`
@@ -1317,7 +1337,7 @@ const (
 	migrationIncomplete = `{"enforce":false,"channel_available":true,"migration_complete":false,` +
 		`"unmigrated_machines":[{"machine_id":"m-marked","name":"m-marked","reason":"conflict"},{"machine_id":"m-unjoined","name":"m-unjoined","reason":"not_joined"}],` +
 		`"unmigrated_members":[{"member_id":"a-ada","name":"Ada"},{"member_id":"a-bo","name":"Bo"}],` +
-		`"machines":` + migrationMachines + `,` + consolePageNeverSet + `}`
+		`"machines":` + migrationMachines + `}`
 	migratedMachines = `{"machine_id":"m-fresh","state":"not_joined"},{"machine_id":"m-joined","state":"joined"},` + serverHostNotJoined
 )
 
@@ -1424,7 +1444,7 @@ const migrationAskBody = "[OffiCraft system notice]\n\n" +
 	"(Reinstall while the machine is online), and run the command shown there on that machine. If the Owner no longer uses a machine, ask them to delete it " +
 	"instead (Delete in the machine name's menu). Call list_machines to see when a machine is online again.\n\n" +
 	"When everything listed here is done, tell the Owner that encryption can now be enforced: " +
-	"avatar menu › End-to-end protection › Channel encryption › Enforce encryption. The Owner types their current password there to turn it on."
+	"avatar menu › Channel encryption › Enforce encryption. The Owner types their current password there to turn it on."
 
 const migrationAskNotYet = "A machine that has not joined yet joins by itself once its warden runs the current version and " +
 	"reaches the station. Call list_machines: for such a machine that is offline, ask the Owner to switch it on; for one " +
@@ -1502,7 +1522,7 @@ func TestAskTheAssistantToFinishTheMigration(t *testing.T) {
 			"You (mira) are still connected the old way too: once the rest is done, call restart_self, and your new session " +
 			"connects through the encrypted channel.\n\n" +
 			"When everything listed here is done, tell the Owner that encryption can now be enforced: " +
-			"avatar menu › End-to-end protection › Channel encryption › Enforce encryption. The Owner types their current password there to turn it on."
+			"avatar menu › Channel encryption › Enforce encryption. The Owner types their current password there to turn it on."
 		got := systemMessagesToAssistant(t, js, owner)
 		if len(got) != 1 || got[0].Body != want {
 			t.Errorf("system message to the assistant:\n got %#v\nwant body %q", got, want)
@@ -1558,7 +1578,7 @@ func TestAMachineWhoseKeysWereRevoked(t *testing.T) {
 		js, _ := newRevokedStation(t)
 		want := `{"enforce":false,"channel_available":true,"migration_complete":false,` +
 			`"unmigrated_machines":[{"machine_id":"m-reset","name":"m-reset","reason":"revoked"}],"unmigrated_members":[],` +
-			`"machines":[{"machine_id":"m-reset","state":"revoked"},` + serverHostNotJoined + `],` + consolePageNeverSet + `}`
+			`"machines":[{"machine_id":"m-reset","state":"revoked"},` + serverHostNotJoined + `]}`
 		if code, body := channelCall(t, js.browser, "GET", "/api/channel/status", js.signInDirect(t), ""); code != http.StatusOK || body != want {
 			t.Errorf("status: want 200 %s, got %d %s", want, code, body)
 		}
@@ -1638,7 +1658,7 @@ func TestAMachineLastSeenBeforeTokenKeyIDsStillHoldsTheMigration(t *testing.T) {
 	}
 	want := `{"enforce":false,"channel_available":true,"migration_complete":false,` +
 		`"unmigrated_machines":[{"machine_id":"m-veteran","name":"m-veteran","reason":"not_joined"}],"unmigrated_members":[],` +
-		`"machines":[` + serverHostNotJoined + `,{"machine_id":"m-veteran","state":"not_joined"}],` + consolePageNeverSet + `}`
+		`"machines":[` + serverHostNotJoined + `,{"machine_id":"m-veteran","state":"not_joined"}]}`
 	if code, body := channelCall(t, js.browser, "GET", "/api/channel/status", js.signInDirect(t), ""); code != http.StatusOK || body != want {
 		t.Errorf("status: want 200 %s, got %d %s", want, code, body)
 	}

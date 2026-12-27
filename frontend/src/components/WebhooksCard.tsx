@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from "react";
 import { useI18n } from "../i18n";
 import { useEscapeLayer } from "../lib/useEscapeLayer";
 import { api } from "../api";
-import { stationPublicOrigin } from "../consoleShell/station";
 import { formatDuration } from "../lib/duration";
 import { useWebhooks } from "../hooks/useWebhooks";
 import type {
@@ -97,7 +96,7 @@ export function WebhooksCard({ memberId }: { memberId: string }) {
   // The full callback URL the copy button yields (masked visually in the row).
   // Composed from the page origin so it stays portable across the tunnel host.
   function webhookUrl(token: string): string {
-    return `${stationPublicOrigin()}/in?t=${token}`;
+    return `${window.location.origin}/in?t=${token}`;
   }
   // The 事件統計 window (M4 可觀測性) helpers: an endpoint that has never seen
   // a request reads a friendly empty face; otherwise the top half renders
@@ -160,7 +159,7 @@ export function WebhooksCard({ memberId }: { memberId: string }) {
 
   function webhookHostPath(): string {
     try {
-      return `${new URL(stationPublicOrigin()).host}/in?t=`;
+      return `${window.location.host}/in?t=`;
     } catch {
       return "/in?t=";
     }

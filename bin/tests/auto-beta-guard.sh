@@ -2066,8 +2066,8 @@ check "W4dtpc the W4dt grep is alive (it finds the planted single-line local ref
 # fold the job into ci.yml, or rework W1 to read every file — NOT a matter of
 # adding a key to the allowlist below.
 WF_FILES="$(cd "$WF_DIR" && ls -1 2>/dev/null | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
-check "W4c the workflow directory holds exactly ci.yml, the one actor-gated GA workflow, the Go security bump and the daily watch on the console page" \
-  "ci.yml ga-promote.yml go-security-bump.yml watch-console-shell.yml" "$WF_FILES"
+check "W4c the workflow directory holds exactly ci.yml, the one actor-gated GA workflow and the Go security bump" \
+  "ci.yml ga-promote.yml go-security-bump.yml" "$WF_FILES"
 
 # W4f: …and everything that is NOT ci.yml fires on manual dispatch or a schedule
 # and nothing else. Read from the PARSED document, per file, so a trigger written in any legal
@@ -2098,13 +2098,13 @@ PY
   WF_TRIGGERS+="$b=$t "
 done
 check "W4f every workflow other than ci.yml fires only on workflow_dispatch or schedule (that is what keeps it out of every push/PR run, and therefore out of the job universe W1 reasons about)" \
-  "ga-promote.yml=workflow_dispatch go-security-bump.yml=schedule,workflow_dispatch watch-console-shell.yml=schedule,workflow_dispatch " "$WF_TRIGGERS"
+  "ga-promote.yml=workflow_dispatch go-security-bump.yml=schedule,workflow_dispatch " "$WF_TRIGGERS"
 
 # ── W5: the publish invocation's shape ─────────────────────────────────────
 check "W5 exactly one step invokes bin/release publish" "1" "$(q publish-call-count)"
 check "W5 that call carries --no-settle, --target = the triggering SHA, --beta = the version build-release built and sign-release signed" \
   "no-settle,target-sha,beta-from-build-release" "$(q publish-call-shape)"
-check "W5 build-release builds the triggering SHA under the version it computed, from the console and the programs that were signed" \
+check "W5 build-release builds the triggering SHA under the version it computed, from the console that was built and the programs that were signed" \
   '{"GH_TOKEN": "${{ github.token }}", "OC_TAG": "${{ steps.tag.outputs.tag }}", "OC_TARGET_SHA": "${{ github.sha }}"} set -o pipefail; bash bin/release build --beta "$OC_TAG" --target "$OC_TARGET_SHA" --console "$RUNNER_TEMP/console" --members "$RUNNER_TEMP/members" 2>&1 | tee "$RUNNER_TEMP/build.log"' \
   "$(JOB=build-release q step-env "build and verify the release's files") $(JOB=build-release q step-body "build and verify the release's files" | sed 's/^set -o pipefail$/&;/; s/ *\\$//' | tr -s '\n ' ' ' | sed 's/ $//')"
 check "W5b the publish step is gated on the staleness check (a re-run of an old main run must not republish)" \
@@ -2377,7 +2377,7 @@ secret_readers() { # secret_readers <dir>
   done
 }
 check "W8 the signing key reaches the sign step of sign-console and of sign-release and nothing else under .github/" \
-  "workflows/ci.yml: jobs > sign-console > steps > sign the console and the member programs > env > OC_CONSOLE_SIGNING_KEY
+  "workflows/ci.yml: jobs > sign-console > steps > sign the member programs > env > OC_CONSOLE_SIGNING_KEY
 workflows/ci.yml: jobs > sign-release > steps > sign the list of the release's files > env > OC_CONSOLE_SIGNING_KEY" \
   "$(secret_readers "$ROOT/.github")"
 ENVIRONMENTS="$(for f in "$WF_DIR"/*; do
@@ -2400,19 +2400,17 @@ jobs:
     environment: release
     timeout-minutes: 10
     outputs:
-      console: ${{ steps.sign.outputs.console }}
       members: ${{ steps.sign.outputs.members }}
     steps:
       - uses: actions/checkout@v5
       - name: is this commit still main's head
         id: freshness
         run: bash bin/still-main-head
-      - name: sign the console and the member programs
+      - name: sign the member programs
         id: sign
         if: steps.freshness.outputs.fresh == 'yes'
         env:
           OC_CONSOLE_SIGNING_KEY: ${{ secrets.OC_CONSOLE_SIGNING_KEY }}
-          OC_CONSOLE_FILES: ${{ needs.build-console.outputs.files }}
           OC_SIGN_FILES: ${{ needs.build-members.outputs.files }}
         run: |
           set -o pipefail
@@ -2421,12 +2419,8 @@ jobs:
             exit 1
           fi
           printf '%s\n' "$OC_CONSOLE_SIGNING_KEY" \
-            | node frontend/scripts/sign-console-bundle.mjs "$(git show -s --format=%ct HEAD)" "$RUNNER_TEMP/console-bundle.signed"
-          printf '%s\n' "$OC_CONSOLE_SIGNING_KEY" \
             | node frontend/scripts/sign-file-list.mjs members "$RUNNER_TEMP/members.signed"
-          CONSOLE="$(base64 < "$RUNNER_TEMP/console-bundle.signed" | tr -d '\n')"
           MEMBERS="$(base64 < "$RUNNER_TEMP/members.signed" | tr -d '\n')"
-          echo "console=$CONSOLE" >> "$GITHUB_OUTPUT"
           echo "members=$MEMBERS" >> "$GITHUB_OUTPUT"
   sign-release:
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
@@ -2488,10 +2482,9 @@ check "W8c the jobs with a token that can write, and those that build programs t
   "$(for j in build-members build-release "$JOB"; do python3 "$WORK/go-caches.py" "$JSON" "$j"; done; python3 "$WORK/go-caches.py" "$WORK/bump.json" go-security-bump)"
 
 # ── W8r: the steps between what is built and bin/release ───────────────────
-# Their own bodies, each fed what the one before it wrote. The console brings along
-# what npm, node or a shell would pick up from a folder they run in.
-SIGNDIR="$WORK/sign"; DIST="$SIGNDIR/repo/frontend/dist"
-mkdir -p "$SIGNDIR/bin" "$SIGNDIR/repo/frontend" "$SIGNDIR/signer" "$SIGNDIR/beta" "$DIST/node_modules/crypto"
+# Their own bodies, each fed what the one before it wrote.
+SIGNDIR="$WORK/sign"
+mkdir -p "$SIGNDIR/bin" "$SIGNDIR/repo/frontend" "$SIGNDIR/signer" "$SIGNDIR/beta/members"
 ln -s "$ROOT/frontend/scripts" "$SIGNDIR/repo/frontend/scripts"
 ln -s "$ROOT/bin" "$SIGNDIR/repo/bin"
 SIGN_PUBLIC="$(node "$ROOT/frontend/scripts/new-console-signing-key.mjs" "$SIGNDIR/key.pem")" \
@@ -2500,12 +2493,7 @@ grep -v -- '-----' "$SIGNDIR/key.pem" > "$SIGNDIR/key-lines"
 for tool in npm npx yarn pnpm corepack; do
   printf '#!/bin/sh\necho "%s" >> "%s"\n' "$tool" "$SIGNDIR/ran" > "$SIGNDIR/bin/$tool"
 done
-printf '#!/bin/sh\n[ "$*" = "show -s --format=%%ct HEAD" ] && echo 1767323045\n' > "$SIGNDIR/bin/git"
 chmod +x "$SIGNDIR/bin/"*
-printf page > "$DIST/index.html"
-printf 'require("fs").appendFileSync("%s", "a built file")\n' "$SIGNDIR/ran" \
-  | tee "$DIST/sw.js" > "$DIST/node_modules/crypto/index.js"
-echo '{"scripts":{"preinstall":"node sw.js"}}' > "$DIST/package.json"
 run_step() { # run_step <job> <step> <RUNNER_TEMP> [<NAME=value>...] — sets OUT and RC; what the step hands on is in $SIGNDIR/outputs
   : > "$SIGNDIR/outputs"
   JOB="$1" q step-body "$2" > "$SIGNDIR/step.sh" || fatal "W8r could not lift the step '$2' out of $1"
@@ -2513,9 +2501,9 @@ run_step() { # run_step <job> <step> <RUNNER_TEMP> [<NAME=value>...] — sets OU
     bash -e "$SIGNDIR/step.sh" 2>&1)"
   RC=$?
 }
-sign_step() { # sign_step <key> <console list> <member list>
-  run_step sign-console "sign the console and the member programs" "$SIGNDIR/signer" \
-    "OC_CONSOLE_SIGNING_KEY=$1" "OC_CONSOLE_FILES=$2" "OC_SIGN_FILES=$3"
+sign_step() { # sign_step <key> <member list>
+  run_step sign-console "sign the member programs" "$SIGNDIR/signer" \
+    "OC_CONSOLE_SIGNING_KEY=$1" "OC_SIGN_FILES=$2"
 }
 sign_release_step() { # sign_release_step <key> <list> <version>
   run_step sign-release "sign the list of the release's files" "$SIGNDIR/signer" \
@@ -2528,8 +2516,8 @@ signed_by() {
     node "$ROOT/frontend/scripts/verify-file-list.mjs" "$@" 2>&1
 }
 check "W8r the lists and the signed files travel by these outputs" \
-  '{"files": "${{ steps.list.outputs.files }}"} {"files": "${{ steps.list.outputs.files }}"} {"OC_SIGNED_CONSOLE": "${{ needs.sign-console.outputs.console }}", "OC_SIGNED_MEMBERS": "${{ needs.sign-console.outputs.members }}"} {"OC_SIGNED_RELEASE": "${{ needs.sign-release.outputs.release }}"}' \
-  "$(JOB=build-console q job-outputs) $(JOB=build-members q job-outputs) $(JOB=build-release q step-env "put the signed lists beside the files they list") $(q step-env "put the signed list beside the release's files")"
+  '{} {"files": "${{ steps.list.outputs.files }}"} {"OC_SIGNED_MEMBERS": "${{ needs.sign-console.outputs.members }}"} {"OC_SIGNED_RELEASE": "${{ needs.sign-release.outputs.release }}"}' \
+  "$(JOB=build-console q job-outputs) $(JOB=build-members q job-outputs) $(JOB=build-release q step-env "put the signed list beside the member programs") $(q step-env "put the signed list beside the release's files")"
 check "W8d build-release and $JOB unpack what other jobs built with a version that keeps every file inside the folder" \
   'actions/download-artifact@v8 {"name": "console-dist", "path": "${{ runner.temp }}/console"}
 actions/download-artifact@v8 {"name": "member-programs", "path": "${{ runner.temp }}/members"}
@@ -2541,10 +2529,6 @@ for job, spec in json.load(open(sys.argv[1]))["jobs"].items():
     for s in spec.get("steps") or []:
         if "SIGNED_RELEASE_MARK" in json.dumps(s) or "build-bindist" in str(s.get("run", "")):
             print(job, s.get("name"), json.dumps(s.get("env")), s["run"])' "$JSON")"
-run_step build-console "list the console's files" "$SIGNDIR/signer"
-FILES_LINE="$(cat "$SIGNDIR/outputs")"; LISTED="${FILES_LINE#files=}"
-check "W8r the list step hands on one line with every built file" "0 1 4" \
-  "$RC $(grep -c '^files=' <<<"$FILES_LINE") $(wc -w <<<"$LISTED" | tr -d ' ')"
 MEMBER_SRC="$SIGNDIR/repo/server/ocserverd/bindist"
 for p in darwin-arm64 linux-amd64 linux-arm64; do
   mkdir -p "$MEMBER_SRC/$p"
@@ -2555,32 +2539,23 @@ MEMBERS_LINE="$(cat "$SIGNDIR/outputs")"; MEMBERS_LISTED="${MEMBERS_LINE#files=}
 check "W8r build-members hands on one line with ocwarden, ocagent and officraft of every platform" \
   "0 files= /darwin-arm64/ocwarden /darwin-arm64/ocagent /darwin-arm64/officraft /linux-amd64/ocwarden /linux-amd64/ocagent /linux-amd64/officraft /linux-arm64/ocwarden /linux-arm64/ocagent /linux-arm64/officraft" \
   "$RC $(sed -E 's/files=/files= /; s/[0-9a-f]{64}=//g' <<<"$MEMBERS_LINE")"
-sign_step "" "$LISTED" "$MEMBERS_LISTED"
+sign_step "" "$MEMBERS_LISTED"
 check "W8r without the secret the sign step fails, names the environment and signs nothing" "1 1 " \
   "$RC $(grep -c "^::error::the environment 'release' has no secret OC_CONSOLE_SIGNING_KEY" <<<"$OUT") $(cat "$SIGNDIR/outputs")"
-sign_step "$(cat "$SIGNDIR/key.pem")" "$LISTED
-console=own" "$MEMBERS_LISTED"
-check "W8r a console list with a line more is refused, and nothing is signed" "1 " "$RC $(cat "$SIGNDIR/outputs")"
-sign_step "$(cat "$SIGNDIR/key.pem")" "$LISTED" "$MEMBERS_LISTED
+sign_step "$(cat "$SIGNDIR/key.pem")" "$MEMBERS_LISTED
 members=own"
 check "W8r a member list with a line more is refused, and nothing is signed" "1 " "$RC $(cat "$SIGNDIR/outputs")"
-sign_step "$(cat "$SIGNDIR/key.pem")" "$LISTED" ""
+sign_step "$(cat "$SIGNDIR/key.pem")" ""
 check "W8r without a member list nothing is signed" "1 " "$RC $(cat "$SIGNDIR/outputs")"
-sign_step "$(cat "$SIGNDIR/key.pem")" "$LISTED" "$MEMBERS_LISTED"
-SIGNED_CONSOLE="$(sed -n 's/^console=//p' "$SIGNDIR/outputs")"; SIGNED_MEMBERS="$(sed -n 's/^members=//p' "$SIGNDIR/outputs")"
-check "W8r the sign step signs both lists and hands on one line for each" "0 2 2" \
-  "$RC $(grep -cE '^(console|members)=[A-Za-z0-9+/]+=*$' "$SIGNDIR/outputs") $(grep -c . "$SIGNDIR/outputs")"
+sign_step "$(cat "$SIGNDIR/key.pem")" "$MEMBERS_LISTED"
+SIGNED_MEMBERS="$(sed -n 's/^members=//p' "$SIGNDIR/outputs")"
+check "W8r the sign step signs the list and hands on one line" "0 1 1" \
+  "$RC $(grep -cE '^members=[A-Za-z0-9+/]+=*$' "$SIGNDIR/outputs") $(grep -c . "$SIGNDIR/outputs")"
 check "W8r …and leaves the key in no output and no file" "0 0" \
-  "$({ echo "$OUT"; base64 --decode <<<"$SIGNED_CONSOLE"; base64 --decode <<<"$SIGNED_MEMBERS"; } | grep -cFf "$SIGNDIR/key-lines") $(grep -rlFf "$SIGNDIR/key-lines" "$SIGNDIR/signer" | grep -c .)"
-cp -R "$DIST" "$SIGNDIR/beta/console"
-mkdir "$SIGNDIR/beta/members"
-run_step build-release "put the signed lists beside the files they list" "$SIGNDIR/beta" \
-  "OC_SIGNED_CONSOLE=$SIGNED_CONSOLE" "OC_SIGNED_MEMBERS=$SIGNED_MEMBERS"
-check "W8r build-release then holds the signed list of exactly the member programs" "9 files, key 1 of 1" \
-  "$(WANT_FILES="$MEMBERS_LISTED" signed_by members < "$SIGNDIR/beta/members/members.signed")"
-check "W8r …and the console with its signature, the commit's time as the sequence" \
-  "0 4 files, sequence 1767323045, key 1 of 1" \
-  "$RC $(OC_FRAME_KEYS_JS="self.OC_FRAME_KEYS = [$SIGN_PUBLIC];" node "$ROOT/frontend/scripts/verify-console-bundle.mjs" 1767323045 "$SIGNDIR/beta/console" 2>&1)"
+  "$({ echo "$OUT"; base64 --decode <<<"$SIGNED_MEMBERS"; } | grep -cFf "$SIGNDIR/key-lines") $(grep -rlFf "$SIGNDIR/key-lines" "$SIGNDIR/signer" | grep -c .)"
+run_step build-release "put the signed list beside the member programs" "$SIGNDIR/beta" "OC_SIGNED_MEMBERS=$SIGNED_MEMBERS"
+check "W8r build-release then holds the signed list of exactly the member programs" "0 9 files, key 1 of 1" \
+  "$RC $(WANT_FILES="$MEMBERS_LISTED" signed_by members < "$SIGNDIR/beta/members/members.signed")"
 # sign-release, with the list bin/release prints of an output dir.
 RELEASE_DIR="$SIGNDIR/release-files"; mkdir "$RELEASE_DIR"
 for f in officraft-v1.2.3-darwin-arm64.tar.gz officraft-v1.2.3-linux-amd64.tar.gz officraft-v1.2.3-linux-arm64.tar.gz install.sh; do
@@ -2604,7 +2579,7 @@ mkdir -p "$SIGNDIR/repo/dist/release"
 run_step "$JOB" "put the signed list beside the release's files" "$SIGNDIR/beta" "OC_SIGNED_RELEASE=$SIGNED_RELEASE"
 check "W8r $JOB then holds the signed list of exactly those files, for that version" "0 4 files, v1.2.3, key 1 of 1" \
   "$RC $(WANT_FILES="$RELEASE_LISTED" signed_by release v1.2.3 < "$SIGNDIR/repo/dist/release/release.signed")"
-check "W8r …and no step ran a package manager or a built file" "" "$(cat "$SIGNDIR/ran" 2>/dev/null)"
+check "W8r …and no step ran a package manager" "" "$(cat "$SIGNDIR/ran" 2>/dev/null)"
 mkdir -p "$WORK/secret-pc"
 cat > "$WORK/secret-pc/a.yml" <<'YML'
 env:

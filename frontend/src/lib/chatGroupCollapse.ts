@@ -3,8 +3,7 @@
 // list of folded group ids, with 未分組 as its own marker id.
 import type { ChatTab } from "./chatGroups";
 
-export const CHAT_GROUP_COLLAPSED_PREFIX = "oc_chat_group_collapsed_";
-const storageKey = (tab: ChatTab) => CHAT_GROUP_COLLAPSED_PREFIX + tab;
+const storageKey = (tab: ChatTab) => `oc_chat_group_collapsed_${tab}`;
 
 export function readCollapsed(tab: ChatTab): Record<string, boolean> {
   try {

@@ -37,7 +37,6 @@ import { ConnectionBanner } from "./components/ConnectionBanner";
 import { BuildUpdateBanner } from "./components/BuildUpdateBanner";
 import { ChannelReloadBanner } from "./components/ChannelReloadBanner";
 import { PushNotifications } from "./components/PushNotifications";
-import { CONSOLE_SHELL } from "./consoleShell/mode";
 import { readLastOfficeChat, writeLastOfficeChat } from "./lib/lastOfficeChat";
 import { OwnerNameProvider, useOwnerName } from "./hooks/useOwnerName";
 import { OwnerAvatarProvider, useOwnerAvatar } from "./hooks/useOwnerAvatar";
@@ -269,8 +268,7 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
           >
             <RefreshIcon size={16} />
           </button>
-          {/* A push arrives at the worker of the station's own address. */}
-          {!CONSOLE_SHELL && <PushNotifications />}
+          <PushNotifications />
           <button
             className={`icon-btn${settingsOpen ? " icon-btn--active" : ""}`}
             type="button"
