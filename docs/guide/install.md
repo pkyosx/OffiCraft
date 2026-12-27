@@ -309,6 +309,7 @@ Official releases are prebuilt programs; this computer does not need Go, node, o
 - The name may only contain lowercase English letters, digits, and `-`, and is at most 16 characters long; otherwise the install stops with an error. You can also set it with the `OC_NAMESPACE` environment variable.
 - `--port` is required, and it cannot be the same port as the main studio.
 - The install script refuses to change the port of a studio that already exists; the port can only be changed by editing that studio's `oc.toml`.
+- To run a server command for the second studio, run the program in its folder, for example `~/.officraft-lab/bin/ocserverd set-password`. It uses that studio's config file and database whatever folder you are in, and its first line of output names the studio. `$OC_CONFIG`, when set, takes precedence. If you installed the main studio with a config file, set `OC_CONFIG` to that file when you run its commands from another folder.
 - Changing `$HOME` does not isolate a second studio: the background service names do not change with it, and reinstalling still restarts the main studio's service. Use `--namespace` to isolate a second studio.
 
 ---

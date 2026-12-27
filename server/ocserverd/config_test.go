@@ -32,7 +32,7 @@ func TestDefaultConfig(t *testing.T) {
 }
 
 func TestConfigPath(t *testing.T) {
-	if got := configPath(func(string) string { return "" }); got != "oc.toml" {
+	if got := configPath(func(string) string { return "" }, nil); got != "oc.toml" {
 		t.Fatalf("configPath(unset) = %q, want oc.toml", got)
 	}
 	if got := configPath(func(name string) string {
@@ -40,7 +40,7 @@ func TestConfigPath(t *testing.T) {
 			return "deploy/oc.toml"
 		}
 		return ""
-	}); got != "deploy/oc.toml" {
+	}, nil); got != "deploy/oc.toml" {
 		t.Fatalf("configPath(configured) = %q, want deploy/oc.toml", got)
 	}
 	home, err := os.UserHomeDir()
@@ -49,7 +49,7 @@ func TestConfigPath(t *testing.T) {
 	}
 	for _, p := range []string{"~", "~/nested/oc.toml"} {
 		t.Run(p, func(t *testing.T) {
-			if got, want := configPath(func(string) string { return p }), filepath.Clean(home+strings.TrimPrefix(p, "~")); got != want {
+			if got, want := configPath(func(string) string { return p }, nil), filepath.Clean(home+strings.TrimPrefix(p, "~")); got != want {
 				t.Fatalf("configPath(%q) = %q, want %q", p, got, want)
 			}
 		})

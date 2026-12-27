@@ -493,7 +493,8 @@ func TestOpenAuthDAL(t *testing.T) {
 		}
 		dsn := "sqlite:///" + dbPath
 		wantOutput := fmt.Sprintf(
-			"[ocserverd] settings-test: config file = none (looked at %s, from $OC_CONFIG)\n"+
+			"[ocserverd] settings-test: station     = not a station folder of this account — see the database below\n"+
+				"[ocserverd] settings-test: config file = none (looked at %s, from $OC_CONFIG)\n"+
 				"[ocserverd] settings-test: to point this run at a config file, set OC_CONFIG=/path/to/oc.toml; it is set now, but names a file that is not there, and while it is set ./oc.toml is not consulted. Without one, nothing is read from oc.toml — $OC_DATABASE_URL and the built-in defaults decide the rest.\n"+
 				"[ocserverd] settings-test: database    = %s (DSN %s), from $OC_DATABASE_URL\n"+
 				"[ocserverd] settings: minted a fresh JWT signing secret into DB settings (new install)\n",
@@ -524,7 +525,8 @@ func TestOpenAuthDAL(t *testing.T) {
 		done()
 		dsn := "postgres://example/officraft"
 		wantOutput := fmt.Sprintf(
-			"[ocserverd] settings-test: config file = none (looked at %s, from $OC_CONFIG)\n"+
+			"[ocserverd] settings-test: station     = not a station folder of this account — see the database below\n"+
+				"[ocserverd] settings-test: config file = none (looked at %s, from $OC_CONFIG)\n"+
 				"[ocserverd] settings-test: to point this run at a config file, set OC_CONFIG=/path/to/oc.toml; it is set now, but names a file that is not there, and while it is set ./oc.toml is not consulted. Without one, nothing is read from oc.toml — $OC_DATABASE_URL and the built-in defaults decide the rest.\n"+
 				"[ocserverd] settings-test: database    = %s (not a sqlite DSN — no local file), from $OC_DATABASE_URL\n"+
 				"[ocserverd] FATAL: settings-test supports sqlite DSNs only for now (got %q)\n",
@@ -618,7 +620,8 @@ func TestAdminCommandsNeedACurrentSchema(t *testing.T) {
 
 				name := args[0]
 				want := fmt.Sprintf(
-					"[ocserverd] %[1]s: config file = none (looked at %[2]s, from $OC_CONFIG)\n"+
+					"[ocserverd] %[1]s: station     = not a station folder of this account — see the database below\n"+
+						"[ocserverd] %[1]s: config file = none (looked at %[2]s, from $OC_CONFIG)\n"+
 						"[ocserverd] %[1]s: to point this run at a config file, set OC_CONFIG=/path/to/oc.toml; it is set now, but names a file that is not there, and while it is set ./oc.toml is not consulted. Without one, nothing is read from oc.toml — $OC_DATABASE_URL and the built-in defaults decide the rest.\n"+
 						"[ocserverd] %[1]s: database    = %[3]s (DSN %[4]s), from $OC_DATABASE_URL\n"+
 						"[ocserverd] FATAL: %[1]s: "+reason+"\n"+
@@ -697,7 +700,8 @@ func TestCmdSetPassword(t *testing.T) {
 			t.Fatalf("first password: want rc 0, got %d output=%s", rc, first.String())
 		}
 		wantFirst := fmt.Sprintf(
-			"[ocserverd] set-password: config file = none (looked at %s, from $OC_CONFIG)\n"+
+			"[ocserverd] set-password: station     = not a station folder of this account — see the database below\n"+
+				"[ocserverd] set-password: config file = none (looked at %s, from $OC_CONFIG)\n"+
 				"[ocserverd] set-password: to point this run at a config file, set OC_CONFIG=/path/to/oc.toml; it is set now, but names a file that is not there, and while it is set ./oc.toml is not consulted. Without one, nothing is read from oc.toml — $OC_DATABASE_URL and the built-in defaults decide the rest.\n"+
 				"[ocserverd] set-password: database    = %s (DSN %s), from $OC_DATABASE_URL\n"+
 				"[ocserverd] settings: minted a fresh JWT signing secret into DB settings (new install)\n"+"[ocserverd] set-password: owner password hash stored in DB settings (takes effect at the next serve start)\n",
@@ -731,7 +735,8 @@ func TestCmdSetPassword(t *testing.T) {
 			t.Fatalf("replacement password: want rc 0, got %d output=%s", rc, second.String())
 		}
 		wantSecond := fmt.Sprintf(
-			"[ocserverd] set-password: config file = none (looked at %s, from $OC_CONFIG)\n"+
+			"[ocserverd] set-password: station     = not a station folder of this account — see the database below\n"+
+				"[ocserverd] set-password: config file = none (looked at %s, from $OC_CONFIG)\n"+
 				"[ocserverd] set-password: to point this run at a config file, set OC_CONFIG=/path/to/oc.toml; it is set now, but names a file that is not there, and while it is set ./oc.toml is not consulted. Without one, nothing is read from oc.toml — $OC_DATABASE_URL and the built-in defaults decide the rest.\n"+
 				"[ocserverd] set-password: database    = %s (DSN %s), from $OC_DATABASE_URL\n"+
 				"[ocserverd] set-password: owner password hash stored in DB settings (takes effect at the next serve start)\n",
@@ -783,7 +788,8 @@ func TestCmdMFADisable(t *testing.T) {
 			t.Fatalf("cmdMFADisable: want rc 0, got %d output=%s", rc, out.String())
 		}
 		wantOutput := fmt.Sprintf(
-			"[ocserverd] mfa-disable: config file = none (looked at %s, from $OC_CONFIG)\n"+
+			"[ocserverd] mfa-disable: station     = not a station folder of this account — see the database below\n"+
+				"[ocserverd] mfa-disable: config file = none (looked at %s, from $OC_CONFIG)\n"+
 				"[ocserverd] mfa-disable: to point this run at a config file, set OC_CONFIG=/path/to/oc.toml; it is set now, but names a file that is not there, and while it is set ./oc.toml is not consulted. Without one, nothing is read from oc.toml — $OC_DATABASE_URL and the built-in defaults decide the rest.\n"+
 				"[ocserverd] mfa-disable: database    = %s (DSN %s), from $OC_DATABASE_URL\n"+
 				"[ocserverd] settings: minted a fresh JWT signing secret into DB settings (new install)\n"+"[ocserverd] mfa-disable: the owner's second factor is cleared (takes effect at the next serve start)\n",
@@ -817,7 +823,8 @@ func TestCmdMFADisable(t *testing.T) {
 			t.Fatalf("second cmdMFADisable: want rc 0, got %d output=%s", rc, again.String())
 		}
 		wantAgain := fmt.Sprintf(
-			"[ocserverd] mfa-disable: config file = none (looked at %s, from $OC_CONFIG)\n"+
+			"[ocserverd] mfa-disable: station     = not a station folder of this account — see the database below\n"+
+				"[ocserverd] mfa-disable: config file = none (looked at %s, from $OC_CONFIG)\n"+
 				"[ocserverd] mfa-disable: to point this run at a config file, set OC_CONFIG=/path/to/oc.toml; it is set now, but names a file that is not there, and while it is set ./oc.toml is not consulted. Without one, nothing is read from oc.toml — $OC_DATABASE_URL and the built-in defaults decide the rest.\n"+
 				"[ocserverd] mfa-disable: database    = %s (DSN %s), from $OC_DATABASE_URL\n"+
 				"[ocserverd] mfa-disable: the owner's second factor is cleared (takes effect at the next serve start)\n",
@@ -850,7 +857,8 @@ func TestCmdPasskeyReset(t *testing.T) {
 			envDatabaseURL: dsn,
 		})
 		announce := fmt.Sprintf(
-			"[ocserverd] passkey-reset: config file = none (looked at %s, from $OC_CONFIG)\n"+
+			"[ocserverd] passkey-reset: station     = not a station folder of this account — see the database below\n"+
+				"[ocserverd] passkey-reset: config file = none (looked at %s, from $OC_CONFIG)\n"+
 				"[ocserverd] passkey-reset: to point this run at a config file, set OC_CONFIG=/path/to/oc.toml; it is set now, but names a file that is not there, and while it is set ./oc.toml is not consulted. Without one, nothing is read from oc.toml — $OC_DATABASE_URL and the built-in defaults decide the rest.\n"+
 				"[ocserverd] passkey-reset: database    = %s (DSN %s), from $OC_DATABASE_URL\n",
 			configPath, dbPath, dsn,
@@ -919,7 +927,8 @@ func TestCmdClaimToken(t *testing.T) {
 			t.Fatalf("last output line is not a bare 32-byte claim token: %q %v", token, err)
 		}
 		wantFirst := fmt.Sprintf(
-			"[ocserverd] claim-token: config file = none (looked at %s, from $OC_CONFIG)\n"+
+			"[ocserverd] claim-token: station     = not a station folder of this account — see the database below\n"+
+				"[ocserverd] claim-token: config file = none (looked at %s, from $OC_CONFIG)\n"+
 				"[ocserverd] claim-token: to point this run at a config file, set OC_CONFIG=/path/to/oc.toml; it is set now, but names a file that is not there, and while it is set ./oc.toml is not consulted. Without one, nothing is read from oc.toml — $OC_DATABASE_URL and the built-in defaults decide the rest.\n"+
 				"[ocserverd] claim-token: database    = %s (DSN %s), from $OC_DATABASE_URL\n"+
 				"[ocserverd] settings: minted a fresh JWT signing secret into DB settings (new install)\n"+"[ocserverd] settings: minted a first-run claim token (no password set yet)\n"+
@@ -944,7 +953,8 @@ func TestCmdClaimToken(t *testing.T) {
 			t.Fatalf("second claim-token: want rc 0, got %d output=%s", rc, second.String())
 		}
 		wantSecond := fmt.Sprintf(
-			"[ocserverd] claim-token: config file = none (looked at %s, from $OC_CONFIG)\n"+
+			"[ocserverd] claim-token: station     = not a station folder of this account — see the database below\n"+
+				"[ocserverd] claim-token: config file = none (looked at %s, from $OC_CONFIG)\n"+
 				"[ocserverd] claim-token: to point this run at a config file, set OC_CONFIG=/path/to/oc.toml; it is set now, but names a file that is not there, and while it is set ./oc.toml is not consulted. Without one, nothing is read from oc.toml — $OC_DATABASE_URL and the built-in defaults decide the rest.\n"+
 				"[ocserverd] claim-token: database    = %s (DSN %s), from $OC_DATABASE_URL\n"+
 				"%s\n",
@@ -968,7 +978,8 @@ func TestCmdClaimToken(t *testing.T) {
 			t.Fatal(err)
 		}
 		wantSet := fmt.Sprintf(
-			"[ocserverd] set-password: config file = none (looked at %s, from $OC_CONFIG)\n"+
+			"[ocserverd] set-password: station     = not a station folder of this account — see the database below\n"+
+				"[ocserverd] set-password: config file = none (looked at %s, from $OC_CONFIG)\n"+
 				"[ocserverd] set-password: to point this run at a config file, set OC_CONFIG=/path/to/oc.toml; it is set now, but names a file that is not there, and while it is set ./oc.toml is not consulted. Without one, nothing is read from oc.toml — $OC_DATABASE_URL and the built-in defaults decide the rest.\n"+
 				"[ocserverd] set-password: database    = %s (DSN %s), from $OC_DATABASE_URL\n"+
 				"[ocserverd] set-password: owner password hash stored in DB settings (takes effect at the next serve start)\n"+
@@ -984,7 +995,8 @@ func TestCmdClaimToken(t *testing.T) {
 			t.Fatalf("claim-token after password: want rc 3, got %d output=%s", rc, after.String())
 		}
 		wantAfter := fmt.Sprintf(
-			"[ocserverd] claim-token: config file = none (looked at %s, from $OC_CONFIG)\n"+
+			"[ocserverd] claim-token: station     = not a station folder of this account — see the database below\n"+
+				"[ocserverd] claim-token: config file = none (looked at %s, from $OC_CONFIG)\n"+
 				"[ocserverd] claim-token: to point this run at a config file, set OC_CONFIG=/path/to/oc.toml; it is set now, but names a file that is not there, and while it is set ./oc.toml is not consulted. Without one, nothing is read from oc.toml — $OC_DATABASE_URL and the built-in defaults decide the rest.\n"+
 				"[ocserverd] claim-token: database    = %s (DSN %s), from $OC_DATABASE_URL\n"+
 				"[ocserverd] settings: deleted a residual first-run claim token (password already set)\n"+
@@ -1043,7 +1055,8 @@ func TestCmdLoginLink(t *testing.T) {
 		}
 		got := linkCode.ReplaceAllString(out.String(), "login=<code>\n")
 		want := fmt.Sprintf(
-			"[ocserverd] login-link: config file = none (looked at %s, from $OC_CONFIG)\n"+
+			"[ocserverd] login-link: station     = not a station folder of this account — see the database below\n"+
+				"[ocserverd] login-link: config file = none (looked at %s, from $OC_CONFIG)\n"+
 				"[ocserverd] login-link: to point this run at a config file, set OC_CONFIG=/path/to/oc.toml; it is set now, but names a file that is not there, and while it is set ./oc.toml is not consulted. Without one, nothing is read from oc.toml — $OC_DATABASE_URL and the built-in defaults decide the rest.\n"+
 				"[ocserverd] login-link: database    = %s (DSN %s), from $OC_DATABASE_URL\n",
 			st.configPath, st.dbPath, st.dsn) + tail

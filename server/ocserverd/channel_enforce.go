@@ -702,12 +702,21 @@ const channelEnforceHelp = `usage: ocserverd channel-enforce [on | off]
                  keys revoked; other browsers, members and machines stay
                  signed in
                  (only here, not in the console)
-Like every ocserverd subcommand it acts on the station whose configuration it
-reads: $OC_CONFIG, or ./oc.toml when unset. On a host with several stations, set
-OC_CONFIG to this station's configuration file.`
+on and off return once the running server follows the new setting, normally
+after about 2 seconds. When no server answers they return at once, and the
+setting applies at the next start. Without the station's config file they do
+not know its port: they wait those 2 seconds and check nothing. They exit with
+3 when the setting is stored but the server does not follow it within 10
+seconds.
+Like every ocserverd subcommand it acts on the station it is installed in:
+~/.officraft-lab/bin/ocserverd acts on the station "lab". Set OC_CONFIG to a
+configuration file to choose another station. The first line of the output names
+the station.`
 
 // cmdChannelEnforce: the host-side switch. `on` writes what the API writes; the
-// running serve picks it up at its next recheck. `off` exists only here.
+// running serve picks it up at its next recheck, which on and off wait for.
+// `off` exists only here. Exit codes: 0 = done, 1 = fatal, 2 = bad arguments,
+// 3 = stored, but the running server did not follow in time.
 func cmdChannelEnforce(args []string, env func(string) string, out io.Writer) int {
 	action := "status"
 	switch {
@@ -721,7 +730,7 @@ func cmdChannelEnforce(args []string, env func(string) string, out io.Writer) in
 		fmt.Fprintln(out, "[ocserverd] usage: ocserverd channel-enforce [on | off]")
 		return 2
 	}
-	d, auth, done, rc := openAuthDAL("channel-enforce", env, out)
+	d, auth, cfg, done, rc := openStationDAL("channel-enforce", env, out)
 	defer done()
 	if rc != 0 {
 		return rc
@@ -740,14 +749,14 @@ func cmdChannelEnforce(args []string, env func(string) string, out io.Writer) in
 		}
 		if !turnedOn {
 			fmt.Fprintln(out, channelEnforceAlreadyOnLine)
-			return 0
+			return waitForServeToFollowEnforce(cfg.Server, true, out)
 		}
 		fmt.Fprintln(out, "[ocserverd] channel-enforce: on — only the encrypted channel is accepted; every credential issued before now has stopped working (share links keep working)")
 		if err := printChannelCutOff(d, out); err != nil {
 			fmt.Fprintf(out, "[ocserverd] WARN: could not list the machines that are cut off: %v\n", err)
 		}
 		warnPasswordJoinNotReady(d, auth.passwordHash, out)
-		return 0
+		return waitForServeToFollowEnforce(cfg.Server, true, out)
 	case "off":
 		page, err := disableChannelEnforce(d)
 		if err != nil {
@@ -756,7 +765,7 @@ func cmdChannelEnforce(args []string, env func(string) string, out io.Writer) in
 		}
 		fmt.Fprintln(out, "[ocserverd] channel-enforce: off — direct connections are accepted again alongside the encrypted channel")
 		printConsolePageTurnedOff(page, out)
-		return 0
+		return waitForServeToFollowEnforce(cfg.Server, false, out)
 	}
 	on, err := readChannelEnforce(d)
 	if err != nil {

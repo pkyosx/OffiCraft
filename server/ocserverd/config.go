@@ -43,6 +43,9 @@ const (
 type ServerConfig struct {
 	Port      int
 	Namespace string
+	// PortUnknown: the station's own config file is missing, so Port is only
+	// the default, which is usually another station's port.
+	PortUnknown bool
 }
 
 type AuthConfig struct {
@@ -137,7 +140,7 @@ func defaultConfig() Config {
 	}
 }
 
-func configPath(env func(string) string) string {
+func configPath(env func(string) string, st *installedStation) string {
 	if p := env(envConfigPath); p != "" {
 		if strings.HasPrefix(p, "~"+string(filepath.Separator)) || p == "~" {
 			if home, err := os.UserHomeDir(); err == nil {
@@ -145,6 +148,9 @@ func configPath(env func(string) string) string {
 			}
 		}
 		return p
+	}
+	if st.keepsItsConfig() {
+		return st.configPath()
 	}
 	return "oc.toml"
 }

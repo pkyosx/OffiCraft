@@ -19,9 +19,10 @@ While enforce mode is on a
 browser joins on its page with the password, or with a passkey registered at its
 address; when this station cannot join by password yet, the output says how to
 let a browser in.
-Like every ocserverd subcommand it acts on the station whose configuration it
-reads: $OC_CONFIG, or ./oc.toml when unset. On a host with several stations, set
-OC_CONFIG to this station's configuration file.`
+Like every ocserverd subcommand it acts on the station it is installed in:
+~/.officraft-lab/bin/ocserverd acts on the station "lab". Set OC_CONFIG to a
+configuration file to choose another station. The first line of the output names
+the station.`
 
 // cmdChannelBrowserReset: revoked rather than deleted, so neither a browser
 // nor a machine can register the same key again (registerBrowserChannelKey,
