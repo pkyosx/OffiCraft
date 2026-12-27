@@ -31,6 +31,8 @@ let olderPage: ChatMessage[] = [];
 let arrivingWithOlder: ChatMessage[] = [];
 let hasMore = true;
 let loadOlderCalls = 0;
+// Re-commits the same messages, as a refetch with nothing new does.
+let refetchSameMessages: () => void = () => {};
 // Optional test hook run inside loadOlder BEFORE the prepend commits (used to
 // grow the fake scrollHeight so the compensation math is observable).
 let onLoadOlder: (() => void) | null = null;
@@ -41,6 +43,7 @@ let hangLoadOlder = false;
 vi.mock("../hooks/useChat", () => ({
   useChat: () => {
     const [msgs, setMsgs] = useState<ChatMessage[]>(() => initialMessages);
+    refetchSameMessages = () => setMsgs((prev) => [...prev]);
     return {
       messages: msgs,
       peerLastReadTs: 0,
@@ -527,6 +530,26 @@ describe("scroll-top history loading", () => {
     expect(await landOlderPage()).toBe(0);
     arrivingWithOlder = [mkMsg("c3", "b", "owner", 3000)];
     expect(await landOlderPage()).toBe(1);
+  });
+
+  it("更早的訊息落地之後,在底部時的下一次更新照樣跟到底", async () => {
+    initialMessages = [mkMsg("c2", "b", "owner", 2000)];
+    olderPage = [mkMsg("c1", "b", "owner", 1000)];
+    const { container } = renderChat();
+    const list = container.querySelector(".chat__messages")!;
+    setScrollGeometry(list, {
+      scrollHeight: 250,
+      clientHeight: 200,
+      scrollTop: 0,
+    });
+    await act(async () => {
+      fireEvent.scroll(list);
+    });
+    expect(list.querySelector('[data-msg-id="c1"]')).not.toBeNull();
+    const follow = vi.fn();
+    Element.prototype.scrollIntoView = follow;
+    act(() => refetchSameMessages());
+    expect(follow).toHaveBeenCalledTimes(1);
   });
 
   it("hasMore=false shows the 已到最早訊息 marker and never loads", async () => {
