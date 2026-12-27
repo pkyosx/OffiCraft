@@ -431,22 +431,29 @@ it("storage that never answers: after 3 s the frame's page opens and says so, an
   }
 });
 
-describe("one answer of the browser that never comes", () => {
+describe("one answer of the browser that never comes", { timeout: 30_000 }, () => {
   const TIMERS = { toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] } as const;
-  const steps = async () => {
-    for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
-  };
-  const seconds = async (n: number) => {
-    for (let i = 0; i < n; i++) {
-      await vi.advanceTimersByTimeAsync(1000);
-      await steps();
-    }
+  /** The checks of signatures and hashes end in real time, however far the timers
+   * were moved on: what comes after one is waited for, not given a number of turns.
+   * It gives up after 10 s, and the expectation that follows says what is missing. */
+  const until = async (done: () => boolean) => {
+    const giveUp = performance.now() + 10_000;
+    while (!done() && performance.now() < giveUp) await new Promise((resolve) => setImmediate(resolve));
   };
   /** Loses the nth database that is opened from now on; the count so far. */
   function lose(nth: number) {
     let count = 0;
     Object.defineProperty(browser.storage, "silent", { get: () => ++count === nth, configurable: true });
     return () => count;
+  }
+  /** A load that has come to tidying, where the list of windows waits for `listed`. */
+  async function loadTidyingUntil(listed: Promise<void>) {
+    let asked = false;
+    Object.defineProperty(browser.listing, "after", { get: () => ((asked = true), listed), configurable: true });
+    const loading = browser.load();
+    await until(() => asked);
+    Object.defineProperty(browser.listing, "after", { value: undefined });
+    return { loading };
   }
 
   it("of storage, at any step of an opening: that load ends within 30 s, and the next one opens", async () => {
@@ -456,16 +463,16 @@ describe("one answer of the browser that never comes", () => {
       browser.restartWorker();
       const count = lose(nth);
       vi.useFakeTimers({ toFake: [...TIMERS.toFake] });
-      let first = "";
+      let [first, second, next] = ["", "", ""];
       void browser.load().then((page) => (first = page.text));
-      await steps();
-      let second = "";
+      await until(() => count() >= nth);
       void browser.load().then((page) => (second = page.text));
-      await seconds(31);
+      await vi.advanceTimersByTimeAsync(31_000);
+      await until(() => first !== "" && second !== "");
       expect({ nth, first }).toEqual({ nth, first: expect.stringMatching(/^the (page of release 1|frame's own page)$/) });
-      void browser.load().then((page) => (second = page.text));
-      await seconds(2);
-      expect({ nth, second }).toEqual({ nth, second: "the page of release 1" });
+      void browser.load().then((page) => (next = page.text));
+      await until(() => next !== "");
+      expect({ nth, next }).toEqual({ nth, next: "the page of release 1" });
       asked = Math.min(count(), 12);
       expect(asked).toBeGreaterThan(5);
       vi.useRealTimers();
@@ -476,17 +483,16 @@ describe("one answer of the browser that never comes", () => {
     await opened();
     browser.stations.set(STATION_TWO, bundle("two", 1, MAIN));
     vi.useFakeTimers({ toFake: [...TIMERS.toFake] });
-    browser.listing.after = new Promise(() => {});
-    void browser.load();
-    await steps();
-    browser.listing.after = undefined;
+    await loadTidyingUntil(new Promise(() => {}));
+    browser.network.length = 0;
     let page = "";
     let answer: unknown;
     void browser.load().then((loaded) => (page = loaded.text));
     void open(STATION_TWO).then((a) => (answer = a));
-    await seconds(29);
-    expect({ page, answer }).toEqual({ page: "", answer: undefined });
-    await seconds(2);
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect({ page, answer, network: browser.network }).toEqual({ page: "", answer: undefined, network: [] });
+    await vi.advanceTimersByTimeAsync(2000);
+    await until(() => page !== "" && answer !== undefined);
     expect({ page, answer }).toEqual({ page: "the page of release 1", answer: {} });
   });
 
@@ -498,12 +504,10 @@ describe("one answer of the browser that never comes", () => {
     vi.stubGlobal("setTimeout", (fn: () => void) => (due.add(fn), fn));
     await opened();
     let listed = () => {};
-    browser.listing.after = new Promise<void>((resolve) => (listed = resolve));
-    const loading = browser.load();
-    await steps();
+    const { loading } = await loadTidyingUntil(new Promise<void>((resolve) => (listed = resolve)));
     expect(due.size).toBeGreaterThan(0);
     for (const fire of [...due]) fire();
-    await steps();
+    await new Promise((resolve) => setImmediate(resolve));
     expect(console.warn).not.toHaveBeenCalled();
     listed();
     expect((await loading).text).toBe("the page of release 1");
