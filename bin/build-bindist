@@ -24,12 +24,77 @@
 #
 #   bash bin/build-bindist            # stage the binaries + catalog
 #   (cd server/ocserverd && go build) # then bakes them into the binary
+#
+# Two settings, both for a release (.github/workflows/ci.yml):
+#   OC_SIGNED_RELEASE_MARK=1  marks ocwarden as one that takes only signed
+#                             updates. 🔴 Never set it for a station you build
+#                             yourself: that station has no signature to give, so
+#                             its machines would refuse every update.
+#   OC_MEMBERS_DIST=<folder>  stages <os>-<arch>/<program> and members.signed from
+#                             there instead of building. The list holds the hashes
+#                             of those exact bytes, so a rebuild would not match it.
 set -euo pipefail
 # Build each Go module from its own go.mod, never through the root go.work:
 # in workspace mode Go picks dependency versions across all listed modules,
 # which can differ from what this module's go.mod names (go.work is for editors).
 export GOWORK=off
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+. "$ROOT/bin/lib/member-platforms.sh"
+BINDIST="$ROOT/server/ocserverd/bindist"
+ANCHORDIST="$ROOT/cli/ocwarden/anchordist"
+die() { echo "build-bindist: $*" >&2; exit 1; }
+
+if [[ -n "${OC_MEMBERS_DIST:-}" ]]; then
+  # All of it is checked before the wipe below.
+  [[ -s "$OC_MEMBERS_DIST/members.signed" ]] || die "OC_MEMBERS_DIST=$OC_MEMBERS_DIST holds no members.signed"
+  MEMBERS="$(cd "$OC_MEMBERS_DIST" && pwd -P)"
+  mkdir -p "$BINDIST"
+  case "$MEMBERS/" in
+    "$(cd "$BINDIST" && pwd -P)"/*) die "OC_MEMBERS_DIST=$OC_MEMBERS_DIST is inside server/ocserverd/bindist, which this script empties; copy it somewhere else first" ;;
+  esac
+  for platform in $OC_MEMBER_PLATFORMS; do
+    p="${platform/\//-}"
+    for bin in ocagent officraft ocwarden; do
+      [[ -f "$MEMBERS/$p/$bin" ]] || die "OC_MEMBERS_DIST=$OC_MEMBERS_DIST holds no $p/$bin"
+      mismatch="$(binary_platform_mismatch "$MEMBERS/$p/$bin" "$p")"
+      [[ -z "$mismatch" ]] || die "$OC_MEMBERS_DIST/$p/$bin is not a $platform executable (file says: $mismatch)"
+    done
+  done
+  cmp -s "$ROOT/dist/officraft/officraft" "$MEMBERS/darwin-arm64/officraft" \
+    || die "$OC_MEMBERS_DIST/darwin-arm64/officraft is not the committed dist/officraft/officraft, whose bytes every Mac's permissions belong to"
+  rm -rf "$BINDIST"
+  mkdir -p "$BINDIST" "$ANCHORDIST"
+  for platform in $OC_MEMBER_PLATFORMS; do
+    p="${platform/\//-}"
+    mkdir -p "$BINDIST/$p"
+    for bin in ocagent officraft ocwarden; do
+      cp "$MEMBERS/$p/$bin" "$BINDIST/$p/$bin"
+      # A workflow artifact does not keep the executable bit.
+      chmod 755 "$BINDIST/$p/$bin"
+    done
+  done
+  cp "$MEMBERS/members.signed" "$BINDIST/members.signed"
+  # As after a build: this host's anchor, for a local `go build` of ocwarden.
+  HOST_ANCHOR="$BINDIST/$(go env GOOS)-$(go env GOARCH)/officraft"
+  [[ ! -f "$HOST_ANCHOR" ]] || cp "$HOST_ANCHOR" "$ANCHORDIST/officraft"
+  touch "$ANCHORDIST/.gitkeep"
+  cp "$ROOT/spec/mcp-catalog.json" "$BINDIST/"
+  touch "$BINDIST/.gitkeep"
+  echo "[build-bindist] staged the programs and members.signed of $MEMBERS for $OC_MEMBER_PLATFORMS + mcp-catalog.json → server/ocserverd/bindist"
+  exit 0
+fi
+
+# 🔴 The mark is the same in every release and no commit is stamped into ocwarden,
+# so an ocwarden whose code did not change stays the same file and no machine
+# replaces it for nothing. Without -buildvcs=false go writes the commit into it.
+WARDEN_LDFLAGS="-s -w"
+BUILDVCS=auto
+case "${OC_SIGNED_RELEASE_MARK:-}" in
+  "") ;;
+  1) WARDEN_LDFLAGS="$WARDEN_LDFLAGS -X main.signedRelease=1"; BUILDVCS=false ;;
+  *) die "OC_SIGNED_RELEASE_MARK is '$OC_SIGNED_RELEASE_MARK'; the only mark is 1" ;;
+esac
 
 # 🔴 RESOLVED BEFORE ANYTHING IS DELETED. The wipe below removes a TRACKED file
 # (server/ocserverd/bindist/.gitkeep), so a sha check placed after it left the
@@ -53,17 +118,14 @@ fi
 # server host itself) and is built LAST, so cli/ocwarden/anchordist ends up
 # holding this host's anchor for a local `go build` / `go test` of ocwarden.
 HOST_PLATFORM="$(go env GOOS)/$(go env GOARCH)"
-. "$ROOT/bin/lib/member-platforms.sh"
 PLATFORMS=()
 for platform in $OC_MEMBER_PLATFORMS; do
   [[ "$platform" == "$HOST_PLATFORM" ]] || PLATFORMS+=("$platform")
 done
 PLATFORMS+=("$HOST_PLATFORM")
 
-BINDIST="$ROOT/server/ocserverd/bindist"
 rm -rf "$BINDIST"
 mkdir -p "$BINDIST"
-ANCHORDIST="$ROOT/cli/ocwarden/anchordist"
 mkdir -p "$ANCHORDIST"
 
 for platform in "${PLATFORMS[@]}"; do
@@ -80,11 +142,11 @@ for platform in "${PLATFORMS[@]}"; do
   # 🔴 Only ocagent carries its build SHA: a long-lived listener keeps the image it
   # started with, and the stamp is the only way to tell which build it runs. No
   # SHA ⇒ the script already died above; never fall back to an empty stamp.
-  # ⚠️ Never stamp officraft or ocwarden: officraft's bytes are its identity and
-  # ship in every tarball, and check-officraft-dist cannot see a stamp added here —
-  # only bin/tests/agent-build-sha-guard.sh does.
+  # ⚠️ Never stamp officraft: its bytes are its identity and ship in every tarball,
+  # and check-officraft-dist cannot see a stamp added here — only
+  # bin/tests/agent-build-sha-guard.sh does.
   (cd "$ROOT/cli/ocagent" && env "${goenv[@]}" \
-    go build -ldflags="-s -w -X main.buildSHA=$OCAGENT_SHA" -o "$out/ocagent" ./...)
+    go build -buildvcs="$BUILDVCS" -ldflags="-s -w -X main.buildSHA=$OCAGENT_SHA" -o "$out/ocagent" ./...)
 
   # The anchor is staged BEFORE ocwarden into cli/ocwarden/anchordist, because
   # ocwarden embeds it: the cockpit's one-liner downloads ocwarden alone, and
@@ -106,7 +168,7 @@ for platform in "${PLATFORMS[@]}"; do
 
   # ocwarden LAST, so its embed picks up the anchor staged just above.
   (cd "$ROOT/cli/ocwarden" && env "${goenv[@]}" \
-    go build -ldflags="-s -w" -o "$out/ocwarden" ./...)
+    go build -buildvcs="$BUILDVCS" -ldflags="$WARDEN_LDFLAGS" -o "$out/ocwarden" ./...)
 
   # A wrong-platform binary builds cleanly and is only refused at release time;
   # a member machine that downloads one cannot run it.
@@ -119,11 +181,13 @@ for platform in "${PLATFORMS[@]}"; do
   done
 done
 touch "$ANCHORDIST/.gitkeep"
-# THE FLEET-SERVED BINARIES ARE NOT CODE-SIGNED, and this script has no way to
+# THE FLEET-SERVED BINARIES GET NO macOS CODE SIGNATURE FROM US, and this script has no way to
 # sign them (T-0398, owner 2026-07-31). They carry whatever `go build` produces —
 # an adhoc signature with a fresh cdhash per build. The signing machinery is
 # DELETED rather than switched off, escape hatch included, so this script needs no
-# keychain and concurrent bin/ci.sh runs cannot contend for one. ⚠️ This is NOT
+# keychain and concurrent bin/ci.sh runs cannot contend for one. (members.signed is
+# something else: a signed list of these files' hashes that ocwarden checks before
+# an update. macOS knows nothing of it.) ⚠️ This is NOT
 # the same subject as the TCC identity anchor above: the anchor is recognised by
 # its BYTES (which is why it is byte-pinned and never overwritten), and that
 # mechanism never depended on a signing identity.

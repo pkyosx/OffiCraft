@@ -1223,6 +1223,9 @@ func (s *apiServer) HandleInstallScriptInstallShGet(w http.ResponseWriter, r *ht
 }
 
 func serveBinary(w http.ResponseWriter, r *http.Request, filename string, embedded fs.FS) {
+	// An old program kept on the way does not match the station's signed list, so
+	// the machine would refuse it and tell the Owner it may have been replaced.
+	w.Header().Set("Cache-Control", "no-store")
 	data, err := fs.ReadFile(embedded, filename)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable,
@@ -1278,6 +1281,19 @@ func (s *apiServer) HandleWardenBinaryApiWardenBinaryGet(w http.ResponseWriter, 
 
 func (s *apiServer) HandleAgentBinaryApiAgentBinaryGet(w http.ResponseWriter, r *http.Request, params HandleAgentBinaryApiAgentBinaryGetParams) {
 	s.serveBinaryFor(w, r, "ocagent", requestedBinPlatform(params.Os, params.Arch))
+}
+
+func (s *apiServer) HandleBinariesSignatureApiBinariesSignatureGet(w http.ResponseWriter, r *http.Request) {
+	// On the 404 as well: a cache on the way that kept either answer would make
+	// every machine refuse the station's next programs.
+	w.Header().Set("Cache-Control", "no-store")
+	signed, err := fs.ReadFile(s.bindistRoot(), shared.MembersSignatureFile)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "this server was built without a signed list of its member programs")
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	_, _ = w.Write(signed)
 }
 
 // machineDirectory resolves what a member row names as its machine — a roster

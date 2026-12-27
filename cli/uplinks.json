@@ -267,6 +267,18 @@
       "wire_case": "self_update"
     },
     {
+      "id": "warden-self-update-refused",
+      "source": "cli/ocwarden/selfupdate.go",
+      "callsite": "status, _ := u.post(selfUpdateReportPath, refusal)",
+      "kind": "json",
+      "method": "post",
+      "path": "/api/monitoring/telemetry",
+      "request_schema": "#/components/schemas/AgentTelemetryIngestDTO",
+      "wire_test": "cli/ocwarden/telemetry_wire_test.go",
+      "wire_needle": "\"self_update-refused\":        realRefusalAnnounce(t),",
+      "wire_case": "self_update-refused"
+    },
+    {
       "id": "warden-release-check",
       "source": "cli/ocwarden/selfupdate.go",
       "callsite": "req, err := http.NewRequest(http.MethodGet, base+path, nil)",
@@ -964,6 +976,62 @@
       "callsite": "status, body, err := u.download(path)",
       "kind": "skip",
       "skip_reason": "GET through the warden downloader (warden-selfupdate-downloader) — a download, no request body"
+    },
+    {
+      "id": "warden-selfupdate-announce-refusal",
+      "source": "cli/ocwarden/selfupdate.go",
+      "callsite": "u.announceRefusal()",
+      "kind": "seam",
+      "seam_reason": "hop to the self_update POST declared by warden-self-update-refused"
+    },
+    {
+      "id": "warden-selfupdate-check-signed",
+      "source": "cli/ocwarden/selfupdate.go",
+      "callsite": "return u.checkSigned(sha, demanded)",
+      "kind": "seam",
+      "seam_reason": "hop: a release's warden checks the signed list and downloads what differs. All its requests are GETs with no body, and no self_update POST is below it."
+    },
+    {
+      "id": "warden-selfupdate-signed-list",
+      "source": "cli/ocwarden/selfupdate.go",
+      "callsite": "signed, err := fetchSignedList(u.get)",
+      "kind": "skip",
+      "skip_reason": "GET through the getter it is given — the station's signed list, no request body"
+    },
+    {
+      "id": "warden-selfupdate-signed-download",
+      "source": "cli/ocwarden/selfupdate.go",
+      "callsite": "p.fresh, err = u.downloadProgram(p.path, p.name)",
+      "kind": "seam",
+      "seam_reason": "hop to the binary download GET declared by warden-selfupdate-7"
+    },
+    {
+      "id": "warden-selfupdate-download-hop",
+      "source": "cli/ocwarden/selfupdate.go",
+      "callsite": "body, err := u.downloadProgram(path, name)",
+      "kind": "seam",
+      "seam_reason": "hop to the binary download GET declared by warden-selfupdate-7"
+    },
+    {
+      "id": "warden-signed-list-get",
+      "source": "cli/ocwarden/signedprograms.go",
+      "callsite": "status, signed, err := get(shared.BinariesSignaturePath)",
+      "kind": "skip",
+      "skip_reason": "GET through the getter it is given — the station's signed list, no request body"
+    },
+    {
+      "id": "warden-install-signed-list",
+      "source": "cli/ocwarden/install.go",
+      "callsite": "signed, err := fetchSignedList(i.agentGet)",
+      "kind": "skip",
+      "skip_reason": "GET through the getter it is given — the station's signed list, no request body"
+    },
+    {
+      "id": "warden-install-signed-ocagent",
+      "source": "cli/ocwarden/install.go",
+      "callsite": "body, err := i.downloadSignedOcAgent(p)",
+      "kind": "seam",
+      "seam_reason": "hop: the signed list and the ocagent download, both GETs with no body"
     },
     {
       "id": "warden-transport-1",

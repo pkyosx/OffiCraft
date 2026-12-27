@@ -60,7 +60,7 @@ func (s *servedPaths) get(path string) (int, []byte, error) {
 // so a refused swap can be judged against the directory it left behind.
 type swapOps struct {
 	inner   updaterOps
-	failOn  string // "" | "write-temp" | "chmod" | "backup" | "rename" | "probe"
+	failOn  string // "" | "write-temp" | "chmod" | "backup" | "rename" | "probe" | "probe-ocwarden"
 	probeOK bool
 }
 
@@ -88,7 +88,7 @@ func (o swapOps) rename(a, b string) error {
 }
 func (o swapOps) remove(p string) error { return o.inner.remove(p) }
 func (o swapOps) probe(bin string) error {
-	if o.failOn == "probe" {
+	if o.failOn == "probe" || o.failOn == "probe-ocwarden" && strings.HasPrefix(filepath.Base(bin), ".ocwarden.") {
 		return errors.New("exec " + bin + " --help: exit status 134")
 	}
 	return nil
@@ -886,6 +886,29 @@ func TestCheckOnce(t *testing.T) {
 		}
 		if u.lastSHA != "" {
 			t.Errorf("a failed cycle must not record the sha, got %q", u.lastSHA)
+		}
+	})
+
+	t.Run("a station that goes back after only ocagent was replaced takes ocagent back too", func(t *testing.T) {
+		root := stageLive(t)
+		paths := &servedPaths{answers: served("bbbb2222", "warden-bytes-v2", "agent-bytes-v2")}
+		u := newUpdater(paths, root)
+		u.lastSHA = "aaaa1111"
+		u.ops = swapOps{inner: osUpdaterOps{}, failOn: "probe-ocwarden"}
+		if swapped, err := u.checkOnce(); swapped || err == nil {
+			t.Fatalf("checkOnce = (%v, %v), want ocwarden to fail", swapped, err)
+		}
+		want := []string{"ocagent.prev=agent-bytes-v1", "ocagent=agent-bytes-v2", "ocwarden=warden-bytes-v1"}
+		if got := dirState(t, root); !reflect.DeepEqual(got, want) {
+			t.Fatalf("directory = %v, want %v", got, want)
+		}
+		paths.answers = served("aaaa1111", "warden-bytes-v1", "agent-bytes-v1")
+		if swapped, err := u.checkOnce(); swapped || err != nil {
+			t.Errorf("checkOnce = (%v, %v), want (false, nil)", swapped, err)
+		}
+		want = []string{"ocagent.prev=agent-bytes-v2", "ocagent=agent-bytes-v1", "ocwarden=warden-bytes-v1"}
+		if got := dirState(t, root); !reflect.DeepEqual(got, want) {
+			t.Errorf("directory = %v, want %v", got, want)
 		}
 	})
 

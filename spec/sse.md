@@ -587,7 +587,7 @@ data: {"topic":"warden-command","data":{"rpc":"start","args":{"member_id":"m-1a2
     and idempotent by the content-hash swap oracle: no receipt rides back — the swap
     announces itself through the telemetry `self_update` field and convergence shows as the
     next heartbeat's `binaries` fingerprints flipping the machine row's `bin_status` to
-    `current`. `member_id` is informational addressing only (the frame already rides the
+    `current`; a warden that did not take the programs reports `self_update.refused` instead. `member_id` is informational addressing only (the frame already rides the
     warden's own connection). A warden build that predates this verb MUST treat it as any
     unknown rpc: log + skip, reader loop unharmed — which is what makes shipping the verb
     fleet-wide non-breaking.

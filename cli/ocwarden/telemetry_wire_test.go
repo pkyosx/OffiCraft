@@ -145,6 +145,26 @@ func realSelfUpdateAnnounce(t *testing.T) map[string]any {
 	return bodies[0]
 }
 
+// realRefusalAnnounce drives the real report of refused programs over the real
+// poster and returns the body it posted.
+func realRefusalAnnounce(t *testing.T) map[string]any {
+	t.Helper()
+	bodies := wireBodies(t, func(base string) {
+		up := &updater{
+			post:    httpPoster(&http.Client{Timeout: 5 * time.Second}, base, "tok"),
+			agentID: "m-1",
+			logf:    func(string, ...any) {},
+			refused: &refusedOffer{reason: shared.UpdateRefusedBadSignature, program: "ocagent",
+				at: "2026-01-01T00:00:00Z", key: "k"},
+		}
+		up.announceRefusal()
+	})
+	if len(bodies) != 1 {
+		t.Fatalf("the refusal announce put %d bodies on the wire, want exactly 1", len(bodies))
+	}
+	return bodies[0]
+}
+
 // takeStampedAt pulls the receipt's server-set timestamp out of the payload,
 // asserts it is a real RFC3339 instant, and returns what is left — the part that
 // can be compared against a written-out expectation.
@@ -188,6 +208,7 @@ func TestWardenTelemetryUplinkBodies(t *testing.T) {
 		"command_result-stop":        receipts[shared.WardenVerbStop],
 		"command_result-uninstall":   receipts[shared.WardenVerbUninstall],
 		"self_update":                realSelfUpdateAnnounce(t),
+		"self_update-refused":        realRefusalAnnounce(t),
 	}
 
 	names := make([]string, 0, len(cases))
@@ -297,5 +318,12 @@ func TestWardenTelemetryUplinkBodies(t *testing.T) {
 	}}
 	if !reflect.DeepEqual(cases["self_update"], wantSelfUpdate) {
 		t.Errorf("self_update =\n  %#v\nwant\n  %#v", cases["self_update"], wantSelfUpdate)
+	}
+
+	wantRefusal := map[string]any{"self_update": map[string]any{"refused": map[string]any{
+		"reason": "bad_signature", "program": "ocagent", "at": "2026-01-01T00:00:00Z",
+	}}}
+	if !reflect.DeepEqual(cases["self_update-refused"], wantRefusal) {
+		t.Errorf("self_update-refused =\n  %#v\nwant\n  %#v", cases["self_update-refused"], wantRefusal)
 	}
 }
