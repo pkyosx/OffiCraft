@@ -1,8 +1,7 @@
 package main
 
 // Owner passkeys (WebAuthn). The RP ID is the request's Host without its port,
-// so a passkey registered on one site signs in to that site only: there, or on
-// the console page while that is on (passkeyOriginOf).
+// so a passkey registered on one site signs in on that site only.
 //
 // 🔴 A passkey sign-in asks for neither the password nor the TOTP code: user
 // verification is required at registration and at sign-in, which already makes
@@ -332,14 +331,11 @@ func (s *apiServer) HandleBeginPasskeyRegistrationApiAuthPasskeysRegisterBeginPo
 	}
 	var handle []byte
 	if err := s.dal.inTx(func(tx *writeTx) error {
-		err := refusePasskeyFromConsolePageOn(tx, s.browserKeySourceOf(r))
-		if err != nil {
-			return err
-		}
+		var err error
 		handle, err = ensurePasskeyUserHandleOn(tx)
 		return err
 	}); err != nil {
-		writeTxError(w, err)
+		internalError(w, err)
 		return
 	}
 	var exclude []protocol.CredentialDescriptor
@@ -456,9 +452,6 @@ func (s *apiServer) HandleFinishPasskeyRegistrationApiAuthPasskeysRegisterFinish
 		row.AttestationType = "none"
 	}
 	err = s.dal.inTx(func(tx *writeTx) error {
-		if err := refusePasskeyFromConsolePageOn(tx, s.browserKeySourceOf(r)); err != nil {
-			return err
-		}
 		// Read again inside the transaction: a reset between begin and finish
 		// would otherwise let this passkey land under a handle that is gone.
 		current, err := getSettingOn(tx, settingPasskeyUserHandle)
@@ -525,11 +518,7 @@ func (s *apiServer) HandleBeginPasskeyLoginApiAuthPasskeyLoginBeginPost(w http.R
 		writeError(w, http.StatusBadRequest, refusal)
 		return
 	}
-	origin, err := s.passkeyOriginOf(r)
-	if err != nil {
-		writePasskeyOriginError(w, err)
-		return
-	}
+	origin := baseURLForHost(r.Host)
 	rp, err := s.passkeyRP(rpID, origin)
 	if err != nil {
 		internalError(w, err)
@@ -584,27 +573,20 @@ func (s *apiServer) HandleFinishPasskeyLoginApiAuthPasskeyLoginFinishPost(w http
 	defer release()
 
 	c, ok := s.passkeyCeremonies.take(body.CeremonyID, passkeyPurposeLogin, time.Now())
-	// Asked again: the console page may have been turned off since begin.
-	origin, err := s.passkeyOriginOf(r)
-	if err != nil && !errors.Is(err, errConsolePagePasskeyOff) {
-		internalError(w, err)
-		return
-	}
-	if !ok || err != nil || s.verifyPasskeyAssertion(r.Host, origin, c, body.Credential) == nil {
+	if !ok || s.verifyPasskeyAssertion(r, c, body.Credential) == nil {
 		s.holdFailureFloor(started)
 		writeError(w, http.StatusUnauthorized, passkeyLoginFailedMsg)
 		return
 	}
-	s.writeOwnerToken(w, r, s.ownerTokenTTLValue(), time.Now().Unix())
+	s.writeOwnerToken(w, s.ownerTokenTTLValue(), time.Now().Unix())
 }
 
 // verifyPasskeyAssertion checks credential against a ceremony already taken
-// from the store, so the caller decides the purpose; origin is what
-// passkeyOriginOf answers for the request that carries it. It answers the passkey
+// from the store, so the caller decides the purpose. It answers the passkey
 // that signed, its counter already advanced, or nil for any refusal.
-func (s *apiServer) verifyPasskeyAssertion(host, origin string, c passkeyCeremony, credential json.RawMessage) *Passkey {
-	rpID, refusal := s.passkeyRPIDOf(host)
-	if refusal != "" || rpID != c.rpID || origin != c.origin {
+func (s *apiServer) verifyPasskeyAssertion(r *http.Request, c passkeyCeremony, credential json.RawMessage) *Passkey {
+	rpID, refusal := s.passkeyRPIDOf(r.Host)
+	if refusal != "" || rpID != c.rpID || baseURLForHost(r.Host) != c.origin {
 		return nil
 	}
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(credential)

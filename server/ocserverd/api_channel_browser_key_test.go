@@ -57,6 +57,21 @@ func TestHandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost(t *testing.T) {
 		}
 	})
 
+	t.Run("a caller whose own channel key is revoked after its request was let in gets 403 and stores no key", func(t *testing.T) {
+		js := newJoinedStation(t)
+		owner := js.signInDirect(t)
+		if code, body := channelCall(t, js.browser, "GET", loginProtectionPath, owner, ""); code != http.StatusOK {
+			t.Fatalf("before: want 200, got %d %s", code, body)
+		}
+		js.revokeOnNextLookup(t, js.browserKeyID)
+		code, body, _ := registerBrowser(t, js, js.browser, owner, 0x44)
+		want := `{"error":{"code":"forbidden","message":"channel client key refused: client key ` + js.browserKeyID + ` is revoked"}}`
+		if code != http.StatusForbidden || body != want {
+			t.Errorf("want 403 %s, got %d %s", want, code, body)
+		}
+		wantNoTestBrowserKey(t, js.dal, 0x44)
+	})
+
 	t.Run("only the owner may register", func(t *testing.T) {
 		js := newJoinedStation(t)
 		admin := js.putAdminAgent(t, "a-admin")

@@ -3,7 +3,6 @@ import { useI18n } from "../i18n";
 import { api } from "../api";
 import type { McpConnection, McpConnectionChange } from "../api/adapter";
 import type { Member } from "../types";
-import { stationPublicOrigin } from "../consoleShell/station";
 import { formatAbsolute } from "../lib/dateFormat";
 import { useMembers } from "../hooks/useMembers";
 import { useWindowActive } from "../hooks/useWindowActive";
@@ -26,7 +25,7 @@ export function McpIntegrationPage({ crumbs }: { crumbs: Crumb[] }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [copied, setCopied] = useState(false);
-  const address = `${stationPublicOrigin()}/mcp`;
+  const address = `${window.location.origin}/mcp`;
 
   // Allow is pressed in another tab: read again when the owner comes back.
   const active = useWindowActive();

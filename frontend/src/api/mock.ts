@@ -21,7 +21,6 @@ import type {
   BackupHealthView,
   SigningKeyView,
   ChannelStatusView,
-  ConsolePageView,
   ChannelMigrationAskOutcome,
   DiskCleanupAskOutcome,
   LoreCleanupAskOutcome,
@@ -183,7 +182,6 @@ import {
   toBackupHealth,
   toSigningKeys,
   toChannelStatus,
-  toConsolePage,
   toSecret,
   toSecrets,
   toSharedDoc,
@@ -3476,10 +3474,6 @@ const MOCK_WIRE_CHANNEL_STATUS: WireChannelStatus = {
   unmigrated_machines: [],
   unmigrated_members: [],
   machines: [],
-  console_page: {
-    enabled: false,
-    url: "https://pkyosx.github.io/OffiCraft/",
-  },
 };
 let mockChannelStatus = structuredClone(MOCK_WIRE_CHANNEL_STATUS);
 let mockChannelAskSent = false;
@@ -7363,14 +7357,6 @@ const mockApiImpl = {
       throw mockApiError("http 401 for POST /api/channel/enforce", 401, "invalid password");
     }
     mockChannelStatus.enforce = true;
-  },
-
-  async setConsolePage(enabled: boolean): Promise<ConsolePageView> {
-    if (enabled && !mockChannelStatus.enforce) {
-      throw mockApiError("http 409 for POST /api/channel/console-page", 409, "the console page can be turned on only while enforce mode is on: turn enforce mode on first");
-    }
-    mockChannelStatus.console_page!.enabled = enabled;
-    return toConsolePage(mockChannelStatus.console_page!);
   },
 
   async askLoreCleanupAssistant(): Promise<LoreCleanupAskOutcome> {

@@ -412,7 +412,7 @@ func TestChannelEntry(t *testing.T) {
 			t.Fatal("the two requests did not reach their key lookup")
 		}
 		revokeTestChannelKey(t, api, keyID)
-		api.channel.closeKeyConns([]string{keyID}, nil)
+		api.channel.closeMachineConns("m-chan")
 		close(revoked)
 		want := `403 {"error":{"code":"forbidden","message":"channel client key refused: client key ` + keyID + ` is revoked"}}`
 		for range 2 {

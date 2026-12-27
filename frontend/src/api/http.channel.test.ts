@@ -123,26 +123,6 @@ describe("enableChannelEnforce", () => {
   });
 });
 
-describe("setConsolePage", () => {
-  it("sends the switch, and answers what the station stored", async () => {
-    answer = () => json(200, { enabled: true, url: "https://pkyosx.github.io/OffiCraft/" });
-    expect(await httpApi.setConsolePage(true)).toEqual({ enabled: true, url: "https://pkyosx.github.io/OffiCraft/" });
-    expect(await lastRequest()).toEqual({
-      path: "/api/channel/console-page",
-      method: "POST",
-      body: '{"enabled":true}',
-    });
-  });
-
-  it("a 409 rejects with the station's reason", async () => {
-    answer = () => conflict("the console page can be turned on only while enforce mode is on: turn enforce mode on first");
-    const err = await httpApi.setConsolePage(true).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(ApiError);
-    expect((err as ApiError).status).toBe(409);
-    expect((err as ApiError).serverMessage).toBe("the console page can be turned on only while enforce mode is on: turn enforce mode on first");
-  });
-});
-
 describe("askDiskCleanupAssistant", () => {
   it.each(["sent", "already_sent", "something_new"])("asks about the named machine and answers the outcome the server named: %s", async (outcome) => {
     answer = () => json(200, { outcome });

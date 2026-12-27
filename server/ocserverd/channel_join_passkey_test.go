@@ -561,6 +561,15 @@ func TestHandleChannelPasskeyJoinFinishApiChannelJoinPasskeyFinishPost(t *testin
 		}
 	})
 
+	t.Run("an assertion signed on a page at another web address answers 401", func(t *testing.T) {
+		st, a, _ := passkeyJoinStack(t)
+		j := newPasskeyJoiner(t, st)
+		id, options := j.begin(t)
+		code, data := j.finish(t, id, a.get(t, options, "https://pkyosx.github.io"))
+		passkeyJoinWantRefused(t, code, data)
+		passkeyJoinWantNoKey(t, st, j.spki)
+	})
+
 	t.Run("the server key changed since start answers 401", func(t *testing.T) {
 		st, a, _ := passkeyJoinStack(t)
 		j := newPasskeyJoiner(t, st)

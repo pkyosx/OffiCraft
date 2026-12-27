@@ -11,7 +11,7 @@ import { I18nProvider } from "../../src/i18n";
 import { ProfileDropdown } from "../../src/components/ProfileDropdown";
 import { __injectMockPasskey, __resetMock, mockApi } from "../../src/api/mock";
 
-export function ProfilePasskeysStory({ enforce = false }: { enforce?: boolean }) {
+export function ProfilePasskeysStory() {
   const [seeded, setSeeded] = useState(false);
   useEffect(() => {
     __resetMock();
@@ -28,7 +28,7 @@ export function ProfilePasskeysStory({ enforce = false }: { enforce?: boolean })
       created_ts: now - 86400 * 400, last_used_ts: null, usable_here: false, clone_warning_ts: now - 600,
     });
     mockApi.getChannelStatus = async () => ({
-      enforce,
+      enforce: false,
       channelAvailable: true,
       migrationComplete: false,
       unmigratedMachines: [{ machineId: "m-long", name: "StudioMacMiniInTheBackRoomUnderTheStairs", reason: "not_joined" }],
@@ -36,10 +36,9 @@ export function ProfilePasskeysStory({ enforce = false }: { enforce?: boolean })
       machines: { "m-long": "not_joined" },
       legacyMemberIds: ["a-long"],
       autoEnforcePending: false,
-      consolePage: { enabled: true, url: "https://pkyosx.github.io/OffiCraft/" },
     });
     setSeeded(true);
-  }, [enforce]);
+  }, []);
   if (!seeded) return null;
   return (
     <I18nProvider>

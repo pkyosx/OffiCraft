@@ -85,7 +85,6 @@ type routeAuthTable interface {
 	ChannelStatusApiChannelStatusGet() routeAuth
 	ChannelMigrationAskAssistantApiChannelMigrationAskAssistantPost() routeAuth
 	ChannelEnforceApiChannelEnforcePost() routeAuth
-	ChannelConsolePageApiChannelConsolePagePost() routeAuth
 	ChannelJoinStartApiChannelJoinStartPost() routeAuth
 	ChannelJoinFinishApiChannelJoinFinishPost() routeAuth
 	ChannelPasskeyJoinStartApiChannelJoinPasskeyStartPost() routeAuth
@@ -244,7 +243,6 @@ type routeAuthTable interface {
 	UpdateMcpConnectionApiMcpConnectionsConnectionIdPatch() routeAuth
 	DisconnectMcpToolApiMcpConnectionsConnectionIdDelete() routeAuth
 	InstallScriptInstallShGet() routeAuth
-	WebauthnRelatedOriginsWellKnownWebauthnGet() routeAuth
 	InstallMachineScriptInstallMachineShGet() routeAuth
 	ProbeVersionVersionGet() routeAuth
 	ListLoreEntriesApiLoreGet() routeAuth
@@ -347,7 +345,6 @@ func generatedRouteSpecs(w *ServerInterfaceWrapper, auths routeAuthTable) []Rout
 		auths.ChannelStatusApiChannelStatusGet().route(routeOp{Method: "GET", Path: "/api/channel/status", Handler: w.HandleChannelStatusApiChannelStatusGet, MCPExclude: true}),
 		auths.ChannelMigrationAskAssistantApiChannelMigrationAskAssistantPost().route(routeOp{Method: "POST", Path: "/api/channel/migration/ask-assistant", Handler: w.HandleChannelMigrationAskAssistantApiChannelMigrationAskAssistantPost, MCPExclude: true}),
 		auths.ChannelEnforceApiChannelEnforcePost().route(routeOp{Method: "POST", Path: "/api/channel/enforce", Handler: w.HandleChannelEnforceApiChannelEnforcePost, MCPExclude: true}),
-		auths.ChannelConsolePageApiChannelConsolePagePost().route(routeOp{Method: "POST", Path: "/api/channel/console-page", Handler: w.HandleChannelConsolePageApiChannelConsolePagePost, MCPExclude: true}),
 		auths.ChannelJoinStartApiChannelJoinStartPost().route(routeOp{Method: "POST", Path: "/api/channel/join/start", Handler: w.HandleChannelJoinStartApiChannelJoinStartPost, MCPExclude: true}),
 		auths.ChannelJoinFinishApiChannelJoinFinishPost().route(routeOp{Method: "POST", Path: "/api/channel/join/finish", Handler: w.HandleChannelJoinFinishApiChannelJoinFinishPost, MCPExclude: true}),
 		auths.ChannelPasskeyJoinStartApiChannelJoinPasskeyStartPost().route(routeOp{Method: "POST", Path: "/api/channel/join/passkey/start", Handler: w.HandleChannelPasskeyJoinStartApiChannelJoinPasskeyStartPost, MCPExclude: true}),
@@ -506,7 +503,6 @@ func generatedRouteSpecs(w *ServerInterfaceWrapper, auths routeAuthTable) []Rout
 		auths.UpdateMcpConnectionApiMcpConnectionsConnectionIdPatch().route(routeOp{Method: "PATCH", Path: "/api/mcp-connections/{connection_id}", Handler: w.HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch, MCPExclude: true}),
 		auths.DisconnectMcpToolApiMcpConnectionsConnectionIdDelete().route(routeOp{Method: "DELETE", Path: "/api/mcp-connections/{connection_id}", Handler: w.HandleDisconnectMcpToolApiMcpConnectionsConnectionIdDelete, MCPExclude: true}),
 		auths.InstallScriptInstallShGet().route(routeOp{Method: "GET", Path: "/install.sh", Handler: w.HandleInstallScriptInstallShGet, MCPExclude: true}),
-		auths.WebauthnRelatedOriginsWellKnownWebauthnGet().route(routeOp{Method: "GET", Path: "/.well-known/webauthn", Handler: w.HandleWebauthnRelatedOriginsWellKnownWebauthnGet, MCPExclude: true}),
 		auths.InstallMachineScriptInstallMachineShGet().route(routeOp{Method: "GET", Path: "/install-machine.sh", Handler: w.HandleInstallMachineScriptInstallMachineShGet, MCPExclude: true}),
 		auths.ProbeVersionVersionGet().route(routeOp{Method: "GET", Path: "/version", Handler: w.HandleProbeVersionVersionGet, MCPExclude: true}),
 		auths.ListLoreEntriesApiLoreGet().route(routeOp{Method: "GET", Path: "/api/lore", Handler: w.HandleListLoreEntriesApiLoreGet, MCPTool: "list_lore_entries"}),

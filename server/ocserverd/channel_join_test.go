@@ -54,18 +54,9 @@ func passwordJoinStackOn(t *testing.T, keyPath string) enforceStack {
 
 func postDirectJSON(t *testing.T, base, path, token string, body any) (int, []byte) {
 	t.Helper()
-	return postDirectJSONFrom(t, base, path, token, "", body)
-}
-
-// postDirectJSONFrom is postDirectJSON as a page at origin sends it.
-func postDirectJSONFrom(t *testing.T, base, path, token, origin string, body any) (int, []byte) {
-	t.Helper()
 	raw, _ := json.Marshal(body)
 	req, _ := http.NewRequest("POST", base+path, bytes.NewReader(raw))
 	req.Header.Set("Content-Type", "application/json")
-	if origin != "" {
-		req.Header.Set("Origin", origin)
-	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -103,11 +94,8 @@ func loginForRecord(t *testing.T, st enforceStack) {
 type relay struct {
 	ke1, ke2, ke3, sealedC2S, serverKey func([]byte) []byte
 
-	origin       string // the page that joins; "" sends no Origin
-	finishOrigin string // of the finish alone; "" sends origin
-	beforeFinish func()
-	// Send that step through the channel instead of directly.
-	startThrough, finishThrough *http.Client
+	// finishThrough sends the finish through the channel instead of directly.
+	finishThrough *http.Client
 }
 
 func pass(b []byte) []byte { return b }
@@ -117,16 +105,6 @@ func (r relay) f(fn func([]byte) []byte) func([]byte) []byte {
 		return pass
 	}
 	return fn
-}
-
-func joinStep(t *testing.T, base, path, origin string, through *http.Client, body map[string]string) (int, []byte) {
-	t.Helper()
-	if through == nil {
-		return postDirectJSONFrom(t, base, path, "", origin, body)
-	}
-	raw, _ := json.Marshal(body)
-	code, answer := channelCall(t, through, "POST", path, "", string(raw))
-	return code, []byte(answer)
 }
 
 type joinResult struct {
@@ -152,7 +130,7 @@ func browserJoin(t *testing.T, base, password, totp string, browserSPKI []byte, 
 		t.Fatal(err)
 	}
 	ke1Raw := ke1.Serialize()
-	code, body := joinStep(t, base, "/api/channel/join/start", rl.origin, rl.startThrough, map[string]string{
+	code, body := postDirectJSON(t, base, "/api/channel/join/start", "", map[string]string{
 		"ke1": base64.StdEncoding.EncodeToString(rl.f(rl.ke1)(ke1Raw)),
 	})
 	res.status, res.body = code, string(body)
@@ -188,14 +166,14 @@ func browserJoin(t *testing.T, base, password, totp string, browserSPKI []byte, 
 		"ke3":     base64.StdEncoding.EncodeToString(rl.f(rl.ke3)(ke3.Serialize())),
 		"sealed":  base64.StdEncoding.EncodeToString(rl.f(rl.sealedC2S)(sealed)),
 	}
-	if rl.beforeFinish != nil {
-		rl.beforeFinish()
+	if rl.finishThrough == nil {
+		code, body = postDirectJSON(t, base, "/api/channel/join/finish", "", res.finish)
+	} else {
+		raw, _ := json.Marshal(res.finish)
+		var answer string
+		code, answer = channelCall(t, rl.finishThrough, "POST", "/api/channel/join/finish", "", string(raw))
+		body = []byte(answer)
 	}
-	finishOrigin := rl.origin
-	if rl.finishOrigin != "" {
-		finishOrigin = rl.finishOrigin
-	}
-	code, body = joinStep(t, base, "/api/channel/join/finish", finishOrigin, rl.finishThrough, res.finish)
 	res.status, res.body = code, string(body)
 	if code != 200 {
 		res.stage = "finish"
@@ -466,6 +444,21 @@ func TestPasswordJoinRefusesARevokedKey(t *testing.T) {
 	}
 	if k, _ := st.dal.GetChannelClientKey("ck-reset"); k == nil || k.Status != channelKeyStatusRevoked {
 		t.Fatalf("the revoked key: %+v", k)
+	}
+}
+
+func TestPasswordJoinThroughAKeyRevokedMeanwhile(t *testing.T) {
+	js := newJoinedStation(t)
+	js.turnOnThroughChannel(t, js.signInDirect(t))
+	js.revokeOnNextLookup(t, js.browserKeyID)
+	_, spki := newJoinBrowserKey(t)
+	r := browserJoin(t, js.srv.URL, enforceTestPassword, "", spki, relay{finishThrough: js.browser})
+	want := `{"error":{"code":"forbidden","message":"channel client key refused: client key ` + js.browserKeyID + ` is revoked"}}`
+	if r.stage != "finish" || r.status != http.StatusForbidden || r.body != want {
+		t.Errorf("want finish 403 %s, got %s %d %s", want, r.stage, r.status, r.body)
+	}
+	if k, err := js.dal.GetChannelClientKeyByPublicKey(spki); err != nil || k != nil {
+		t.Errorf("stored key: want none, got %+v %v", k, err)
 	}
 }
 

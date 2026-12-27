@@ -170,6 +170,6 @@ func (s *apiServer) channelMigrationAskBody(mig channelMigration, assistantID st
 			"restart_self, and your new session connects through the encrypted channel.")
 	}
 	b.WriteString("\n\nWhen everything listed here is done, tell the Owner that encryption can now be enforced: " +
-		"avatar menu › End-to-end protection › Channel encryption › Enforce encryption. The Owner types their current password there to turn it on.")
+		"avatar menu › Channel encryption › Enforce encryption. The Owner types their current password there to turn it on.")
 	return b.String(), nil
 }

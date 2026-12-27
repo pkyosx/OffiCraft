@@ -59,10 +59,6 @@ type channelJoinSession struct {
 	serverSPKI []byte
 	expires    time.Time
 	alert      joinAlertMark
-	// from is what the start came from. Kept because the finish may no longer say
-	// it: a browser may send that one on a cached preflight after the page was
-	// turned off, or directly after a start sent through the channel.
-	from browserKeySource
 }
 
 func loadOrCreateChannelJoin(path string) (*channelJoinState, error) {
@@ -409,18 +405,6 @@ func (s *apiServer) HandleChannelJoinStartApiChannelJoinStartPost(w http.Respons
 		writeError(w, http.StatusServiceUnavailable, channelUnavailableMsg)
 		return
 	}
-	from := s.passwordJoinSourceOf(r)
-	if from.consolePageOrigin != "" {
-		allowed, err := consolePageAllowsOn(s.dal.rdb, from.consolePageOrigin)
-		if err != nil {
-			internalError(w, err)
-			return
-		}
-		if !allowed {
-			writeError(w, http.StatusForbidden, consolePageOffJoinMsg)
-			return
-		}
-	}
 	rec, err := s.currentOpaqueRecord()
 	if err != nil {
 		internalError(w, err)
@@ -462,7 +446,7 @@ func (s *apiServer) HandleChannelJoinStartApiChannelJoinStartPost(w http.Respons
 	id := "jn-" + newHexID(16)
 	if !s.channelJoin.put(id, &channelJoinSession{
 		out: out, transcript: joinTranscript(ke1Raw, ke2Raw, serverSPKI), serverSPKI: serverSPKI,
-		expires: time.Now().Add(channelJoinSessionTTL), from: from,
+		expires: time.Now().Add(channelJoinSessionTTL),
 	}) {
 		writeThrottled(w, throttleBurstWait)
 		return
@@ -548,12 +532,18 @@ func (s *apiServer) HandleChannelJoinFinishApiChannelJoinFinishPost(w http.Respo
 		writeError(w, http.StatusUnprocessableEntity, refusal)
 		return
 	}
-	from := s.passwordJoinSourceOf(r)
+	// Before the key is stored: a station that cannot sign must not store a key
+	// it cannot hand a session to.
+	token, ttl, err := s.freshOwnerToken()
+	if err != nil {
+		internalError(w, err)
+		return
+	}
 	label := "browser"
 	if l := strings.TrimSpace(p.Label); l != "" {
 		label = truncateRunes(l, channelKeyLabelMaxRunes)
 	}
-	key, token, ttl, err := s.joinBrowser(spki, label, sess.from, from)
+	key, _, err := s.dal.registerBrowserChannelKey(spki, label, nowSecs(), channelPeerKeyID(r))
 	if err != nil {
 		writeBrowserKeyError(w, err)
 		return

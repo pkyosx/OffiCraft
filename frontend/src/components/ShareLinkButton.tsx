@@ -11,7 +11,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { CheckIcon, ChevronLeftIcon, CloseIcon, CopyIcon, QrCodeIcon, ShareArrowIcon } from "./icons";
-import { stationPublicOrigin } from "../consoleShell/station";
 import { isLoopbackHost } from "../lib/httpsRedirect";
 import { qrSvg } from "../lib/qrSvg";
 import { useEscapeLayer } from "../lib/useEscapeLayer";
@@ -139,7 +138,7 @@ function ShareLinkDialog({
     }
   }
 
-  const onlyThisComputer = isLoopbackHost(new URL(stationPublicOrigin()).host);
+  const onlyThisComputer = isLoopbackHost(new URL(window.location.origin).host);
   const offersQr = !onlyThisComputer && (link === null || link.length <= QR_MAX_LINK_LENGTH);
 
   const showsQr = view === "qr" && link !== null;

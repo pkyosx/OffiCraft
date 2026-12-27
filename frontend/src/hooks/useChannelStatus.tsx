@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
-import type { ChannelStatusView, ConsolePageView } from "../types";
+import type { ChannelStatusView } from "../types";
 import { api } from "../api";
 import { ApiError } from "../api/errors";
 import { CHANNEL_STATE_EVENT, presentKeyAgain } from "../channel/browserChannel";
@@ -103,13 +103,6 @@ export function refreshChannelStatus(): Promise<void> {
       emit();
     });
   return inflight;
-}
-
-/** What saving the console page answered, on screen at once. The caller still
- * reads the status again: a read sent before the save can land after this. */
-export function adoptConsolePage(consolePage: ConsolePageView): void {
-  if (current) current = { ...current, consolePage };
-  emit();
 }
 
 /** Test seam: forget the shared state between tests. */

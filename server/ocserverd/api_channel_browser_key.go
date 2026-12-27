@@ -33,7 +33,7 @@ func (s *apiServer) HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost(w ht
 	if body.Label != nil && strings.TrimSpace(*body.Label) != "" {
 		label = truncateRunes(strings.TrimSpace(*body.Label), channelKeyLabelMaxRunes)
 	}
-	key, created, err := s.registerBrowserKey(spki, label, s.browserKeySourceOf(r))
+	key, created, err := s.dal.registerBrowserChannelKey(spki, label, nowSecs(), channelPeerKeyID(r))
 	if err != nil {
 		writeBrowserKeyError(w, err)
 		return
@@ -58,7 +58,7 @@ func (s *apiServer) HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost(w ht
 		}
 	}
 	if turnedOn {
-		token, ttl, err := s.freshOwnerToken(r)
+		token, ttl, err := s.freshOwnerToken()
 		if err != nil {
 			internalError(w, err)
 			return
@@ -68,17 +68,9 @@ func (s *apiServer) HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost(w ht
 	writeJSON(w, http.StatusOK, res)
 }
 
-// browserKeySource is what vouches for a new browser key, when that is
-// something the console page's keys can be traced by.
-type browserKeySource struct {
-	consolePageOrigin string // a join from the console page
-	peerKeyID         string // a registration sent through the channel by this key
-	tokenKeyID        string // the key that the owner token on the request is tied to
-}
-
-func (s *apiServer) browserKeySourceOf(r *http.Request) browserKeySource {
+func channelPeerKeyID(r *http.Request) string {
 	peer, _ := channelPeerFrom(r.Context())
-	return browserKeySource{consolePageOrigin: consolePageOriginOf(r), peerKeyID: peer.KeyID, tokenKeyID: s.presentedTokenKeyID(r)}
+	return peer.KeyID
 }
 
 func writeBrowserKeyError(w http.ResponseWriter, err error) {
@@ -86,41 +78,11 @@ func writeBrowserKeyError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.As(err, &peerRefusal):
 		writeError(w, http.StatusForbidden, channelKeyRefusedMsgPrefix+err.Error())
-	case errors.Is(err, errConsolePageJoinRefused):
-		writeError(w, http.StatusConflict, consolePageJoinRefusedMsg)
 	case errors.Is(err, errChannelBrowserKeyRefused):
 		writeError(w, http.StatusConflict, channelBrowserKeyRefusedMsg)
 	default:
 		internalError(w, err)
 	}
-}
-
-// comesFromConsolePageOn also refuses a source that stopped counting after the
-// request was let in: the key would be active and on no list.
-func (from browserKeySource) comesFromConsolePageOn(tx *writeTx) (bool, error) {
-	if from.consolePageOrigin != "" {
-		allowed, err := consolePageAllowsOn(tx, from.consolePageOrigin)
-		if err == nil && !allowed {
-			err = errConsolePageJoinRefused
-		}
-		if err != nil {
-			return false, err
-		}
-	}
-	if from.tokenKeyID != "" {
-		if err := peerKeyActiveOn(tx, from.tokenKeyID); err != nil {
-			return false, err
-		}
-	}
-	fromPage := from.consolePageOrigin != "" || from.tokenKeyID != ""
-	if from.peerKeyID == "" {
-		return fromPage, nil
-	}
-	if err := peerKeyActiveOn(tx, from.peerKeyID); err != nil {
-		return false, err
-	}
-	listed, err := onConsolePageKeyListOn(tx, from.peerKeyID)
-	return listed || fromPage, err
 }
 
 // peerKeyActiveOn: the key was looked up when the request was let in, and a
@@ -140,15 +102,15 @@ func peerKeyActiveOn(tx *writeTx, keyID string) error {
 	return nil
 }
 
-// recorded: the key is on the console page's list.
-func (d *DAL) registerBrowserChannelKey(spki []byte, label string, now float64, from ...browserKeySource) (out ChannelClientKey, created, recorded bool, err error) {
-	err = d.inTx(func(tx *writeTx) error {
-		for _, f := range from {
-			fromPage, err := f.comesFromConsolePageOn(tx)
-			if err != nil {
+// peerKeyID is the channel key the request came through, "" for none.
+func (d *DAL) registerBrowserChannelKey(spki []byte, label string, now float64, peerKeyID string) (ChannelClientKey, bool, error) {
+	var out ChannelClientKey
+	created := false
+	err := d.inTx(func(tx *writeTx) error {
+		if peerKeyID != "" {
+			if err := peerKeyActiveOn(tx, peerKeyID); err != nil {
 				return err
 			}
-			recorded = recorded || fromPage
 		}
 		cur, err := oneChannelClientKey(tx.QueryRow(`SELECT `+channelClientKeyColumns+`
 			FROM channel_client_key WHERE public_key = ?`, spki))
@@ -162,9 +124,6 @@ func (d *DAL) registerBrowserChannelKey(spki []byte, label string, now float64, 
 				return errChannelBrowserKeyRefused
 			}
 			out = *cur
-			if recorded {
-				return recordConsolePageKeyOn(tx, out.ID)
-			}
 			return nil
 		}
 		out = ChannelClientKey{
@@ -176,12 +135,7 @@ func (d *DAL) registerBrowserChannelKey(spki []byte, label string, now float64, 
 			CreatedTS: now,
 		}
 		created = true
-		if recorded {
-			if err := recordConsolePageKeyOn(tx, out.ID); err != nil {
-				return err
-			}
-		}
 		return insertChannelClientKeyOn(tx, out)
 	})
-	return out, created, recorded, err
+	return out, created, err
 }

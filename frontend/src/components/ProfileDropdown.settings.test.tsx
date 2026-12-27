@@ -21,6 +21,7 @@ import { ProfileDropdown } from "./ProfileDropdown";
 import { infoHintText } from "../test/infoHint";
 import { __resetMock, __setMockNoAppearance } from "../api/mock";
 import { api } from "../api";
+import { ChannelStatusProvider, resetChannelStatusForTest } from "../hooks/useChannelStatus";
 
 const seasonalWindows = vi.hoisted(() => [] as LoadableSeasonalWindow[]);
 vi.mock("../lib/seasonalTheme", () => ({ SEASONAL_WINDOWS: seasonalWindows }));
@@ -240,6 +241,61 @@ describe("ProfileDropdown · preferences scope", () => {
   });
 });
 
+describe("ProfileDropdown · channel encryption", () => {
+  beforeEach(() => resetChannelStatusForTest());
+  afterEach(() => {
+    resetChannelStatusForTest();
+    vi.restoreAllMocks();
+  });
+
+  function renderWithStatus(language: "zh" | "en" = "zh") {
+    localStorage.setItem("oc.language", language);
+    return render(
+      <I18nProvider>
+        <ChannelStatusProvider>
+          <ProfileDropdown open onClose={vi.fn()} userName="使用者" setOwnerName={vi.fn()} ownerAvatarUrl="" uploadOwnerAvatar={vi.fn()} removeOwnerAvatar={vi.fn()} />
+        </ChannelStatusProvider>
+      </I18nProvider>,
+    );
+  }
+  const row = (utils: ReturnType<typeof render>) => {
+    const el = utils.getByTestId("profile-channel-row");
+    return [el.querySelector(".profile-dd__row-title")?.textContent, el.querySelector(".profile-dd__row-sub")?.textContent];
+  };
+
+  it.each([
+    ["zh", false, ["通道加密", "尚未強制加密"]],
+    ["zh", true, ["通道加密", "已強制加密"]],
+    ["en", false, ["Channel encryption", "Not enforced"]],
+    ["en", true, ["Channel encryption", "Encryption enforced"]],
+  ] as const)("in %s the row on the first level says whether encryption is enforced (%s)", async (language, enforce, want) => {
+    vi.spyOn(api, "getChannelStatus").mockResolvedValue({
+      enforce, channelAvailable: true, migrationComplete: true, unmigratedMachines: [], unmigratedMembers: [], machines: {}, legacyMemberIds: [], autoEnforcePending: false,
+    });
+    const utils = renderWithStatus(language);
+    await waitFor(() => expect(row(utils)).toEqual(want));
+    expect(utils.getByRole("button", { name: want[0], description: want[1] })).toBeTruthy();
+  });
+
+  it("the status cannot be read: the row has no state", async () => {
+    const read = vi.spyOn(api, "getChannelStatus").mockRejectedValue(new Error("down"));
+    const utils = renderWithStatus();
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    expect(row(utils)).toEqual(["通道加密", ""]);
+  });
+
+  it("the row opens the channel's page, whose Back returns to the first level", async () => {
+    const utils = renderWithStatus();
+    fireEvent.click(utils.getByTestId("profile-channel-row"));
+    expect(await utils.findByTestId("channel-panel")).toBeTruthy();
+    const back = utils.container.querySelector<HTMLElement>(".profile-dd__back")!;
+    expect(back.textContent).toBe("通道加密");
+    fireEvent.click(back);
+    expect(utils.container.querySelector(".profile-dd__back")).toBeNull();
+    expect(utils.getByText("偏好設定")).toBeTruthy();
+  });
+});
+
 describe("ProfileDropdown · change password", () => {
   it("changes the password through the seam and confirms inline", async () => {
     const utils = render(
@@ -420,13 +476,13 @@ describe("ProfileDropdown · menu levels", () => {
   };
   const backText = (root: HTMLElement) => root.querySelector(".profile-dd__back")?.textContent;
 
-  it("the first level holds preferences, notification email, account security and end-to-end protection", () => {
+  it("the first level holds preferences, notification email, account security and channel encryption", () => {
     const utils = renderMenu();
     expect(rowTexts(utils.container)).toEqual([
       ["偏好設定", ""],
       ["通知信箱", "必須填寫此信箱才能寄送通知；此信箱會提供給瀏覽器的推播服務，請使用可公開的信箱。"],
       ["帳號安全", ""],
-      ["端到端防護", ""],
+      ["通道加密", ""],
       ["登出", ""],
     ]);
     expect(utils.getByRole("button", { name: "偏好設定", description: "" })).toBeTruthy();
@@ -437,9 +493,9 @@ describe("ProfileDropdown · menu levels", () => {
       }),
     ).toBeTruthy();
     expect(utils.getByRole("button", { name: "帳號安全", description: "" })).toBeTruthy();
-    const protection = utils.getByRole("button", { name: "端到端防護", description: "" });
+    const channel = utils.getByRole("button", { name: "通道加密", description: "" });
     expect(
-      protection.querySelector(
+      channel.querySelector(
         'svg path[d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"]',
       ),
     ).not.toBeNull();

@@ -110,13 +110,8 @@ func newFallbackHandler(specs []RouteSpec, dist fs.FS) http.Handler {
 }
 
 func newFallbackHandlerWithShell(specs []RouteSpec, dist fs.FS, channelOnly func() bool) http.Handler {
-	consoleBundle := newConsoleBundleHandler(dist)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
-		if strings.HasPrefix(path, consoleBundlePrefix) {
-			consoleBundle.ServeHTTP(w, r)
-			return
-		}
 
 		// Route template hit ⇒ the method is wrong: a right-method request
 		// would have matched the row's mux pattern and never reached here.
@@ -141,13 +136,7 @@ func newFallbackHandlerWithShell(specs []RouteSpec, dist fs.FS, channelOnly func
 
 		name := strings.TrimPrefix(path, "/")
 		if name != "" && !strings.HasSuffix(name, "/") {
-			// The worker asks with ?v=<build hash> and keeps its own copy; an unversioned
-			// request must still revalidate.
-			wasmCache := "no-cache"
-			if r.URL.Query().Get("v") != "" {
-				wasmCache = cacheForever
-			}
-			if servePrecompressedWasm(w, r, dist, name, wasmCache) {
+			if servePrecompressedWasm(w, r, dist, name) {
 				return
 			}
 			if info, err := fs.Stat(dist, name); err == nil && !info.IsDir() {

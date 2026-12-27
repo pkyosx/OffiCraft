@@ -18,10 +18,8 @@ import {
 } from "./icons";
 import { InlineEdit } from "./InlineEdit";
 import { PasskeysPanel } from "./PasskeysPanel";
-import { CONSOLE_SHELL } from "../consoleShell/mode";
 import { ChannelPanel } from "./ChannelPanel";
-import { EndToEndProtectionMenu } from "./EndToEndProtectionMenu";
-import { WebsiteSignaturePanel } from "./WebsiteSignaturePanel";
+import { useChannelStatusContext } from "../hooks/useChannelStatus";
 import { qrSvg } from "../lib/qrSvg";
 import { ThemeAppearanceDialog, ThemeEntryRow } from "./ThemeAppearanceDialog";
 import { InfoHint, TitleWithInfo } from "./InfoHint";
@@ -55,9 +53,7 @@ type View =
   | "password"
   | "mfa"
   | "passkeys"
-  | "protection"
-  | "channel"
-  | "signature";
+  | "channel";
 
 /**
  * Profile menu that drops from the topbar profile pill.
@@ -65,10 +61,9 @@ type View =
  *    Preferences row, Log out.
  *  - preferences view: which theme is on screen + 主題設定… (the same dialog
  *    設定 › 主題 opens) + Language (中文 / English) + Layout (窄版 / 寬版).
- *  - main view rows: preferences, notification email, 帳號安全, 端到端防護.
+ *  - main view rows: preferences, notification email, 帳號安全, 通道加密.
  *  - 帳號安全 (security) view: change password, two-step verification,
  *    passkeys; their Back returns here, and this view's Back returns to main.
- *  - 端到端防護 (protection) view: 通道加密 and 網站簽章, with the same Back.
  *  - password view: current / new / repeat → POST /api/auth/change-password.
  *
  * Scope (owner 2026-07-12): this menu holds APPEARANCE + ACCOUNT IDENTITY only.
@@ -153,6 +148,7 @@ export function ProfileDropdown({
   // only key" from an unread default tells an owner whose factor IS armed the
   // exact opposite of the truth, on every fresh mount of the menu.
   const [mfaEnrolled, setMfaEnrolled] = useState<boolean | null>(null);
+  const channelStatus = useChannelStatusContext();
   // The ship-dark rollout flag. null = not read yet (same "never fabricate a
   // default" rule as mfaEnrolled): claiming the feature is unavailable when we
   // simply have not asked would hide a button the owner does have.
@@ -517,9 +513,9 @@ export function ProfileDropdown({
             <ChevronRightIcon size={16} className="profile-dd__row-chevron" />
           </button>
 
-          <button type="button" className="profile-dd__row" aria-labelledby={`${rowsId}-protection`} onClick={() => setView("protection")}>
+          <button type="button" className="profile-dd__row" data-testid="profile-channel-row" aria-labelledby={`${rowsId}-channel`} aria-describedby={`${rowsId}-channel-state`} onClick={() => setView("channel")}>
             <span className="profile-dd__row-icon"><ShieldIcon size={16} /></span>
-            <RowText id={`${rowsId}-protection`} title={t.channel.protectionTitle} />
+            <span className="profile-dd__row-body"><span id={`${rowsId}-channel`} className="profile-dd__row-title">{t.channel.menuTitle}</span><span id={`${rowsId}-channel-state`} className="profile-dd__row-sub">{channelStatus === null ? "" : channelStatus.enforce ? t.channel.enforced : t.channel.notEnforced}</span></span>
             <ChevronRightIcon size={16} className="profile-dd__row-chevron" />
           </button>
 
@@ -558,27 +554,15 @@ export function ProfileDropdown({
             <ChevronRightIcon size={16} className="profile-dd__row-chevron" />
           </button>
 
-          {!CONSOLE_SHELL && (
-            <button type="button" className="profile-dd__row" aria-labelledby={`${rowsId}-passkeys`} onClick={() => setView("passkeys")}>
-              <span className="profile-dd__row-icon"><GearIcon size={16} /></span>
-              <RowText id={`${rowsId}-passkeys`} title={t.profile.passkeys} />
-              <ChevronRightIcon size={16} className="profile-dd__row-chevron" />
-            </button>
-          )}
+          <button type="button" className="profile-dd__row" aria-labelledby={`${rowsId}-passkeys`} onClick={() => setView("passkeys")}>
+            <span className="profile-dd__row-icon"><GearIcon size={16} /></span>
+            <RowText id={`${rowsId}-passkeys`} title={t.profile.passkeys} />
+            <ChevronRightIcon size={16} className="profile-dd__row-chevron" />
+          </button>
         </>
       )}
 
-      {view === "protection" && (
-        <EndToEndProtectionMenu
-          onBack={() => setView("main")}
-          onOpenChannel={() => setView("channel")}
-          onOpenSignature={() => setView("signature")}
-        />
-      )}
-
-      {view === "channel" && <ChannelPanel onBack={() => setView("protection")} />}
-
-      {view === "signature" && <WebsiteSignaturePanel onBack={() => setView("protection")} />}
+      {view === "channel" && <ChannelPanel onBack={() => setView("main")} />}
 
       {view === "passkeys" && (
         <>

@@ -2,7 +2,6 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useI18n } from "../i18n";
 import { login, passkeyLogin } from "../api/auth";
 import { isHttpStatus, retryAfterSeconds } from "../api/errors";
-import { CONSOLE_SHELL } from "../consoleShell/mode";
 import { signInMustNotGoDirect, type ChannelIncapability } from "../channel/browserChannel";
 import {
   classifyBrowserError,
@@ -10,11 +9,8 @@ import {
   localhostAlternative,
   passkeysSupported,
 } from "../lib/webauthn";
-import { usePageMayUsePasskeys } from "../hooks/usePageMayUsePasskeys";
 import { LoginBrand } from "./BrandLogo";
 import { ChannelUnsupportedNotice } from "./ChannelUnsupportedNotice";
-import { SignInError } from "./ConsoleShellNotice";
-import { ConsoleShellStation } from "./ConsoleShellStation";
 import "./login.css";
 
 /** Why a `?login=` link did not log in: refused (throttledFor null) or braked. */
@@ -43,7 +39,7 @@ export function LoginPage({
   mfaRequired = false,
   refreshMfaRequired,
   loginLinkFailure = null,
-  passkeyLoginAvailable: passkeyOfferedByStation = false,
+  passkeyLoginAvailable = false,
   channelBlock = null,
 }: {
   onSuccess: () => void;
@@ -74,11 +70,10 @@ export function LoginPage({
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const [passkeyOutcome, setPasskeyOutcome] = useState<"" | "cancelled" | "noToJSON" | "failed">("");
   const browserSupportsPasskeys = passkeysSupported();
-  const passkeyLoginAvailable = usePageMayUsePasskeys() && passkeyOfferedByStation;
   const showPasskey = passkeyLoginAvailable && browserSupportsPasskeys;
   const showUnsupportedHint = passkeyLoginAvailable && !browserSupportsPasskeys;
   const showLocalhostHint =
-    !CONSOLE_SHELL && !passkeyLoginAvailable && window.location.hostname === "127.0.0.1";
+    !passkeyLoginAvailable && window.location.hostname === "127.0.0.1";
 
   function clearErrors() {
     if (error) setError(false);
@@ -180,27 +175,27 @@ export function LoginPage({
       notices={
         <>
           {loginLinkFailure !== null && loginLinkFailure.throttledFor === null && (
-            <SignInError>{t.login.loginLinkInvalid}</SignInError>
+            <div className="login__error">{t.login.loginLinkInvalid}</div>
           )}
           {throttledFor !== null && (
-            <SignInError>{msg.loginThrottled(throttledFor)}</SignInError>
+            <div className="login__error">{msg.loginThrottled(throttledFor)}</div>
           )}
           {codeNowRequired && (
-            <SignInError>{t.login.codeNowRequired}</SignInError>
+            <div className="login__error">{t.login.codeNowRequired}</div>
           )}
           {error && (
-            <SignInError>
+            <div className="login__error">
               {mfaRequired ? t.login.errorWithCode : t.login.error}
-            </SignInError>
+            </div>
           )}
           {passkeyOutcome === "cancelled" && (
             <div className="login__hint">{t.login.passkeyCancelled}</div>
           )}
           {passkeyOutcome === "failed" && (
-            <SignInError>{t.login.passkeyFailed}</SignInError>
+            <div className="login__error">{t.login.passkeyFailed}</div>
           )}
           {passkeyOutcome === "noToJSON" && (
-            <SignInError>{t.login.passkeyNoToJSON}</SignInError>
+            <div className="login__error">{t.login.passkeyNoToJSON}</div>
           )}
         </>
       }
@@ -223,7 +218,6 @@ export function SignInCard({ testId, children }: { testId?: string; children: Re
     <div className="login" data-testid={testId}>
       <div className="login__card">
         <LoginBrand />
-        <ConsoleShellStation />
         {children}
       </div>
     </div>
@@ -290,17 +284,15 @@ export function SignInForm({
 }) {
   const { t } = useI18n();
   // With a finger as the pointer, focusing the password opens the on-screen
-  // keyboard over the passkey button. The console shell learns only after the
-  // first render whether it can show that button, too late for autoFocus.
+  // keyboard over the passkey button.
   const keyboardWouldCoverPasskey =
-    (!!onPasskey || CONSOLE_SHELL) &&
+    !!onPasskey &&
     typeof window.matchMedia === "function" &&
     window.matchMedia("(pointer: coarse)").matches;
   return (
     <div className="login" data-testid={testId}>
       <form className="login__card" aria-label={t.login.submit} onSubmit={onSubmit}>
         <LoginBrand />
-        <ConsoleShellStation />
 
         <input
           className="login__input"

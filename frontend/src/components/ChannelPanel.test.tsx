@@ -1,4 +1,4 @@
-// 頭像選單 › 端到端防護 › 通道加密 and the yellow/red marks, against a stubbed adapter.
+// 頭像選單 › 通道加密 and the yellow/red marks, against a stubbed adapter.
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, fireEvent, waitFor, screen, act } from "@testing-library/react";
@@ -38,7 +38,6 @@ const STATUS: ChannelStatusView = {
   machines: { "m-joined": "joined", "m-new": "not_joined", "m-dup": "conflict", "m-gone": "revoked" },
   legacyMemberIds: ["a-legacy"],
   autoEnforcePending: false,
-  consolePage: null,
 };
 
 const AUTH: AuthStatusView = {

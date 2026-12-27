@@ -4163,15 +4163,6 @@ SKIPPED_HAPPY: dict[str, str] = {
         "covered by the auth matrix (admin_agent and owner 200) and its body by "
         "the server unit tests (channel_enforce_test.go)."
     ),
-    "POST /api/channel/console-page": (
-        "turning it on needs enforce mode, which revokes every credential the "
-        "harness holds; the owner's 200 for saving it off is in the auth matrix, "
-        "the rest is pinned in console_page_test.go."
-    ),
-    "GET /.well-known/webauthn": (
-        "the 200 needs the console page on, which needs enforce mode; the 404 is "
-        "in the auth matrix and the 200 is pinned in console_page_test.go."
-    ),
     "POST /api/channel/enforce": (
         "the positive face must arrive THROUGH the encrypted channel and revokes "
         "every credential the harness holds; pinned in channel_enforce_test.go."
