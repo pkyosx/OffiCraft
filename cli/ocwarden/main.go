@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"runtime"
 	"shared"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -619,19 +620,19 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 	if len(argv) > 0 {
 		switch argv[0] {
 		case "install":
-			if args, err := parseInstallArgs(argv[1:], env); err == nil && args.joinCode != "" {
-				return installWithJoin(env, out, args)
-			} else if err != nil && (hasFlagPrefix(argv[1:], "--join-code") || hasFlagPrefix(argv[1:], "--server-key") || hasFlagPrefix(argv[1:], "--base")) {
-				fmt.Fprintf(out, "[ocwarden install] FATAL: %v\n", err)
+			if slices.Contains(argv[1:], "--help") || slices.Contains(argv[1:], "-h") {
+				fmt.Fprint(out, installUsage)
+				return 0
+			}
+			args, err := parseInstallArgs(argv[1:], env)
+			if err != nil {
+				fmt.Fprintf(out, "[ocwarden install] FATAL: %v\n%s", err, installUsage)
 				return 2
 			}
-			force := false
-			for _, a := range argv[1:] {
-				if a == "--force" || a == "-force" {
-					force = true
-				}
+			if args.joinCode != "" {
+				return installWithJoin(env, out, args)
 			}
-			return installCmd(env, out, force)
+			return installCmd(env, out, args.force)
 		case "teardown":
 			canonical := false
 			for _, a := range argv[1:] {
