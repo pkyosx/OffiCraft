@@ -1574,10 +1574,6 @@ func (s *apiServer) resumeFloorParts(actor string) ([]resumeRosterMemberDTO, res
 	if err != nil {
 		return nil, resumeMachinesDTO{}, 0, 0, nil, err
 	}
-	stepProgress, err := s.dal.AllTaskStepProgress()
-	if err != nil {
-		return nil, resumeMachinesDTO{}, 0, 0, nil, err
-	}
 	online := s.hub.OnlineMembers()
 	now := nowSecs()
 
@@ -1641,7 +1637,7 @@ func (s *apiServer) resumeFloorParts(actor string) ([]resumeRosterMemberDTO, res
 		}
 		if m.Kind == KindOutsource {
 			row.CurrentTask, row.TaskStatus, row.WaitingReason,
-				row.ProgressDone, row.ProgressTotal = s.contractorTaskFields(m.ID, stepProgress)
+				row.ProgressDone, row.ProgressTotal = s.contractorTaskFields(m.ID)
 			contractors = append(contractors, row)
 			continue
 		}
@@ -1661,7 +1657,7 @@ func (s *apiServer) resumeFloorParts(actor string) ([]resumeRosterMemberDTO, res
 
 // A contractor id is minted per task, so its task title IS its duty (owner ruling
 // rc-a02d8bc7fe23).
-func (s *apiServer) contractorTaskFields(workerID string, stepProgress map[string]TaskStepProgress) (title, status, waitingReason string, progressDone, progressTotal int) {
+func (s *apiServer) contractorTaskFields(workerID string) (title, status, waitingReason string, progressDone, progressTotal int) {
 	w, err := s.dal.GetOutsourceWorker(workerID)
 	if err != nil || w == nil || w.TaskID == "" {
 		return "", "", "", 0, 0
@@ -1673,9 +1669,11 @@ func (s *apiServer) contractorTaskFields(workerID string, stepProgress map[strin
 	title = truncateRunes(t.Title, resumeTaskTitlePreview)
 	status = t.Status
 	waitingReason = t.WaitingReason
-	if p, ok := stepProgress[t.ID]; ok {
-		progressDone, progressTotal = p.Done, p.Total
+	steps, err := s.dal.TaskStepProgressOf([]string{t.ID})
+	if err != nil {
+		return "", "", "", 0, 0
 	}
+	progressDone, progressTotal = steps[t.ID].Done, steps[t.ID].Total
 	return title, status, waitingReason, progressDone, progressTotal
 }
 
