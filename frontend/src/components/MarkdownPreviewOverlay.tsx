@@ -278,6 +278,7 @@ export function MarkdownPreviewOverlay({
   const inlineInBrowser =
     attachmentId !== undefined && isInlineDisplayableMime(mime ?? "text/markdown");
   const plainText = previewableText && kind !== "markdown";
+  const pagedText = pager !== undefined && previewableText;
   // The share link for the tab anchor and an HTML or PDF body's frame — only
   // for an attachment the browser would actually DISPLAY; a downloadable one
   // gets no anchor, so it needs no link either. It is the ?sig= credential, never the
@@ -658,7 +659,14 @@ export function MarkdownPreviewOverlay({
   }
 
   const body = (
-    <div className={"md-preview__body" + (framed ? " md-preview__body--frame" : "")} ref={bodyRef}>
+    <div
+      className={
+        "md-preview__body" +
+        (framed ? " md-preview__body--frame" : "") +
+        (pagedText ? " md-preview__body--paged-text" : "")
+      }
+      ref={bodyRef}
+    >
       {image && imageBytes !== undefined ? (
         <div
           className={
@@ -903,7 +911,7 @@ export function MarkdownPreviewOverlay({
         <>
           <button
             type="button"
-            className="md-preview__pager md-preview__pager--prev"
+            className={`md-preview__pager md-preview__pager--prev${pagedText ? " md-preview__pager--beside-text" : ""}`}
             aria-label={t.chat.mdPreview.previous}
             title={t.chat.mdPreview.previous}
             disabled={pager.index <= 0}
@@ -913,7 +921,7 @@ export function MarkdownPreviewOverlay({
           </button>
           <button
             type="button"
-            className="md-preview__pager md-preview__pager--next"
+            className={`md-preview__pager md-preview__pager--next${pagedText ? " md-preview__pager--beside-text" : ""}`}
             aria-label={t.chat.mdPreview.next}
             title={t.chat.mdPreview.next}
             disabled={pager.index >= pager.total - 1}

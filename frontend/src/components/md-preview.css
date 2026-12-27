@@ -719,6 +719,23 @@
 .md-preview__pager--next {
   right: 10px;
 }
+/* A short text cannot scroll out from under the chevrons, so the text keeps
+ * clear of them. On a phone both move closer to the edge, or the column would
+ * lose a quarter of its width. */
+.md-preview__body--paged-text {
+  padding-inline: 54px;
+}
+@media (max-width: 720px) {
+  .md-preview__body--paged-text {
+    padding-inline: 42px;
+  }
+  .md-preview__pager--prev.md-preview__pager--beside-text {
+    left: 2px;
+  }
+  .md-preview__pager--next.md-preview__pager--beside-text {
+    right: 2px;
+  }
+}
 .md-preview__pager:hover:not(:disabled) {
   color: var(--color-accent);
   border-color: color-mix(in srgb, var(--color-accent) 40%, transparent);
