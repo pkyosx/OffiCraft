@@ -10,6 +10,7 @@ All Steps are complete; the closeout process starts now. Once the Task reaches a
 - Clean up temporary data: use rm -r <full path> to remove the temporary files and folders this run created; do not run it attached to a terminal (Codex's tty is set to false). You must write out the full path literally; do not use variables. If a path does not exist or cannot be deleted, record the path in your report and continue the wrap-up.
 - Remove the external resources you opened.
 - Check the cards you opened that are still waiting for the Owner's reply (look them up with list_reply_cards): if you still need an answer, do not close yet; mark the ones you no longer need as expired, then close.
+- Check the reminders that have not gone off yet (look them up with list_reminders): the ones on this Task are cancelled when it closes, and an outsource member's own when it leaves. Do what they are about first, or tell whoever is waiting for it.
 - Complete the closeout: after confirming everything above is done, call MCP mark_task_done() to close the Task, and stop updating the Task.
 
 If it is not yet appropriate to close, do not call mark_task_done(); leave the Task in the ready-to-close state. If a Step is added later, the Task returns to in progress.

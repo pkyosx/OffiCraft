@@ -369,6 +369,7 @@ const apiTestUserLanguageGlossary = "This table lists OffiCraft's own terms in E
 	"| Drop | 放棄 |\n" +
 	"| Mark complete | 標記完成 |\n" +
 	"| Step | 步驟 |\n" +
+	"| Reminder | 提醒 |\n" +
 	"| Task manuals | 任務手冊 |\n" +
 	"| Collection | 收藏／共享文件 |\n" +
 	"| Secret | 密鑰 |\n" +

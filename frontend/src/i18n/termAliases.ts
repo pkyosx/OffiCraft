@@ -23,6 +23,7 @@ export const TERM_ALIASES: readonly (readonly TermName[])[] = [
   ["tasks.terminate"],
   ["tasks.forceDone"],
   ["tasks.progressLabel"],
+  [{ zh: "提醒", en: "Reminder", foundIn: "reminders.title" }],
   ["settings.manuals"],
   ["nav.sharedDocs", { spokenZh: "共享文件" }],
   ["nav.secrets"],
