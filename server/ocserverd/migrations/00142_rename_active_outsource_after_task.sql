@@ -4,7 +4,7 @@
 -- released ones counted. Released members keep the name they left with. A name
 -- that is already taken is left alone: the unique index would otherwise stop the
 -- station from starting.
-UPDATE member
+UPDATE OR IGNORE member
 SET codename = named.want, name = named.want
 FROM (
   SELECT id, linked_task_id ||
@@ -20,8 +20,7 @@ WHERE member.id = named.id
   AND member.roster_status <> 'removed'
   AND member.codename IS NOT NULL
   AND member.codename <> member.linked_task_id
-  AND substr(member.codename, 1, length(member.linked_task_id) + 1) <> member.linked_task_id || '-'
-  AND NOT EXISTS (SELECT 1 FROM member AS other WHERE other.codename = named.want);
+  AND substr(member.codename, 1, length(member.linked_task_id) + 1) <> member.linked_task_id || '-';
 
 -- +goose Down
 -- The older binary shows whatever name the row holds; the former names are only
