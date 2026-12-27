@@ -41,41 +41,44 @@ export function PreviewPagerStory({
   );
 }
 
-const PAGED_LINES = ["Title", "本週進度：附件預覽已經上線，手機與電腦都看得到完整內容。", "下一步是補上說明。"];
+const LINES = ["Title", "本週進度：附件預覽已經上線，手機與電腦都看得到完整內容。", "下一步是補上說明。"];
+
+const FILES = {
+  markdown: { mime: "text/markdown", body: (lines: string[]) => "# " + lines.join("\n\n") },
+  plain: { mime: "text/plain", body: (lines: string[]) => lines.join("\n") },
+  json: { mime: "application/json", body: (lines: string[]) => JSON.stringify(lines) },
+  video: { mime: "video/mp4", body: () => "" },
+  image: {
+    mime: "image/svg+xml",
+    body: () =>
+      '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="500"><rect width="900" height="500" fill="#789"/></svg>',
+  },
+};
 
 /** One of several attachments, so the paging chevrons are drawn. */
 export function PreviewPagerFileStory({
   type,
   repeat = 1,
-  comments = false,
 }: {
-  type: "markdown" | "plain" | "image";
+  type: keyof typeof FILES;
   repeat?: number;
-  comments?: boolean;
 }) {
-  const lines = Array.from({ length: repeat }, () => PAGED_LINES).flat();
-  const file = {
-    markdown: { name: "note.md", mime: "text/markdown", body: "# " + lines.join("\n\n") },
-    plain: { name: "note.txt", mime: "text/plain", body: lines.join("\n") },
-    image: {
-      name: "pic.svg",
-      mime: "image/svg+xml",
-      body: '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="500"><rect width="900" height="500" fill="#789"/></svg>',
-    },
-  }[type];
-  const url = `data:${file.mime};charset=utf-8,${encodeURIComponent(file.body)}`;
+  const { mime, body } = FILES[type];
+  const dataUrl = `data:${mime};charset=utf-8,${encodeURIComponent(
+    body(Array.from({ length: repeat }, () => LINES).flat()),
+  )}`;
+  const shared = {
+    title: `note.${type}`,
+    pager: { index: 1, total: 3, onGo: () => {} },
+    onClose: () => {},
+  };
   return (
     <I18nProvider>
-      <MarkdownPreviewOverlay
-        title={file.name}
-        url={type === "image" ? undefined : url}
-        imageSrc={type === "image" ? url : undefined}
-        mime={file.mime}
-        attachmentId="att-ct-paged"
-        docComments={comments ? { recipient: { id: "m-mira", name: "Mira", roster: "active" } } : undefined}
-        pager={{ index: 1, total: 3, onGo: () => {} }}
-        onClose={() => {}}
-      />
+      {type === "image" ? (
+        <MarkdownPreviewOverlay {...shared} imageSrc={dataUrl} />
+      ) : (
+        <MarkdownPreviewOverlay {...shared} url={dataUrl} mime={mime} attachmentId="att-ct-paged" />
+      )}
     </I18nProvider>
   );
 }

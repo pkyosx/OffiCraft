@@ -107,9 +107,10 @@ test("an arrow typed into a field behind the overlay moves the caret, not the pa
 
 for (const size of [
   { width: 1280, height: 800, minColumn: 1000 },
+  { width: 700, height: 900, minColumn: 500 },
   { width: 390, height: 844, minColumn: 240 },
 ]) {
-  for (const type of ["markdown", "plain"] as const) {
+  for (const type of ["markdown", "plain", "json"] as const) {
     for (const repeat of [1, 20]) {
       test(`${size.width}: ${type} text of ${repeat * 3} lines keeps clear of the paging chevrons`, async ({
         mount,
@@ -157,5 +158,13 @@ for (const size of [
     const previous = (await page.locator(".md-preview__pager--prev").boundingBox())!;
     expect(frame.x - panel.x).toBeCloseTo(21, 0);
     expect(previous.x - panel.x).toBeCloseTo(11, 0);
+  });
+
+  test(`${size.width}: a video keeps the usual margin and chevron position`, async ({ mount, page }) => {
+    await page.setViewportSize(size);
+    await mount(<PreviewPagerFileStory type="video" />);
+    const body = page.locator(".md-preview__body");
+    await expect(body).toHaveCSS("padding-left", "20px");
+    await expect(page.locator(".md-preview__pager--prev")).toHaveCSS("left", "10px");
   });
 }
