@@ -1398,6 +1398,7 @@ export const MESSAGE_KEYS: readonly string[] = [
   "replies.openedAtLabel",
   "replies.openerLabel",
   "replies.overrideExternal",
+  "replies.ownSecretTag",
   "replies.quoteCancel",
   "replies.quoteLabel",
   "replies.redecide",

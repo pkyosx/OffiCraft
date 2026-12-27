@@ -806,6 +806,7 @@ export const en: Dict = {
     overrideExternal: "Decide differently",
     additionPlaceholder: "Add a note (optional)…",
     additionTag: "Your note",
+    ownSecretTag: "Your answer",
     confirmExternalError: "Sending failed. Please try again.",
     secretRevealError: "Couldn't show the value. Please try again.",
     externalStale: "This card has just changed. Check what it says now.",

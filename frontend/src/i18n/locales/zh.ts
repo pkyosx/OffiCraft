@@ -853,6 +853,7 @@ export const zh = {
     overrideExternal: "另行決定",
     additionPlaceholder: "補充說明（選填）…",
     additionTag: "你的補充",
+    ownSecretTag: "你的回覆",
     confirmExternalError: "送出失敗，請稍後重試",
     secretRevealError: "無法顯示內容，請稍後重試",
     externalStale: "這張卡剛才已經有變更，請先看最新的內容",

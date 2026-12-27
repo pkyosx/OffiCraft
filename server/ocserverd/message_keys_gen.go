@@ -1399,6 +1399,7 @@ var messageKeys = map[string]bool{
 	"replies.openedAtLabel":                            true,
 	"replies.openerLabel":                              true,
 	"replies.overrideExternal":                         true,
+	"replies.ownSecretTag":                             true,
 	"replies.quoteCancel":                              true,
 	"replies.quoteLabel":                               true,
 	"replies.redecide":                                 true,

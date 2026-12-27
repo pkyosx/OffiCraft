@@ -1458,7 +1458,7 @@ export function ReplyCardExpiredBody({ card }: { card: ReplyCard }) {
 /** A secret card holding (or having held) a value, opened: its state only,
  * no timestamp, by owner ruling. Collapsed it reads as any answered card. A value
  * from outside wears that person's tag, with what the owner added under it; one the
- * owner gave instead stands under their answer. */
+ * owner gave instead stands under their answer, tagged as the owner's. */
 function ReplyCardSecretValueFace({ card, secret }: { card: ReplyCard; secret: ReplyCardSecretView }) {
   const { t } = useI18n();
   const external = card.externalAnswer;
@@ -1467,8 +1467,10 @@ function ReplyCardSecretValueFace({ card, secret }: { card: ReplyCard; secret: R
     <>
       {external && ownersValue && <ExternalAnswerRow card={card} answer={external} />}
       <div className="reply-card__answer" data-testid="secret-face" data-secret-state={secret.state}>
-        {external && !ownersValue && (
-          <span className="reply-tag reply-tag--pick">{t.replies.externalAnswerTag}</span>
+        {external && (
+          <span className="reply-tag reply-tag--pick">
+            {ownersValue ? t.replies.ownSecretTag : t.replies.externalAnswerTag}
+          </span>
         )}
         <span className="reply-tag reply-tag--answered" data-testid="secret-tag">
           {secret.state === "retrieved" ? t.replies.secretRetrievedTag : t.replies.secretProvidedTag}
