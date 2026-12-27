@@ -16,12 +16,12 @@
 //           PRESENCE, not "is this row alive": an assigned worker may not have
 //           started yet and must never look live.
 //   line 1  the activity status icon, the name (the task's number, "-n" for the
-//           nth worker on it; workers hired earlier keep an O- 代號), the icon
-//           that opens the task when the name is its number, and at the right
+//           nth worker on it), the icon that opens the task, and at the right
 //           end the member-card unread badge (wire unread_count)
 //   line 2  the runtime warning marks, then the task type (外包沒有角色名 — the
-//           bound task's type IS its role line). An O- 代號 does not say which
-//           task it is, so its 任務編號 chip (→ #tasks/<taskId>) leads the type.
+//           bound task's type IS its role line). A name that is not the task's
+//           number, kept because that one was taken, has no icon on line 1;
+//           its 任務編號 chip (→ #tasks/<taskId>) leads the type.
 //   line 3  the task title.
 // NO model name, no 識別鍵.
 // Rows come 依任務建立時間新→舊 (the hook sorts + joins taskNo/taskTypeKey).
