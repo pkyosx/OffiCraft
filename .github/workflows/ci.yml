@@ -83,7 +83,9 @@
 # only when a round failed, and auto-beta (T-9fe3), which publishes a prerelease
 # when one is green, after build-console and sign-console made the console it
 # ships. None of them CHECKS anything, which is the whole of what the
-# "main runs no check a pull request does not" rule protects.
+# "main runs no check a pull request does not" rule protects. The rule is about
+# cells: a test that only runs on macOS is compiled, not run, in a cell that a
+# pull request runs on Linux.
 #
 # THE GATE / NOT-A-GATE SPLIT IS DECLARED, NOT GUESSED
 # Every job's body opens with a marker comment naming which it is, and

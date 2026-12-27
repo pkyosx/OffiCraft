@@ -136,8 +136,9 @@ GATE_JOB_KEYS = {"runs-on", "steps", "timeout-minutes"}
 MACOS_ON_MAIN = re.compile(
     r"macos-\d+|\$\{\{ github\.event_name == 'pull_request' && 'ubuntu-[\d.]+' \|\| 'macos-\d+' \}\}"
 )
-# Its purpose is the Linux side of the code.
+# The one gate that runs the Linux side of the code, so it stays on Linux for every event.
 LINUX_GATE = "linux-go-checks"
+LINUX_ALWAYS = re.compile(r"ubuntu-[\d.]+")
 
 ASSIGN = re.compile(r"\A[A-Za-z_][A-Za-z0-9_]*=")
 
@@ -429,7 +430,13 @@ def check_every_lane_is_really_invoked(round_lanes: list[str], gates: list[str])
             )
 
         runs_on = jobs[job].get("runs_on")
-        if job != LINUX_GATE and not (isinstance(runs_on, str) and MACOS_ON_MAIN.fullmatch(runs_on)):
+        if job == LINUX_GATE:
+            if not (isinstance(runs_on, str) and LINUX_ALWAYS.fullmatch(runs_on)):
+                fail(
+                    f"gate job `{job}` has `runs-on: {runs_on}`. It is the only gate that runs the Go tests "
+                    f"on Linux when main is checked, so it runs there for every event. Write `ubuntu-<version>`."
+                )
+        elif not (isinstance(runs_on, str) and MACOS_ON_MAIN.fullmatch(runs_on)):
             fail(
                 f"gate job `{job}` has `runs-on: {runs_on}`. On main and for a run started by hand a "
                 f"gate runs on macOS, because the beta published after it is built and used there. "

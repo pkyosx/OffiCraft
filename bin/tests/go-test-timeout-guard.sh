@@ -441,9 +441,9 @@ jobs.each do |name, job|
   hits << [name, job_tm, running]
 end
 
-# Several jobs may run the target (go-checks on macOS, linux-go-checks on
-# Linux). go's timeout has to fire first in EVERY one of them, so the job that
-# binds is the one with the tightest ceiling.
+# Several jobs may run the target (go-checks and linux-go-checks). go's timeout
+# has to fire first in EVERY one of them, so the job that binds is the one with
+# the tightest ceiling.
 if hits.empty?
   puts "NO-JOB"
 else
