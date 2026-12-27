@@ -29,6 +29,30 @@ func (st *installedStation) configPath() string {
 	return filepath.Join(st.root, "server", "oc.toml")
 }
 
+// ownsConfigPath also holds when the file is not there: the background service
+// of a station names it in $OC_CONFIG, and without this a missing file would
+// make the service open and migrate the main station's database.
+func (st *installedStation) ownsConfigPath(path string) bool {
+	if !st.keepsItsConfig() {
+		return false
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+	root := filepath.Dir(filepath.Dir(abs))
+	if abs != filepath.Join(root, "server", "oc.toml") {
+		return false
+	}
+	// Compared as files: either path may go through a symlink.
+	info, err := os.Stat(root)
+	if err != nil {
+		return false
+	}
+	own, err := os.Stat(st.root)
+	return err == nil && os.SameFile(info, own)
+}
+
 // programStation is nil for a program that is not installed in a station.
 // ⚠️ "Somewhere below ~/.officraft" is not enough: members keep their checkouts
 // in ~/.officraft/agents, and a program built there must not act on the main

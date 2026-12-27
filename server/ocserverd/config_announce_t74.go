@@ -41,7 +41,7 @@ func configSource(env func(string) string) configChoice {
 // stationOwnFile: the path is the configuration file of the station this
 // program is installed in, whether or not it is there.
 func (c configChoice) stationOwnFile() bool {
-	return !c.fromEnv && c.station.keepsItsConfig()
+	return c.station.ownsConfigPath(c.path)
 }
 
 // A main station keeps reading ./oc.toml, but one that names a namespace
@@ -86,11 +86,11 @@ func announcedTarget(dsn string) string {
 
 func howToPointAtAConfigFile(c configChoice) string {
 	const tail = "Without one, nothing is read from oc.toml — $" + envDatabaseURL + " and the built-in defaults decide the rest."
-	if c.fromEnv {
-		return fmt.Sprintf("to point this run at a config file, set %s=/path/to/oc.toml; it is set now, but names a file that is not there, and while it is set ./oc.toml is not consulted. %s", envConfigPath, tail)
-	}
 	if c.stationOwnFile() {
 		return fmt.Sprintf("this station's config file is missing: its name and database location are taken from its folder, and its port is taken to be %d, which may be wrong. Put the file back, or set %s=/path/to/oc.toml; ./oc.toml is not consulted.", defaultPort, envConfigPath)
+	}
+	if c.fromEnv {
+		return fmt.Sprintf("to point this run at a config file, set %s=/path/to/oc.toml; it is set now, but names a file that is not there, and while it is set ./oc.toml is not consulted. %s", envConfigPath, tail)
 	}
 	return fmt.Sprintf("to point this run at a config file, set %s=/path/to/oc.toml or run from a directory containing oc.toml. %s", envConfigPath, tail)
 }

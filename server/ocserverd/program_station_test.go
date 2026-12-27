@@ -76,11 +76,30 @@ const (
 		labDatabaseLine
 	setConfigLine = "[ocserverd] set-password: to point this run at a config file, set OC_CONFIG=/path/to/oc.toml or run from a directory containing oc.toml. " +
 		"Without one, nothing is read from oc.toml — $OC_DATABASE_URL and the built-in defaults decide the rest.\n"
+	envConfigAbsentLine = "[ocserverd] set-password: to point this run at a config file, set OC_CONFIG=/path/to/oc.toml; it is set now, but names a file that is not there, and while it is set ./oc.toml is not consulted. " +
+		"Without one, nothing is read from oc.toml — $OC_DATABASE_URL and the built-in defaults decide the rest.\n"
 	cwdConfigLine = "[ocserverd] set-password: config file = oc.toml (from the default filename, resolved against the current directory)\n"
 )
 
 func noConfigInLine(dir string) string {
 	return "[ocserverd] set-password: config file = none (looked at " + dir + "/oc.toml, from the default filename, resolved against the current directory)\n" + setConfigLine
+}
+
+// labMissingConfigOutput is what the station "lab" prints without its config
+// file, looked for at the given place.
+func labMissingConfigOutput(lookedAt string) string {
+	return labStationLine +
+		"[ocserverd] set-password: config file = none (looked at " + lookedAt + ")\n" +
+		"[ocserverd] set-password: this station's config file is missing: its name and database location are taken from its folder, and its port is taken to be 7755, which may be wrong. " +
+		"Put the file back, or set OC_CONFIG=/path/to/oc.toml; ./oc.toml is not consulted.\n" +
+		labDatabaseLine
+}
+
+func removeLabConfig(t *testing.T, h stationsHome) {
+	t.Helper()
+	if err := os.Remove(h.path(".officraft-lab/server/oc.toml")); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestAnnounceResolutionByProgramFolder(t *testing.T) {
@@ -113,17 +132,52 @@ func TestAnnounceResolutionByProgramFolder(t *testing.T) {
 			},
 			program: "disk/bin/ocserverd", cwd: "work", wantPort: 7756, want: labOutput},
 		{name: "another station whose config file is missing keeps to its own database",
+			setup:   removeLabConfig,
+			program: ".officraft-lab/bin/ocserverd", cwd: "work", wantPort: 7755,
+			want: labMissingConfigOutput("HOME/.officraft-lab/server/oc.toml, from the station folder this program is in")},
+		{name: "OC_CONFIG names the station's own config file, which is missing",
+			setup:   removeLabConfig,
+			program: ".officraft-lab/bin/ocserverd", cwd: ".officraft-lab",
+			env: map[string]string{envConfigPath: "~/.officraft-lab/server/oc.toml"}, wantPort: 7755,
+			want: labMissingConfigOutput("HOME/.officraft-lab/server/oc.toml, from $OC_CONFIG")},
+		{name: "OC_CONFIG names the station's own missing config file, and the server folder is gone too",
 			setup: func(t *testing.T, h stationsHome) {
-				if err := os.Remove(h.path(".officraft-lab/server/oc.toml")); err != nil {
+				if err := os.RemoveAll(h.path(".officraft-lab/server")); err != nil {
 					t.Fatal(err)
 				}
 			},
-			program: ".officraft-lab/bin/ocserverd", cwd: "work", wantPort: 7755,
-			want: labStationLine +
-				"[ocserverd] set-password: config file = none (looked at HOME/.officraft-lab/server/oc.toml, from the station folder this program is in)\n" +
-				"[ocserverd] set-password: this station's config file is missing: its name and database location are taken from its folder, and its port is taken to be 7755, which may be wrong. " +
-				"Put the file back, or set OC_CONFIG=/path/to/oc.toml; ./oc.toml is not consulted.\n" +
-				labDatabaseLine},
+			program: ".officraft-lab/bin/ocserverd", cwd: ".officraft-lab",
+			env: map[string]string{envConfigPath: "~/.officraft-lab/server/oc.toml"}, wantPort: 7755,
+			want: labMissingConfigOutput("HOME/.officraft-lab/server/oc.toml, from $OC_CONFIG")},
+		{name: "OC_CONFIG names the station's own missing config file through a symlinked station folder",
+			setup: func(t *testing.T, h stationsHome) {
+				removeLabConfig(t, h)
+				if err := os.Rename(h.path(".officraft-lab"), h.path("disk")); err != nil {
+					t.Fatal(err)
+				}
+				h.symlink(t, h.path("disk"), ".officraft-lab")
+			},
+			program: "disk/bin/ocserverd", cwd: "work",
+			env: map[string]string{envConfigPath: "~/disk/server/oc.toml"}, wantPort: 7755,
+			want: labMissingConfigOutput("HOME/disk/server/oc.toml, from $OC_CONFIG")},
+		{name: "OC_CONFIG names a missing file that is not the station's own",
+			program: ".officraft-lab/bin/ocserverd", cwd: ".officraft-lab",
+			env: map[string]string{envConfigPath: "~/.officraft-lab/server/absent.toml"}, wantPort: 7755,
+			want: mainStationLine +
+				"[ocserverd] set-password: config file = none (looked at HOME/.officraft-lab/server/absent.toml, from $OC_CONFIG)\n" + envConfigAbsentLine + mainDatabaseLine},
+		{name: "OC_CONFIG names another station's missing config file",
+			program: ".officraft-lab/bin/ocserverd", cwd: ".officraft-lab",
+			env: map[string]string{envConfigPath: "~/.officraft/server/oc.toml"}, wantPort: 7755,
+			want: mainStationLine +
+				"[ocserverd] set-password: config file = none (looked at HOME/.officraft/server/oc.toml, from $OC_CONFIG)\n" + envConfigAbsentLine + mainDatabaseLine},
+		{name: "the main station from source, whose service names its own missing config file",
+			setup: func(t *testing.T, h stationsHome) {
+				h.write(t, ".officraft/server/repo/.deploy/ocserverd", "")
+			},
+			program: ".officraft/server/repo/.deploy/ocserverd", cwd: ".officraft/server/repo",
+			env: map[string]string{envConfigPath: "~/.officraft/server/oc.toml"}, wantPort: 7755,
+			want: mainStationLine +
+				strings.TrimSuffix(strings.TrimPrefix(labMissingConfigOutput("HOME/.officraft/server/oc.toml, from $OC_CONFIG"), labStationLine), labDatabaseLine) + mainDatabaseLine},
 		{name: "the station comes before a warning about the config file",
 			setup: func(t *testing.T, h stationsHome) {
 				h.write(t, ".officraft-lab/server/oc.toml", "[server]\nhost = \"0.0.0.0\"\nnamespace = \"lab\"\nport = 7756\n")
