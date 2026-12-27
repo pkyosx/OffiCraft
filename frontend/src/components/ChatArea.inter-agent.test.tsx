@@ -16,6 +16,7 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, fireEvent, act } from "@testing-library/react";
+import { toChatMessage } from "../api/mappers";
 import { I18nProvider } from "../i18n";
 import { ChatArea } from "./ChatArea";
 import type { Member } from "../types";
@@ -23,6 +24,7 @@ import type { ChatMessage, OutsourceWorkerView } from "../api/adapter";
 
 // Window peer = agent "b" (Beto). Owner id is "owner".
 let messages: ChatMessage[] = [];
+let peerLastReadTs = 0;
 
 // Unlisted-identity cache: the REAL hook lazily fetches
 // GET /api/members/{id}; here it is a fixed map (the hook has its
@@ -46,7 +48,7 @@ const chatFns = vi.hoisted(() => ({
 vi.mock("../hooks/useChat", () => ({
   useChat: () => ({
     messages,
-    peerLastReadTs: 0,
+    peerLastReadTs,
     send: vi.fn(() => Promise.resolve()),
     markRead: vi.fn(() => Promise.resolve()),
     loadAround: chatFns.loadAround,
@@ -104,6 +106,7 @@ describe("ChatArea inter-agent thread", () => {
     localStorage.clear();
     Element.prototype.scrollIntoView = vi.fn();
     messages = [];
+    peerLastReadTs = 0;
   });
 
   it("collapses an agent↔agent run by default and expands on toggle", () => {
@@ -349,5 +352,38 @@ describe("ChatArea inter-agent thread", () => {
     // No collapse toggle; both bubbles are visible immediately.
     expect(container.querySelector(".chat__inter-toggle")).toBeNull();
     expect(container.querySelectorAll(".chat__msg-bubble").length).toBe(2);
+  });
+
+  it("what the owner said through an AI tool is the owner's own message, marked beside the time", () => {
+    const served = (over: object) =>
+      toChatMessage({ from: "owner", to: "b", attachments: [], meta: {}, ...over } as unknown as Parameters<typeof toChatMessage>[0]);
+    messages = [
+      served({ id: "c0", body: "改時間", ts: 999, meta: { via_mcp: "Claude" } }),
+      served({ id: "c1", body: "改到下午", ts: 1000, meta: { via_mcp: "Claude" } }),
+      served({ id: "c2", body: "自己打的", ts: 1001 }),
+      served({
+        id: "c3", from: "b", to: "owner", body: "好", ts: 1002, reply_to: "c1",
+        reply_to_chat: { id: "c1", from: "owner", from_name: "", to: "b", to_name: "", content: "改到下午", deleted: false },
+      }),
+    ];
+    peerLastReadTs = 999;
+    const { container } = renderChat();
+
+    expect(container.querySelector(".chat__inter-toggle")).toBeNull();
+    const row = (id: string) => container.querySelector(`[data-msg-id='${id}']`) as HTMLElement;
+    for (const id of ["c1", "c2"]) {
+      expect(row(id).classList.contains("chat__msg--me")).toBe(true);
+      expect(row(id).querySelector(".chat__msg-name")).toBeNull();
+    }
+    expect(row("c1").querySelector(".chat__msg-bubble")?.textContent).toContain("改到下午");
+    const marks = (id: string) => [...row(id).querySelector(".chat__msg-marks")!.children].map((el) => el.getAttribute("aria-label") ?? el.textContent);
+    expect([marks("c1"), marks("c0"), marks("c2")]).toEqual([["透過 MCP（Claude）"], ["透過 MCP（Claude）", "已讀"], []]);
+    const mark = row("c1").querySelector("[data-testid='via-mcp-icon']") as HTMLElement;
+    fireEvent.click(mark);
+    expect(document.querySelector("[role='tooltip']")?.textContent).toBe("透過 MCP（Claude）");
+
+    const quote = row("c3").querySelector("[data-testid='msg-quote']")!;
+    expect(quote.querySelector(".chat__msg-quote__who")?.textContent).toBe("CEO（你） → Beto");
+    expect(quote.querySelector(".chat__msg-quote__body")?.textContent).toBe("改到下午");
   });
 });

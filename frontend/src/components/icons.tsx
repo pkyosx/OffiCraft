@@ -905,6 +905,20 @@ export function LinkIcon({ size = 16, className }: IconProps) {
   );
 }
 
+/** lucide "bot": an AI tool acting for the owner. */
+export function BotIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <path d="M12 8V4H8" />
+      <rect width="16" height="12" x="4" y="8" rx="2" />
+      <path d="M2 14h2" />
+      <path d="M20 14h2" />
+      <path d="M15 13v2" />
+      <path d="M9 13v2" />
+    </svg>
+  );
+}
+
 export function FileIcon({ size = 16, className }: IconProps) {
   return (
     <svg {...base(size)} className={className}>

@@ -18,6 +18,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"shared"
 )
 
 const (
@@ -174,11 +176,14 @@ func resolveChatRecipientOn(q sqlRowQuerier, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if m == nil || m.RosterStatus != RosterStatusActive ||
-		(m.Kind != KindStaff && m.Kind != KindOutsource) {
+	if m == nil || !ownsMailbox(*m) {
 		return "", errNotFound
 	}
 	return id, nil
+}
+
+func ownsMailbox(m Member) bool {
+	return m.RosterStatus == RosterStatusActive && (m.Kind == KindStaff || m.Kind == KindOutsource)
 }
 
 func decodeChatAttachment(dataB64, filename string) (*ChatAttachment, error) {
@@ -373,12 +378,14 @@ func (s *apiServer) HandlePostChatApiChatPost(w http.ResponseWriter, r *http.Req
 	// would bypass the checks below. Likewise a deletion mark under either the
 	// current or the legacy name: deletion lives in its own column, and a key in
 	// meta would read as one. And a webhook stamp: the recipient's notification
-	// shows its purpose as the Owner's.
+	// shows its purpose as the Owner's. And the mark of an AI tool, which only
+	// deliverMcp may set.
 	delete(meta, chatReplyToMetaKey)
 	delete(meta, chatReplyExcerptMetaKey)
 	delete(meta, chatDeletedTSKey)
 	delete(meta, "recalled_ts")
 	delete(meta, chatWebhookMetaKey)
+	delete(meta, shared.ViaMCPMetaKey)
 	replyTo := trimString(strOrEmpty(body.ReplyTo))
 	// ⚠️ Not checked against the quoted body: a selection of the rendered message
 	// need not appear verbatim in its raw markdown.
@@ -1045,6 +1052,29 @@ func isPreviewableAttachment(mime string) bool {
 		base == "application/pdf" || base == "application/json"
 }
 
+func attachmentFilename(att ChatAttachment) string {
+	if att.Filename == nil {
+		return ""
+	}
+	return *att.Filename
+}
+
+// dispositionFilename is the name part of Content-Disposition; id stands in for
+// a name without one ASCII character.
+func dispositionFilename(name, id string) string {
+	asciiName := strings.Map(func(r rune) rune {
+		if r > 127 {
+			return -1
+		}
+		return r
+	}, name)
+	if asciiName == "" {
+		asciiName = id
+	}
+	safe := strings.ReplaceAll(asciiName, `"`, `\"`)
+	return `filename="` + safe + `"; filename*=UTF-8''` + url.QueryEscape(name)
+}
+
 // Every response carries CSP sandbox: an inline HTML or SVG blob must never
 // script on this origin, and on an image the header does not affect <img>.
 // The one exception is HTML opened by its share sig alone, which may script —
@@ -1059,10 +1089,7 @@ func (s *apiServer) HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(w ht
 		writeError(w, http.StatusNotFound, "attachment '"+attachmentId+"' not found")
 		return
 	}
-	filename := ""
-	if att.Filename != nil {
-		filename = *att.Filename
-	}
+	filename := attachmentFilename(*att)
 	mediaType := effectiveAttachmentMime(att.Mime, filename)
 	if base, params, err := mime.ParseMediaType(mediaType); err != nil {
 		mediaType = attachmentOctetStream
@@ -1102,18 +1129,7 @@ func (s *apiServer) HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(w ht
 	if name == "" {
 		name = attachmentId
 	}
-	asciiName := strings.Map(func(r rune) rune {
-		if r > 127 {
-			return -1
-		}
-		return r
-	}, name)
-	if asciiName == "" {
-		asciiName = attachmentId
-	}
-	safe := strings.ReplaceAll(asciiName, `"`, `\"`)
-	dispSuffix := `filename="` + safe + `"; filename*=UTF-8''` +
-		url.QueryEscape(name)
+	dispSuffix := dispositionFilename(name, attachmentId)
 	// Images get a filename too: `ocagent download` names the saved file from
 	// it, and a file saved without its extension re-uploads as a download.
 	if isPreviewableAttachment(mediaType) {

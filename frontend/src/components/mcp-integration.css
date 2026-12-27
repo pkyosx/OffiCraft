@@ -1,0 +1,73 @@
+.mcp-tool__address {
+  overflow-wrap: anywhere;
+  font-size: 13.5px;
+  color: var(--color-text-strong);
+}
+.mcp-tool__name {
+  overflow-wrap: anywhere;
+}
+.mcp-tool__sub {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+.mcp-access {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+/* The line between two .param-row siblings, which the fieldset hides from the first one. */
+.mcp-access > .param-row {
+  border-top: 1px solid color-mix(in srgb, var(--color-overlay) 5%, transparent);
+}
+.mcp-access > .mcp-access__checks {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding-block: 10px;
+}
+.mcp-access__checks label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 34px;
+  font-size: 14.5px;
+  cursor: pointer;
+}
+.mcp-access__checks input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+.mcp-access__checks b {
+  flex: none;
+  font-weight: 600;
+  color: var(--color-text-strong);
+}
+.mcp-access__checks span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-muted);
+}
+.mcp-access > .mcp-access__who {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+}
+.mcp-access__who > span {
+  flex: none;
+}
+.mcp-access__who .tasks__ms {
+  min-width: 0;
+}
+.mcp-access__who .tasks__ms-trigger {
+  max-width: 100%;
+}
+@media (pointer: coarse) {
+  .mcp-access__checks label {
+    min-height: 44px;
+  }
+}

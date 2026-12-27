@@ -640,6 +640,7 @@ func replyCardAnswerDTOOf(c ReplyCard) *replyCardAnswerDTO {
 		Text:         c.AnswerText,
 		ReplyExcerpt: c.AnswerReplyExcerpt,
 		Attachments:  attachmentDTOsFromRefs(c.AnswerAttachments),
+		AnsweredVia:  c.AnsweredVia,
 	}
 }
 
@@ -1059,6 +1060,7 @@ type replyCardAnswerDTO struct {
 	Text         string              `json:"text"`
 	ReplyExcerpt string              `json:"reply_excerpt,omitempty"`
 	Attachments  []chatAttachmentDTO `json:"attachments"`
+	AnsweredVia  string              `json:"answered_via,omitempty"`
 }
 
 type replyCardDTO struct {
@@ -1119,6 +1121,7 @@ type replyCardAnswerBriefDTO struct {
 	Text         string   `json:"text"`
 	ReplyExcerpt string   `json:"reply_excerpt,omitempty"`
 	Attachments  int      `json:"attachments"`
+	AnsweredVia  string   `json:"answered_via,omitempty"`
 }
 
 type replyCardCountDTO struct {
@@ -2648,6 +2651,33 @@ type webhookEndpointDTO struct {
 	DeliveredCount   int64   `json:"delivered_count"`
 	DroppedCount     int64   `json:"dropped_count"`
 	LastDropReason   string  `json:"last_drop_reason"`
+}
+
+type mcpMemberDTO struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type mcpConnectionDTO struct {
+	ID           string         `json:"id"`
+	ClientName   string         `json:"client_name"`
+	CanRead      bool           `json:"can_read"`
+	CanWrite     bool           `json:"can_write"`
+	AllMembers   bool           `json:"all_members"`
+	AllOutsource bool           `json:"all_outsource"`
+	Members      []mcpMemberDTO `json:"members"`
+	CreatedTS    float64        `json:"created_ts"`
+	LastUsedTS   float64        `json:"last_used_ts"`
+	Readable     []McpReadable  `json:"readable"`
+	Writable     []McpWritable  `json:"writable"`
+}
+
+type mcpConsentDTO struct {
+	ClientName   string        `json:"client_name"`
+	RedirectHost string        `json:"redirect_host"`
+	RedirectURL  string        `json:"redirect_url"`
+	Readable     []McpReadable `json:"readable"`
+	Writable     []McpWritable `json:"writable"`
 }
 
 type scheduledMessageDTO struct {

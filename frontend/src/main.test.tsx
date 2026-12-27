@@ -38,6 +38,12 @@ vi.mock("./components/DiffPage", () => ({
   ),
 }));
 
+vi.mock("./components/McpConsentPage", () => ({
+  McpConsentPage: ({ query }: { query: string }) => (
+    <div data-testid="consent-page">{query}</div>
+  ),
+}));
+
 const SIDES = "before=att-0123456789ab&after=doc:global_context/global/current/text";
 
 async function boot(url: string) {
@@ -88,6 +94,16 @@ describe("the app root's compare route", () => {
 
     await waitFor(() => expect(screen.getByTestId("wall")).toBeTruthy());
     expect(screen.queryByTestId("diff-page")).toBeNull();
+  });
+});
+
+describe("the app root's Allow page", () => {
+  it("is behind the wall, so only a signed-in owner sees the request", async () => {
+    await boot("/oauth/authorize?client_id=x");
+
+    const page = await screen.findByTestId("consent-page");
+    expect(screen.getByTestId("wall").contains(page)).toBe(true);
+    expect(page.textContent).toBe("?client_id=x");
   });
 });
 

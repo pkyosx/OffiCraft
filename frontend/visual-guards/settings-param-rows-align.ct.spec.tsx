@@ -12,7 +12,7 @@ type Box = { left: number; right: number; top: number; bottom: number; width: nu
 
 for (const [width, wider] of [[320, false], [390, false], [390, true], [768, false], [1440, false], [1440, true]] as const) {
   for (const language of ["zh", "en"] as const) {
-    test(`設定 home @${width}px ${language}${wider ? ", every character 0.5px wider" : ""}: four group headings, every entry inside the page, nothing overflows`, async ({ mount, page }) => {
+    test(`設定 home @${width}px ${language}${wider ? ", every character 0.5px wider" : ""}: five group headings, every entry inside the page, nothing overflows`, async ({ mount, page }) => {
       await page.setViewportSize({ width, height: 1400 });
       await page.evaluate((l) => localStorage.setItem("oc.language", l), language);
       if (wider) await page.addStyleTag({ content: "* { letter-spacing: 0.5px !important; }" });
@@ -36,7 +36,7 @@ for (const [width, wider] of [[320, false], [390, false], [390, true], [768, fal
         };
       });
       const tag = `[設定 home ${width}px ${language}${wider ? " wider" : ""}]`;
-      expect(m.groups, `${tag} group headings`).toBe(4);
+      expect(m.groups, `${tag} group headings`).toBe(5);
       expect(m.outside, `${tag} past the page edge`).toEqual([]);
       expect(m.surfaceOverflow, `${tag} settings surface scrolls sideways`).toBeLessThanOrEqual(0);
       expect(m.pageOverflow, `${tag} page scrolls sideways`).toBeLessThanOrEqual(0);

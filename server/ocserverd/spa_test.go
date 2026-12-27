@@ -86,6 +86,23 @@ func TestNewFallbackHandler(t *testing.T) {
 		}
 	})
 
+	t.Run("an unknown discovery document is a 404, not the console page a tool would try to read", func(t *testing.T) {
+		rec := request(http.MethodGet, "/.well-known/openid-configuration")
+		if got := rec.Body.String(); rec.Code != http.StatusNotFound || got != `{"error":{"code":"not_found","message":"not found"}}` {
+			t.Fatalf("got %d %q, want 404 and the not-found envelope", rec.Code, got)
+		}
+	})
+
+	t.Run("the page where the owner allows an AI tool is the console, and no site may frame it", func(t *testing.T) {
+		rec := request(http.MethodGet, "/oauth/authorize")
+		if got, want := rec.Body.String(), `<meta name="oc-channel-only" content="0" />INDEX`; rec.Code != http.StatusOK || got != want {
+			t.Fatalf("got %d %q, want 200 %q", rec.Code, got, want)
+		}
+		if got := rec.Header().Get("Content-Security-Policy"); got != "frame-ancestors 'none'" {
+			t.Fatalf("Content-Security-Policy = %q", got)
+		}
+	})
+
 	t.Run("an existing static asset is served as its own bytes, with or without a version query", func(t *testing.T) {
 		for _, path := range []string{"/assets/app.js", "/assets/app.js?v=1a2b3c4d"} {
 			rec := request(http.MethodGet, path)

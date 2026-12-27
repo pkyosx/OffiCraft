@@ -1016,12 +1016,26 @@ var identityGateLedger = map[string]string{
 		"locations, which is migration 00025's remaining half and not this ticket.",
 
 	// ── chat / roster projection ────────────────────────────────────────────
-	"api_chat.go :: resolveChatRecipientOn :: m.Kind != KindStaff": "" +
-		"a chat recipient must be a person — staff or worker, explicitly BOTH. Written " +
+	"api_chat.go :: ownsMailbox :: m.Kind == KindStaff": "" +
+		"who can be written to, by chat or through an AI tool, must be a person — staff " +
+		"or worker, explicitly BOTH. Written " +
 		"as a two-arm test rather than `!= KindWarden` so that a fourth kind does not " +
 		"silently become addressable; the pairing is what makes 外包＝正職 true here.",
-	"api_chat.go :: resolveChatRecipientOn :: m.Kind != KindOutsource": "" +
+	"api_chat.go :: ownsMailbox :: m.Kind == KindOutsource": "" +
 		"the other arm of that same both-kinds-allowed test; see above.",
+
+	// ── which members an AI tool reaches (owner c-4ce39dcc38b9) ─────────────
+	//
+	// The owner ruled this difference: 「因為外包來來去去 所以外包的話好像就全選或全不選？」
+	"api_mcp_oauth.go :: mcpPickableStaff :: m.Kind == KindStaff": "" +
+		"the list the owner ticks one by one holds staff only: outsource members come " +
+		"and go, so ticking single ones would go stale, and they are one choice instead " +
+		"(owner c-4ce39dcc38b9). What a tool may do with a member it reaches is the " +
+		"same for both kinds.",
+	"dal_ai_tools.go :: covers :: m.Kind == KindOutsource": "" +
+		"the other half of that ruling: while the owner picks members, an outsource " +
+		"member is covered by the one outsource choice, later ones included, and a " +
+		"staff member by their own tick. With all members chosen the kind is not asked.",
 	"resume_text.go :: resumeTextRoster :: m.Kind != KindOutsource": "" +
 		"a display projection of a content difference the owner ruled: in the wake " +
 		"snapshot a staff row carries the duty and an outsource row the task it is on " +
@@ -1268,6 +1282,12 @@ var identityGateLedger = map[string]string{
 		"other), copied from the report onto the stored failure.",
 	"model_call.go :: modelCallWarningOf :: Kind: f.Kind": "" +
 		"NOT an identity gate — the same model-call failure kind, copied onto the warning DTO.",
+	"api_mcp_inlet.go :: mcpCardGate :: card.Kind != replyCardKindDecision": "" +
+		"the reply card's own kind vocabulary (decision/action/secret), not a member kind: " +
+		"whoever opened the card, staff or outsource, gets the same behaviour.",
+	"api_mcp_inlet.go :: writeMcpCard :: c.Kind != replyCardKindDecision": "" +
+		"the reply card's own kind vocabulary (decision/action/secret), not a member kind: " +
+		"whoever opened the card, staff or outsource, gets the same behaviour.",
 	"api_replycards_secret.go :: provideSecretGate :: card.Kind != replyCardKindSecret": "" +
 		"the reply card's own kind vocabulary (decision/action/secret), not a member kind: " +
 		"whoever opened the card, staff or outsource, gets the same behaviour.",

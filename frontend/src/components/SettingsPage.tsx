@@ -193,6 +193,7 @@ const LORE_CAP_ORDER: LoreCapField[] = [
   "loreCapCharsTitle",
   "loreCapCharsBody",
 ];
+import { McpIntegrationPage } from "./McpIntegrationPage";
 import { Breadcrumbs, type Crumb } from "./Breadcrumbs";
 import {
   ChevronRightIcon,
@@ -207,6 +208,7 @@ import {
   LogOutIcon,
   MonitorIcon,
   GearIcon,
+  BotIcon,
   TrashIcon,
   RefreshIcon,
   MoonIcon,
@@ -543,6 +545,7 @@ type View =
   | { kind: "landing" }
   | { kind: "software" }
   | { kind: "security" }
+  | { kind: "mcp" }
   | { kind: "roles" }
   // 全域情境 (T-a241) — the boot/lifecycle documents' OWN settings section.
   // They were never role definitions; 角色誌 merely happened to exist first, so
@@ -684,6 +687,10 @@ export function SettingsPage({
         crumbs={[crumbRoot, { label: t.settings.software }]}
       />
     );
+  }
+
+  if (view.kind === "mcp") {
+    return <McpIntegrationPage crumbs={[crumbRoot, { label: t.aiTools.title }]} />;
   }
 
   if (view.kind === "security") {
@@ -1356,6 +1363,20 @@ export function SettingsPage({
             <GearIcon size={18} />
           </span>
           <span className="set-entry__name">{t.settings.advanced}</span>
+          <ChevronRightIcon size={18} className="set-entry__chev" />
+        </button>
+      </SetEntryGroup>
+      <SetEntryGroup label={t.aiTools.group}>
+        <button
+          type="button"
+          className="set-entry"
+          data-testid="settings-mcp-entry"
+          onClick={() => setView({ kind: "mcp" })}
+        >
+          <span className="set-entry__icon set-entry__icon--blue">
+            <BotIcon size={18} />
+          </span>
+          <span className="set-entry__name">{t.aiTools.title}</span>
           <ChevronRightIcon size={18} className="set-entry__chev" />
         </button>
       </SetEntryGroup>
