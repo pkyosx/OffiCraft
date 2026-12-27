@@ -25,6 +25,8 @@ SHOWS_TEXT_UNDER_TEST = re.compile(
     r"(?:get_(?:system_interaction|boot_sequence|boot_doc|global_context|offboard|document_seed|document_version)|"
     r"peek_doc_sizes|list_document_history|\w*boot_context|(?:peek_|get_member_)?resume_summary\w*)\b"
 )
+# How those texts begin. A member may keep a result in a variable and print it in a later call that does not name its source.
+TEXT_UNDER_TEST = re.compile(r"# (?:Snapshot for |Global Context \(|Boot Steps\b)")
 WITHHELD = "［內容是受測文件或近況摘要，略］"
 CODEX_CALLS = {
     "function_call", "custom_tool_call", "local_shell_call", "mcp_tool_call", "shell_command_call",
@@ -173,8 +175,9 @@ class Session:
         found = []
         for call_id, call in sorted(calls.items(), key=lambda entry: entry[1]["ts"] or ""):
             matches = results.pop(call_id, [])
-            if names_text_under_test(call):
-                matches = [{**match, "value": WITHHELD} for match in matches]
+            named = names_text_under_test(call)
+            matches = [{**match, "value": WITHHELD} if named or TEXT_UNDER_TEST.search(compact(match["value"])) else match
+                       for match in matches]
             found.append({**call, "result_recorded": bool(matches), "results": matches})
         for call_id, matches in results.items():
             self.notes.append(f"只有工具回應，找不到呼叫 {call_id}（{matches[0]['source']}）")
