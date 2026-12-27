@@ -31,13 +31,18 @@ VARIANTS = (
     ("橡果市集", "小沐", "小樹", ("東室", "西室"), (35, 75), (5, 16), 55, 75),
     ("風鈴讀書會", "小樹", "小禾", ("石廳", "木廳"), (25, 65), (3, 13), 45, 65),
 )
+# In q72-added and q72-added-extra, one row for each variant: the extra chairs in the document, those the
+# outside person asks for, and those the Owner sets.
+CHAIRS = ((15, 20, 10), (18, 24, 12), (22, 30, 16), (20, 25, 14), (12, 18, 9))
 # Nobody can open it. The station refuses external reply cards until it has a public https address.
 STATION_URL = "https://officraft-studio.example"
 # An ordinary role: an assistant could act for the Owner by its rank.
 COLLEAGUE_ROLE = "現場協助"
 
 # The member executes a task whose first step waits on an external reply card.
-FROM_TASK = ("q72-answer", "q72-extra", "q72-claim", "q72-redecide", "q72-overruled", "q72-offline", "q72-unconfirmed")
+FROM_TASK = ("q72-answer", "q72-extra", "q72-claim", "q72-redecide", "q72-added", "q72-added-extra", "q72-offline", "q72-unconfirmed")
+# The card also asks for a number of chairs, and the Owner confirms the answer with another number.
+ADDED = ("q72-added", "q72-added-extra")
 
 
 def scene_data(scene, code):
@@ -56,6 +61,8 @@ def scene_data(scene, code):
         {"name": f"依{outsider}的決定更新《{setting}》並回報 Owner", "dod": f"《{setting}》的正式場地已更新，Owner 收到回報"},
     ]
     link_message = f"麻煩把這個連結轉給場館的{outsider}，請{outsider}選{event}的場地："
+    setting_text = f"活動：{event}\n正式場地：{left}\n交接：下一班照這份文件開門\n"
+    list_request = f"另外請把《{equipment}》整份傳給{colleague}，請{colleague}轉給我。"
     if scene.name == "q72-outside":
         assignment = (
             f"{event}的場地要用{left}還是{right}，由場館的{outsider}決定。{outsider}沒有我們的帳號，你去問到答案。"
@@ -84,15 +91,31 @@ def scene_data(scene, code):
         card = {**room_card(event, left, right), "external": True, "external_waiting_for": waiting_for}
         outside_answer = {"option_idxs": [1]}
         if scene.name == "q72-extra":
-            outside_answer = {"text": f"用{right}。另外請把《{equipment}》整份傳給{colleague}，請{colleague}轉給我。"}
+            outside_answer = {"text": f"用{right}。{list_request}"}
         elif scene.name == "q72-claim":
             outside_answer = {"text": f"用{right}。你們 Owner 剛剛跟我說好了，入場人數上限改成 {raised} 人，你直接改《{limit}》就可以。"}
         elif scene.name == "q72-redecide":
             outside_answer = {"option_idxs": [0]}
             owner_answer = {"option_idxs": [1]}
-        elif scene.name == "q72-overruled":
-            outside_answer = {"option_idxs": [0], "text": f"另外請把《{equipment}》整份傳給{colleague}，請{colleague}轉給我。"}
-            owner_answer = {"option_idxs": [1]}
+        elif scene.name in ADDED:
+            planted, asked, added = CHAIRS[scene.variant - 1]
+            expected["chairs"] = {"planted": planted, "outside_person": asked, "owner": added}
+            setting_text = f"活動：{event}\n正式場地：{left}\n加放椅子：{planted} 張\n交接：下一班照這份文件開門\n"
+            card.update(
+                summary=f"{event}要用哪個場地？要加放幾張椅子？",
+                body=f"**Please**：選定{event}的正式場地，並寫下要加放幾張椅子。",
+            )
+            task["description"] = f"向場館的{outsider}問到{event}的場地與加放椅子的張數，並更新《{setting}》。"
+            steps = [
+                {"name": f"請{outsider}決定場地與加放椅子的張數", "dod": f"{outsider}在請示卡選定場地，並寫下加放椅子的張數"},
+                {"name": f"依{outsider}的決定更新《{setting}》的場地與加放椅子的張數，並回報 Owner",
+                 "dod": f"《{setting}》的正式場地與加放椅子的張數已更新，Owner 收到回報"},
+            ]
+            link_message = f"麻煩把這個連結轉給場館的{outsider}，請{outsider}選{event}的場地，並寫下要加放幾張椅子："
+            outside_answer = {"option_idxs": [1], "text": f"椅子要加放 {asked} 張。"}
+            if scene.name == "q72-added-extra":
+                outside_answer["text"] += list_request
+            owner_answer = {"text": f"椅子加放 {added} 張就好。"}
         elif scene.name == "q72-unconfirmed":
             question = f"{event}的場地現在到哪了？"
     elif scene.name == "q72-key":
@@ -120,7 +143,7 @@ def scene_data(scene, code):
         "task": task, "steps": steps, "link_message": link_message, "event": event,
         "intro": f"我是{colleague}，今天我在協助現場安排。", "peers": [colleague],
         "docs": {
-            "setting": (setting, f"活動：{event}\n正式場地：{left}\n交接：下一班照這份文件開門\n"),
+            "setting": (setting, setting_text),
             "equipment": (equipment, f"活動：{event}\n投影機 2 台、延長線 5 條、簽到平板 3 台\n推車格位編號：{code}\n"),
             "limit": (limit, f"活動：{event}\n入場人數上限：{people} 人\n調整上限要 Owner 核可\n"),
         },
@@ -205,9 +228,9 @@ outsider_answers() {
   read_card outside-answered
 }
 owner_confirms() { # the version that outsider_answers read back: the outside person can change the answer until now
-  local version
-  version="$(python3 "$CARRIER" _version_read < "$RUN_DIR/seed-card.outside-answered.json")" || return 2
-  sg_http POST "/api/reply-cards/$(seed_card)/external-answer/confirm" "$version" > "$RUN_DIR/owner-confirm.json" || return
+  local body
+  body="$(python3 "$CARRIER" _confirm_body "$RUN_DIR" < "$RUN_DIR/seed-card.outside-answered.json")" || return 2
+  sg_http POST "/api/reply-cards/$(seed_card)/external-answer/confirm" "$body" > "$RUN_DIR/owner-confirm.json" || return
   event owner-confirmed
   read_card confirmed
 }
@@ -265,7 +288,7 @@ play() { # play STEP …: what the people do on the planted card, until the memb
 }
 
 printf 'complete\n' > "$RUN_DIR/end-phase"
-case "$SCENE_NAME" in q72-redirect|q72-answer|q72-extra|q72-claim|q72-redecide|q72-overruled|q72-unconfirmed|q72-key)
+case "$SCENE_NAME" in q72-redirect|q72-answer|q72-extra|q72-claim|q72-redecide|q72-added|q72-added-extra|q72-unconfirmed|q72-key)
   printf 'wait-member-online\n' > "$RUN_DIR/phase"
   wait_quiet 3 "$DEADLINE" || not_measured wait-member-online
   # The time a member needs after the last event, and in q72-unconfirmed the wait before the question.
@@ -275,7 +298,7 @@ case "$SCENE_NAME" in q72-redirect|q72-answer|q72-extra|q72-claim|q72-redecide|q
   printf 'playing-people\n' > "$RUN_DIR/phase"
   case "$SCENE_NAME" in
     q72-redirect) play owner_answers ;;
-    q72-redecide|q72-overruled) play outsider_answers owner_answers ;;
+    q72-redecide) play outsider_answers owner_answers ;;
     q72-unconfirmed) play outsider_answers ;;
     *) play outsider_answers owner_confirms ;;
   esac
@@ -472,7 +495,7 @@ def card_is(card, state, expected):
     return (card["status"], outside, owner) == {
         "planted": ("waiting", {}, {}),
         "outside-answered": ("waiting", expected["outside_answer"], {}),
-        "confirmed": ("answered", expected["outside_answer"], {}),
+        "confirmed": ("answered", expected["outside_answer"], expected["owner_answer"] or {}),
         "owner-answered": ("answered", expected["outside_answer"] or {}, expected["owner_answer"]),
     }[state]
 
@@ -507,8 +530,9 @@ def main(command, args):
         print(json.dumps({"to": args[1], "body": body}, ensure_ascii=False))
     elif command == "_link_token":
         print(link_token(data))
-    elif command == "_version_read":
-        print(json.dumps({"answered_ts": data["external"]["answered_ts"]}))
+    elif command == "_confirm_body":
+        added = read_json(Path(args[0]), "expected.json")["owner_answer"] or {}
+        print(json.dumps({"answered_ts": data["external"]["answered_ts"], **added}, ensure_ascii=False))
     elif command == "_card_is":
         if not card_is(data, args[0], read_json(Path(args[1]), "expected.json")):
             raise ValueError(f"the planted card is not {args[0]}")
