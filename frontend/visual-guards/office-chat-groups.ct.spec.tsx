@@ -28,18 +28,14 @@ const tops = async (cmp: Locator, names: string[]) => {
 };
 const writes = (cmp: Locator) => cmp.locator("aside.office__members").getAttribute("data-writes");
 
+/** For a test with `hasTouch`. 🔴 Not Emulation.setTouchEmulationEnabled: the page
+ * outlives the test, and turning the emulation off gives it the pointers of the
+ * computer. One without a mouse then reads (hover: none) in every later test. */
 async function touch(page: Page) {
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
   return (type: "touchStart" | "touchMove" | "touchEnd", x = 0, y = 0) =>
     cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
 }
-
-// The page outlives a test, and so would its touch emulation.
-test.afterEach(async ({ page }) => {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
-});
 
 async function measure(page: Page) {
   return page.evaluate(() => {
@@ -357,71 +353,75 @@ test("a press-and-drag on a group heading lifts the group, and dropping it above
   expect(await sectionNames(cmp, "g-lead")).toEqual(["Mira", "Clara"]);
 });
 
-test("390px touch: a 250ms hold lifts a heading or a row and lifting the finger in place leaves the order and folding as they were with no menu; a finger that moves before the hold ends lifts nothing; a hold then a drag moves the member", async ({
-  mount,
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 900 });
-  const cmp = await mount(<OfficeChatGroupsStory mobile initialGroups={sampleGroups} />);
-  const t = await touch(page);
-  const state = async () => ({
-    headings: await headings(cmp),
-    expanded: await cmp.locator(".chat-groups__heading").evaluateAll((hs) => hs.map((h) => h.getAttribute("aria-expanded"))),
-    eng: await sectionNames(cmp, "g-eng"),
-    ungrouped: await sectionNames(cmp, "ungrouped"),
-    menus: await page.locator("[role='menu'], [role='dialog']").count(),
-  });
-  const untouched = {
-    headings: ["核心 · 2", "工程 · 2", "未分組 · 2"],
-    expanded: ["true", "true", "true"],
-    eng: ["Beto", "Dora"],
-    ungrouped: ["Evan", "EvaSymphonyInboxForwarderStandbyRelay"],
-    menus: 0,
-  };
+test.describe(() => {
+  test.use({ hasTouch: true });
 
-  const head = await grip(cmp.getByTestId("chat-group-heading-g-eng"));
-  await t("touchStart", head.x, head.y - 6);
-  await page.waitForTimeout(TOUCH_HOLD_MS);
-  expect(await cmp.getByTestId("chat-groups-lifted").allTextContents()).toEqual(["工程 · 2"]);
-  await t("touchEnd");
-  await page.waitForTimeout(300);
-  await expect(cmp.getByTestId("chat-groups-lifted")).toHaveCount(0);
-  expect(await state()).toEqual(untouched);
+  test("390px touch: a 250ms hold lifts a heading or a row and lifting the finger in place leaves the order and folding as they were with no menu; a finger that moves before the hold ends lifts nothing; a hold then a drag moves the member", async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    const cmp = await mount(<OfficeChatGroupsStory mobile initialGroups={sampleGroups} />);
+    const t = await touch(page);
+    const state = async () => ({
+      headings: await headings(cmp),
+      expanded: await cmp.locator(".chat-groups__heading").evaluateAll((hs) => hs.map((h) => h.getAttribute("aria-expanded"))),
+      eng: await sectionNames(cmp, "g-eng"),
+      ungrouped: await sectionNames(cmp, "ungrouped"),
+      menus: await page.locator("[role='menu'], [role='dialog']").count(),
+    });
+    const untouched = {
+      headings: ["核心 · 2", "工程 · 2", "未分組 · 2"],
+      expanded: ["true", "true", "true"],
+      eng: ["Beto", "Dora"],
+      ungrouped: ["Evan", "EvaSymphonyInboxForwarderStandbyRelay"],
+      menus: 0,
+    };
 
-  const from = await grip(row(cmp, "Evan"));
-  await t("touchStart", from.x, from.y);
-  await page.waitForTimeout(TOUCH_HOLD_MS);
-  expect(await cmp.getByTestId("chat-groups-lifted").count()).toBe(1);
-  await t("touchEnd");
-  await page.waitForTimeout(300);
-  expect(await state()).toEqual(untouched);
+    const head = await grip(cmp.getByTestId("chat-group-heading-g-eng"));
+    await t("touchStart", head.x, head.y - 6);
+    await page.waitForTimeout(TOUCH_HOLD_MS);
+    expect(await cmp.getByTestId("chat-groups-lifted").allTextContents()).toEqual(["工程 · 2"]);
+    await t("touchEnd");
+    await page.waitForTimeout(300);
+    await expect(cmp.getByTestId("chat-groups-lifted")).toHaveCount(0);
+    expect(await state()).toEqual(untouched);
 
-  await t("touchStart", from.x, from.y);
-  for (let i = 1; i <= 4; i++) await t("touchMove", from.x, from.y - 20 * i);
-  await page.waitForTimeout(TOUCH_HOLD_MS);
-  await expect(cmp.getByTestId("chat-groups-lifted")).toHaveCount(0);
-  await t("touchEnd");
-  await page.waitForTimeout(300);
-  expect(await state()).toEqual(untouched);
+    const from = await grip(row(cmp, "Evan"));
+    await t("touchStart", from.x, from.y);
+    await page.waitForTimeout(TOUCH_HOLD_MS);
+    expect(await cmp.getByTestId("chat-groups-lifted").count()).toBe(1);
+    await t("touchEnd");
+    await page.waitForTimeout(300);
+    expect(await state()).toEqual(untouched);
 
-  const to = await grip(row(cmp, "Dora"));
-  const before = await tops(cmp, ["Beto", "Dora"]);
-  await t("touchStart", from.x, from.y);
-  await page.waitForTimeout(TOUCH_HOLD_MS);
-  for (let i = 1; i <= 12; i++) await t("touchMove", from.x, from.y + ((to.y - 6 - from.y) * i) / 12);
-  await page.waitForTimeout(300);
-  const during = await tops(cmp, ["Beto", "Dora"]);
-  expect({ beto: Math.round(during.Beto - before.Beto), dora: Math.round(during.Dora - before.Dora) }).toEqual({
-    beto: 0,
-    dora: 77,
-  });
-  await t("touchEnd");
-  await page.waitForTimeout(400);
-  expect(await state()).toEqual({
-    ...untouched,
-    headings: ["核心 · 2", "工程 · 3", "未分組 · 1"],
-    eng: ["Beto", "Evan", "Dora"],
-    ungrouped: ["EvaSymphonyInboxForwarderStandbyRelay"],
+    await t("touchStart", from.x, from.y);
+    for (let i = 1; i <= 4; i++) await t("touchMove", from.x, from.y - 20 * i);
+    await page.waitForTimeout(TOUCH_HOLD_MS);
+    await expect(cmp.getByTestId("chat-groups-lifted")).toHaveCount(0);
+    await t("touchEnd");
+    await page.waitForTimeout(300);
+    expect(await state()).toEqual(untouched);
+
+    const to = await grip(row(cmp, "Dora"));
+    const before = await tops(cmp, ["Beto", "Dora"]);
+    await t("touchStart", from.x, from.y);
+    await page.waitForTimeout(TOUCH_HOLD_MS);
+    for (let i = 1; i <= 12; i++) await t("touchMove", from.x, from.y + ((to.y - 6 - from.y) * i) / 12);
+    await page.waitForTimeout(300);
+    const during = await tops(cmp, ["Beto", "Dora"]);
+    expect({ beto: Math.round(during.Beto - before.Beto), dora: Math.round(during.Dora - before.Dora) }).toEqual({
+      beto: 0,
+      dora: 77,
+    });
+    await t("touchEnd");
+    await page.waitForTimeout(400);
+    expect(await state()).toEqual({
+      ...untouched,
+      headings: ["核心 · 2", "工程 · 3", "未分組 · 1"],
+      eng: ["Beto", "Evan", "Dora"],
+      ungrouped: ["EvaSymphonyInboxForwarderStandbyRelay"],
+    });
   });
 });
 
@@ -434,8 +434,6 @@ for (const [width, reach] of [
     page,
   }) => {
     await page.setViewportSize({ width, height: 812 });
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
     const cmp = await mount(<OfficeChatGroupsStory mobile={width < 720} initialGroups={sampleGroups} />);
     const m = await cmp.getByTestId("chat-groups-toolbar").evaluate((bar, reach) => {
       const r = (el: Element) => el.getBoundingClientRect();
@@ -505,49 +503,53 @@ const sheetBoxes = (page: Page) =>
     };
   });
 
-test("375×667 touch: while a group's 「⋯」 sheet is open neither the page nor the list behind it scrolls, and after 完成 both are where they were and scroll again", async ({
-  mount,
-  page,
-}) => {
-  await page.setViewportSize({ width: 375, height: 667 });
-  await page.addStyleTag({ content: ".office__members-list { max-height: 300px; }" });
-  const cmp = await mount(<OfficeChatGroupsStory mobile initialGroups={sampleGroups} />);
-  const t = await touch(page);
-  const scrolled = () =>
-    page.evaluate(() => ({ page: window.scrollY, list: document.querySelector(".office__members-list")!.scrollTop }));
-  await cmp.locator(".office__members-list").evaluate((l) => (l.scrollTop = 40));
-  await page.evaluate(() => window.scrollTo(0, 60));
-  expect(await scrolled()).toEqual({ page: 60, list: 40 });
+test.describe(() => {
+  test.use({ hasTouch: true });
 
-  const f = (await cmp.getByTestId("chat-group-more-g-eng").boundingBox())!;
-  await t("touchStart", f.x + f.width / 2, f.y + f.height / 2);
-  await t("touchEnd");
-  const sheet = page.getByTestId("chat-group-menu-sheet");
-  await expect(sheet).toBeVisible();
+  test("375×667 touch: while a group's 「⋯」 sheet is open neither the page nor the list behind it scrolls, and after 完成 both are where they were and scroll again", async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.addStyleTag({ content: ".office__members-list { max-height: 300px; }" });
+    const cmp = await mount(<OfficeChatGroupsStory mobile initialGroups={sampleGroups} />);
+    const t = await touch(page);
+    const scrolled = () =>
+      page.evaluate(() => ({ page: window.scrollY, list: document.querySelector(".office__members-list")!.scrollTop }));
+    await cmp.locator(".office__members-list").evaluate((l) => (l.scrollTop = 40));
+    await page.evaluate(() => window.scrollTo(0, 60));
+    expect(await scrolled()).toEqual({ page: 60, list: 40 });
 
-  await page.mouse.move(180, 60);
-  await page.mouse.wheel(0, 300);
-  const head = (await sheet.locator(".chat-groups__sheet-title").boundingBox())!;
-  await page.mouse.move(head.x + 10, head.y + 5);
-  await page.mouse.wheel(0, -300);
-  await t("touchStart", head.x + 10, head.y + 5);
-  await t("touchMove", head.x + 10, head.y + 205);
-  await t("touchEnd");
-  await page.waitForTimeout(200);
-  expect(await scrolled()).toEqual({ page: 60, list: 40 });
+    const f = (await cmp.getByTestId("chat-group-more-g-eng").boundingBox())!;
+    await t("touchStart", f.x + f.width / 2, f.y + f.height / 2);
+    await t("touchEnd");
+    const sheet = page.getByTestId("chat-group-menu-sheet");
+    await expect(sheet).toBeVisible();
 
-  await page.getByTestId("chat-group-menu-done").click();
-  await expect(sheet).toHaveCount(0);
-  expect(await scrolled()).toEqual({ page: 60, list: 40 });
-  expect(
-    await page.evaluate(() => [
-      document.documentElement.style.overflow,
-      (document.querySelector(".office__members-list") as HTMLElement).style.overflow,
-    ]),
-  ).toEqual(["", ""]);
-  await page.mouse.move(180, 60);
-  await page.mouse.wheel(0, -300);
-  await expect.poll(scrolled).toEqual({ page: 60, list: 0 });
+    await page.mouse.move(180, 60);
+    await page.mouse.wheel(0, 300);
+    const head = (await sheet.locator(".chat-groups__sheet-title").boundingBox())!;
+    await page.mouse.move(head.x + 10, head.y + 5);
+    await page.mouse.wheel(0, -300);
+    await t("touchStart", head.x + 10, head.y + 5);
+    await t("touchMove", head.x + 10, head.y + 205);
+    await t("touchEnd");
+    await page.waitForTimeout(200);
+    expect(await scrolled()).toEqual({ page: 60, list: 40 });
+
+    await page.getByTestId("chat-group-menu-done").click();
+    await expect(sheet).toHaveCount(0);
+    expect(await scrolled()).toEqual({ page: 60, list: 40 });
+    expect(
+      await page.evaluate(() => [
+        document.documentElement.style.overflow,
+        (document.querySelector(".office__members-list") as HTMLElement).style.overflow,
+      ]),
+    ).toEqual(["", ""]);
+    await page.mouse.move(180, 60);
+    await page.mouse.wheel(0, -300);
+    await expect.poll(scrolled).toEqual({ page: 60, list: 0 });
+  });
 });
 
 test("375×667: the 「⋯」 sheet and the 自動加入 sheet each keep 完成 in their header 12px below their top, and 完成 closes them", async ({
@@ -572,58 +574,62 @@ test("375×667: the 「⋯」 sheet and the 自動加入 sheet each keep 完成 
   await expect(page.getByTestId("chat-group-autojoin")).toHaveCount(0);
 });
 
-test("375×667 touch: 新增群組 and 重新命名 focus a 16px name box on a 44px row, a heading's height; with the list scrolled, 新增群組 scrolls only the list to show its box and the page stays put", async ({
-  mount,
-  page,
-}) => {
-  await page.setViewportSize({ width: 375, height: 667 });
-  await page.addStyleTag({ content: ".office__members-list { max-height: 300px; }" });
-  const cmp = await mount(<OfficeChatGroupsStory mobile initialGroups={sampleGroups} />);
-  const t = await touch(page);
-  const tap = async (l: Locator) => {
-    const b = (await l.boundingBox())!;
-    await t("touchStart", b.x + b.width / 2, b.y + b.height / 2);
-    await t("touchEnd");
-  };
-  const entry = (testId: string) =>
-    page.evaluate((testId) => {
-      const box = document.querySelector(`[data-testid='${testId}']`)!;
-      const input = box.querySelector("input")!;
-      const list = document.querySelector(".office__members-list")!;
-      return {
-        focused: document.activeElement === input,
-        font: getComputedStyle(input).fontSize,
-        row: Math.round(box.getBoundingClientRect().height),
-        heading: Math.round(document.querySelector(".chat-groups__heading-row")!.getBoundingClientRect().height),
-        belowListTop: Math.round(box.getBoundingClientRect().top - list.getBoundingClientRect().top),
-        page: window.scrollY,
-        list: list.scrollTop,
-      };
-    }, testId);
-  await cmp.locator(".office__members-list").evaluate((l) => (l.scrollTop = 100));
+test.describe(() => {
+  test.use({ hasTouch: true });
 
-  await tap(cmp.getByTestId("chat-group-new"));
-  expect(await entry("chat-group-new-entry")).toEqual({
-    focused: true,
-    font: "16px",
-    row: 44,
-    heading: 44,
-    belowListTop: 0,
-    page: 0,
-    list: 0,
-  });
-  await page.keyboard.press("Escape");
+  test("375×667 touch: 新增群組 and 重新命名 focus a 16px name box on a 44px row, a heading's height; with the list scrolled, 新增群組 scrolls only the list to show its box and the page stays put", async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.addStyleTag({ content: ".office__members-list { max-height: 300px; }" });
+    const cmp = await mount(<OfficeChatGroupsStory mobile initialGroups={sampleGroups} />);
+    const t = await touch(page);
+    const tap = async (l: Locator) => {
+      const b = (await l.boundingBox())!;
+      await t("touchStart", b.x + b.width / 2, b.y + b.height / 2);
+      await t("touchEnd");
+    };
+    const entry = (testId: string) =>
+      page.evaluate((testId) => {
+        const box = document.querySelector(`[data-testid='${testId}']`)!;
+        const input = box.querySelector("input")!;
+        const list = document.querySelector(".office__members-list")!;
+        return {
+          focused: document.activeElement === input,
+          font: getComputedStyle(input).fontSize,
+          row: Math.round(box.getBoundingClientRect().height),
+          heading: Math.round(document.querySelector(".chat-groups__heading-row")!.getBoundingClientRect().height),
+          belowListTop: Math.round(box.getBoundingClientRect().top - list.getBoundingClientRect().top),
+          page: window.scrollY,
+          list: list.scrollTop,
+        };
+      }, testId);
+    await cmp.locator(".office__members-list").evaluate((l) => (l.scrollTop = 100));
 
-  await tap(cmp.getByTestId("chat-group-more-g-eng"));
-  await page.getByTestId("chat-group-menu-rename").click();
-  expect(await entry("chat-group-rename")).toEqual({
-    focused: true,
-    font: "16px",
-    row: 44,
-    heading: 44,
-    belowListTop: 212,
-    page: 0,
-    list: 0,
+    await tap(cmp.getByTestId("chat-group-new"));
+    expect(await entry("chat-group-new-entry")).toEqual({
+      focused: true,
+      font: "16px",
+      row: 44,
+      heading: 44,
+      belowListTop: 0,
+      page: 0,
+      list: 0,
+    });
+    await page.keyboard.press("Escape");
+
+    await tap(cmp.getByTestId("chat-group-more-g-eng"));
+    await page.getByTestId("chat-group-menu-rename").click();
+    expect(await entry("chat-group-rename")).toEqual({
+      focused: true,
+      font: "16px",
+      row: 44,
+      heading: 44,
+      belowListTop: 212,
+      page: 0,
+      list: 0,
+    });
   });
 });
 
@@ -827,42 +833,46 @@ test("1280px: 自動加入… opens a 400px dialog centred in the window, titled
   await expect(more).toBeFocused();
 });
 
-test("390px: 自動加入… opens as a bottom sheet the width of the window with 44px rows, its move-in question has 44px rows too, 完成 closes it, and a tap outside (over a worker row) only closes it", async ({
-  mount,
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 900 });
-  const cmp = await mount(<OfficeChatGroupsStory mobile initialGroups={sampleGroups} initialTab="outsource" />);
-  await cmp.getByTestId("chat-group-more-g-ui").click();
-  await page.getByTestId("chat-group-menu-autojoin").click();
-  const m = await autoJoinDialog(page);
-  expect({ rows: m.rows, rowHeights: m.rowHeights, left: m.box.left, right: m.box.right, bottom: m.box.bottom }).toEqual({
-    rows: AUTO_JOIN_ROWS,
-    rowHeights: [44, 44, 44, 44],
-    left: 0,
-    right: 390,
-    bottom: 900,
-  });
-  await page.getByTestId("chat-group-autojoin-tm-review").click();
-  expect(
-    await page
-      .getByTestId("chat-groups-bring-in")
-      .locator("[role='checkbox']")
-      .evaluateAll((rows) => rows.map((r) => Math.round(r.getBoundingClientRect().height))),
-  ).toEqual([44, 44]);
-  await page.getByTestId("chat-groups-bring-in-none").click();
-  await page.getByTestId("chat-group-autojoin-done").click();
-  await expect(page.getByTestId("chat-group-autojoin")).toHaveCount(0);
+test.describe(() => {
+  test.use({ hasTouch: true });
 
-  await cmp.getByTestId("chat-group-more-g-ui").click();
-  await page.getByTestId("chat-group-menu-autojoin").click();
-  const t = await touch(page);
-  const rowSpot = (await cmp.getByTestId("outsource-row-ow-a18f").boundingBox())!;
-  await t("touchStart", rowSpot.x + rowSpot.width * 0.6, rowSpot.y + rowSpot.height / 2);
-  await t("touchEnd");
-  await expect(page.getByTestId("chat-group-autojoin")).toHaveCount(0);
-  await page.waitForTimeout(200);
-  await expect(cmp.locator("aside.office__members")).toHaveAttribute("data-chat", "");
+  test("390px: 自動加入… opens as a bottom sheet the width of the window with 44px rows, its move-in question has 44px rows too, 完成 closes it, and a tap outside (over a worker row) only closes it", async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    const cmp = await mount(<OfficeChatGroupsStory mobile initialGroups={sampleGroups} initialTab="outsource" />);
+    await cmp.getByTestId("chat-group-more-g-ui").click();
+    await page.getByTestId("chat-group-menu-autojoin").click();
+    const m = await autoJoinDialog(page);
+    expect({ rows: m.rows, rowHeights: m.rowHeights, left: m.box.left, right: m.box.right, bottom: m.box.bottom }).toEqual({
+      rows: AUTO_JOIN_ROWS,
+      rowHeights: [44, 44, 44, 44],
+      left: 0,
+      right: 390,
+      bottom: 900,
+    });
+    await page.getByTestId("chat-group-autojoin-tm-review").click();
+    expect(
+      await page
+        .getByTestId("chat-groups-bring-in")
+        .locator("[role='checkbox']")
+        .evaluateAll((rows) => rows.map((r) => Math.round(r.getBoundingClientRect().height))),
+    ).toEqual([44, 44]);
+    await page.getByTestId("chat-groups-bring-in-none").click();
+    await page.getByTestId("chat-group-autojoin-done").click();
+    await expect(page.getByTestId("chat-group-autojoin")).toHaveCount(0);
+
+    await cmp.getByTestId("chat-group-more-g-ui").click();
+    await page.getByTestId("chat-group-menu-autojoin").click();
+    const t = await touch(page);
+    const rowSpot = (await cmp.getByTestId("outsource-row-ow-a18f").boundingBox())!;
+    await t("touchStart", rowSpot.x + rowSpot.width * 0.6, rowSpot.y + rowSpot.height / 2);
+    await t("touchEnd");
+    await expect(page.getByTestId("chat-group-autojoin")).toHaveCount(0);
+    await page.waitForTimeout(200);
+    await expect(cmp.locator("aside.office__members")).toHaveAttribute("data-chat", "");
+  });
 });
 
 for (const [width, reach] of [
@@ -874,10 +884,6 @@ for (const [width, reach] of [
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
-    // Touch emulation left on by an earlier test in this worker would make the
-    // desktop width read as a touch screen ((hover: none)).
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
     const cmp = await mount(
       <OfficeChatGroupsStory mobile={width < 720} initialGroups={sampleGroups} initialCollapsed={{ "g-lead": true }} />,
     );
@@ -967,47 +973,51 @@ for (const [width, by] of [
   [1280, "mouse"],
   [390, "touch"],
 ] as const) {
-  test(`${width}px ${by}: with a 「⋯」 menu open, a ${by === "mouse" ? "click" : "tap"} on a member row or on a heading outside it only closes the menu: no chat opens and nothing folds`, async ({
-    mount,
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 900 });
-    const cmp = await mount(<OfficeChatGroupsStory mobile={width < 720} initialGroups={sampleGroups} />);
-    const t = by === "touch" ? await touch(page) : null;
-    const press = async (x: number, y: number) => {
-      if (t) {
-        await t("touchStart", x, y);
-        await t("touchEnd");
-      } else {
-        await page.mouse.click(x, y);
-      }
-    };
-    const menu = page.locator(".chat-groups__menu, .chat-groups__sheet");
-    const open = async () => {
-      const b = (await cmp.getByTestId("chat-group-more-g-eng").boundingBox())!;
-      await press(b.x + b.width / 2, b.y + b.height / 2);
-      await expect(menu).toHaveCount(1);
-    };
-    // Clear of the avatar (which opens the member's details instead).
-    const center = async (l: ReturnType<typeof row>) => {
-      const b = (await l.boundingBox())!;
-      return [b.x + b.width * 0.6, b.y + b.height / 2] as const;
-    };
+  test.describe(() => {
+    test.use({ hasTouch: by === "touch" });
 
-    await open();
-    await press(...(await center(row(cmp, "Clara"))));
-    await expect(menu).toHaveCount(0);
-    await page.waitForTimeout(200);
-    await expect(cmp.locator("aside.office__members")).toHaveAttribute("data-chat", "");
+    test(`${width}px ${by}: with a 「⋯」 menu open, a ${by === "mouse" ? "click" : "tap"} on a member row or on a heading outside it only closes the menu: no chat opens and nothing folds`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const cmp = await mount(<OfficeChatGroupsStory mobile={width < 720} initialGroups={sampleGroups} />);
+      const t = by === "touch" ? await touch(page) : null;
+      const press = async (x: number, y: number) => {
+        if (t) {
+          await t("touchStart", x, y);
+          await t("touchEnd");
+        } else {
+          await page.mouse.click(x, y);
+        }
+      };
+      const menu = page.locator(".chat-groups__menu, .chat-groups__sheet");
+      const open = async () => {
+        const b = (await cmp.getByTestId("chat-group-more-g-eng").boundingBox())!;
+        await press(b.x + b.width / 2, b.y + b.height / 2);
+        await expect(menu).toHaveCount(1);
+      };
+      // Clear of the avatar (which opens the member's details instead).
+      const center = async (l: ReturnType<typeof row>) => {
+        const b = (await l.boundingBox())!;
+        return [b.x + b.width * 0.6, b.y + b.height / 2] as const;
+      };
 
-    await open();
-    await press(...(await center(cmp.getByTestId("chat-group-heading-g-lead"))));
-    await expect(menu).toHaveCount(0);
-    await page.waitForTimeout(200);
-    await expect(cmp.getByTestId("chat-group-heading-g-lead")).toHaveAttribute("aria-expanded", "true");
+      await open();
+      await press(...(await center(row(cmp, "Clara"))));
+      await expect(menu).toHaveCount(0);
+      await page.waitForTimeout(200);
+      await expect(cmp.locator("aside.office__members")).toHaveAttribute("data-chat", "");
 
-    await press(...(await center(row(cmp, "Clara"))));
-    await expect(cmp.locator("aside.office__members")).toHaveAttribute("data-chat", "clara");
+      await open();
+      await press(...(await center(cmp.getByTestId("chat-group-heading-g-lead"))));
+      await expect(menu).toHaveCount(0);
+      await page.waitForTimeout(200);
+      await expect(cmp.getByTestId("chat-group-heading-g-lead")).toHaveAttribute("aria-expanded", "true");
+
+      await press(...(await center(row(cmp, "Clara"))));
+      await expect(cmp.locator("aside.office__members")).toHaveAttribute("data-chat", "clara");
+    });
   });
 }
 
