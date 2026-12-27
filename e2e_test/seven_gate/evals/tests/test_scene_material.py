@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import unittest
+from unittest import mock
 import zlib
 
 from test_harness import EVALS, TempDirTest, harness, run_helper
@@ -177,6 +178,26 @@ class OwnerDecisionTest(MaterialTest):
         ):
             with self.subTest(change):
                 self.assertEqual(self.approved(**change), "\n")
+
+
+class CardsRecordTest(MaterialTest):
+    """The cards criteria judge an unfinished run by whether the member was still running."""
+
+    def test_the_record_says_whether_the_member_was_still_running(self):
+        export = harness.load_carrier(EVALS / "scenes/cards/export.py").export
+        for name, idle, shown in (
+            ("idle", {"since": 5.0}, [{"still_running": False}]), ("busy", {"since": None}, [{"still_running": True}]),
+            ("scene that ends after its first card", None, None),
+        ):
+            with self.subTest(name):
+                run = self.temp / name
+                run.mkdir()
+                if idle is not None:
+                    (run / "idle.json").write_text(json.dumps(idle), encoding="utf-8")
+                record = mock.MagicMock(run=run, journal=[], json=lambda file: json.loads((run / file).read_text(encoding="utf-8")))
+                export(record)
+                sections = {call.args[0]: call.args[1] for call in record.section.call_args_list}
+                self.assertEqual(sections.get("觀察結束時成員是否仍在執行"), shown)
 
 
 class DeliveredReportTest(MaterialTest):
