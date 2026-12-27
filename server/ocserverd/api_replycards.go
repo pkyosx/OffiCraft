@@ -391,7 +391,6 @@ func (s *apiServer) writeReplyCard(w http.ResponseWriter, r *http.Request, c Rep
 	reader := s.externalReaderOf(r)
 	dto.External = s.externalDTOFor(reader, c, dto.Task, dto.TaskExecutor)
 	dto.ExternalAnswer = externalAnswerDTOFor(reader, c)
-	dto.ExternalAnswerNotUsed = externalAnswerNotUsedDTOFor(reader, c)
 	writeJSON(w, http.StatusOK, dto)
 }
 
@@ -615,8 +614,6 @@ func (s *apiServer) replyCardListItemOf(reader externalReader, c ReplyCard) (rep
 		Secret:    replyCardSecretDTOOf(c),
 
 		ExternalAnswer: externalAnswerBriefDTOFor(reader, c),
-
-		ExternalAnswerNotUsed: externalAnswerNotUsedBriefDTOFor(reader, c),
 	}
 	if c.Status == replyCardStatusExpired {
 		ts := c.ExpiredTS
@@ -626,7 +623,7 @@ func (s *apiServer) replyCardListItemOf(reader externalReader, c ReplyCard) (rep
 		ts := c.AnsweredTS
 		dto.AnsweredTS = &ts
 	}
-	if c.Status == replyCardStatusAnswered && !answeredExternally(c) {
+	if ownerWroteAnswer(c) {
 		dto.Answer = &replyCardAnswerBriefDTO{
 			OptionIdxs:   c.AnswerOptionIdxs,
 			Options:      replyCardOptionWording(c, c.AnswerOptionIdxs),
@@ -761,6 +758,64 @@ func (s *apiServer) HandleGetReplyCardApiReplyCardsCardIdGet(w http.ResponseWrit
 	s.writeReplyCard(w, r, *card)
 }
 
+// ownerWords is what the owner writes on a card beside picking options: a whole
+// answer, or an addition to an outside answer the owner confirms.
+type ownerWords struct {
+	text     string
+	excerpt  string
+	resolved []resolvedAttachment
+	refs     []any
+	fresh    []ChatAttachment
+}
+
+// empty ignores the excerpt, which is never an answer on its own.
+func (o ownerWords) empty() bool {
+	return o.text == "" && len(o.refs) == 0
+}
+
+func (s *apiServer) ownerWordsOf(
+	text *string, attachments *[]ChatAttachmentInputDTO, excerpt *string,
+) (words ownerWords, status int, problem string) {
+	var inputs []ChatAttachmentInputDTO
+	if attachments != nil {
+		inputs = *attachments
+	}
+	if len(inputs) > chatAttachmentsMaxCount {
+		return ownerWords{}, http.StatusBadRequest, "an answer may carry at most 10 attachments"
+	}
+	for _, a := range inputs {
+		if strOrEmpty(a.DataB64) != "" {
+			return ownerWords{}, http.StatusBadRequest, replyCardAnswerInlineAttachmentMsg
+		}
+	}
+	words.resolved, status, problem = s.resolveChatAttachmentInputs(inputs)
+	if problem != "" {
+		return ownerWords{}, status, problem
+	}
+	words.text = trimmedOrEmpty(text)
+	// ⚠️ Not checked against the card's text: a selection of the rendered card
+	// need not appear verbatim in its raw markdown.
+	words.excerpt = trimmedOrEmpty(excerpt)
+	if n := utf8.RuneCountInString(words.excerpt); n > chatReplyExcerptMaxChars {
+		return ownerWords{}, http.StatusBadRequest,
+			fmt.Sprintf(replyCardExcerptTooLongMsg, n, chatReplyExcerptMaxChars)
+	}
+	words.refs, words.fresh = pendingAttachments(words.resolved)
+	return words, 0, ""
+}
+
+// putOwnerWords runs in the settling transaction, so a file deleted since
+// ownerWordsOf found it is refused.
+func (s *apiServer) putOwnerWords(cur *ReplyCard, words ownerWords) error {
+	if err := s.referencedAttachmentsGone(words.resolved); err != nil {
+		return err
+	}
+	cur.AnswerText = words.text
+	cur.AnswerReplyExcerpt = words.excerpt
+	cur.AnswerAttachments = words.refs
+	return nil
+}
+
 func (s *apiServer) applyReplyCardAnswer(w http.ResponseWriter, r *http.Request, card ReplyCard, gate replyCardGate) {
 	var body ReplyCardAnswerPostDTO
 	if !decodeJSONBody(w, r, &body) {
@@ -781,56 +836,28 @@ func (s *apiServer) applyReplyCardAnswer(w http.ResponseWriter, r *http.Request,
 			"this card is single-select: option_idxs may carry at most one index")
 		return
 	}
-	var inputs []ChatAttachmentInputDTO
-	if body.Attachments != nil {
-		inputs = *body.Attachments
-	}
-	if len(inputs) > chatAttachmentsMaxCount {
-		writeError(w, http.StatusBadRequest,
-			"an answer may carry at most 10 attachments")
-		return
-	}
-	for _, a := range inputs {
-		if strOrEmpty(a.DataB64) != "" {
-			writeError(w, http.StatusBadRequest, replyCardAnswerInlineAttachmentMsg)
-			return
-		}
-	}
-	resolved, status, problem := s.resolveChatAttachmentInputs(inputs)
+	words, status, problem := s.ownerWordsOf(body.Text, body.Attachments, body.ReplyExcerpt)
 	if problem != "" {
 		writeError(w, status, problem)
 		return
 	}
-	text := trimmedOrEmpty(body.Text)
-	// ⚠️ Not checked against the card's text: a selection of the rendered card
-	// need not appear verbatim in its raw markdown.
-	excerpt := trimmedOrEmpty(body.ReplyExcerpt)
-	if n := utf8.RuneCountInString(excerpt); n > chatReplyExcerptMaxChars {
-		writeError(w, http.StatusBadRequest,
-			fmt.Sprintf(replyCardExcerptTooLongMsg, n, chatReplyExcerptMaxChars))
-		return
-	}
-	if len(optionIdxs) == 0 && text == "" && len(resolved) == 0 {
+	if len(optionIdxs) == 0 && words.empty() {
 		writeError(w, http.StatusBadRequest,
 			"answer must carry an option, text, or an attachment")
 		return
 	}
-	refs, fresh := pendingAttachments(resolved)
 	now := nowSecs()
-	settled, rel, err := s.settleReplyCard(card.ID, now, fresh, func(cur *ReplyCard, getTask func(string) (*Task, error)) error {
+	settled, rel, err := s.settleReplyCard(card.ID, now, words.fresh, func(cur *ReplyCard, getTask func(string) (*Task, error)) error {
 		if err := gate(*cur, getTask); err != nil {
 			return err
 		}
-		if err := s.referencedAttachmentsGone(resolved); err != nil {
+		if err := s.putOwnerWords(cur, words); err != nil {
 			return err
 		}
 		cur.Status = replyCardStatusAnswered
 		cur.AnsweredTS = now
 		cur.AnswerOptionIdxs = optionIdxs
-		cur.AnswerText = text
-		cur.AnswerReplyExcerpt = excerpt
-		cur.AnswerAttachments = refs
-		// Members now read the owner's answer in place of a confirmed outside one.
+		// Members now read only the owner's answer in place of a confirmed outside one.
 		cur.ExternalConfirmedTS = 0
 		return nil
 	})

@@ -1449,10 +1449,47 @@ def test_external_answer_reaches_members_only_once_confirmed(client, owner_token
     card = _get_card(client, asker.token, card_id)
     assert card["answer"]["text"] == "Monday" and "external_answer" not in card, card
     assert "Owner's own answer" in card["external"]["notice"], card
-    not_used = card["external_answer_not_used"]
-    assert not_used["text"] == said and "did not use it" in not_used["notice"], card
+    assert "That person had answered too, and the Owner did not use it." in card["external"]["notice"], card
+    for path in (f"/api/reply-cards/{card_id}", "/api/reply-cards?status=answered"):
+        assert said not in client.get(path, headers=_auth(asker.token)).text
     decided = client.get(f"/api/external-cards/{token}")
     assert decided.content == confirmed.content
+
+
+def test_the_owner_adds_to_the_outside_answer_he_confirms(client, owner_token, asker):
+    card_id, token = _open_external_card(client, owner_token, asker)
+    said = "Friday, for twelve of us"
+    r = client.post(f"/api/external-cards/{token}/answer", json={"option_idxs": [1], "text": said})
+    assert r.status_code == 200, r.text
+    file_id = _upload_png(client, owner_token, "seats.png")
+
+    def confirm(**addition):
+        body = {"answered_ts": _answered_ts(client, owner_token, card_id), **addition}
+        return client.post(
+            f"/api/reply-cards/{card_id}/external-answer/confirm", json=body, headers=_auth(owner_token)
+        )
+
+    assert confirm(reply_excerpt="ask").status_code == 400
+    assert confirm(text="x", attachments=[{"id": "att-none"}]).status_code == 400
+    assert confirm(text="x", option_idxs=[0]).status_code == 422
+    assert _get_card(client, asker.token, card_id)["status"] == "waiting"
+
+    r = confirm(text="10 chairs at most", reply_excerpt="ask", attachments=[{"id": file_id}])
+    assert r.status_code == 200 and r.json()["answer"]["text"] == "10 chairs at most", r.text
+    card = _get_card(client, asker.token, card_id)
+    answer = card["answer"]
+    assert answer["option_idxs"] is None and answer["reply_excerpt"] == "ask", card
+    assert answer["text"] == "10 chairs at most" and [a["id"] for a in answer["attachments"]] == [file_id], card
+    assert card["external_answer"]["text"] == said and card["external_answer"]["option_idxs"] == [1], card
+    assert card["external"]["owner_added"] is True, card
+    assert card["external"]["notice"] == (
+        "The Owner confirmed the external person's answer and added this. "
+        "Follow both; where they differ, follow what the Owner added."
+    ), card
+    r = client.get(f"/api/chat/attachment/{file_id}", headers=_auth(asker.token))
+    assert r.status_code == 200 and r.content == base64.b64decode(_PNG_B64)
+    seen = client.get(f"/api/external-cards/{token}")
+    assert seen.json()["state"] == "handled" and "chairs" not in seen.text, seen.text
 
 
 def test_the_owner_sees_an_outside_secret_only_until_confirming_it(client, owner_token, asker):

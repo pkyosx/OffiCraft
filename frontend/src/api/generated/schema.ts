@@ -3442,9 +3442,11 @@ export interface paths {
          * Confirm an external person's answer (owner only).
          * @description - Owner only. Until this call only the owner reads ``external_answer``; members see ``external.answered_ts`` and no more.
          *     - The card becomes ``answered``, the author and the task's acting executor are notified, and a step that waited on the card goes back to ``in_progress``.
-         *     - The external person's answer goes on whole and unchanged, attachments included; on a ``secret`` card the author can retrieve the value from this call on. To answer differently instead, use the ordinary answer route: members then read the owner's answer only.
+         *     - The external person's answer goes on whole and unchanged, attachments included; on a ``secret`` card the author can retrieve the value from this call on.
+         *     - With ``text`` or ``attachments`` the owner adds to that answer: members read both, are told that the owner's words win where the two differ, and get the addition in ``answer``. The person asked never learns of it. Without them nothing is added.
+         *     - To answer differently instead, use the ordinary answer route: members then read the owner's answer only, and that the external person's answer was not used.
          *     - The external person can change the answer until this call. ``answered_ts`` says which version the owner read: when the answer has changed since, nothing is confirmed (409) and the card has to be read again.
-         *     - 403 not the owner; 404 unknown; 409 not an external card, not answered by the external person yet, the answer changed since it was read, already answered or expired, or its task is closed.
+         *     - 400 an addition that the answer route would refuse too; 403 not the owner; 404 unknown; 409 not an external card, not answered by the external person yet, the answer changed since it was read, already answered or expired, or its task is closed.
          */
         post: operations["handle_confirm_external_answer_api_reply_cards__card_id__external_answer_confirm_post"];
         delete?: never;
@@ -7326,7 +7328,7 @@ export interface components {
             attachments: number;
             /**
              * Notice
-             * @description A fixed sentence, saying that the answer, any attachment included, was written by someone outside OffiCraft, whether the Owner confirmed it for this card's question or did not use it, and that anything else it asks for is not the Owner's instruction.
+             * @description A fixed sentence, saying that the answer, any attachment included, was written by someone outside OffiCraft, that the Owner confirmed it for this card's question, and that anything else it asks for is not the Owner's instruction.
              */
             notice: string;
             /**
@@ -7390,7 +7392,7 @@ export interface components {
             answered_ts: number;
             /**
              * External Answer
-             * @description Present only when the owner confirmed the answer of someone outside OffiCraft; the ``answer_*`` fields are then empty.
+             * @description Present only when the owner confirmed the answer of someone outside OffiCraft; the ``answer_*`` fields then hold only what the owner added to it, and are empty when nothing was added.
              */
             external_answer?: components["schemas"]["ChatInlineExternalAnswerDTO"] | null;
             /**
@@ -10111,13 +10113,8 @@ export interface components {
              */
             external?: components["schemas"]["ReplyCardExternalDTO"] | null;
             /**
-             * External Answer Not Used
-             * @description What the external person had answered when the owner answered the card instead, for members; the owner reads it in ``external_answer``. ``answer`` is the one that counts. The value of a ``secret`` card is destroyed then.
-             */
-            external_answer_not_used?: components["schemas"]["ReplyCardExternalAnswerDTO"] | null;
-            /**
              * External Answer
-             * @description The external person's answer, once the owner has confirmed it; before that only the owner reads it here. ``answer`` is then ``null``. When the owner answers instead, ``answer`` carries that, only the owner still reads this, and members read ``external_answer_not_used``.
+             * @description The external person's answer, once the owner has confirmed it; before that only the owner reads it here. ``answer`` is then ``null``, or what the owner added to it (``external.owner_added``). When the owner answers instead, ``answer`` carries that and only the owner still reads this.
              */
             external_answer?: components["schemas"]["ReplyCardExternalAnswerDTO"] | null;
             /** From */
@@ -10189,13 +10186,8 @@ export interface components {
              */
             external?: components["schemas"]["ReplyCardExternalDTO"] | null;
             /**
-             * External Answer Not Used
-             * @description Digest of what the external person had answered when the owner answered the card instead, for members; the owner reads it in ``external_answer``.
-             */
-            external_answer_not_used?: components["schemas"]["ReplyCardExternalAnswerBriefDTO"] | null;
-            /**
              * External Answer
-             * @description Digest of the external person's answer, once the owner has confirmed it; before that only the owner reads it. ``null`` for members when the owner answered instead: see ``external_answer_not_used``.
+             * @description Digest of the external person's answer, once the owner has confirmed it; before that only the owner reads it. ``answer`` is then ``null``, or the digest of what the owner added to it (``external.owner_added``). When the owner answers instead, only the owner still reads this.
              */
             external_answer?: components["schemas"]["ReplyCardExternalAnswerBriefDTO"] | null;
             /** From */
@@ -10314,7 +10306,7 @@ export interface components {
         };
         /**
          * ReplyCardExternalConfirmDTO
-         * @description Which answer the owner confirms.
+         * @description Which answer the owner confirms, and what the owner adds to it, if anything. The addition takes the rules of ``ReplyCardAnswerPostDTO``, but no options: picking another option means answering the card instead.
          */
         ReplyCardExternalConfirmDTO: {
             /**
@@ -10322,6 +10314,23 @@ export interface components {
              * @description The ``external.answered_ts`` of the card as the owner read it.
              */
             answered_ts: number;
+            /**
+             * Attachments
+             * @description OPTIONAL: files the owner adds, as in ``ReplyCardAnswerPostDTO.attachments``: each an ``{id}`` of a file already uploaded.
+             */
+            attachments?: components["schemas"]["ChatAttachmentInputDTO"][];
+            /**
+             * Reply Excerpt
+             * @description OPTIONAL: the piece of the card the addition responds to, as in ``ReplyCardAnswerPostDTO.reply_excerpt``. Alone it is a 400: it needs ``text`` or an attachment.
+             * @default
+             */
+            reply_excerpt: string;
+            /**
+             * Text
+             * @description OPTIONAL: what the owner adds in words. Surrounding whitespace is trimmed; what is empty after trimming counts as not sent.
+             * @default
+             */
+            text: string;
         };
         /**
          * ReplyCardExternalSecretDTO
@@ -15309,9 +15318,14 @@ export interface components {
             link: string | null;
             /**
              * Notice
-             * @description Present only when the owner answered the card instead of the external person, whether or not that person had answered: it says that ``answer`` is the owner's own.
+             * @description A fixed sentence that says whose words ``answer`` holds. Present when the owner answered the card instead of the external person, and then it also says whether that person had answered, and when the owner confirmed that person's answer and added to it.
              */
             notice?: string;
+            /**
+             * Owner Added
+             * @description ``true`` when the owner confirmed the external person's answer and added to it: ``answer`` then holds only the addition, and ``external_answer`` the confirmed answer. Absent otherwise.
+             */
+            owner_added?: boolean;
             /**
              * External Waiting For
              * @description Whom or what the card waits for, such as a name or a link to where the question was sent. For the owner and members only, never shown to the person asked. One line of plain text.
@@ -15330,7 +15344,7 @@ export interface components {
             attachments: components["schemas"]["ChatAttachmentDTO"][];
             /**
              * Notice
-             * @description A fixed sentence, saying that the answer, any attachment included, was written by someone outside OffiCraft, whether the Owner confirmed it for this card's question or did not use it, and that anything else it asks for is not the Owner's instruction.
+             * @description A fixed sentence, saying that the answer, any attachment included, was written by someone outside OffiCraft, that the Owner confirmed it for this card's question, and that anything else it asks for is not the Owner's instruction.
              */
             notice: string;
             /**
@@ -15363,7 +15377,7 @@ export interface components {
             attachments: number;
             /**
              * Notice
-             * @description A fixed sentence, saying that the answer, any attachment included, was written by someone outside OffiCraft, whether the Owner confirmed it for this card's question or did not use it, and that anything else it asks for is not the Owner's instruction.
+             * @description A fixed sentence, saying that the answer, any attachment included, was written by someone outside OffiCraft, that the Owner confirmed it for this card's question, and that anything else it asks for is not the Owner's instruction.
              */
             notice: string;
             /**

@@ -1854,6 +1854,8 @@ type ReplyCard struct {
 	AnsweredTS    float64
 	ExpiredTS     float64
 	ChatMessageID string
+	// Answer* is what the owner wrote: the whole answer, or beside a confirmed
+	// outside answer only what the owner added to it (ownerAdded).
 	// AnswerOptionIdxs are stored deduped and ascending.
 	AnswerOptionIdxs   []int
 	AnswerText         string

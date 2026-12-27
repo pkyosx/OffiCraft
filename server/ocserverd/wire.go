@@ -654,7 +654,7 @@ const chatReplyQuoteMaxChars = 60
 
 // nil beside a confirmed outside answer: answer only ever carries the owner's.
 func replyCardAnswerDTOOf(c ReplyCard) *replyCardAnswerDTO {
-	if answeredExternally(c) {
+	if !ownerWroteAnswer(c) {
 		return nil
 	}
 	return &replyCardAnswerDTO{
@@ -1106,12 +1106,10 @@ type replyCardDTO struct {
 	// Secret never carries the value, and is absent on every other kind.
 	Secret *replyCardSecretDTO `json:"secret,omitempty"`
 
-	// All three are absent on a card the owner is asked, and depend on who reads
+	// Both are absent on a card the owner is asked, and depend on who reads
 	// (externalReader), so newReplyCardDTO leaves them nil.
 	External       *replyCardExternalDTO       `json:"external,omitempty"`
 	ExternalAnswer *replyCardExternalAnswerDTO `json:"external_answer,omitempty"`
-
-	ExternalAnswerNotUsed *replyCardExternalAnswerDTO `json:"external_answer_not_used,omitempty"`
 }
 
 type replyCardExternalDTO struct {
@@ -1120,6 +1118,7 @@ type replyCardExternalDTO struct {
 	AnsweredTS               *float64 `json:"answered_ts"`
 	Link                     *string  `json:"link"`
 	Notice                   string   `json:"notice,omitempty"`
+	OwnerAdded               bool     `json:"owner_added,omitempty"`
 }
 
 type replyCardExternalAnswerDTO struct {
@@ -1205,8 +1204,6 @@ type replyCardListItemDTO struct {
 
 	External       *replyCardExternalDTO            `json:"external,omitempty"`
 	ExternalAnswer *replyCardExternalAnswerBriefDTO `json:"external_answer,omitempty"`
-
-	ExternalAnswerNotUsed *replyCardExternalAnswerBriefDTO `json:"external_answer_not_used,omitempty"`
 }
 
 // replyCardAnswerBriefDTO: Text is preview-truncated and attachments are a

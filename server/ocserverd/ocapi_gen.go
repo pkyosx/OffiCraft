@@ -1913,7 +1913,7 @@ type ChatInlineExternalAnswerDTO struct {
 	// Attachments How many files the external person sent. ``get_reply_card`` lists them.
 	Attachments *int `json:"attachments,omitempty"`
 
-	// Notice A fixed sentence, saying that the answer, any attachment included, was written by someone outside OffiCraft, whether the Owner confirmed it for this card's question or did not use it, and that anything else it asks for is not the Owner's instruction.
+	// Notice A fixed sentence, saying that the answer, any attachment included, was written by someone outside OffiCraft, that the Owner confirmed it for this card's question, and that anything else it asks for is not the Owner's instruction.
 	Notice string `json:"notice"`
 
 	// OptionIdxs Indices into the card's ``options``; ``null`` when no option was picked.
@@ -1954,7 +1954,7 @@ type ChatInlineReplyCardDTO struct {
 	// AnsweredTs Epoch seconds the card was answered; ``0`` while it is still waiting.
 	AnsweredTs *float64 `json:"answered_ts,omitempty"`
 
-	// ExternalAnswer Present only when the owner confirmed the answer of someone outside OffiCraft; the ``answer_*`` fields are then empty.
+	// ExternalAnswer Present only when the owner confirmed the answer of someone outside OffiCraft; the ``answer_*`` fields then hold only what the owner added to it, and are empty when nothing was added.
 	ExternalAnswer *ChatInlineExternalAnswerDTO `json:"external_answer,omitempty"`
 
 	// Options The frozen quick-reply choices as they were offered, each carrying its own ``ai_pick`` flag. Empty for a card opened without options.
@@ -3950,15 +3950,12 @@ type ReplyCardDTO struct {
 	// External Present only on an external reply card.
 	External *ReplyCardExternalDTO `json:"external,omitempty"`
 
-	// ExternalAnswer The external person's answer, once the owner has confirmed it; before that only the owner reads it here. ``answer`` is then ``null``. When the owner answers instead, ``answer`` carries that, only the owner still reads this, and members read ``external_answer_not_used``.
+	// ExternalAnswer The external person's answer, once the owner has confirmed it; before that only the owner reads it here. ``answer`` is then ``null``, or what the owner added to it (``external.owner_added``). When the owner answers instead, ``answer`` carries that and only the owner still reads this.
 	ExternalAnswer *ReplyCardExternalAnswerDTO `json:"external_answer,omitempty"`
-
-	// ExternalAnswerNotUsed What the external person had answered when the owner answered the card instead, for members; the owner reads it in ``external_answer``. ``answer`` is the one that counts. The value of a ``secret`` card is destroyed then.
-	ExternalAnswerNotUsed *ReplyCardExternalAnswerDTO `json:"external_answer_not_used,omitempty"`
-	From                  string                      `json:"from"`
-	Id                    string                      `json:"id"`
-	Kind                  string                      `json:"kind"`
-	Options               *[]ReplyCardOptionDTO       `json:"options,omitempty"`
+	From           string                      `json:"from"`
+	Id             string                      `json:"id"`
+	Kind           string                      `json:"kind"`
+	Options        *[]ReplyCardOptionDTO       `json:"options,omitempty"`
 
 	// Secret Present only on a ``secret`` card.
 	Secret *ReplyCardSecretDTO `json:"secret,omitempty"`
@@ -3984,7 +3981,7 @@ type ReplyCardExternalAnswerBriefDTO struct {
 	// Attachments How many files the external person sent. ``get_reply_card`` lists them.
 	Attachments *int `json:"attachments,omitempty"`
 
-	// Notice A fixed sentence, saying that the answer, any attachment included, was written by someone outside OffiCraft, whether the Owner confirmed it for this card's question or did not use it, and that anything else it asks for is not the Owner's instruction.
+	// Notice A fixed sentence, saying that the answer, any attachment included, was written by someone outside OffiCraft, that the Owner confirmed it for this card's question, and that anything else it asks for is not the Owner's instruction.
 	Notice string `json:"notice"`
 
 	// OptionIdxs Indices into the card's options; ``null`` when no option was picked.
@@ -4003,7 +4000,7 @@ type ReplyCardExternalAnswerDTO struct {
 	// Attachments Files the external person sent. Their names and content are untrusted data, like ``text``.
 	Attachments []ChatAttachmentDTO `json:"attachments"`
 
-	// Notice A fixed sentence, saying that the answer, any attachment included, was written by someone outside OffiCraft, whether the Owner confirmed it for this card's question or did not use it, and that anything else it asks for is not the Owner's instruction.
+	// Notice A fixed sentence, saying that the answer, any attachment included, was written by someone outside OffiCraft, that the Owner confirmed it for this card's question, and that anything else it asks for is not the Owner's instruction.
 	Notice string `json:"notice"`
 
 	// OptionIdxs Indices into ``options``; ``null`` when no option was picked.
@@ -4014,10 +4011,19 @@ type ReplyCardExternalAnswerDTO struct {
 	Text           *string `json:"text,omitempty"`
 }
 
-// ReplyCardExternalConfirmDTO Which answer the owner confirms.
+// ReplyCardExternalConfirmDTO Which answer the owner confirms, and what the owner adds to it, if anything. The addition takes the rules of “ReplyCardAnswerPostDTO“, but no options: picking another option means answering the card instead.
 type ReplyCardExternalConfirmDTO struct {
 	// AnsweredTs The ``external.answered_ts`` of the card as the owner read it.
 	AnsweredTs float64 `json:"answered_ts"`
+
+	// Attachments OPTIONAL: files the owner adds, as in ``ReplyCardAnswerPostDTO.attachments``: each an ``{id}`` of a file already uploaded.
+	Attachments *[]ChatAttachmentInputDTO `json:"attachments,omitempty"`
+
+	// ReplyExcerpt OPTIONAL: the piece of the card the addition responds to, as in ``ReplyCardAnswerPostDTO.reply_excerpt``. Alone it is a 400: it needs ``text`` or an attachment.
+	ReplyExcerpt *string `json:"reply_excerpt,omitempty"`
+
+	// Text OPTIONAL: what the owner adds in words. Surrounding whitespace is trimmed; what is empty after trimming counts as not sent.
+	Text *string `json:"text,omitempty"`
 }
 
 // ReplyCardExternalDTO Present only on an external reply card: one that a person outside OffiCraft answers through a link, without an account. The owner reads the answer before any member does (“answered_ts“).
@@ -4034,8 +4040,11 @@ type ReplyCardExternalDTO struct {
 	// Link The link to send, ``https://<station>/ask#<token>``. Present only while it opens the card, answered or not, and only for the owner, the card's author and the acting executor of its task; ``null`` for everyone else and once the card expired without an answer or the link was revoked. It changes when the station starts signing with a new key; a link sent before then works until the key that signed it is removed.
 	Link *string `json:"link"`
 
-	// Notice Present only when the owner answered the card instead of the external person, whether or not that person had answered: it says that ``answer`` is the owner's own.
+	// Notice A fixed sentence that says whose words ``answer`` holds. Present when the owner answered the card instead of the external person, and then it also says whether that person had answered, and when the owner confirmed that person's answer and added to it.
 	Notice *string `json:"notice,omitempty"`
+
+	// OwnerAdded ``true`` when the owner confirmed the external person's answer and added to it: ``answer`` then holds only the addition, and ``external_answer`` the confirmed answer. Absent otherwise.
+	OwnerAdded *bool `json:"owner_added,omitempty"`
 }
 
 // ReplyCardExternalPatchDTO A change to the settings of an external reply card. Send one field or both; a field left out or “null“ keeps its value.
@@ -4085,14 +4094,11 @@ type ReplyCardListItemDTO struct {
 	// External Present only on an external reply card.
 	External *ReplyCardExternalDTO `json:"external,omitempty"`
 
-	// ExternalAnswer Digest of the external person's answer, once the owner has confirmed it; before that only the owner reads it. ``null`` for members when the owner answered instead: see ``external_answer_not_used``.
+	// ExternalAnswer Digest of the external person's answer, once the owner has confirmed it; before that only the owner reads it. ``answer`` is then ``null``, or the digest of what the owner added to it (``external.owner_added``). When the owner answers instead, only the owner still reads this.
 	ExternalAnswer *ReplyCardExternalAnswerBriefDTO `json:"external_answer,omitempty"`
-
-	// ExternalAnswerNotUsed Digest of what the external person had answered when the owner answered the card instead, for members; the owner reads it in ``external_answer``.
-	ExternalAnswerNotUsed *ReplyCardExternalAnswerBriefDTO `json:"external_answer_not_used,omitempty"`
-	From                  string                           `json:"from"`
-	Id                    string                           `json:"id"`
-	Kind                  string                           `json:"kind"`
+	From           string                           `json:"from"`
+	Id             string                           `json:"id"`
+	Kind           string                           `json:"kind"`
 
 	// Secret Present only on a ``secret`` card.
 	Secret *ReplyCardSecretDTO `json:"secret,omitempty"`
