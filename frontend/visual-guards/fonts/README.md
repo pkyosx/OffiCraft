@@ -18,6 +18,11 @@ requests. The product still loads its fonts from Google; nothing here ships.
   Fonts after the helper is called fails the test.
 - Licence: SIL Open Font License 1.1, `OFL-*.txt` (from `github.com/google/fonts`, `ofl/<family>/OFL.txt`).
 
+## On a Linux runner
+
+Text that no webfont draws uses the host's own font. `install-on-linux.sh` makes that Inter on a CI runner, because its
+widths are close to macOS's; CI runs it before the guards. Chinese text there comes from the `fonts-noto-cjk` package.
+
 ## Refresh
 
 From `frontend/`: `node visual-guards/fonts/refresh.mjs`. It rewrites `fonts.css`, the woff2 files and the licences.

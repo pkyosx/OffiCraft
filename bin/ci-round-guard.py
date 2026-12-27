@@ -130,6 +130,16 @@ GATE_JOB_KEYS = {"runs-on", "steps", "timeout-minutes"}
 # from one that never reports, and the next person reasoning from the wrong
 # mechanism would get a wrong answer somewhere else.
 
+# Which machine a gate runs on: macOS always, or macOS for every event but a pull
+# request. A release waits for main's round, so a gate that is on Linux there too
+# lets an error only macOS shows be published, and every check is still green.
+MACOS_ON_MAIN = re.compile(
+    r"macos-\d+|\$\{\{ github\.event_name == 'pull_request' && 'ubuntu-[\d.]+' \|\| 'macos-\d+' \}\}"
+)
+# The one gate that runs the Linux side of the code, so it stays on Linux for every event.
+LINUX_GATE = "linux-go-checks"
+LINUX_ALWAYS = re.compile(r"ubuntu-[\d.]+")
+
 ASSIGN = re.compile(r"\A[A-Za-z_][A-Za-z0-9_]*=")
 
 FAILURES: list[str] = []
@@ -229,6 +239,7 @@ jobs.each do |name, job|
   out[name] = {
     'steps' => steps.map { |st| st.is_a?(Hash) ? st : {} },
     'job_keys' => job.keys,
+    'runs_on' => job['runs-on'],
   }
 end
 puts JSON.generate(out)
@@ -240,7 +251,7 @@ def ruby_bin() -> str | None:
 
 
 def parse_workflow_jobs(path: Path, ruby: str) -> dict[str, dict] | None:
-    """job id -> {'steps': [whole step mappings], 'job_keys': [...]}, via ruby + psych.
+    """job id -> {'steps': [whole step mappings], 'job_keys': [...], 'runs_on': ...}, via ruby + psych.
 
     Line scanning is not good enough for this question. `echo bash
     bin/run-checks.sh --lane` and a real invocation differ only in COMMAND
@@ -278,7 +289,7 @@ def parser_is_real(ruby: str) -> bool:
         # whole nodes, this control failed first and said so, which is the job
         # a positive control exists to do.
         good.write_text(
-            "jobs:\n  a:\n    if: always()\n    steps:\n"
+            "jobs:\n  a:\n    if: always()\n    runs-on: x-1\n    steps:\n"
             "      - run: echo hi\n      - if: false\n        run: echo no\n"
         )
         parsed = parse_workflow_jobs(good, ruby)
@@ -287,7 +298,8 @@ def parser_is_real(ruby: str) -> bool:
         got = parsed["a"]
         return (
             got.get("steps") == [{"run": "echo hi"}, {"if": False, "run": "echo no"}]
-            and set(got.get("job_keys", [])) == {"if", "steps"}
+            and set(got.get("job_keys", [])) == {"if", "runs-on", "steps"}
+            and got.get("runs_on") == "x-1"
         )
 
 
@@ -415,6 +427,21 @@ def check_every_lane_is_really_invoked(round_lanes: list[str], gates: list[str])
                 f"EXEMPT GATES TOO: exemption means the job owns no lane, not that it is "
                 f"unconstrained. If this job genuinely needs that key, add it to GATE_JOB_KEYS in "
                 f"{Path(__file__).name} in the same commit, where a reviewer sees it."
+            )
+
+        runs_on = jobs[job].get("runs_on")
+        if job == LINUX_GATE:
+            if not (isinstance(runs_on, str) and LINUX_ALWAYS.fullmatch(runs_on)):
+                fail(
+                    f"gate job `{job}` has `runs-on: {runs_on}`. It is the only gate that runs the Go tests "
+                    f"on Linux when main is checked, so it runs there for every event. Write `ubuntu-<version>`."
+                )
+        elif not (isinstance(runs_on, str) and MACOS_ON_MAIN.fullmatch(runs_on)):
+            fail(
+                f"gate job `{job}` has `runs-on: {runs_on}`. On main and for a run started by hand a "
+                f"gate runs on macOS, because the beta published after it is built and used there. "
+                f"Write `macos-<version>`, or for a gate that a pull request may run on Linux: "
+                f"`${{{{ github.event_name == 'pull_request' && 'ubuntu-<version>' || 'macos-<version>' }}}}`."
             )
 
     for lane in sorted(set(round_lanes)):

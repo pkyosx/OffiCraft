@@ -65,12 +65,14 @@
 # and the committed-binary integrity check are not part of the ordinary CI classes
 # and get their own cell each.
 #
-# EVERY CELL RUNS ON macOS EXCEPT linux-go-checks. OffiCraft runs on Linux too,
-# so the Go round runs a second time on a Linux runner, where the Linux side of
-# the code actually executes. Nothing else moved: the bin/ guard suites,
-# Playwright CT and e2e_test are macOS-shaped (BSD mktemp, launchd fixtures, the
-# runner's font stack) and have never been measured on Linux, so a cell that
-# ran them there would report on differences nobody has looked at.
+# WHICH MACHINE: macOS runners are few, so on a pull request every cell that can
+# runs on Linux. A push to main and a run started by hand use macOS, which is
+# what the darwin release is built and used on, and auto-beta waits for them.
+# So an error that only macOS shows does not stop a pull request: it turns main
+# red after the merge, and no beta is published until it is fixed.
+# Cells that need macOS itself stay on it for every event: the bin/ guard suites
+# (plutil, launchctl), the e2e isolation guard (the bash 3.2 macOS ships) and the
+# end-to-end suite. bin/ci-round-guard.py holds every cell to one of these forms.
 #
 # Triggers are pull_request AND push-to-main. Pushes to a WORKING branch are the
 # local gate's job. main is different: without a post-merge round, a pair of
@@ -81,7 +83,9 @@
 # only when a round failed, and auto-beta (T-9fe3), which publishes a prerelease
 # when one is green, after build-console and sign-console made the console it
 # ships. None of them CHECKS anything, which is the whole of what the
-# "main runs no check a pull request does not" rule protects.
+# "main runs no check a pull request does not" rule protects. The rule is about
+# cells: a test that only runs on macOS is compiled, not run, in a cell that a
+# pull request runs on Linux.
 #
 # THE GATE / NOT-A-GATE SPLIT IS DECLARED, NOT GUESSED
 # Every job's body opens with a marker comment naming which it is, and
@@ -165,10 +169,10 @@ jobs:
   # definition always a clean checkout.
   go-checks:
     # oc-job-role: gate
-    # Pinned, not macos-latest: `latest` moves between OS majors on GitHub's
-    # schedule and these checks assert host-shaped behaviour. A version bump
-    # should be a commit somebody chose, not a Tuesday.
-    runs-on: macos-15
+    # Pinned, not `latest`, which moves between OS majors on GitHub's schedule:
+    # these checks assert host-shaped behaviour. A version bump should be a commit
+    # somebody chose, not a Tuesday.
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-24.04' || 'macos-15' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
@@ -211,6 +215,12 @@ jobs:
             server/ocserverd/go.sum
             cli/ocwarden/go.sum
             frontend/channelwasm/go.sum
+      # For the tests that need a real shell; see linux-go-checks.
+      - name: install zsh and tmux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -o Acquire::Retries=5 || true
+          sudo apt-get install -y -o Acquire::Retries=5 zsh tmux
       - run: bash bin/run-checks.sh --lane "${{ github.job }}"
 
   # ---------------------------------------------------------------------------
@@ -232,7 +242,7 @@ jobs:
   # but only to `vite build`, which this cell's own toolchain already provides.
   frontend-checks:
     # oc-job-role: gate
-    runs-on: macos-15
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-24.04' || 'macos-15' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
@@ -269,11 +279,12 @@ jobs:
   #
   # ⚠️ Font environment: the CT harness page loads no webfonts and falls through
   # to system-ui, so these guards measure the RUNNER's system font, never the font
-  # a user sees. That is a pre-existing gap. If a guard reddens here and is green
-  # on a dev Mac, the answer is the font environment — NEVER a looser threshold.
+  # a user sees. That is a pre-existing gap. A Linux runner first gets a font about
+  # as wide as macOS's. If a guard reddens here and is green on a dev Mac, look at
+  # the font environment first — NEVER loosen the threshold.
   frontend-ct:
     # oc-job-role: gate
-    runs-on: macos-15
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-24.04' || 'macos-15' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -290,6 +301,14 @@ jobs:
           go-version: '1.26.12'
           check-latest: false
           cache-dependency-path: frontend/channelwasm/go.sum
+      - name: install the browsers' libraries and the fonts
+        if: runner.os == 'Linux'
+        run: |
+          echo 'Acquire::Retries "5";' | sudo tee /etc/apt/apt.conf.d/80-retries >/dev/null
+          sudo apt-get update || true
+          sudo apt-get install -y fonts-noto-cjk
+          (cd frontend && npm ci && npx --no-install playwright install-deps chromium webkit)
+          bash frontend/visual-guards/fonts/install-on-linux.sh
       - run: bash bin/run-checks.sh --lane "${{ github.job }}"
 
   # ---------------------------------------------------------------------------
@@ -303,7 +322,7 @@ jobs:
   # — the precise false-red this whole round exists to avoid.
   drift-checks:
     # oc-job-role: gate
-    runs-on: macos-15
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-24.04' || 'macos-15' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
@@ -326,7 +345,7 @@ jobs:
   # nobody verified still prints all green).
   contract-guards:
     # oc-job-role: gate
-    runs-on: macos-15
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-24.04' || 'macos-15' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
@@ -344,7 +363,7 @@ jobs:
   # for the server boot.
   conformance:
     # oc-job-role: gate
-    runs-on: macos-15
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-24.04' || 'macos-15' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -359,7 +378,7 @@ jobs:
   # hygiene — what is TRACKED (path denylist) and what is IN the files (gitleaks).
   hygiene:
     # oc-job-role: gate
-    runs-on: macos-15
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-24.04' || 'macos-15' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
@@ -367,7 +386,13 @@ jobs:
       # scanner and a clean scan are indistinguishable. Installing it here is why
       # the target can afford to treat "not found" as a failure.
       - name: install gitleaks
+        if: runner.os == 'macOS'
         run: brew install gitleaks
+      - name: install gitleaks from its release
+        if: runner.os == 'Linux'
+        run: |
+          bash bin/install-gitleaks-on-linux "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - run: bash bin/run-checks.sh --lane "${{ github.job }}"
 
   # ---------------------------------------------------------------------------
@@ -401,7 +426,7 @@ jobs:
   # binary refresh.
   tcc-anchor:
     # oc-job-role: gate
-    runs-on: macos-15
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-24.04' || 'macos-15' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
@@ -431,12 +456,11 @@ jobs:
   # carries the matching EXEMPT_GATES entry. bin/run-checks.sh still asserts every
   # named target's end marker.
   #
-  # Only the Go round runs here. bin/ guard suites, Playwright CT and e2e_test
-  # stay on macOS: their fixtures, mktemp semantics and font stack are
-  # macOS-shaped and have never been measured on Linux.
+  # On a pull request go-checks runs on Linux too; on main and before a release only
+  # this job runs the Linux side.
   linux-go-checks:
     # oc-job-role: gate
-    # Pinned for the same reason as macos-15.
+    # Pinned for the same reason as in go-checks.
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:

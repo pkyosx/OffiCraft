@@ -85,6 +85,7 @@ It happens only when the output is larger than the pipe buffer (about 64 KiB) or
 - To learn what a job does and whether it is a gate, read `oc-job-role`, the trigger, and the job's `if`, `needs` and permissions in the workflow. `bin/tests/auto-beta-guard.sh` checks them. A list in a document would go out of date without any warning.
 - A double-quoted string inside an expression (any `if:`, or `${{ }}`) can stop the workflow from starting, and then zero jobs run. This applies only to expressions, not to shell strings, plain YAML strings or single-quoted literals. Let the guard check your edit; do not normalize quotes across the file.
 - [CONTRIBUTING.md](../../CONTRIBUTING.md) says which workflow changes are declined.
+- On a pull request, a check that does not need macOS runs on Linux; on `main` and before a release it runs on macOS. An error that only macOS shows therefore does not stop a pull request. It turns `main` red after the merge, and nothing is released until it is fixed. `bin/ci-round-guard.py` checks this.
 
 ## What to test
 

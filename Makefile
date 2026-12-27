@@ -4,7 +4,7 @@
 # Every check in this repo used to be written down twice or three times: once in
 # bin/ci.sh (which was the land gate until 2026-08-11, when the owner moved the
 # merge verdict to the pull request's cloud round — card rc-c16ac4679fab), once
-# in bin/ci-cloud.sh (the Linux subset, and Linux itself is gone too) and
+# in bin/ci-cloud.sh (the Linux subset) and
 # once in bin/ci-macos-host.sh (the macOS-shaped subset). Three copies of one
 # rule is how one copy silently loses a clause — measured, not feared: the
 # e2e isolation-guard suite ran with its truncation protection in ci.sh and
@@ -82,9 +82,9 @@ export GOWORK := off
 # exists anywhere to drift.
 DONE = echo "[oc-check-done] $@"
 
-# The macOS-shaped checks refuse to pretend on another platform rather than
-# reporting a green that means nothing. This is a helper, not a check category.
-REQUIRE_DARWIN = [[ "$$(uname -s)" == "Darwin" ]] || { echo "FAIL — this check is macOS-shaped; refusing to pretend on $$(uname -s)" >&2; exit 1; };
+# A check that needs macOS itself refuses to pretend on another platform rather
+# than reporting a green that means nothing. This is a helper, not a check category.
+REQUIRE_DARWIN = [[ "$$(uname -s)" == "Darwin" ]] || { echo "FAIL — this check needs macOS; refusing to pretend on $$(uname -s)" >&2; exit 1; };
 
 # One regenerate-and-byte-compare gate, parameterised: $(1) label, $(2) npm
 # script, $(3) and $(4) the two COMMITTED generated files. The generator writes
@@ -560,8 +560,7 @@ test-e2e-isolation-guard:
 # The dispatcher for the bin/ guard suites (hermetic PATH shims: no release is
 # created and no station is contacted). Its own cell in the cloud on owner's
 # ruling — it is not part of the ordinary CI classes and its reds should be
-# readable as themselves. macOS-shaped: its Linux reds were BSD/GNU `mktemp -t`
-# semantics and macOS-shaped install.sh fixtures.
+# readable as themselves. macOS only: the suites need its plutil and launchctl.
 test-bin-guards:
 	@$(P) $(REQUIRE_DARWIN) \
 	echo "[test-bin-guards] bin/tests/run.sh"; \
@@ -764,13 +763,15 @@ test-frontend-unit: build-frontend-deps
 # probe's `|| true` keeps an offline run from failing on the probe; a genuinely
 # absent browser then fails the test run itself — never a silent skip.
 #
-# If a CT guard reddens on a runner and is green on a dev Mac, the fix is the
-# font environment, NEVER a looser threshold.
+# If a CT guard reddens on a runner and is green on a dev Mac, look at the font
+# environment first (visual-guards/fonts/install-on-linux.sh sets up a Linux
+# runner's). NEVER loosen the threshold.
 test-frontend-ct: build-frontend-deps
-	@$(P) $(REQUIRE_DARWIN) \
+	@$(P) \
 	NPM="$$(oc_npm)"; \
 	echo "[test-frontend-ct] real-browser CT layout guards + paint guards"; \
-	export PLAYWRIGHT_BROWSERS_PATH="$${PLAYWRIGHT_BROWSERS_PATH:-$$HOME/Library/Caches/ms-playwright}"; \
+	if [[ "$$(uname -s)" == Darwin ]]; then cache="$$HOME/Library/Caches"; else cache="$${XDG_CACHE_HOME:-$$HOME/.cache}"; fi; \
+	export PLAYWRIGHT_BROWSERS_PATH="$${PLAYWRIGHT_BROWSERS_PATH:-$$cache/ms-playwright}"; \
 	(cd frontend && npx --no-install playwright install chromium webkit >/dev/null 2>&1 || true); \
 	(cd frontend && "$$NPM" run --silent test:ct); \
 	$(DONE)
@@ -815,7 +816,7 @@ scan-tracked-paths:
 # the allowlist policy. A missing .gitleaks.toml is a refusal, not a default-rule
 # scan reported as a pass.
 scan-secrets:
-	@$(P) $(REQUIRE_DARWIN) \
+	@$(P) \
 	GITLEAKS="$$(oc_gitleaks)"; \
 	[[ -f .gitleaks.toml ]] || { echo "FAIL — .gitleaks.toml missing — refusing to scan with default rules and call it a pass" >&2; exit 1; }; \
 	echo "[scan-secrets] gitleaks content scan"; \
@@ -827,7 +828,7 @@ scan-secrets:
 # closed whenever the source moves without an explicit binary refresh. Its own
 # cell in the cloud on owner's ruling.
 scan-tcc-anchor:
-	@$(P) $(REQUIRE_DARWIN) \
+	@$(P) \
 	echo "[scan-tcc-anchor] bin/check-officraft-dist"; \
 	[[ -x bin/check-officraft-dist ]] || { echo "FAIL — bin/check-officraft-dist missing or not executable (renamed? then this check stopped running)"; exit 1; }; \
 	bin/check-officraft-dist; \
