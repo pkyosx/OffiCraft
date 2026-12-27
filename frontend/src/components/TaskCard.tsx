@@ -379,10 +379,8 @@ export function TaskCard({
       ? members.find((m) => m.id === task.executorId)
       : undefined;
   const worker =
-    task.executorKind === "outsource" && task.executorId
-      ? workers.find(
-          (w) => w.id === task.executorId || w.taskId === task.id
-        )
+    task.executorKind === "outsource"
+      ? workers.find((w) => w.id === task.executorId)
       : undefined;
   // The chips show the bare name only (owner): a member's name, a worker's
   // codename — no 外包 prefix, model or effort. A released worker keeps its
@@ -407,9 +405,9 @@ export function TaskCard({
   const executorRecipient = unassigned
     ? null
     : docCommentRecipient(
-        worker?.id ?? task.executorId,
+        task.executorId,
         executorName,
-        worker !== undefined || !isUnlisted(task.executorId),
+        !isUnlisted(task.executorId),
         rosterSettled,
       );
   const docCommentRecipientFor = (id: string) => {

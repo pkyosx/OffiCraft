@@ -114,3 +114,37 @@ test("the task-number chip is a real, hittable control beside the title", async 
   // jsdom fireEvent.click would pass in either case.
   await chip.click({ trial: true });
 });
+
+test.describe("a worker named after its task", () => {
+  test.use({ viewport: { width: 320, height: 800 }, hasTouch: true, isMobile: true });
+
+  test("the open-task icon is drawn whole before the type and takes taps over at least 32px each way, though its line clips", async ({
+    mount,
+  }) => {
+    const cmp = await mount(<ReplyCardWorkerTaskStory codename="T-1002-2" taskNo="T-1002" />);
+    const icon = cmp.getByTestId("reply-card-rc-1-task-ow-1");
+    const m = await icon.evaluate((el) => {
+      const b = el.getBoundingClientRect();
+      const line = el.closest(".outsource-row__task-line")!.getBoundingClientRect();
+      const type = el.parentElement!.querySelector(".outsource-row__type")!.getBoundingClientRect();
+      const cx = b.left + b.width / 2;
+      const cy = b.top + b.height / 2;
+      const reach = (dx: number, dy: number) => {
+        let d = 0;
+        while (d < 60 && el.contains(document.elementFromPoint(cx + dx * d, cy + dy * d))) d += 0.5;
+        return d;
+      };
+      return {
+        insideLine: b.left >= line.left && b.top >= line.top && b.bottom <= line.bottom,
+        beforeType: b.right <= type.left,
+        tapWidth: reach(-1, 0) + reach(1, 0),
+        tapHeight: reach(0, -1) + reach(0, 1),
+      };
+    });
+    expect(m.insideLine, "the line does not cut the icon").toBe(true);
+    expect(m.beforeType, "icon before the type").toBe(true);
+    expect(m.tapWidth).toBeGreaterThanOrEqual(32);
+    expect(m.tapHeight).toBeGreaterThanOrEqual(32);
+    await icon.tap({ trial: true });
+  });
+});

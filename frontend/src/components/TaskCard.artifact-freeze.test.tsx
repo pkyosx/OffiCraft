@@ -16,7 +16,7 @@ import { I18nProvider } from "../i18n";
 import { TaskCard } from "./TaskCard";
 import { api } from "../api";
 import type { Member } from "../types";
-import type { TaskArtifactView, TaskView } from "../api/adapter";
+import type { OutsourceWorkerView, TaskArtifactView, TaskView } from "../api/adapter";
 
 // T-66 / T-92: the artifact rows come from the SERVER when the panel opens, not
 // from the card's `onHydrate` (the task read carries a COUNT now and nothing
@@ -79,14 +79,19 @@ const ARTIFACT: TaskArtifactView = {
   versionCount: 1,
 };
 
-function renderCard(task: TaskView, members: Member[] = [], rosterSettled = false) {
+function renderCard(
+  task: TaskView,
+  members: Member[] = [],
+  rosterSettled = false,
+  workers: OutsourceWorkerView[] = [],
+) {
   return render(
     <I18nProvider>
       <TaskCard
         task={task}
         members={members}
         rosterSettled={rosterSettled}
-        workers={[]}
+        workers={workers}
         nowTs={Date.now() / 1000}
         onTerminate={NOOP as never}
         onMarkDuplicate={NOOP as never}
@@ -112,6 +117,7 @@ async function openArtifactPopover() {
 
 beforeEach(() => {
   listTaskArtifacts.mockReset();
+  vi.mocked(api.postChat).mockClear();
   listTaskArtifacts.mockResolvedValue([ARTIFACT]);
   seq = 0;
   window.location.hash = "";
@@ -177,6 +183,23 @@ describe("產物註解送給任務負責人", () => {
     fireEvent.click(screen.getByRole("button", { name: "送出給 AI" }));
     await waitFor(() => expect(api.postChat).toHaveBeenCalledTimes(1));
     expect(vi.mocked(api.postChat).mock.calls[0][0].to).toBe("mira");
+  });
+
+  it("addresses the new worker of a handed-over task while the previous one is still listed", async () => {
+    const task = mkTask({
+      executorKind: "outsource",
+      executorId: "ow-new",
+      reassignedFrom: "ow-old",
+      reassignedFromKind: "outsource",
+    });
+    const worker = (id: string, codename: string) =>
+      ({ id, codename, taskId: task.id }) as OutsourceWorkerView;
+    renderCard(task, [mira], true, [worker("ow-old", "T-5-2"), worker("ow-new", "T-5-3")]);
+    await openComments();
+    expect(screen.getByText("T-5-3", { selector: ".doc-comments__recipient strong" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "送出給 AI" }));
+    await waitFor(() => expect(api.postChat).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.postChat).mock.calls[0][0].to).toBe("ow-new");
   });
 
   it("does not call the executor departed while the roster has not loaded", async () => {

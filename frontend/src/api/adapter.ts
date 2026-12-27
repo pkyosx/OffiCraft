@@ -932,7 +932,7 @@ export interface TaskArtifactVersionView {
   createdBy: string;
 }
 
-/** One LIVE outsource worker (anonymous, task-bound). The tasks page resolves
+/** One LIVE outsource worker, bound to one task. The tasks page resolves
  * an outsource task's 代號 through this list; a released worker drops off
  * (closed tasks fall back to the lazy per-id read, then the bare 外包 label). */
 export interface OutsourceWorkerView {
@@ -941,7 +941,8 @@ export interface OutsourceWorkerView {
   avatarUrl?: string;
   /** Absent when the worker has no per-state personal image. */
   avatarStateUrls?: MemberAvatarStateUrls;
-  /** Model-flavoured anonymous codename (O-7 / S-3 / H-1 …). */
+  /** The worker's name: its task's number, "-n" for the nth worker on it.
+   * Workers hired earlier keep an O-7 style codename. */
   codename: string;
   /** The owner-CONFIGURED launch trio — what the settings dialog round-trips. */
   runtime?: "claude" | "codex";
