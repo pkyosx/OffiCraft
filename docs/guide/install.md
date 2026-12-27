@@ -310,6 +310,7 @@ Official releases are prebuilt programs; this computer does not need Go, node, o
 - `--port` is required, and it cannot be the same port as the main studio.
 - The install script refuses to change the port of a studio that already exists; the port can only be changed by editing that studio's `oc.toml`.
 - To run a server command for the second studio, run the program in its folder, for example `~/.officraft-lab/bin/ocserverd set-password`. It uses that studio's config file and database whatever folder you are in, and its first line of output names the studio. `$OC_CONFIG`, when set, takes precedence. If you installed the main studio with a config file, set `OC_CONFIG` to that file when you run its commands from another folder.
+- If the second studio's `oc.toml` is moved or deleted, that studio still starts with its own database, and its log (`~/.officraft-lab/server/log/serve.log`) names the missing file. It keeps the port it last used. If no port is stored yet, it tries 7755, which can keep the main studio from starting.
 - Changing `$HOME` does not isolate a second studio: the background service names do not change with it, and reinstalling still restarts the main studio's service. Use `--namespace` to isolate a second studio.
 
 ---

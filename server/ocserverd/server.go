@@ -716,6 +716,9 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 	api.startServerDiskUsage(dbPath, stationRootFor(cfg.Server.Namespace))
 	// The bind host is hardwired loopback (B2): expose via a tunnel, never a direct
 	// non-loopback bind.
+	if cfg.Server.PortUnknown {
+		cfg.Server.Port = portWithoutConfig(dal, out)
+	}
 	addr := fmt.Sprintf("%s:%d", defaultHost, cfg.Server.Port)
 	api.recoverStaleOnboarding()
 	// Bind FIRST, announce second: the old order printed "serving on ..." and then
@@ -728,6 +731,9 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 	boundAddr := ln.Addr().String()
 	api.selfBase = shared.SchemeForHost(boundAddr) + "://" + boundAddr
 	_, api.listenPort, _ = net.SplitHostPort(boundAddr)
+	if !cfg.Server.PortUnknown {
+		rememberPort(dal, cfg.Server.Port, out)
+	}
 	fmt.Fprintf(out, "ocserverd serving on http://%s\n", boundAddr)
 	if claimToken != "" {
 		setupURL := firstRunSetupURL(boundAddr, claimToken)

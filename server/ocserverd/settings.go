@@ -27,6 +27,9 @@ import (
 // rows stay in old DBs) are never read.
 const (
 	settingPasswordHash = "auth.password_hash"
+	// Read only when the station's config file is missing; the file decides
+	// otherwise. Not in /api/settings.
+	settingServerLastPort = "server.last_port"
 	// settingJWTSecret is the PRE-RING HS256 key. The live key set is the ring in
 	// keyring.go; rotation never updates this row — loadKeyring adopts it as the
 	// ring's first key, and every pre-ring token is signed with it.
