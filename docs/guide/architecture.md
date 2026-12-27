@@ -138,10 +138,11 @@ With a default installation, everything is under `~/.officraft/`. The `server/` 
 | Location | Contents |
 | --- | --- |
 | `server/data/officraft.db` | The database (it is complete only together with `officraft.db-wal` and `officraft.db-shm` in the same folder: three files in all). |
+| `server/data/officraft-attachments.db` | The content of attachments: files in chats, reply cards, tasks and Collection, and avatar images (it also has a `-wal` and a `-shm` file). Database backups do not include it, and nothing else backs it up; when you move the server, take it along. See "Backup and restore" in [Troubleshooting and FAQ](troubleshooting.md). |
 | `server/data/vault.key` | The key file used to encrypt secret values and the contents of Secret reply cards. Database backups do not include `vault.key`; keep it separately. |
 | `server/data/channel-identity.key` | The server's identity key for the encrypted channel, created the first time the server starts; only you can read it. Database backups do not include it; when you move the server, take it along with `vault.key`. |
 | `server/data/channel-opaque.key` | The key material that lets a new browser join the encrypted channel with the password while encryption is enforced, created the first time the server starts; only you can read it. If it is missing or cannot be read, the server makes a new one at startup (an unreadable one is kept beside it as `channel-opaque.key.unreadable`), and password joining works again after your next password sign-in, or once you enter your password to enforce encryption. Database backups do not include it; when you move the server, take it along with `vault.key`. |
-| `server/data/backups/` | Automatic and manual backups. |
+| `server/data/backups/` | Automatic and manual backups of `officraft.db`. |
 | `agents/<member ID>/` | Each member's working directory on that machine. |
 | `warden/log/` | The warden's logs. |
 | `warden/channel-client.key` | On each machine with a warden: the machine's own key for the encrypted channel, created when the warden first joins. Only you can read it, and it never leaves the machine. If it goes missing after the machine has joined, the warden does not connect until you run a new install command on that machine. |

@@ -321,14 +321,49 @@ func TestMcpFileLinkIsNoOtherSignature(t *testing.T) {
 	}
 }
 
+// A file from before attachments had a database of their own opens the same
+// before and after it is moved there, and a deleted one does not open.
+func TestMcpFileMoved(t *testing.T) {
+	st := newMcpStack(t)
+	access, _ := st.connect(t, "Claude")
+	name := "a.png"
+	attTestPutLegacy(t, st.dal, ChatAttachment{ID: "att-1", Mime: "image/png", Filename: &name, Data: []byte("old file")})
+	if err := st.dal.PutChat(ChatMessage{ID: "c-1", Sender: "mira", Recipient: wireOwnerID, TS: nowSecs(),
+		Meta: map[string]any{"attachments": []any{map[string]any{"id": "att-1"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	link := st.link(t, access, "att-1")
+	opens := func(when string) {
+		t.Helper()
+		if got := st.open(t, "GET", link, ""); got.status != 200 || got.body != "old file" || got.header.Get("Content-Type") != "image/png" {
+			t.Errorf("%s: %+v", when, got)
+		}
+	}
+	opens("before the move")
+	var dbPath string
+	if err := st.dal.rdb.QueryRow(`SELECT file FROM pragma_database_list WHERE name = 'main'`).Scan(&dbPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.dal.moveLegacyAttachments(dbPath, 0); err != nil {
+		t.Fatal(err)
+	}
+	if left := attTestLegacyIDs(t, st.dal); len(left) != 0 {
+		t.Fatalf("not moved: %v", left)
+	}
+	opens("after the move")
+	st.link(t, access, "att-1")
+	attTestDelete(t, st.dal, "att-1")
+	if got := st.open(t, "GET", link, ""); got.status != 404 {
+		t.Errorf("after it was deleted: %+v, want 404", got)
+	}
+}
+
 func TestMcpFileUnreadable(t *testing.T) {
 	st := newMcpStack(t)
 	access, _ := st.connect(t, "Claude")
 	st.sendsFile(t, "mira", wireOwnerID, "att-1", "text/plain", "a.txt", []byte("file"))
 	link := st.link(t, access, "att-1")
-	if _, err := st.dal.wdb.Exec(`DROP TABLE chat_attachment`); err != nil {
-		t.Fatal(err)
-	}
+	st.dal.useAttachments(&attachmentStore{unavailable: errAttachmentStoreUnavailable})
 	logs := apiCaptureStandardLog(t)
 	if got := st.open(t, "GET", link, ""); got.status != 500 || got.header.Get("Cache-Control") != "private, no-store" {
 		t.Errorf("the link: %+v, want 500", got)

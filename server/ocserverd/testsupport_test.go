@@ -58,7 +58,19 @@ func newAPITestDALAt(t testing.TB, path string) *DAL {
 		t.Fatalf("open read pool: %v", err)
 	}
 	t.Cleanup(func() { rdb.Close() })
-	return NewDALPools(wdb, rdb)
+	return withTestAttachments(t, NewDALPools(wdb, rdb), path)
+}
+
+// withTestAttachments gives d the attachment file serve would open beside path.
+func withTestAttachments(t testing.TB, d *DAL, path string) *DAL {
+	t.Helper()
+	store := openAttachmentStore(d, path)
+	if store.unavailable != nil {
+		t.Fatalf("open the attachment store: %v", store.unavailable)
+	}
+	t.Cleanup(store.Close)
+	d.useAttachments(store)
+	return d
 }
 
 // ListReplyCards is every card, oldest first, for a test that checks what a write
