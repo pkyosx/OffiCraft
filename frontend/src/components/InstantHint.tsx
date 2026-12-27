@@ -36,7 +36,7 @@ function contentRect(el: HTMLElement): AnchorBox {
 /** A span whose explanation shows the moment it is hovered or focused, in place
  * of a native `title` (which the browser holds back for about a second). A
  * click or tap pins it open until the next click on the trigger or anywhere
- * outside it, Escape, a scroll, a resize or another hint opening (only one
+ * outside it, Escape, a scroll of a box around it, a resize or another hint opening (only one
  * shows at a time), so phones (no hover) can read it too. Each `\n` in `hint`
  * starts a new line.
  *

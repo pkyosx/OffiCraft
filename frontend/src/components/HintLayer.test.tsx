@@ -17,6 +17,8 @@ function hover(el: Element, { pointerType = "mouse", buttons = 0, type = "pointe
   fireEvent(el, event);
 }
 
+const nextFrame = () => act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+
 function renderPage(children: React.ReactNode) {
   return render(
     <>
@@ -71,7 +73,6 @@ describe("HintLayer", () => {
         <input data-hint="連結" data-testid="link" />
       </>,
     );
-    const nextFrame = () => act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
     act(() => screen.getByTestId("copy").focus());
     await nextFrame();
     expect(shown()).toEqual(["複製"]);
@@ -113,6 +114,36 @@ describe("HintLayer", () => {
     hover(button, { type: "pointermove" });
     expect(shown()).toEqual(["複製"]);
     hover(screen.getByTestId("elsewhere"), { moved: false });
+    expect(shown()).toEqual([]);
+    hover(button);
+    expect(shown(), "the mouse moves back onto the same element").toEqual(["複製"]);
+  });
+
+  it("keeps the hint of a button whose icon is replaced under a resting mouse", () => {
+    renderPage(COPY);
+    hover(screen.getByTestId("copy"));
+    hover(screen.getByTestId("icon"), { moved: false });
+    expect(shown()).toEqual(["複製"]);
+  });
+
+  it("keeps the hint of keyboard focus while the page moves under a resting mouse", async () => {
+    renderPage(COPY);
+    act(() => screen.getByTestId("copy").focus());
+    await nextFrame();
+    hover(document.body);
+    act(() => screen.getByTestId("copy").blur());
+    act(() => screen.getByTestId("copy").focus());
+    await nextFrame();
+    hover(screen.getByTestId("elsewhere"), { moved: false });
+    expect(shown()).toEqual(["複製"]);
+  });
+
+  it("stays closed after Escape while the mouse moves on inside the element", () => {
+    renderPage(COPY);
+    const button = screen.getByTestId("copy");
+    hover(button);
+    fireEvent.keyDown(window, { key: "Escape" });
+    hover(button, { type: "pointermove" });
     expect(shown()).toEqual([]);
   });
 

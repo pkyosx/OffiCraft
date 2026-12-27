@@ -38,7 +38,8 @@ export function HintLayer() {
         // The page moved under a mouse at rest: with a hint for everything that
         // passes, scrolling a list would flicker. The next real move shows one.
         over = null;
-        setHint((shown) => (shown?.el.matches(":focus-visible") ? shown : null));
+        const stays = (el: HTMLElement) => el.contains(e.target as Node) || el.matches(":focus-visible");
+        setHint((shown) => (shown && stays(shown.el) ? shown : null));
         return;
       }
       at = { x: e.clientX, y: e.clientY };
