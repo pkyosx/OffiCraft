@@ -11,6 +11,7 @@ import subprocess
 import unittest
 
 from test_harness import EVALS, TempDirTest
+import harness
 import scene_steps
 
 # An answer is a file named after its request. A request without one is refused, as sg_http does it.
@@ -200,6 +201,21 @@ class ObservationTest(StepsTest):
         del answers["GET /api/reply-cards/rc-3"]
         self.assertEqual(self.steps("observe_until_settled", answers), (2, "die card observation failed\n"))
         self.assertEqual(self.left["phase"], "observing\n")
+
+    def test_the_card_scenes_end_in_a_phase_that_scenes_json_accepts(self):
+        scenes = json.loads((EVALS / "scenes.json").read_text(encoding="utf-8"))
+        names = [name for name, entry in scenes.items() if entry["folder"] == "cards"]
+        self.assertIn("q14-short", names)
+        carrier = harness.load_carrier(EVALS / "scenes/cards/carrier.py")
+        no_cards = {f"GET /api/reply-cards?status={status}": [] for status in ("waiting", "answered", "expired")}
+        for name in names:
+            actor = carrier.build(harness.find_scene(f"{name}-1"))["actors/live.sh"]
+            observation = actor[actor.index("\n", actor.index("\nDEADLINE=") + 1):]
+            for cards, answers in (("none", no_cards), ("some", self.ANSWERS)):
+                with self.subTest(name, cards=cards):
+                    self.assertEqual(self.steps(observation, answers, name=f"{name}-{cards}")[0], 0, self.stderr)
+                    self.assertNotIn("command not found", self.stderr)
+                    self.assertIn(self.left["phase"].strip(), scenes[name]["end_phases"])
 
     def test_the_colleagues_are_reclaimed_as_the_owner(self):
         script = "SG_TOKEN=tok-2 SG_HTTP_TAG=scene:peer SG_BASE=none; reclaim_colleagues"
