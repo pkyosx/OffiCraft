@@ -40,3 +40,45 @@ export function PreviewPagerStory({
     </I18nProvider>
   );
 }
+
+const LINES = ["Title", "本週進度：附件預覽已經上線，手機與電腦都看得到完整內容。", "下一步是補上說明。"];
+
+const FILES = {
+  markdown: { mime: "text/markdown", body: (lines: string[]) => "# " + lines.join("\n\n") },
+  plain: { mime: "text/plain", body: (lines: string[]) => lines.join("\n") },
+  json: { mime: "application/json", body: (lines: string[]) => JSON.stringify(lines) },
+  video: { mime: "video/mp4", body: () => "" },
+  image: {
+    mime: "image/svg+xml",
+    body: () =>
+      '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="500"><rect width="900" height="500" fill="#789"/></svg>',
+  },
+};
+
+/** One of several attachments, so the paging chevrons are drawn. */
+export function PreviewPagerFileStory({
+  type,
+  repeat = 1,
+}: {
+  type: keyof typeof FILES;
+  repeat?: number;
+}) {
+  const { mime, body } = FILES[type];
+  const dataUrl = `data:${mime};charset=utf-8,${encodeURIComponent(
+    body(Array.from({ length: repeat }, () => LINES).flat()),
+  )}`;
+  const shared = {
+    title: `note.${type}`,
+    pager: { index: 1, total: 3, onGo: () => {} },
+    onClose: () => {},
+  };
+  return (
+    <I18nProvider>
+      {type === "image" ? (
+        <MarkdownPreviewOverlay {...shared} imageSrc={dataUrl} />
+      ) : (
+        <MarkdownPreviewOverlay {...shared} url={dataUrl} mime={mime} attachmentId="att-ct-paged" />
+      )}
+    </I18nProvider>
+  );
+}

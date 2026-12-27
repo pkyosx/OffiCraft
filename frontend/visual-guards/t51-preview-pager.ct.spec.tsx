@@ -18,7 +18,7 @@
 // MUTANT (verified red): move the handler back onto the root element as
 // `onKeyDown` → assertion (2) fails, because focus is on `<body>` by then.
 import { test, expect } from "@playwright/experimental-ct-react";
-import { PreviewPagerStory } from "./stories/PreviewPagerStory";
+import { PreviewPagerFileStory, PreviewPagerStory } from "./stories/PreviewPagerStory";
 
 test("the keyboard still pages after the buttons have been used", async ({
   mount,
@@ -104,3 +104,67 @@ test("an arrow typed into a field behind the overlay moves the caret, not the pa
     "the caret is what should have moved",
   ).toBe(1);
 });
+
+for (const size of [
+  { width: 1280, height: 800, minColumn: 1000 },
+  { width: 700, height: 900, minColumn: 500 },
+  { width: 390, height: 844, minColumn: 240 },
+]) {
+  for (const type of ["markdown", "plain", "json"] as const) {
+    for (const repeat of [1, 20]) {
+      test(`${size.width}: ${type} text of ${repeat * 3} lines keeps clear of the paging chevrons`, async ({
+        mount,
+        page,
+      }) => {
+        await page.setViewportSize(size);
+        await mount(<PreviewPagerFileStory type={type} repeat={repeat} />);
+        await expect(page.locator(".md-preview__body")).toContainText("下一步是補上說明。");
+
+        const { lines, covered, column } = await page.evaluate(() => {
+          const body = document.querySelector(".md-preview__body")!;
+          const range = document.createRange();
+          range.selectNodeContents(body);
+          const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+          const chevrons = [...document.querySelectorAll(".md-preview__pager")].map((c) =>
+            c.getBoundingClientRect(),
+          );
+          const style = getComputedStyle(body);
+          return {
+            lines: rects.length,
+            covered: chevrons.map(
+              (c) => rects.filter((r) => r.left < c.right && r.right > c.left).length,
+            ),
+            column:
+              body.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+          };
+        });
+        expect(lines).toBeGreaterThanOrEqual(repeat * 3);
+        expect(covered).toEqual([0, 0]);
+        expect(column).toBeGreaterThanOrEqual(size.minColumn);
+      });
+    }
+  }
+
+  test(`${size.width}: an image fills the panel up to its usual margin, under the paging chevrons`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await mount(<PreviewPagerFileStory type="image" />);
+    await expect(page.locator(".md-preview__image")).toBeVisible();
+
+    const panel = (await page.locator(".md-preview__panel").boundingBox())!;
+    const frame = (await page.locator(".md-preview__image-wrap").boundingBox())!;
+    const previous = (await page.locator(".md-preview__pager--prev").boundingBox())!;
+    expect(frame.x - panel.x).toBeCloseTo(21, 0);
+    expect(previous.x - panel.x).toBeCloseTo(11, 0);
+  });
+
+  test(`${size.width}: a video keeps the usual margin and chevron position`, async ({ mount, page }) => {
+    await page.setViewportSize(size);
+    await mount(<PreviewPagerFileStory type="video" />);
+    const body = page.locator(".md-preview__body");
+    await expect(body).toHaveCSS("padding-left", "20px");
+    await expect(page.locator(".md-preview__pager--prev")).toHaveCSS("left", "10px");
+  });
+}
