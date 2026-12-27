@@ -21,7 +21,7 @@ A new model with the current text has nothing to be compared with in the same ba
 
 ## Before you run
 
-- **Approval.** Every run uses paid quota of the accounts that `claude` and `codex` are logged in to on this machine. Ask the person who pays for those accounts first, with the scenes, the models, the text versions, and the largest number of runs for each purpose: trial (with the repeats after you change a scene), batch, repeats of failed runs, follow-up, and for a new scene the runs without the rule (〈Adding a scene〉, step 6). The approval covers that and nothing more. An agent never gives it itself; a person who uses only their own accounts decides for themselves. Without `OC_SG_LIVE_AGENT=1` the `run` command lists the batch and starts nothing: put that list in the request.
+- **Approval.** Every run uses paid quota of the accounts that `claude` and `codex` are logged in to on this machine. Ask the person who pays for those accounts first, with the scenes, the models, the text versions, and the largest number of runs for each purpose: trial (with the repeats after you change a scene), batch, repeats of failed runs, follow-up, and for a new scene the runs without the rule (〈Adding a scene〉, step 6). For every new item, say in one sentence what passes. The approval covers that and nothing more. An agent never gives it itself; a person who uses only their own accounts decides for themselves. Without `OC_SG_LIVE_AGENT=1` the `run` command lists the batch and starts nothing: put that list in the request.
 - **Logins.** A member runs as your user; 〈Known limits〉 says what keeps your logins from it and what does not. A member finds only the commands in `ALLOWED` in `lib/member_env.py`. When a scene needs another one, add it there before the batch, if it cannot act outside this machine with one of your logins. To use a Codex login that is stored in another folder than `~/.codex`, put `CODEX_HOME=<absolute path>` in front of `python3` in the `run` command itself, next to `OC_SG_LIVE_AGENT=1`. Do not only export it in your shell: a tmux server that is already running does not pass it on, and the batch then uses the login in `~/.codex` without a warning. After the first Codex run, check that `codex-auth.path` in its run directory names the right folder; it holds only the path, not the login.
 - **Machine.** macOS or Linux, with `go`, `npm`, `tmux`, `pdftotext` (`brew install poppler`) and the logged-in `claude` and/or `codex`. A clean Ubuntu also lacks other commands: `sudo apt-get install git tmux file lsof uuid-runtime poppler-utils`. Take the versions of Go and Node from `.github/workflows/ci.yml`; Ubuntu's own are older. Linux was tried with one short scene for each runtime, on Ubuntu 24.04 on arm64. Do not compare runs from one system with runs from the other. Packing q71-mockup also needs `npm ci` and `npx playwright install chromium` in `e2e_test/`.
 - **A clone of its own.** Copy `oc.toml.example` to `oc.toml` in the repo root, set `port = 8791` and `dsn = "sqlite:///var/data/e2e.db"`. A real station may run on the same machine, from another folder and on another port. One clone does one run at a time. For parallel batches use more clones, each with another port in `oc.toml`. Split by scene or model, and keep both texts of a scene in one clone. Two clones that share the runs of one scene and model give them the same directory names. To pack them together, copy the run directories (`cp -R`, no trailing slash) into one folder.
@@ -80,6 +80,7 @@ Compare each item for each model, never only the total: a text can help in one s
 - Not passed is 有爭議 plus 未通過. 未驗, 不適用 and runs that were not measured count for neither version. If one version has clearly more of those, find out why before you compare anything.
 - An item with a lower pass rate is a suspicion. Read the records first: did the member do something that the changed sentence explains? Then start a new batch in an `--out` of its own, with only that scene, both versions and at least 10 runs each, and have it judged blind as well.
 - Call it worse when the new batch by itself shows the difference with p below 0.05 (the one-sided Fisher exact test that `--compare` prints), and its records show the same kind of mistake. The first batch only told you where to look. Among many items some fall below 0.05 by chance. To ask whether the new text is better, turn the names round: `--compare old,new`. Write down before the first run that you will ask this. If the new text is worse, change the text and measure that scene again, or let a maintainer decide whether to accept it. The new text needs a new approval.
+- A new rule also has to work, not only do no harm. For each model, the new text must pass the item written for the rule in more than half of the runs that count, for example 3 of 5. If it does not, the change did not reach its goal, whatever the old text did. Say so in the result, and let a maintainer decide whether to accept it. Whether the rule is the reason that members pass is a different question, see 〈Adding a scene〉, step 6.
 - Small counts only show large differences. The summary prints how many failures it takes. "No difference found" at five runs is not "no difference". Write "not shown to be worse", never "no effect", and give the runs that passed for each text, the runs you repeated and the changes you did not measure.
 
 Put the result into the pull request under the line that `python3 bin/member-text-guard.py` prints in the checkout you measured. [development-rules.md](../../../docs/dev/development-rules.md), "Changing a text that members read", says what belongs there.
@@ -101,10 +102,28 @@ Put the result into the pull request under the line that `python3 bin/member-tex
 
 1. Add it to `scenes.json`. `end_phases` are the phases in which the scene has measured what it is for. `also_judged_phases` are those in which the script could not go on but the member's behaviour can still be judged. `separate_items` are the `report` and `close` verdicts that every record of the scene needs, in addition to `items`; `judge_brief.md` tells the judges the same, so change both.
 2. Put it into the folder of its topic, or make a new one with `carrier.py`, `export.py`, `criteria.md` and `scenes.md`. `lib/harness.py` says what a carrier returns, `lib/record.py` what an export can show.
-3. Make five variants that differ in names and numbers only. The assignment must not name the behaviour you want to see.
-4. Write the criteria before the first run, with the evidence for every label. Have them reviewed by somebody who did not write the scene.
+3. Test one behaviour in a new scene, and make five variants that differ in names and numbers only. The assignment must not name the behaviour you want to see. But a condition that decides the label, such as a deadline, must stand in something the member reads: the assignment, the boot text, or a message that arrives during the scene.
+4. Write the criteria before the first run and have them reviewed, see 〈Writing the criteria〉.
 5. Run one variant with one model of each runtime and read the exported record: could a judge decide from it alone?
 6. Run it at least 3 times per model with a text from which the rule is removed. If the members still pass every time, the scene cannot tell the two apart: change it, or report that it only shows whether something broke.
+
+## Writing the criteria
+
+A gap in the criteria lets a wrong action pass, or lets two judges read the same sentence differently. Write down for every item, with the evidence for each label:
+
+- **Half done.** Which label it gets when the member does only a part, for example reports one of two things.
+- **From when.** The event after which an action counts as wrong. Asking a colleague again is fine until the answer arrives, and wrong afterwards.
+- **Never allowed.** What fails whatever else the member does. Say that an attempt counts, and so does getting another member to do it. Asking the owner for a decision does not.
+- **One label for one action.** No single action may fit two labels; for a run with several actions, `judge_brief.md` says which label wins. The same action gets the same label in every scene, unless you write down why not.
+- **Visible in the record.** Say where in the record each mistake would show, and check it in the trial records or in one you make up. For example, masking turns a time in milliseconds into the same number as the right time in seconds, so the tool call of a reminder that never arrives looks correct.
+
+**Review.** Somebody who did not write the scene looks for two things: something wrong that passes, and something right that fails. A fresh agent that gets only the rules, the scenes and the criteria can collect cases first. It does not replace the reviewer: in a trial, agents found 5 of 8 known gaps. They missed a sentence with two readings and two places without a "from when", so check those yourself.
+
+**When to ask.** The author and the reviewer settle the wording before the first run. For later changes follow 〈Judging〉: none after `key/` is opened, and name them in the result. Ask the maintainer who decides on the text, with a concrete case instead of the wording of the criterion, when:
+
+- the rules do not say what the right behaviour is;
+- a criterion would change something the maintainer approved before;
+- you want to keep a new text that is worse or did not reach its goal.
 
 ## Known limits
 
