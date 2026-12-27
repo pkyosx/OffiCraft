@@ -52,7 +52,9 @@ export function HintLayerStory() {
         </span>
       </div>
       <div data-testid="scroller" style={{ height: 60, width: 200, overflow: "auto" }}>
-        <div style={{ height: 300 }} />
+        {Array.from({ length: 30 }, (_, i) => (
+          <div key={i} data-hint={`第 ${i + 1} 列的說明`} style={{ height: 20 }} />
+        ))}
         <button data-hint="捲動後才看得到">below the fold</button>
       </div>
       <Dialog />

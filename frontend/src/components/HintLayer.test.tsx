@@ -7,9 +7,12 @@ import { useEscapeLayer } from "../lib/useEscapeLayer";
 
 const shown = () => screen.queryAllByRole("tooltip").map((el) => el.textContent);
 
+let mouseX = 0;
+
 /** jsdom has no PointerEvent, so it is a MouseEvent carrying the pointerType. */
-function hover(el: Element, { pointerType = "mouse", buttons = 0 } = {}) {
-  const event = new MouseEvent("pointerover", { bubbles: true, buttons });
+function hover(el: Element, { pointerType = "mouse", buttons = 0, type = "pointerover", moved = true } = {}) {
+  if (moved) mouseX++;
+  const event = new MouseEvent(type, { bubbles: true, buttons, clientX: mouseX });
   Object.defineProperty(event, "pointerType", { value: pointerType });
   fireEvent(el, event);
 }
@@ -101,8 +104,48 @@ describe("HintLayer", () => {
     expect(shown()).toEqual([]);
   });
 
+  it("shows nothing for what the page moves under a resting mouse, until the mouse moves", () => {
+    renderPage(COPY);
+    const button = screen.getByTestId("copy");
+    hover(screen.getByTestId("elsewhere"));
+    hover(button, { moved: false });
+    expect(shown()).toEqual([]);
+    hover(button, { type: "pointermove" });
+    expect(shown()).toEqual(["複製"]);
+    hover(screen.getByTestId("elsewhere"), { moved: false });
+    expect(shown()).toEqual([]);
+  });
+
+  it("shows the hint inside a box that keeps pointer events to itself", () => {
+    renderPage(
+      <div data-testid="box">
+        <button data-hint="複製" data-testid="copy" />
+      </div>,
+    );
+    screen.getByTestId("box").addEventListener("pointerover", (e) => e.stopPropagation());
+    hover(screen.getByTestId("copy"));
+    expect(shown()).toEqual(["複製"]);
+  });
+
+  it("shows the hint of a pressed element again once the mouse has left the window and come back", () => {
+    renderPage(COPY);
+    const button = screen.getByTestId("copy");
+    hover(button);
+    fireEvent.pointerDown(button);
+    fireEvent.pointerOut(button, { relatedTarget: null });
+    hover(button);
+    expect(shown()).toEqual(["複製"]);
+  });
+
+  it("stays through a scroll of a box its element is not in", () => {
+    renderPage(COPY);
+    hover(screen.getByTestId("copy"));
+    fireEvent.scroll(screen.getByTestId("elsewhere"));
+    expect(shown()).toEqual(["複製"]);
+  });
+
   it.each([
-    ["a scroll inside any box", () => fireEvent.scroll(screen.getByTestId("elsewhere"))],
+    ["a scroll of a box around it", () => fireEvent.scroll(screen.getByTestId("copy").parentElement!)],
     ["a window resize", () => fireEvent(window, new Event("resize"))],
     ["the window losing focus", () => fireEvent.blur(window)],
     ["the mouse leaving the window", () => fireEvent.pointerOut(screen.getByTestId("copy"), { relatedTarget: null })],
@@ -115,10 +158,12 @@ describe("HintLayer", () => {
     expect(shown()).toEqual([]);
   });
 
-  it("follows the text while shown, and closes when the text is emptied", async () => {
+  it("follows the text while shown, and closes when the text is emptied or is what the screen says", async () => {
     const page = (hint?: string) => (
       <>
-        <button data-hint={hint} data-testid="copy" />
+        <button data-hint={hint} data-testid="copy">
+          copy
+        </button>
         <HintLayer />
       </>
     );
@@ -127,6 +172,13 @@ describe("HintLayer", () => {
     await act(async () => rerender(page("已複製")));
     expect(shown()).toEqual(["已複製"]);
     await act(async () => rerender(page(undefined)));
+    expect(shown()).toEqual([]);
+
+    await act(async () => rerender(page("複製")));
+    hover(document.body);
+    hover(screen.getByTestId("copy"));
+    expect(shown()).toEqual(["複製"]);
+    await act(async () => rerender(page("copy")));
     expect(shown()).toEqual([]);
   });
 

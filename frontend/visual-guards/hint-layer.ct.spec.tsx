@@ -41,6 +41,32 @@ for (const engine of ["", " @webkit"]) {
   });
 }
 
+for (const engine of ["", " @webkit"]) {
+  test(`scrolling a list under a resting mouse opens no hint until the mouse moves${engine}`, async ({ mount, page }) => {
+    await mount(<HintLayerStory />);
+    const box = (await page.getByTestId("scroller").boundingBox())!;
+    await page.mouse.move(box.x + 40, box.y + 30);
+    await expect(hint(page)).toHaveText("第 2 列的說明");
+    await page.evaluate(() => {
+      const opened: string[] = [];
+      Object.assign(window, { opened });
+      new MutationObserver((records) => {
+        for (const { addedNodes } of records)
+          for (const node of addedNodes) if ((node as Element).matches?.('[role="tooltip"]')) opened.push(node.textContent!);
+      }).observe(document.body, { childList: true });
+    });
+    for (let i = 0; i < 10; i++) {
+      await page.mouse.wheel(0, 20);
+      await page.waitForTimeout(60);
+    }
+    expect(await page.getByTestId("scroller").evaluate((el) => el.scrollTop)).toBeGreaterThan(100);
+    expect(await page.evaluate(() => (window as unknown as { opened: string[] }).opened)).toEqual([]);
+    await expect(hint(page)).toHaveCount(0);
+    await page.mouse.move(box.x + 60, box.y + 30);
+    await expect(hint(page)).toBeVisible();
+  });
+}
+
 test("the hint is on screen by the frame after the mouse arrives", async ({ mount, page }) => {
   await mount(<HintLayerStory />);
   const copy = page.getByRole("button", { name: "copy" });

@@ -8,7 +8,7 @@
 // and `<button title>` (the DOM attribute) look the same to a text search.
 //
 // ⚠️ It cannot see a `title` inside a variable spread onto an element
-// (`<div {...rest}>`).
+// (`<div {...rest}>`), nor `element.title = …` or `createElement(tag, { title })`.
 //
 // Run: `npm run lint:native-title`.
 

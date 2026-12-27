@@ -80,7 +80,8 @@ export function InstantHint({
   const [closeSelf] = useState(() => () => setState("closed"));
   useEscapeLayer(closeSelf, triggerRef, open);
 
-  useOnlyHint(open, closeSelf);
+  const [anchor] = useState(() => () => triggerRef.current);
+  useOnlyHint(open, closeSelf, anchor);
   const [anchorBox] = useState(() => () => triggerRef.current && contentRect(triggerRef.current));
 
   useEffect(() => {

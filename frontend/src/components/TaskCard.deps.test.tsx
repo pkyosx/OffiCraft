@@ -371,6 +371,7 @@ describe("T-1d82 ③ 壞 id: 明說查無, 不可點, 不炸版", () => {
 
     const [dep] = await depsOf("被鬼擋的");
     expect(dep.getAttribute("data-dep-state")).toBe("missing");
+    expect(dep.getAttribute("aria-description")).toBe("t-deadbeefdead");
     // A handle on whatever this was STAYS — it just no longer masquerades as a
     // resolved dep. T-c21e narrowed WHICH handle: owner 2026-07-20 asked for
     // the id here to match the card's, so it is now the short number rather

@@ -2215,6 +2215,7 @@ export function TaskCard({
                   // (a tap-to-reveal or an inline id would be the fix, both of
                   // which cost row width owner did not agree to spend).
                   data-hint={depId}
+                  aria-description={depId}
                 >
                   {/* 🔴 NO status badge on this branch, on purpose (T-c21e).
                       There is no `dep`, so there is no status to show — and a

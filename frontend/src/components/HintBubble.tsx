@@ -13,21 +13,26 @@ export type AnchorBox = { top: number; bottom: number; left: number };
 let closeOpenHint: (() => void) | null = null;
 
 /** While `open`, this is the one hint on screen: opening it closes any other.
- * A fixed bubble does not follow what it explains, so a scroll or a resize
- * closes it. `close` must keep its identity across renders. */
-export function useOnlyHint(open: boolean, close: () => void): void {
+ * A fixed bubble does not follow what it explains, so a resize closes it, and so
+ * does a scroll of anything `anchor` is in. `close` and `anchor` must keep their
+ * identity across renders. */
+export function useOnlyHint(open: boolean, close: () => void, anchor: () => Element | null): void {
   useEffect(() => {
     if (!open) return;
     if (closeOpenHint !== close) closeOpenHint?.();
     closeOpenHint = close;
-    window.addEventListener("scroll", close, true);
+    const onScroll = ({ target }: Event) => {
+      if (target instanceof Node && !target.contains(anchor())) return;
+      close();
+    };
+    window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", close);
     return () => {
       if (closeOpenHint === close) closeOpenHint = null;
-      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", close);
     };
-  }, [open, close]);
+  }, [open, close, anchor]);
 }
 
 /** The bubble of every hint in the app: under what it explains, or over it when

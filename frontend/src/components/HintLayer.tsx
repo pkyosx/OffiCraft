@@ -19,15 +19,31 @@ const HINTED = "[data-hint],[data-instant-hint]";
 export function HintLayer() {
   const [hint, setHint] = useState<Hint | null>(null);
   const [close] = useState(() => () => setHint(null));
-  useOnlyHint(hint !== null, close);
+  const el = hint?.el ?? null;
+  const anchor = useCallback(() => el, [el]);
+  useOnlyHint(hint !== null, close, anchor);
 
   useEffect(() => {
     // What was pressed keeps its hint closed until the pointer leaves it.
     let pressed: HTMLElement | null = null;
     let focusFrame = 0;
+    // Where the mouse was last, and what it was over there.
+    let at = { x: NaN, y: NaN };
+    let over: EventTarget | null = null;
 
-    const onPointerOver = (e: PointerEvent) => {
+    const onPointer = (e: PointerEvent) => {
       if (e.pointerType === "touch") return;
+      if (e.clientX === at.x && e.clientY === at.y) {
+        if (e.type !== "pointerover") return;
+        // The page moved under a mouse at rest: with a hint for everything that
+        // passes, scrolling a list would flicker. The next real move shows one.
+        over = null;
+        setHint((shown) => (shown?.el.matches(":focus-visible") ? shown : null));
+        return;
+      }
+      at = { x: e.clientX, y: e.clientY };
+      if (e.target === over) return;
+      over = e.target;
       const next = hintAt(e.target);
       if (next?.el !== pressed) pressed = null;
       // A held button means a drag or a text selection passing over.
@@ -35,7 +51,8 @@ export function HintLayer() {
     };
     const onPointerOut = (e: PointerEvent) => {
       if (e.relatedTarget) return;
-      pressed = null;
+      pressed = over = null;
+      at = { x: NaN, y: NaN };
       close();
     };
     const onPointerDown = (e: PointerEvent) => {
@@ -56,7 +73,8 @@ export function HintLayer() {
     };
 
     // Capture phase, so a handler that stops the event cannot hide it from here.
-    document.addEventListener("pointerover", onPointerOver, true);
+    document.addEventListener("pointerover", onPointer, true);
+    document.addEventListener("pointermove", onPointer, true);
     document.addEventListener("pointerout", onPointerOut, true);
     document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener("focusin", onFocusIn, true);
@@ -65,7 +83,8 @@ export function HintLayer() {
     window.addEventListener("blur", close);
     return () => {
       cancelAnimationFrame(focusFrame);
-      document.removeEventListener("pointerover", onPointerOver, true);
+      document.removeEventListener("pointerover", onPointer, true);
+      document.removeEventListener("pointermove", onPointer, true);
       document.removeEventListener("pointerout", onPointerOut, true);
       document.removeEventListener("pointerdown", onPointerDown, true);
       document.removeEventListener("focusin", onFocusIn, true);
@@ -90,7 +109,6 @@ export function HintLayer() {
     };
   }, [hint, close]);
 
-  const el = hint?.el;
   const anchorBox = useCallback(() => el?.getBoundingClientRect() ?? null, [el]);
   return hint && <HintBubble text={hint.text} anchorBox={anchorBox} />;
 }
