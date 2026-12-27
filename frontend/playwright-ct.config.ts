@@ -59,7 +59,13 @@ export default defineConfig({
     trace: "off",
   },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] }, grepInvert: /@webkit/ },
+    {
+      name: "chromium",
+      // On Linux, headless Chromium rounds every letter of a webfont to a whole
+      // pixel unless hinting is off; macOS never does. No effect on macOS.
+      use: { ...devices["Desktop Chrome"], launchOptions: { args: ["--font-render-hinting=none"] } },
+      grepInvert: /@webkit/,
+    },
     // Guards whose bug only WebKit (Safari, every iPhone browser) produces.
     { name: "webkit", use: { ...devices["Desktop Safari"] }, grep: /@webkit/ },
   ],
