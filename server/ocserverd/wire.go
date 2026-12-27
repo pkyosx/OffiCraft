@@ -571,9 +571,11 @@ type chatInlineReplyCardDTO struct {
 	ExternalAnswer *chatInlineExternalAnswerDTO `json:"external_answer,omitempty"`
 
 	// Text snapshot only: a provided value leaves no option and no text, so
-	// without these the card reads as unanswered.
-	SecretProvided bool `json:"-"`
-	SecretLive     bool `json:"-"`
+	// without these the card reads as unanswered. An addition of files alone would
+	// read as a plain approval.
+	SecretProvided    bool `json:"-"`
+	SecretLive        bool `json:"-"`
+	AnswerAttachments int  `json:"-"`
 }
 
 // 🔴 TextChars and a count, never the text or a file's name: a waking member reads

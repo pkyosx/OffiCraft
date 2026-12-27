@@ -1472,6 +1472,7 @@ func (s *apiServer) resumeChatMessageDTO(subject string, m ChatMessage, names ma
 					AnsweredAtDisplay:  resumeDisplayTime(c.AnsweredTS),
 					SecretProvided:     c.SecretProvidedTS > 0,
 					SecretLive:         secretCardValueIsLive(c),
+					AnswerAttachments:  len(c.AnswerAttachments),
 					ExternalAnswer:     chatInlineExternalAnswerDTOOf(c),
 				}
 			}

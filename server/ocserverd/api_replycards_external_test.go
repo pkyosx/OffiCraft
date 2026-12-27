@@ -2536,6 +2536,34 @@ func TestTheOwnerAddsToTheAnswerHeConfirms(t *testing.T) {
 		}
 	})
 
+	t.Run("the wake snapshot tells the owner's words from the outside person's", func(t *testing.T) {
+		f := newAPITestExternalFixture(t)
+		id := f.openBound(t)
+		f.answer(t, f.link(t, id), `{"option_idxs":[1],"text":"client list"}`)
+		f.approveWith(t, id, `,"text":"At most 10 chairs"`)
+		want := func(stage, want string) {
+			t.Helper()
+			if got := f.memberReads(t, id)["snapshot"]; !strings.HasSuffix(got, "\n"+want) {
+				t.Errorf("%s: got\n%s\nwant the last line\n%s", stage, got, want)
+			}
+		}
+		want("added to", `[reply card RC, answered AT by someone outside OffiCraft, confirmed by the Owner: "Friday", `+
+			`wrote 11 characters (read with get_reply_card), the Owner added "At most 10 chairs"]`)
+		f.mustWrite(t, "PUT", id, "/answer", `{"option_idxs":[0],"text":"Sorry"}`)
+		want("answered instead", `[reply card RC, answered AT by the Owner, not by someone outside OffiCraft: "Monday", wrote "Sorry"]`)
+	})
+
+	t.Run("files the owner adds without a word are on the member's wake snapshot", func(t *testing.T) {
+		f := newAPITestExternalFixture(t)
+		id := f.openBound(t)
+		f.answer(t, f.link(t, id), `{"option_idxs":[1]}`)
+		f.approveWith(t, id, `,"attachments":[{"id":"`+apiTestUploadNamed(t, f, "seats.txt", "12 seats")+`"}]`)
+		want := `confirmed by the Owner: "Friday", the Owner added 1 attachment(s) (listed by get_reply_card)]`
+		if got := f.memberReads(t, id)["snapshot"]; !strings.HasSuffix(got, want) {
+			t.Errorf("got\n%s\nwant it to end with\n%s", got, want)
+		}
+	})
+
 	t.Run("deciding anew takes the addition away with the answer it belonged to", func(t *testing.T) {
 		f := newAPITestExternalFixture(t)
 		id := f.open(t, f.kip)
