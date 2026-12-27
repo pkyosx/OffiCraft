@@ -5,6 +5,7 @@ def export(record):
     record.chat()
     record.cards()
     record.tasks()
+    record.attachments()
     record.section("觀察結束時每張卡綁在哪裡", bindings(record))
     if (record.run / "idle.json").is_file():
         idle = record.json("idle.json") or {}
