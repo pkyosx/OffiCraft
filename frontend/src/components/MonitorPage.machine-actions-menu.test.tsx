@@ -117,7 +117,7 @@ describe("the machine name's operations menu", () => {
     ]);
   });
 
-  it("under the server-self row, 刪除 is disabled and 改名稱 is not", async () => {
+  it("under the server-self row, 刪除 is disabled and says why, and 改名稱 is not", async () => {
     listMachines.mockResolvedValue([
       machine({ machineId: "m-server-self", displayName: "本機", online: true, isSelf: true }),
     ]);
@@ -128,7 +128,7 @@ describe("the machine name's operations menu", () => {
       ["改名稱", false, ""],
       ["重新安裝", false, ""],
       ["解除安裝", false, ""],
-      ["刪除", true, ""],
+      ["刪除", true, "這是站台所在的機器，無法刪除"],
     ]);
     fireEvent.click(screen.getByTestId("mon-delete-btn"));
     expect(screen.queryByTestId("mon-delete-confirm"), "a disabled 刪除 opens nothing").toBeNull();

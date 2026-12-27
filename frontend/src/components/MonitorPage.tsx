@@ -1740,6 +1740,7 @@ function MachineNameMenu({
               icon: <TrashIcon size={14} />,
               danger: true,
               disabled: m.isSelf,
+              disabledReason: m.isSelf ? t.monitor.machine.deleteSelfHint : undefined,
               onSelect: () => {
                 if (!m.isSelf) onDelete();
               },

@@ -668,6 +668,7 @@ export const MESSAGE_KEYS: readonly string[] = [
   "monitor.machine.deleteConfirmTitle",
   "monitor.machine.deleteError",
   "monitor.machine.deleteMachine",
+  "monitor.machine.deleteSelfHint",
   "monitor.machine.detail",
   "monitor.machine.detailTitle",
   "monitor.machine.hardwareBad",

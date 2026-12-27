@@ -669,6 +669,7 @@ var messageKeys = map[string]bool{
 	"monitor.machine.deleteConfirmTitle":               true,
 	"monitor.machine.deleteError":                      true,
 	"monitor.machine.deleteMachine":                    true,
+	"monitor.machine.deleteSelfHint":                   true,
 	"monitor.machine.detail":                           true,
 	"monitor.machine.detailTitle":                      true,
 	"monitor.machine.hardwareBad":                      true,
