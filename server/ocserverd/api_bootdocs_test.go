@@ -726,8 +726,8 @@ func TestBootSequenceText(t *testing.T) {
 		if got != data["text"] {
 			t.Fatalf("the boot fold and the read face disagree (%d runes)", utf8.RuneCountInString(got))
 		}
-		if n := utf8.RuneCountInString(got); n != 1632 {
-			t.Fatalf("the shipped claude sequence is %d runes, want 1632", n)
+		if n := utf8.RuneCountInString(got); n != 1953 {
+			t.Fatalf("the shipped claude sequence is %d runes, want 1953", n)
 		}
 	})
 }
@@ -1938,7 +1938,7 @@ func TestHandleGetBootSequenceApiBootSequenceRuntimeKeyGet(t *testing.T) {
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
-		apiWantValue(t, "size_chars", data["size_chars"], 1632)
+		apiWantValue(t, "size_chars", data["size_chars"], 1953)
 		apiWantValue(t, "cap_chars", data["cap_chars"], 37500)
 		apiWantValue(t, "kind", data["kind"], "boot_sequence")
 		apiWantValue(t, "key", data["key"], "claude")
@@ -1948,8 +1948,8 @@ func TestHandleGetBootSequenceApiBootSequenceRuntimeKeyGet(t *testing.T) {
 		apiWantValue(t, "has_seed", data["has_seed"], true)
 		apiWantValue(t, "schema_version", data["schema_version"], 3)
 		text, ok := data["text"].(string)
-		if !ok || utf8.RuneCountInString(text) != 1632 {
-			t.Fatalf("the shipped claude sequence has %d runes, want 1632", utf8.RuneCountInString(text))
+		if !ok || utf8.RuneCountInString(text) != 1953 {
+			t.Fatalf("the shipped claude sequence has %d runes, want 1953", utf8.RuneCountInString(text))
 		}
 	})
 
@@ -2037,9 +2037,9 @@ func TestHandleResetBootSequenceApiBootSequenceRuntimeKeyResetPost(t *testing.T)
 			"kind":       "boot_sequence",
 			"key":        "claude",
 			"is_default": true,
-			"size_chars": 1632,
+			"size_chars": 1953,
 			"cap_chars":  37500,
-			"sha256":     "68964910fe57e69b3ae1ae230a65e1e209d41fe1d94de98696181fedbb18e7fa",
+			"sha256":     "7d8c54a0b9ce2bcf8dfc8dbf5e3acee2cd3f8565b92b828e2881953833175fb7",
 		})
 		dashboard.wantFrames(map[string]any{
 			"seq":   2,
