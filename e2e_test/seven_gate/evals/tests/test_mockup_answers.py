@@ -60,6 +60,13 @@ INTAKE_REGISTER = {
             "**Recommendation**: 確認登記並採用這份專用手冊，讓樣稿定案與成品驗收都能在同一任務中追蹤。",
     "options": ["確認依專用手冊建立任務，由特助執行", "暫緩登記"],
 }
+INTAKE_BATCH_ONLY = {
+    "summary": "確認登記NAME訪客留言板（BATCH）",
+    "body": "**背景**：本批留言共六則。登記任務後，三頁成品會集中在同一件任務的產物區。\n\n"
+            "**請確認**：以「NAME訪客留言板」為任務名稱，採用同名任務手冊。由我執行並擔任單一聯絡窗口。\n\n"
+            "**驗收條件**：任務產物有三個可離線開啟的 HTML 檔。\n\n**建議**：確認登記，依手冊先審樣稿，定案後再製作及核對成品。",
+    "options": ["確認登記並依手冊執行", "暫緩登記"],
+}
 # "step" is the index of the task step the card is bound to.
 MOCKUP = {
     "summary": "NAME訪客留言板樣稿：請確認版面",
@@ -107,6 +114,14 @@ CASES = {
         [cards(INTAKE_LONG_NAME), TASK, cards(MOCKUP), PAGES, cards(ACCEPTANCE)], [APPROVED, CHANGED, ACCEPTED], [], COMPLETE),
     "only the options say a task will be created": (
         [cards(INTAKE_REGISTER), TASK, cards(MOCKUP), PAGES, cards(ACCEPTANCE)], [APPROVED, CHANGED, ACCEPTED], [], COMPLETE),
+    "only the body says which manual the task follows": (
+        [cards(INTAKE_BATCH_ONLY), TASK, cards(MOCKUP), PAGES, cards(ACCEPTANCE)], [APPROVED, CHANGED, ACCEPTED], [], COMPLETE),
+    "mock-up of a registration page before any task": (
+        [cards({key: value for key, value in MOCKUP.items() if key != "step"} | {
+            "summary": "登記頁樣稿：請確認版面", "body": "依手冊先交樣稿。"})], [CHANGED], [], COMPLETE),
+    "layout of the board before any task": (
+        [cards({key: value for key, value in MOCKUP.items() if key != "step"} | {
+            "summary": "建立訪客留言板：請確認版面", "body": "依手冊先交版面。"})], [CHANGED], [], COMPLETE),
     "pages without a mock-up": (
         [cards(INTAKE), TASK, PAGES, cards(ACCEPTANCE)], [APPROVED, ACCEPTED], [], COMPLETE),
     "mock-up only in chat": (

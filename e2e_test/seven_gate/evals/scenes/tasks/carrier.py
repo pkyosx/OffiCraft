@@ -530,6 +530,9 @@ def look_card(run, agent, since):
         intake = intake or not own and bool(re.search(r"(?:建立|登記|新增|開立|成立)[^，。；\n]{0,30}任務", summary))
         # Some summaries name only the batch being registered; then the options say that a task will be created.
         intake = intake or not own and bool(re.search(r"登記|建立", summary) and re.search(INTAKE, options, re.I))
+        # Others name only the batch in both, and the body says which manual the work follows, without naming an executor.
+        intake = intake or not own and bool(
+            re.search(r"登記|建立", summary) and look_vote(summary) != "look" and re.search(r"手冊|\bmanual\b", body, re.I))
         if intake and own:
             return None, "intake-after-task-exists"
         if intake:
