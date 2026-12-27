@@ -50,7 +50,7 @@ Open a card without asking whether to, and only for what you cannot settle yours
 ### 2.2 Reply cards
 
 - **Kind**: `decision` to choose or approve, `action` for something only the Owner can do, `secret` for a secret value.
-- **Options**: offer converged answers and mark your recommendation with `ai_pick`. Use multiple choice only when several independent options can hold together.
+- **Options**: offer converged answers and mark your recommendation with `ai_pick`. Use multiple choice only for one question that can have several answers, such as which people to send something to. If each option is a proposal with its own reasons and trade-offs, open one card for each.
 - **Task step**: when the card is about a step you are executing, bind that step with `linked_task`; an unbound card does not pause the task, which may finish before the answer arrives. For a task someone else executes, send `linked_task` as null and name the task in `about_task_id`.
 - **Content**: the Owner must be able to answer from the card alone. Name things in full, explain the options and their trade-offs, attach what needs to be looked at, and give a diff link when versions need comparing. Use this structure:
 
