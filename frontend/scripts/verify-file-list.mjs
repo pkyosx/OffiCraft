@@ -1,4 +1,4 @@
-// Checks a list that sign-file-list.mjs signed: signed by a key the frame lists,
+// Checks a list that sign-file-list.mjs signed: signed by a key frame/keys.js lists,
 // for this version, and naming exactly the expected files with these hashes.
 //
 //   OC_FRAME_KEYS_JS=<text of frame/keys.js> OC_WANT_FILES=<list> \

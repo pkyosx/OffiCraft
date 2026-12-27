@@ -53,9 +53,10 @@
 #                   <sha> (so /api/version self-identifies the release), plus one
 #                   cross-built ocserverd per other RELEASE_PLATFORMS entry.
 #                   Each embeds the console from --console and the member programs
-#                   from --members, which were built and signed elsewhere: the
-#                   signing key must not be where programs are built. Before the
-#                   build their files are checked against the signed lists.
+#                   from --members, which were built elsewhere, the programs signed
+#                   too: the signing key must not be where programs are built.
+#                   Before the build the programs are checked against their signed
+#                   list. The console has none: it ships as build-console made it.
 #   4. package    — dist/release/officraft-<tag>-<os>-<arch>.tar.gz, one per
 #                   RELEASE_PLATFORMS entry (ocserverd,
 #                   ocwarden, ocagent, officraft, install.sh, LICENSE, README.md)
@@ -67,9 +68,8 @@
 #   5. VERIFY THE ARTIFACTS before anything is uploaded — member list, each
 #                   tarball's binaries being its own platform's format, the version/sha actually linked into ocserverd
 #                   (`go version -m`, i.e. the linker flags, not a hopeful grep),
-#                   the signed console and the signed member list inside each
-#                   ocserverd against the public keys in <sha>'s
-#                   frontend/frame/keys.js,
+#                   the signed member list inside each ocserverd against the
+#                   public keys in <sha>'s frontend/frame/keys.js,
 #                   and `shasum -c` against the checksums file we are about to
 #                   publish.
 #
@@ -244,11 +244,11 @@ usage:
             For a version number of your choice, run the "ci" workflow by hand
             on main and enter it there.
   --console <dir>
-            the console to ship, built from <sha> and signed.
+            the console to ship, built from <sha> with bin/build-console.
   --members <dir>
             the member programs to ship, as <os>-<arch>/<program>, built from <sha>
             with OC_SIGNED_RELEASE_MARK=1, and members.signed beside them.
-            Only GitHub Actions has the key that signs these for OffiCraft.
+            Only GitHub Actions has the key that signs them for OffiCraft.
   list-members, list-files
             print the one line that frontend/scripts/sign-file-list.mjs signs: the
             member programs in <dir>, or the output dir's files of <tag>.
@@ -266,8 +266,8 @@ usage:
             section, refused when it has one.
 
   --dry-run publish: rehearse the build instead, on a Mac, and print the upload
-            command; without --console or --members those are built here and not
-            signed. promote:
+            command; without --console or --members those are built here, the
+            programs unsigned. promote:
             verify the notes file, the prerelease and its current notes, print
             the notes it would write and the flip command; write and flip
             nothing.
@@ -396,7 +396,7 @@ cmd_build() {
   local TAG="" SHA="" SHORT="" CONSOLE="" MEMBERS="" DRY=0 NO_SETTLE=0
   parse_release_args build "--beta --target --console --members" "$@"
   [[ -n "$CONSOLE" && -n "$MEMBERS" ]] \
-    || unsigned_die "$TAG" "build needs --console <dir> and --members <dir>, both signed: without them the page on the static host could not open this release's console, and machines would refuse its programs."
+    || unsigned_die "$TAG" "build needs --console <dir> and --members <dir>, the programs signed: without the signature machines would refuse them."
   build_release
   say "built: $TAG at $SHORT in $OUT. Next: sign the list 'bin/release list-files $TAG' prints, put the result there as release.signed, then bin/release check."
 }
@@ -433,9 +433,6 @@ build_release() {
   #     or tagged. See run_release_ci for why GitHub's round and not a local one.
   run_release_ci "$SHA" "$SHORT"
 
-  if [[ -n "$CONSOLE" ]]; then
-    verify_console "--console" "$SHA" "$CONSOLE"
-  fi
   if [[ -n "$MEMBERS" ]]; then
     [[ -f "$MEMBERS/members.signed" ]] || fail_item signed-members "--members: the folder has no members.signed"
     local FILES
@@ -490,11 +487,7 @@ build_release() {
 
   # 5. verify the artifacts BEFORE any upload.
   verify_artifacts "$TAG" "$SHA" "$SHORT"
-  if [[ -n "$CONSOLE" ]]; then
-    verify_packaged_consoles "$TAG" "$SHA"
-  else
-    say "⚠️  NO --console: the console in these artifacts is NOT signed, and publish would refuse to release them."
-  fi
+  [[ -n "$CONSOLE" ]] || say "NO --console: the console in these artifacts was built here."
   if [[ -n "$MEMBERS" ]]; then
     verify_packaged_members "$TAG" "$SHA"
   else
@@ -1399,30 +1392,6 @@ for m in tarfile.open(sys.argv[1]).getmembers(): print(m.name)' "$OUT/$NAME.tar.
   say "  $NAME: $PLATFORM binaries, ocserverd stamp appVersion=$TAG buildSHA=$SHORT, ocagent stamp buildSHA=$SHORT"
 }
 
-# verify_console <what> <sha> [<dir>] — the signed console in <dir>, file by file,
-# or the one inside the ocserverd on stdin: signed by a key that <sha> itself
-# tells the frame to trust, for that commit.
-verify_console() {
-  local WHAT="$1" SHA="$2" sequence keys said
-  shift 2
-  sequence="$(git -C "$SRC" show -s --format=%ct "$SHA")"
-  keys="$(git -C "$SRC" show "$SHA:frontend/frame/keys.js")" \
-    || fail_item signed-console "$SHA has no frontend/frame/keys.js, so there is no public key to check the console against."
-  said="$(OC_FRAME_KEYS_JS="$keys" node "$ROOT/frontend/scripts/verify-console-bundle.mjs" "$sequence" "$@" 2>&1)" \
-    || fail_item signed-console "$WHAT: $said"
-  say "  $WHAT: signed console OK ($said)"
-}
-
-# verify_packaged_consoles <tag> <sha> — read from the tarballs, so what is
-# checked is what ships.
-verify_packaged_consoles() {
-  local TAG="$1" SHA="$2" p name
-  for p in $RELEASE_PLATFORMS; do
-    name="officraft-$TAG-$p"
-    tar -xzOf "$OUT/$name.tar.gz" "$name/ocserverd" | verify_console "$name" "$SHA" || exit $?
-  done
-}
-
 # verify_file_list <item> <what> <sha> <file list> <members | release <tag>> — the
 # signed list on stdin: signed by a key <sha> itself lists, and naming exactly
 # these files.
@@ -1466,7 +1435,6 @@ verify_signed_release() {
   files="$(cmd_list_files "$TAG")"
   verify_file_list signed-release "release.signed" "$SHA" "$files" release "$TAG" < "$OUT/release.signed"
   verify_artifacts "$TAG" "$SHA" "$SHORT"
-  verify_packaged_consoles "$TAG" "$SHA"
   verify_packaged_members "$TAG" "$SHA"
 }
 

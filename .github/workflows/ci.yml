@@ -681,17 +681,18 @@ jobs:
   # build-release, sign-release, auto-beta. Every one waits for every gate itself, so
   # a commit that failed a check gets neither a signature nor a Mac.
   #
-  # Why so many: OC_CONSOLE_SIGNING_KEY signs the console, the member programs and the
-  # release's files. The page on the static host and every installed station and
-  # machine trust what it signed, and a leaked key cannot be withdrawn from them.
+  # Why so many: OC_CONSOLE_SIGNING_KEY signs the member programs and the release's
+  # files. Every installed station and machine trusts what it signed, and a leaked key
+  # cannot be withdrawn from them.
   # Building runs code of every installed npm package, and such code can change any
   # file and read any process of its own job. So the key and a build never share a
   # job: a job that builds has no secret, and a job that signs gets no file of it,
   # only the list of its files as one line of text (a job output), which the signer
   # checks before use. Not an artifact: unpacking an archive that a package could
   # have made can write outside its folder, over the signer. A package can still
-  # change the console that gets signed. The token that can publish is in a third
-  # kind of job, which builds nothing.
+  # change the console that ships: nothing signs or checks it by itself, only inside
+  # the release's files. The token that can publish is in a third kind of job, which
+  # builds nothing.
   #
   # A job may be re-run alone. The version comes from build-release and nowhere else,
   # and auto-beta takes only files that the signed list names for that version, so a
@@ -719,8 +720,6 @@ jobs:
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    outputs:
-      files: ${{ steps.list.outputs.files }}
     steps:
       - uses: actions/checkout@v5
       - name: is this commit still main's head
@@ -742,12 +741,6 @@ jobs:
       - name: build the console
         if: steps.freshness.outputs.fresh == 'yes'
         run: bash bin/build-console
-      - name: list the console's files
-        id: list
-        if: steps.freshness.outputs.fresh == 'yes'
-        run: |
-          FILES="$(node frontend/scripts/list-console-files.mjs frontend/dist)"
-          echo "files=$FILES" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: steps.freshness.outputs.fresh == 'yes'
         with:
@@ -821,7 +814,7 @@ jobs:
 
   # 🔴 Add no action, no download and nothing that installs or restores a cache:
   # whatever runs in this job can take the key. That includes setup-node; the
-  # signers need nothing newer than the node of the runner's image. auto-beta-guard
+  # signer needs nothing newer than the node of the runner's image. auto-beta-guard
   # (W8) pins this whole job.
   sign-console:
     # oc-job-role: release-step
@@ -847,22 +840,18 @@ jobs:
     environment: release
     timeout-minutes: 10
     outputs:
-      console: ${{ steps.sign.outputs.console }}
       members: ${{ steps.sign.outputs.members }}
     steps:
       - uses: actions/checkout@v5
       - name: is this commit still main's head
         id: freshness
         run: bash bin/still-main-head
-      # The sequence is the commit's time: a browser refuses a console with a lower
-      # one than it has run. The signed files go out as base64: an output of one
-      # line needs no delimiter.
-      - name: sign the console and the member programs
+      # The signed list goes out as base64: an output of one line needs no delimiter.
+      - name: sign the member programs
         id: sign
         if: steps.freshness.outputs.fresh == 'yes'
         env:
           OC_CONSOLE_SIGNING_KEY: ${{ secrets.OC_CONSOLE_SIGNING_KEY }}
-          OC_CONSOLE_FILES: ${{ needs.build-console.outputs.files }}
           OC_SIGN_FILES: ${{ needs.build-members.outputs.files }}
         run: |
           set -o pipefail
@@ -871,12 +860,8 @@ jobs:
             exit 1
           fi
           printf '%s\n' "$OC_CONSOLE_SIGNING_KEY" \
-            | node frontend/scripts/sign-console-bundle.mjs "$(git show -s --format=%ct HEAD)" "$RUNNER_TEMP/console-bundle.signed"
-          printf '%s\n' "$OC_CONSOLE_SIGNING_KEY" \
             | node frontend/scripts/sign-file-list.mjs members "$RUNNER_TEMP/members.signed"
-          CONSOLE="$(base64 < "$RUNNER_TEMP/console-bundle.signed" | tr -d '\n')"
           MEMBERS="$(base64 < "$RUNNER_TEMP/members.signed" | tr -d '\n')"
-          echo "console=$CONSOLE" >> "$GITHUB_OUTPUT"
           echo "members=$MEMBERS" >> "$GITHUB_OUTPUT"
 
   # The one Mac of the release: bin/release build refuses to run anywhere but
@@ -953,10 +938,10 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "next beta tag: $TAG"
 
-      # bin/release checks every file of both against the signed lists, so anything
-      # but the listed files stops there. 🔴 Not download-artifact v4 to v6: from an
-      # archive made for it they write outside the folder, here over the scripts that
-      # build the release.
+      # bin/release checks every member program against the signed list, so anything but
+      # the listed files stops there. The console has no such list. 🔴 Not
+      # download-artifact v4 to v6: from an archive made for it they write outside the
+      # folder, here over the scripts that build the release.
       - uses: actions/download-artifact@v8
         if: steps.freshness.outputs.fresh == 'yes'
         with:
@@ -967,13 +952,11 @@ jobs:
         with:
           name: member-programs
           path: ${{ runner.temp }}/members
-      - name: put the signed lists beside the files they list
+      - name: put the signed list beside the member programs
         if: steps.freshness.outputs.fresh == 'yes'
         env:
-          OC_SIGNED_CONSOLE: ${{ needs.sign-console.outputs.console }}
           OC_SIGNED_MEMBERS: ${{ needs.sign-console.outputs.members }}
         run: |
-          printf '%s' "$OC_SIGNED_CONSOLE" | base64 --decode > "$RUNNER_TEMP/console/console-bundle.signed"
           printf '%s' "$OC_SIGNED_MEMBERS" | base64 --decode > "$RUNNER_TEMP/members/members.signed"
 
       # --target is the commit this run was triggered by, NOT whatever main points

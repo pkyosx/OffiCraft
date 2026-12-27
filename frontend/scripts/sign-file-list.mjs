@@ -5,8 +5,8 @@
 //   OC_SIGN_FILES=<list> node sign-file-list.mjs release <signed file> <version> < key.pem
 //
 // The list is console-file-list.mjs's: "<sha256>=/<name>", separated by spaces.
-// Like sign-console-bundle.mjs it runs where the private key is, so it may import
-// nothing but node's own modules and files of this repo.
+// It runs where the private key is, so it may import nothing but node's own modules
+// and files of this repo, and never read a file from where a build ran.
 import { createPrivateKey, sign } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseFileList } from "./console-file-list.mjs";

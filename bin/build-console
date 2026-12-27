@@ -2,7 +2,7 @@
 # Builds the console (the dashboard SPA) into frontend/dist.
 #
 # npm runs code of every installed package, so nothing secret may be in this
-# script's environment, and nobody may run it where the console signing key is.
+# script's environment, and nobody may run it where the release signing key is.
 set -euo pipefail
 # Build each Go module from its own go.mod, never through the root go.work:
 # in workspace mode Go picks dependency versions across all listed modules,

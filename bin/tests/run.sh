@@ -550,39 +550,9 @@ else
   bad "bin/tests/ci-run-checks-entrypoint-guard.sh is missing"
 fi
 
-# ── bin/publish-console-shell ───────────────────────────────────────────────
-# Own file, own tempdir with a stand-in repository. The script replaces a
-# whole public branch, and nothing else runs it before a person does.
-PUBSHELL="$HERE/publish-console-shell-guard.sh"
-echo
-if [[ -f "$PUBSHELL" ]]; then
-  if run_guard "$PUBSHELL"; then
-    ok "publish-console-shell suite passed"
-  else
-    bad "publish-console-shell suite FAILED (see output above)"
-  fi
-else
-  bad "bin/tests/publish-console-shell-guard.sh is missing"
-fi
-
-# ── bin/watch-console-shell ─────────────────────────────────────────────────
-# Own file, own tempdir with a stand-in repository, gh and curl. The workflow
-# that runs the script is never among a pull request's checks.
-WATCHSHELL="$HERE/watch-console-shell-guard.sh"
-echo
-if [[ -f "$WATCHSHELL" ]]; then
-  if run_guard "$WATCHSHELL"; then
-    ok "watch-console-shell suite passed"
-  else
-    bad "watch-console-shell suite FAILED (see output above)"
-  fi
-else
-  bad "bin/tests/watch-console-shell-guard.sh is missing"
-fi
-
 # ── bin/build and the console it embeds ─────────────────────────────────────
-# Own file, own tempdir with a stand-in repository, npm and go. It walks the way a
-# fork builds a signed server, which nothing else here takes.
+# Own file, own tempdir with a stand-in repository, npm and go: what
+# bin/build builds itself and what it takes ready-made.
 BUILDCONSOLE="$HERE/build-console-guard.sh"
 echo
 if [[ -f "$BUILDCONSOLE" ]]; then

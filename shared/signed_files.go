@@ -15,8 +15,7 @@ import (
 	"regexp"
 )
 
-// Two signed lists of files come out of a release, both signed with the key that
-// also signs the console (frontend/frame/sw.js describes that third one):
+// Two signed lists of files come out of a release, both signed with the same key:
 //
 //   - release.signed, on the release page: the version, and the release's files.
 //     The station checks it before it installs a version.
