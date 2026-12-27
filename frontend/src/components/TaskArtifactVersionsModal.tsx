@@ -83,6 +83,7 @@ import type {
 } from "../api/adapter";
 import { formatAbsolute } from "../lib/dateFormat";
 import { useEscapeLayer } from "../lib/useEscapeLayer";
+import { DeletedFile } from "./DeletedFile";
 import { DiffView } from "./DiffView";
 import { VersionContent } from "./VersionContent";
 import { useVersionPayload, type ArtifactPayload } from "../hooks/useVersionPayload";
@@ -111,6 +112,7 @@ export function TaskArtifactVersionsModal({
     undefined,
   );
   const [failed, setFailed] = useState(false);
+  const [reads, setReads] = useState(0);
   const [selected, setSelected] = useState<number | "live" | null>(null);
   const [pane, setPane] = useState<Pane>("content");
   const nowTs = Date.now() / 1000;
@@ -130,7 +132,7 @@ export function TaskArtifactVersionsModal({
         if (!alive) return;
         setVersions(list);
         setLive(artifacts.find((a) => a.id === artifactId) ?? null);
-        setSelected(list.length > 0 ? list[0]!.id : "live");
+        setSelected((cur) => cur ?? (list.length > 0 ? list[0]!.id : "live"));
       })
       .catch((e) => {
         if (alive) setFailed(true);
@@ -139,7 +141,7 @@ export function TaskArtifactVersionsModal({
     return () => {
       alive = false;
     };
-  }, [taskId, artifactId]);
+  }, [taskId, artifactId, reads]);
 
   // Esc closes — as a LAYER. This panel portals to document.body, so it is not
   // inside the artifacts popover's subtree: escapeLayers breaks the tie between
@@ -307,6 +309,18 @@ export function TaskArtifactVersionsModal({
           </p>
         );
       }
+      const shown = selected === "live" ? live : selectedVersion;
+      if (shown?.deleted) {
+        return (
+          <DeletedFile
+            key={shown.id}
+            attachmentId={shown.attachmentId ?? ""}
+            filename={shown.filename || shown.name || t.tasks.artifacts.versionsUnnamed}
+            deletion={shown.deleted}
+            onRestored={() => setReads((n) => n + 1)}
+          />
+        );
+      }
       return payloadBlock(selectedPayload, "ta-versions-content");
     }
     return diffBody();
@@ -381,6 +395,7 @@ export function TaskArtifactVersionsModal({
                       {live === null
                         ? t.tasks.artifacts.versionsUnpinned
                         : (liveTitle ?? "")}
+                      {live?.deleted ? ` · ${t.fileDelete.deleted}` : ""}
                     </span>
                   </button>
                 </li>
@@ -401,6 +416,7 @@ export function TaskArtifactVersionsModal({
                       {row.v!.createdBy
                         ? ` · ${msg.taskArtifactVersionBy(actorName(row.v!.createdBy))}`
                         : ""}
+                      {row.v!.deleted ? ` · ${t.fileDelete.deleted}` : ""}
                     </span>
                   </button>
                 </li>

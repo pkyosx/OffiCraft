@@ -255,6 +255,39 @@ export interface ChatAttachmentView {
   mime: string;
   /** true ⇒ render inline `<img>`; false ⇒ render a download chip. */
   isImage: boolean;
+  /** Set ⇒ the file was deleted: its bytes cannot be read, so it is neither
+   * opened, previewed nor drawn as an image. */
+  deleted?: AttachmentDeletion;
+}
+
+export interface AttachmentDeletion {
+  /** Until when the file can be restored (epoch seconds); null once it cannot.
+   * No event says that this moment has passed: the screen reads its own clock. */
+  restorableUntil: number | null;
+}
+
+/** Where one file appears, and whether it can be deleted there. */
+export interface AttachmentUses {
+  id: string;
+  filename: string;
+  deletable: boolean;
+  /** "collection" | "avatar" | "link" | "not_found" | "" — the server may add more. */
+  reason: string;
+  /** The same reason as the server's sentence. */
+  reasonText: string;
+  deleted?: AttachmentDeletion;
+  /** Newest first. The names are "" for the owner. */
+  chats: {
+    messageId: string;
+    from: string;
+    fromName: string;
+    to: string;
+    toName: string;
+    ts: number;
+    messageDeleted: boolean;
+  }[];
+  replyCards: { cardId: string; summary: string; side: "question" | "answer" }[];
+  tasks: { taskId: string; title: string; artifactId: string; version: "current" | "earlier" }[];
 }
 
 /** ONE flattened gallery row (`GET /api/chat/attachments?with=<member_id>`):
@@ -885,6 +918,10 @@ export interface TaskArtifactView {
    * cannot. Dropping it from the wire is what stopped
    * .md artifacts previewing after T-92. */
   filename: string;
+  /** The blob behind a file/image; `url` is empty once the file is deleted, so
+   * this is what names it to restore. */
+  attachmentId?: string;
+  deleted?: AttachmentDeletion;
   /** How many versions this deliverable has, the LIVE one INCLUDED (T-60) — 1
    * for one that has never been replaced, and bounded above because only the
    * most recent few replaced versions are retained.
@@ -930,6 +967,7 @@ export interface TaskArtifactVersionView {
   mime: string;
   isImage: boolean;
   attachmentId: string;
+  deleted?: AttachmentDeletion;
   createdTs: number;
   createdBy: string;
 }
@@ -2558,6 +2596,15 @@ export interface Api {
    * READ-ONLY, like every read door on this API since T-48 — the only thing
    * that advances a read watermark is `markChatRead`. */
   listChatAttachments(withId: string): Promise<GalleryAttachment[]>;
+  /** Where each file appears (`POST /api/attachments/uses`), in the order asked. */
+  listAttachmentUses(ids: string[]): Promise<AttachmentUses[]>;
+  /** Delete the files everywhere they appear, all or none
+   * (`POST /api/attachments/delete`). Every screen that shows one hears of it
+   * through the chat, reply_card and task topics. */
+  deleteAttachments(ids: string[]): Promise<void>;
+  /** Undo `deleteAttachments` within its grace period, all or none
+   * (`POST /api/attachments/restore`). */
+  restoreAttachments(ids: string[]): Promise<void>;
   /** Mint the share link for one attachment
    * (`GET /api/chat/attachments/{id}/share-link`): resolves to the blob's
    * server-relative serve path carrying its `?sig=` file-level HMAC credential

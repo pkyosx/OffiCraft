@@ -88,6 +88,7 @@ import type {
   ChatMarkReadReceipt,
   ChatAttachmentInput,
   PushSubscriptionInput,
+  AttachmentUses,
   GalleryAttachment,
   MemberPatch,
   WebhookEndpoint,
@@ -167,6 +168,7 @@ import {
   toChatSuggestedReplies,
   toReminder,
   toTaskManualSuggestedReplies,
+  toAttachmentUses,
   toGalleryAttachment,
   toReplyCard,
   toReplyCardRow,
@@ -1860,6 +1862,19 @@ export const httpApi: Api = {
       }),
     );
     return wire.map(toGalleryAttachment);
+  },
+
+  async listAttachmentUses(ids: string[]): Promise<AttachmentUses[]> {
+    const wire = unwrap(await client.POST("/api/attachments/uses", { body: { ids } }));
+    return wire.attachments.map(toAttachmentUses);
+  },
+
+  async deleteAttachments(ids: string[]): Promise<void> {
+    unwrap(await client.POST("/api/attachments/delete", { body: { ids } }));
+  },
+
+  async restoreAttachments(ids: string[]): Promise<void> {
+    unwrap(await client.POST("/api/attachments/restore", { body: { ids } }));
   },
 
   async getChatAttachmentShareLink(attachmentId: string): Promise<string> {

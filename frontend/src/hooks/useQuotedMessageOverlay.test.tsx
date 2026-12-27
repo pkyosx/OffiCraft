@@ -348,4 +348,28 @@ describe("useQuotedMessageOverlay", () => {
         "shared exit (hooks/useQuotedMessageOverlay)",
     ).toEqual([]);
   });
+
+  it("follows a file of the shown message that is deleted meanwhile", async () => {
+    const file = { id: "att-1", url: "/x", filename: "計畫.md", mime: "text/markdown", isImage: false };
+    const get = vi
+      .spyOn(api, "getChatMessage")
+      .mockResolvedValue(mkMsg({ id: "c-1", body: "原文", attachments: [file] }));
+    let hear!: Parameters<typeof api.subscribeEvents>[0];
+    vi.spyOn(api, "subscribeEvents").mockImplementation((cb) => {
+      hear = cb;
+      return () => {};
+    });
+    renderHarness([], "c-1");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "看原訊息" })));
+    expect(document.querySelector("button.chat__msg-file")).toBeTruthy();
+
+    get.mockResolvedValue(
+      mkMsg({ id: "c-1", body: "原文", attachments: [{ ...file, deleted: { restorableUntil: null } }] }),
+    );
+    await act(async () => hear("chat", { topic: "chat", names: { id: "c-2" }, ids: ["c-2"] }));
+    expect(get).toHaveBeenCalledTimes(1);
+    await act(async () => hear("chat", { topic: "chat", names: { id: "c-1" }, ids: ["c-1"] }));
+    expect(document.querySelector("button.chat__msg-file")).toBeNull();
+    expect(document.querySelector(".deleted-file__status")!.textContent).toBe("檔案已刪除");
+  });
 });

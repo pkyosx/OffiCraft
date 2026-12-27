@@ -69,7 +69,9 @@ type Arg =
   | MemberActivity
   | ActivityWait
   | DueRemaining
-  | { id: string; reason: string }[];
+  | { id: string; reason: string }[]
+  | { a: string; b: string; at: string; messageDeleted: boolean }
+  | { taskId: string; title: string; version: "current" | "earlier" };
 /** [language, message, arguments, the text that must appear on screen]. */
 const EXPECTED: [Lang, string, Arg[], string | string[]][] = [
     ["zh", "memberActivitySummary", [act({ busySince: T - 180 })], "主代理工作中"],
@@ -224,6 +226,23 @@ const EXPECTED: [Lang, string, Arg[], string | string[]][] = [
     ["zh", "loreStagedFailed", [[{ id: "L-2", reason: "你沒有權限做這個動作" }, { id: "L-4", reason: "" }]], "沒有成功：L-2（你沒有權限做這個動作）、L-4"],
     ["zh", "secretCopyId", ["sec-00000000000a"], "複製密鑰 ID sec-00000000000a"],
     ["zh", "secretDeleteConfirmBody", ["部署權杖"], "要刪除「部署權杖」嗎？刪除後無法復原。"],
+    ["zh", "fileDeleteSelected", [3], "已選 3 個"],
+    ["zh", "fileDeleteLimit", [100], "一次最多 100 個"],
+    ["zh", "fileDeleteTitleOne", ["計畫.md"], "刪除「計畫.md」？"],
+    ["zh", "fileDeleteTitleMany", [2], "刪除這 2 個檔案？"],
+    ["zh", "fileDeleteReplyCard", ["可以收下嗎？", "question"], "請示卡：可以收下嗎？"],
+    ["zh", "fileDeleteReplyCard", ["可以收下嗎？", "answer"], "請示卡：可以收下嗎？（回覆）"],
+    ["zh", "fileDeleteChat", [{ a: "你", b: "Mira", at: "12/26 22:05", messageDeleted: false }], "聊天：你和 Mira，12/26 22:05"],
+    ["zh", "fileDeleteChat", [{ a: "你", b: "Mira", at: "12/26 22:05", messageDeleted: true }], "聊天：你和 Mira，12/26 22:05（訊息已刪除）"],
+    ["zh", "fileDeleteChat", [{ a: "Mira", b: "Nova", at: "12/26 22:05", messageDeleted: false }], "聊天：Mira 和 Nova，12/26 22:05"],
+    ["zh", "fileDeleteTask", [{ taskId: "T-400", title: "關卡", version: "current" }], "任務：T-400「關卡」的產物"],
+    ["zh", "fileDeleteTask", [{ taskId: "T-400", title: "關卡", version: "earlier" }], "任務：T-400「關卡」的產物（舊版本）"],
+    ["zh", "fileDeleteKept", ["計畫.md"], "不會刪除：計畫.md"],
+    ["zh", "fileDeleteFailed", [""], "刪除失敗，檔案沒有變動。請再試一次。"],
+    ["zh", "fileDeleteFailed", ["nothing was deleted"], "刪除失敗，檔案沒有變動。nothing was deleted"],
+    ["zh", "fileDeleted", ["1/4"], "檔案已刪除 · 1/4 前可復原"],
+    ["zh", "fileDeleted", [null], "檔案已刪除"],
+    ["zh", "fileRestore", ["計畫.md"], "復原 計畫.md"],
     ["zh", "sharedDocCopyId", ["sd-0c41e97a2b58"], "複製完整檔案 ID sd-0c41e97a2b58"],
     ["zh", "sharedDocListedCount", [4], "4 個項目"],
     ["zh", "sharedDocListedCount", [1200], "1,200 個項目"],
@@ -468,6 +487,21 @@ const EXPECTED: [Lang, string, Arg[], string | string[]][] = [
     ["en", "loreStagedFailed", [[{ id: "L-2", reason: "admin only" }, { id: "L-4", reason: "" }]], "Did not go through: L-2 (admin only), L-4"],
     ["en", "secretCopyId", ["sec-00000000000a"], "Copy secret ID sec-00000000000a"],
     ["en", "secretDeleteConfirmBody", ["Deploy token"], "Delete \u201cDeploy token\u201d? This cannot be undone."],
+    ["en", "fileDeleteSelected", [3], "3 selected"],
+    ["en", "fileDeleteLimit", [100], "Up to 100 at a time"],
+    ["en", "fileDeleteTitleOne", ["plan.md"], "Delete “plan.md”?"],
+    ["en", "fileDeleteTitleMany", [2], "Delete these 2 files?"],
+    ["en", "fileDeleteReplyCard", ["OK to keep?", "question"], "Reply card: OK to keep?"],
+    ["en", "fileDeleteReplyCard", ["OK to keep?", "answer"], "Reply card: OK to keep? (answer)"],
+    ["en", "fileDeleteChat", [{ a: "you", b: "Mira", at: "12/26 22:05", messageDeleted: false }], "Chat: you and Mira, 12/26 22:05"],
+    ["en", "fileDeleteChat", [{ a: "you", b: "Mira", at: "12/26 22:05", messageDeleted: true }], "Chat: you and Mira, 12/26 22:05 (message deleted)"],
+    ["en", "fileDeleteTask", [{ taskId: "T-400", title: "Levels", version: "current" }], "Task: T-400 “Levels”, artifact"],
+    ["en", "fileDeleteTask", [{ taskId: "T-400", title: "Levels", version: "earlier" }], "Task: T-400 “Levels”, artifact (earlier version)"],
+    ["en", "fileDeleteKept", ["plan.md"], "Not deleted: plan.md"],
+    ["en", "fileDeleteFailed", [""], "Delete failed. No file was changed. Please try again."],
+    ["en", "fileDeleted", ["1/4"], "File deleted · restore before 1/4"],
+    ["en", "fileDeleted", [null], "File deleted"],
+    ["en", "fileRestore", ["plan.md"], "Restore plan.md"],
     ["en", "sharedDocCopyId", ["sd-0c41e97a2b58"], "Copy the full file ID sd-0c41e97a2b58"],
     ["en", "sharedDocListedCount", [1], "1 item"],
     ["en", "sharedDocListedCount", [4], "4 items"],

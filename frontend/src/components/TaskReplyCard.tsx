@@ -25,7 +25,7 @@ import type { Member } from "../types";
 import { api } from "../api";
 import { useFailedReadWatch } from "../hooks/useFailedReadWatch";
 import { useHashRoute } from "../lib/hashRoute";
-import { secretCardMayStillChange } from "../lib/replyCardReceipt";
+import { cardFilesMayHaveChanged, secretCardMayStillChange } from "../lib/replyCardReceipt";
 import { formatAbsolute } from "../lib/dateFormat";
 import { avatarKindForMember } from "../lib/avatarKind";
 import { OWNER_ID } from "../lib/ownerUnread";
@@ -166,16 +166,18 @@ export function TaskReplyCard({
     // the 等我回覆 page, the chat card, another window — re-pulls THIS card so a
     // still-waiting card flips to answered in place. But the reply_card topic
     // is NOT per-card: any card being opened/answered fans it to every mounted
-    // card. Once THIS card is answered (a terminal state) the only thing that
-    // changes it is a local 重新決定, which refetches itself (doReanswer) — so
-    // an already-answered card (incl. a collapsed, never-fetched one via the
+    // card. Once THIS card is answered (a terminal state) only two things
+    // change it: a local 重新決定, which refetches itself (doReanswer), and its
+    // files being deleted or restored, whose event names it
+    // (cardFilesMayHaveChanged) — so an already-answered card (incl. a collapsed, never-fetched one via the
     // seeded statusRef) ignores the SSE delta and stops the broadcast storm
     // (70+ historical cards no longer each refetch on one unrelated answer).
-    const unsubscribe = api.subscribeEvents((topic) => {
+    const unsubscribe = api.subscribeEvents((topic, delta) => {
       if (topic !== "reply_card") return;
       if (
         (statusRef.current === "answered" || statusRef.current === "expired") &&
-        !secretCardMayStillChange(cardRef.current)
+        !secretCardMayStillChange(cardRef.current) &&
+        !cardFilesMayHaveChanged(cardRef.current, delta)
       )
         return;
       refetch().catch((e) =>

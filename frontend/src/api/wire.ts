@@ -62,6 +62,10 @@ export type WireScheduledMessage = components["schemas"]["ScheduledMessageDTO"];
  * `from_name`) and send time (`GET /api/chat/attachments?with=<member_id>`). */
 export type WireChatGalleryEntry = components["schemas"]["ChatGalleryEntryDTO"];
 
+export type WireChatAttachment = components["schemas"]["ChatAttachmentDTO"];
+export type WireAttachmentDeletion = components["schemas"]["AttachmentDeletionDTO"];
+export type WireAttachmentUses = components["schemas"]["AttachmentUsesDTO"];
+
 /** Mirrors `ChatAttachmentShareLinkDTO`: the single-file share link
  * (`GET /api/chat/attachments/{attachment_id}/share-link`) — the blob's serve
  * path carrying its `?sig=` file-level HMAC credential. No expiry; not

@@ -167,6 +167,7 @@ describe("toTaskArtifact", () => {
       // opens by name — so this is honestly empty rather than a copy of `name`.
       filename: "",
       mime: "",
+      attachmentId: "",
       createdTs: 0,
       createdBy: "",
       versionCount: 1,
@@ -174,8 +175,7 @@ describe("toTaskArtifact", () => {
   });
 
   it("carries a file/image row's blob facts: url, mime AND the blob's own name", () => {
-    // T-92 took is_image / attachment_id off this row — one fact each already
-    // said by `mime` and by `url`. `filename` went with them on the reasoning
+    // T-92 took is_image off this row — already said by `mime`. `filename` went with them on the reasoning
     // that the server-derived `name` replaces it, and that is the half that was
     // WRONG: `name` is what the deliverable is CALLED (a human sentence here),
     // `filename` is what its bytes are called, and only the second one carries
@@ -201,13 +201,14 @@ describe("toTaskArtifact", () => {
     });
   });
 
-  it("keeps the row NARROW — no is_image/attachment_id sneaks back", () => {
+  it("keeps the row NARROW — no is_image sneaks back", () => {
     // The T-92 narrowing asserted as a shape, not just field by field: a mapper
     // that re-derived the removed fields here would put them back in the
     // cockpit's hands and let a component believe they arrive on the wire.
     // `filename` IS on the list — it came back to the wire because the preview
     // has to read an extension somewhere — and is on it exactly once.
     expect(Object.keys(toTaskArtifact(wireArtifact({}))).sort()).toEqual([
+      "attachmentId",
       "createdBy",
       "createdTs",
       "description",

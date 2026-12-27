@@ -6,6 +6,7 @@ import type {
   ChatMessage,
   ResumeRosterMemberView,
 } from "../api/adapter";
+import { DeletedFile } from "./DeletedFile";
 import { Markdown } from "./Markdown";
 import { ChevronDownIcon, ChevronRightIcon, ClockIcon } from "./icons";
 // 🔴 This component draws itself with the `.mp-resume__*` block, so it OWNS
@@ -177,10 +178,12 @@ export function ChatRow({
   m,
   t,
   msg,
+  onRestored,
 }: {
   m: ChatMessage;
   t: ReturnType<typeof useI18n>["t"];
   msg: ReturnType<typeof useI18n>["msg"];
+  onRestored?: () => void;
 }) {
   const r = t.mp.resumeSummary;
   const card = m.card ?? null;
@@ -337,11 +340,21 @@ export function ChatRow({
           <span className="mp-resume__generatedlabel">
             {r.cardAttachmentsLabel}
           </span>{" "}
-          {m.attachments.map((a) => (
-            <code className="mp-resume__partyid" key={a.id}>
-              {a.filename !== "" ? a.filename : a.id}
-            </code>
-          ))}
+          {m.attachments.map((a) =>
+            a.deleted ? (
+              <DeletedFile
+                key={a.id}
+                attachmentId={a.id}
+                filename={a.filename !== "" ? a.filename : a.id}
+                deletion={a.deleted}
+                onRestored={onRestored}
+              />
+            ) : (
+              <code className="mp-resume__partyid" key={a.id}>
+                {a.filename !== "" ? a.filename : a.id}
+              </code>
+            ),
+          )}
         </div>
       )}
       {card && (
@@ -750,7 +763,13 @@ export function ResumeSummaryCard({ agentId }: { agentId: string }) {
                       </div>
                     )}
                     {state.data.chat.map((m) => (
-                      <ChatRow key={m.id} m={m} t={t} msg={msg} />
+                      <ChatRow
+                        key={m.id}
+                        m={m}
+                        t={t}
+                        msg={msg}
+                        onRestored={() => runFetch(agentId)}
+                      />
                     ))}
                   </>
                 )}

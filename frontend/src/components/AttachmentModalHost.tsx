@@ -3,19 +3,23 @@
 // the serve route wants the token this page holds, and the token must not be
 // written into an address.
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { api } from "../api";
+import type { AttachmentDeletion } from "../api/adapter";
 import { authedAttachmentUrl } from "../api/http";
 import { AttachmentOpenerContext, type AttachmentOpener } from "../hooks/useAttachmentOpener";
 import { attachmentMimeForName } from "../lib/attachmentMime";
 import type { AttachmentLink } from "../lib/attachmentLink";
 import type { DocCommentTarget } from "../lib/docComments";
 import { contentKindOf, isTextKind } from "../lib/contentKind";
+import { DeletedFile } from "./DeletedFile";
 import { MarkdownPreviewOverlay } from "./MarkdownPreviewOverlay";
 
 const OCTET_STREAM = "application/octet-stream";
 
 type Opened = AttachmentLink & { name: string };
+type Deleted = { for: Opened; filename: string; deletion: AttachmentDeletion };
 
 function sameTarget(a: DocCommentTarget | undefined, b: DocCommentTarget | undefined): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
@@ -37,8 +41,26 @@ export function AttachmentModalHost({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState<Opened | null>(null);
   // The link text is a name only when it ends in a known extension; an image
   // comment's link text is the image's alt, so the server is asked instead.
+  const [reads, setReads] = useState(0);
   const [probed, setProbed] = useState<{ attachmentId: string; mime: string } | null>(null);
   const [comments, setComments] = useState<{ for: Opened; target?: DocCommentTarget } | null>(null);
+  const [deleted, setDeleted] = useState<Deleted | null>(null);
+  const shownRef = useRef<Opened | null>(null);
+  shownRef.current = open;
+
+  // A link says nothing about its file, and a deleted one only fails to load:
+  // the server is asked which of the two it was.
+  const askWhetherDeleted = useCallback((link: Opened) => {
+    api
+      .listAttachmentUses([link.attachmentId])
+      .then(([file]) => {
+        if (file?.deleted && shownRef.current === link) {
+          setDeleted({ for: link, filename: file.filename, deletion: file.deleted });
+        }
+      })
+      .catch((e) => console.warn("AttachmentModalHost: deletion lookup failed", e));
+  }, []);
+
   const value = useMemo<AttachmentOpener>(
     () =>
       ({ docComments, ...link }) => {
@@ -61,9 +83,11 @@ export function AttachmentModalHost({ children }: { children: ReactNode }) {
     if (open === null || !needsProbe) return;
     let alive = true;
     const { attachmentId } = open;
+    setProbed(null);
     servedMime(open.url)
       .catch((e) => {
         console.warn("AttachmentModalHost: type probe failed", e);
+        if (alive) askWhetherDeleted(open);
         return OCTET_STREAM;
       })
       .then((mime) => {
@@ -72,23 +96,45 @@ export function AttachmentModalHost({ children }: { children: ReactNode }) {
     return () => {
       alive = false;
     };
-  }, [open, needsProbe]);
+  }, [open, needsProbe, askWhetherDeleted]);
 
   const probedMime = probed !== null && probed.attachmentId === open?.attachmentId ? probed.mime : null;
   const mime = needsProbe ? probedMime ?? undefined : nameMime;
+
+  const gone = deleted !== null && deleted.for === open ? deleted : null;
+
+  // A new object for the same link: everything about it is read again.
+  const reopen = (link: Opened) => {
+    const again = { ...link };
+    setOpen(again);
+    setComments((prev) => prev && { ...prev, for: again });
+    setReads((n) => n + 1);
+  };
 
   return (
     <AttachmentOpenerContext.Provider value={value}>
       {children}
       {open !== null && (
         <MarkdownPreviewOverlay
-          key={open.attachmentId}
+          key={`${open.attachmentId}:${reads}`}
           title={open.name}
           url={open.url}
           attachmentId={open.attachmentId}
           mime={mime}
           typePending={needsProbe && probedMime === null}
           docComments={comments?.for === open ? comments.target : undefined}
+          canDelete
+          onLoadFailed={() => askWhetherDeleted(open)}
+          replacement={
+            gone === null ? undefined : (
+              <DeletedFile
+                attachmentId={open.attachmentId}
+                filename={gone.filename || open.name}
+                deletion={gone.deletion}
+                onRestored={() => reopen(open)}
+              />
+            )
+          }
           onClose={() => setOpen(null)}
         />
       )}

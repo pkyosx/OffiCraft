@@ -40,6 +40,7 @@ import { api } from "../api";
 import { useFailedReadWatch } from "./useFailedReadWatch";
 import { ApiError } from "../api/errors";
 import { createDeltaSink } from "../lib/deltaSink";
+import { watchFailedReads } from "../lib/failedReads";
 import { OWNER_ID } from "../lib/ownerUnread";
 import { openLatches } from "../lib/conversationLatches";
 import type { LatchRelease } from "../lib/conversationLatches";
@@ -435,6 +436,23 @@ async function backfillSeam(
       "the thread may be missing messages in the middle",
   );
   return { filled, joined: false };
+}
+
+/** Read the held rows of `ids` again, wherever in the thread they sit. */
+async function rereadHeld(
+  withId: string,
+  held: readonly ChatMessage[],
+  ids: ReadonlySet<string>,
+): Promise<ChatMessage[]> {
+  const pending = new Set(ids);
+  const rows: ChatMessage[] = [];
+  for (const m of [...held].reverse()) {
+    if (!pending.has(m.id)) continue;
+    const page = await api.listChatWindow(withId, { endId: m.id }, CHAT_WALK_PAGE_SIZE);
+    for (const r of page) pending.delete(r.id);
+    rows.push(...page);
+  }
+  return rows;
 }
 
 // Reconcile a refetched NEWEST page into the existing thread: messages the
@@ -1130,6 +1148,25 @@ export function useChat(
       return d.names.id !== undefined && coveredIdsRef.current.delete(d.names.id);
     };
 
+    const changedRows = new Set<string>();
+    let changedReadsSent = 0;
+    const changedReads = watchFailedReads(() => rereadChangedRows());
+    const rereadChangedRows = () => {
+      const order = ++changedReadsSent;
+      changedReads
+        .land(rereadHeld(withId, view.current().messages, changedRows), (rows) => {
+          if (!alive) return;
+          // An older answer leaves them named: the read after it may still fail.
+          if (order === changedReadsSent) changedRows.clear();
+          const fresh = new Map(rows.map((m) => [m.id, m]));
+          void view.mergeHistory((prev) => ({
+            ...prev,
+            messages: prev.messages.map((m) => fresh.get(m.id) ?? m),
+          }));
+        })
+        .catch((e) => console.warn("useChat: re-reading changed messages failed", e));
+    };
+
     const unsubscribe = api.subscribeEvents(
       createDeltaSink((batch) => {
         if (![...batch.topics].some((t) => CHAT_TOPICS.has(t))) return;
@@ -1147,13 +1184,23 @@ export function useChat(
         // chat_read topic, already established above) forces the load through
         // exactly when we owe one. It re-fetches the SAME newest page the lost
         // load wanted; it is not a history re-pull.
-        const uncovered = chats
-          .filter((d) => touchesThisThread(d.names))
-          .filter((d) => !coveredBySend(d));
+        const ours = chats.filter((d) => touchesThisThread(d.names));
+        // Until its POST returns, a send covers every event, and its re-read
+        // reaches the newest page only: a held row an event names is not its own.
+        const sendUnnamed = [...sendsRef.current].some((send) => send.id === null);
+        const uncovered = ours.filter((d) => !coveredBySend(d));
         const ourChat =
           conv.latches.isHeld("loadStale") ||
           (batch.topics.has("chat") && (chats.length === 0 || uncovered.length > 0));
         if (ourChat) load();
+        // An attachment is deleted or restored in messages of any age, and
+        // `load` reads the newest page only.
+        const held = view.current().messages;
+        for (const d of sendUnnamed ? ours : uncovered) {
+          const row = held.find((m) => m.id === d.names.id);
+          if (row && row.attachments.length > 0 && d.deletedTs === undefined) changedRows.add(row.id);
+        }
+        if (changedRows.size > 0) rereadChangedRows();
         // `peerLastReadTs` is the PEER's watermark and nothing else, so only a
         // read whose READER is the peer can move it. Our own read echo names US
         // as the reader — re-pulling the receipts for it is the second half of
@@ -1172,6 +1219,7 @@ export function useChat(
     return () => {
       alive = false;
       loadRef.current = null;
+      changedReads.stop();
       unsubscribe();
     };
   }, [withId, refetchReads, conv, settleFirstLoad]);

@@ -152,6 +152,7 @@ describe("產物註解送給任務負責人", () => {
     ...ARTIFACT,
     kind: "file",
     url: "/api/chat/attachment/att-ffffffffffff",
+    attachmentId: "att-ffffffffffff",
     name: "週報",
     filename: "weekly.md",
     mime: "text/markdown",

@@ -115,6 +115,19 @@ export interface Messages {
   // ── secrets ──
   secretCopyId: (secretId: string) => string;
   secretDeleteConfirmBody: (name: string) => string;
+  // ── deleting attachments ──
+  fileDeleteSelected: (n: number) => string;
+  fileDeleteLimit: (max: number) => string;
+  fileDeleteTitleOne: (filename: string) => string;
+  fileDeleteTitleMany: (n: number) => string;
+  fileDeleteChat: (use: { a: string; b: string; at: string; messageDeleted: boolean }) => string;
+  fileDeleteReplyCard: (summary: string, side: "question" | "answer") => string;
+  fileDeleteTask: (use: { taskId: string; title: string; version: "current" | "earlier" }) => string;
+  fileDeleteKept: (filename: string) => string;
+  fileDeleteFailed: (reason: string) => string;
+  /** `date` null: the time to restore it is over. */
+  fileDeleted: (date: string | null) => string;
+  fileRestore: (filename: string) => string;
   sharedDocCopyId: (docId: string) => string;
   sharedDocDeleteConfirmBody: (name: string) => string;
   sharedDocListedCount: (n: number) => string;
@@ -297,6 +310,7 @@ export function makeMessages(t: Dict, language: Lang): Messages {
   const login = t.login;
   const replies = t.replies;
   const chat = t.chat;
+  const file = t.fileDelete;
   const mp = t.mp;
   const sched = t.mp.schedmsg;
   const resume = t.mp.resumeSummary;
@@ -589,6 +603,30 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     secretCopyId: (secretId) => `${t.secrets.copyIdLabel} ${secretId}`,
     secretDeleteConfirmBody: (name) =>
       `${t.secrets.deleteConfirmLead}${name}${t.secrets.deleteConfirmTail}`,
+    fileDeleteSelected: (n) => `${file.selectedLead}${n}${file.selectedTail}`,
+    fileDeleteLimit: (max) => `${file.limitLead}${max}${file.limitTail}`,
+    fileDeleteTitleOne: (filename) => `${file.titleOneLead}${filename}${file.titleOneTail}`,
+    fileDeleteTitleMany: (n) => `${file.titleManyLead}${n}${file.titleManyTail}`,
+    fileDeleteChat: ({ a, b, at, messageDeleted }) => {
+      const gap = language !== "zh" || /[A-Za-z0-9]$/.test(a) ? " " : "";
+      const comma = language === "zh" ? "，" : ", ";
+      return (
+        `${file.chatLead}${a}${gap}${file.chatAnd} ${b}${comma}${at}` +
+        (messageDeleted ? file.chatMessageDeleted : "")
+      );
+    },
+    fileDeleteReplyCard: (summary, side) =>
+      `${file.replyCardLead}${summary}${side === "answer" ? file.replyCardAnswer : ""}`,
+    fileDeleteTask: ({ taskId, title, version }) =>
+      `${file.taskLead}${taskId}${file.taskTitleLead}${title}${file.taskTitleTail}` +
+      `${version === "earlier" ? file.taskEarlier : file.taskCurrent}`,
+    fileDeleteKept: (filename) => `${file.keptLead}${filename}`,
+    fileDeleteFailed: (reason) => `${file.failed}${sp}${reason || file.failedRetry}`,
+    fileDeleted: (date) =>
+      date === null
+        ? file.deleted
+        : `${file.deleted} · ${file.restorableLead}${date}${file.restorableTail}`,
+    fileRestore: (filename) => `${file.restore} ${filename}`,
     sharedDocCopyId: (docId) => `${t.sharedDocs.copyIdLabel} ${docId}`,
     sharedDocDeleteConfirmBody: (name) =>
       `${t.sharedDocs.deleteConfirmLead}${name}${t.sharedDocs.deleteConfirmTail}`,

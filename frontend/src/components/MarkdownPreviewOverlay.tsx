@@ -71,6 +71,7 @@ import { useShareHref } from "../hooks/useShareHref";
 import type { DiffParams } from "../lib/diffLink";
 import { useEscapeLayer } from "../lib/useEscapeLayer";
 import { DiffScreen } from "./DiffScreen";
+import { AttachmentDeleteDialog } from "./AttachmentDeleteDialog";
 import { ShareLinkButton } from "./ShareLinkButton";
 import { DocCommentPanel } from "./DocComments";
 import type { DocCommentTarget } from "../lib/docComments";
@@ -88,6 +89,7 @@ import {
   ExternalLinkIcon,
   FileTextIcon,
   PencilIcon,
+  TrashIcon,
 } from "./icons";
 import { JumpToMessageIcon } from "./replyCardActionIcons";
 
@@ -174,6 +176,12 @@ type MarkdownPreviewOverlayProps = {
       /** The caller is still finding out what `mime` is: show the loading
        * state and fetch nothing until it says. */
       typePending?: boolean;
+      /** Offers 刪除檔案. Not for a file of the Collection: it is deleted there. */
+      canDelete?: boolean;
+      /** The bytes, or the link to them, could not be read. */
+      onLoadFailed?: () => void;
+      /** Shown in place of the file, and of every control that needs its bytes. */
+      replacement?: ReactNode;
       source?: never;
       trailing?: never;
       imageSrc?: never;
@@ -187,6 +195,9 @@ type MarkdownPreviewOverlayProps = {
       trailing?: ReactNode;
       url?: never;
       typePending?: never;
+      canDelete?: never;
+      onLoadFailed?: never;
+      replacement?: never;
       /** No blob, so no share link: there is nothing for a link to point at. */
       attachmentId?: never;
       mime?: never;
@@ -201,6 +212,9 @@ type MarkdownPreviewOverlayProps = {
       imageSrc: string;
       url?: never;
       typePending?: never;
+      canDelete?: never;
+      onLoadFailed?: never;
+      replacement?: never;
       attachmentId?: never;
       mime?: never;
       docComments?: never;
@@ -218,6 +232,9 @@ type MarkdownPreviewOverlayProps = {
       diffParams: DiffParams;
       url?: never;
       typePending?: never;
+      canDelete?: never;
+      onLoadFailed?: never;
+      replacement?: never;
       attachmentId?: never;
       mime?: never;
       docComments?: never;
@@ -238,6 +255,9 @@ export function MarkdownPreviewOverlay({
   diffParams,
   docComments,
   typePending,
+  canDelete,
+  onLoadFailed,
+  replacement,
   source: inlineSource,
   trailing,
   onEdit,
@@ -247,6 +267,8 @@ export function MarkdownPreviewOverlay({
   const { t } = useI18n();
   const [fetched, setFetched] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const readable = replacement === undefined;
   // WHAT THE TYPE DETECTION ASKS, and it is deliberately not `title`: it reads
   // a file EXTENSION whenever the mime cannot answer, and `title` is a display
   // name that need not carry one. `filename` when the caller separated the two,
@@ -288,6 +310,11 @@ export function MarkdownPreviewOverlay({
     inlineInBrowser,
     "MarkdownPreviewOverlay",
   );
+  const onLoadFailedRef = useRef(onLoadFailed);
+  onLoadFailedRef.current = onLoadFailed;
+  useEffect(() => {
+    if (failed || shareFailed) onLoadFailedRef.current?.();
+  }, [failed, shareFailed]);
   const framed = html || (pdf && typeof shareHref === "string");
   // The text to render. An inline source is authoritative and synchronous — it
   // never passes through the loading/error states, which only describe a fetch.
@@ -301,6 +328,7 @@ export function MarkdownPreviewOverlay({
     url !== undefined &&
     !image &&
     !typePending &&
+    readable &&
     (previewableText || html);
   const [commenting, setCommenting] = useState(false);
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -666,7 +694,9 @@ export function MarkdownPreviewOverlay({
       }
       ref={bodyRef}
     >
-      {image && imageBytes !== undefined ? (
+      {!readable ? (
+        <div className="md-preview__status">{replacement}</div>
+      ) : image && imageBytes !== undefined ? (
         <div
           className={
             "md-preview__image-wrap" +
@@ -699,6 +729,7 @@ export function MarkdownPreviewOverlay({
             alt={title || t.chat.imageAlt}
             draggable={false}
             onLoad={measureFit}
+            onError={onLoadFailed}
             style={zoomedSize}
           />
         </div>
@@ -737,12 +768,12 @@ export function MarkdownPreviewOverlay({
     <PreviewShell
       title={title}
       frame={framed}
-      hasZoomControls={image && imageBytes !== undefined}
+      hasZoomControls={readable && image && imageBytes !== undefined}
       onClose={onClose}
       closeLabel={t.chat.mdPreview.close}
       headerExtra={
         <>
-          {image && imageBytes !== undefined && (
+          {readable && image && imageBytes !== undefined && (
             <div className="md-preview__zoom" role="group" aria-label={t.chat.mdPreview.zoomControls}>
               <button
                 type="button"
@@ -851,7 +882,7 @@ export function MarkdownPreviewOverlay({
           {/* Share needs a STORED blob id. Download only needs bytes, so it
            * also serves a staged `imageSrc`. An inline text source has
            * neither — nothing is fabricated for it. */}
-          {attachmentId !== undefined && (
+          {readable && attachmentId !== undefined && (
             <ShareLinkButton
               key={attachmentId}
               name={title}
@@ -865,7 +896,7 @@ export function MarkdownPreviewOverlay({
            * sitting in another tab's address bar.
            * Present only when the browser would show the file rather than
            * download it (see `inlineInBrowser`). */}
-          {typeof shareHref === "string" && (
+          {readable && typeof shareHref === "string" && (
             <a
               /* ⚠️ NOT `md-preview__download`. Four existing tests reach for
                * the download link as `querySelector("a.md-preview__download")`
@@ -885,7 +916,7 @@ export function MarkdownPreviewOverlay({
           )}
           {/* Download — the SECOND action, distinct from preview: the authed
            * blob URL (or the staged data: URI) with a download attribute. */}
-          {downloadHref !== undefined && (
+          {readable && downloadHref !== undefined && (
             <a
               className="md-preview__download"
               href={downloadHref}
@@ -895,6 +926,27 @@ export function MarkdownPreviewOverlay({
             >
               <DownloadIcon size={14} />
             </a>
+          )}
+          {readable && canDelete && !typePending && (
+            <button
+              type="button"
+              className="md-preview__download md-preview__delete"
+              data-testid="md-preview-delete"
+              aria-label={t.fileDelete.deleteFile}
+              data-hint={t.fileDelete.deleteFile}
+              aria-haspopup="dialog"
+              onClick={() => setConfirmingDelete(true)}
+            >
+              <TrashIcon size={14} />
+            </button>
+          )}
+          {confirmingDelete && attachmentId !== undefined && (
+            <AttachmentDeleteDialog
+              files={[{ id: attachmentId, filename: title }]}
+              onClose={() => setConfirmingDelete(false)}
+              onLeave={onClose}
+              onDeleted={onClose}
+            />
           )}
         </>
       }
