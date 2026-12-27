@@ -225,6 +225,10 @@ type apiServer struct {
 	// diskCleanupAsks: POST /api/machines/{machine_id}/disk-cleanup/ask-assistant,
 	// one subject per machine.
 	diskCleanupAsks assistantAsks
+
+	// loreCleanupAsks: POST /api/lore/cleanup/ask-assistant.
+	loreCleanupAsks assistantAsks
+
 	// channelAutoEnforceMu: two browsers joining at once turn enforce mode on
 	// once; a second turn-on would void the token the first was handed.
 	channelAutoEnforceMu txguard.Mutex

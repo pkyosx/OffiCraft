@@ -375,6 +375,18 @@ func apiTestBuiltinTaskManualRows(capChars int) []any {
 			"is_seed":          true,
 			"is_default":       true,
 		},
+		map[string]any{
+			"type_key":         "builtin-lore-cleanup",
+			"display_name":     "Tidy up lore",
+			"purpose":          "Move the lore that members have collected for a scope (everyone, a member or a task manual) into the documents they always read, and retire what is no longer needed. One at a time: if a task of this kind is open, continue it instead of creating another.",
+			"fields":           []any{},
+			"assignee":         map[string]any{"kind": "staff", "member_id": "mira"},
+			"sop_md_chars":     14897,
+			"sop_md_cap_chars": capChars,
+			"updated_ts":       0,
+			"is_seed":          true,
+			"is_default":       true,
+		},
 	}
 }
 
@@ -499,7 +511,7 @@ func TestHandleListTaskManualsApiTaskManualsGet(t *testing.T) {
 
 		// 角色設計 sorts after the English built-in names, so the edited row moves to the end.
 		shipped := apiTestBuiltinTaskManualRows(37500)
-		edited := []any{shipped[0], shipped[1], shipped[3], map[string]any{
+		edited := []any{shipped[0], shipped[1], shipped[3], shipped[4], map[string]any{
 			"type_key":         "builtin-role-design",
 			"display_name":     "角色設計",
 			"purpose":          "Create a new role, or adjust an existing role's Duty and Insight.",

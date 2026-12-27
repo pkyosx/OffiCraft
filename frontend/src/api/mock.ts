@@ -24,6 +24,7 @@ import type {
   ConsolePageView,
   ChannelMigrationAskOutcome,
   DiskCleanupAskOutcome,
+  LoreCleanupAskOutcome,
   BrowserChannelKeyView,
   SecretView,
   PasskeyView,
@@ -1291,6 +1292,17 @@ const MOCK_TASK_MANUAL_SEEDS: readonly StoredTaskManual[] = [
     fields: [{ name: "manual_name", required: true, isKey: true }],
     sopMd: "# 任務手冊基本定義\n\n（mock 內建手冊）\n",
     assignee: null,
+    updatedTs: 0,
+    isSeed: true,
+    isDefault: true,
+  },
+  {
+    typeKey: "builtin-lore-cleanup",
+    displayName: "Tidy up lore",
+    purpose: "Move the lore that members have collected for a scope (everyone, a member or a task manual) into the documents they always read, and retire what is no longer needed. One at a time: if a task of this kind is open, continue it instead of creating another.",
+    fields: [],
+    sopMd: "# 整理傳承\n\n（mock 內建手冊）\n",
+    assignee: { kind: "staff", memberId: "mira" },
     updatedTs: 0,
     isSeed: true,
     isDefault: true,
@@ -3473,6 +3485,8 @@ let mockChannelStatus = structuredClone(MOCK_WIRE_CHANNEL_STATUS);
 let mockChannelAskSent = false;
 /** The measurement each machine's last disk-cleanup message named. */
 let mockDiskCleanupAsked = new Map<string, number>();
+/** The pinned and active entries as the last lore-cleanup message found them. */
+let mockLoreCleanupAsked = "";
 
 const MOCK_WIRE_SIGNING_KEYS: WireSigningKeys["keys"] = [
   { key_id: "k-a1b2c3d4e5f60718", created_ts: 0, is_signing: true },
@@ -7359,6 +7373,19 @@ const mockApiImpl = {
     return toConsolePage(mockChannelStatus.console_page!);
   },
 
+  async askLoreCleanupAssistant(): Promise<LoreCleanupAskOutcome> {
+    const refuse = (message: string) => mockApiError("http 409 for POST /api/lore/cleanup/ask-assistant", 409, message);
+    const live = mockLoreEntries.filter((e) => e.state !== "retired");
+    if (live.length === 0) throw refuse("there is no lore to tidy up");
+    const asked = JSON.stringify(live);
+    if (asked === mockLoreCleanupAsked) return "already_sent";
+    if (!wireMembers.some((m) => m.id === "mira" && m.roster_status !== "removed")) {
+      throw refuse("there is no assistant (mira) on the roster to ask");
+    }
+    mockLoreCleanupAsked = asked;
+    return "sent";
+  },
+
   async askChannelMigrationAssistant(): Promise<ChannelMigrationAskOutcome> {
     if (mockChannelStatus.migration_complete) return "not_needed";
     if (mockChannelAskSent) return "already_sent";
@@ -9485,6 +9512,7 @@ export function __resetMock(): void {
   mockChannelStatus = structuredClone(MOCK_WIRE_CHANNEL_STATUS);
   mockChannelAskSent = false;
   mockDiskCleanupAsked = new Map();
+  mockLoreCleanupAsked = "";
   mockSecrets = structuredClone(MOCK_WIRE_SECRETS);
   mockSharedDocs = structuredClone(MOCK_WIRE_SHARED_DOCS);
   mockSharedDocVersions = structuredClone(MOCK_WIRE_SHARED_DOC_VERSIONS);

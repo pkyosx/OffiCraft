@@ -36,6 +36,7 @@ import type {
   ConsolePageView,
   ChannelMigrationAskOutcome,
   DiskCleanupAskOutcome,
+  LoreCleanupAskOutcome,
   BrowserChannelKeyView,
   SecretView,
   PasskeyView,
@@ -2936,6 +2937,10 @@ export const httpApi: Api = {
 
   async setConsolePage(enabled: boolean): Promise<ConsolePageView> {
     return toConsolePage(unwrap(await client.POST("/api/channel/console-page", { body: { enabled } })));
+  },
+
+  async askLoreCleanupAssistant(): Promise<LoreCleanupAskOutcome> {
+    return unwrap(await client.POST("/api/lore/cleanup/ask-assistant")).outcome;
   },
 
   async askChannelMigrationAssistant(): Promise<ChannelMigrationAskOutcome> {

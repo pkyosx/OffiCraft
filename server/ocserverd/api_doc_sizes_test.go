@@ -48,6 +48,10 @@ func apiBuiltinManualSizeRows(capChars int) []any {
 			"type_key": "builtin-task-manual-design",
 			"sop":      map[string]any{"size_chars": 12337, "cap_chars": capChars},
 		},
+		map[string]any{
+			"type_key": "builtin-lore-cleanup",
+			"sop":      map[string]any{"size_chars": 14897, "cap_chars": capChars},
+		},
 	}
 }
 
@@ -101,6 +105,10 @@ func TestHandlePeekDocSizesApiDocSizesGet(t *testing.T) {
 				map[string]any{
 					"type_key": "builtin-task-manual-design",
 					"sop":      map[string]any{"size_chars": 12337, "cap_chars": 37500},
+				},
+				map[string]any{
+					"type_key": "builtin-lore-cleanup",
+					"sop":      map[string]any{"size_chars": 14897, "cap_chars": 37500},
 				},
 				map[string]any{
 					"type_key": "crate",
@@ -163,6 +171,10 @@ func TestHandlePeekDocSizesApiDocSizesGet(t *testing.T) {
 				map[string]any{
 					"type_key": "builtin-task-manual-design",
 					"sop":      map[string]any{"size_chars": 12337, "cap_chars": 30000},
+				},
+				map[string]any{
+					"type_key": "builtin-lore-cleanup",
+					"sop":      map[string]any{"size_chars": 14897, "cap_chars": 30000},
 				},
 				map[string]any{
 					"type_key": "crate",

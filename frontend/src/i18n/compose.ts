@@ -101,6 +101,9 @@ export interface Messages {
   loreHighlightLoadFailed: (id: string) => string;
   loreLegendFit: (fitted: number, count: number) => string;
   loreScopeChanged: (entryId: string, scope: string) => string;
+  loreCleanupAbout: (assistant: string) => string;
+  /** assistantAskSent's last sentence. */
+  loreCleanupNext: (assistant: string) => string;
   loreStagedChanges: (n: number) => string;
   loreStagedFailed: (failed: { id: string; reason: string }[]) => string;
   loreStagedRevertTo: (stored: string) => string;
@@ -250,9 +253,8 @@ export interface Messages {
   assistantAskAlreadySent: (assistant: string, action: string, reason: string) => string;
   assistantAskFailed: (reason: string) => string;
   // ── profile menu › end-to-end protection › channel encryption ──
-  channelAskAssistant: (assistant: string) => string;
-  channelAskSent: (assistant: string) => string;
-  channelAskAlreadySent: (assistant: string) => string;
+  /** assistantAskSent's last sentence. */
+  channelAskNext: (assistant: string) => string;
   // ── diff ──
   diffTooLarge: (lines: number) => string;
 }
@@ -551,6 +553,8 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     loreHighlightMissing: (id) => `${t.lore.highlightMissingLead}${id}${t.lore.highlightMissingTail}`,
     loreHighlightLoadFailed: (id) => `${t.lore.highlightFailedLead}${id}${t.lore.highlightFailedTail}`,
     loreLegendFit: (fitted, count) => `${num(fitted)}/${num(count)}`,
+    loreCleanupAbout: (assistant) => `${t.lore.cleanupAboutLead}${assistant}${t.lore.cleanupAboutTail}`,
+    loreCleanupNext: (assistant) => `${assistant}${t.lore.cleanupNextTail}`,
     loreScopeChanged: (entryId, scope) =>
       `${entryId}${t.lore.scopeChangedMid}${scope}${t.lore.scopeChangedTail}`,
     loreStagedChanges: (n) =>
@@ -891,9 +895,7 @@ export function makeMessages(t: Dict, language: Lang): Messages {
       return `${action}${gap}${a.alreadySentLead}${assistant}${tail}`;
     },
     assistantAskFailed: (reason) => `${t.assistantAsk.failedLead}${reason}`,
-    channelAskAssistant: (assistant) => `${ch.askAssistantLead}${assistant}${ch.askAssistantTail}`,
-    channelAskSent: (assistant) => `${ch.askSentLead}${assistant}${ch.askSentMid}${assistant}${ch.askSentTail}`,
-    channelAskAlreadySent: (assistant) => `${ch.askAlreadySentLead}${assistant}${ch.askAlreadySentTail}`,
+    channelAskNext: (assistant) => `${ch.askNextLead}${assistant}${ch.askNextTail}`,
   };
   return messages;
 }
