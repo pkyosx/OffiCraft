@@ -1069,25 +1069,30 @@ func ensureFirstRunClaimToken(d *DAL, passwordSet bool, logf func(string)) (stri
 const envNewPassword = "OC_NEW_PASSWORD"
 
 func openAuthDAL(name string, env func(string) string, out io.Writer) (d *DAL, auth authSettings, done func(), rc int) {
+	d, auth, _, done, rc = openStationDAL(name, env, out)
+	return d, auth, done, rc
+}
+
+func openStationDAL(name string, env func(string) string, out io.Writer) (d *DAL, auth authSettings, cfg Config, done func(), rc int) {
 	done = func() {}
 	cfg, dsn, rc := announceResolution(name, env, out)
 	if rc != 0 {
-		return nil, auth, done, rc
+		return nil, auth, cfg, done, rc
 	}
 	dbPath, ok := sqliteFilePath(dsn)
 	if !ok {
 		fmt.Fprintf(out, "[ocserverd] FATAL: %s supports sqlite DSNs only for now (got %q)\n", name, dsn)
-		return nil, auth, done, 1
+		return nil, auth, cfg, done, 1
 	}
 	if err := requireCurrentSchema(dbPath); err != nil {
 		fmt.Fprintf(out, "[ocserverd] FATAL: %s: %v\n", name, err)
 		fmt.Fprintf(out, "[ocserverd] %s: nothing was changed. Start the server first (it creates or upgrades its database when it starts), then run this command again\n", name)
-		return nil, auth, done, 1
+		return nil, auth, cfg, done, 1
 	}
 	db, err := openSQLite(dbPath)
 	if err != nil {
 		fmt.Fprintf(out, "[ocserverd] FATAL: open %s: %v\n", dbPath, err)
-		return nil, auth, done, 1
+		return nil, auth, cfg, done, 1
 	}
 	done = func() { db.Close() }
 	d = NewDAL(db)
@@ -1096,9 +1101,9 @@ func openAuthDAL(name string, env func(string) string, out io.Writer) (d *DAL, a
 	})
 	if err != nil {
 		fmt.Fprintf(out, "[ocserverd] FATAL: load settings: %v\n", err)
-		return nil, auth, done, 1
+		return nil, auth, cfg, done, 1
 	}
-	return d, auth, done, 0
+	return d, auth, cfg, done, 0
 }
 
 // cmdSetPassword is the local seam the test harnesses (conformance/e2e) use to

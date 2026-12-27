@@ -82,6 +82,8 @@ systemctl --user restart com.officraft.serve.service
 - **Turn off two-factor authentication**: `~/.officraft/bin/ocserverd mfa-disable`. Until the server restarts, signing in still asks for a code.
 - **Delete all passkeys**: `~/.officraft/bin/ocserverd passkey-reset`. All passkeys are deleted immediately, without restarting the server; afterwards, sign in with your password. While encryption is enforced, a browser that has not joined then joins only with the password.
 
+For a second studio, run the program in that studio's folder, for example `~/.officraft-lab/bin/ocserverd`. The first line each command prints names the studio it acts on.
+
 These commands, and `claim-token`, `channel-enforce`, `channel-browser-reset` and `attachments-reset`, need a database that is ready for the installed version. If there is no database yet, or its format is older than the installed version, the command fails without changing anything and says why. Start the server first: it creates the database, or backs it up and upgrades it. Then run the command again. If the server cannot start because the upgrade fails, solve that first or go back to the previous version. A script of your own that sets the password before the server has ever started must run `~/.officraft/bin/ocserverd migrate` first.
 
 What to keep in mind about two-factor authentication and passkeys is in [Protect your studio](security.md).
@@ -300,8 +302,8 @@ The server could not use `channel-identity.key` from the folder of the database 
 
 **If the file is lost**, every machine and browser has to join again with a new server key:
 
-1. If encryption is enforced, stop enforcing it on the server host: `~/.officraft/bin/ocserverd channel-enforce off` (for a second studio, with its `OC_CONFIG`).
-2. On the server host, run `~/.officraft/bin/ocserverd channel-browser-reset --all` (with the same configuration). It revokes the key of every browser and every machine, so that no machine or browser depends on the old server key any more.
+1. If encryption is enforced, stop enforcing it on the server host: `~/.officraft/bin/ocserverd channel-enforce off` (for a second studio, run the program in that studio's folder, for example `~/.officraft-lab/bin/ocserverd`).
+2. On the server host, run `~/.officraft/bin/ocserverd channel-browser-reset --all` (the same program as in step 1). It revokes the key of every browser and every machine, so that no machine or browser depends on the old server key any more.
 3. If a damaged `channel-identity.key` is still in `~/.officraft/server/data/`, move it out of that folder: the server makes a new key only when the file is missing.
 4. Restart the server. It makes a new `channel-identity.key`.
 5. Reload the console in a browser that had joined. It shows "The console did not load", saying the station presented a key different from the one it remembers: press "I am sure the station's key was replaced: remove this browser from the encrypted channel" there and confirm. The browser then connects directly and joins with the new server key, after you sign in if asked. Do the same in every other browser that had joined.

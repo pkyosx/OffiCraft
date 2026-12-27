@@ -247,19 +247,37 @@ func (js joinedStation) turnOnThroughChannel(t *testing.T, owner string) string 
 }
 
 // hostCLI runs `ocserverd channel-enforce` against this station's database and
-// returns what it printed after the lines that say which station it opened.
+// returns what it printed about the switch. Its config names a port nothing
+// listens on, so the command does not wait and js.srv has not noticed the change
+// yet; TestCmdChannelEnforceWaitsForTheServer covers the wait.
 func (js joinedStation) hostCLI(t *testing.T, args ...string) string {
 	t.Helper()
-	cfg := filepath.Join(filepath.Dir(js.dbPath), "absent.toml")
-	env := envOf(map[string]string{envConfigPath: cfg, envDatabaseURL: "sqlite:///" + js.dbPath})
-	var out strings.Builder
-	if rc := cmdChannelEnforce(args, env, &out); rc != 0 {
-		t.Fatalf("channel-enforce %v: rc %d %s", args, rc, out.String())
+	rc, out := js.hostCLIOnPort(t, 1, args...)
+	if rc != 0 {
+		t.Fatalf("channel-enforce %v: rc %d %s", args, rc, out)
 	}
-	preamble := "[ocserverd] channel-enforce: config file = none (looked at " + cfg + ", from $OC_CONFIG)\n" +
-		"[ocserverd] channel-enforce: to point this run at a config file, set OC_CONFIG=/path/to/oc.toml; it is set now, " +
-		"but names a file that is not there, and while it is set ./oc.toml is not consulted. Without one, nothing is read " +
-		"from oc.toml — $OC_DATABASE_URL and the built-in defaults decide the rest.\n" +
+	if len(args) == 0 {
+		return out
+	}
+	rest, ok := strings.CutSuffix(out, noStationOnPort1Line)
+	if !ok {
+		t.Fatalf("channel-enforce %v: want the output to end with\n%s\ngot\n%s", args, noStationOnPort1Line, out)
+	}
+	return rest
+}
+
+const noStationOnPort1Line = "[ocserverd] channel-enforce: no station answers on port 1; if this station is not running, the setting applies at its next start\n"
+
+func (js joinedStation) hostCLIOnPort(t *testing.T, port int, args ...string) (int, string) {
+	t.Helper()
+	cfg := filepath.Join(t.TempDir(), "oc.toml")
+	if err := os.WriteFile(cfg, []byte(fmt.Sprintf("[server]\nport = %d\n", port)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	rc := cmdChannelEnforce(args, envOf(map[string]string{envConfigPath: cfg, envDatabaseURL: "sqlite:///" + js.dbPath}), &out)
+	preamble := "[ocserverd] channel-enforce: station     = not a station folder of this account — see the database below\n" +
+		"[ocserverd] channel-enforce: config file = " + cfg + " (from $OC_CONFIG)\n" +
 		"[ocserverd] channel-enforce: database    = " + js.dbPath + " (DSN sqlite:///" + js.dbPath + "), from $OC_DATABASE_URL\n"
 	rest, ok := strings.CutPrefix(out.String(), preamble)
 	if !ok {
@@ -267,7 +285,7 @@ func (js joinedStation) hostCLI(t *testing.T, args ...string) string {
 	}
 	// The first host command on a station whose ring predates it also records
 	// the pre-ring secret; it changes nothing the serve verifies with.
-	return strings.TrimPrefix(rest, "[ocserverd] settings: minted a fresh JWT signing secret into DB settings (new install)\n")
+	return rc, strings.TrimPrefix(rest, "[ocserverd] settings: minted a fresh JWT signing secret into DB settings (new install)\n")
 }
 
 func (js joinedStation) putAdminAgent(t *testing.T, id string) string {
@@ -970,9 +988,16 @@ func TestCmdChannelEnforce(t *testing.T) {
                  keys revoked; other browsers, members and machines stay
                  signed in
                  (only here, not in the console)
-Like every ocserverd subcommand it acts on the station whose configuration it
-reads: $OC_CONFIG, or ./oc.toml when unset. On a host with several stations, set
-OC_CONFIG to this station's configuration file.
+on and off return once the running server follows the new setting, normally
+after about 2 seconds. When no server answers they return at once, and the
+setting applies at the next start. Without the station's config file they do
+not know its port: they wait those 2 seconds and check nothing. They exit with
+3 when the setting is stored but the server does not follow it within 10
+seconds.
+Like every ocserverd subcommand it acts on the station it is installed in:
+~/.officraft-lab/bin/ocserverd acts on the station "lab". Set OC_CONFIG to a
+configuration file to choose another station. The first line of the output names
+the station.
 `
 		for _, arg := range []string{"--help", "-h"} {
 			var out strings.Builder

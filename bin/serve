@@ -2,7 +2,8 @@
 # officraft — zero-argument canonical start command (Go server).
 #
 # The production entry point is the Go implementation (ocserverd). Config
-# resolution: $OC_CONFIG when set, else repo-root oc.toml. The SPA-carrying
+# resolution: $OC_CONFIG when set, else server/oc.toml of the station this
+# clone is installed in, else repo-root oc.toml. The SPA-carrying
 # deploy binary is produced by bin/build into .deploy/ocserverd; fail loud when
 # it is missing so a broken deploy never silently serves nothing (the
 # autodeploy pipeline runs bin/build before restarting this service).

@@ -194,7 +194,7 @@ The server key fingerprint (a string computed from the server's public key, used
 ~/.officraft/bin/ocserverd channel-enforce on
 ```
 
-Run it with the same configuration the server runs with (for a second studio, the same `OC_CONFIG`); a running server follows within seconds. Unlike the console, it does not wait until everything has moved: it prints the machines that have not joined and are cut off, and the members that run on them. It also asks for no password: when new browsers cannot join with the password yet, it enforces encryption all the same and prints a warning with what to do. Running it while encryption is already enforced changes nothing and says so: the signing key stays and every credential keeps working. To make every credential issued so far stop working, run `ocserverd channel-enforce off` and then `ocserverd channel-enforce on`.
+For a second studio, run the program in that studio's folder, for example `~/.officraft-lab/bin/ocserverd` (see [Install, upgrade, and uninstall](install.md)). The command returns once the running server follows, normally after about 2 seconds. When no server answers, it returns at once, and the setting applies the next time the server starts. If it warns that the server did not follow, restart the server. Unlike the console, it does not wait until everything has moved: it prints the machines that have not joined and are cut off, and the members that run on them. It also asks for no password: when new browsers cannot join with the password yet, it enforces encryption all the same and prints a warning with what to do. Running it while encryption is already enforced changes nothing and says so: the signing key stays and every credential keeps working. To make every credential issued so far stop working, run `ocserverd channel-enforce off` and then `ocserverd channel-enforce on`.
 
 **Once encryption is enforced**:
 
@@ -211,7 +211,7 @@ Run it with the same configuration the server runs with (for a second studio, th
 ~/.officraft/bin/ocserverd channel-enforce off
 ```
 
-Run it with the same configuration the server runs with; a running server follows within seconds. Direct, unencrypted connections are accepted again; credentials that stopped working when encryption was enforced stay invalid. On a new installation, encryption is then no longer enforced automatically.
+Like `on`, it acts on the studio whose program you run and returns once the running server follows. Direct, unencrypted connections are accepted again; credentials that stopped working when encryption was enforced stay invalid. On a new installation, encryption is then no longer enforced automatically.
 
 If you allowed a console page on another web address, the command turns that page off too, removes the browsers that joined from it from the encrypted channel, and signs them out. Browsers that joined at your server's own address, machines, and members stay signed in.
 
@@ -349,7 +349,7 @@ If a phone or computer that had the console open is lost, revoke the browsers' k
 ~/.officraft/bin/ocserverd channel-browser-reset
 ```
 
-It revokes the encrypted-channel key of every browser; machine keys and your password stay. Run it with the same configuration the server runs with, then restart the server: until then, a live event connection those keys already have open keeps going, although every new request with them is refused. The next time a browser you still use loads the console, it shows "The console did not load", saying that the station no longer accepts its key; press "Join again". While encryption is not enforced, a browser whose sign-in is still valid joins again with a new key by itself, and otherwise when you sign in. While encryption is enforced, it joins by signing in with your password or a passkey on the sign-in page a browser that has not joined yet sees. When encryption is enforced and this station cannot join a browser by password yet, the command's output says so and how to let a browser in.
+It revokes the encrypted-channel key of every browser; machine keys and your password stay. For a second studio, run the program in that studio's folder. Then restart the server: until then, a live event connection those keys already have open keeps going, although every new request with them is refused. The next time a browser you still use loads the console, it shows "The console did not load", saying that the station no longer accepts its key; press "Join again". While encryption is not enforced, a browser whose sign-in is still valid joins again with a new key by itself, and otherwise when you sign in. While encryption is enforced, it joins by signing in with your password or a passkey on the sign-in page a browser that has not joined yet sees. When encryption is enforced and this station cannot join a browser by password yet, the command's output says so and how to let a browser in.
 
 If the lost device holds one of your passkeys, delete that passkey as well (Account security › Passkeys): while encryption is enforced, it can join a new browser on its own.
 
