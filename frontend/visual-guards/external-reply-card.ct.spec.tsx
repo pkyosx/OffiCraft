@@ -194,6 +194,7 @@ for (const engine of ["chromium", "@webkit"]) {
     /** The form is open and nothing was sent. */
     async function expectOnlyTheForm(cmp: Locator) {
       await expect(cmp.getByTestId("ask-status")).toHaveText("審核中");
+      for (const option of await cmp.getByTestId("reply-option").all()) await expect(option).toHaveAttribute("aria-pressed", "false");
       await cmp.page().waitForTimeout(PAST_OPENING_MS);
       await cmp.getByRole("button", { name: "取消" }).click();
       await expect(cmp.getByTestId("ask-your-answer")).toHaveText("你的回覆Remove");
@@ -223,28 +224,23 @@ for (const engine of ["chromium", "@webkit"]) {
         await page.mouse.dblclick(x, y);
         await expect(cmp.getByTestId("ask-status")).toHaveText("審核中");
         const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("button")?.textContent, [x, y]);
-        expect(under, "the press did land on an option").toBe("4Ask Bo");
+        expect(under, "the press did land on an option").toBe("Ask Bo");
         await expectOnlyTheForm(cmp);
       });
 
-      for (const [card, withOptions, under] of [
-        ["the option", true, "4Ask Bo"],
-        ["取消 on a card without options", false, "取消"],
-      ] as const) {
-        test(`width ${width}: a double click on 重新決定 whose second press is let go late does not take ${card}`, async ({ mount, page }) => {
-          await page.setViewportSize({ width, height: 900 });
-          const cmp = await mount(<ExternalAskChangeStory withOptions={withOptions} />);
-          const at = (await cmp.getByRole("button", { name: "重新決定" }).boundingBox())!;
-          const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
-          await page.mouse.click(x, y);
-          await page.mouse.down({ clickCount: 2 });
-          await page.waitForTimeout(PAST_OPENING_MS);
-          await page.mouse.up({ clickCount: 2 });
-          const landed = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("button")?.textContent, [x, y]);
-          expect(landed, "where the press landed").toBe(under);
-          await expectOnlyTheForm(cmp);
-        });
-      }
+      test(`width ${width}: a double click on 重新決定 whose second press is let go late does not take the option either`, async ({ mount, page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        const cmp = await mount(<ExternalAskChangeStory />);
+        const at = (await cmp.getByRole("button", { name: "重新決定" }).boundingBox())!;
+        const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+        await page.mouse.click(x, y);
+        await page.mouse.down({ clickCount: 2 });
+        await page.waitForTimeout(PAST_OPENING_MS);
+        await page.mouse.up({ clickCount: 2 });
+        const landed = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("button")?.textContent, [x, y]);
+        expect(landed, "where the press landed").toBe("Ask Bo");
+        await expectOnlyTheForm(cmp);
+      });
     }
   });
 }
@@ -288,17 +284,18 @@ for (const engine of ["chromium", "@webkit"]) {
 }
 
 for (const width of [320, 1280]) {
-  test(`width ${width}: the option of the answer being changed is painted as the others, before and while an answer is sent, with its tag inside`, async ({ mount, page }) => {
+  test(`width ${width}: the option of the answer being changed is painted as the others, with its tag inside`, async ({ mount, page }) => {
     await page.setViewportSize({ width, height: 900 });
     const cmp = await mount(<ExternalAskChangeStory />);
     await cmp.getByRole("button", { name: "重新決定" }).click();
     const options = cmp.getByTestId("reply-option");
     const paint = (option: Locator) =>
       option.evaluate((el) => {
-        const [box, num] = [getComputedStyle(el), getComputedStyle(el.querySelector(".reply-option__num")!)];
-        return [box.borderColor, box.backgroundColor, box.opacity, num.backgroundColor, num.color];
+        const mark = el.querySelector(".reply-option__mark")!;
+        const [box, ring, dot] = [getComputedStyle(el), getComputedStyle(mark), getComputedStyle(mark, "::after")];
+        return [box.borderColor, box.backgroundColor, box.opacity, ring.borderColor, dot.content];
       });
-    await expect(options.nth(1)).toHaveAccessibleName("2 Remove 目前");
+    await expect(options.nth(1)).toHaveAccessibleName("Remove 目前");
     await page.mouse.move(0, 0);
     await expect.poll(async () => await paint(options.nth(1))).toEqual(await paint(options.nth(0)));
     const inside = await options.nth(1).evaluate((el) => {
@@ -306,9 +303,6 @@ for (const width of [320, 1280]) {
       return tag.left > box.left && tag.right < box.right && tag.top > box.top && tag.bottom < box.bottom;
     });
     expect(inside).toBe(true);
-    // As ReplyOptionChips draws them while the answer is on its way.
-    await options.evaluateAll((els) => els.forEach((el) => el.classList.add("reply-option--static")));
-    expect(await paint(options.nth(1))).toEqual(await paint(options.nth(0)));
     expect(await measure(page)).toEqual({ overflow: 0, outside: [] });
   });
 }

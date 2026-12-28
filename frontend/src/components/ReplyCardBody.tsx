@@ -8,15 +8,12 @@
 // Three bodies, one per card state:
 //   ReplyCardWaitingBody  — the quick-reply chips (each tagged AI 建議 iff it
 //                           carries its OWN aiPick) + the typed ReplyComposer.
-//                           A MULTI card stages: ticking accumulates and ONE
-//                           send button submits the ticked options AND the
-//                           typed text as a single answer — and it OPENS with
-//                           the ai_pick options already ticked (owner
-//                           2026-08-31), which the owner un-ticks or adds to.
-//                           A SINGLE card does
-//                           NOT stage — one click on a chip IS the answer and
-//                           sends immediately (owner, card rc-06bc715358c2),
-//                           carrying whatever is already typed alongside it.
+//                           A click on a chip only STAGES it, and ONE send
+//                           button submits what is staged AND the typed text
+//                           as a single answer (owner). A MULTI card collects,
+//                           and OPENS with the ai_pick options already ticked
+//                           (owner), which the owner un-ticks or adds to; a
+//                           SINGLE card holds one and opens with none.
 //                           Answering is the only POSITIVE way out
 //                           (no close/skip control exists —
 //                           spec; 作廢 (owner/admin agent, and since T-1b88
@@ -127,29 +124,28 @@ import { unlinkMentions } from "../lib/mentionLinks";
 import type { PendingAttachment } from "../hooks/useAttachmentStaging";
 import { OutgoingFileChips, OutgoingSendState } from "./OutgoingAttachments";
 
-/** Add or remove `idx` from a MULTI card's staged selection. The result is kept
- * SORTED ASCENDING so the staged set is a function of WHICH chips are ticked and
- * not of the order they were ticked in.
+/** What is staged after a click on `idx`. A MULTI card collects, SORTED ASCENDING
+ * so that the set says WHICH chips are ticked and not in what order; a SINGLE card
+ * holds only the last one clicked.
  *
- * Multi only, by construction: a single card does not stage — its click answers
- * — so there is no single branch here to go stale.
- *
- * Un-ticking must stay reachable: "nothing circled" is the state the send button
- * refuses to send. */
-export function toggleSelection(selected: number[], idx: number): number[] {
+ * On both kinds a second click takes the option back: without that a single card
+ * could not go back to an answer in words alone. */
+export function toggleSelection(
+  selectMode: ReplyCard["selectMode"],
+  selected: number[],
+  idx: number,
+): number[] {
   if (selected.includes(idx)) return selected.filter((i) => i !== idx);
-  return [...selected, idx].sort((a, b) => a - b);
+  return selectMode === "multi" ? [...selected, idx].sort((a, b) => a - b) : [idx];
 }
 
 /** What a WAITING card starts with ticked: on a MULTI card, every option
  * carrying `ai_pick` — owner 2026-08-31: 「多選的時候，UI 應該要預設就先把我勾好
- * AI 建議的」. Nothing is sent by this; a tick on a multi card only stages, and
- * the owner un-ticks or adds to it before pressing send.
+ * AI 建議的」. Nothing is sent by this: the owner un-ticks or adds to it before
+ * pressing send.
  *
- * 🔴 SINGLE cards get an EMPTY set, unconditionally. A single card answers on
- * the click, so on that kind "pre-ticked" would have to mean "pre-sent" — the
- * ticked state is not something a single card can sit in at all. The `multi`
- * test below is the whole safety of that, which is why a test pins it.
+ * 🔴 SINGLE cards get an EMPTY set. An owner who only types his own answer would
+ * otherwise send the AI's option along with it.
  *
  * A multi card with no ai_pick anywhere starts empty, as it always did.
  *
@@ -427,6 +423,7 @@ export function ReplyOptionChips({
   selectedIdxs = [],
   currentIdxs = [],
   tagCurrent = true,
+  busy = false,
   onToggle,
 }: {
   card: Pick<ReplyCard, "options" | "selectMode">;
@@ -435,6 +432,8 @@ export function ReplyOptionChips({
   currentIdxs?: number[];
   /** False marks `currentIdxs` without calling it the standing answer. */
   tagCurrent?: boolean;
+  /** An answer is on its way: the chips take no click and look as they are. */
+  busy?: boolean;
   onToggle?: (idx: number) => void;
 }) {
   const { t } = useI18n();
@@ -461,40 +460,26 @@ export function ReplyOptionChips({
             data-testid="reply-option"
             data-option-idx={idx}
             data-selected={isSelected ? "true" : "false"}
-            // MULTI chips are checkboxes: ticking accumulates and the state
-            // persists on screen until the send, so `aria-checked` has
-            // something true to report. NEVER `aria-pressed` alongside — a
-            // toggle-button role and a checked role are two different promises
-            // about one widget.
-            //
-            // SINGLE chips are plain buttons. They used to be `role="radio"`
-            // inside a `radiogroup`, and that was a promise the card cannot
-            // keep: a single card ANSWERS on the click, so there is no
-            // "checked and not yet submitted" state for a radio to sit in —
-            // `aria-checked` would have read "false" for the whole life of the
-            // chip. A button that does something when pressed is what it is.
+            // MULTI chips are checkboxes. SINGLE chips are toggle buttons and not
+            // radios: a second click takes the option back, which a radio cannot
+            // do, and the arrow keys do not move between them. Never both
+            // attributes on one chip.
             role={pickable && multi ? "checkbox" : undefined}
             aria-checked={pickable && multi ? isSelected : undefined}
-            disabled={!pickable}
+            aria-pressed={pickable && !multi ? isSelected : undefined}
+            disabled={!pickable || busy}
             onClick={() => onToggle?.(idx)}
           >
-            {multi ? (
-              <span
-                className={
-                  "reply-option__mark reply-option__mark--check" +
-                  (markOn ? " reply-option__mark--on" : "") +
-                  (pickable ? "" : " reply-option__mark--static")
-                }
-                data-testid="reply-option-mark"
-                aria-hidden="true"
-              />
-            ) : (
-              // 1/2/3/4 — owner 2026-08-31: 「單選可以跟之前一樣顯示 1, 2, 3, 4
-              // 就好嘛?」. The radio that briefly sat here was decoration: a
-              // single card sends on the click, so its "selected" ring was a
-              // state nobody could ever see it in.
-              <span className="reply-option__num">{idx + 1}</span>
-            )}
+            {/* Square or round: the two card kinds told apart. */}
+            <span
+              className={
+                `reply-option__mark reply-option__mark--${multi ? "check" : "round"}` +
+                (markOn ? " reply-option__mark--on" : "") +
+                (pickable ? "" : " reply-option__mark--static")
+              }
+              data-testid="reply-option-mark"
+              aria-hidden="true"
+            />
             <span className="reply-option__text">{opt.text}</span>
             {isCurrent && tagCurrent && (
               <span className="reply-tag reply-tag--current">
@@ -514,7 +499,7 @@ export function ReplyOptionChips({
 }
 
 /** How many options are ticked, on a MULTI card only, with 全選 / 清除 beside
- * the count. On a single-select card the chips already say it (exactly one can
+ * the count. On a single-select card the chips already say it (at most one can
  * be lit), but on a multi card "nothing ticked" and "everything ticked" differ
  * only by which chips are lit — so the count is written out. Both buttons only
  * restage the ticks; nothing is sent until the composer's send. */
@@ -913,46 +898,6 @@ function hasComposedAnswer(draftKey: string): boolean {
   return !!draft && (draft.text.length > 0 || draft.attachments.length > 0);
 }
 
-/** The chip-click behaviour BOTH pickable faces share, which is not the same
- * behaviour on the two card kinds:
- *
- *   • multi  — a click STAGES. Nothing leaves the browser until the send.
- *   • single — a click IS the answer and fires it on the spot (owner,
- *     rc-06bc715358c2: 「單選卡點一下就送出，多選卡才要按送出」).
- *
- * The single click sends through the COMPOSER (`sendNowRef`) rather than
- * calling the answer callback directly, so the text the owner has already
- * typed rides along instead of being thrown away — 「點了就送」 must not be
- * paid for with the words he typed.
- *
- * The clicked index travels in a ref, not in `selected`: a state write is not
- * readable until the next render, which is one turn too late for the send this
- * very click fires. `takeClicked()` reads it once and disarms it, so the next
- * send (a typed answer, say) falls back to the staged set. */
-function useChipPick(
-  card: ReplyCard,
-  setSelected: React.Dispatch<React.SetStateAction<number[]>>,
-) {
-  const sendNowRef = useRef<(() => void) | null>(null);
-  const clicked = useRef<number[] | null>(null);
-  return {
-    sendNowRef,
-    takeClicked: () => {
-      const v = clicked.current;
-      clicked.current = null;
-      return v;
-    },
-    pick: (i: number) => {
-      if (card.selectMode === "multi") {
-        setSelected((prev) => toggleSelection(prev, i));
-        return;
-      }
-      clicked.current = [i];
-      sendNowRef.current?.();
-    },
-  };
-}
-
 /** The masked box a WAITING secret card shows where option chips would be.
  *
  * 🔴 The value lives in this component's state and nowhere else: no draft, no
@@ -1073,8 +1018,7 @@ export function ReplyCardWaitingBody({
   return <ReplyCardExternalReview {...box} {...picks} answer={answer} onConfirm={onConfirmExternal} />;
 }
 
-/** The options the owner has set on a multi card; null while they stand as the
- * card proposes. */
+/** The options the owner has set; null while they stand as the card proposes. */
 interface OwnerPicks {
   touched: number[] | null;
   onTouched: React.Dispatch<React.SetStateAction<number[] | null>>;
@@ -1143,21 +1087,14 @@ function ReplyCardExternalReview({
         }}
       >
         {overriding ? (
-          <>
-            <ReplyCardAnswerBox {...box} revising={answer} />
-            {!sendingAnswer && (
-              <button
-                type="button"
-                className="reply-card__cancel"
-                onClick={() => {
-                  box.onTouched(null);
-                  swap(false);
-                }}
-              >
-                {t.common.cancel}
-              </button>
-            )}
-          </>
+          <ReplyCardAnswerBox
+            {...box}
+            revising={answer}
+            onCancel={() => {
+              box.onTouched(null);
+              swap(false);
+            }}
+          />
         ) : (
           <ReplyCardExternalApproval
             card={card}
@@ -1347,9 +1284,11 @@ function ReplyCardAnswerBox({
   revising,
   touched,
   onTouched,
+  onCancel,
 }: WaitingBodyProps & OwnerPicks & {
   /** The external answer the owner is replacing. */
   revising?: ReplyCardExternalAnswerView;
+  onCancel?: () => void;
 }) {
   const { t } = useI18n();
   const proposed =
@@ -1360,7 +1299,6 @@ function ReplyCardAnswerBox({
   const draftKey = replyCardAnswerDraftKey(card.id);
   const [excerpt, setExcerpt] = useDraftQuote(draftKey);
   const focusRef = useRef<(() => void) | null>(null);
-  const { pick, sendNowRef, takeClicked } = useChipPick(card, setSelected);
   useReplyCardQuoteTarget(card.id, (quoted) => {
     setExcerpt(quoted);
     focusRef.current?.();
@@ -1374,8 +1312,7 @@ function ReplyCardAnswerBox({
         message={pending}
         onResend={() => retryOutgoing(draftKey, pending.id, answerTransport(draftKey, card.id, onAnswer))}
         onRedecide={() => {
-          const idxs = reopenAnswer(draftKey, pending.id);
-          setSelected(card.selectMode === "multi" ? idxs : []);
+          setSelected(reopenAnswer(draftKey, pending.id));
         }}
       />
     );
@@ -1398,7 +1335,7 @@ function ReplyCardAnswerBox({
             selectedIdxs={selected}
             currentIdxs={revising?.optionIdxs ?? []}
             tagCurrent={false}
-            onToggle={pick}
+            onToggle={(i) => setSelected((prev) => toggleSelection(card.selectMode, prev, i))}
           />
           <ReplySelectionBar
             card={card}
@@ -1413,7 +1350,6 @@ function ReplyCardAnswerBox({
         taskTypeKey={card.task?.typeKey}
         placeholder={revising ? t.replies.redecidePlaceholder : t.replies.inputPlaceholder}
         hasSelection={selected.length > 0}
-        sendNowRef={sendNowRef}
         focusRef={focusRef}
         quote={excerpt}
         onClearQuote={() => setExcerpt("")}
@@ -1421,7 +1357,7 @@ function ReplyCardAnswerBox({
           const queued = sendAnswer(
             draftKey,
             card.id,
-            { selected: takeClicked() ?? selected, text: body, files, replyExcerpt: excerpt },
+            { selected, text: body, files, replyExcerpt: excerpt },
             onAnswer,
           );
           if (!queued) return false;
@@ -1429,6 +1365,7 @@ function ReplyCardAnswerBox({
           setExcerpt("");
           return true;
         }}
+        onCancel={onCancel}
       />
     </>
   );
@@ -1535,15 +1472,13 @@ function ReplyCardStandingAnswer({
   // 重新決定 replaces the whole answer, so the standing quote rides along
   // unless the owner removes it.
   const [excerpt, setExcerpt] = useDraftQuote(draftKey);
-  const { pick, sendNowRef, takeClicked } = useChipPick(card, setSelected);
 
   const outgoing = useOutgoing<OutgoingAnswer>(draftKey);
   const pending = outgoing[outgoing.length - 1];
 
   // Seed edit mode from the standing answer so 「改掉三個裡的一個」 does not
-  // start from nothing — MULTI only. A single card stages nothing (its click
-  // sends), and a seeded set there would arm the send button to re-submit the
-  // answer that is already standing.
+  // start from nothing — MULTI only. On a single card words typed to take the
+  // old option's place would otherwise take it along.
   function seededSelection(): number[] {
     return card.selectMode === "multi" ? optionIdxs : [];
   }
@@ -1578,9 +1513,8 @@ function ReplyCardStandingAnswer({
         message={pending}
         onResend={() => retryOutgoing(draftKey, pending.id, answerTransport(draftKey, card.id, onReanswer))}
         onRedecide={() => {
-          const idxs = reopenAnswer(draftKey, pending.id);
           setExpanded(true);
-          setSelected(card.selectMode === "multi" ? idxs : []);
+          setSelected(reopenAnswer(draftKey, pending.id));
           setExcerpt(getChatDraft(draftKey)?.quote ?? "");
           setEditing(true);
         }}
@@ -1620,7 +1554,7 @@ function ReplyCardStandingAnswer({
               pickable={editing}
               selectedIdxs={editing ? selected : []}
               currentIdxs={optionIdxs}
-              onToggle={pick}
+              onToggle={(i) => setSelected((prev) => toggleSelection(card.selectMode, prev, i))}
             />
           )}
           {editing && (
@@ -1631,40 +1565,26 @@ function ReplyCardStandingAnswer({
             />
           )}
           {editing ? (
-            <>
-              <ReplyComposer
-                draftKey={draftKey}
-                authorId={card.from}
-                taskTypeKey={card.task?.typeKey}
-                placeholder={t.replies.redecidePlaceholder}
-                hasSelection={selected.length > 0}
-                sendNowRef={sendNowRef}
-                quote={excerpt}
-                onClearQuote={() => setExcerpt("")}
-                onSend={(body, files) => {
-                  const queued = sendAnswer(
-                    draftKey,
-                    card.id,
-                    {
-                      selected: takeClicked() ?? selected,
-                      text: body,
-                      files,
-                      replyExcerpt: excerpt,
-                    },
-                    onReanswer,
-                  );
-                  if (queued) setEditing(false);
-                  return queued;
-                }}
-              />
-              <button
-                type="button"
-                className="reply-card__cancel"
-                onClick={cancelEditing}
-              >
-                {t.common.cancel}
-              </button>
-            </>
+            <ReplyComposer
+              draftKey={draftKey}
+              authorId={card.from}
+              taskTypeKey={card.task?.typeKey}
+              placeholder={t.replies.redecidePlaceholder}
+              hasSelection={selected.length > 0}
+              quote={excerpt}
+              onClearQuote={() => setExcerpt("")}
+              onSend={(body, files) => {
+                const queued = sendAnswer(
+                  draftKey,
+                  card.id,
+                  { selected, text: body, files, replyExcerpt: excerpt },
+                  onReanswer,
+                );
+                if (queued) setEditing(false);
+                return queued;
+              }}
+              onCancel={cancelEditing}
+            />
           ) : (
             // 重新決定 lives at the BOTTOM of the expanded 當初選項 block
             // (spec §3) — entering edit mode re-opens the options + composer;

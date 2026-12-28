@@ -775,6 +775,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     injectAsked();
     await open("external");
     fireEvent.click(screen.getAllByTestId("reply-option")[0]);
+    fireEvent.click(button("送出"));
     await waitFor(async () => expect((await stored()).answer?.optionIdxs).toEqual([0]));
     expect((await stored()).externalAnswer ?? null).toBeNull();
   });
@@ -825,6 +826,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     expect(button("同意")).toBeTruthy();
     swapBy("另行決定");
     fireEvent.click(screen.getAllByTestId("reply-option")[0]);
+    fireEvent.click(button("送出"));
     await waitFor(async () => expect((await stored()).answer?.optionIdxs).toEqual([0]));
     expect((await stored()).externalAnswer).toBeNull();
     await waitFor(() => expect(screen.queryByTestId("external-override")).toBeNull());
@@ -1284,7 +1286,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     const order = screen.getByTestId("external-answer").compareDocumentPosition(screen.getByTestId("owner-addition"));
     expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(screen.getByText("查看當初選項"));
-    expect(screen.getAllByTestId("reply-option").map((o) => o.textContent)).toEqual(["1保留欄位AI 建議", "2拿掉欄位目前"]);
+    expect(screen.getAllByTestId("reply-option").map((o) => o.textContent)).toEqual(["保留欄位AI 建議", "拿掉欄位目前"]);
   });
 
   it("重新決定 after an addition starts from an empty box without its quote, and replaces both", async () => {

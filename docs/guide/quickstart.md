@@ -93,9 +93,9 @@ When you open a reply card, you see:
 
 - A question, with the background and trade-offs you need to decide.
 - Several options. The one marked "AI pick" is the approach Mira recommends. It is not necessarily listed first.
-- If the options have numbers in front of them, it is a **single-choice card**: clicking an option sends it right away.
-- If the options have checkboxes in front of them, it is a **multiple-choice card**: the "AI pick" options are already checked. You can add or remove checks, then send.
-- You can also type a reply in "Another reply or details…". On a single-choice card, text you have already typed is sent together with the option you click.
+- If the options have round marks in front of them, it is a **single-choice card**: click an option to pick it, then send. Click it again to take it back.
+- If the options have square checkboxes in front of them, it is a **multiple-choice card**: the "AI pick" options are already checked. You can add or remove checks, then send.
+- You can also type a reply in "Another reply or details…". What you typed is sent together with the options you picked.
 
 After you reply, Mira continues the work. To find a card you have answered, press the funnel button ("Filters") on the "Ask" tab and tick "Answered" under "Status"; there you can click "Change my decision" to change your answer.
 

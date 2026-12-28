@@ -4,9 +4,10 @@ import { useEffect, useRef } from "react";
 const EARLY_PRESS_MS = 500;
 
 /** Whether the click being handled belongs to the press that swapped the controls under
- * the pointer at `swappedAt` (`performance.now()`; null: no swap to guard). 🔴 A single
- * card's option is sent on the click, so the second press of a double click on the
- * button it replaced would answer the card. A true reading uses that press up. */
+ * the pointer at `swappedAt` (`performance.now()`; null: no swap to guard). 🔴 The
+ * second press of a double click would land on whatever took that button's place: an
+ * option nobody meant to pick, or a send button that is already armed. A true reading
+ * uses that press up. */
 export function useEarlyPress(swappedAt: number | null): () => boolean {
   // A pointer pressed that early stays too early however late it is let go. Not every
   // press ends in a click (a scroll, a disabled button), so a key ends it too.

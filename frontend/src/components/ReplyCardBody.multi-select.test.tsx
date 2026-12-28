@@ -5,17 +5,11 @@
 // does not own replies.css, and the payload-parity roll-call does not list a
 // card's inner fields.
 //
-// T-40b (owner, card rc-06bc715358c2 + 2026-08-31 follow-ups) splits the two
-// card kinds apart again, and every claim below that names "single" is one of
-// the halves that changed:
-//   • a SINGLE card answers on the CLICK — no send button in the loop — and
-//     carries whatever is already typed with it;
-//   • a MULTI card still stages behind one send button;
-//   • the chip's leading ordinal became a tick box on a MULTI card, which is
-//     also how the two kinds are told apart on screen. A SINGLE card kept the
-//     1/2/3/4 ordinal (owner 2026-08-31): it answers on the click, so it has no
-//     "ticked but not yet sent" state for a radio to show, and the radio that
-//     briefly sat there was never seen in its selected form at all.
+// On both card kinds a click only stages and one send button submits the staged
+// options and the typed text together (owner). What still differs:
+//   • a MULTI card collects options and opens with the ai_pick ones ticked; a
+//     SINGLE card holds one and opens with none;
+//   • the mark on the chip is square on a MULTI card and round on a SINGLE one.
 
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { act, render, fireEvent } from "@testing-library/react";
@@ -116,8 +110,7 @@ describe("ReplyCardWaitingBody", () => {
 
     // One tick arms it; un-ticking that same chip disarms it again — "nothing
     // circled" has to stay reachable, because that is the state this button
-    // refuses to send. (A MULTI card: on a single one the first click would
-    // already have answered.)
+    // refuses to send.
     fireEvent.click(chips()[0]);
     expect(send().disabled).toBe(false);
     fireEvent.click(chips()[0]);
@@ -163,47 +156,46 @@ describe("ReplyCardWaitingBody", () => {
     ]);
   });
 
-  it("answers a single card on the click itself and only stages on a multi card", async () => {
-    // owner, rc-06bc715358c2: 「單選卡點一下就送出，多選卡才要按送出」. One click,
-    // one answer — the send button is not in this loop at all, so a test that
-    // pressed it afterwards could not tell a click-to-send card from a staging
-    // one.
-    const single = renderWaiting(mkCard({ selectMode: "single" }));
-    fireEvent.click(single.chips()[2]);
-    expect(single.sent).toEqual([
-      { optionIdxs: [2], text: "", attachments: [] },
-    ]);
-    await act(async () => {});
-    single.unmount();
+  it("holds one option of a single card, sent by the send button and never by the click", async () => {
+    const { sent, chips, marks, send } = renderWaiting(mkCard({ selectMode: "single" }));
+    const picked = () => chips().map((e) => e.getAttribute("data-selected") === "true");
+    const lit = () => marks().map((e) => e.className.includes("reply-option__mark--on"));
 
-    const multi = renderWaiting(mkPlainCard());
-    fireEvent.click(multi.chips()[0]);
-    fireEvent.click(multi.chips()[2]);
-    expect(multi.sent, "a multi card must not answer on a tick").toEqual([]);
-    fireEvent.click(multi.send());
-    expect(multi.sent).toEqual([
-      { optionIdxs: [0, 2], text: "", attachments: [] },
-    ]);
-  });
-
-  it("carries the half-typed text along when a single card is answered by a click", async () => {
-    // 「點了就送」 must not be paid for with the words already in the box: the
-    // click routes THROUGH the composer, so the draft rides the same answer.
-    const { sent, chips, getByPlaceholderText } = renderWaiting(
-      mkCard({ selectMode: "single" }),
-    );
-    fireEvent.change(getByPlaceholderText("輸入其他回覆或補充說明…"), {
-      target: { value: "但空運要先問報價" },
-    });
+    fireEvent.click(chips()[2]);
+    expect([picked(), lit()]).toEqual([[false, false, true], [false, false, true]]);
+    // Another option takes its place.
     fireEvent.click(chips()[1]);
-    expect(sent).toEqual([
-      { optionIdxs: [1], text: "但空運要先問報價", attachments: [] },
-    ]);
+    expect([picked(), lit()]).toEqual([[false, true, false], [false, true, false]]);
+    // The same one again takes it back, and there is nothing left to send.
+    expect(send().disabled).toBe(false);
+    fireEvent.click(chips()[1]);
+    expect([picked(), lit()]).toEqual([[false, false, false], [false, false, false]]);
+    expect(send().disabled).toBe(true);
+    await act(async () => {});
+    expect(sent, "a click on an option is not an answer").toEqual([]);
+
+    fireEvent.click(chips()[0]);
+    fireEvent.click(send());
+    expect(sent).toEqual([{ optionIdxs: [0], text: "", attachments: [] }]);
   });
 
-  it("keeps refusing a wholly empty answer on a single card, where the send button is still the only text route", async () => {
-    // The empty-answer guard is NOT a casualty of click-to-send: a single card
-    // whose owner typed nothing and clicked nothing must still be unsendable.
+  it.each(["the send button", "Enter"])("sends a single card's option with the typed text, once, by %s", async (by) => {
+    const { sent, chips, send, getByPlaceholderText } = renderWaiting(mkCard({ selectMode: "single" }));
+    const box = getByPlaceholderText("輸入其他回覆或補充說明…");
+    fireEvent.click(chips()[1]);
+    fireEvent.change(box, { target: { value: "但空運要先問報價" } });
+    expect(sent).toEqual([]);
+    // A double click, or a key held down.
+    const button = send();
+    for (let i = 0; i < 2; i++) {
+      if (by === "Enter") fireEvent.keyDown(box, { key: "Enter", repeat: i > 0 });
+      else fireEvent.click(button);
+    }
+    await act(async () => {});
+    expect(sent).toEqual([{ optionIdxs: [1], text: "但空運要先問報價", attachments: [] }]);
+  });
+
+  it("refuses a wholly empty answer on a single card, and sends words alone without an option", async () => {
     const { sent, send, getByPlaceholderText } = renderWaiting(
       mkCard({ selectMode: "single" }),
     );
@@ -211,7 +203,6 @@ describe("ReplyCardWaitingBody", () => {
     fireEvent.keyDown(getByPlaceholderText("輸入其他回覆或補充說明…"), { key: "Enter" });
     expect(sent).toEqual([]);
 
-    // …and a text-only answer on a single card circles nothing.
     fireEvent.change(getByPlaceholderText("輸入其他回覆或補充說明…"), {
       target: { value: "都不要" },
     });
@@ -219,40 +210,18 @@ describe("ReplyCardWaitingBody", () => {
     expect(sent).toEqual([{ text: "都不要", attachments: [] }]);
   });
 
-  it("marks a multi card's options with a tick box and a single card's with 1/2/3", async () => {
-    // The tick box is the card kind said wordlessly, AND — since accent paint
-    // means only 「你選的」 — the shape half of "is this one ticked". A single
-    // card has neither job to do: one click answers it, so nothing on it is
-    // ever "ticked but not sent", and the ordinal is what the owner reads.
-    // Assert the CLASS, which is what replies.css paints from, and the chip's
-    // own TEXT. A data-* label alongside would be a decoy: inverting the class
-    // alone left an attribute-only assertion green (measured).
-    const multi = renderWaiting(mkCard());
-    expect(
-      multi.marks().map((e) => e.className.includes("reply-option__mark--check")),
-    ).toEqual([true, true, true]);
-    expect(
-      multi.chips().map((e) => e.textContent),
-      "no ordinal on a multi card — the tick box carries no text",
-    ).toEqual(["走海運", "走空運AI 建議", "先擱著"]);
-    expect(multi.container.querySelectorAll(".reply-option__num")).toHaveLength(0);
-    multi.unmount();
-
-    const single = renderWaiting(mkCard({ selectMode: "single" }));
-    expect(
-      [...single.container.querySelectorAll(".reply-option__num")].map(
-        (e) => e.textContent,
-      ),
-      "a single card lists 1/2/3 again",
-    ).toEqual(["1", "2", "3"]);
-    expect(
-      single.chips().map((e) => e.textContent),
-      "and the ordinal reads as part of the chip's own line",
-    ).toEqual(["1走海運", "2走空運AI 建議", "3先擱著"]);
-    expect(single.marks()).toHaveLength(0);
+  it("marks a multi card's options with a square box and a single card's with a round one", async () => {
+    // The shape is the card kind said wordlessly. Assert the CLASS, which is what
+    // replies.css paints from.
+    for (const [selectMode, shape] of [["multi", "check"], ["single", "round"]] as const) {
+      const { chips, marks, unmount } = renderWaiting(mkCard({ selectMode }));
+      expect(marks().map((e) => e.className.includes(`reply-option__mark--${shape}`))).toEqual([true, true, true]);
+      expect(chips().map((e) => e.textContent)).toEqual(["走海運", "走空運AI 建議", "先擱著"]);
+      unmount();
+    }
   });
 
-  it("gives multi chips checkbox semantics and leaves single chips plain buttons", async () => {
+  it("gives multi chips checkbox semantics and single chips those of a toggle button", async () => {
     const multi = renderWaiting(mkPlainCard());
     expect(multi.chips().map((e) => e.getAttribute("role"))).toEqual([
       "checkbox",
@@ -273,29 +242,19 @@ describe("ReplyCardWaitingBody", () => {
     expect(multi.chips()[2].getAttribute("aria-checked")).toBe("true");
     multi.unmount();
 
-    // A single chip is a button that DOES something when pressed. It is not a
-    // radio: `aria-checked` would be announced "false" for the chip's whole
-    // life, because the click that would set it also answers the card and
-    // takes the chip away. A promise nothing can keep is worse than none.
+    // Not radios: a second click takes the option back.
     const single = renderWaiting(mkCard({ selectMode: "single" }));
-    expect(single.chips().every((e) => !e.hasAttribute("role"))).toBe(true);
-    expect(single.chips().every((e) => !e.hasAttribute("aria-checked"))).toBe(
-      true,
-    );
-    expect(
-      single.container
-        .querySelector(".reply-card__options")!
-        .hasAttribute("role"),
-      "and no radiogroup around them either",
-    ).toBe(false);
+    const pressed = () => single.chips().map((e) => e.getAttribute("aria-pressed"));
+    expect(single.chips().every((e) => !e.hasAttribute("role") && !e.hasAttribute("aria-checked"))).toBe(true);
+    expect(pressed()).toEqual(["false", "false", "false"]);
+    fireEvent.click(single.chips()[2]);
+    expect(pressed()).toEqual(["false", "false", "true"]);
   });
 
   it("tags the option that carries ai_pick, and counts the ticks on a multi card", async () => {
     const { chips, getByTestId } = renderWaiting(mkCard());
 
-    // Every chip WHOLE: wording and exactly the tags it earned (a multi card
-    // shows no ordinal). The
-    // AI tag rides the SECOND option — that is where ai_pick is — and a reader
+    // Every chip WHOLE: wording and exactly the tags it earned. The AI tag rides the SECOND option — that is where ai_pick is — and a reader
     // that still tags index 0 disagrees with both of the first two strings.
     expect(chips().map((e) => e.textContent)).toEqual([
       "走海運",
@@ -342,12 +301,11 @@ describe("ReplyCardWaitingBody", () => {
     );
     multi.unmount();
 
-    // 🔴 THE ONE THAT MATTERS. A single card SENDS on a tick, so a pre-ticked
-    // single card would be a pre-SENT one — an answer the owner never gave.
+    // 🔴 An owner who only types his own answer must not send the AI's option along.
     const single = renderWaiting(twoAi({ selectMode: "single" }));
     expect(
       single.chips().every((e) => e.getAttribute("data-selected") === "false"),
-      "a single card must open with nothing picked — a tick there IS the answer",
+      "a single card must open with nothing picked",
     ).toBe(true);
     expect(single.sent, "and nothing may have been sent by the render").toEqual(
       [],
@@ -510,7 +468,7 @@ describe("ReplyCardAnsweredBody", () => {
     ]);
   });
 
-  it("re-decides a single card on the click, replacing the standing answer outright", async () => {
+  it("re-decides a single card from nothing staged, replacing the standing answer outright", async () => {
     const { sent, container, getByText } = renderAnswered(
       answered({
         selectMode: "single",
@@ -520,15 +478,15 @@ describe("ReplyCardAnsweredBody", () => {
     fireEvent.click(getByText("查看當初選項"));
     fireEvent.click(getByText("重新決定"));
     const chips = [...container.querySelectorAll(".reply-option")];
-    // Nothing is staged when edit mode opens on a single card — a seeded set
-    // would arm the send button to re-submit the answer already standing — and
-    // the click that follows IS the new decision.
+    // Words typed to take the old option's place must not take it along.
     expect(chips.map((e) => e.getAttribute("data-selected"))).toEqual([
       "false",
       "false",
       "false",
     ]);
     fireEvent.click(chips[1]);
+    expect(sent).toEqual([]);
+    fireEvent.click(container.querySelector(".chat__send")!);
     expect(sent).toEqual([{ optionIdxs: [1], text: "", attachments: [] }]);
   });
 
@@ -594,12 +552,7 @@ describe("ReplyCardExpiredBody", () => {
         (e) => (e as HTMLButtonElement).disabled,
       ),
     ).toBe(true);
-    expect(
-      [...container.querySelectorAll(".reply-option__num")].map(
-        (e) => e.textContent,
-      ),
-      "an expired single card still lists its options 1/2/3",
-    ).toEqual(["1", "2", "3"]);
+    expect(container.querySelectorAll(".reply-option")).toHaveLength(3);
   });
 
   it("offers no 全選 or 清除 on an expired multi card", async () => {

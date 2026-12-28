@@ -471,13 +471,9 @@
   border-color: var(--color-accent);
   background: var(--color-accent-cta-bg);
 }
-/* The MULTI card's tick box, in the seat the 1/2/3/4 ordinal occupies on a
-   single card. It is the only place a mark is still earned: a multi card has a
-   STAGED state (ticked, not yet sent) for it to report, and its square shape is
-   also what tells the two card kinds apart on screen. A single card sends on
-   the click, so its chips wear the ordinal again — owner 2026-08-31:
-   「單選可以跟之前一樣顯示 1, 2, 3, 4 就好嘛？」
-   Same 22px box as the ordinal, so no chip changes height. */
+/* The mark of a chip: ticked but not yet sent, or standing on an answered card.
+   Its shape tells the two card kinds apart: a square tick box on a MULTI card, a
+   round one on a SINGLE card. */
 .reply-option__mark {
   flex: none;
   position: relative;
@@ -488,9 +484,21 @@
   border: 1.5px solid color-mix(in srgb, var(--color-overlay) 22%, transparent);
   background: transparent;
 }
+.reply-option__mark--round {
+  border-radius: 50%;
+}
 /* ON = ticked (a pickable chip) or standing (a static review of the answer). */
 .reply-option__mark--on {
   border-color: var(--color-accent);
+}
+.reply-option__mark--check.reply-option__mark--on {
+  background: var(--color-accent);
+}
+.reply-option__mark--round.reply-option__mark--on::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
   background: var(--color-accent);
 }
 /* The tick: two borders of a rotated box. Drawn in the chip's own background
@@ -512,32 +520,6 @@
    read as a control someone could still press. */
 .reply-option__mark--static {
   opacity: 0.85;
-}
-/* The SINGLE card's 1/2/3/4 ordinal. */
-.reply-option__num {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  border: 1.5px solid color-mix(in srgb, var(--color-overlay) 14%, transparent);
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--color-text-muted);
-}
-/* Only --current, and deliberately NOT --selected: an ordinal appears on SINGLE
-   cards only, and a single card never carries `.reply-option--selected` — its
-   click answers instead of staging (useChipPick takes the send path, the waiting
-   body opens with an empty set, and 重新決定 seeds single as empty). A
-   `--selected .reply-option__num` rule would be dead CSS that also tells the
-   next reader a single card has a ticked state. `--current` DOES reach here:
-   it marks 「當初圈的是哪個」 on an answered card's static review.
-   Never keyed off --ai either: accent means one thing, what YOU chose. */
-.reply-option--current .reply-option__num {
-  border-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
-  color: var(--color-accent);
 }
 .reply-option__text {
   flex: 1;
@@ -875,12 +857,37 @@
   color: var(--color-text);
 }
 
-/* The composer inside a card (shared chat__composer-row classes size the
- * inputs; this only stacks the preview strip above the row). */
+/* The composer inside a card: the shared chat__composer-row classes size the box and
+ * the paperclip, and the send button has a row of its own under them. */
 .reply-composer {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.reply-composer__send-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+.reply-composer .reply-card__cancel {
+  align-self: center;
+}
+.reply-composer .chat__send {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  height: 40px;
+  padding: 0 22px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.reply-composer .chat__send:disabled {
+  cursor: default;
 }
 
 /* Inline answer-failure notice on the CHAT card (RepliesPage has its own page

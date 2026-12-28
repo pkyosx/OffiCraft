@@ -33,6 +33,36 @@ import { useTaskManualSuggestedRepliesContext } from "../hooks/useTaskManualSugg
 import { mergeSuggestedReplies } from "../lib/suggestedReplies";
 import { CloseIcon, PaperclipIcon, SendIcon } from "./icons";
 
+/** The last row of an answer box: 送出 at its right end (owner), after 取消 where there
+ * is something to go back to. The chat room's composer keeps its send button beside the
+ * box. */
+export function ReplySendRow({
+  disabled,
+  onSend,
+  onCancel,
+  cancelDisabled = false,
+}: {
+  disabled: boolean;
+  onSend: () => void;
+  onCancel?: () => void;
+  cancelDisabled?: boolean;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="reply-composer__send-row">
+      {onCancel && (
+        <button type="button" className="reply-card__cancel" disabled={cancelDisabled} onClick={onCancel}>
+          {t.common.cancel}
+        </button>
+      )}
+      <button type="button" className="chat__send" disabled={disabled} onClick={onSend}>
+        <SendIcon size={16} />
+        {t.chat.send}
+      </button>
+    </div>
+  );
+}
+
 export function ReplyComposer({
   draftKey,
   authorId,
@@ -46,6 +76,7 @@ export function ReplyComposer({
   sendButton = true,
   sendBlocked = false,
   onSend,
+  onCancel,
 }: {
   /** Where the typed text and staged files survive a collapse or a page
    * switch (`chatDraftStore`). The quoted passage is the caller's to keep. */
@@ -73,12 +104,8 @@ export function ReplyComposer({
   /** Nothing can be sent right now: Enter does nothing and the box keeps what it
    * holds. */
   sendBlocked?: boolean;
-  /** Handed a callback that fires this composer's CURRENT content (typed text
-   * + staged attachments) as part of an answer the CARD is submitting for its
-   * own reason — a single-select chip click, which IS the decision. The
-   * empty-answer refusal does not apply there (the click carries the option),
-   * so the callback bypasses `canSend`. A second click cannot answer twice
-   * because the card swaps this box out for the answer it is sending. */
+  /** Handed a callback that sends this box as its send button would, for a card
+   * that has a button of its own (`sendButton`). */
   sendNowRef?: React.MutableRefObject<(() => void) | null>;
   focusRef?: React.MutableRefObject<(() => void) | null>;
   /** Submit the answer — the typed text and staged files, which the caller
@@ -86,6 +113,8 @@ export function ReplyComposer({
    * called on a wholly empty answer. False: nothing was queued, and the box
    * keeps what it holds. */
   onSend: (body: string, files: PendingAttachment[]) => boolean;
+  /** Draws 取消 beside the send button. */
+  onCancel?: () => void;
 }) {
   const { t } = useI18n();
   const [draft, setDraft] = useDraftText(draftKey);
@@ -141,8 +170,8 @@ export function ReplyComposer({
 
   useEffect(() => openDraftAttachErrorScope(draftKey), [draftKey]);
 
-  function submit({ force = false }: { force?: boolean } = {}) {
-    if (sendBlocked || (!force && !canSend)) return;
+  function submit() {
+    if (sendBlocked || !canSend) return;
     if (!onSend(linkMentions(draft.trim(), candidates), pendingAttachments)) {
       setAttachError(t.channel.sendHeldForReload);
       return;
@@ -155,7 +184,7 @@ export function ReplyComposer({
   // this render's draft/attachments — a stale one would send yesterday's text.
   useLayoutEffect(() => {
     if (!sendNowRef) return;
-    sendNowRef.current = () => void submit({ force: true });
+    sendNowRef.current = submit;
     return () => {
       sendNowRef.current = null;
     };
@@ -176,7 +205,7 @@ export function ReplyComposer({
     // inserts a native newline.
     if (enterShouldSend(e, { isMobile, composing: isComposingRef.current })) {
       e.preventDefault();
-      void submit();
+      submit();
     }
   }
 
@@ -254,18 +283,10 @@ export function ReplyComposer({
           placeholder={placeholder}
         />
         <MentionHighlight inputRef={draftRef} text={draft} ranges={mention.ranges} />
-        {sendButton && (
-          <button
-            type="button"
-            className="chat__send"
-            aria-label={t.chat.send}
-            onClick={() => void submit()}
-            disabled={sendBlocked || !canSend}
-          >
-            <SendIcon size={16} />
-          </button>
-        )}
       </div>
+      {sendButton && (
+        <ReplySendRow disabled={sendBlocked || !canSend} onSend={submit} onCancel={onCancel} />
+      )}
       {/* T-122: a pick FILLS this box and leaves the send to the owner — the
        * answer it would fire closes the card for good, so a mis-tap must never
        * be the thing that sends it. */}

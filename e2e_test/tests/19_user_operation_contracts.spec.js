@@ -2,7 +2,7 @@
 //
 // 13_reply_cards.spec.js owns the larger historical loop and remains behaviorally
 // unchanged; this file adds the single-card draft-preservation checks on every
-// ReplyCardBody caller so the two sentences in docs/guide/quickstart.md:95 and :97 do not
+// ReplyCardBody caller so the two sentences in docs/guide/quickstart.md do not
 // share one vague assertion.
 const { test, expect } = require('@playwright/test');
 const {
@@ -32,6 +32,13 @@ function chip(scope, idx) {
   return scope.locator(
     `[data-testid="reply-option"][data-option-idx="${idx}"]`,
   );
+}
+
+// Taps an option and sends it with the card's own button.
+async function sendOption(scope, idx) {
+  await chip(scope, idx).click();
+  await expect(chip(scope, idx)).toHaveAttribute('aria-pressed', 'true');
+  await scope.locator('.reply-composer .chat__send').click();
 }
 
 // 請示 PAGE SURFACE ONLY. Every card on that page starts COLLAPSED (owner
@@ -135,7 +142,7 @@ async function setStepInProgressAs(request, token, taskId, stepId) {
 }
 
 test.describe('user-operation contract · single card draft preservation', () => {
-  test('a page one-tap answer carries the text already in its composer', async ({
+  test('an option sent on the page carries the text already in its composer', async ({
     page,
   }) => {
     const request = page.request;
@@ -157,9 +164,9 @@ test.describe('user-operation contract · single card draft preservation', () =>
     await expect(waiting).toBeVisible();
     await openPageCard(waiting);
     await waiting.locator('.chat__input').fill(draft);
-    await chip(waiting, 1).click();
+    await sendOption(waiting, 1);
 
-    await expect(waiting, 'one tap must close the page card').toHaveCount(0);
+    await expect(waiting, 'the send must close the page card').toHaveCount(0);
     await showAnswered(page);
     const answered = page
       .getByTestId('answered-card')
@@ -170,7 +177,7 @@ test.describe('user-operation contract · single card draft preservation', () =>
     // UOC_ASSERT id=UOC-RC-SINGLE-DRAFT screen=replies-page name=single_option_keeps_draft_on_replies_page
     await expect(
       finalAnswer,
-      'the page one-tap answer must keep the draft text',
+      'the page answer must keep the draft text',
     ).toContainText(draft);
 
     const readback = await readReplyCardAs(request, memberToken, card.id);
@@ -178,7 +185,7 @@ test.describe('user-operation contract · single card draft preservation', () =>
     expect(readback.answer.text).toBe(draft);
   });
 
-  test('a chat one-tap answer carries the text already in its composer', async ({
+  test('an option sent in chat carries the text already in its composer', async ({
     page,
   }) => {
     const request = page.request;
@@ -206,12 +213,12 @@ test.describe('user-operation contract · single card draft preservation', () =>
     // embed below did NOT change.
     await chatCard.getByTestId('chat-reply-card-expand').click();
     await chatCard.locator('.chat__input').fill(draft);
-    await chip(chatCard, 1).click();
+    await sendOption(chatCard, 1);
 
     // UOC_ASSERT id=UOC-RC-SINGLE-DRAFT screen=chat-page name=single_option_keeps_draft_in_chat
     await expect(
       chatCard.getByTestId('final-answer'),
-      'the chat one-tap answer must keep the draft text',
+      'the chat answer must keep the draft text',
     ).toContainText(draft);
 
     const readback = await readReplyCardAs(request, memberToken, card.id);
@@ -219,7 +226,7 @@ test.describe('user-operation contract · single card draft preservation', () =>
     expect(readback.answer.text).toBe(draft);
   });
 
-  test('a task-page embedded one-tap answer carries the text already in its composer', async ({
+  test('an option sent in the card embedded in a task carries the text already in its composer', async ({
     page,
   }) => {
     const request = page.request;
@@ -258,16 +265,17 @@ test.describe('user-operation contract · single card draft preservation', () =>
     await expect(embedded).toHaveAttribute('aria-expanded', 'true');
     await embedded.locator('.chat__input').fill(draft);
     await chip(embedded, 1).click();
-
-    // UOC_ASSERT id=UOC-RC-SINGLE-TAP screen=tasks-page name=single_option_tap_answers_on_tasks_page
-    await expect(
-      embedded.getByTestId('final-answer'),
-      'one tap on the task-page option must answer the embedded card',
-    ).toBeVisible();
+    // UOC_ASSERT id=UOC-RC-SINGLE-TAP screen=tasks-page name=single_option_tap_waits_for_send_on_tasks_page
+    expect(
+      (await readReplyCardAs(request, memberToken, card.id)).status,
+      'a tap on the task-page option must not answer the embedded card',
+    ).toBe('waiting');
+    await embedded.locator('.reply-composer .chat__send').click();
+    await expect(embedded.getByTestId('final-answer')).toBeVisible();
     // UOC_ASSERT id=UOC-RC-SINGLE-DRAFT screen=tasks-page name=single_option_keeps_draft_on_tasks_page
     await expect(
       embedded.getByTestId('final-answer'),
-      'the task-page one-tap answer must keep the draft text',
+      'the task-page answer must keep the draft text',
     ).toContainText(draft);
 
     const readback = await readReplyCardAs(request, memberToken, card.id);
@@ -275,7 +283,7 @@ test.describe('user-operation contract · single card draft preservation', () =>
     expect(readback.answer.text).toBe(draft);
   });
 
-  test('a one-tap answer on the external answer page carries the text already in its composer', async ({
+  test('an option sent on the external answer page carries the text already in its composer', async ({
     page,
   }) => {
     const request = page.request;
@@ -304,16 +312,20 @@ test.describe('user-operation contract · single card draft preservation', () =>
     await expect(ask).toHaveAttribute('data-state', 'open');
     await ask.locator('.chat__input').fill(draft);
     await chip(ask, 1).click();
-
-    // UOC_ASSERT id=UOC-RC-SINGLE-TAP screen=ask-page name=single_option_tap_answers_on_ask_page
-    await expect(ask, 'one tap must answer the external card').toHaveAttribute(
+    // UOC_ASSERT id=UOC-RC-SINGLE-TAP screen=ask-page name=single_option_tap_waits_for_send_on_ask_page
+    expect(
+      (await readReplyCardAs(request, token, card.id)).external_answer ?? null,
+      'a tap on an option must not answer the external card',
+    ).toBeNull();
+    await ask.locator('.reply-composer .chat__send').click();
+    await expect(ask, 'sent, it waits for the review').toHaveAttribute(
       'data-state',
       'review',
     );
     // UOC_ASSERT id=UOC-RC-SINGLE-DRAFT screen=ask-page name=single_option_keeps_draft_on_ask_page
     await expect(
       ask.getByTestId('ask-your-answer'),
-      'the external one-tap answer must keep the draft text',
+      'the external answer must keep the draft text',
     ).toContainText(draft);
 
     const readback = await readReplyCardAs(request, token, card.id);

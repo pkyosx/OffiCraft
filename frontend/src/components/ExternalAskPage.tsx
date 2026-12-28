@@ -46,13 +46,13 @@ import {
   initialSelection,
   toggleSelection,
 } from "./ReplyCardBody";
+import { ReplySendRow } from "./ReplyComposer";
 import {
   CheckIcon,
   CircleCheckIcon,
   ClockIcon,
   PaperclipIcon,
   PencilIcon,
-  SendIcon,
 } from "./icons";
 import "./office.css"; // the composer's classes
 import "./replies.css";
@@ -608,9 +608,8 @@ const asPreview = (file: KeptFile): PreviewedAttachment => ({
 /** Why the last try failed, as far as it changes what to do next. */
 type SendFailure = "again" | "attachmentsOff" | "attachmentsRefused";
 
-/** The answer box of an open card, or of an answer being changed: a single card's
- * option answers on the click, as on the owner's pages; a multi card collects and
- * sends with the button. */
+/** The answer box of an open card, or of an answer being changed. An option is only
+ * staged by the click, as on the owner's pages. */
 function AskForm({
   token,
   card,
@@ -633,8 +632,8 @@ function AskForm({
   const { t, msg } = useI18n();
   const multi = card.selectMode === "multi";
   const replaces = changing?.answeredTs;
-  // Never an option of a single card: those are sent on the click, and the button would
-  // send the earlier one along with words meant to take its place.
+  // Never the earlier option of a single card: it would go along with words meant to
+  // take its place.
   const [selected, setSelected] = useState<number[]>(() =>
     changing && multi ? (changing.optionIdxs ?? []) : initialSelection(card),
   );
@@ -653,9 +652,10 @@ function AskForm({
   const typed = text.trim();
   const tooLong = [...typed].length > card.textMaxChars;
 
-  // 🔴 An option of a single card is sent on the click, so what is left of the press
-  // on 重新決定 must not reach one: a held Enter lands on the frame around the form,
-  // which takes no press, and the second press of a double click comes too soon to count.
+  // 🔴 What is left of the press on 重新決定 must not reach the form, whose send button
+  // is ready where the earlier words or files came along: a held Enter lands on the frame
+  // around it, which takes no press, and the second press of a double click comes too soon
+  // to count.
   const startRef = useRef<HTMLDivElement>(null);
   useEffect(() => startRef.current?.focus(), []);
   const [openedAt] = useState(() => performance.now());
@@ -752,13 +752,13 @@ function AskForm({
         <>
           <ReplyOptionChips
             card={card}
-            pickable={!busy}
+            pickable
+            busy={busy}
             selectedIdxs={selected}
             currentIdxs={changing?.optionIdxs ?? []}
             tagCurrent={!multi}
             onToggle={(i) => {
-              if (!multi) sendAnswer([i], typed);
-              else if (!tooEarly()) setSelected((prev) => toggleSelection(prev, i));
+              if (!tooEarly()) setSelected((prev) => toggleSelection(card.selectMode, prev, i));
             }}
           />
           <ReplySelectionBar
@@ -786,6 +786,13 @@ function AskForm({
         staging={card.attachmentLimits ? staging : null}
         canSend={canSend}
         onSend={() => canSend && sendAnswer(selected, typed)}
+        onCancel={
+          changing
+            ? () => {
+                if (!tooEarly()) onCancel(mayHaveLanded.current);
+              }
+            : undefined
+        }
       />
       {tooLong && (
         <div className="reply-card__error" role="alert" data-testid="ask-too-long">
@@ -807,18 +814,6 @@ function AskForm({
             }[failure]
           }
         </div>
-      )}
-      {changing && (
-        <button
-          type="button"
-          className="reply-card__cancel"
-          disabled={busy}
-          onClick={() => {
-            if (!tooEarly()) onCancel(mayHaveLanded.current);
-          }}
-        >
-          {t.common.cancel}
-        </button>
       )}
     </>
   );
@@ -843,6 +838,7 @@ function AskComposer({
   staging,
   canSend,
   onSend,
+  onCancel,
 }: {
   text: string;
   onText: (text: string) => void;
@@ -855,6 +851,7 @@ function AskComposer({
   staging: AttachmentStaging | null;
   canSend: boolean;
   onSend: () => void;
+  onCancel?: () => void;
 }) {
   const { t } = useI18n();
   const isMobile = useIsMobile();
@@ -928,16 +925,8 @@ function AskComposer({
             onSend();
           }}
         />
-        <button
-          type="button"
-          className="chat__send"
-          aria-label={t.chat.send}
-          disabled={!canSend}
-          onClick={onSend}
-        >
-          <SendIcon size={18} />
-        </button>
       </div>
+      <ReplySendRow disabled={!canSend} onSend={onSend} onCancel={onCancel} cancelDisabled={busy} />
     </div>
   );
 }
