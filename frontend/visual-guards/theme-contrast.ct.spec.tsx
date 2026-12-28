@@ -479,6 +479,8 @@ for (const theme of STEP_THEMES) {
 
 /** Every text of the cards on screen: its colour, and what is painted under it. */
 async function cardTexts(page: Page) {
+  // An id's box fades to its new background when a card is read and turns out to be external.
+  await page.evaluate(() => document.getAnimations().forEach((animation) => animation.finish()));
   const raw = await page.locator("[data-reply-card-id]").evaluateAll((cards) =>
     cards.flatMap((card) =>
       [...card.querySelectorAll<HTMLElement>("*")]
