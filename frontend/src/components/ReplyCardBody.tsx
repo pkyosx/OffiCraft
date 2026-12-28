@@ -58,7 +58,7 @@ import {
 import type { DocCommentRecipient } from "../lib/docComments";
 import { AttachmentStrip } from "./AttachmentStrip";
 import { ReplyComposer } from "./ReplyComposer";
-import { ViaMcpIcon } from "./ViaMcpIcon";
+import { ViaMcpMark } from "./ViaMcpMark";
 import { ComposerAttachmentPreview } from "./ComposerAttachmentPreview";
 import { useReplyCardQuoteTarget } from "./ChatSelectionReply";
 import { MentionText } from "./MentionText";
@@ -243,7 +243,7 @@ function ReplyAnswerRow({
   const isAiPick = optionIdxs.some((i) => card.options[i]?.aiPick);
   return (
     <div className="reply-card__answer" data-testid={testId} data-state={state}>
-      {via && <ViaMcpIcon tool={via} on="answer" />}
+      {via && <ViaMcpMark tool={via} on="answer" />}
       <span className="reply-tag reply-tag--pick">{t.replies.yourPick}</span>
       {isAiPick && <span className="reply-tag reply-tag--ai">{t.replies.aiPick}</span>}
       <span className="reply-card__answer-text">

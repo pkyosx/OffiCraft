@@ -1,9 +1,10 @@
-// 設定 › 透過 MCP 連接 OffiCraft, the allow page and the robot on what an AI tool sent.
+// 設定 › 透過 MCP 連接 OffiCraft, the allow page and the name on what an AI tool sent.
 // Lines run edge to edge between settings and never between 讀取 and 寫入; the member
-// menu stays inside its card; the robot stands on the line of the word it marks.
+// menu stays inside its card; the tool's name is the first line and takes no width from the text.
 import { test, expect } from "@playwright/experimental-ct-react";
 import type { Locator, Page } from "@playwright/test";
 import { McpStory } from "./stories/McpStory";
+import { ViaMcpStory } from "./stories/ViaMcpStory";
 
 const box = async (l: Locator) => {
   const b = (await l.boundingBox())!;
@@ -83,21 +84,64 @@ for (const width of [320, 390, 1440]) {
         expect(await overflow(page)).toBe(0);
       });
 
-      test("the robot stands before 已讀 and before 你選的, on the same line", async ({ mount, page }) => {
-        await mount(<McpStory mode="marks" />);
-        const marks = page.getByTestId("marks");
-        const robot = await box(marks.getByTestId("via-mcp-icon"));
-        const read = await box(marks.locator(".chat__msg-read"));
-        expect(robot.right).toBeLessThanOrEqual(read.left);
-        near(robot.mid, read.mid, 2, "message robot on the line of 已讀");
+      test("what a tool sent starts with its name, and the text keeps its width", async ({ mount, page }) => {
+        await page.route("**/api/chat/attachment/**", (r) =>
+          r.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="220"><rect width="300" height="220" fill="#8ab"/></svg>' }));
+        await mount(<ViaMcpStory />);
+        const bubble = (id: string) => page.locator(`[data-msg-id='${id}'] .chat__msg-bubble`);
+        const mark = (id: string) => bubble(id).getByTestId("via-mcp");
+        await expect(mark("text")).toHaveText("Claude");
+        await expect(mark("typed")).toHaveCount(0);
+        await expect(page.locator("[data-msg-id='text'] .chat__msg-sidemeta .chat__msg-read")).toBeVisible();
+
+        for (const [id, next] of Object.entries({
+          text: ".chat__msg-text", link: ".chat__msg-text", short: ".chat__msg-text", "long-name": ".chat__msg-text",
+          list: ".chat__msg-text", quote: ".chat__msg-quote", image: ".chat__msg-attachments", file: ".chat__msg-attachments",
+        })) {
+          const [b, m, n] = [await box(bubble(id)), await box(mark(id)), await box(bubble(id).locator(next))];
+          expect(m.top, `${id}: inside the bubble`).toBeGreaterThanOrEqual(b.top);
+          expect(m.right, `${id}: inside the bubble`).toBeLessThanOrEqual(b.right - 12);
+          expect(m.bottom, `${id}: above what was sent`).toBeLessThanOrEqual(n.top + 0.5);
+          near(m.left, b.left + 13, 1, `${id}: starts where the text starts`);
+          expect(m.bottom - m.top, `${id}: one line`).toBeLessThanOrEqual(18);
+        }
+
+        const [typed, sent] = [await box(bubble("typed").locator(".chat__msg-text")), await box(bubble("text").locator(".chat__msg-text"))];
+        near(sent.width, typed.width, 0.5, "same width as typed");
+        near(sent.bottom - sent.top, typed.bottom - typed.top, 0.5, "wraps as typed");
+        const isCut = (m: Locator) => m.locator(".via-mcp__name").evaluate((el) => el.scrollWidth > el.clientWidth);
+        // At 390px the platform's font decides whether the long name fits.
+        if (width !== 390) expect(await isCut(mark("long-name")), "a long name is cut only where it does not fit").toBe(width === 320);
+        near((await box(mark("long-name").locator("svg"))).width, 13, 0.5, "the robot keeps its size beside a long name");
+        const selected = await bubble("text").evaluate((el) => {
+          getSelection()!.selectAllChildren(el);
+          const text = getSelection()!.toString().trim();
+          getSelection()!.removeAllRanges();
+          return text;
+        });
+        expect(selected, "selecting the message leaves the name out").toBe((await bubble("typed").innerText()).trim());
+
+        await expect(page.locator("[data-msg-id='unread'] .chat__msg-read")).toHaveCount(0);
+
+        await bubble("link").scrollIntoViewIfNeeded();
+        const link = await box(bubble("link").locator("a"));
+        const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("a")?.textContent, [link.left + 10, link.top + 1]);
+        expect(hit, "the link under the name stays clickable").toBe("會議室的預約頁");
+        await mark("text").click();
+        await expect(page.getByRole("tooltip")).toHaveText(language === "zh" ? "透過 MCP（Claude）" : "via MCP (Claude)");
+        await page.keyboard.press("Escape");
 
         await page.getByTestId("chat-reply-card-expand").click();
         const answer = page.locator(".reply-card__answer");
-        await expect(answer).toBeVisible();
-        const onAnswer = await box(answer.getByTestId("via-mcp-icon"));
-        const pick = await box(answer.locator(".reply-tag--pick"));
-        expect(onAnswer.right).toBeLessThanOrEqual(pick.left);
-        near(onAnswer.mid, pick.mid, 3, "answer robot on the line of 你選的");
+        const [a, name, pick] = [await box(answer), await box(answer.getByTestId("via-mcp")), await box(answer.locator(".reply-tag--pick"))];
+        expect(name.top).toBeGreaterThanOrEqual(a.top);
+        expect(name.bottom, "the name is on its own line above the answer").toBeLessThanOrEqual(pick.top);
+        near(name.left, pick.left, 0.5, "name and answer line up");
+        expect(name.right, "a long name stays inside the answer's box").toBeLessThanOrEqual(a.right - 13);
+        if (width !== 390) expect(await isCut(answer.getByTestId("via-mcp")), "cut only where it does not fit").toBe(width === 320);
+        near((await box(answer.locator(".via-mcp__hint > svg"))).width, 13, 0.5, "the robot keeps its size");
+        await answer.getByTestId("via-mcp").click();
+        await expect(page.getByRole("tooltip")).toHaveText(language === "zh" ? "透過 Seth's second Claude on the office laptop（MCP）回答" : "Answered through Seth's second Claude on the office laptop (MCP)");
         expect(await overflow(page)).toBe(0);
       });
     });

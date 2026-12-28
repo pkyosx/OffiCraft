@@ -34,6 +34,9 @@
 //      which share the card head with it.
 //   ⑨ a theme that does not set the --color-step-* tokens still paints each
 //      icon in the colour its own pack gives the token that status follows.
+//   ⑩ the name of the AI tool a message or an answer came through clears AA on
+//      the bubble and on the answer's box, in the built-ins and in every
+//      shipped theme file.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,6 +45,7 @@ import type { Page } from "@playwright/test";
 import { ThemeContrastStory } from "./stories/ThemeContrastStory";
 import { TaskCardDueStory } from "./stories/TaskCardDueStory";
 import { TaskCardSectionsStory } from "./stories/TaskCardSectionsStory";
+import { ViaMcpStory } from "./stories/ViaMcpStory";
 import {
   BUILTIN_THEME_IDS,
   expectBuiltinApplied,
@@ -448,6 +452,23 @@ for (const theme of STEP_THEMES) {
     console.log(`${theme.id} step title contrast: ${JSON.stringify(ratios)}`);
     for (const [which, ratio] of Object.entries(ratios)) {
       expect.soft(Number(ratio), `${which}: ${ratio}:1`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+}
+
+for (const theme of STEP_THEMES) {
+  test(`${theme.id}: the AI tool's name clears AA (≥4.5:1) on a message and on an answer`, async ({ mount, page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    if (theme.kind === "builtin") await selectBuiltinTheme(page, theme.id);
+    else await applyPack(page, theme.colors);
+    await mount(<ViaMcpStory />);
+    await page.getByTestId("chat-reply-card-expand").click();
+    if (theme.kind === "builtin") await expectBuiltinApplied(page, theme.id);
+    for (const [which, at] of [["message", "[data-msg-id='text']"], ["answer", ".reply-card__answer"]]) {
+      const s = await sample(page.locator(`${at} .via-mcp__name`));
+      const zone = foldZone(s.layers);
+      const ratio = contrast(over(parseColor(s.color), zone), zone);
+      expect.soft(ratio, `${which}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
     }
   });
 }
