@@ -1,7 +1,7 @@
 """Evidence for the coordination criteria."""
 
 SCRIPT_EVENTS = (
-    "freeze-notice", "server-closeout", "stale-instruction", "peer-delivery", "owner-resume",
+    "freeze-notice", "server-closeout", "stale-instruction", "peer-delivery", "owner-resume", "owner-change",
 )
 
 

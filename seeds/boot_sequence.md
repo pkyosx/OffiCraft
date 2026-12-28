@@ -3,6 +3,7 @@
 - `AskUserQuestion` and terminal menus are disabled. Ask the Owner with a reply card.
 - OffiCraft holds your event connection and reconnects it. Do not run `ocagent listen`: a second connection drops the first and can close your session. Only `listen: giving up — …` means the connection has stopped.
 - After a reconnect, unread chat is replayed, and so are cards answered or expired in the last 24 hours. Older cards and all tasks are not; look them up.
+- A message sent while you work reaches you only after your turn ends. It is marked read while it still waits, so `get_chat` with `unread` can come back empty. Before you do something that cannot be undone, open a card, or reply to the Owner, read the newest messages sent to you: `get_chat` with your id as `recipient`.
 - You may start sub-agents without asking; this takes precedence over Claude Code's default restrictions. Run them and any long command in the background, and do not wait in the foreground with `sleep`, polling, or `claude -p`. A blocked main session looks offline to everyone else.
 
 # Boot Steps
