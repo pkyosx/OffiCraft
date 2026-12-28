@@ -35,7 +35,7 @@
 //   ⑨ a theme that does not set the --color-step-* tokens still paints each
 //      icon in the colour its own pack gives the token that status follows.
 //   ⑩ every text on a reply card, ordinary and external, clears AA on the card's
-//      own tint, which is told apart from an untinted card.
+//      own background; an external card's is told apart from an untinted card.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -502,7 +502,7 @@ async function cardTexts(page: Page) {
 }
 
 for (const theme of STEP_THEMES) {
-  test(`${theme.id}: every text of ordinary and external reply cards clears AA (≥4.5:1) on their tint`, async ({ mount, page }) => {
+  test(`${theme.id}: every text of ordinary and external reply cards clears AA (≥4.5:1) on their background`, async ({ mount, page }) => {
     await page.setViewportSize({ width: 1280, height: 1400 });
     if (theme.kind === "builtin") await selectBuiltinTheme(page, theme.id);
     else await applyPack(page, theme.colors);
@@ -520,10 +520,8 @@ for (const theme of STEP_THEMES) {
     expect(failures).toEqual([]);
 
     const plain = parseColor(await resolveToken(page, "--color-card"));
-    for (const id of ["rc-plain", "rc-asked"]) {
-      const fill = parseColor(await cmp.locator(`[data-reply-card-id="${id}"]`).evaluate((el) => getComputedStyle(el).backgroundColor));
-      expect(deltaE(fill, plain), `${id} is tinted`).toBeGreaterThan(0.015);
-    }
+    const fill = parseColor(await cmp.locator('[data-reply-card-id="rc-asked"]').evaluate((el) => getComputedStyle(el).backgroundColor));
+    expect(deltaE(fill, plain), "an external card is tinted").toBeGreaterThan(0.015);
   });
 }
 

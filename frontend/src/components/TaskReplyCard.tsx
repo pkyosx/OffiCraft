@@ -47,6 +47,7 @@ import {
   ReplyCardQuestionAttachments,
   ReplyCardStateTag,
   ReplyCardStatusIcon,
+  replyCardClass,
   ReplyCardWaitingBody,
   replyCardAskerTask,
 } from "./ReplyCardBody";
@@ -337,7 +338,7 @@ export function TaskReplyCard({
     return (
       <>
         <div
-          className="reply-card task-reply-card task-reply-card--collapsed"
+          className={`${replyCardClass(isExternal)} task-reply-card task-reply-card--collapsed`}
           {...longPress}
           data-testid="task-reply-card"
           data-reply-card-id={replyCardId}
@@ -412,7 +413,7 @@ export function TaskReplyCard({
       chatMessageId={card?.chatMessageId}
     >
       <div
-        className="reply-card task-reply-card"
+        className={`${replyCardClass(isExternal)} task-reply-card`}
         {...longPress}
         data-testid="task-reply-card"
         data-reply-card-id={replyCardId}
