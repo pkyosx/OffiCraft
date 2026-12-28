@@ -696,8 +696,9 @@ jobs:
   #
   # A job may be re-run alone. The version comes from build-release and nowhere else,
   # and auto-beta takes only files that the signed list names for that version, so a
-  # re-run publishes that version or fails. Re-running a build runs everything after
-  # it again, on its new files. 🔴 Do not compute a version in a second job.
+  # re-run publishes that version or nothing. Re-running a build runs everything after
+  # it again, on its new files, unless the commit has a version by then.
+  # 🔴 Do not compute a version in a second job.
   #
   # Linux where possible: macOS runners are scarce, and the console holds nothing of
   # the platform it was built on (JavaScript, and wasm that Go cross-compiles).
