@@ -144,14 +144,13 @@ func hasServerProgram(folder string) bool {
 // stationOwning returns the folder of the other station that the database
 // belongs to, or "". Config is the file this station was started with.
 //
-// ⚠️ Another station's config file is only a claim, and a wrong one must not
-// stop this station from using its own data. A copy of a station folder kept as
-// a backup still names the original's database, and a mistyped one can name a
-// path in this station's folder.
+// Where a database is decides before what a config file says: a config file is
+// only a claim, and another station's wrong one must not stop this station from
+// using its own data. ⚠️ The order matters: a copy of a station folder brings
+// the original's symlinks and config file along.
 func (st *installedStation) stationOwning(database, config string) string {
-	named, database := absolutePath(database), resolveExisting(database)
-	server := filepath.Join(st.root, "server")
-	if isBelow(database, server) {
+	database = resolveExisting(database)
+	if isBelow(database, filepath.Join(st.root, "server")) {
 		return ""
 	}
 	var others []string
@@ -159,11 +158,18 @@ func (st *installedStation) stationOwning(database, config string) string {
 		if sameFile(folder, st.root) || !hasServerProgram(folder) {
 			continue
 		}
-		// As named too: that station's data folder may be a symlink to another disk.
-		if other := filepath.Join(folder, "server"); isBelow(database, other) || isBelow(named, other) {
+		if isBelow(database, filepath.Join(folder, "server")) {
 			return folder
 		}
 		others = append(others, folder)
+	}
+	if sameDatabase(defaultDatabaseIn(st.root), database) {
+		return ""
+	}
+	for _, folder := range others {
+		if sameDatabase(defaultDatabaseIn(folder), database) {
+			return folder
+		}
 	}
 	// ⚠️ Only for the main station: a second station whose own config file names
 	// the main station's database is the mistake to stop.
@@ -181,12 +187,22 @@ func (st *installedStation) stationOwning(database, config string) string {
 		for _, c := range configs {
 			claimed, claimedBy, ok := databaseNamedIn(c)
 			isCopy := claimedBy != "" && claimedBy != ns
-			if ok && !isCopy && !isBelow(claimed, server) && sameDatabase(claimed, database) {
+			if ok && !isCopy && sameDatabase(claimed, database) {
 				return folder
 			}
 		}
 	}
 	return ""
+}
+
+// defaultDatabaseIn follows a data folder that is a symlink to another disk, but
+// not a database file that is one: that file is somebody else's.
+func defaultDatabaseIn(root string) string {
+	path := filepath.Join(resolveExisting(filepath.Join(root, "server", "data")), "officraft.db")
+	if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return ""
+	}
+	return path
 }
 
 func databaseNamedIn(config string) (database, namespace string, ok bool) {
@@ -199,7 +215,7 @@ func databaseNamedIn(config string) (database, namespace string, ok bool) {
 }
 
 func sameDatabase(named, resolved string) bool {
-	return resolveExisting(named) == resolved || sameFile(named, resolved)
+	return named != "" && (resolveExisting(named) == resolved || sameFile(named, resolved))
 }
 
 // resolveExisting follows the symlinks of the part of the path that exists: a

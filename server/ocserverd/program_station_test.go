@@ -121,6 +121,11 @@ func TestAnnounceResolution(t *testing.T) {
 	elsewhere := func(t *testing.T, h stationsHome) {
 		h.write(t, "elsewhere/main.toml", "[server]\nport = 7801\n[storage]\ndsn = \"sqlite:///"+h.path("elsewhere/main.db")+"\"\n")
 	}
+	labNamesTheMainDisk := func(t *testing.T, h stationsHome) {
+		h.write(t, "disk/officraft.db", "")
+		h.symlink(t, h.path("disk"), ".officraft/server/data")
+		h.write(t, ".officraft-lab/server/oc.toml", "[server]\nnamespace = \"lab\"\n[storage]\ndsn = \"sqlite:///"+h.path("disk/officraft.db")+"\"\n")
+	}
 	const elsewhereOutput = mainStationLine + "[ocserverd] CMD: config file = HOME/elsewhere/main.toml (from $OC_CONFIG)\n" +
 		"[ocserverd] CMD: database    = HOME/elsewhere/main.db (DSN sqlite:///HOME/elsewhere/main.db), from [storage].dsn in the config file\n"
 
@@ -258,6 +263,44 @@ func TestAnnounceResolution(t *testing.T) {
 			env: map[string]string{envConfigPath: "~/.officraft/server/oc.toml"}, wantPort: 7755,
 			want: mainStationLine + "[ocserverd] CMD: config file = HOME/.officraft/server/oc.toml (from $OC_CONFIG)\n" +
 				"[ocserverd] CMD: database    = HOME/elsewhere/main.db (DSN sqlite:///HOME/elsewhere/main.db), from [storage].dsn in the config file\n"},
+		{name: "main station with its data folder on another disk, which a second station's config file names", command: "serve", program: mainProgram, cwd: ".officraft",
+			setup: labNamesTheMainDisk, wantPort: 7755, want: mainOutput},
+		{name: "second station, whose config file names the disk the main station's data folder is on", program: labProgram, cwd: "work",
+			setup: labNamesTheMainDisk, wantRC: 1, want: labForeignDatabaseOutput("disk/officraft.db")},
+		{name: "main station, given the database on the disk a second station's data folder is on", program: mainProgram, cwd: ".officraft",
+			setup: func(t *testing.T, h stationsHome) {
+				h.write(t, "disk/officraft.db", "")
+				h.symlink(t, h.path("disk"), ".officraft-lab/server/data")
+			},
+			env: map[string]string{envDatabaseURL: "sqlite:///HOME/disk/officraft.db"}, wantRC: 1,
+			want: mainForeignDatabaseOutput("HOME/disk/officraft.db", "HOME/.officraft-lab")},
+		{name: "main station, whose own oc.toml names the disk a second station's data folder is on", program: mainProgram, cwd: ".officraft",
+			setup: func(t *testing.T, h stationsHome) {
+				h.write(t, "disk/officraft.db", "")
+				h.symlink(t, h.path("disk"), ".officraft-lab/server/data")
+				h.write(t, ".officraft/oc.toml", "[storage]\ndsn = \"sqlite:///"+h.path("disk/officraft.db")+"\"\n")
+			}, wantRC: 1, want: mainForeignDatabaseOutput("HOME/disk/officraft.db", "HOME/.officraft-lab")},
+		{name: "main station with its data folder on another disk, next to a copy of its folder", command: "serve", program: mainProgram, cwd: ".officraft",
+			setup: func(t *testing.T, h stationsHome) {
+				h.write(t, "disk/officraft.db", "")
+				h.write(t, ".officraft-bak/bin/ocserverd", "")
+				for _, folder := range []string{".officraft", ".officraft-bak"} {
+					h.symlink(t, h.path("disk"), folder+"/server/data")
+				}
+			}, wantPort: 7755, want: mainOutput},
+		{name: "main station, whose service names a file outside its folder with the database a second station keeps elsewhere", command: "serve", program: mainProgram, cwd: ".officraft",
+			setup: func(t *testing.T, h stationsHome) {
+				elsewhere(t, h)
+				h.write(t, ".officraft-lab/server/oc.toml", "[server]\nnamespace = \"lab\"\n[storage]\ndsn = \"sqlite:///"+h.path("elsewhere/main.db")+"\"\n")
+			},
+			env: map[string]string{envConfigPath: "~/elsewhere/main.toml"}, wantRC: 1,
+			want: mainForeignDatabaseOutput("HOME/elsewhere/main.db", "HOME/.officraft-lab")},
+		{name: "a copy of a second station's folder", program: ".officraft-lab-bak/bin/ocserverd", cwd: "work",
+			setup: func(t *testing.T, h stationsHome) {
+				h.write(t, ".officraft-lab-bak/bin/ocserverd", "")
+				h.write(t, ".officraft-lab-bak/server/oc.toml", "[server]\nnamespace = \"lab\"\nport = 7756\n")
+			}, wantRC: 1,
+			want: "[ocserverd] FATAL: CMD: HOME/.officraft-lab-bak/server/oc.toml belongs to the station \"lab\", but this program is the station \"lab-bak\"'s (HOME/.officraft-lab-bak); to act on \"lab\", run the program in its folder. Nothing was changed.\n"},
 		{name: "main station, whose own oc.toml names a database in a second station's folder", program: mainProgram, cwd: ".officraft",
 			setup: func(t *testing.T, h stationsHome) {
 				h.write(t, ".officraft/oc.toml", "[storage]\ndsn = \"sqlite:///"+h.path(".officraft-lab/server/data/officraft.db")+"\"\n")
@@ -339,6 +382,9 @@ func TestAnnounceResolution(t *testing.T) {
 		{name: "main station, given another station's database", program: mainProgram, cwd: ".officraft",
 			env: map[string]string{envDatabaseURL: "sqlite:///HOME/.officraft-lab/server/data/officraft.db"}, wantRC: 1,
 			want: mainForeignDatabaseOutput("HOME/.officraft-lab/server/data/officraft.db", "HOME/.officraft-lab")},
+		{name: "main station, given an extra database in another station's folder", program: mainProgram, cwd: ".officraft",
+			env: map[string]string{envDatabaseURL: "sqlite:///HOME/.officraft-lab/server/data/restored.db"}, wantRC: 1,
+			want: mainForeignDatabaseOutput("HOME/.officraft-lab/server/data/restored.db", "HOME/.officraft-lab")},
 		{name: "main station, given another station's database through a symlink to the file", program: mainProgram, cwd: ".officraft",
 			setup: func(t *testing.T, h stationsHome) {
 				h.write(t, ".officraft-lab/server/data/officraft.db", "")
