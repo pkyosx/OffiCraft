@@ -1446,7 +1446,8 @@ button.task-card__waiting--dep:focus-visible {
 }
 
 /* ── embedded reply card (task 面) ── */
-.task-reply-card {
+/* Both classes, because replies.css may load after this file. */
+.reply-card.task-reply-card {
   border-color: color-mix(in srgb, var(--color-dot-waking) 35%, transparent);
   background: color-mix(in srgb, var(--color-overlay) 2%, transparent);
 }

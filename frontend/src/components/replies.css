@@ -603,7 +603,8 @@
   white-space: nowrap;
 }
 .reply-tag--ai {
-  background: var(--color-accent-soft);
+  /* On the option's own tint the accent falls under AA in some day themes. */
+  background: linear-gradient(var(--color-accent-soft), var(--color-accent-soft)), var(--color-card);
   color: var(--color-accent);
 }
 .reply-tag--pick {
