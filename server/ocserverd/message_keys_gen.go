@@ -52,6 +52,8 @@ var messageKeys = map[string]bool{
 	"aiTools.loadError":                                true,
 	"aiTools.noMembers":                                true,
 	"aiTools.read":                                     true,
+	"aiTools.rename":                                   true,
+	"aiTools.renamePlaceholder":                        true,
 	"aiTools.saveError":                                true,
 	"aiTools.title":                                    true,
 	"aiTools.write":                                    true,

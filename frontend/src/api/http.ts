@@ -1504,6 +1504,7 @@ export const httpApi: Api = {
         await client.PATCH("/api/mcp-connections/{connection_id}", {
           params: { path: { connection_id: connectionId } },
           body: {
+            client_name: change.clientName,
             can_read: change.canRead,
             can_write: change.canWrite,
             all_members: change.allMembers,

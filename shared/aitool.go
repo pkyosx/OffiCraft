@@ -13,7 +13,7 @@ const aiToolNameMaxRunes = 40
 
 var aiToolNameDrop = regexp.MustCompile(`[^\p{L}\p{M}\p{N} ._+&'-]+`)
 
-// AIToolName makes the name a tool chose for itself safe to print inside a line
+// AIToolName makes the name a tool or the owner chose safe to print inside a line
 // members read as OffiCraft's own: a line break, bracket or "#" in it could pass
 // for another event or message id.
 func AIToolName(raw string) string {

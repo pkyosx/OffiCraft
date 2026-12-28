@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -438,6 +439,10 @@ func unknownMcpMember(members []Member, ids []string) string {
 	return ""
 }
 
+// Phones and Macs type a curly apostrophe by default; shared.AIToolName would drop
+// it from what members read.
+var straightQuotes = strings.NewReplacer("\u2018", "'", "\u2019", "'")
+
 func (s *apiServer) HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch(w http.ResponseWriter, r *http.Request, connectionId string) {
 	var body McpConnectionUpdateDTO
 	if !decodeJSONBodyRequired(w, r, &body) {
@@ -454,8 +459,24 @@ func (s *apiServer) HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch(
 			return
 		}
 	}
+	if body.ClientName != nil {
+		name := trimString(straightQuotes.Replace(*body.ClientName))
+		if name == "" {
+			writeError(w, http.StatusUnprocessableEntity, "client_name cannot be blank")
+			return
+		}
+		if utf8.RuneCountInString(name) > mcpClientNameMaxRunes {
+			writeError(w, http.StatusUnprocessableEntity, fmt.Sprintf("client_name must be at most %d characters", mcpClientNameMaxRunes))
+			return
+		}
+		if nameHasLineBreak(name) {
+			writeError(w, http.StatusUnprocessableEntity, nameLineBreakMsg)
+			return
+		}
+		body.ClientName = &name
+	}
 	conn, err := s.dal.UpdateMcpConnection(connectionId, McpConnectionChange{
-		Read: body.CanRead, Write: body.CanWrite, AllMembers: body.AllMembers, AllOutsource: body.AllOutsource, PickedStaff: body.MemberIds,
+		ClientName: body.ClientName, Read: body.CanRead, Write: body.CanWrite, AllMembers: body.AllMembers, AllOutsource: body.AllOutsource, PickedStaff: body.MemberIds,
 	})
 	if err != nil {
 		internalError(w, err)

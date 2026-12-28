@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type SetStateAction } from "react";
 import { useI18n } from "../i18n";
 import { api } from "../api";
 import type { McpConnection, McpConnectionChange } from "../api/adapter";
@@ -9,11 +9,14 @@ import { useWindowActive } from "../hooks/useWindowActive";
 import { Breadcrumbs, type Crumb } from "./Breadcrumbs";
 import { FilterLayerContext } from "./FilterPanel";
 import { BotIcon } from "./icons";
+import { InlineEdit } from "./InlineEdit";
 import { TitleWithInfo } from "./InfoHint";
 import { MultiSelectFilter } from "./MultiSelectFilter";
 import "./settings.css";
 import "./tasks.css";
 import "./mcp-integration.css";
+
+const NAME_MAX = 60;
 
 /** 設定 › 整合 › 透過 MCP 連接 OffiCraft: the address to give an AI tool, and what each tool the
  * owner allowed may do. */
@@ -48,13 +51,15 @@ export function McpIntegrationPage({ crumbs }: { crumbs: Crumb[] }) {
     }
   }
 
-  async function act(id: string, run: () => Promise<McpConnection[]>, failed: string) {
+  async function act(id: string, run: () => Promise<SetStateAction<McpConnection[] | null>>, failed: string) {
     setBusy(id);
     setError("");
     try {
       setList(await run());
+      return true;
     } catch {
       setError(failed);
+      return false;
     } finally {
       setBusy("");
     }
@@ -65,7 +70,7 @@ export function McpIntegrationPage({ crumbs }: { crumbs: Crumb[] }) {
       id,
       async () => {
         const saved = await api.updateMcpConnection(id, next);
-        return (list ?? []).map((c) => (c.id === id ? saved : c));
+        return (cur) => (cur ?? []).map((c) => (c.id === id ? saved : c));
       },
       a.saveError,
     );
@@ -99,7 +104,16 @@ export function McpIntegrationPage({ crumbs }: { crumbs: Crumb[] }) {
                 <BotIcon size={18} />
               </span>
               <div className="param-row__body">
-                <span className="param-row__name mcp-tool__name">{name}</span>
+                <InlineEdit
+                  value={c.clientName}
+                  displayValue={name}
+                  onCommit={(clientName) => change(c.id, { clientName })}
+                  placeholder={a.renamePlaceholder}
+                  ariaLabel={a.rename}
+                  maxLength={NAME_MAX}
+                  displayClassName="param-row__name mcp-tool__name"
+                />
+                <span className="mcp-tool__sub">{a.connectedAt(formatAbsolute(c.createdTs, now))}</span>
                 <span className="mcp-tool__sub">
                   {a.lastUsed(c.lastUsedTs === 0 ? null : formatAbsolute(c.lastUsedTs, now))}
                 </span>

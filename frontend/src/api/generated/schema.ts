@@ -5391,9 +5391,9 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change what one AI tool may do.
+         * Rename one AI tool, or change what it may do.
          * @description - Owner only. Applies from the tool's next call: every call reads the connection again.
-         *     - 404 if the connection is absent; 422 when `member_ids` names someone who is not a current staff member.
+         *     - 404 if the connection is absent; 422 when `client_name` is blank, longer than 60 characters or not on one line, or when `member_ids` names someone who is not a current staff member.
          */
         patch: operations["handle_update_mcp_connection_api_mcp_connections__connection_id__patch"];
         trace?: never;
@@ -15599,7 +15599,7 @@ export interface components {
         McpConnectionDTO: {
             /**
              * Client Name
-             * @description The name the tool gave itself; may be empty.
+             * @description The name the owner gave this connection, or the one the tool gave itself; may be empty. Names may repeat.
              */
             client_name: string;
             /**
@@ -15729,6 +15729,11 @@ export interface components {
          * @description What the owner changes about one connection; a field left out stays.
          */
         McpConnectionUpdateDTO: {
+            /**
+             * Client Name
+             * @description Renames this connection only, for what it sends from now on; trimmed, one line, 1 to 60 characters. Curly single quotes are stored as straight ones.
+             */
+            client_name?: string | null;
             /**
              * Member Ids
              * @description Replaces the staff members picked one by one; may be empty. An outsource member's id is refused like an unknown one.

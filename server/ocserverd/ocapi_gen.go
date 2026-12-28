@@ -3151,7 +3151,7 @@ type McpConnectionDTO struct {
 	// CanWrite May write what `writable` lists, as the owner, with each member it covers.
 	CanWrite bool `json:"can_write"`
 
-	// ClientName The name the tool gave itself; may be empty.
+	// ClientName The name the owner gave this connection, or the one the tool gave itself; may be empty. Names may repeat.
 	ClientName string `json:"client_name"`
 
 	// CreatedTs When the owner's Allow was turned into a connection.
@@ -3186,6 +3186,9 @@ type McpConnectionUpdateDTO struct {
 
 	// CanWrite May write what `writable` lists, as the owner, with each member it covers.
 	CanWrite *bool `json:"can_write,omitempty"`
+
+	// ClientName Renames this connection only, for what it sends from now on; trimmed, one line, 1 to 60 characters. Curly single quotes are stored as straight ones.
+	ClientName *string `json:"client_name,omitempty"`
 
 	// MemberIds Replaces the staff members picked one by one; may be empty. An outsource member's id is refused like an unknown one.
 	MemberIds *[]string `json:"member_ids,omitempty"`
@@ -7827,7 +7830,7 @@ type ServerInterface interface {
 	// Disconnect one AI tool.
 	// (DELETE /api/mcp-connections/{connection_id})
 	HandleDisconnectMcpToolApiMcpConnectionsConnectionIdDelete(w http.ResponseWriter, r *http.Request, connectionId string)
-	// Change what one AI tool may do.
+	// Rename one AI tool, or change what it may do.
 	// (PATCH /api/mcp-connections/{connection_id})
 	HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch(w http.ResponseWriter, r *http.Request, connectionId string)
 	// Read or answer an AI tool's request to connect.
