@@ -11,6 +11,7 @@ import { dueRemaining, dueTsFromInputs, toDateInputValue } from "../lib/dueDate"
 import { formatAbsolute } from "../lib/dateFormat";
 import { navigateHash } from "../lib/hashRoute";
 import { openNativePicker } from "../lib/nativePicker";
+import { ClampedText } from "./ClampedText";
 import { ConfirmModal } from "./ConfirmModal";
 import { TaskIdChip } from "./TaskChips";
 import { AlarmIcon, CalendarIcon, CloseIcon, PencilIcon, TrashIcon } from "./icons";
@@ -160,7 +161,7 @@ export function ReminderList({
                   </span>
                 </div>
               )}
-              <div className="mp-schedmsg__text reminders__text">{r.body}</div>
+              <ClampedText className="mp-schedmsg__text" text={r.body} lines={4} testId="reminder-text" />
             </div>
           ),
         )}

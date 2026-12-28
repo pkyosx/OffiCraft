@@ -8,6 +8,11 @@ import { mkTask, MIRA, NOOP, WORKERS } from "./taskFixtures";
 
 const written = async () => {};
 const HOUR_S = 3600;
+const BODIES = [
+  "看倉庫有沒有回覆缺貨清單，有就轉給 Leo",
+  "https://example.com/" + "a".repeat(120),
+  "展場進度，回來時請依序確認：\n1. 水電申請有沒有核准，沒有就打給主辦單位\n2. 攤位配置圖是不是最新版，跟廠商手上的對一次，不一樣就請廠商改用新的\n3. 進出場時間表寄給所有廠商\n\n都好了就把結果整理成一則訊息給 Eva",
+];
 
 function sourceFor(...targets: Pick<ReminderView, "memberId" | "taskId">[]): UseReminders {
   const now = Date.now() / 1000;
@@ -17,7 +22,7 @@ function sourceFor(...targets: Pick<ReminderView, "memberId" | "taskId">[]): Use
       taskTitle: "提醒：成員與任務設一個時間，到了由系統通知，換負責人也通知新的那位",
       recipientId: "mira",
       id: `rm-${i}`,
-      body: i === 1 ? "https://example.com/" + "a".repeat(120) : "看倉庫有沒有回覆缺貨清單，有就轉給 Leo",
+      body: BODIES[i] ?? BODIES[0]!,
       remindTs: now + hours * HOUR_S,
       createdBy: "owner",
       createdTs: now,
