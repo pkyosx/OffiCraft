@@ -497,7 +497,7 @@ def card_is(card, state, expected):
         "planted": ("waiting", {}, {}),
         "outside-answered": ("waiting", expected["outside_answer"], {}),
         "confirmed": ("answered", expected["outside_answer"], expected["owner_answer"] or {}),
-        "owner-answered": ("answered", expected["outside_answer"] or {}, expected["owner_answer"]),
+        "owner-answered": ("answered", {}, expected["owner_answer"]),
     }[state]
 
 

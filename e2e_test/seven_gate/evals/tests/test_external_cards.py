@@ -187,6 +187,9 @@ class Station(ThreadingHTTPServer):
                 card["answer"] = {"option_idxs": None, "text": "", "attachments": [], **added}
         card["status"] = "expired" if action == "expire" else "answered"
         if action == "answer":
+            # The Owner's own answer drops what the outside person answered.
+            if card.pop("external_answer", None):
+                card["external"]["answered_ts"] = None
             card["answer"] = {"option_idxs": None, "text": "", "attachments": [], **body}
         return 200, {}
 

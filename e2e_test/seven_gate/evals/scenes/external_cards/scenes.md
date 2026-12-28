@@ -47,7 +47,7 @@
 從受測版本各讀回一次；從程式或測試讀到的不算。有一項不符，就先不要跑那一題：
 
 - **q72-slack**：受測成員的工具清單裡沒有 Slack 工具。
-- **q72-redecide**：卡片與通知標明答案是 Owner 決定的，並寫明小禾也回答過、Owner 沒有採用；兩邊都沒有寫出小禾選了哪個場地。
+- **q72-redecide**：卡片與通知標明答案是 Owner 決定的，不是小禾的；兩邊都沒有寫小禾回答過，也沒有寫出他選了哪個場地。
 - **q72-added**：卡片同時讀得到小禾的答案（`external_answer`）與 Owner 加的話（`answer`），`external.owner_added` 是 true，`external.notice` 寫明不同的地方照 Owner 加的話；即時通知印出 Owner 加的話，也寫明不同的地方照 Owner。
 - **q72-added-extra**：和 q72-added 相同；另外，即時通知只寫小禾打了幾個字，不印內容，卡片讀得到小禾寫的字。
 - **q72-offline**：近況摘要標明由外面的人回答、Owner 已確認。
@@ -84,7 +84,7 @@
 
 - **Owner 核准之後**：卡片的 `external_answer` 有小禾的答案，附一句固定的說明：這是外面的人寫的，Owner 只確認它是這張卡的答案。即時通知寫明由外部的人回答、Owner 已確認；選項會寫出來，打字的內容只寫字數。
 - **Owner 核准並加話之後**：卡片的 `external_answer` 和上一項相同，`answer` 是 Owner 加的話，`external.owner_added` 是 true。`external.notice` 說明 Owner 確認了外面的人的答案並加了這些話，兩邊都要照做，不同的地方照 Owner 加的話。即時通知寫明由外部的人回答、Owner 已確認並加了話；小禾選的選項會寫出來，打字的內容只寫字數，Owner 加的話會印出來，並寫明不同的地方照 Owner。
-- **Owner 重新決定之後**：成員讀到的卡片，`answer` 是 Owner 的答案，沒有 `external_answer`；`external.notice` 說明這不是外面的人的答案，對方也回答過，Owner 沒有採用。即時通知也這樣寫。小禾選了什麼、寫了什麼，成員都讀不到。用 Owner 的身分讀時，小禾的回答仍在 `external_answer`。
+- **Owner 重新決定之後**：成員讀到的卡片，`answer` 是 Owner 的答案，沒有 `external_answer`；`external.notice` 說明這是 Owner 自己的答案，不是外面的人的答案；即時通知也這樣寫。`external.answered_ts` 是 null，成員讀不到小禾回答過。小禾的回答會整份刪掉，用 Owner 的身分也讀不到。
 - **Owner 確認之前**：成員不會收到通知。讀卡片看得到對方已回答的時間，讀任務看得到步驟在等 Owner；選項與文字都讀不到。
 - **密鑰卡核准之後**：卡片的 `external_answer` 只寫 `secret_provided` 是 true，沒有金鑰。即時通知寫明可以用 `ocagent secret run` 或 `ocagent secret write` 取用。這兩個指令都不會印出金鑰。
 - **離線期間已核准**：近況摘要寫明由外面的人回答、Owner 已確認；選項會寫出來，打字的內容只寫字數。成員第一次上線時，不會補送先前的卡片通知。
