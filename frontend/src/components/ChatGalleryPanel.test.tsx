@@ -779,12 +779,15 @@ describe("ChatGalleryPanel", () => {
     it("stops at the most files one delete takes, and says so", async () => {
       galleryRows = Array.from({ length: 101 }, (_, i) => row(`i${i}`, "image/png", "m1", "Mira", 200 - i, `${i}.png`));
       await start();
-      for (let i = 0; i < 100; i += 1) fireEvent.click(box(`${i}.png`)[0]!);
+      // Looked up once: a lookup by role reads every row, too slow to repeat per click.
+      const boxes = screen.getAllByRole<HTMLInputElement>("checkbox");
+      expect(boxes).toHaveLength(101);
+      for (const each of boxes.slice(0, 100)) fireEvent.click(each);
       expect(count()).toBe("已選 100 個 · 一次最多 100 個");
-      expect(box("100.png")[0]!.disabled).toBe(true);
-      fireEvent.click(box("0.png")[0]!);
+      expect(boxes[100]!.disabled).toBe(true);
+      fireEvent.click(boxes[0]!);
       expect(count()).toBe("已選 99 個");
-      expect(box("100.png")[0]!.disabled).toBe(false);
+      expect(boxes[100]!.disabled).toBe(false);
     });
 
     it("clears on cancel and on a change of member", async () => {
