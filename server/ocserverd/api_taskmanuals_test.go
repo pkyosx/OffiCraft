@@ -345,7 +345,7 @@ func apiTestBuiltinTaskManualRows(capChars int) []any {
 			"purpose":          "Free disk space that OffiCraft uses on one machine by deleting data that is no longer needed.",
 			"fields":           []any{map[string]any{"name": "machine", "required": true, "is_key": true}},
 			"assignee":         map[string]any{"kind": "staff", "member_id": "mira"},
-			"sop_md_chars":     12706,
+			"sop_md_chars":     15544,
 			"sop_md_cap_chars": capChars,
 			"updated_ts":       0,
 			"is_seed":          true,
