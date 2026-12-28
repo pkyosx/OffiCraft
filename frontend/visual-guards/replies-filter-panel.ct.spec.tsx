@@ -373,7 +373,7 @@ test("the 篩選 shell adds no spacing of its own: the gap below the label row i
 
 /** Below these widths the labels are the short ones (待我回覆／待外部／已延後／已回覆,
  * Waiting / External / Snoozed / Answered). */
-const FULL_LABELS_FROM = { zh: 430, en: 620 };
+const FULL_LABELS_FROM = { zh: 490, en: 680 };
 /** Below these widths the labels have a line of their own, and the buttons share
  * the count's line under it. */
 const ONE_ROW_FROM = { zh: 360, en: 450 };
@@ -415,7 +415,7 @@ for (const cards of [[4, 2, 1, 3], [99, 12, 18, 23]] as const) {
     for (const language of ["zh", "en"] as const) {
       const full = width >= FULL_LABELS_FROM[language];
       const oneRow = width >= ONE_ROW_FROM[language];
-      test(`width ${width}, ${language}, ${cards.join("/")} cards: the four list label chips ${oneRow ? "and the 篩選 and 顯示方式 buttons hold one row" : "hold one row, the 篩選 and 顯示方式 buttons the count's row below,"} inside the column, ${full ? "full" : "short"} labels whole with no number, separate chips with a gap, and each label's count on one line under the row (已回覆's with its 24h note), and the row names no sort`, async ({
+      test(`width ${width}, ${language}, ${cards.join("/")} cards: the four list label chips ${oneRow ? "and the 篩選 and 顯示方式 buttons hold one row" : "hold one row, the 篩選 and 顯示方式 buttons the count's row below,"} inside the column, ${full ? "full" : "short"} labels whole, the first two with their number ${full ? "after the label" : "on the corner"} and the others with none, separate chips with a gap, and each label's count on one line under the row (已回覆's with its 24h note), and the row names no sort`, async ({
         mount,
         page,
       }) => {
@@ -448,7 +448,11 @@ for (const cards of [[4, 2, 1, 3], [99, 12, 18, 23]] as const) {
             return {
               box: r(tab),
               text: l.innerText,
-              tabText: tab.innerText,
+              badge: (() => {
+                const b = tab.querySelector<HTMLElement>(".office__tab-badge, .replies__tab-quiet");
+                return b && { text: b.innerText, box: r(b), cut: b.scrollWidth > b.clientWidth };
+              })(),
+              label: r(l),
               hint: l.dataset.hint,
               lines: new Set(shown.map((x) => Math.round(x.top))).size,
               cut: l.scrollWidth > l.clientWidth + 0.5,
@@ -488,7 +492,19 @@ for (const cards of [[4, 2, 1, 3], [99, 12, 18, 23]] as const) {
 
         const want = LABELS[language][full ? "full" : "short"];
         expect(m.tabs.map((t) => t.text)).toEqual(want);
-        expect(m.tabs.map((t) => t.tabText), "a chip shows only its label").toEqual(want);
+        expect(m.tabs.map((t) => t.badge?.text ?? null), "a number on the first two only").toEqual([`${cards[0]}`, `${cards[1]}`, null, null]);
+        for (const [i, { badge, box, label }] of m.tabs.entries()) {
+          if (!badge) continue;
+          expect(badge.cut, "the whole number").toBe(false);
+          if (full) {
+            expect(badge.box.left, "after the label").toBeGreaterThanOrEqual(label.right);
+            expect(badge.box.right, "inside its chip").toBeLessThanOrEqual(box.right);
+          } else {
+            expect(badge.box.bottom, "on the corner, over nothing but the top edge of the label's line").toBeLessThanOrEqual(box.top + 10);
+            expect(badge.box.right, "clear of the next chip").toBeLessThan(m.tabs[i + 1].box.left);
+            expect(badge.box.top, "not cut off by the page's top edge").toBeGreaterThanOrEqual(m.column.top - 0.5);
+          }
+        }
         expect(m.tabs.map((t) => t.hint), "the full label in its hint").toEqual(LABELS[language].full);
         m.tabs.forEach((t, i) => {
           expect(t.lines, `${t.text} on one line`).toBe(1);

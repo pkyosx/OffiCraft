@@ -46,24 +46,69 @@
 .replies__tab-label-short {
   display: none;
 }
-/* Short labels below the width where the full ones stop fitting beside the
- * buttons. ⚠️ The thresholds sit well above where the full labels just fit
+.replies__tabs .choice-chip {
+  position: relative;
+}
+.replies__tabs :is(.office__tab-badge, .replies__tab-quiet) {
+  margin-left: 5px;
+  font-variant-numeric: tabular-nums;
+}
+/* The unread pill's shape (.office__tab-badge) without its colours, which mean that
+ * something waits for the owner. */
+.replies__tab-quiet {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--color-text) 16%, transparent);
+  color: var(--color-text);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+/* Short labels below the width where the full ones and the numbers stop fitting
+ * beside the buttons; the numbers then sit on the chips' corners, like the funnel's,
+ * and take no width. ⚠️ The thresholds sit well above where the full labels just fit
  * locally: the CI runner's fonts are wider, so a threshold at the local fit
  * overflows there. */
-@media (max-width: 429px) {
+@media (max-width: 489px) {
   .replies__tabs[data-locale="zh"] .replies__tab-label-full {
     display: none;
   }
   .replies__tabs[data-locale="zh"] .replies__tab-label-short {
     display: inline;
   }
+  .replies__tabs[data-locale="zh"] :is(.office__tab-badge, .replies__tab-quiet) {
+    position: absolute;
+    top: -6px;
+    right: -4px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 4px;
+    font-size: 10px;
+    pointer-events: none;
+  }
 }
-@media (max-width: 619px) {
+@media (max-width: 679px) {
   .replies__tabs[data-locale="en"] .replies__tab-label-full {
     display: none;
   }
   .replies__tabs[data-locale="en"] .replies__tab-label-short {
     display: inline;
+  }
+  .replies__tabs[data-locale="en"] :is(.office__tab-badge, .replies__tab-quiet) {
+    position: absolute;
+    top: -6px;
+    right: -4px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 4px;
+    font-size: 10px;
+    pointer-events: none;
   }
 }
 

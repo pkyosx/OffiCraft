@@ -206,6 +206,21 @@ export function ReplyCardStatesStory() {
   );
 }
 
+/** The quiet number of the 請示 page's labels, on an idle and on the selected label. */
+export function ReplyTabNumbersStory() {
+  return (
+    <div className="replies__tabs" style={{ display: "flex", gap: 12, background: "var(--color-bg)" }}>
+      {["choice-chip", "choice-chip choice-chip--active"].map((chip) => (
+        <button type="button" className={chip} key={chip}>
+          <span className="replies__tab-quiet" data-testid="number">
+            12
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function ExternalTaskCardsStory() {
   seed();
   return (

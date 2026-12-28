@@ -49,6 +49,7 @@ const RENDER_SITES: Array<{ file: string; cls: string; what: string }> = [
   { file: "./ChatArea.tsx", cls: "nav-tab__badge", what: "chat header — this member's reminders" },
   { file: "./OfficeSidebarTabs.tsx", cls: "office__tab-badge", what: "sidebar tab — staff unread" },
   { file: "./OfficeSidebarTabs.tsx", cls: "office__tab-badge", what: "sidebar tab — outsource unread" },
+  { file: "./RepliesPage.tsx", cls: "office__tab-badge", what: "請示 page label — cards waiting for the owner" },
   { file: "./MemberCard.tsx", cls: "member-card__unread", what: "roster row — member unread" },
   { file: "./OutsourcePanel.tsx", cls: "member-card__unread", what: "roster row — worker unread" },
 ];
@@ -63,6 +64,7 @@ const LITERALS_PER_FILE: Array<{ file: string; cls: string; count: number; note?
     count: 1,
     note: "one shared SidebarTab, invoked twice — see the two unreadTestid props",
   },
+  { file: "./RepliesPage.tsx", cls: "office__tab-badge", count: 1 },
   { file: "./MemberCard.tsx", cls: "member-card__unread", count: 1 },
   { file: "./OutsourcePanel.tsx", cls: "member-card__unread", count: 1 },
 ];
@@ -111,7 +113,7 @@ describe("unread badge ring — one themeable slot, all render sites", () => {
         `${site.what} (${site.file}) must render className="${site.cls}"`
       ).toBe(true);
     }
-    expect(RENDER_SITES.length, "the audit found ten render sites").toBe(10);
+    expect(RENDER_SITES.length, "the audit found eleven render sites").toBe(11);
   });
 
   it("the literal count per file matches the audit — a badge added or dropped shows up here", () => {

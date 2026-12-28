@@ -44,7 +44,7 @@ import type { Page } from "@playwright/test";
 import { ThemeContrastStory } from "./stories/ThemeContrastStory";
 import { TaskCardDueStory } from "./stories/TaskCardDueStory";
 import { TaskCardSectionsStory } from "./stories/TaskCardSectionsStory";
-import { ExternalTaskCardsStory, ReplyCardStatesStory } from "./stories/ExternalReplyCardStory";
+import { ExternalTaskCardsStory, ReplyCardStatesStory, ReplyTabNumbersStory } from "./stories/ExternalReplyCardStory";
 import {
   BUILTIN_THEME_IDS,
   expectBuiltinApplied,
@@ -540,6 +540,24 @@ for (const theme of STEP_THEMES) {
     }
     console.log(`${theme.id} reply card state icons: ${JSON.stringify(icons)}`);
     expect(failures).toEqual([]);
+  });
+}
+
+for (const theme of STEP_THEMES) {
+  test(`${theme.id}: the quiet number on 待外部回覆 clears AA on an idle and on the selected label`, async ({ mount, page }) => {
+    if (theme.kind === "builtin") await selectBuiltinTheme(page, theme.id);
+    else await applyPack(page, theme.colors);
+    const cmp = await mount(<ReplyTabNumbersStory />);
+    await expect(cmp.getByTestId("number")).toHaveCount(2);
+    if (theme.kind === "builtin") await expectBuiltinApplied(page, theme.id);
+    const ratios: string[] = [];
+    for (const i of [0, 1]) {
+      const s = await sample(cmp.getByTestId("number").nth(i));
+      const under = foldZone([s.background, ...s.layers]);
+      ratios.push(contrast(over(parseColor(s.color), under), under).toFixed(2));
+    }
+    console.log(`${theme.id} quiet number: ${ratios.join(" / ")}`);
+    for (const ratio of ratios) expect.soft(Number(ratio)).toBeGreaterThanOrEqual(4.5);
   });
 }
 

@@ -67,6 +67,11 @@ const renderPage = () =>
   );
 const ids = () => [...document.querySelectorAll<HTMLElement>("article")].map((el) => el.dataset.replyCardId);
 const line = () => screen.getByTestId("replies-count-line").textContent;
+/** The number each label wears, null for none. */
+const numbers = () =>
+  ["waiting", "external", "snoozed", "answered"].map(
+    (v) => screen.queryByTestId(`replies-tab-count-${v}`)?.textContent ?? null,
+  );
 
 let listEnds: { cb: IntersectionObserverCallback }[];
 /** Brings the list's end into view, for whatever watches it now. */
@@ -151,6 +156,52 @@ describe("待外部回覆", () => {
     expect(ids()).toEqual(["rc-aaaaaaaaaaaa"]);
   });
 
+  it("待我回覆 and 待外部回覆 wear their number of cards, under the filters in force, and the other two labels none", async () => {
+    const task = (priority: string) => ({ id: "T-1", typeKey: "", title: "t", priority, dueTs: null, dueSoonLeadMinutes: null });
+    inject("rc-a", { task: task("high") });
+    inject("rc-b", { task: task("low") });
+    inject("rc-ext", { external: ext(), task: task("high") });
+    inject("rc-later", { snoozedUntilTs: now() + 3600 });
+    settled("rc-done", 60, "me");
+    renderPage();
+    await waitFor(() => expect(numbers()).toEqual(["2", "1", null, null]));
+    for (const v of ["external", "snoozed", "answered"] as const) {
+      await selectRepliesTab(v);
+      expect(numbers(), `with ${v} open`).toEqual(["2", "1", null, null]);
+    }
+    toggleFilter("filter-priority", "high");
+    expect(numbers()).toEqual(["1", "1", null, null]);
+    toggleFilter("filter-priority", "high");
+    toggleFilter("filter-priority", "low");
+    expect(numbers(), "no number at 0").toEqual(["1", null, null, null]);
+  });
+
+  it("the numbers follow a card that goes outside, comes back answered and is settled", async () => {
+    inject("rc-own");
+    inject("rc-ext");
+    renderPage();
+    await waitFor(() => expect(numbers()).toEqual(["2", null, null, null]));
+    await act(async () => void (await mockApi.makeReplyCardExternal("rc-ext", { waitingFor: "Amy", allowAttachments: false })));
+    await waitFor(() => expect(numbers()).toEqual(["1", "1", null, null]));
+    const token = (await mockApi.getReplyCard("rc-ext")).external!.link!.split("#")[1];
+    await act(async () => void (await mockApi.answerExternalCard(token, { optionIdxs: [0] })));
+    await waitFor(() => expect(numbers()).toEqual(["2", null, null, null]));
+    await act(async () => void (await mockApi.confirmExternalAnswer("rc-ext", (await mockApi.getReplyCard("rc-ext")).external!.answeredTs!)));
+    await waitFor(() => expect(numbers()).toEqual(["1", null, null, null]));
+  });
+
+  it("no number shows while the lists are still being read, nor when that fails", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    inject("rc-own");
+    let fail = () => {};
+    vi.spyOn(mockApi, "listReplyCards").mockImplementation(() => new Promise((_, reject) => (fail = () => reject(new TypeError("offline")))));
+    renderPage();
+    expect(numbers()).toEqual([null, null, null, null]);
+    expect(screen.getByTestId("replies-tab-waiting").querySelector<HTMLElement>(".office__tab-badge")!.style.visibility).toBe("hidden");
+    await act(async () => fail());
+    expect(numbers()).toEqual([null, null, null, null]);
+  });
+
   it("can be put off like any card, and comes back to the owner when it is answered", async () => {
     inject("rc-ext", { external: ext() });
     renderPage();
@@ -200,6 +251,7 @@ describe("待外部回覆", () => {
       expect(mid().getAttribute("aria-expanded")).toBe("false");
       expect(ids()).toEqual(["rc-newest", "rc-new", "rc-mid", "rc-old"]);
       expect(line(), "it no longer waits for the owner").toBe("3 張請示卡");
+      expect(numbers()).toEqual(["3", "1", null, null]);
       expect(screen.getByTestId("badges").textContent).toBe("3/3");
       await selectRepliesTab("external");
       expect(ids()).toEqual(["rc-mid"]);

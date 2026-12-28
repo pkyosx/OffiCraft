@@ -857,8 +857,8 @@ describe("RepliesPage", () => {
     const line = () => getByTestId("replies-count-line").textContent;
     expect(tab("waiting").getAttribute("aria-selected")).toBe("true");
     expect([label("waiting"), label("snoozed"), label("answered")]).toEqual(["待我回覆", "已延後", "已回覆"]);
-    for (const v of ["waiting", "snoozed", "answered"]) {
-      expect(tab(v).textContent, "the labels carry no count").not.toMatch(/\d/);
+    for (const v of ["snoozed", "answered"]) {
+      expect(tab(v).textContent, "these labels carry no count").not.toMatch(/\d/);
     }
     expect(line()).toBe("1 張請示卡");
     expect(shown()).toEqual([["rc-wait", "waiting", null]]);

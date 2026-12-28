@@ -2009,6 +2009,10 @@ export function RepliesPage({
             selected={view}
             labels={viewLabels}
             shortLabels={viewShortLabels}
+            counts={{
+              waiting: error ? null : viewCounts.waiting,
+              external: error ? null : viewCounts.external,
+            }}
             locale={locale}
             ariaLabel={t.replies.tabsLabel}
             idPrefix={tabsId}
@@ -2216,11 +2220,26 @@ export function RepliesPage({
   );
 }
 
+/** The office tabs' unread pill. The cards of someone outside do not wait for the owner,
+ * so theirs is not red. An unknown number keeps its place. */
+function TabCount({ view, count }: { view: ListView; count: number | null }) {
+  const props =
+    count === null
+      ? { style: { visibility: "hidden" } as const }
+      : { "data-testid": `replies-tab-count-${view}`, children: count > 99 ? "99+" : count };
+  return view === "external" ? (
+    <span className="replies__tab-quiet" {...props} />
+  ) : (
+    <span className="office__tab-badge" {...props} />
+  );
+}
+
 function ReplyListTabs({
   views,
   selected,
   labels,
   shortLabels,
+  counts,
   locale,
   ariaLabel,
   idPrefix,
@@ -2230,6 +2249,9 @@ function ReplyListTabs({
   selected: ListView;
   labels: Record<ListView, string>;
   shortLabels: Record<ListView, string>;
+  /** The number a label wears, on the two that wait for somebody (owner); null while it
+   * is not known. */
+  counts: Partial<Record<ListView, number | null>>;
   locale: Locale;
   ariaLabel: string;
   idPrefix: string;
@@ -2264,6 +2286,7 @@ function ReplyListTabs({
     >
       {views.map((v) => {
         const active = v === selected;
+        const count = counts[v];
         return (
           <button
             key={v}
@@ -2291,6 +2314,7 @@ function ReplyListTabs({
                 </>
               )}
             </span>
+            {count !== undefined && count !== 0 && <TabCount view={v} count={count} />}
           </button>
         );
       })}
