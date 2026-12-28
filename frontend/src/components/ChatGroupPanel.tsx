@@ -27,7 +27,7 @@ import {
   ChevronsUpDownIcon,
   FolderPlusIcon,
 } from "./icons";
-import { InfoHint } from "./InfoHint";
+import { TitleWithInfo } from "./InfoHint";
 import "./chat-groups.css";
 
 const EDGE = 8;
@@ -447,8 +447,7 @@ function AutoJoinDialog({
   );
   const heading = (
     <h2 className="chat-groups__dialog-title" aria-label={title}>
-      <span id={titleId}>{title}</span>
-      <InfoHint about={title} hint={t.office.groups.autoJoinHint} />
+      <TitleWithInfo id={titleId} title={title} hint={t.office.groups.autoJoinHint} />
     </h2>
   );
   const content = (

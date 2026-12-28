@@ -47,7 +47,7 @@ import {
 } from "./DocumentHistoryEntry";
 import { serverMessageOf } from "../api/errors";
 import { docCapBlockedBySize, shownDocSize } from "../api/docCap";
-import { InfoHint } from "./InfoHint";
+import { TitleWithInfo } from "./InfoHint";
 import "./settings.css";
 
 /** The folded document this card renders. Structural on purpose: the role
@@ -454,8 +454,9 @@ export function DocCard({
             {heading && (
               <span className="doc-card__heading">
                 {heading.icon}
-                <span className="doc-card__heading-label">{heading.label}</span>
-                {heading.info && <InfoHint about={heading.label} hint={heading.info} />}
+                <span className="doc-card__heading-label">
+                  <TitleWithInfo title={heading.label} hint={heading.info} />
+                </span>
               </span>
             )}
             {badge ? (

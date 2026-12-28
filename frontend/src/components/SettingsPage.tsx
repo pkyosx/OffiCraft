@@ -490,8 +490,7 @@ function SetEntryText({
   return (
     <span className="set-entry__body">
       <span className="set-entry__name">
-        <span id={`${id}-name`}>{name}</span>
-        {hint && <InfoHint about={name} hint={hint} descriptionId={`${id}-hint`} />}
+        <TitleWithInfo id={`${id}-name`} title={name} hint={hint} descriptionId={`${id}-hint`} />
         {tag && (
           <span id={`${id}-tag`} className="set-badge" data-testid="set-entry-tag">
             {tag}
@@ -530,7 +529,7 @@ function bootDocRowsIn(
 import { ThemeSettings } from "./ThemeSettings";
 import { GuidePage } from "./UserGuidePage";
 import { ConfirmModal } from "./ConfirmModal";
-import { InfoHint, TitleWithInfo } from "./InfoHint";
+import { TitleWithInfo } from "./InfoHint";
 import "./settings.css";
 
 // Which settings sub-view is showing. Navigation is internal to the page; the

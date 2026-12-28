@@ -99,7 +99,7 @@ owner 裁定：hover 提示一律立刻顯示、樣子一致。
 - `HintLayer`（`main.tsx`，全站一份）顯示 `data-hint`：滑鼠移上去與鍵盤聚焦就顯示，觸控不顯示，disabled 的按鈕也顯示。
 - 提示跟元素畫面上的字相同、而且沒有被截斷時不顯示，改顯示外層元素的提示（沒有就不顯示）。呼叫端不必自己判斷。
 - `data-hint` 對螢幕閱讀器是看不到的。提示說了畫面文字與 `aria-label` 都沒說的事時，另外寫同一句 `aria-description`；不要寫成 `aria-label`，它會蓋掉元素自己的文字。
-- 手機也要讀得到的說明用 `InfoHint`／`InstantHint`（點一下釘住）。兩種提示共用 `HintBubble` 的外觀、定位與「同時只有一個」。
+- 手機也要讀得到的說明用 `TitleWithInfo`（ⓘ）／`InstantHint`（點一下釘住）。兩種提示共用 `HintBubble` 的外觀、定位與「同時只有一個」。
 - 元件測試與 CT 不經過 `main.tsx`，要看提示就自己掛 `HintLayer`。
 
 ## 說明收進 ⓘ
@@ -113,12 +113,12 @@ owner 裁定：hover 提示一律立刻顯示、樣子一致。
 
 一列一個 ⓘ、一個泡泡：說明與後果寫成同一段（一兩句），中英文各自照自然的語序排，不要把後果另外拆一個 key 掛在標題下面。寫給一般站長看：這個設定對他代表什麼、會發生什麼事，用白話；不寫內部機制與術語（token、憑證換新、warden、前任回收、DB、API、cache、記憶壓縮）或欄位、函式名稱。
 
-說明放在標題後的 ⓘ（`InfoHint`；接在一段標題文字後面用 `TitleWithInfo`）；沒有說明的列不傳 hint，`SetEntryText`、`RowText` 就不畫 ⓘ，列按鈕也不帶 `aria-describedby`。
+說明放在標題後的 ⓘ，一律用 `TitleWithInfo` 畫標題與 ⓘ；沒有說明的列不傳 hint，`SetEntryText`、`RowText` 就不畫 ⓘ，列按鈕也不帶 `aria-describedby`。
 
 - ⓘ 是 InstantHint 的 span（`role="img"`、名稱「關於 標題」），不是 button：可以放進列按鈕或 `<label>` 裡，點擊不冒泡、在 label 裡不會聚焦欄位，Esc 走 `useEscapeLayer`，所以對話框裡的 Esc 只收提示。
 - 放進列按鈕時，按鈕用 `aria-labelledby` 指向標題（與狀態標籤），否則列的讀名會變成「標題 關於 標題」；並傳 `descriptionId`、按鈕用 `aria-describedby` 指向它：按鈕裡不能有可聚焦元素（與 presence-and-badges.md 的圓點同一條），所以列裡的 ⓘ 不進 Tab 順序、`aria-hidden`，說明改成按鈕的 description（隱藏的 span），滑鼠 hover 與手機點一下照舊。代價是看得見畫面的鍵盤使用者 focus 列時看不到泡泡。放進 `<h2>` 時同理給標題自己的名字。`<label>` 裡的 ⓘ 要求欄位自己帶 `aria-label`。
-- 不換行的黏合是 `TitleWithInfo` 把最後一個字（中文是最後一個字元）和 ⓘ 包進 `white-space: nowrap`。不要改回 word joiner 或尾端 padding：Chromium 在 inline-block 前面一定給斷行點，兩種都擋不住 ⓘ 單獨掉到下一行。守衛在 `visual-guards/info-hint.ct.spec.tsx`（含逐寬度掃描），jsdom 看不出來。
-- 會被硬擠窄、而最後一個字很長的地方（磁碟用量分項），容器可以把 `.info-hint__glue` 放回 `white-space: normal`，寧可 ⓘ 換行也不要壓到右邊的數值。
+- ⓘ 不單獨換行，靠的是標題文字尾端留 18px、ⓘ 用負的 `margin-left` 畫進那塊空間，自己不佔寬度，瀏覽器就沒有理由把它移到下一行；只有連「最後一個字＋ⓘ」都放不下的盒子才會掉下去。兩個數字要一起改。守衛在 `visual-guards/info-hint.ct.spec.tsx`（含逐寬度掃描），jsdom 看不出來。
+- ⓘ 的高度只在 `info-hint.css` 決定，對齊標題大寫字母的正中央；各頁不要另外調它的 `vertical-align`、`margin` 或 `transform`，也不要把 ⓘ 拆出來跟標題並排在 flex 裡置中（那是對齊行框，不是對齊字）。`InfoHint` 因此不匯出。守衛同樣在 `info-hint.ct.spec.tsx`，Chromium 與 WebKit 都量。
 
 ## 文件的編輯與版本紀錄入口
 

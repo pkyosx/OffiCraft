@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useState, useSyncExternalStore, type FormEvent } from "react";
 import { ApiError, isHttpStatus, serverMessageOf } from "../api/errors";
 import { ASSISTANT_ID } from "../lib/assistant";
 import { AssistantNotice } from "./AssistantNotice";
@@ -15,7 +15,7 @@ import { useChannelStatus } from "../hooks/useChannelStatus";
 import { useMachines } from "../hooks/useMachines";
 import { useMembers } from "../hooks/useMembers";
 import type { ChannelStatusView, Member } from "../types";
-import { InfoHint } from "./InfoHint";
+import { TitleWithInfo } from "./InfoHint";
 import { InstantHint } from "./InstantHint";
 import { legacyMemberHint, unjoinedMachineHint } from "./ChannelMarks";
 import { AlertTriangleIcon, ChevronLeftIcon, CircleCheckIcon, ServerIcon, ShieldIcon, UserIcon } from "./icons";
@@ -197,6 +197,7 @@ function WaitingNames({ status, members }: { status: ChannelStatusView; members:
 export function ChannelPanel({ onBack }: { onBack: () => void }) {
   const { t, msg } = useI18n();
   const c = t.channel;
+  const aboutId = useId();
   const { status, error, refresh } = useChannelStatus();
   const browser = useBrowserShown();
   const { members, loading: rosterLoading, error: rosterError } = useMembers({ showsUnread: false });
@@ -233,9 +234,9 @@ export function ChannelPanel({ onBack }: { onBack: () => void }) {
 
   const head = (
     <div className="profile-dd__channel-head" data-testid="channel-head">
-      <button type="button" className="profile-dd__back" onClick={onBack}>
+      <button type="button" className="profile-dd__back" aria-describedby={aboutId} onClick={onBack}>
         <ChevronLeftIcon size={16} />
-        <span>{c.menuTitle}</span>
+        <TitleWithInfo title={c.menuTitle} hint={c.about} descriptionId={aboutId} />
       </button>
       {status && browser === "protected" && (
         <InstantHint
@@ -248,7 +249,6 @@ export function ChannelPanel({ onBack }: { onBack: () => void }) {
           <ShieldIcon size={14} />
         </InstantHint>
       )}
-      <InfoHint about={c.menuTitle} hint={c.about} />
     </div>
   );
 

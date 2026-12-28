@@ -289,7 +289,7 @@ describe("ProfileDropdown · channel encryption", () => {
     fireEvent.click(utils.getByTestId("profile-channel-row"));
     expect(await utils.findByTestId("channel-panel")).toBeTruthy();
     const back = utils.container.querySelector<HTMLElement>(".profile-dd__back")!;
-    expect(back.textContent).toBe("通道加密");
+    expect(utils.getByRole("button", { name: "通道加密" })).toBe(back);
     fireEvent.click(back);
     expect(utils.container.querySelector(".profile-dd__back")).toBeNull();
     expect(utils.getByText("偏好設定")).toBeTruthy();

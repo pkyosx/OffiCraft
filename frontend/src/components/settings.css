@@ -198,9 +198,6 @@
   font-weight: 600;
   color: var(--color-text-strong);
 }
-.set-entry__name .info-hint {
-  margin-left: -4px;
-}
 .set-entry__name .set-badge {
   font-weight: 600;
 }

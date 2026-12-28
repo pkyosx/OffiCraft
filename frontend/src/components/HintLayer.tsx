@@ -15,7 +15,7 @@ const HINTED = "[data-hint],[data-instant-hint]";
  * no mouse events to a disabled button, and the reason a button is disabled is
  * exactly what its hint says. The hint never takes a click, a focus or an
  * Escape from the page. For an explanation a phone must reach too, use
- * `InfoHint` or `InstantHint`: a tap shows nothing here. */
+ * `TitleWithInfo` or `InstantHint`: a tap shows nothing here. */
 export function HintLayer() {
   const [hint, setHint] = useState<Hint | null>(null);
   const [close] = useState(() => () => setHint(null));

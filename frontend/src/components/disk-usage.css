@@ -146,8 +146,3 @@
 .disk-usage__measured {
   color: var(--color-text-muted);
 }
-/* A squeezed box may not fit the last word and the ⓘ on one line; the ⓘ then
- * drops below rather than running into the value. */
-.disk-usage__name .info-hint__glue {
-  white-space: normal;
-}

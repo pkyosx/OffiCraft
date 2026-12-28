@@ -22,7 +22,7 @@ import { ChannelPanel } from "./ChannelPanel";
 import { useChannelStatusContext } from "../hooks/useChannelStatus";
 import { qrSvg } from "../lib/qrSvg";
 import { ThemeAppearanceDialog, ThemeEntryRow } from "./ThemeAppearanceDialog";
-import { InfoHint, TitleWithInfo } from "./InfoHint";
+import { TitleWithInfo } from "./InfoHint";
 import { Avatar } from "./Avatar";
 import { AvatarSettingsDialog, AvatarSettingsOpenButton } from "./AvatarEditor";
 import "./member-detail.css";
@@ -987,8 +987,7 @@ function RowText({ id, title, hint, sub }: { id: string; title: string; hint?: s
   return (
     <span className="profile-dd__row-body">
       <span className="profile-dd__row-title">
-        <span id={id}>{title}</span>
-        {hint && <InfoHint about={title} hint={hint} descriptionId={`${id}-hint`} />}
+        <TitleWithInfo id={id} title={title} hint={hint} descriptionId={`${id}-hint`} />
       </span>
       {sub && (
         <span id={`${id}-sub`} className="profile-dd__row-sub">
