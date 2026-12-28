@@ -2649,7 +2649,7 @@ func TestOwnerAnswersAnExternalCard(t *testing.T) {
 		}
 	}
 
-	t.Run("members read that the outside person had answered, and nothing of what", func(t *testing.T) {
+	t.Run("members read that the answer is the Owner's own, and nothing of the outside person's", func(t *testing.T) {
 		for name, answerInstead := range map[string]func(f apiTestExternalFixture, id string){
 			"instead of confirming": func(f apiTestExternalFixture, id string) {
 				f.mustWrite(t, "POST", id, "/answer", `{"text":"Neither day"}`)

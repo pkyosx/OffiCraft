@@ -2,8 +2,9 @@
 // someone with no account, in the station's own theme. It holds nothing that needs a
 // session (main.tsx mounts it without AuthGate and the channel guard), and it never
 // sends the sign-in this browser may hold (api/externalCard.ts).
-// 🔴 The owner ruled what the reader may learn: their own answer, never the owner's
-// nor whether the owner agreed, and never which member asked.
+// 🔴 The owner ruled what the reader may learn: their own answer, and whether the owner
+// took it or decided instead; never what the owner answered or added, and never which
+// member asked.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { useI18n } from "../i18n";

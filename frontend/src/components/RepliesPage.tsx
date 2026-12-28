@@ -793,7 +793,7 @@ export function RepliesPage({
   // its next page at the same spot); only the drawing is paged. A different label,
   // filter or sort starts again from the first page. An open card, and a card
   // linked to by id, is always drawn: an open card kept or pushed past the
-  // batch would otherwise unmount and lose its draft.
+  // batch would otherwise go out of sight, and a secret being typed in it be lost.
   const renderKey = JSON.stringify([
     view,
     idQuery,
