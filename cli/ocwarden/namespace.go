@@ -1,6 +1,6 @@
 // namespace.go — which station this warden acts for; the derivations (root,
-// label, socket, tokfile) are in shared/namespace.go. A warden in a station's
-// folder is that station's. One outside, such as the copy an install command
+// label, socket, tokfile) are in shared/namespace.go. One in a station's warden
+// folder is that station's. Any other, such as the copy an install command
 // downloads, is told by OC_NAMESPACE or --canonical. Everything else reads
 // OC_NAMESPACE, which stationEnv has settled by then, so root / label / socket /
 // agent home can never disagree.
@@ -29,7 +29,7 @@ var (
 	}
 )
 
-func stationOfProgram(home string) (folder, ns string, err error) {
+func stationOfProgram(env func(string) string) (folder, ns string, err error) {
 	exe, err := programPath()
 	if err != nil {
 		return "", "", nil
@@ -41,7 +41,7 @@ func stationOfProgram(home string) (folder, ns string, err error) {
 	if filepath.Base(dir) != "warden" {
 		return "", "", nil
 	}
-	return shared.StationOfFolder(filepath.Dir(dir), home, accountHome)
+	return shared.StationOfFolder(filepath.Dir(dir), env("HOME"), env(shared.NamespaceEnv), accountHome)
 }
 
 func withNamespace(env func(string) string, ns string) func(string) string {
@@ -56,7 +56,7 @@ func withNamespace(env func(string) string, ns string) func(string) string {
 // serviceEnv is for the commands the background service runs. They go on
 // whatever the environment says: refusing would take the machine offline.
 func serviceEnv(env func(string) string) func(string) string {
-	folder, ns, err := stationOfProgram(env("HOME"))
+	folder, ns, err := stationOfProgram(env)
 	if err != nil || folder == "" {
 		return env
 	}
@@ -73,7 +73,7 @@ func stationEnv(env func(string) string, canonical bool) (func(string) string, e
 	if named != "" && canonical {
 		return nil, fmt.Errorf("refusing: --canonical conflicts with OC_NAMESPACE=%q", named)
 	}
-	folder, ns, err := stationOfProgram(env("HOME"))
+	folder, ns, err := stationOfProgram(env)
 	if err != nil || folder == "" {
 		return env, err
 	}
@@ -93,10 +93,10 @@ func stationEnv(env func(string) string, canonical bool) (func(string) string, e
 // requireInstallTarget: a lost OC_NAMESPACE would otherwise replace the main
 // station's warden.
 func requireInstallTarget(env func(string) string, canonical bool) error {
-	if folder, _, err := stationOfProgram(env("HOME")); err != nil || folder != "" || canonical || env(shared.NamespaceEnv) != "" {
+	if folder, _, err := stationOfProgram(env); err != nil || folder != "" || canonical || env(shared.NamespaceEnv) != "" {
 		return err
 	}
-	return errors.New("nothing says which station this warden is for, and it is not in a station's folder. " +
+	return errors.New("nothing says which station this warden is for, and it was not run from a station's warden folder. " +
 		"Copy the install command from the console again, or set OC_NAMESPACE=<name>, or pass --canonical for the main station")
 }
 

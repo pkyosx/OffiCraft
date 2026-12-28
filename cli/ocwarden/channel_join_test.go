@@ -267,7 +267,7 @@ const wantInstallUsage = "usage: ocwarden install [--force] [--canonical] [--bas
 	"  --force       replace a warden already installed here, also one that belongs to another machine.\n" +
 	"                An install with a join code always does.\n" +
 	"  --canonical   this warden is the main station's. For another station set OC_NAMESPACE=<name>. A warden\n" +
-	"                already in a station's folder needs neither.\n" +
+	"                run from a station's warden folder needs neither.\n" +
 	"  --base        the station's address.\n" +
 	"  --server-key  the 64-hex SHA-256 of the station's identity key.\n" +
 	"  --join-code   the one-time code from the console (or set OC_JOIN_CODE).\n" +
@@ -508,7 +508,7 @@ func joinedInstallHost(t *testing.T, home string) *sysRecorder {
 	} else {
 		target := "gui/" + uid + "/com.officraft.ocwarden"
 		sys.run = func(argv string, nth int) (string, error) {
-			if argv == "launchctl print "+target && nth == 0 {
+			if strings.HasPrefix(argv, "launchctl print "+target) && nth == 0 {
 				return "", errors.New("Could not find service in domain")
 			}
 			return "\tpid = 4242\n", nil

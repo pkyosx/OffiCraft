@@ -48,7 +48,7 @@ const installUsage = `usage: ocwarden install [--force] [--canonical] [--base <u
   --force       replace a warden already installed here, also one that belongs to another machine.
                 An install with a join code always does.
   --canonical   this warden is the main station's. For another station set OC_NAMESPACE=<name>. A warden
-                already in a station's folder needs neither.
+                run from a station's warden folder needs neither.
   --base        the station's address.
   --server-key  the 64-hex SHA-256 of the station's identity key.
   --join-code   the one-time code from the console (or set OC_JOIN_CODE).

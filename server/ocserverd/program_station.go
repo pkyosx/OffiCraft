@@ -97,7 +97,7 @@ func programStation() (*installedStation, error) {
 	} else if filepath.Base(dir) != "bin" {
 		return nil, nil
 	}
-	folder, ns, err := shared.StationOfFolder(root, os.Getenv("HOME"), accountHome)
+	folder, ns, err := shared.StationOfFolder(root, os.Getenv("HOME"), "", accountHome)
 	if err != nil || folder == "" {
 		return nil, err
 	}

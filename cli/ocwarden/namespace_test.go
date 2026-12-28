@@ -1,9 +1,13 @@
 package main
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -52,11 +56,17 @@ func TestWhichStationTheWardenIsFor(t *testing.T) {
 		labWarden  = ".officraft-lab/warden/ocwarden"
 		downloaded = "tmp/ocwarden"
 	)
-	noTarget := "nothing says which station this warden is for, and it is not in a station's folder. " +
+	noTarget := "nothing says which station this warden is for, and it was not run from a station's warden folder. " +
 		"Copy the install command from the console again, or set OC_NAMESPACE=<name>, or pass --canonical for the main station"
 	otherStation := func(named, station, folder string) string {
 		return `refusing: OC_NAMESPACE="` + named + `", but this program is the warden of the station "` + station + `" (HOME/` + folder +
 			"); unset OC_NAMESPACE, or run the program in the folder of the station you mean"
+	}
+	mainIsLab := func(t *testing.T, home string) {
+		if err := os.RemoveAll(home + "/.officraft"); err != nil {
+			t.Fatal(err)
+		}
+		symlink(t, home+"/.officraft-lab", home+"/.officraft")
 	}
 	for _, tc := range []struct {
 		name      string
@@ -87,10 +97,15 @@ func TestWhichStationTheWardenIsFor(t *testing.T) {
 				if err := os.Rename(home+"/.officraft-lab", home+"/disk"); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.Symlink(home+"/disk", home+"/.officraft-lab"); err != nil {
-					t.Fatal(err)
-				}
+				symlink(t, home+"/disk", home+"/.officraft-lab")
 			}},
+		{name: "second station's warden, run through a symlink", program: "tmp/link", want: "lab", wantService: "lab",
+			setup: func(t *testing.T, home string) { symlink(t, home+"/"+labWarden, home+"/tmp/link") }},
+		{name: "one folder with two stations' names", program: labWarden, namespace: "lab", want: "lab", wantService: "lab",
+			setup: func(t *testing.T, home string) { symlink(t, home+"/.officraft-lab", home+"/.officraft-a") }},
+		{name: "second station's warden, whose folder has the main station's name too", program: labWarden, namespace: "lab", want: "lab", wantService: "lab",
+			setup: mainIsLab},
+		{name: "main station's warden, whose folder has a second station's name too", program: labWarden, setup: mainIsLab},
 		{name: "second station's warden without HOME", program: labWarden, noHome: true, want: "lab", wantService: "lab"},
 		{name: "second station's warden, HOME is another folder", program: labWarden, home: "tmp",
 			wantErr: "this program belongs to the station in HOME/.officraft-lab, but HOME is HOME/tmp; run it with HOME=HOME"},
@@ -99,6 +114,7 @@ func TestWhichStationTheWardenIsFor(t *testing.T) {
 		{name: "a downloaded warden for both", program: downloaded, namespace: "lab", canonical: true, wantService: "lab",
 			wantErr: `refusing: --canonical conflicts with OC_NAMESPACE="lab"`},
 		{name: "a downloaded warden, told nothing", program: downloaded, wantInstallErr: noTarget},
+		{name: "the warden a second station hands out, told nothing", program: ".officraft-lab/bin/ocwarden", wantInstallErr: noTarget},
 		{name: "a warden built in a member's checkout, told nothing", program: ".officraft/agents/m-1/repo/warden/ocwarden", wantInstallErr: noTarget},
 		{name: "a malformed namespace", program: mainWarden, namespace: "Lab", wantErr: `OC_NAMESPACE must match [a-z0-9-]{1,16}, got: "Lab"`},
 	} {
@@ -152,13 +168,25 @@ func TestWhichStationTheWardenIsFor(t *testing.T) {
 	}
 }
 
+func symlink(t *testing.T, target, link string) {
+	t.Helper()
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func putLabWarden(t *testing.T) (home string) {
+	t.Helper()
+	return putWarden(t, ".officraft-lab")
+}
+
+func putWarden(t *testing.T, station string) (home string) {
 	t.Helper()
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	program := filepath.Join(home, ".officraft-lab", "warden", "ocwarden")
+	program := filepath.Join(home, station, "warden", "ocwarden")
 	if err := os.MkdirAll(filepath.Dir(program), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -193,6 +221,53 @@ func TestCommandsOfAnotherStationsWardenAreRefused(t *testing.T) {
 	}
 	if len(sys.files) != files {
 		t.Errorf("a refused command changed the files: %v", sys.files)
+	}
+}
+
+func TestInstallAndTeardownChangeOnlyTheStationOfTheirFolder(t *testing.T) {
+	station := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "OCAGENT-BYTES")
+	}))
+	defer station.Close()
+	service := func(label string) string {
+		if runtime.GOOS == "linux" {
+			return filepath.Join(".config", "systemd", "user", label+".service")
+		}
+		return filepath.Join("Library", "LaunchAgents", label+".plist")
+	}
+	mainFiles := []string{".officraft/warden/exec-warden.tok", service("com.officraft.ocwarden")}
+	labFiles := []string{".officraft-lab/warden/exec-warden.tok", service("com.officraft.ocwarden.lab")}
+	for _, tc := range []struct {
+		folder   string
+		argv     []string
+		installs bool
+		want     []string
+	}{
+		{".officraft", []string{"install", "--force"}, true, mainFiles},
+		{".officraft-lab", []string{"install", "--force"}, true, labFiles},
+		{".officraft", []string{"teardown", "--canonical"}, false, labFiles},
+		{".officraft-lab", []string{"teardown"}, false, mainFiles},
+	} {
+		home := putWarden(t, tc.folder)
+		sys := joinedInstallHost(t, home)
+		all := slices.Concat(mainFiles, labFiles)
+		if !tc.installs {
+			for _, f := range all {
+				sys.files[filepath.Join(home, f)] = "INSTALLED"
+			}
+		}
+		env := envMap(map[string]string{"HOME": home, "OC_BASE": station.URL, "OC_TOKEN": jwtWardenOne})
+		var out strings.Builder
+		rc := realMain(tc.argv, env, &out)
+		var got []string
+		for _, f := range all {
+			if _, ok := sys.files[filepath.Join(home, f)]; ok {
+				got = append(got, f)
+			}
+		}
+		if rc != 0 || !slices.Equal(got, tc.want) {
+			t.Errorf("%v in %s: rc = %d, left %v, want 0 and %v\n%s", tc.argv, tc.folder, rc, got, tc.want, out.String())
+		}
 	}
 }
 
