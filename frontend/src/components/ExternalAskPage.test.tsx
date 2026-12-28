@@ -1205,6 +1205,8 @@ describe("an answer that does not go through", () => {
       throw new TypeError("the reply was lost");
     });
     fireEvent.click(send());
+    await screen.findByTestId("ask-send-error");
+    fireEvent.click(send());
     expect(await unsent()).toBe("你填的內容：我的回答");
     await shown("replaced");
   });

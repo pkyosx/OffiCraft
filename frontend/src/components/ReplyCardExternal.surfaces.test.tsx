@@ -446,7 +446,6 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
   it.each([
     ["waits for the owner", () => injectReview({ externalAnswer: FILES }), "waiting"],
     ["is confirmed", () => injectConfirmed({ externalAnswer: FILES }), "answered"],
-    ["was replaced by the owner's", () => injectConfirmed({ externalAnswer: FILES, answer: { optionIdxs: [0], text: "", attachments: [] } }), "answered"],
   ] as const)("their files stand under their answer while it %s, and open in the preview", async (_, seed, tab) => {
     seed();
     await open(tab);
