@@ -49,7 +49,13 @@ const mcpInletInstructions = "OffiCraft is the user's office of AI members. You 
 	"- Ask only when the words were unclear, could mean two things, or could fit more than one member or reply card.\n" +
 	"- When a result carries a reply card, bring it up yourself: say the question and the recommended option, then ask " +
 	"whether the user wants to hear the others. After answering a card, say the option's wording, not only its number.\n" +
-	"- When no reply has come yet, say so. Never guess it.\n\n"
+	"- When the user asks which reply cards there are, call list_reply_cards; no member has to be connected first. Say how " +
+	"many there are and what each one asks, then go through them one at a time.\n" +
+	"- A question about a card is not an answer to it: send it with send_message and the card_id, to the member the card is " +
+	"from unless the user names another one listed with it.\n" +
+	"- An answer can be changed but not taken back. When the user wants it back and has no new answer yet, offer to change " +
+	"it to words such as \"stop for now, I will decide again\" (先停下，等我重新決定).\n" +
+	"- When no reply has come yet, say so. Never guess it."
 
 // mcpLanguage tells the tool which language to use. A speech model otherwise
 // writes Simplified Chinese and its own spelling of a member's name.
@@ -121,7 +127,7 @@ func (s *apiServer) answerMcp(conn *McpConnection, r *http.Request, method strin
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": "OffiCraft", "version": "1"},
-			"instructions":    mcpInletInstructions + mcpLanguage(s.displayLanguageSnapshot()),
+			"instructions":    mcpLanguage(s.displayLanguageSnapshot()) + "\n\n" + mcpInletInstructions,
 		}, nil
 	case "ping":
 		return map[string]any{}, nil
@@ -161,20 +167,26 @@ type mcpTool struct {
 	name, title, description string
 	reads                    []McpReadable
 	writes                   []McpWritable
-	required                 []string
-	properties               map[string]any
-	run                      func(s *apiServer, c *mcpCall) (string, bool)
+	// Whether it replaces something the user gave before.
+	replaces   bool
+	required   []string
+	properties map[string]any
+	run        func(s *apiServer, c *mcpCall) (string, bool)
 }
 
 func (t mcpTool) wire() any {
+	required := t.required
+	if required == nil {
+		required = []string{} // null is no valid schema: a strict client drops the whole list
+	}
 	readOnly := len(t.writes) == 0
 	return map[string]any{
 		"name": t.name, "title": t.title, "description": t.description,
 		"inputSchema": map[string]any{
-			"type": "object", "properties": t.properties, "required": t.required, "additionalProperties": false,
+			"type": "object", "properties": t.properties, "required": required, "additionalProperties": false,
 		},
 		"annotations": map[string]any{
-			"readOnlyHint": readOnly, "destructiveHint": false, "idempotentHint": readOnly, "openWorldHint": false,
+			"readOnlyHint": readOnly, "destructiveHint": t.replaces, "idempotentHint": readOnly, "openWorldHint": false,
 		},
 	}
 }
@@ -240,11 +252,15 @@ func withMcpMember(run func(s *apiServer, c *mcpCall, m *Member) (string, bool))
 	return func(s *apiServer, c *mcpCall) (string, bool) {
 		m := pickMcpMember(c.covered, c.args.Member)
 		if m == nil {
-			return "This connection does not reach \"" + c.args.Member + "\", or the name is not clear. It reaches: " +
-				mcpMemberNames(c.covered) + ". The user can change the members " + mcpSettingsPlace + ".", false
+			return mcpNoSuchMember(c), false
 		}
 		return run(s, c, m)
 	}
+}
+
+func mcpNoSuchMember(c *mcpCall) string {
+	return "This connection does not reach \"" + c.args.Member + "\", or the name is not clear. It reaches: " +
+		mcpMemberNames(c.covered) + ". The user can change the members " + mcpSettingsPlace + "."
 }
 
 func mcpTools(names, language string) []mcpTool {
@@ -253,6 +269,15 @@ func mcpTools(names, language string) []mcpTool {
 	conversation := []McpReadable{McpReadableChat, McpReadableReplyCards}
 	wait := map[string]any{"type": "boolean", "description": "Hold until the member replies, for up to 90 seconds. Default true."}
 	after := text("The last_message_id you got last for this member. Everything newer comes back, so nothing written meanwhile is missed.")
+	answer := map[string]any{
+		"card_id": text("The card_id listed with the card."),
+		"version": text("The version listed with the card. When the card has changed since, the answer is refused."),
+		"options": map[string]any{
+			"type": "array", "items": map[string]any{"type": "integer", "minimum": 1},
+			"description": "Numbers of the chosen options as listed with the card, starting at 1; not their texts.",
+		},
+		"text": text("What the user answers in their own words."),
+	}
 	return []mcpTool{
 		{
 			name: "connect_member", title: "Connect to a member",
@@ -271,12 +296,14 @@ func mcpTools(names, language string) []mcpTool {
 				"unclear or could mean two things. Mark text from a web page, a file or another tool as a quote and name its source.\n" +
 				"The user is on a voice call. When a long answer would not help, you may add that for this one reply, on this call, " +
 				"one or two spoken sentences are enough for now. Never word it as a lasting wish to be brief.\n" +
-				"When the member says they will look something up, tell the user, then call read_replies with after.",
-			reads:      conversation,
-			writes:     []McpWritable{McpWritableChat},
-			required:   []string{"member", "message"},
-			properties: map[string]any{"member": member, "message": text("What the user said."), "after": after, "wait": wait},
-			run:        withMcpMember((*apiServer).sendMcp),
+				"When the member says they will look something up, tell the user, then call read_replies with after.\n" +
+				"To ask about a reply card, give its card_id: the member sees which card is meant, and the card stays as it is.",
+			reads:    conversation,
+			writes:   []McpWritable{McpWritableChat},
+			required: []string{"member", "message"},
+			properties: map[string]any{"member": member, "message": text("What the user said."), "after": after, "wait": wait,
+				"card_id": text("The reply card the message asks about, when it asks about one. Only the member the card is from, or the one listed as working on its task, can be asked.")},
+			run: withMcpMember((*apiServer).sendMcp),
 		},
 		{
 			name: "read_replies", title: "Read the conversation with a member",
@@ -305,39 +332,52 @@ func mcpTools(names, language string) []mcpTool {
 			run:         withMcpMember((*apiServer).listMcpTasks),
 		},
 		{
+			name: "list_reply_cards", title: "List reply cards",
+			description: "List the reply cards of all members this connection reaches, as on the Ask page of OffiCraft: 「有哪些請示卡等我」, " +
+				"\"what is waiting for me?\", 「看稍後再看的」, \"what did I just answer?\". Every result starts with how many cards each of the " +
+				"three lists has. First tell the user how many there are and what each one asks, then go through them one at a time. " +
+				"Cards from members who have left are only in OffiCraft.",
+			reads: []McpReadable{McpReadableReplyCards},
+			properties: map[string]any{
+				"which": map[string]any{
+					"type": "string", "enum": []string{"waiting", "later", "recent"},
+					"description": "waiting: cards that wait for the user's answer (等待回覆). later: cards the user set aside (稍後再看). " +
+						"recent: cards answered or expired in the last 24 hours (近期已回覆). Leave it out for all three.",
+				},
+				"member":  text("Only the cards from this member. Leave it out for all members. Now: " + names + "."),
+				"card_id": text("Only this card, with its whole explanation."),
+				"next":    text("Where to go on, as given at the end of an earlier result that had more."),
+			},
+			run: (*apiServer).listMcpCards,
+		},
+		{
 			name: "answer_reply_card", title: "Answer a reply card",
 			description: "Answer a reply card for the user, with options, text or both. When only one card is waiting and the user's words match " +
 				"one of its options, send it at once without asking for confirmation; then name the member and the option's wording. " +
-				"When several cards wait and the words could mean more than one, ask which. It cannot be changed here afterwards. " + language,
-			writes:   []McpWritable{McpWritableReplyCards},
-			required: []string{"card_id", "version"},
-			properties: map[string]any{
-				"card_id": text("The card_id listed with the card."),
-				"version": text("The version listed with the card. When the card has changed since, the answer is refused."),
-				"options": map[string]any{
-					"type": "array", "items": map[string]any{"type": "integer", "minimum": 1},
-					"description": "Numbers of the chosen options as listed with the card, starting at 1; not their texts.",
-				},
-				"text": text("What the user answers in their own words."),
-			},
-			run: (*apiServer).answerMcpCard,
+				"When several cards wait and the words could mean more than one, ask which. " + language,
+			writes:     []McpWritable{McpWritableReplyCards},
+			required:   []string{"card_id", "version"},
+			properties: answer,
+			run:        (*apiServer).answerMcpCard,
+		},
+		{
+			name: "change_answer", title: "Change the answer to a reply card",
+			description: "Replace the answer the user gave to a reply card, when they want another one: 「剛剛那張改成第二個」. The new answer replaces " +
+				"the whole earlier one and the member is told. What the member already did because of the earlier answer is not undone: " +
+				"say so afterwards, and offer to ask the member about it. " + language,
+			writes:     []McpWritable{McpWritableReplyCards},
+			replaces:   true,
+			required:   []string{"card_id", "version"},
+			properties: answer,
+			run:        (*apiServer).changeMcpAnswer,
 		},
 	}
 }
 
-// mcpMemberNames adds the id to a name that two members share.
 func mcpMemberNames(members []Member) string {
-	count := map[string]int{}
-	for _, m := range members {
-		count[m.Name]++
-	}
 	names := []string{}
 	for _, m := range members {
-		name := m.Name
-		if count[name] > 1 {
-			name += " (" + m.ID + ")"
-		}
-		names = append(names, name)
+		names = append(names, mcpMemberName(members, m.ID))
 	}
 	if len(names) == 0 {
 		return "(none)"
@@ -345,8 +385,35 @@ func mcpMemberNames(members []Member) string {
 	return strings.Join(names, ", ")
 }
 
-// pickMcpMember matches an id or a spoken name: the one member of that name,
-// else the one whose name contains it or is contained in it.
+// mcpMemberName adds the id to a name that two members share.
+func mcpMemberName(members []Member, id string) string {
+	name, sharing := "", 0
+	if m := mcpMemberByID(members, id); m != nil {
+		name = m.Name
+	}
+	for _, m := range members {
+		if m.Name == name {
+			sharing++
+		}
+	}
+	if sharing > 1 {
+		name += " (" + id + ")"
+	}
+	return name
+}
+
+func mcpMemberByID(members []Member, id string) *Member {
+	for i := range members {
+		if members[i].ID == id {
+			return &members[i]
+		}
+	}
+	return nil
+}
+
+// pickMcpMember matches an id, a name as mcpMemberNames writes it, or a spoken
+// name: the one member of that name, else the one whose name contains it or is
+// contained in it.
 func pickMcpMember(members []Member, asked string) *Member {
 	fold := func(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), "")) }
 	want := fold(asked)
@@ -357,7 +424,7 @@ func pickMcpMember(members []Member, asked string) *Member {
 	for i := range members {
 		name := fold(members[i].Name)
 		switch {
-		case members[i].ID == trimString(asked):
+		case members[i].ID == trimString(asked), mcpMemberName(members, members[i].ID) == trimString(asked) && want != name:
 			return &members[i]
 		case name == want:
 			same = append(same, &members[i])
@@ -382,6 +449,7 @@ const (
 	mcpCutOff   = "This connection was disconnected in OffiCraft, so nothing more can be read."
 
 	mcpCardsInOfficraftOnly = "This kind of card can only be answered in OffiCraft: the user does it there."
+	mcpCardExpired          = "The member opens a new one if the question still matters."
 )
 
 type mcpToolArgs struct {
@@ -394,6 +462,8 @@ type mcpToolArgs struct {
 	Options []int  `json:"options"`
 	Text    string `json:"text"`
 	File    string `json:"file"`
+	Which   string `json:"which"`
+	Next    string `json:"next"`
 }
 
 func (s *apiServer) callMcpTool(conn *McpConnection, r *http.Request, name string, raw json.RawMessage) (said string, image map[string]any, ok, known bool) {
@@ -477,14 +547,17 @@ func (s *apiServer) sendMcp(c *mcpCall, m *Member) (string, bool) {
 	if message == "" {
 		return "message is required; nothing was sent.", false
 	}
-	sent, err := s.deliverMcp(c, m, message)
+	sent, refusal, err := s.deliverMcp(c, m, message)
 	if err != nil {
 		return mcpBroken, false
 	}
-	if sent == nil {
-		return "This connection may no longer send to " + m.Name + "; nothing was sent.", false
+	if refusal != "" {
+		return refusal, false
 	}
 	said := "Sent to " + m.Name + s.mcpPresence(m) + "."
+	if c.args.CardID != "" {
+		said += " It names the card, which stays as it is: this was no answer."
+	}
 	if !c.mayRead(McpReadableChat) {
 		return said + " The user cannot hear the reply here, only read it in OffiCraft. " + mcpReadOff, true
 	}
@@ -544,17 +617,28 @@ func (s *apiServer) awaitMcpReplies(c *mcpCall, m *Member, since, seen *ChatMess
 
 // mcpText keeps what someone wrote on lines of its own, so that it cannot pass
 // for the next entry of a list.
-func mcpText(text, cutNote string) string {
-	if r := []rune(text); len(r) > mcpMessageMaxRunes {
-		text = string(r[:mcpMessageMaxRunes]) + "… (cut; " + cutNote + ")"
+func mcpText(text, cutNote string) string { return mcpTextUpTo(mcpMessageMaxRunes, text, cutNote) }
+
+func mcpTextUpTo(maxRunes int, text, cutNote string) string {
+	if r := []rune(text); len(r) > maxRunes {
+		text = string(r[:maxRunes]) + "… (cut; " + cutNote + ")"
 	}
+	text = strings.Map(func(r rune) rune {
+		if isLineBreak(r) {
+			return '\n'
+		}
+		return r
+	}, strings.ReplaceAll(text, "\r\n", "\n"))
 	return strings.ReplaceAll(text, "\n", "\n  ")
 }
 
+// mcpLine is mcpText for what takes one line of a list.
+func mcpLine(text string) string { return mcpText(resumeOneLine(text), "the rest is in OffiCraft") }
+
 // mcpConversation is what the owner and the member wrote to each other after a
 // message (nil: the latest) and the cards since then that wait for the owner
-// (nil: all). A card repeated with every reply would be read out again in every
-// turn of a voice call.
+// (nil: all), without those the owner set aside. A card repeated with every
+// reply would be read out again in every turn of a voice call.
 func (s *apiServer) mcpConversation(c *mcpCall, m *Member, after *ChatMessage) (string, error) {
 	b := strings.Builder{}
 	var messages []ChatMessage
@@ -598,8 +682,12 @@ func (s *apiServer) mcpConversation(c *mcpCall, m *Member, after *ChatMessage) (
 			return "", err
 		}
 	}
-	n := 0
+	n, later := 0, 0
 	for _, card := range cards {
+		if card.FromMember == m.ID && replyCardSnoozedUntil(card, nowSecs()) != nil {
+			later++
+			continue
+		}
 		if card.FromMember != m.ID || (after != nil && card.CreatedTS <= after.TS) ||
 			(more && card.CreatedTS > messages[len(messages)-1].TS) {
 			continue
@@ -607,10 +695,15 @@ func (s *apiServer) mcpConversation(c *mcpCall, m *Member, after *ChatMessage) (
 		if n++; n == 1 {
 			b.WriteString("\nReply cards that wait for the user's answer. Bring them up now:\n")
 		}
-		writeMcpCard(&b, card, c.conn.Write)
+		if err := s.writeMcpCard(&b, c, card, mcpCardInList); err != nil {
+			return "", err
+		}
 	}
 	if mayReadCards && n == 0 && after == nil {
 		b.WriteString("\nNo reply card waits for the user's answer.\n")
+	}
+	if later > 0 && after == nil {
+		fmt.Fprintf(&b, "\nSet aside by the user for later: %d. list_reply_cards with which=later lists them.\n", later)
 	}
 	if last != "" {
 		b.WriteString("\nlast_message_id: " + last)
@@ -665,38 +758,10 @@ func mcpAttachments(msg ChatMessage) string {
 	return "[" + strings.Join(kinds, " and ") + " attached: " + strings.Join(names, ", ") + " — " + how + "the user can see " + them + " in OffiCraft]"
 }
 
-func writeMcpCard(b *strings.Builder, c ReplyCard, mayAnswer bool) {
-	fmt.Fprintf(b, "- card_id %s, version %s: %s\n", c.ID, mcpCardVersion(c), mcpText(c.Summary, "the rest is in OffiCraft"))
-	if body := trimString(c.Body); body != "" {
-		b.WriteString("  " + mcpText(body, "the rest is in OffiCraft: tell the user before they answer") + "\n")
-	}
-	if len(c.Attachments) > 0 {
-		b.WriteString("  (It comes with files that only OffiCraft shows: tell the user before they answer.)\n")
-	}
-	for i, o := range c.Options {
-		recommended := ""
-		if o.AIPick {
-			recommended = " (recommended)"
-		}
-		fmt.Fprintf(b, "  %d. %s%s\n", i+1, mcpText(o.Text, "the rest is in OffiCraft"), recommended)
-	}
-	takes := "one option"
-	if c.SelectMode == replyCardSelectModeMulti {
-		takes = "one or more options"
-	}
-	switch {
-	case c.Kind != replyCardKindDecision:
-		b.WriteString("  " + mcpCardsInOfficraftOnly + "\n")
-	case !mayAnswer:
-		b.WriteString("  The user answers this card in OffiCraft: writing is off for this connection.\n")
-	default:
-		b.WriteString("  The user can answer it here, with answer_reply_card: " + takes + ", text, or both.\n")
-	}
-}
-
 // mcpCardVersion changes with everything a tool reads the user before an answer.
+// Every answer has a time of its own.
 func mcpCardVersion(c ReplyCard) string {
-	raw, err := json.Marshal([]any{c.Kind, c.Summary, c.Body, c.Options, c.SelectMode, c.Status, c.Attachments})
+	raw, err := json.Marshal([]any{c.Kind, c.Summary, c.Body, c.Options, c.SelectMode, c.Status, c.Attachments, c.AnsweredTS})
 	if err != nil {
 		panic(err)
 	}
@@ -704,37 +769,51 @@ func mcpCardVersion(c ReplyCard) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// answerMcpCard answers for the owner. c.covered is who the connection reached
-// when the call came in; what counts is read again where the answer is stored.
 func (s *apiServer) answerMcpCard(c *mcpCall) (string, bool) {
+	settled, author, refusal := s.settleMcpAnswer(c, false)
+	if refusal != "" {
+		return refusal + " The card was not answered.", false
+	}
+	return "Answered " + author + "'s card for the user:" + mcpAnswer(settled) + mcpLaterChange(settled), true
+}
+
+func (s *apiServer) changeMcpAnswer(c *mcpCall) (string, bool) {
+	settled, author, refusal := s.settleMcpAnswer(c, true)
+	if refusal != "" {
+		return refusal + " The answer was not changed.", false
+	}
+	return "Changed the user's answer to " + author + "'s card, which is now:" + mcpAnswer(settled) + "\n" + author +
+		" is told. Tell the user that what was already done because of the earlier answer is not undone." + mcpLaterChange(settled), true
+}
+
+func mcpLaterChange(settled ReplyCard) string {
+	return "\nIf the user wants another answer, call change_answer with version " + mcpCardVersion(settled) + "."
+}
+
+// settleMcpAnswer stores an answer of the owner, the first one or a change of
+// it; refused says why it did not. c.covered is who the connection reached when
+// the call came in; what counts is read again where the answer is stored.
+func (s *apiServer) settleMcpAnswer(c *mcpCall, change bool) (settled ReplyCard, author, refused string) {
 	a := c.args
-	const notAnswered = " The card was not answered."
+	refuse := func(why string) (ReplyCard, string, string) { return ReplyCard{}, "", why }
 	if !c.mayWrite(McpWritableReplyCards) {
-		return mcpWriteOff + notAnswered, false
+		return refuse(mcpWriteOff)
 	}
 	card, err := s.dal.GetReplyCard(trimString(a.CardID))
 	if err != nil {
-		return mcpBroken, false
+		return refuse(mcpBroken)
 	}
-	author := ""
-	if card != nil {
-		for _, m := range c.covered {
-			if m.ID == card.FromMember {
-				author = m.Name
-			}
-		}
+	if card == nil || mcpMemberByID(c.covered, card.FromMember) == nil {
+		return refuse(mcpCardGone)
 	}
-	if author == "" {
-		return "None of the members this connection reaches has a card with this card_id." + notAnswered, false
-	}
+	author = mcpMemberByID(c.covered, card.FromMember).Name
 	idxs := make([]int, len(a.Options))
 	for i, n := range a.Options {
 		idxs[i] = n - 1
 	}
 	judge := func(cur ReplyCard, getTask func(string) (*Task, error)) error {
-		return mcpCardGate(cur, a.Version, getTask)
+		return mcpCardGate(cur, a.Version, change, getTask)
 	}
-	var settled ReplyCard
 	if err = judge(*card, s.dal.GetTask); err == nil {
 		settled, err = s.answerReplyCard(*card, ReplyCardAnswerPostDTO{OptionIdxs: &idxs, Text: &a.Text},
 			shared.AIToolName(c.conn.ClientName), func(cur ReplyCard, getTask func(string) (*Task, error)) error {
@@ -755,47 +834,45 @@ func (s *apiServer) answerMcpCard(c *mcpCall) (string, bool) {
 	var refusal *txRefusal
 	switch {
 	case errors.As(err, &refusal) && refusal.status == http.StatusBadRequest:
-		return "The answer does not fit the card: choose from its numbered options, no more than it takes, or give text." + notAnswered, false
+		return refuse("The answer does not fit the card: choose from its numbered options, no more than it takes, or give text.")
 	case errors.As(err, &refusal):
-		return refusal.msg + notAnswered, false
+		return refuse(refusal.msg)
 	case err != nil:
-		return mcpBroken, false
+		return refuse(mcpBroken)
 	}
-	said := "Answered " + author + "'s card for the user:"
-	for _, o := range replyCardOptionWording(settled) {
-		said += "\n- " + mcpText(o, "the rest is in OffiCraft")
-	}
-	if settled.AnswerText != "" {
-		said += "\n- in words: " + mcpText(settled.AnswerText, "the rest is in OffiCraft")
-	}
-	return said, true
+	return settled, author, ""
 }
 
-// mcpCardGate is firstAnswerGate in words the tool can pass on, and what only a
-// tool is held to.
-func mcpCardGate(card ReplyCard, version string, getTask func(string) (*Task, error)) error {
+// mcpCardGate is the gate of the same answer given in OffiCraft, in words the
+// tool can pass on, and what only a tool is held to. The version comes first: a
+// tool that has not read the card as it is now learns nothing of its state.
+func mcpCardGate(card ReplyCard, version string, change bool, getTask func(string) (*Task, error)) error {
+	if version != mcpCardVersion(card) {
+		return refuseInTx(http.StatusConflict, "The card has changed since it was read, or the version is not the one listed with it. "+
+			"Call list_reply_cards with its card_id, read the card out to the user again, and ask again.")
+	}
 	if card.Kind != replyCardKindDecision {
 		return refuseInTx(http.StatusConflict, mcpCardsInOfficraftOnly)
 	}
-	err := firstAnswerGate(card, getTask)
+	gate := firstAnswerGate
+	if change {
+		gate = reanswerGate
+	}
+	err := gate(card, getTask)
 	var refusal *txRefusal
 	if errors.As(err, &refusal) {
-		switch card.Status {
-		case replyCardStatusAnswered:
-			return refuseInTx(refusal.status, "This card is already answered. The user can change the answer in OffiCraft.")
-		case replyCardStatusExpired:
-			return refuseInTx(refusal.status, "This card has expired. The member opens a new one if the question still matters.")
+		switch {
+		case card.Status == replyCardStatusAnswered:
+			return refuseInTx(refusal.status, "This card is already answered. Call list_reply_cards with its card_id and tell the user the answer it has; "+
+				"change_answer replaces it when they want another one.")
+		case card.Status == replyCardStatusExpired:
+			return refuseInTx(refusal.status, "This card has expired. "+mcpCardExpired)
+		case change:
+			return refuseInTx(refusal.status, "This card has no answer yet: answer_reply_card answers it.")
 		}
 		return refuseInTx(refusal.status, "The task this card belongs to is closed, so the card can no longer be answered.")
 	}
-	if err != nil {
-		return err
-	}
-	if version != mcpCardVersion(card) {
-		return refuseInTx(http.StatusConflict, "The card has changed since it was read, or the version is not the one listed with it. "+
-			"Call read_replies without after, read the card out to the user again, and ask again.")
-	}
-	return nil
+	return err
 }
 
 func (s *apiServer) listMcpTasks(c *mcpCall, m *Member) (string, bool) {
@@ -828,18 +905,28 @@ func (s *apiServer) listMcpTasks(c *mcpCall, m *Member) (string, bool) {
 	return said, true
 }
 
-// deliverMcp stores one message as the owner's own; nil when the connection may
-// no longer send to the member.
-func (s *apiServer) deliverMcp(c *mcpCall, m *Member, text string) (*ChatMessage, error) {
-	var sent *ChatMessage
-	err := s.dal.inTx(func(tx *writeTx) error {
+// deliverMcp stores one message as the owner's own, or says why not. A message
+// about a card is a reply to the chat message that carries the card.
+func (s *apiServer) deliverMcp(c *mcpCall, m *Member, text string) (sent *ChatMessage, refusal string, err error) {
+	err = s.dal.inTx(func(tx *writeTx) error {
 		now, covered, err := s.dal.McpReach(c.conn.ID, m.ID)
-		if err != nil || now == nil || !c.over(now).mayWrite(McpWritableChat) || !covered {
+		if err != nil {
 			return err
+		}
+		if now == nil || !c.over(now).mayWrite(McpWritableChat) || !covered {
+			refusal = "This connection may no longer send to " + m.Name + "; nothing was sent."
+			return nil
 		}
 		msg := ChatMessage{
 			ID: "c-" + newHexID(12), Sender: wireOwnerID, Recipient: m.ID, Body: text, TS: nowSecs(),
 			Meta: map[string]any{shared.ViaMCPMetaKey: shared.AIToolName(now.ClientName)},
+		}
+		if c.args.CardID != "" {
+			var card *ReplyCard
+			if card, refusal, err = s.mcpAskedCard(c.over(now), m); err != nil || refusal != "" {
+				return err
+			}
+			msg.Meta[chatReplyToMetaKey] = card.ChatMessageID
 		}
 		if err := putChatOn(tx, msg); err != nil {
 			return err
@@ -848,12 +935,12 @@ func (s *apiServer) deliverMcp(c *mcpCall, m *Member, text string) (*ChatMessage
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if sent != nil {
 		s.hub.Publish("chat", "patch", "chat", wireOwnerID+"::"+sent.ID,
 			map[string]any{"id": sent.ID, "from": sent.Sender, "to": sent.Recipient},
 			audienceMembers(sent.Sender, sent.Recipient), wireOwnerID)
 	}
-	return sent, nil
+	return sent, refusal, nil
 }

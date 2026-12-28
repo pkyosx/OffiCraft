@@ -420,8 +420,13 @@ func TestMcpSameNames(t *testing.T) {
 	if _, said, isError := st.call(t, access, "connect_member", map[string]any{"member": "Kip 產品"}); !isError || !strings.Contains(said, "It reaches: Kip 產品 (m-kip), Kip 產品 (ow-1), Mira.") {
 		t.Errorf("a name two members share: %v %q", isError, said)
 	}
-	if _, said, isError := st.call(t, access, "connect_member", map[string]any{"member": "ow-1"}); isError {
-		t.Errorf("by id: %q", said)
+	for _, member := range []string{"ow-1", "Kip 產品 (ow-1)"} {
+		if _, said, isError := st.call(t, access, "send_message", map[string]any{"member": member, "message": "to " + member, "wait": false}); isError {
+			t.Errorf("%s: %q", member, said)
+		}
+	}
+	if got := st.messages(t, "ow-1"); len(got) != 2 || len(st.messages(t, "m-kip")) != 0 {
+		t.Errorf("sent %+v", got)
 	}
 }
 
@@ -467,15 +472,18 @@ func TestMcpToolList(t *testing.T) {
 	got := map[string]any{}
 	for _, raw := range out["result"].(map[string]any)["tools"].([]any) {
 		tool := raw.(map[string]any)
-		got[tool["name"].(string)] = []any{tool["inputSchema"].(map[string]any)["required"], tool["annotations"].(map[string]any)["readOnlyHint"]}
+		hints := tool["annotations"].(map[string]any)
+		got[tool["name"].(string)] = []any{tool["inputSchema"].(map[string]any)["required"], hints["readOnlyHint"], hints["destructiveHint"]}
 	}
 	want := map[string]any{
-		"connect_member":    []any{[]any{"member"}, true},
-		"read_replies":      []any{[]any{"member"}, true},
-		"list_tasks":        []any{[]any{"member"}, true},
-		"show_file":         []any{[]any{"member", "file"}, true},
-		"send_message":      []any{[]any{"member", "message"}, false},
-		"answer_reply_card": []any{[]any{"card_id", "version"}, false},
+		"connect_member":    []any{[]any{"member"}, true, false},
+		"read_replies":      []any{[]any{"member"}, true, false},
+		"list_tasks":        []any{[]any{"member"}, true, false},
+		"show_file":         []any{[]any{"member", "file"}, true, false},
+		"send_message":      []any{[]any{"member", "message"}, false, false},
+		"list_reply_cards":  []any{[]any{}, true, false},
+		"answer_reply_card": []any{[]any{"card_id", "version"}, false, false},
+		"change_answer":     []any{[]any{"card_id", "version"}, false, true},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("tools = %v, want %v", got, want)
@@ -491,7 +499,7 @@ func TestMcpWaitingCards(t *testing.T) {
 	st.card(t, ReplyCard{ID: "rc-k", FromMember: "m-kip", Summary: "問題 rc-k"})
 	st.card(t, ReplyCard{ID: "rc-s", FromMember: "mira", Kind: "secret", Summary: "金鑰"})
 	_, said, _ := st.call(t, access, "read_replies", map[string]any{"member": "Mira"})
-	if !strings.Contains(said, "- card_id rc-m, version "+mcpCardVersion(first)+": 問題 rc-m\n  內容 rc-m\n  1. 甲\n  2. 乙 (recommended)\n  The user can answer it here, with answer_reply_card: one option, text, or both.\n") ||
+	if !strings.Contains(said, "- card_id rc-m, version "+mcpCardVersion(first)+", from Mira: 問題 rc-m\n    內容 rc-m\n  Options:\n  1. 甲\n  2. 乙 (recommended)\n  The user can answer it here, with answer_reply_card: one option, text, or both.\n") ||
 		!strings.Contains(said, "金鑰\n  This kind of card can only be answered in OffiCraft: the user does it there.\n") || strings.Contains(said, "rc-k") {
 		t.Errorf("read_replies = %q", said)
 	}
@@ -510,11 +518,11 @@ func TestMcpWaitingCards(t *testing.T) {
 func TestMcpCardDuringConversation(t *testing.T) {
 	for name, c := range map[string]struct{ setting, kind, options, want string }{
 		"answerable": {`{}`, "decision", `[{"text":"今天"},{"text":"明天","ai_pick":true}]`,
-			"  1. 今天\n  2. 明天 (recommended)\n  The user can answer it here, with answer_reply_card: one option, text, or both.\n"},
+			"  Options:\n  1. 今天\n  2. 明天 (recommended)\n  The user can answer it here, with answer_reply_card: one option, text, or both.\n"},
 		"writing off": {`{"can_write":false}`, "decision", `[{"text":"今天"},{"text":"明天"}]`,
-			"  1. 今天\n  2. 明天\n  The user answers this card in OffiCraft: writing is off for this connection.\n"},
+			"  Options:\n  1. 今天\n  2. 明天\n  The user answers this card in OffiCraft: writing is off for this connection.\n"},
 		"action": {`{}`, "action", `[{"text":"做好了"}]`,
-			"  1. 做好了\n  This kind of card can only be answered in OffiCraft: the user does it there.\n"},
+			"  Options:\n  1. 做好了\n  This kind of card can only be answered in OffiCraft: the user does it there.\n"},
 		"secret": {`{}`, "secret", `[]`,
 			"  This kind of card can only be answered in OffiCraft: the user does it there.\n"},
 	} {
@@ -570,7 +578,7 @@ func TestMcpCardDuringConversation(t *testing.T) {
 				t.Fatalf("cards %+v %v", cards, err)
 			}
 			want := "\nReply cards that wait for the user's answer. Bring them up now:\n- card_id " + cards[0].ID + ", version " +
-				mcpCardVersion(cards[0]) + ": 哪天搬？\n  車都有空\n" + c.want
+				mcpCardVersion(cards[0]) + ", from Mira: 哪天搬？\n    車都有空\n" + c.want
 			if isError || !strings.Contains(said, want) || answered.Sub(openedAt) > 5*time.Second {
 				t.Errorf("%s answered %s after the card: %v %q\nwant %q", tool, answered.Sub(openedAt), isError, said, want)
 			}
@@ -590,13 +598,13 @@ func TestMcpLanguage(t *testing.T) {
 			t.Fatalf("display_language %s answered %d %v", language, status, out)
 		}
 		_, out := st.rpc(t, access, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`)
-		if got := out["result"].(map[string]any)["instructions"].(string); !strings.HasSuffix(got, "\n\n"+want) {
+		if got := out["result"].(map[string]any)["instructions"].(string); !strings.HasPrefix(got, want+"\n\n") {
 			t.Errorf("%s: instructions = %q", language, got)
 		}
 		_, out = st.rpc(t, access, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 		for _, raw := range out["result"].(map[string]any)["tools"].([]any) {
 			tool := raw.(map[string]any)
-			writes := tool["name"] == "send_message" || tool["name"] == "answer_reply_card"
+			writes := tool["name"] == "send_message" || tool["name"] == "answer_reply_card" || tool["name"] == "change_answer"
 			if got := tool["description"].(string); strings.Contains(got, want) != writes {
 				t.Errorf("%s: %v says %q", language, tool["name"], got)
 			}
@@ -721,7 +729,7 @@ func TestMcpAnswer(t *testing.T) {
 		} {
 			said, isError := answer(st.card(t, c.card), c.args)
 			got := st.storedCard(t, c.card.ID)
-			if isError || said != c.said || got.Status != "answered" || got.AnsweredTS == 0 || got.AnsweredVia != "Claude" ||
+			if isError || said != c.said+"\nIf the user wants another answer, call change_answer with version "+mcpCardVersion(got)+"." || got.Status != "answered" || got.AnsweredTS == 0 || got.AnsweredVia != "Claude" ||
 				!reflect.DeepEqual(got.AnswerOptionIdxs, c.idxs) || got.AnswerText != c.text {
 				t.Errorf("%s: %v %q, stored %+v", c.card.ID, isError, said, got)
 			}
@@ -766,14 +774,14 @@ func TestMcpAnswer(t *testing.T) {
 		}{
 			"secret":            {ReplyCard{Kind: "secret"}, map[string]any{"text": "x"}, "This kind of card can only be answered in OffiCraft: the user does it there."},
 			"action":            {ReplyCard{Kind: "action", Options: abc}, one, "This kind of card can only be answered in OffiCraft: the user does it there."},
-			"answered":          {ReplyCard{Options: abc, Status: "answered", AnsweredTS: 5, AnswerText: "先前"}, one, "This card is already answered. The user can change the answer in OffiCraft."},
+			"answered":          {ReplyCard{Options: abc, Status: "answered", AnsweredTS: 5, AnswerText: "先前"}, one, "This card is already answered. Call list_reply_cards with its card_id and tell the user the answer it has; change_answer replaces it when they want another one."},
 			"expired":           {ReplyCard{Options: abc, Status: "expired", ExpiredTS: 5}, one, "This card has expired. The member opens a new one if the question still matters."},
 			"orphaned":          {ReplyCard{Options: abc, TaskID: "T-closed"}, one, "The task this card belongs to is closed, so the card can no longer be answered."},
 			"two on a single":   {ReplyCard{Options: abc}, map[string]any{"options": []int{1, 2}}, "The answer does not fit the card: choose from its numbered options, no more than it takes, or give text."},
 			"option 0":          {ReplyCard{Options: abc}, map[string]any{"options": []int{0}}, "The answer does not fit the card: choose from its numbered options, no more than it takes, or give text."},
 			"option 4 of 3":     {ReplyCard{Options: abc}, map[string]any{"options": []int{4}}, "The answer does not fit the card: choose from its numbered options, no more than it takes, or give text."},
 			"nothing":           {ReplyCard{Options: abc}, nil, "The answer does not fit the card: choose from its numbered options, no more than it takes, or give text."},
-			"no version":        {ReplyCard{Options: abc}, map[string]any{"options": []int{1}, "version": ""}, "The card has changed since it was read, or the version is not the one listed with it. Call read_replies without after, read the card out to the user again, and ask again."},
+			"no version":        {ReplyCard{Options: abc}, map[string]any{"options": []int{1}, "version": ""}, "The card has changed since it was read, or the version is not the one listed with it. Call list_reply_cards with its card_id, read the card out to the user again, and ask again."},
 			"a warden's card":   {ReplyCard{FromMember: "wd-1", Options: abc}, one, "None of the members this connection reaches has a card with this card_id."},
 			"no card like that": {ReplyCard{Options: abc}, map[string]any{"options": []int{1}, "card_id": "rc-none"}, "None of the members this connection reaches has a card with this card_id."},
 		} {
@@ -892,53 +900,96 @@ func TestMcpMessageJudgedWhenStored(t *testing.T) {
 	}
 }
 
-// What the owner changes while an answer is on its way counts: the call passed
-// its first checks, and the write that settles the card comes after.
-func TestMcpAnswerJudgedWhenStored(t *testing.T) {
-	const notAnswered = " The card was not answered."
-	for name, c := range map[string]struct {
-		change func(*writeTx) error
-		want   string
-	}{
-		"the card changed": {func(tx *writeTx) error {
-			_, err := tx.Exec(`UPDATE reply_card SET summary = '全部刪掉？' WHERE id = 'rc-1'`)
-			return err
-		}, "The card has changed since it was read, or the version is not the one listed with it. Call read_replies without after, read the card out to the user again, and ask again."},
-		"writing was turned off": {func(tx *writeTx) error {
-			_, err := tx.Exec(`UPDATE ai_tool_connection SET can_write = 0`)
-			return err
-		}, mcpWriteOff},
-		"the member is no longer covered": {func(tx *writeTx) error {
-			_, err := tx.Exec(`UPDATE ai_tool_connection SET all_members = 0`)
-			return err
-		}, "This connection no longer reaches Mira."},
-		"the tool was disconnected": {func(tx *writeTx) error {
-			_, err := tx.Exec(`DELETE FROM ai_tool_connection`)
-			return err
-		}, "This connection was disconnected in OffiCraft."},
+// So does what changes about the card it asks about.
+func TestMcpQuestionJudgedWhenStored(t *testing.T) {
+	for name, c := range map[string]struct{ change, want string }{
+		"the member who opened it is no longer covered": {`UPDATE ai_tool_connection SET all_members = 0`,
+			"None of the members this connection reaches has a card with this card_id. Nothing was sent."},
+		"its task went to someone else": {`UPDATE task SET executor_id = 'mira'`,
+			"This card is not Kip 產品's: ask Mira. It can also be sent without card_id. Nothing was sent."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			st := newMcpStack(t)
 			st.connect(t, "Claude")
-			card := st.card(t, ReplyCard{ID: "rc-1", FromMember: "mira", Summary: "刪掉一個？", Options: []ReplyCardOption{{Text: "好"}}})
+			st.set(t, `{"member_ids":["m-kip"]}`)
+			st.task(t, Task{ID: "T-kip", Title: "x", ExecutorID: "m-kip"})
+			st.card(t, ReplyCard{ID: "rc-1", FromMember: "mira", Summary: "哪天搬？", TaskID: "T-kip"})
 			conn, err := st.dal.GetMcpConnection(st.connections(t)[0].ID)
-			if err != nil {
-				t.Fatal(err)
+			kip, err2 := st.dal.GetMember("m-kip")
+			if err != nil || err2 != nil {
+				t.Fatal(err, err2)
 			}
-			covered, err := st.dal.McpCoveredMembers(*conn)
-			if err != nil {
-				t.Fatal(err)
-			}
-			version := mcpCardVersion(card)
-			tool, _ := mcpToolNamed("answer_reply_card")
-			said, ok := st.changedBeforeStored(t, c.change, func() (string, bool) {
-				return st.api.answerMcpCard(&mcpCall{tool: tool, conn: conn, covered: covered,
-					args: mcpToolArgs{CardID: "rc-1", Version: version, Options: []int{1}}})
+			tool, _ := mcpToolNamed("send_message")
+			wait := false
+			said, ok := st.changedBeforeStored(t, func(tx *writeTx) error {
+				_, err := tx.Exec(c.change)
+				return err
+			}, func() (string, bool) {
+				return st.api.sendMcp(&mcpCall{tool: tool, conn: conn, args: mcpToolArgs{Message: "why", CardID: "rc-1", Wait: &wait}}, kip)
 			})
-			if got := st.storedCard(t, "rc-1"); ok || said != c.want+notAnswered || got.Status != "waiting" || got.AnsweredVia != "" || got.AnswerOptionIdxs != nil {
-				t.Errorf("%v %q, stored %+v", ok, said, got)
+			if ok || said != c.want || len(st.messages(t, "m-kip")) != 0 {
+				t.Errorf("%v %q, stored %+v", ok, said, st.messages(t, "m-kip"))
 			}
 		})
+	}
+}
+
+// What the owner changes while an answer is on its way counts: the call passed
+// its first checks, and the write that settles the card comes after.
+func TestMcpAnswerJudgedWhenStored(t *testing.T) {
+	for tool, given := range map[string]struct {
+		card   ReplyCard
+		refuse string
+	}{
+		"answer_reply_card": {ReplyCard{}, " The card was not answered."},
+		"change_answer":     {ReplyCard{Status: "answered", AnsweredTS: 5, AnswerText: "先前"}, " The answer was not changed."},
+	} {
+		for name, c := range map[string]struct {
+			change func(*writeTx) error
+			want   string
+		}{
+			"the card changed": {func(tx *writeTx) error {
+				_, err := tx.Exec(`UPDATE reply_card SET summary = '全部刪掉？' WHERE id = 'rc-1'`)
+				return err
+			}, "The card has changed since it was read, or the version is not the one listed with it. Call list_reply_cards with its card_id, read the card out to the user again, and ask again."},
+			"writing was turned off": {func(tx *writeTx) error {
+				_, err := tx.Exec(`UPDATE ai_tool_connection SET can_write = 0`)
+				return err
+			}, mcpWriteOff},
+			"the member is no longer covered": {func(tx *writeTx) error {
+				_, err := tx.Exec(`UPDATE ai_tool_connection SET all_members = 0`)
+				return err
+			}, "This connection no longer reaches Mira."},
+			"the tool was disconnected": {func(tx *writeTx) error {
+				_, err := tx.Exec(`DELETE FROM ai_tool_connection`)
+				return err
+			}, "This connection was disconnected in OffiCraft."},
+		} {
+			t.Run(tool+", "+name, func(t *testing.T) {
+				st := newMcpStack(t)
+				st.connect(t, "Claude")
+				card := given.card
+				card.ID, card.FromMember, card.Summary, card.Options = "rc-1", "mira", "刪掉一個？", []ReplyCardOption{{Text: "好"}}
+				card = st.card(t, card)
+				conn, err := st.dal.GetMcpConnection(st.connections(t)[0].ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				covered, err := st.dal.McpCoveredMembers(*conn)
+				if err != nil {
+					t.Fatal(err)
+				}
+				version := mcpCardVersion(card)
+				called, _ := mcpToolNamed(tool)
+				said, ok := st.changedBeforeStored(t, c.change, func() (string, bool) {
+					return called.run(st.api, &mcpCall{tool: called, conn: conn, covered: covered,
+						args: mcpToolArgs{CardID: "rc-1", Version: version, Options: []int{1}}})
+				})
+				if got := st.storedCard(t, "rc-1"); ok || said != c.want+given.refuse || got.Status != card.Status || got.AnsweredVia != "" || got.AnswerOptionIdxs != nil || got.AnswerText != card.AnswerText {
+					t.Errorf("%v %q, stored %+v", ok, said, got)
+				}
+			})
+		}
 	}
 }
 
