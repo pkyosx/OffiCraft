@@ -52,7 +52,7 @@ import {
   ReplyCardHandledRow,
   ReplyCardHead,
   ReplyCardQuestionAttachments,
-  ReplyCardStateTag,
+  ReplyCardExternalTag,
   ReplyCardStatusIcon,
   type ReplyCardState,
   ReplyCardTaskRow,
@@ -420,7 +420,7 @@ export function ChatReplyCard({
         >
           <ChevronRightIcon size={12} className="reply-card__caret" />
           <ReplyCardStatusIcon external={isExternal} state={stubState} id={stubIconId} />
-          <ReplyCardStateTag external={isExternal} state={stubState} />
+          <ReplyCardExternalTag external={isExternal} />
           <span className="reply-card__collapsed-summary">
             {fallbackSummary}
           </span>

@@ -534,7 +534,7 @@ describe("ChatReplyCard", () => {
     // The stub shows the 已回覆 icon and tag + the ask summary (the message body — no
     // card fetched), and NOTHING was fetched.
     expect(stubStatusOf()).toBe("answered 已回覆");
-    expect(stub.textContent).toBe("已回覆要幫你寄出這封信嗎？");
+    expect(stub.textContent).toBe("要幫你寄出這封信嗎？");
     expect(getSpy).not.toHaveBeenCalled();
     expect(queryByTestId("final-answer")).toBeNull();
   });
@@ -561,7 +561,7 @@ describe("ChatReplyCard", () => {
     expect(getSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("a WAITING-hinted card is COLLAPSED too, marked 待我回覆 by its status icon and tag, and fetches nothing", async () => {
+  it("a WAITING-hinted card is COLLAPSED too, marked 待我回覆 by its status icon, and fetches nothing", async () => {
     // 🔴 THE OWNER RULING ITSELF (2026-09-04): 待我回覆的卡也跟已回覆一樣先收合.
     // Both halves are load-bearing — the row is one line high on its first
     // frame (so nothing below it moves), and it costs no read, which is what
@@ -577,7 +577,7 @@ describe("ChatReplyCard", () => {
     expect(icon.dataset.hint).toBe("待我回覆");
     expect(screen.getByRole("button", { name: "展開回覆卡" })).toBe(stub);
     expect(stub.getAttribute("aria-describedby")).toBe(icon.id);
-    expect(stub.textContent, "the status in words, too").toBe("待我回覆要幫你寄出這封信嗎？");
+    expect(stub.textContent, "no status in words").toBe("要幫你寄出這封信嗎？");
     expect(
       getSpy,
       "a waiting card read itself on mount — the collapsed row is paying for a card nobody opened",

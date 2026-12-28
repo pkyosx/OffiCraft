@@ -1507,7 +1507,7 @@ button.task-card__waiting--dep:focus-visible {
 .task-reply-card__collapsed-row:hover {
   color: var(--color-text);
 }
-/* The summary and the answer share what the state leaves, or go to the next line where
+/* The summary and the answer share what is left of the line, or go to the next line where
    that is less than this. */
 .task-reply-card__collapsed-summary,
 .task-reply-card__collapsed-answer {
@@ -1527,6 +1527,10 @@ button.task-card__waiting--dep:focus-visible {
   white-space: nowrap;
   color: var(--color-text-strong);
   font-weight: 600;
+}
+/* 「外部回覆」 must not make the row taller than one without it. */
+.task-reply-card__collapsed-answer > .reply-tag {
+  line-height: 1;
 }
 /* The first line's chevron, as a button: it folds the settled card back to
    its one line. */

@@ -22,6 +22,7 @@ import {
   ExternalDeskStory,
   ExternalSecretReviewStory,
   ExternalTaskCardsStory,
+  ReplyCardStatesStory,
 } from "./stories/ExternalReplyCardStory";
 
 const measure = (page: Page) =>
@@ -461,33 +462,36 @@ test("a chat and the 請示 page draw an external card's box like an ordinary on
   expect(await looks(settled)).toEqual(painted("desk", ids));
 });
 
-test("the status icon, its globe and the tag after the id take the colour of the card's state", async ({ mount, page }) => {
+test("the status icon and the words of the state take one colour, the one a task in that state has; 「外部」 is always purple", async ({ mount, page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  const cmp = await mount(<ExternalTaskCardsStory />);
+  const cmp = await mount(<ReplyCardStatesStory />);
   await page.evaluate(() => {
     const root = document.documentElement.style;
     root.setProperty("--color-step-waiting-owner", "rgb(1, 1, 1)");
     root.setProperty("--color-step-waiting-external", "rgb(2, 2, 2)");
     root.setProperty("--color-step-done", "rgb(3, 3, 3)");
+    root.setProperty("--color-dep", "rgb(4, 4, 4)");
+    root.setProperty("--color-danger", "rgb(5, 5, 5)");
   });
-  await cmp.locator('[data-reply-card-id="rc-answered"]').getByTestId("task-reply-card-expand").click();
-  await expect(cmp.locator('[data-reply-card-id="rc-answered"]').getByTestId("reply-card-id")).toBeVisible();
   const colours = await cmp.locator("[data-reply-card-id]").evaluateAll((cards) =>
     Object.fromEntries(
       cards.map((card) => {
         const icon = card.querySelector('[data-testid="reply-status-icon"]')!;
-        const globe = icon.querySelector('[data-testid="external-badge"]');
-        const words = card.querySelector('[data-testid="reply-card-state"]');
-        return [(card as HTMLElement).dataset.replyCardId, [...[icon.querySelector("svg svg")!, globe].map((el) => el && getComputedStyle(el).stroke), words && getComputedStyle(words).getPropertyValue("--reply-state-color")]];
+        const hue = (testid: string) => {
+          const tag = card.querySelector(`[data-testid="${testid}"]`);
+          return tag && getComputedStyle(tag).getPropertyValue("--reply-state-color");
+        };
+        return [(card as HTMLElement).dataset.replyCardId, [getComputedStyle(icon.querySelector("svg")!).stroke, hue("external-tag"), hue("reply-card-state")]];
       }),
     ),
   );
   expect(colours).toEqual({
-    "rc-plain": ["rgb(1, 1, 1)", null, "rgb(1, 1, 1)"],
-    "rc-asked": ["rgb(2, 2, 2)", "rgb(2, 2, 2)", "rgb(2, 2, 2)"],
-    "rc-review": ["rgb(2, 2, 2)", "rgb(2, 2, 2)", "rgb(2, 2, 2)"],
-    "rc-answered": ["rgb(3, 3, 3)", "rgb(3, 3, 3)", "rgb(3, 3, 3)"],
-    "rc-plain-answered": ["rgb(3, 3, 3)", null, "rgb(3, 3, 3)"],
+    waiting: ["rgb(1, 1, 1)", null, "rgb(1, 1, 1)"],
+    external: ["rgb(2, 2, 2)", "rgb(2, 2, 2)", "rgb(2, 2, 2)"],
+    review: ["rgb(2, 2, 2)", "rgb(2, 2, 2)", "rgb(2, 2, 2)"],
+    snoozed: ["rgb(4, 4, 4)", null, "rgb(4, 4, 4)"],
+    answered: ["rgb(3, 3, 3)", null, "rgb(3, 3, 3)"],
+    expired: ["rgb(5, 5, 5)", null, "rgb(5, 5, 5)"],
   });
 });
 
@@ -594,24 +598,29 @@ test("selecting text in the window past its edge keeps the window, what was type
 
 // 164px is the card in a task's step on a 320px phone.
 for (const width of [164, 234, 900]) {
-  test(`${width}px wide: a settled task card's folded row says the state in words beside its icon, and keeps room for the title and the answer, which 外部回覆 stays beside`, async ({ mount, page }) => {
+  test(`${width}px wide: a settled task card's folded row has 「外部」 beside its icon when it is external, is no taller for it, and keeps room for the title and the answer, which 外部回覆 stays beside`, async ({ mount, page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     const cmp = await mount(<ExternalTaskCardsStory />);
+    const heights: number[] = [];
     for (const id of ["rc-answered", "rc-plain-answered"]) {
       await cmp.locator(`[data-reply-card-id="${id}"]`).evaluate((el: HTMLElement, w) => void (el.style.width = `${w}px`), width);
       const row = cmp.locator(`[data-reply-card-id="${id}"]`).getByTestId("task-reply-card-expand");
-      await expect(row.getByTestId("reply-card-state")).toHaveText("已回覆");
+      const external = id === "rc-answered";
+      await expect(row.getByTestId("external-tag")).toHaveText(external ? ["外部"] : []);
+      await expect(row.getByTestId("reply-card-state")).toHaveCount(0);
       const g = await row.evaluate((el) => {
         const box = (sel: string) => el.querySelector(sel)!.getBoundingClientRect();
         const mid = (b: DOMRect) => (b.top + b.bottom) / 2;
-        const [icon, state] = [box('[data-testid="reply-status-icon"] svg'), box('[data-testid="reply-card-state"]')];
+        const icon = box('[data-testid="reply-status-icon"] svg');
+        const tag = el.querySelector('[data-testid="external-tag"]')?.getBoundingClientRect() ?? icon;
         const texts = [box(".task-reply-card__collapsed-summary"), box(".task-reply-card__collapsed-answer")];
         return {
-          stateAfterIcon: state.left - icon.right,
-          offLine: Math.abs(mid(state) - mid(icon)),
+          height: el.getBoundingClientRect().height,
+          tagAfterIcon: tag.left - icon.right,
+          offLine: Math.abs(mid(tag) - mid(icon)),
           narrowest: Math.min(...texts.map((b) => b.width)),
           over: Math.max(...texts.map((b) => b.right)) - el.getBoundingClientRect().right,
-          oneLine: texts.every((b) => b.top < state.bottom),
+          oneLine: texts.every((b) => b.top < icon.bottom),
           words: (() => {
             const range = document.createRange();
             const answer = el.querySelector(".task-reply-card__collapsed-answer")!;
@@ -621,7 +630,8 @@ for (const width of [164, 234, 900]) {
           })(),
         };
       });
-      expect(g.stateAfterIcon, id).toBeGreaterThanOrEqual(4);
+      heights.push(g.height);
+      if (external) expect(g.tagAfterIcon, id).toBeGreaterThanOrEqual(4);
       expect(g.offLine, id).toBeLessThanOrEqual(1.5);
       expect(g.narrowest, id).toBeGreaterThanOrEqual(90);
       expect(g.over, id).toBeLessThanOrEqual(0);
@@ -632,6 +642,8 @@ for (const width of [164, 234, 900]) {
         expect(g.words.shown, `${id}: some of the answer shows`).toBeGreaterThanOrEqual(24);
       }
     }
+    // On a phone 「外部」 takes the line that an ordinary card's title starts on.
+    if (width === 900) expect(heights[0]).toBeCloseTo(heights[1], 1);
   });
 }
 

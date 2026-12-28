@@ -35,7 +35,7 @@
 //   ⑨ a theme that does not set the --color-step-* tokens still paints each
 //      icon in the colour its own pack gives the token that status follows.
 //   ⑩ every text on a reply card, ordinary and external, clears AA on the card's
-//      own background.
+//      own background, the words of each state too, and each state's icon 3:1.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,7 +44,7 @@ import type { Page } from "@playwright/test";
 import { ThemeContrastStory } from "./stories/ThemeContrastStory";
 import { TaskCardDueStory } from "./stories/TaskCardDueStory";
 import { TaskCardSectionsStory } from "./stories/TaskCardSectionsStory";
-import { ExternalTaskCardsStory } from "./stories/ExternalReplyCardStory";
+import { ExternalTaskCardsStory, ReplyCardStatesStory } from "./stories/ExternalReplyCardStory";
 import {
   BUILTIN_THEME_IDS,
   expectBuiltinApplied,
@@ -517,6 +517,28 @@ for (const theme of STEP_THEMES) {
     expect(texts.length).toBeGreaterThan(30);
     console.log(`${theme.id} lowest text contrast on a reply card: ${Math.min(...texts.map((t) => t.ratio)).toFixed(2)}`);
     const failures = texts.filter((t) => t.ratio < 4.5).map((t) => `${t.what}: ${t.ratio.toFixed(2)}:1`);
+    expect(failures).toEqual([]);
+  });
+}
+
+for (const theme of STEP_THEMES) {
+  test(`${theme.id}: the icon of every state of a reply card clears 3:1 on the card, and the words beside it AA`, async ({ mount, page }) => {
+    if (theme.kind === "builtin") await selectBuiltinTheme(page, theme.id);
+    else await applyPack(page, theme.colors);
+    const cmp = await mount(<ReplyCardStatesStory />);
+    await expect(cmp.getByTestId("reply-status-icon")).toHaveCount(6);
+    if (theme.kind === "builtin") await expectBuiltinApplied(page, theme.id);
+    const failures = (await cardTexts(page)).filter((t) => t.ratio < 4.5).map((t) => `${t.what}: ${t.ratio.toFixed(2)}:1`);
+    const icons: Record<string, string> = {};
+    for (const icon of await cmp.getByTestId("reply-status-icon").all()) {
+      const state = (await icon.locator("xpath=ancestor::article").getAttribute("data-reply-card-id"))!;
+      const s = await sample(icon);
+      const under = foldZone(s.layers);
+      const ratio = contrast(over(parseColor(s.color), under), under);
+      icons[state] = ratio.toFixed(2);
+      if (ratio < 3) failures.push(`${state} icon: ${ratio.toFixed(2)}:1`);
+    }
+    console.log(`${theme.id} reply card state icons: ${JSON.stringify(icons)}`);
     expect(failures).toEqual([]);
   });
 }

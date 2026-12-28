@@ -154,42 +154,28 @@
 .reply-card__status-icon {
   flex: none;
   display: inline-flex;
-  color: var(--color-text-muted);
+  /* `STATE_LOOKS` in ReplyCardBody. */
+  color: var(--reply-state-color);
 }
-.reply-card__status-icon--waiting {
-  color: var(--color-step-waiting-owner);
-}
-.reply-card__status-icon--external {
-  color: var(--color-step-waiting-external);
-}
-.reply-card__status-icon--answered {
-  color: var(--color-step-done);
-}
-/* A task's status tag in the hue of the icon, which stands for its dot. The words are
- * nearer the text colour: what is clear enough for an icon is not for letters this small.
+/* A task's status tag without its dot, which the icon stands for, in the icon's hue. The
+ * words are nearer the text colour: what is clear enough for an icon is not for letters
+ * this small.
  * Both classes, because .task-badge (tasks.css) may load after this file. */
 .task-badge.reply-card__state {
   padding-block: 2px;
-  border-color: color-mix(in srgb, var(--reply-state-color, var(--color-text-muted)) 45%, transparent);
-  color: color-mix(in srgb, var(--reply-state-color, var(--color-text-muted)) 55%, var(--color-text));
+  border-color: color-mix(in srgb, var(--reply-state-color) 45%, transparent);
+  color: color-mix(in srgb, var(--reply-state-color) 55%, var(--color-text));
 }
-.reply-card__state--waiting {
-  --reply-state-color: var(--color-step-waiting-owner);
-}
-.reply-card__state--external {
+.reply-card__external {
   --reply-state-color: var(--color-step-waiting-external);
-}
-.reply-card__state--answered {
-  --reply-state-color: var(--color-step-done);
 }
 .task-badge.reply-card__state::before {
   content: none;
 }
-/* On a folded row the chevron and the icon before it take 52px with their gaps. A tag too
- * long for the rest breaks its words, so that it stays on their line. */
+/* Taller than the row's text, it must not make the row of an external card taller. */
 :is(.reply-card__collapsed-row, .task-reply-card__collapsed-row) .reply-card__state {
-  max-width: calc(100% - 52px);
-  white-space: normal;
+  margin-block: -4px;
+  padding-inline: 7px;
 }
 .reply-card__id {
   min-width: 0;
@@ -765,9 +751,8 @@
 }
 .reply-card__collapsed-row {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 2px 8px;
+  gap: 8px;
   width: 100%;
   padding: 8px 10px;
   border: none;
@@ -782,32 +767,10 @@
   color: var(--color-text);
 }
 .reply-card__collapsed-summary {
-  flex: 1 1 8em;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-/* Where the longest state would leave the title less than its 8em, the title has a line
- * of its own in every state: a card's state may change once the list of cards is read, and
- * a row that grew or shrank then would move the messages under it. Left in English on a
- * screen under about 355px: the longest states break inside their tag and add a line.
- * The row is the container, not the card: a container holds the fixed dialogs inside it in
- * Safari before 18.4, and the card has some. */
-:is(.reply-card__collapsed-row, .task-reply-card__collapsed-row) {
-  container-type: inline-size;
-}
-@container (max-width: 235px) {
-  :is(.reply-card__collapsed-summary, .task-reply-card__collapsed-summary) {
-    flex-basis: 100%;
-    max-width: none;
-  }
-}
-@container (max-width: 310px) {
-  :is(.reply-card__collapsed-summary, .task-reply-card__collapsed-summary):lang(en) {
-    flex-basis: 100%;
-    max-width: none;
-  }
 }
 .reply-card__past {
   display: flex;

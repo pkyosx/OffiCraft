@@ -312,7 +312,7 @@ describe("TaskCard 卡綁 step", () => {
 
     fireEvent.click(await findByTestId("task-reply-card-collapse"));
     expect((await findByTestId("task-reply-card-expand")).textContent).toBe(
-      "已回覆要現在同步到 Jira 嗎？請 @Mira 舊名 和 @O-9 處理"
+      "要現在同步到 Jira 嗎？請 @Mira 舊名 和 @O-9 處理"
     );
 
     fireEvent.click(await findByTestId("task-reply-card-expand"));
@@ -475,7 +475,7 @@ describe("TaskCard 卡綁 step", () => {
     const { findByTestId, findAllByTestId } = renderPage();
     fireEvent.click(await findByTestId("task-card"));
     const cards = await findAllByTestId("task-reply-card");
-    expect(cards.map((c) => [c.dataset.replyCardId, within(c).queryByTestId("external-badge") != null])).toEqual([
+    expect(cards.map((c) => [c.dataset.replyCardId, within(c).queryByTestId("external-tag") != null])).toEqual([
       ["rc-ext", true],
       ["rc-own", false],
     ]);

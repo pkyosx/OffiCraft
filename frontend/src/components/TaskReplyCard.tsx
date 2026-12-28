@@ -45,7 +45,7 @@ import {
   ReplyCardHead,
   ReplyCardLinkComments,
   ReplyCardQuestionAttachments,
-  ReplyCardStateTag,
+  ReplyCardExternalTag,
   ReplyCardStatusIcon,
   ReplyCardWaitingBody,
   replyCardAskerTask,
@@ -354,7 +354,7 @@ export function TaskReplyCard({
           >
             <ChevronRightIcon size={12} className="reply-card__caret" />
             <ReplyCardStatusIcon external={isExternal} state={stubState} id={stubIconId} />
-            <ReplyCardStateTag external={isExternal} state={stubState} />
+            <ReplyCardExternalTag external={isExternal} />
             {card ? (
               <>
                 <span className="task-reply-card__collapsed-summary">

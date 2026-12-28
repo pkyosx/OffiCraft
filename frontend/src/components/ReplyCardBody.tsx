@@ -52,7 +52,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useI18n } from "../i18n";
 import type {
   ReplyCard,
@@ -77,11 +77,12 @@ import { useMentionRosterContext } from "../hooks/useMentionComposer";
 import { useEarlyPress } from "../hooks/useEarlyPress";
 import {
   ChevronRightIcon,
-  GlyphWithGlobe,
-  UserIcon,
+  CircleCheckIcon,
+  UserCheckIcon,
+  UserClockIcon,
 } from "./icons";
 import { ExternalAnswerRow } from "./ReplyCardExternal";
-import { ExpireActionIcon } from "./replyCardActionIcons";
+import { ExpireActionIcon, SnoozeActionIcon } from "./replyCardActionIcons";
 import { CopyIdChip } from "./IdChips";
 import { TaskDueChip, TaskIdChip, TaskPriorityBadge } from "./TaskChips";
 import { ownerAdditionOf, ownerAnswerOf, standingExternalAnswer } from "../lib/externalCard";
@@ -655,33 +656,40 @@ export function ReplyCardHandledRow({ time }: { time: string }) {
 /** `external`: waiting for someone outside instead of the owner. */
 export type ReplyCardState = "waiting" | "external" | "snoozed" | "answered" | "expired";
 
-function replyCardStateLabel(t: Dict, state: ReplyCardState, external: boolean, lapsed: boolean): string {
+/** Where a card stands. An external card that waits for the owner waits for a review. */
+type ReplyCardPlace = ReplyCardState | "review";
+
+const placeOf = (state: ReplyCardState, external: boolean): ReplyCardPlace =>
+  state === "waiting" && external ? "review" : state;
+
+/** The icon of each place and the colour that it and the words beside it take: the one a
+ * task in that state has (owner), a voided card that of a dropped task and a snoozed one
+ * that of a frozen task. */
+const STATE_LOOKS = {
+  waiting: { Glyph: UserClockIcon, colour: "--color-step-waiting-owner" },
+  external: { Glyph: UserClockIcon, colour: "--color-step-waiting-external" },
+  review: { Glyph: UserCheckIcon, colour: "--color-step-waiting-external" },
+  snoozed: { Glyph: SnoozeActionIcon, colour: "--color-dep" },
+  answered: { Glyph: CircleCheckIcon, colour: "--color-step-done" },
+  expired: { Glyph: ExpireActionIcon, colour: "--color-danger" },
+} satisfies Record<ReplyCardPlace, { Glyph: unknown; colour: `--color-${string}` }>;
+
+const stateColour = (place: ReplyCardPlace) =>
+  ({ "--reply-state-color": `var(${STATE_LOOKS[place].colour})` }) as CSSProperties;
+
+function replyCardStateLabel(t: Dict, place: ReplyCardPlace, lapsed: boolean): string {
   return {
-    waiting: external ? t.replies.externalToConfirm : t.tasks.replyWaitingTag,
+    waiting: t.tasks.replyWaitingTag,
     external: t.replies.tabExternal,
+    review: t.replies.externalToConfirm,
     snoozed: t.tasks.replySnoozedTag,
     answered: t.tasks.replyAnsweredTag,
     expired: lapsed ? t.replies.secretLapsedTag : t.replies.expiredTag,
-  }[state];
+  }[place];
 }
-
-/** Whose colour the icon and the tag take: an external answer waiting for the owner's review
- * has the external one, told apart from a card that waits for the owner's own (owner). */
-function stateColour(state: ReplyCardState, external: boolean): ReplyCardState {
-  return state === "waiting" && external ? "external" : state;
-}
-
-const STATE_GLYPHS = {
-  waiting: UserIcon,
-  external: UserIcon,
-  snoozed: UserIcon,
-  answered: UserIcon,
-  expired: ExpireActionIcon,
-} satisfies Record<ReplyCardState, unknown>;
 
 /** The icon that leads the first line, or the row of a folded card, and says
- * where the card stands. 🔴 An external card's has a small globe in the icon's
- * own colour, and nothing else sets it apart (owner). */
+ * where the card stands. An external card is told apart by `ReplyCardExternalTag`. */
 export function ReplyCardStatusIcon({
   state,
   external,
@@ -695,49 +703,65 @@ export function ReplyCardStatusIcon({
   lapsed?: boolean;
 }) {
   const { t, msg } = useI18n();
-  const name = replyCardStateLabel(t, state, external, lapsed);
+  const place = placeOf(state, external);
+  const { Glyph } = STATE_LOOKS[place];
+  const name = replyCardStateLabel(t, place, lapsed);
   const label = external ? msg.replyExternalCardState(name) : name;
   return (
     <span
       id={id}
-      className={`reply-card__status-icon reply-card__status-icon--${stateColour(state, external)}`}
+      className="reply-card__status-icon"
+      style={stateColour(place)}
       role="img"
       aria-label={label}
       data-hint={label}
       data-testid="reply-status-icon"
       data-state={state}
     >
-      <GlyphWithGlobe Glyph={STATE_GLYPHS[state]} size={18} external={external} />
+      <Glyph size={16} />
     </span>
   );
 }
 
-/** The state in words. It stands beside the status icon, whose name already says it to a
- * screen reader. */
-export function ReplyCardStateTag({
+/** 「外部」, after the status icon on a folded card's row and after the id on the first
+ * line. A screen reader hears it in the icon's name. Nothing on an ordinary card. */
+export function ReplyCardExternalTag({ external }: { external: boolean }) {
+  const { t } = useI18n();
+  if (!external) return null;
+  return (
+    <span className="task-badge reply-card__state reply-card__external" aria-hidden="true" data-testid="external-tag">
+      {t.replies.filterAnswererExternal}
+    </span>
+  );
+}
+
+/** The state in words, on the first line only: a folded card says it with the icon alone
+ * (owner). The icon's name already says it to a screen reader. */
+function ReplyCardStateTag({
   state,
   external,
-  lapsed = false,
+  lapsed,
 }: {
   state: ReplyCardState;
   external: boolean;
-  /** `secretLapsed` of an expired card. */
-  lapsed?: boolean;
+  lapsed: boolean;
 }) {
   const { t } = useI18n();
+  const place = placeOf(state, external);
   return (
     <span
-      className={`task-badge reply-card__state reply-card__state--${stateColour(state, external)}`}
+      className="task-badge reply-card__state"
+      style={stateColour(place)}
       aria-hidden="true"
       data-testid="reply-card-state"
     >
-      {replyCardStateLabel(t, state, external, lapsed)}
+      {replyCardStateLabel(t, place, lapsed)}
     </span>
   );
 }
 
-/** The first line: the state's icon, the card's id and the state in words, which a
- * phone has no hover for. The words are the icon's own name, so a screen reader hears
+/** The first line: the state's icon, the card's id, 「外部」 on an external card, and the
+ * state in words, which a phone has no hover for. The words are the icon's own name, so a screen reader hears
  * them once. `children` is the right end. */
 export function ReplyCardHead({
   id,
@@ -756,6 +780,7 @@ export function ReplyCardHead({
     <header className="reply-card__head">
       <ReplyCardStatusIcon state={state} external={external} lapsed={lapsed} />
       <ReplyCardIdChip id={id} />
+      <ReplyCardExternalTag external={external} />
       <ReplyCardStateTag state={state} external={external} lapsed={lapsed} />
       {children}
     </header>

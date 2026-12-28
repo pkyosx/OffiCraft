@@ -23,15 +23,13 @@ import {
 import { resetOutgoing } from "../lib/outbox";
 import { hasUnsentInput, trackPageTextFields } from "../lib/unsavedInput";
 import { selectRepliesTab } from "../test/tasksFilter";
-import { UserIcon } from "./icons";
+import { ClockIcon, CircleCheckIcon, ExpireIcon, UserCheckIcon, UserClockIcon } from "./icons";
 
 const CARD_ID = "rc-aaaaaaaaaaaa";
 const LINK = "https://station.example/ask#tok";
 const TITLE = "要不要保留欄位？";
 const now = () => Date.now() / 1000;
 const SHARE_ARROW = "M11.1 8.6V3.3L21.5 12L11.1 20.7V15.3C6.6 15.3 3.6 16.4 2.4 19.7C2.6 13.1 4.5 8.6 11.1 8.6Z";
-const GLOBE =
-  '<circle cx="12" cy="12" r="9"></circle><path d="M3 12h18"></path><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18Z"></path>';
 const STRUCK_SHARE_ARROW = [
   "M8.8 8.8C9.5 8.7 10.3 8.6 11.1 8.6V3.3L21.5 12L16.3 16.3",
   "M13.9 18.3L11.1 20.7V15.3C6.6 15.3 3.6 16.4 2.4 19.7C2.5 15.3 3.4 11.9 5.9 10.1",
@@ -126,13 +124,13 @@ async function holdCard(el: Element) {
 }
 const cardEl = () => document.querySelector<HTMLElement>(`[data-reply-card-id="${CARD_ID}"]`)!;
 
-/** The status icon's name, which is its tooltip too, and whether it has the globe. */
+/** The status icon's name, which is its tooltip too, and whether 「外部」 stands beside it. */
 const iconOf = (card: HTMLElement) => {
   const icon = within(card).getByTestId("reply-status-icon");
   expect(icon.dataset.hint).toBe(icon.getAttribute("aria-label"));
-  const badge = within(icon).queryByTestId("external-badge");
-  if (badge) expect(badge.innerHTML).toBe(GLOBE);
-  return `${icon.dataset.hint}${badge ? " + globe" : ""}`;
+  const tag = within(card).queryByTestId("external-tag");
+  if (tag) expect([tag.textContent, tag.getAttribute("aria-hidden")], "the icon's name says it already").toEqual(["外部", "true"]);
+  return `${icon.dataset.hint}${tag ? " + 外部" : ""}`;
 };
 
 interface Surface {
@@ -345,7 +343,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     expect(menuLabels()).toEqual([]);
     expect(document.activeElement).toBe(from === "the menu" ? focusTarget() : button("外部請示卡的連結"));
     expect(waitingFor()).toBe("等待外部對象Amy（產品經理）");
-    expect(iconOf(cardEl())).toBe("外部請示卡 · 待外部回覆 + globe");
+    expect(iconOf(cardEl())).toBe("外部請示卡 · 待外部回覆 + 外部");
     expect(headLabels(card).slice(0, 2)).toEqual(["外部請示卡的連結", "轉回一般請示卡"]);
     expect(strokesOf("外部請示卡的連結")).toEqual([SHARE_ARROW]);
     expect(strokesOf("轉回一般請示卡")).toEqual(STRUCK_SHARE_ARROW);
@@ -600,11 +598,11 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
   });
 
   it.each([
-    ["asked", () => injectAsked(), "external", "外部請示卡 · 待外部回覆 + globe", "待外部回覆"],
-    ["answered by them", () => injectReview(), "waiting", "外部請示卡 · 待我審核 + globe", "待我審核"],
-    ["settled", () => injectConfirmed(), "answered", "外部請示卡 · 已回覆 + globe", "已回覆"],
+    ["asked", () => injectAsked(), "external", "外部請示卡 · 待外部回覆 + 外部", "待外部回覆"],
+    ["answered by them", () => injectReview(), "waiting", "外部請示卡 · 待我審核 + 外部", "待我審核"],
+    ["settled", () => injectConfirmed(), "answered", "外部請示卡 · 已回覆 + 外部", "已回覆"],
     ["ordinary", () => inject(), "waiting", "待我回覆", "待我回覆"],
-  ] as const)("an external card has an ordinary first line, its state in words, with a globe on its status icon: %s", async (_, put, tab, icon, state) => {
+  ] as const)("an external card has an ordinary first line, its state in words, with 「外部」 before them: %s", async (_, put, tab, icon, state) => {
     put();
     const card = await open(tab);
     await waitFor(() => expect(iconOf(card)).toBe(icon));
@@ -615,6 +613,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     expect([...head.children].map((el) => (el as HTMLElement).dataset.testid ?? el.className)).toEqual([
       "reply-status-icon",
       "reply-card-id",
+      ...(icon.endsWith("外部") ? ["external-tag"] : []),
       "reply-card-state",
       "reply-card__head-end",
     ]);
@@ -924,7 +923,7 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     expect(await screen.findByText("這張卡剛才已經有變更，請先看最新的內容")).toBeTruthy();
     expect(screen.queryByTestId("turn-back-confirm")).toBeNull();
     await waitFor(() => expect(answerText()).toBe("外部回覆拿掉欄位"));
-    expect(iconOf(cardEl())).toBe("外部請示卡 · 待我審核 + globe");
+    expect(iconOf(cardEl())).toBe("外部請示卡 · 待我審核 + 外部");
     expect((await stored()).externalAnswer, "an answer the owner had not seen").toMatchObject({ optionIdxs: [1] });
   });
 
@@ -1336,10 +1335,10 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
 });
 
 it.each([
-  ["external", () => injectAsked(), "外部請示卡 · 待外部回覆 + globe", "待外部回覆"],
-  ["to confirm", () => injectReview(), "外部請示卡 · 待我審核 + globe", "待我審核"],
-  ["ordinary", () => inject(), "待我回覆", "待我回覆"],
-] as const)("a folded chat card leads with the same status icon and its tag: %s", async (_, put, icon, tag) => {
+  ["external", () => injectAsked(), "外部請示卡 · 待外部回覆 + 外部", "外部"],
+  ["to confirm", () => injectReview(), "外部請示卡 · 待我審核 + 外部", "外部"],
+  ["ordinary", () => inject(), "待我回覆", ""],
+] as const)("a folded chat card leads with the same status icon, 「外部」 on an external one, and no words for its state: %s", async (_, put, icon, tag) => {
   put();
   page(<ChatRoom status="waiting" />);
   const row = await screen.findByTestId("chat-reply-card-expand");
@@ -1347,15 +1346,15 @@ it.each([
   expect(row.textContent).toBe(`${tag}${TITLE}`);
 });
 
-it("a settled task card folded back to its row keeps the status icon with its globe, and its tag", async () => {
+it("a settled task card folded back to its row keeps the status icon and 「外部」", async () => {
   injectConfirmed();
   page(<TaskReplyCard replyCardId={CARD_ID} initialStatus="answered" />);
   fireEvent.click(screen.getByTestId("task-reply-card-expand"));
   await screen.findByText("背景");
   fireEvent.click(screen.getByTestId("task-reply-card-collapse"));
   const row = screen.getByTestId("task-reply-card-expand");
-  expect(iconOf(row)).toBe("外部請示卡 · 已回覆 + globe");
-  expect(row.textContent).toBe(`已回覆${TITLE}外部回覆 拿掉欄位`);
+  expect(iconOf(row)).toBe("外部請示卡 · 已回覆 + 外部");
+  expect(row.textContent).toBe(`外部${TITLE}外部回覆 拿掉欄位`);
 });
 
 it.each([
@@ -1414,8 +1413,8 @@ it("an addition that fails after the owner left the card is back in its box on r
 });
 
 it.each([
-  ["answered", true, "外部請示卡 · 已回覆 + globe"],
-  ["expired", true, "外部請示卡 · 已作廢 + globe"],
+  ["answered", true, "外部請示卡 · 已回覆 + 外部"],
+  ["expired", true, "外部請示卡 · 已作廢 + 外部"],
   ["answered", false, "已回覆"],
   ["expired", false, "已作廢"],
 ] as const)("a settled card nobody has opened is drawn from its message or step, without a read: %s, external %s", (status, external, icon) => {
@@ -1425,11 +1424,11 @@ it.each([
     <ChatReplyCard replyCardId={CARD_ID} fallbackSummary={TITLE} initialStatus={status} initialExternal={external} />,
   );
   expect(iconOf(cardEl())).toBe(icon);
-  expect(screen.getByTestId("reply-card-state").textContent).toBe(status === "answered" ? "已回覆" : "已作廢");
+  expect(screen.queryByTestId("reply-card-state"), "a folded row says it with the icon alone").toBeNull();
   chat.unmount();
   page(<TaskReplyCard replyCardId={CARD_ID} fallbackSummary={TITLE} initialStatus={status} initialExternal={external} />);
   expect(iconOf(cardEl())).toBe(icon);
-  expect(screen.getByTestId("reply-card-state").textContent).toBe(status === "answered" ? "已回覆" : "已作廢");
+  expect(screen.queryByTestId("reply-card-state"), "a folded row says it with the icon alone").toBeNull();
   expect(read).not.toHaveBeenCalled();
 });
 
@@ -1464,59 +1463,36 @@ it.each([
   inject({ ...over, external: ASKED });
   page(<ChatRoom status={status} />);
   fireEvent.click(screen.getByTestId("chat-reply-card-expand"));
-  await waitFor(() => expect(iconOf(cardEl())).toBe(`外部請示卡 · ${word} + globe`));
+  await waitFor(() => expect(iconOf(cardEl())).toBe(`外部請示卡 · ${word} + 外部`));
   expect(screen.getByTestId("reply-card-state").textContent).toBe(word);
 });
 
-it("the status icon is the person whether a card waits, is snoozed or is answered, with or without the globe", async () => {
+it("each state has its own icon, and an external card another one only while it waits for the owner's review", async () => {
   const drawingOf = (icon: React.ReactElement) => {
     const { container, unmount } = render(icon);
     const drawing = container.querySelector("svg")!.innerHTML;
     unmount();
     return drawing;
   };
-  const person = drawingOf(<UserIcon />);
-  const statusDrawing = () => screen.getByTestId("reply-status-icon").querySelector("svg svg")!.innerHTML;
-
-  inject();
-  const ordinary = page(<TaskReplyCard replyCardId={CARD_ID} initialStatus="waiting" />);
-  await waitFor(() => expect(iconOf(cardEl())).toBe("待我回覆"));
-  expect(statusDrawing()).toBe(person);
-  ordinary.unmount();
-
-  __resetMock();
-  injectAsked();
-  const asked = page(<TaskReplyCard replyCardId={CARD_ID} initialStatus="waiting" />);
-  await waitFor(() => expect(iconOf(cardEl())).toBe("外部請示卡 · 待外部回覆 + globe"));
-  expect(statusDrawing()).toBe(person);
-  asked.unmount();
-
-  __resetMock();
-  injectConfirmed();
-  const answered = page(<TaskReplyCard replyCardId={CARD_ID} initialStatus="answered" />);
-  expect(statusDrawing()).toBe(person);
-  answered.unmount();
-
-  __resetMock();
-  inject({ snoozedUntilTs: now() + 3600 });
-  page(<ChatRoom status="waiting" />);
-  await waitFor(() => expect(iconOf(cardEl())).toBe("已延後"));
-  expect(statusDrawing()).toBe(person);
-});
-
-it("each globe cuts its own icon, so that one that is not drawn takes nothing from another", async () => {
-  injectAsked();
-  injectReview({ id: "rc-bbbbbbbbbbbb" });
-  page(
-    <>
-      <TaskReplyCard replyCardId={CARD_ID} initialStatus="waiting" />
-      <TaskReplyCard replyCardId="rc-bbbbbbbbbbbb" initialStatus="waiting" />
-    </>,
-  );
-  await waitFor(() => expect(document.querySelectorAll("mask")).toHaveLength(2));
-  const used = screen.getAllByTestId("reply-status-icon").map((icon) => icon.querySelector("g[mask]")!.getAttribute("mask"));
-  expect(used).toEqual([...document.querySelectorAll("mask")].map((mask) => `url(#${mask.id})`));
-  expect(new Set(used).size).toBe(2);
+  const snoozed = { snoozedUntilTs: now() + 3600 };
+  const voided = { status: "expired", expiredTs: now() - 60 } as const;
+  for (const [put, status, name, Icon] of [
+    [() => inject(), "waiting", "待我回覆", UserClockIcon],
+    [() => injectAsked(), "waiting", "外部請示卡 · 待外部回覆 + 外部", UserClockIcon],
+    [() => injectReview(), "waiting", "外部請示卡 · 待我審核 + 外部", UserCheckIcon],
+    [() => inject(snoozed), "waiting", "已延後", ClockIcon],
+    [() => inject({ ...snoozed, external: ASKED }), "waiting", "外部請示卡 · 已延後 + 外部", ClockIcon],
+    [() => injectConfirmed(), "answered", "外部請示卡 · 已回覆 + 外部", CircleCheckIcon],
+    [() => inject(voided), "expired", "已作廢", ExpireIcon],
+  ] as const) {
+    __resetMock();
+    put();
+    const chat = page(<ChatRoom status={status} />);
+    if (status !== "waiting") fireEvent.click(screen.getByTestId("chat-reply-card-expand"));
+    await waitFor(() => expect(iconOf(cardEl())).toBe(name));
+    expect(screen.getByTestId("reply-status-icon").querySelector("svg")!.innerHTML, name).toBe(drawingOf(<Icon />));
+    chat.unmount();
+  }
 });
 
 it("a chat card made external while folded, never read, shows its link and offers its new actions", async () => {

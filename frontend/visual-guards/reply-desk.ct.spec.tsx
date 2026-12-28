@@ -114,7 +114,7 @@ function lookWithTaskStylesLast(tag: Element) {
 }
 
 /** What a card's first line is on every device: the state icon, then the
- * card's own id and the state in words, then at the head's right end the buttons
+ * card's own id, 「外部」 on an external card and the state in words, then at the head's right end the buttons
  * (drawn only with a mouse; on touch they are in the long-press menu and stay in
  * the accessibility tree), the stamp (the 64px pill on a waiting or snoozed card,
  * none on a settled one) and the chevron, last. What the id's line has no room for

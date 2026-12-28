@@ -5,6 +5,7 @@
 import { I18nProvider } from "../../src/i18n";
 import { ExternalAskPage } from "../../src/components/ExternalAskPage";
 import { ChatReplyCard } from "../../src/components/ChatReplyCard";
+import { ReplyCardHead } from "../../src/components/ReplyCardBody";
 import { ReplyCardQuoteProvider } from "../../src/components/ChatSelectionReply";
 import { RepliesPage } from "../../src/components/RepliesPage";
 import { TaskReplyCard } from "../../src/components/TaskReplyCard";
@@ -175,6 +176,32 @@ export function ExternalAskChangeStory() {
   return (
     <I18nProvider visitorLanguage="zh">
       <ExternalAskPage />
+    </I18nProvider>
+  );
+}
+
+/** The first line of a card in every state, external where that makes another state. */
+export function ReplyCardStatesStory() {
+  return (
+    <I18nProvider>
+      <div style={{ display: "flex", flexDirection: "column", gap: 12, background: "var(--color-card)" }}>
+        {(
+          [
+            ["waiting", "waiting", false],
+            ["external", "external", true],
+            ["review", "waiting", true],
+            ["snoozed", "snoozed", false],
+            ["answered", "answered", false],
+            ["expired", "expired", false],
+          ] as const
+        ).map(([id, state, external]) => (
+          <article key={id} className="reply-card" data-reply-card-id={id}>
+            <ReplyCardHead id={`rc-${id}`} state={state} external={external} lapsed={false}>
+              {null}
+            </ReplyCardHead>
+          </article>
+        ))}
+      </div>
     </I18nProvider>
   );
 }

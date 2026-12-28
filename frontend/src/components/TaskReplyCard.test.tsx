@@ -183,7 +183,7 @@ describe("TaskReplyCard", () => {
     const stub = await findByTestId("task-reply-card-expand");
     // The stub WHOLE: the 已回覆 icon and tag plus the step-name fallback — no card was
     // fetched, so none of the card's own wording can be in this row.
-    expect(stub.textContent).toBe("已回覆核准步驟");
+    expect(stub.textContent).toBe("核准步驟");
     const icon = within(stub).getByRole("img", { name: "已回覆" });
     expect(icon.getAttribute("data-state")).toBe("answered");
     expect(icon.getAttribute("data-hint")).toBe("已回覆");
@@ -212,7 +212,7 @@ describe("TaskReplyCard", () => {
     );
     const { findByTestId } = renderCard();
     const stub = await findByTestId("task-reply-card-expand");
-    expect(stub.textContent).toBe("已回覆要幫你寄出這封信嗎？走海運、先擱著");
+    expect(stub.textContent).toBe("要幫你寄出這封信嗎？走海運、先擱著");
   });
 
   it("expanding an ANSWERED-hinted card fetches it once and shows the answer", async () => {

@@ -243,7 +243,7 @@ const STATUS_NAMES = {
 
 for (const width of [320, 375, 390, 430, 1440]) {
   for (const language of ["zh", "en"] as const) {
-    test(`${width}px ${language}: every folded chat card is a chevron, its status icon named for the state and the state in words on one line, and a summary beside or under them cut off with 「…」 inside the row, which is as high in every state`, async ({
+    test(`${width}px ${language}: every folded chat card is a chevron, its status icon named for the state and 「外部」 on an external one, and a summary beside them cut off with 「…」 inside the row, which is as high in every state`, async ({
       mount,
       page,
     }) => {
@@ -267,7 +267,9 @@ for (const width of [320, 375, 390, 430, 1440]) {
         await expect(icon, `${tag}: hovering the icon says the same`).toHaveAttribute("data-hint", name);
         await expect(row, `${tag}: the row's description is the state`).toHaveAccessibleDescription(name);
         await expect(icon, `${tag}: the icon shows the card's state`).toHaveAttribute("data-state", state);
-        await expect(row.getByTestId("reply-card-state"), `${tag}: the state in words`).toHaveText(name.split(" · ").at(-1)!);
+        await expect(row.getByTestId("reply-card-state"), `${tag}: no state in words`).toHaveCount(0);
+        const label = state === "external" ? [language === "zh" ? "外部" : "External"] : [];
+        await expect(row.getByTestId("external-tag"), `${tag}: 「外部」 on an external card only`).toHaveText(label);
 
         const g = await row.evaluate((el) => {
           const box = (sel: string) => {
@@ -275,32 +277,32 @@ for (const width of [320, 375, 390, 430, 1440]) {
             return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, mid: (b.top + b.bottom) / 2 };
           };
           const summary = el.querySelector(".reply-card__collapsed-summary") as HTMLElement;
-          const words = el.querySelector('[data-testid="reply-card-state"]')!;
+          const words = el.querySelector('[data-testid="external-tag"]');
           const cs = getComputedStyle(el);
           const r = el.getBoundingClientRect();
           return {
             row: { left: r.left + parseFloat(cs.paddingLeft), right: r.right - parseFloat(cs.paddingRight), top: r.top, bottom: r.bottom },
             caret: box(".reply-card__caret"),
             icon: box('[role="img"] svg'),
-            state: box('[data-testid="reply-card-state"]'),
+            tag: words && box('[data-testid="external-tag"]'),
             summary: box(".reply-card__collapsed-summary"),
             summaryLines: summary.getClientRects().length,
             truncated: summary.scrollWidth > summary.clientWidth,
             ellipsis: getComputedStyle(summary).textOverflow,
-            wordsOver: words.scrollWidth - words.clientWidth,
+            wordsOver: words ? words.scrollWidth - words.clientWidth : 0,
             pageOver: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           };
         });
         heights.push(g.row.bottom - g.row.top);
-        expect(g.wordsOver, `${tag}: the words of the state stay inside its tag`).toBeLessThanOrEqual(0);
+        expect(g.wordsOver, `${tag}: the label stays inside its tag`).toBeLessThanOrEqual(0);
         expect(g.caret.left, `${tag}: the chevron leads the row`).toBeGreaterThanOrEqual(g.row.left - 1);
         expect(g.icon.left - g.caret.right, `${tag}: the icon follows the chevron`).toBeGreaterThanOrEqual(4);
-        expect(g.state.left - g.icon.right, `${tag}: the state follows the icon`).toBeGreaterThanOrEqual(4);
-        const beside = g.summary.top < g.state.bottom;
-        if (beside) expect(g.summary.left - g.state.right, `${tag}: the summary follows the state`).toBeGreaterThanOrEqual(4);
-        if (width === 1440) expect(beside, `${tag}: one line where there is room`).toBe(true);
-        expect(g.summary.right - g.summary.left, `${tag}: enough of the summary to tell the card by`).toBeGreaterThanOrEqual(95);
-        for (const [what, b] of [["icon", g.icon], ["state", g.state], ...(beside ? [["summary", g.summary] as const] : [])] as const) {
+        if (g.tag) expect(g.tag.left - g.icon.right, `${tag}: 「外部」 follows the icon`).toBeGreaterThanOrEqual(4);
+        expect(g.summary.left - (g.tag ?? g.icon).right, `${tag}: the summary follows on the same line`).toBeGreaterThanOrEqual(4);
+        // 「外部」 takes its width from the summary; on the narrowest phone that leaves a few characters.
+        const enough = state === "external" && width === 320 ? 50 : 95;
+        expect(g.summary.right - g.summary.left, `${tag}: enough of the summary to tell the card by`).toBeGreaterThanOrEqual(enough);
+        for (const [what, b] of [["icon", g.icon], ["summary", g.summary], ...(g.tag ? [["label", g.tag] as const] : [])] as const) {
           expect(Math.abs(b.mid - g.caret.mid), `${tag}: the ${what} is on the chevron's line`).toBeLessThanOrEqual(1.5);
         }
         expect(g.summaryLines, `${tag}: the summary is one line`).toBe(1);
@@ -309,9 +311,7 @@ for (const width of [320, 375, 390, 430, 1440]) {
         expect(g.summary.right, `${tag}: the summary ends inside the row`).toBeLessThanOrEqual(g.row.right + 1);
         expect(g.pageOver, `${tag}: no sideways page scroll`).toBeLessThanOrEqual(0);
       }
-      // In English on the narrowest screens the longest states break inside their tag.
-      if (width > 320 || language === "zh")
-        expect(new Set(heights).size, `one height for every state: ${heights}`).toBe(1);
+      expect(new Set(heights).size, `one height, external or not: ${heights}`).toBe(1);
     });
   }
 }

@@ -123,7 +123,7 @@ describe("ChatArea: the card row's quote branch", () => {
       <I18nProvider><ChatArea member={m1} /></I18nProvider>,
     );
     const external = (id: string) =>
-      rowOf(container, id).querySelector("[data-testid='external-badge']") != null;
+      rowOf(container, id).querySelector("[data-testid='external-tag']") != null;
     expect([external("c-4"), external("c-5")]).toEqual([true, false]);
   });
 });
