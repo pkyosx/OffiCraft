@@ -152,7 +152,7 @@ export function useQuotedMessageOverlay(
     };
     const unsubscribe = api.subscribeEvents(
       createDeltaSink((batch) => {
-        if (batch.deltas.some((d) => d.topic === "chat" && d.names.id === shownId)) reread();
+        if (batch.deltas.some((d) => d.filesChangedIn?.includes(shownId))) reread();
       }),
     );
     return () => {

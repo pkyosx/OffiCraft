@@ -674,7 +674,7 @@ const SSE_NAME_FIELDS = ["id", "from", "to", "reader", "peer"] as const;
 export function toSseDelta(topic: string, payload: unknown): SseDelta {
   const names: SseDeltaNames = {};
   const ids: string[] = [];
-  let deletedTs: number | undefined;
+  const delta: SseDelta = { topic, names, ids };
   if (payload && typeof payload === "object") {
     const bag = payload as Record<string, unknown>;
     for (const field of SSE_NAME_FIELDS) {
@@ -684,9 +684,13 @@ export function toSseDelta(topic: string, payload: unknown): SseDelta {
       if (!ids.includes(v)) ids.push(v);
     }
     const r = bag.deleted_ts;
-    if (topic === "chat" && typeof r === "number" && r > 0) deletedTs = r;
+    if (topic === "chat" && typeof r === "number" && r > 0) delta.deletedTs = r;
+    const changed = bag.files_changed_in;
+    if (topic === "chat" && Array.isArray(changed)) {
+      delta.filesChangedIn = changed.filter((id): id is string => typeof id === "string");
+    }
   }
-  return deletedTs === undefined ? { topic, names, ids } : { topic, names, ids, deletedTs };
+  return delta;
 }
 
 // Fan one synthetic delta per closed topic to EVERY current subscriber — the

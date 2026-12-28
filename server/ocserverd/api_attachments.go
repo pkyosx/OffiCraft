@@ -18,6 +18,8 @@ const (
 
 	attachmentVersionCurrent = "current"
 	attachmentVersionEarlier = "earlier"
+
+	chatFilesChangedInKey = "files_changed_in"
 )
 
 func attachmentDeletionDTOOf(deletions map[string]AttachmentDeletion, id string, now float64) *attachmentDeletionDTO {
@@ -376,10 +378,19 @@ func (s *apiServer) publishAttachmentHolders(refs []blobRef, trigger string) {
 		log.Printf("[attachments] open screens were not told about a change: %v", err)
 		return
 	}
+	// One per conversation, whichever side sent each message: an open chat reads
+	// again for every delta it gets, and one call may touch thousands of messages.
+	inConversation := map[[2]string][]string{}
 	for _, id := range slices.Sorted(maps.Keys(held.messages)) {
 		m := held.messages[id]
-		s.hub.Publish("chat", "patch", "chat", wireOwnerID+"::"+m.ID,
-			map[string]any{"id": m.ID, "from": m.Sender, "to": m.Recipient}, audienceOwnerOnly(), trigger)
+		pair := [2]string{min(m.Sender, m.Recipient), max(m.Sender, m.Recipient)}
+		inConversation[pair] = append(inConversation[pair], id)
+	}
+	pairs := slices.SortedFunc(maps.Keys(inConversation), func(a, b [2]string) int { return slices.Compare(a[:], b[:]) })
+	for _, pair := range pairs {
+		s.hub.Publish("chat", "patch", "chat", wireOwnerID+"::"+pair[0]+"::"+pair[1],
+			map[string]any{"from": pair[0], "to": pair[1], chatFilesChangedInKey: inConversation[pair]},
+			audienceOwnerOnly(), trigger)
 	}
 	for _, id := range slices.Sorted(maps.Keys(held.cards)) {
 		s.publishReplyCardToOwnerOnly(held.cards[id], trigger)

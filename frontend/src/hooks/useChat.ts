@@ -761,6 +761,25 @@ export function useChat(
   // never happens or fails, the load they skipped is sent then.
   const sendsRef = useRef(new Set<{ id: string | null; skipped: boolean; heard: Set<string> }>());
   const coveredIdsRef = useRef(new Set<string>());
+  // Messages whose files changed and that are still to be read again. A page
+  // asked for before the change can land after it and put the old files back, so
+  // while one is on its way every id an event names is kept, held or not, and the
+  // rows are read again once the last page is on screen.
+  const changedFilesRef = useRef({ pages: 0, ids: new Set<string>(), reread: null as (() => void) | null });
+  const [pagesLanded, setPagesLanded] = useState(0);
+  /** Call before asking for any page of the thread; call the answer once it is
+   * committed or dropped. */
+  const pageAsked = useCallback(() => {
+    const changed = changedFilesRef.current;
+    changed.pages++;
+    return () => {
+      if (--changed.pages === 0 && changed.ids.size > 0) setPagesLanded((n) => n + 1);
+    };
+  }, []);
+  // From an effect, because `view.current()` has a history page only once it is rendered.
+  useEffect(() => {
+    if (pagesLanded > 0) changedFilesRef.current.reread?.();
+  }, [pagesLanded]);
   const lastMarkedTsRef = useRef(0);
   const markFlightRef = useRef<{ again: number } | null>(null);
 
@@ -815,6 +834,7 @@ export function useChat(
     // The counter is left exactly as it was found.
     conv.latches.acquire("anchorFetch")?.();
     const seq = view.takeTicket();
+    const landed = pageAsked();
     try {
       const next = await watchThread(api.listChat(withId));
       // This page is newer than any load that was turned away or failed.
@@ -850,8 +870,10 @@ export function useChat(
       // Same debt as a failed `load()`: the SSE sink pays it on the next burst.
       conv.dropDebt = conv.latches.acquire("loadStale");
       console.warn("useChat: resetToLatest failed", e);
+    } finally {
+      landed();
     }
-  }, [withId, conv, view]);
+  }, [withId, conv, view, pageAsked]);
 
   const refetch = useCallback(async () => {
     // Post-send refetch. MERGE the newest page (id-dedupe, history kept in
@@ -1033,6 +1055,7 @@ export function useChat(
       // later always outranks one that started earlier, however long each of
       // them spends in the backfill. See the generations note above.
       const seq = view.takeTicket();
+      const landed = pageAsked();
       watchThread(api.listChat(withId))
         .then(async (next) => {
           // 🔴 SETTLED BEFORE THE `alive` GUARD, AND BEFORE THE BACKFILL. This
@@ -1095,7 +1118,8 @@ export function useChat(
           // below pays it on the next relevant burst.
           conv.dropDebt = conv.latches.acquire("loadStale");
           console.warn("useChat: load failed", e);
-        });
+        })
+        .finally(landed);
     };
 
     // 🔴 ANCHOR-FIRST ENTRY (T-48). This call is unconditional and it is
@@ -1148,16 +1172,16 @@ export function useChat(
       return d.names.id !== undefined && coveredIdsRef.current.delete(d.names.id);
     };
 
-    const changedRows = new Set<string>();
+    const changedFiles = changedFilesRef.current;
     let changedReadsSent = 0;
     const changedReads = watchFailedReads(() => rereadChangedRows());
     const rereadChangedRows = () => {
       const order = ++changedReadsSent;
       changedReads
-        .land(rereadHeld(withId, view.current().messages, changedRows), (rows) => {
+        .land(rereadHeld(withId, view.current().messages, changedFiles.ids), (rows) => {
           if (!alive) return;
           // An older answer leaves them named: the read after it may still fail.
-          if (order === changedReadsSent) changedRows.clear();
+          if (order === changedReadsSent && changedFiles.pages === 0) changedFiles.ids.clear();
           const fresh = new Map(rows.map((m) => [m.id, m]));
           void view.mergeHistory((prev) => ({
             ...prev,
@@ -1166,11 +1190,13 @@ export function useChat(
         })
         .catch((e) => console.warn("useChat: re-reading changed messages failed", e));
     };
+    changedFiles.reread = rereadChangedRows;
 
     const unsubscribe = api.subscribeEvents(
       createDeltaSink((batch) => {
         if (![...batch.topics].some((t) => CHAT_TOPICS.has(t))) return;
-        const chats = batch.deltas.filter((d) => d.topic === "chat");
+        const allChats = batch.deltas.filter((d) => d.topic === "chat");
+        const chats = allChats.filter((d) => !d.filesChangedIn);
         const reads = batch.deltas.filter((d) => d.topic === "chat_read");
         // A resync (unnamed: no delta, or a delta naming nobody) reloads
         // unconditionally — see above.
@@ -1185,22 +1211,18 @@ export function useChat(
         // exactly when we owe one. It re-fetches the SAME newest page the lost
         // load wanted; it is not a history re-pull.
         const ours = chats.filter((d) => touchesThisThread(d.names));
-        // Until its POST returns, a send covers every event, and its re-read
-        // reaches the newest page only: a held row an event names is not its own.
-        const sendUnnamed = [...sendsRef.current].some((send) => send.id === null);
         const uncovered = ours.filter((d) => !coveredBySend(d));
         const ourChat =
           conv.latches.isHeld("loadStale") ||
-          (batch.topics.has("chat") && (chats.length === 0 || uncovered.length > 0));
+          (batch.topics.has("chat") && (allChats.length === 0 || uncovered.length > 0));
+        const held = new Set(view.current().messages.map((m) => m.id));
+        const changed = allChats
+          .filter((d) => touchesThisThread(d.names))
+          .flatMap((d) => d.filesChangedIn ?? [])
+          .filter((id) => held.has(id) || changedFiles.pages > 0);
+        for (const id of changed) changedFiles.ids.add(id);
+        if (changed.some((id) => held.has(id))) rereadChangedRows();
         if (ourChat) load();
-        // An attachment is deleted or restored in messages of any age, and
-        // `load` reads the newest page only.
-        const held = view.current().messages;
-        for (const d of sendUnnamed ? ours : uncovered) {
-          const row = held.find((m) => m.id === d.names.id);
-          if (row && row.attachments.length > 0 && d.deletedTs === undefined) changedRows.add(row.id);
-        }
-        if (changedRows.size > 0) rereadChangedRows();
         // `peerLastReadTs` is the PEER's watermark and nothing else, so only a
         // read whose READER is the peer can move it. Our own read echo names US
         // as the reader — re-pulling the receipts for it is the second half of
@@ -1219,10 +1241,11 @@ export function useChat(
     return () => {
       alive = false;
       loadRef.current = null;
+      changedFiles.reread = null;
       changedReads.stop();
       unsubscribe();
     };
-  }, [withId, refetchReads, conv, settleFirstLoad]);
+  }, [withId, refetchReads, conv, settleFirstLoad, pageAsked]);
 
   const send = useCallback(
     async (
@@ -1277,15 +1300,18 @@ export function useChat(
       // still up, and Enter sends it a second time.
       // A failed refresh costs a stale window until the next SSE delta; a
       // rejected send costs a duplicate message. Log it and let the send stand.
+      const landed = pageAsked();
       try {
         await refetch();
         settle(true);
       } catch (e) {
         settle(false);
         console.warn("useChat: post-send refetch failed (message was sent)", e);
+      } finally {
+        landed();
       }
     },
-    [withId, refetch, refetchReads],
+    [withId, refetch, refetchReads, pageAsked],
   );
 
   const loadOlder = useCallback(async () => {
@@ -1296,6 +1322,7 @@ export function useChat(
     if (cur.messages.length === 0 || !cur.hasMore) return;
     const release = conv.latches.acquire("loadingOlder");
     if (!release) return;
+    const landed = pageAsked();
     try {
       const oldest = cur.messages[0];
       const page = await api.listChat(withId, CHAT_PAGE_SIZE, {
@@ -1324,8 +1351,9 @@ export function useChat(
       console.warn("useChat: loadOlder failed", e);
     } finally {
       release();
+      landed();
     }
-  }, [withId, conv, view]);
+  }, [withId, conv, view, pageAsked]);
 
   // 🔴 FETCH FORWARD TO THE LIVE TAIL, IN MEMORY, COMMITTING NOTHING (T-48
   // fix12; owner rc-e1fb80065f8f 「一次撈100則撈完」 ＋ c-6a973512ed77 「我是指
@@ -1481,9 +1509,11 @@ export function useChat(
   const withAnchorFetch = useCallback(
     async <T>(body: () => Promise<T>): Promise<T> => {
       const release = conv.latches.acquire("anchorFetch");
+      const landed = pageAsked();
       try {
         return await body();
       } finally {
+        landed();
         // The handle, never a fresh lookup — and a fresh lookup is not
         // writable any more (see the record's note). A record whose
         // conversation the owner has already left is an orphan nobody reads,
@@ -1497,7 +1527,7 @@ export function useChat(
         }
       }
     },
-    [conv],
+    [conv, pageAsked],
   );
 
   // `settleOnMiss: false` leaves the first load unsettled on "missing" /

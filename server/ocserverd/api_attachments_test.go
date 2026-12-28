@@ -238,8 +238,7 @@ func TestDeletedFilesAreMarkedWhereverTheyAppear(t *testing.T) {
 				"data": map[string]any{"entity": topic, "key": "owner::" + key, "epoch": apiAnyNumber, "deleted": false, "payload": payload}}
 		}
 		return []map[string]any{
-			frame("chat", "c-1", map[string]any{"id": "c-1", "from": "kip", "to": "owner"}),
-			frame("chat", "c-card", map[string]any{"id": "c-card", "from": "kip", "to": "owner"}),
+			frame("chat", "kip::owner", map[string]any{"from": "kip", "to": "owner", "files_changed_in": []any{"c-1", "c-card"}}),
 			frame("reply_card", "rc-1", map[string]any{"id": "rc-1", "from": "kip", "status": "answered", "task_executor": ""}),
 			frame("task", "T-1", map[string]any{"id": "T-1", "status": "in_progress", "priority": windowOpenTask("T-1").Priority}),
 		}
@@ -280,6 +279,24 @@ func TestDeletedFilesAreMarkedWhereverTheyAppear(t *testing.T) {
 		t.Fatalf("want 409, got %d", status)
 	}
 	apiWantError(t, data, "conflict", "nothing was restored: attachment 'att-0123456789ab' was deleted more than 7 days ago and is gone for good")
+}
+
+func TestDeletingFilesTellsEachConversationOnce(t *testing.T) {
+	st := newAttachmentsStack(t)
+	a, b := st.file(t, "att-aaaaaaaaaaaa", "text/plain", "a.txt"), st.file(t, "att-bbbbbbbbbbbb", "text/plain", "b.txt")
+	dalPutChats(t, st.d,
+		dalChatWithAtts("c-1", "kip", wireOwnerID, 1, a), dalChatWithAtts("c-2", wireOwnerID, "kip", 2, a, b),
+		dalChatWithAtts("c-3", "mira", "kip", 3, b), dalChatWithAtts("c-4", "kip", wireOwnerID, 4))
+	cockpit := apiTestListen(t, st.api, "")
+	told := func(one, other string, ids ...any) map[string]any {
+		return map[string]any{"seq": apiAnyNumber, "topic": "chat", "op": "patch", "ts": apiAnyNumber, "trigger": "owner",
+			"data": map[string]any{"entity": "chat", "key": "owner::" + one + "::" + other, "epoch": apiAnyNumber, "deleted": false,
+				"payload": map[string]any{"from": one, "to": other, "files_changed_in": ids}}}
+	}
+	for _, act := range []string{"delete", "restore"} {
+		st.must(t, act, st.owner, "att-aaaaaaaaaaaa", "att-bbbbbbbbbbbb")
+		cockpit.wantFrames(told("kip", "mira", "c-3"), told("kip", "owner", "c-1", "c-2"))
+	}
 }
 
 func TestDeletingAMessageAnswersWithItsDeletedFileMarked(t *testing.T) {

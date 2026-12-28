@@ -209,13 +209,17 @@ describe("mock attachments", () => {
     expect((await mockApi.listChatAttachments("mira"))[0]!.url).toBe(`/api/chat/attachment/${id}`);
   });
 
-  it("tells open screens which kinds of place changed", async () => {
+  it("tells open screens once per conversation which messages changed", async () => {
     chat("c-1", [att("att-1")]);
-    const topics: string[] = [];
-    const stop = mockApi.subscribeEvents((topic) => topics.push(topic));
+    chat("c-2", [att("att-1")]);
+    const told: unknown[] = [];
+    const stop = mockApi.subscribeEvents((topic, delta) => told.push([topic, delta?.filesChangedIn]));
     await mockApi.deleteAttachments(["att-1"]);
     await mockApi.restoreAttachments(["att-1"]);
     stop();
-    expect(topics).toEqual(["chat", "chat"]);
+    expect(told).toEqual([
+      ["chat", ["c-1", "c-2"]],
+      ["chat", ["c-1", "c-2"]],
+    ]);
   });
 });

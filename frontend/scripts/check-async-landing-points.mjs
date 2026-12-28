@@ -355,9 +355,9 @@ const REGISTRY = [
   {
     file: "hooks/useChat.ts",
     kind: ".then/.catch/.finally",
-    count: 3,
+    count: 4,
     verdict:
-      "load()'s arms, and the re-read of rows an event named; the effect's own `alive` flag, re-asked after every await",
+      "load()'s arms, and the re-read of rows an event named; the effect's own `alive` flag, re-asked after every await. The .finally only says that the page has landed, so that rows an event named meanwhile are read again",
   },
   {
     file: "hooks/useChat.ts",

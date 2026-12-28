@@ -766,6 +766,21 @@ describe("ChatGalleryPanel", () => {
       expect(box("二.png")[0]!.disabled).toBe(true);
     });
 
+    it("reads the list again once for files changed in this member's conversation, and not for another's", async () => {
+      galleryRows = [row("i1", "image/png", "m1", "Mira", 3, "一.png")];
+      await start();
+      listChatAttachments.mockClear();
+      const hear = (from: string) =>
+        act(async () => {
+          const delta = { topic: "chat", names: { from, to: "owner" }, ids: [from, "owner"], filesChangedIn: ["c-1", "c-2"] };
+          for (const cb of [...handlers]) cb("chat", delta);
+        });
+      await hear("m2");
+      expect(listChatAttachments).not.toHaveBeenCalled();
+      await hear("m1");
+      expect(listChatAttachments).toHaveBeenCalledTimes(1);
+    });
+
     it("drops a tick from a file that was deleted elsewhere meanwhile", async () => {
       galleryRows = [row("i1", "image/png", "m1", "Mira", 3, "一.png"), row("i2", "image/png", "m1", "Mira", 2, "二.png")];
       await start();

@@ -2275,6 +2275,9 @@ export interface SseDelta {
    * seconds). A hook may apply it without a refetch (spec/sse.md §2.2 names it
    * as an exception): a delete cannot be undone, so it cannot go stale. */
   deletedTs?: number;
+  /** `chat` only: files were deleted or restored in the messages with these ids.
+   * No message is new and none was read; `names` has the two participants. */
+  filesChangedIn?: string[];
   /** Set on the transport's own "you may have missed anything" fan, never on a
    * server delta: a server delta can also name nothing. */
   resync?: boolean;

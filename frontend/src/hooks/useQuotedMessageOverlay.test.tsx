@@ -366,9 +366,9 @@ describe("useQuotedMessageOverlay", () => {
     get.mockResolvedValue(
       mkMsg({ id: "c-1", body: "原文", attachments: [{ ...file, deleted: { restorableUntil: null } }] }),
     );
-    await act(async () => hear("chat", { topic: "chat", names: { id: "c-2" }, ids: ["c-2"] }));
+    await act(async () => hear("chat", { topic: "chat", names: {}, ids: ["b"], filesChangedIn: ["c-2"] }));
     expect(get).toHaveBeenCalledTimes(1);
-    await act(async () => hear("chat", { topic: "chat", names: { id: "c-1" }, ids: ["c-1"] }));
+    await act(async () => hear("chat", { topic: "chat", names: {}, ids: ["b"], filesChangedIn: ["c-2", "c-1"] }));
     expect(document.querySelector("button.chat__msg-file")).toBeNull();
     expect(document.querySelector(".deleted-file__status")!.textContent).toBe("檔案已刪除");
   });

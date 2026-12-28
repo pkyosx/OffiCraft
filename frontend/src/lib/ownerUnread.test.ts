@@ -51,6 +51,12 @@ describe("burstMovesNoOwnerUnread fail-open boundary", () => {
     ).toBe(false);
   });
 
+  it("files deleted or restored in messages to the owner move nothing; a new message does", () => {
+    const toOwner = { topic: "chat", names: { from: "m-1", to: "owner" }, ids: ["m-1", "owner"] };
+    expect(burstMovesNoOwnerUnread(batch([{ ...toOwner, filesChangedIn: ["c-1"] }]), ["chat"])).toBe(true);
+    expect(burstMovesNoOwnerUnread(batch([toOwner]), ["chat"])).toBe(false);
+  });
+
   it.each(["chat", "chat_read"])(
     "an unnamed %s delta fails open to a refetch",
     (topic) => {

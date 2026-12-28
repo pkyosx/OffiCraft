@@ -3750,13 +3750,24 @@ function mockRefuseAttachments(
 }
 
 function mockEmitAttachmentHolders(places: MockAttachmentPlaces[]): void {
-  const held = new Set(
-    places.flatMap((p) => [
-      ...(p.chats.length > 0 || p.replyCards.some((c) => c.side === "question") ? ["chat"] : []),
-      ...(p.tasks.length > 0 ? ["task"] : []),
-    ]),
+  const messages = new Set(places.flatMap((p) => p.chats.map((c) => c.messageId)));
+  const asked = new Set(
+    places.flatMap((p) => p.replyCards.filter((c) => c.side === "question").map((c) => c.cardId)),
   );
-  for (const topic of held) emitTopic(topic);
+  const changedIn = new Map<string, { names: { from: string; to: string }; ids: string[] }>();
+  for (const m of chatLog) {
+    if (!messages.has(m.id) && !asked.has(m.replyCardId ?? "")) continue;
+    const [from, to] = [m.from, m.to].sort() as [string, string];
+    const key = `${from}::${to}`;
+    const conversation = changedIn.get(key) ?? { names: { from, to }, ids: [] };
+    conversation.ids.push(m.id);
+    changedIn.set(key, conversation);
+  }
+  for (const { names, ids } of changedIn.values()) {
+    const delta: SseDelta = { topic: "chat", names, ids: [names.from, names.to], filesChangedIn: ids };
+    for (const cb of [...topicSubscribers]) cb("chat", delta);
+  }
+  if (places.some((p) => p.tasks.length > 0)) emitTopic("task");
   const cards = new Set(places.flatMap((p) => p.replyCards.map((c) => c.cardId)));
   for (const id of cards) emitTopic("reply_card", id);
 }

@@ -46,6 +46,18 @@ describe("toSseDelta", () => {
     expect(toSseDelta("task", { id: "T-1", deleted_ts: 5 }).deletedTs).toBeUndefined();
   });
 
+  it("carries the messages whose files changed, and only on chat", () => {
+    const payload = { from: "m-1", to: "owner", files_changed_in: ["cm-7", 5, "cm-8"] };
+    expect(toSseDelta("chat", payload)).toEqual({
+      topic: "chat",
+      names: { from: "m-1", to: "owner" },
+      ids: ["m-1", "owner"],
+      filesChangedIn: ["cm-7", "cm-8"],
+    });
+    expect(toSseDelta("task", payload).filesChangedIn).toBeUndefined();
+    expect(toSseDelta("chat", { ...payload, files_changed_in: "cm-7" }).filesChangedIn).toBeUndefined();
+  });
+
   it("keeps WHO read and WHERE, but not the watermark itself", () => {
     const d = toSseDelta("chat_read", {
       reader: "owner",
