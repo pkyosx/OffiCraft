@@ -5,7 +5,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -70,11 +69,8 @@ func TestCmdChannelEnforceWaitsForTheServer(t *testing.T) {
 	t.Run("a station whose config file is missing contacts no port and returns after the server's recheck interval", func(t *testing.T) {
 		js := newJoinedStation(t)
 		h := newStationsHome(t)
-		if err := os.Remove(h.path(".officraft-lab/server/oc.toml")); err != nil {
-			t.Fatal(err)
-		}
 		before := programPath
-		programPath = func() (string, error) { return h.path(".officraft-lab/bin/ocserverd"), nil }
+		programPath = func() (string, error) { return h.path(".officraft/server/repo/.deploy/ocserverd"), nil }
 		t.Cleanup(func() { programPath = before })
 		const settle = 300 * time.Millisecond
 		useEnforceFollowTiming(t, enforceFollowTiming{settle: settle, timeout: time.Second, poll: 50 * time.Millisecond})

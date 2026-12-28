@@ -27,9 +27,8 @@ if ! grep -Eq "port[[:space:]]*=[[:space:]]*$OC_E2E_PORT" "$REPO_ROOT/oc.toml"; 
   echo "[setup] FATAL: oc.toml port != $OC_E2E_PORT — refuse (prod guard)." >&2
   exit 2
 fi
-# The DSN convention default is the CANONICAL ~/.officraft/server DB since
-# B2 — an e2e oc.toml without an explicit repo-local sqlite:///var/… DSN would
-# aim the isolated serve (and the fresh-DB wipe below) at a real install.
+# Any other DSN could aim the isolated serve (and the fresh-DB wipe below) at a
+# real install.
 E2E_DSN=$(py -c 'import tomllib,sys;print(tomllib.load(open(sys.argv[1],"rb")).get("storage",{}).get("dsn",""))' "$REPO_ROOT/oc.toml")
 case "$E2E_DSN" in
   sqlite:///var/*) : ;;

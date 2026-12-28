@@ -755,7 +755,7 @@ check "no --namespace: fresh install still succeeds" "0" "$RC"
 if [[ -d "$FAKEHOME/.officraft" ]]; then ok "no --namespace: still installs to ~/.officraft"; else bad "no --namespace: ~/.officraft was not created"; fi
 if compgen -G "$FAKEHOME/.officraft-*" >/dev/null; then bad "no --namespace: a namespaced root appeared out of nowhere"; else ok "no --namespace: no namespaced root is created"; fi
 if [[ -f "$FAKEHOME/$PLIST_REL" ]]; then ok "no --namespace: still uses com.officraft.serve.plist"; else bad "no --namespace: default plist missing"; fi
-if [[ -e "$FAKEHOME/.officraft/server/oc.toml" ]]; then bad "no --namespace: an instance config was invented for the MAIN instance"; else ok "no --namespace: no instance config is invented (main reads OC_CONFIG/./oc.toml as before)"; fi
+if [[ -e "$FAKEHOME/.officraft/server/oc.toml" ]]; then bad "no --namespace: an instance config was invented for the MAIN instance"; else ok "no --namespace: no instance config is invented "; fi
 
 # 10i. --foreground MUST CARRY THE INSTANCE'S CONFIG INTO THE DAEMON (T-164).
 #
@@ -806,14 +806,8 @@ case "$OUT" in
   *) bad "ns --foreground: the restart hint tells the operator to run a bare serve, which re-enters the fallback ('$OUT')" ;;
 esac
 
-# 10j. THE NEGATIVE CONTROL, and it is the half that decides the shape of the
-# fix. A config-less `ocserverd serve` booting on the convention defaults is a
-# DOCUMENTED capability — oc.toml.example: "The file may be entirely ABSENT:
-# every key has a convention default, so a bare `ocserverd serve` boots with zero
-# setup", repeated in server/ocserverd/config.go. So --foreground WITHOUT a
-# namespace and without any config file must keep exec-ing exactly what it always
-# did. "Refuse when nothing resolves" would have deleted that, and 10i alone
-# would still have passed.
+# 10j. An installed main station needs no config file, so without one --foreground
+# starts serve without OC_CONFIG.
 reset_fixture fresh
 run_install absent --foreground
 check "plain --foreground: succeeds" "0" "$RC"
@@ -951,11 +945,27 @@ case "$OUT" in
   *"would MOVE the running"*) bad "config inheritance: adopting the old config was misread as a relocation" ;;
   *) ok "config inheritance: adopting the old config is not a relocation" ;;
 esac
+if tripwire_has "ocserverd migrate OC_CONFIG=[$INHERIT_CFG]"; then
+  ok "config inheritance: migrate used the inherited config"
+else
+  bad "config inheritance: migrate did not use the inherited config, so it upgraded another database than the service opens: $(cat "$WORK/.tripwire")"
+fi
 if tripwire_has "lsof -nP -iTCP:7799"; then
   ok "config inheritance: the port gate probed 7799, the INHERITED port"
 else
   bad "config inheritance: the port gate never probed 7799 — it checked a port the inherited config does not name"
 fi
+
+# 10m. An OC_CONFIG that names no file stops the run before the database is touched.
+reset_fixture fresh
+OUT="$(cd "$WORK" && env -i PATH="$SHIMDIR:/usr/bin:/bin:/usr/sbin:/sbin" HOME="$FAKEHOME" \
+  SHIM_JOB=absent SHIM_TRIPWIRE="$WORK/.tripwire" SHIM_STATE="$WORK" SHIM_EXPECT_TARGET="$EXPECT_TARGET" \
+  SHIM_REGISTERED_TARGET="$EXPECT_TARGET" SHIM_BOOTSTRAP_REGISTERS=1 OC_CONFIG="$WORK/gone.toml" \
+  bash "$PKG/install.sh" </dev/null 2>&1)"
+RC=$?
+check "missing OC_CONFIG: refused" "1" "$RC"
+case "$OUT" in *"OC_CONFIG names $WORK/gone.toml, which does not exist"*) ok "missing OC_CONFIG: names the file";; *) bad "missing OC_CONFIG: unclear message ('$OUT')";; esac
+if tripwire_has "ocserverd migrate"; then bad "missing OC_CONFIG: a database was migrated"; else ok "missing OC_CONFIG: no database was migrated"; fi
 
 # 10l. THE INHERITED CONFIG MUST REACH THE OPERATOR HINT TOO (T-164, found by the
 # T-166 review).
@@ -1201,6 +1211,11 @@ check "linux port held by another program: refused" "1" "$RC"
 case "$OUT" in
   *"FATAL: port 7755 is already in use on this machine:"*"[install]   LISTEN 0      4096       127.0.0.1:7755"*) ok "linux port held: names the port and lists the listener" ;;
   *) bad "linux port held: no port refusal:
+$OUT" ;;
+esac
+case "$OUT" in
+  *"printf '[server]\nport = <free-port>\n' > $LHOME/.officraft/oc.toml"*"[install]   OC_CONFIG=$LHOME/.officraft/oc.toml $LHOME/.officraft/bin/ocserverd serve"*) ok "linux port held: gives the commands that start it on another port" ;;
+  *) bad "linux port held: no usable commands for another port:
 $OUT" ;;
 esac
 check "linux port held: no service was started" "disabled inactive linger=no" "$(lstate)"

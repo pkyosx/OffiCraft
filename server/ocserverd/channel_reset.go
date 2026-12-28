@@ -20,9 +20,8 @@ browser joins on its page with the password, or with a passkey registered at its
 address; when this station cannot join by password yet, the output says how to
 let a browser in.
 Like every ocserverd subcommand it acts on the station it is installed in:
-~/.officraft-lab/bin/ocserverd acts on the station "lab". Set OC_CONFIG to a
-configuration file to choose another station. The first line of the output names
-the station.`
+~/.officraft-lab/bin/ocserverd acts on the station "lab". The first line of the
+output names the station.`
 
 // cmdChannelBrowserReset: revoked rather than deleted, so neither a browser
 // nor a machine can register the same key again (registerBrowserChannelKey,

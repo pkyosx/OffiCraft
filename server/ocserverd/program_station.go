@@ -20,50 +20,63 @@ type installedStation struct {
 	fromSource bool
 }
 
-// A release-installed main station is the one kind that never had a
-// configuration file in its folder: bin/install.sh takes $OC_CONFIG or
-// ./oc.toml. A server/oc.toml there was left by an earlier source install, and
-// the running service does not read it.
-func (st *installedStation) keepsItsConfig() bool {
-	return st != nil && (st.namespace != "" || st.fromSource)
+func (st *installedStation) displayName() string {
+	if st.namespace == "" {
+		return "main"
+	}
+	return st.namespace
 }
 
+// configPath is the file a station reads when $OC_CONFIG is not set. A
+// release-installed main station has its service started in its folder, so the
+// service reads the oc.toml there. ⚠️ Its server/oc.toml was left by an earlier
+// source install and must stay unread: the running service never read it.
 func (st *installedStation) configPath() string {
+	if st.namespace == "" && !st.fromSource {
+		return filepath.Join(st.root, "oc.toml")
+	}
+	return st.serverConfigPath()
+}
+
+func (st *installedStation) serverConfigPath() string {
 	return filepath.Join(st.root, "server", "oc.toml")
 }
 
-// ownsConfigPath also holds when the file is not there: the background service
-// of a station names it in $OC_CONFIG, and without this a missing file would
-// make the service open and migrate the main station's database.
-func (st *installedStation) ownsConfigPath(path string) bool {
-	if !st.keepsItsConfig() {
-		return false
+// isConfigPath also holds when the file is not there: the background service
+// of a station names it in $OC_CONFIG, and the station starts without it.
+func (st *installedStation) isConfigPath(path string) bool {
+	if sameFile(path, st.configPath()) {
+		return true
 	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return false
 	}
-	root := filepath.Dir(filepath.Dir(abs))
-	if abs != filepath.Join(root, "server", "oc.toml") {
-		return false
-	}
-	// Compared as files: either path may go through a symlink.
-	info, err := os.Stat(root)
+	rel, err := filepath.Rel(st.root, st.configPath())
 	if err != nil {
 		return false
 	}
-	own, err := os.Stat(st.root)
-	return err == nil && os.SameFile(info, own)
+	folder, found := strings.CutSuffix(abs, string(filepath.Separator)+rel)
+	return found && sameFile(folder, st.root)
+}
+
+func sameFile(a, b string) bool {
+	aInfo, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	bInfo, err := os.Stat(b)
+	return err == nil && os.SameFile(aInfo, bInfo)
 }
 
 // programStation is nil for a program that is not installed in a station.
 // ⚠️ "Somewhere below ~/.officraft" is not enough: members keep their checkouts
 // in ~/.officraft/agents, and a program built there must not act on the main
 // station.
-func programStation() *installedStation {
+func programStation() (*installedStation, error) {
 	exe, err := programPath()
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = resolved
@@ -73,32 +86,109 @@ func programStation() *installedStation {
 	if sourceDir := filepath.Join("server", "repo", ".deploy"); strings.HasSuffix(dir, string(filepath.Separator)+sourceDir) {
 		root, fromSource = strings.TrimSuffix(dir, string(filepath.Separator)+sourceDir), true
 	} else if filepath.Base(dir) != "bin" {
-		return nil
-	}
-	rootInfo, err := os.Stat(root)
-	if err != nil {
-		return nil
+		return nil, nil
 	}
 	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return nil
+	if err != nil {
+		home = ""
 	}
+	if home != "" {
+		for _, folder := range stationFolders(home) {
+			// Compared as files: the station folder itself may be a symlink.
+			if sameFile(folder, root) {
+				ns, _ := namespaceOfStationFolder(filepath.Base(folder))
+				return &installedStation{root: folder, namespace: ns, fromSource: fromSource}, nil
+			}
+		}
+	}
+	ns, ok := namespaceOfStationFolder(filepath.Base(root))
+	if !ok {
+		return nil, nil
+	}
+	if home != "" {
+		// Following either one could change a station nobody meant.
+		return nil, fmt.Errorf("this program belongs to the station in %s, but HOME is %s; run it with HOME=%s", root, home, filepath.Dir(root))
+	}
+	return &installedStation{root: root, namespace: ns, fromSource: fromSource}, nil
+}
+
+// stationFolders are the folders in home with a station's name; the name alone
+// does not make one a station, see hasServerProgram.
+func stationFolders(home string) []string {
 	entries, err := os.ReadDir(home)
 	if err != nil {
 		return nil
 	}
+	var folders []string
 	for _, e := range entries {
-		ns, ok := namespaceOfStationFolder(e.Name())
-		if !ok {
-			continue
-		}
-		// Compared as files: the station folder itself may be a symlink.
-		folder := filepath.Join(home, e.Name())
-		if info, err := os.Stat(folder); err == nil && os.SameFile(info, rootInfo) {
-			return &installedStation{root: folder, namespace: ns, fromSource: fromSource}
+		if _, ok := namespaceOfStationFolder(e.Name()); ok {
+			folders = append(folders, filepath.Join(home, e.Name()))
 		}
 	}
-	return nil
+	return folders
+}
+
+func hasServerProgram(folder string) bool {
+	for _, program := range []string{
+		filepath.Join(folder, "bin", "ocserverd"),
+		filepath.Join(folder, "server", "repo", ".deploy", "ocserverd"),
+	} {
+		if _, err := os.Stat(program); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// stationOwning returns the folder of the other station that the database
+// belongs to, or "".
+func (st *installedStation) stationOwning(database string) string {
+	database = resolveExisting(database)
+	for _, folder := range stationFolders(filepath.Dir(st.root)) {
+		if sameFile(folder, st.root) || !hasServerProgram(folder) {
+			continue
+		}
+		if isBelow(database, filepath.Join(folder, "server")) {
+			return folder
+		}
+		cfg, _, err := loadConfig(filepath.Join(folder, "server", "oc.toml"))
+		if err != nil {
+			continue
+		}
+		if configured, ok := sqliteFilePath(cfg.StorageDSN); ok && filepath.IsAbs(configured) && resolveExisting(configured) == database {
+			return folder
+		}
+	}
+	return ""
+}
+
+// resolveExisting follows the symlinks of the part of the path that exists: a
+// database may not be there yet.
+func resolveExisting(path string) string {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return path
+	}
+	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+		return resolved
+	}
+	parent := filepath.Dir(abs)
+	if parent == abs {
+		return abs
+	}
+	return filepath.Join(resolveExisting(parent), filepath.Base(abs))
+}
+
+func isBelow(path, folder string) bool {
+	folder = resolveExisting(folder)
+	for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
+		if dir == folder || sameFile(dir, folder) {
+			return true
+		}
+		if dir == filepath.Dir(dir) {
+			return false
+		}
+	}
 }
 
 func namespaceOfStationFolder(name string) (ns string, ok bool) {

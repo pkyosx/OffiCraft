@@ -37,13 +37,14 @@ const (
 	defaultAgentTokenTTL = 604800
 )
 
-// Namespace ("" = the main instance) is stamped by bin/ocserver install
-// --namespace and leaves the server on exactly two lines: the install.sh line
+// Namespace ("" = the main instance) is the name of the station folder the
+// program is in; the config file only names it for a program outside one. It
+// leaves the server on exactly two lines: the install.sh line
 // and the bootstrap/teardown-here env (OC_NAMESPACE).
 type ServerConfig struct {
 	Port      int
 	Namespace string
-	// PortUnknown: the station's own config file is missing, so Port is only
+	// PortUnknown: the config file that names the port is missing, so Port is only
 	// the default, which is usually another station's port. serve then asks
 	// portWithoutConfig.
 	PortUnknown bool
@@ -141,19 +142,13 @@ func defaultConfig() Config {
 	}
 }
 
-func configPath(env func(string) string, st *installedStation) string {
-	if p := env(envConfigPath); p != "" {
-		if strings.HasPrefix(p, "~"+string(filepath.Separator)) || p == "~" {
-			if home, err := os.UserHomeDir(); err == nil {
-				return filepath.Join(home, strings.TrimPrefix(p[1:], string(filepath.Separator)))
-			}
+func expandHome(p string) string {
+	if strings.HasPrefix(p, "~"+string(filepath.Separator)) || p == "~" {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, strings.TrimPrefix(p[1:], string(filepath.Separator)))
 		}
-		return p
 	}
-	if st.keepsItsConfig() {
-		return st.configPath()
-	}
-	return "oc.toml"
+	return p
 }
 
 func loadConfig(path string) (Config, []string, error) {
@@ -225,24 +220,25 @@ func loadConfig(path string) (Config, []string, error) {
 	return cfg, warnings, nil
 }
 
-// The default is ABSOLUTE so launching from another directory never grows a
-// second database; the relative path is only the no-home fallback.
-func resolveDSN(env func(string) string, cfg Config) string {
+// resolveDSN returns "" when nothing says which database to use: a program
+// outside a station folder must not fall back to the main station's.
+func resolveDSN(env func(string) string, cfg Config, st *installedStation) string {
 	if v := env(envDatabaseURL); v != "" {
 		return v
 	}
 	if cfg.StorageDSN != "" {
 		return cfg.StorageDSN
 	}
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return "sqlite:///" + filepath.Join("var", "data", "officraft.db")
+	root := ""
+	if st != nil {
+		root = st.root
+	} else if cfg.Server.Namespace != "" {
+		root = stationRootFor(cfg.Server.Namespace)
 	}
-	root := ".officraft"
-	if cfg.Server.Namespace != "" {
-		root += "-" + cfg.Server.Namespace
+	if root == "" {
+		return ""
 	}
-	return "sqlite:///" + filepath.Join(home, root, "server", "data", "officraft.db")
+	return "sqlite:///" + filepath.Join(root, "server", "data", "officraft.db")
 }
 
 func sqliteFilePath(dsn string) (string, bool) {

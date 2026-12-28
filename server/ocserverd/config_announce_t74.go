@@ -1,72 +1,149 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 )
 
-// Owner ruling rc-d961ee5e790c [0]: never refuse to start without a config file
-// (a normal install has none, and the rescue commands `mfa-disable` / `backup`
-// would be blocked) — instead SAY which config file and database were resolved,
-// and where each answer came from. A no-op on behaviour by construction: it
-// opens nothing, writes nothing and never changes an exit code.
+// Every command says which station, config file and database it resolved, and
+// where each answer came from, before it opens anything.
+//
+// Owner ruling: an installed station without a config file always starts (a
+// normal install has none, and the rescue commands would be blocked).
 
 type configChoice struct {
-	path    string
-	exists  bool
-	from    string
-	fromEnv bool
-	station *installedStation
+	path   string
+	exists bool
+	from   string
+	// unread is an ./oc.toml that the station does not read.
+	unread string
 }
 
-func configSource(env func(string) string) configChoice {
-	c := configChoice{fromEnv: env(envConfigPath) != "", station: programStation()}
-	c.path = configPath(env, c.station)
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+func absolutePath(path string) string {
+	if abs, err := filepath.Abs(path); err == nil {
+		return abs
+	}
+	return path
+}
+
+func chooseConfig(command string, env func(string) string, st *installedStation) (configChoice, error) {
+	named := expandHome(env(envConfigPath))
+	if st == nil {
+		c := configChoice{path: "oc.toml", from: "the default filename, resolved against the current directory"}
+		if named != "" {
+			c = configChoice{path: named, from: "$" + envConfigPath}
+		}
+		c.exists = fileExists(c.path)
+		if named != "" && !c.exists {
+			return c, missingConfigError(named)
+		}
+		return c, nil
+	}
+	if st.namespace != "" {
+		if env(envDatabaseURL) != "" {
+			return configChoice{}, fmt.Errorf("$%s is set, but the station %q only uses the database its own config file names; unset %s, or set [storage].dsn in %s",
+				envDatabaseURL, st.namespace, envDatabaseURL, st.configPath())
+		}
+		if named != "" && !st.isConfigPath(named) {
+			state := ""
+			if !fileExists(named) {
+				state = ", which does not exist"
+			}
+			return configChoice{}, fmt.Errorf("$%s names %s%s, but the station %q only uses its own config file %s; unset %s",
+				envConfigPath, absolutePath(named), state, st.namespace, st.configPath(), envConfigPath)
+		}
+	}
+	if named != "" {
+		return configChoice{path: named, exists: fileExists(named), from: "$" + envConfigPath}, nil
+	}
+	c := configChoice{path: st.configPath(), exists: fileExists(st.configPath()), from: "the station folder this program is in"}
+	if st.namespace == "" && !st.fromSource && fileExists("oc.toml") && !sameFile("oc.toml", c.path) {
+		c.unread = absolutePath("oc.toml")
+		if command == "serve" {
+			return c, fmt.Errorf("%s is not read, because a station does not depend on the folder it is started in. To start with it: %s='%s' '%s' serve. To start without it, run serve in another folder",
+				c.unread, envConfigPath, c.unread, filepath.Join(st.root, "bin", "ocserverd"))
+		}
+	}
+	return c, nil
+}
+
+func missingConfigError(path string) error {
+	return fmt.Errorf("$%s names %s, which does not exist; correct the path, put the file back, or unset %s", envConfigPath, absolutePath(path), envConfigPath)
+}
+
+// resolveStart decides the station, the config file and the database of one
+// command. PortUnknown is set when serve goes on without the file that names
+// its port.
+func resolveStart(command string, env func(string) string, st *installedStation) (choice configChoice, cfg Config, warnings []string, dsn string, err error) {
+	if choice, err = chooseConfig(command, env, st); err != nil {
+		return
+	}
+	if cfg, warnings, err = loadConfig(choice.path); err != nil {
+		return
+	}
+	if st != nil {
+		if cfg.Server.Namespace != "" && cfg.Server.Namespace != st.namespace {
+			err = fmt.Errorf("%s belongs to the station %q, but this program is the station %q's (%s); to act on %q, run the program in its folder",
+				absolutePath(choice.path), cfg.Server.Namespace, st.displayName(), st.root, cfg.Server.Namespace)
+			return
+		}
+		cfg.Server.Namespace = st.namespace
+	}
+	dsn = resolveDSN(env, cfg, st)
+	if dsn == "" {
+		err = errors.New("nothing says which database to use, and this program is not in a station's folder. " +
+			"Run the program of the station you mean, for example ~/.officraft/bin/ocserverd, " +
+			"or set " + envDatabaseURL + "=sqlite:////absolute/path/officraft.db (the main station's is ~/.officraft/server/data/officraft.db)")
+		return
+	}
+	database, isFile := sqliteFilePath(dsn)
+	if st == nil {
+		return
+	}
+	if isFile {
+		if owner := st.stationOwning(database); owner != "" {
+			err = fmt.Errorf("the database %s belongs to the station in %s, but this program is the station %q's (%s); to act on that station, run the program in its folder",
+				absolutePath(database), owner, st.displayName(), st.root)
+			return
+		}
+	}
+	if choice.exists {
+		return
+	}
+	if st.isConfigPath(choice.path) {
+		cfg.Server.PortUnknown = st.namespace != "" || st.fromSource || env(envConfigPath) != ""
+		return
+	}
+	// The main station's service may have run for long without the file it
+	// names. It goes on only with a database that is there: a new empty one
+	// would look like lost data.
+	if command != "serve" || !isFile || !fileExists(database) {
+		err = missingConfigError(choice.path)
+		return
+	}
+	cfg.Server.PortUnknown = true
+	return
+}
+
+// Branch for branch the same as resolveDSN; edit both in the same commit.
+func dsnSource(env func(string) string, cfg Config, st *installedStation) string {
 	switch {
-	case c.fromEnv:
-		c.from = "$" + envConfigPath
-	case c.station.keepsItsConfig():
-		c.from = "the station folder this program is in"
-	default:
-		c.from = "the default filename, resolved against the current directory"
-	}
-	if _, err := os.Stat(c.path); err == nil {
-		c.exists = true
-	}
-	return c
-}
-
-// stationOwnFile: the path is the configuration file of the station this
-// program is installed in, whether or not it is there.
-func (c configChoice) stationOwnFile() bool {
-	return c.station.ownsConfigPath(c.path)
-}
-
-// A main station keeps reading ./oc.toml, but one that names a namespace
-// belongs to another station.
-func (c configChoice) belongsToAnotherStation(cfg Config) bool {
-	return !c.fromEnv && c.station != nil && !c.station.keepsItsConfig() && cfg.Server.Namespace != ""
-}
-
-// A second reading of config.go's resolveDSN, branch for branch INCLUDING the
-// no-home fallback (which drops the namespace). If you edit resolveDSN's branch
-// order, edit this one in the same commit.
-func dsnSource(env func(string) string, cfg Config) string {
-	if v := env(envDatabaseURL); v != "" {
+	case env(envDatabaseURL) != "":
 		return "$" + envDatabaseURL
-	}
-	if cfg.StorageDSN != "" {
+	case cfg.StorageDSN != "":
 		return "[storage].dsn in the config file"
+	case st != nil:
+		return "the station folder this program is in"
 	}
-	if home, err := os.UserHomeDir(); err != nil || home == "" {
-		return "the no-home fallback — the namespace is IGNORED on this path"
-	}
-	if cfg.Server.Namespace != "" {
-		return fmt.Sprintf("the built-in default for namespace %q", cfg.Server.Namespace)
-	}
-	return "the built-in default (no namespace)"
+	return fmt.Sprintf("the folder of the station %q, which the config file names", cfg.Server.Namespace)
 }
 
 // Announces the FILE, not just the DSN: `sqlite:///data/oc.db` (relative) and
@@ -77,38 +154,22 @@ func announcedTarget(dsn string) string {
 	if !ok {
 		return fmt.Sprintf("%s (not a sqlite DSN — no local file)", dsn)
 	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		abs = path
-	}
-	return fmt.Sprintf("%s (DSN %s)", abs, dsn)
+	return fmt.Sprintf("%s (DSN %s)", absolutePath(path), dsn)
 }
 
-func howToPointAtAConfigFile(c configChoice) string {
-	const tail = "Without one, nothing is read from oc.toml — $" + envDatabaseURL + " and the built-in defaults decide the rest."
-	if c.stationOwnFile() {
-		return fmt.Sprintf("this station's config file is missing: its name and database location are taken from its folder, and serve uses the port this station last used, or %d if none is stored. Put the file back, or set %s=/path/to/oc.toml; ./oc.toml is not consulted.", defaultPort, envConfigPath)
+// announcedStation goes by the database for a program outside a station: the
+// database is what a command changes.
+func announcedStation(dsn string, cfg Config, st *installedStation) string {
+	if st != nil {
+		return fmt.Sprintf("%s (%s)", st.displayName(), st.root)
 	}
-	if c.fromEnv {
-		return fmt.Sprintf("to point this run at a config file, set %s=/path/to/oc.toml; it is set now, but names a file that is not there, and while it is set ./oc.toml is not consulted. %s", envConfigPath, tail)
-	}
-	return fmt.Sprintf("to point this run at a config file, set %s=/path/to/oc.toml or run from a directory containing oc.toml. %s", envConfigPath, tail)
-}
-
-// announcedStation goes by the database, not by the program or the config
-// file: the database is what a command changes.
-func announcedStation(dsn string, cfg Config) string {
 	path, ok := sqliteFilePath(dsn)
 	if home, err := os.UserHomeDir(); ok && err == nil && home != "" {
-		if abs, err := filepath.Abs(path); err == nil {
-			root := filepath.Dir(filepath.Dir(filepath.Dir(abs)))
-			ns, isStation := namespaceOfStationFolder(filepath.Base(root))
-			if isStation && filepath.Dir(root) == filepath.Clean(home) && abs == filepath.Join(root, "server", "data", "officraft.db") {
-				if ns == "" {
-					ns = "main"
-				}
-				return fmt.Sprintf("%s (%s)", ns, root)
-			}
+		abs := absolutePath(path)
+		root := filepath.Dir(filepath.Dir(filepath.Dir(abs)))
+		ns, isStation := namespaceOfStationFolder(filepath.Base(root))
+		if isStation && filepath.Dir(root) == filepath.Clean(home) && abs == filepath.Join(root, "server", "data", "officraft.db") {
+			return fmt.Sprintf("%s (%s)", (&installedStation{namespace: ns}).displayName(), root)
 		}
 	}
 	if cfg.Server.Namespace != "" {
@@ -117,51 +178,40 @@ func announcedStation(dsn string, cfg Config) string {
 	return "not a station folder of this account — see the database below"
 }
 
-// Bundles loadConfig + resolveDSN + the announcement so a caller cannot resolve
-// a DSN without announcing it (TestEveryDSNResolutionIsAnnounced).
+// Bundles the resolution with its announcement so a caller cannot resolve a DSN
+// without announcing it (TestEveryDSNResolutionIsAnnounced).
 func announceResolution(name string, env func(string) string, out io.Writer) (cfg Config, dsn string, rc int) {
-	choice := configSource(env)
-	cfg, warnings, err := loadConfig(choice.path)
+	st, err := programStation()
+	var choice configChoice
+	var warnings []string
+	if err == nil {
+		choice, cfg, warnings, dsn, err = resolveStart(name, env, st)
+	}
 	if err != nil {
-		fmt.Fprintf(out, "[ocserverd] FATAL: %v\n", err)
+		fmt.Fprintf(out, "[ocserverd] FATAL: %s: %v. Nothing was changed.\n", name, err)
 		return cfg, "", 1
 	}
-	ignoredNamespace := ""
-	if choice.belongsToAnotherStation(cfg) {
-		ignoredNamespace = cfg.Server.Namespace
-		cfg, warnings, choice.exists = defaultConfig(), nil, false
-	}
-	if choice.stationOwnFile() && !choice.exists {
-		cfg.Server.Namespace, cfg.Server.PortUnknown = choice.station.namespace, true
-	}
-	dsn = resolveDSN(env, cfg)
-
-	fmt.Fprintf(out, "[ocserverd] %s: station     = %s\n", name, announcedStation(dsn, cfg))
+	fmt.Fprintf(out, "[ocserverd] %s: station     = %s\n", name, announcedStation(dsn, cfg, st))
 	for _, w := range warnings {
 		fmt.Fprintf(out, "[ocserverd] WARN: %s\n", w)
 	}
-	where := choice.path
-	if abs, err := filepath.Abs(where); err == nil && !choice.exists {
-		where = abs
-	}
-	switch {
-	case choice.exists:
-		fmt.Fprintf(out, "[ocserverd] %s: config file = %s (from %s)\n", name, where, choice.from)
-	case ignoredNamespace != "":
-		fmt.Fprintf(out, "[ocserverd] %s: config file = none (%s is not used: it belongs to station %q, and this program is the main station's. To act on that station, run the program in its folder or set %s=%s)\n",
-			name, where, ignoredNamespace, envConfigPath, where)
-	default:
+	if choice.exists {
+		fmt.Fprintf(out, "[ocserverd] %s: config file = %s (from %s)\n", name, choice.path, choice.from)
+	} else {
 		// Deliberately not "ERROR"/"WARN": on a normal install this is the expected
 		// state, and crying wolf teaches people to ignore this very line.
-		fmt.Fprintf(out, "[ocserverd] %s: config file = none (looked at %s, from %s)\n", name, where, choice.from)
-		fmt.Fprintf(out, "[ocserverd] %s: %s\n", name, howToPointAtAConfigFile(choice))
+		fmt.Fprintf(out, "[ocserverd] %s: config file = none (looked at %s, from %s)\n", name, absolutePath(choice.path), choice.from)
 	}
-	if st := choice.station; !choice.fromEnv && st != nil && !st.keepsItsConfig() {
-		if _, err := os.Stat(st.configPath()); err == nil {
-			fmt.Fprintf(out, "[ocserverd] %s: %s is there but is not read: a main station installed from a release uses only $%s or ./oc.toml. To use that file, set %s=%s\n",
-				name, st.configPath(), envConfigPath, envConfigPath, st.configPath())
-		}
+	if cfg.Server.PortUnknown {
+		fmt.Fprintf(out, "[ocserverd] %s: the config file is missing: serve uses the port this station last used, or %d if none is stored. Put the file back to choose the port.\n", name, defaultPort)
 	}
-	fmt.Fprintf(out, "[ocserverd] %s: database    = %s, from %s\n", name, announcedTarget(dsn), dsnSource(env, cfg))
+	if choice.unread != "" {
+		fmt.Fprintf(out, "[ocserverd] %s: %s is not read: a station does not depend on the folder a command is run in. To use that file, set %s=%s\n", name, choice.unread, envConfigPath, choice.unread)
+	}
+	if st != nil && env(envConfigPath) == "" && st.configPath() != st.serverConfigPath() && fileExists(st.serverConfigPath()) {
+		fmt.Fprintf(out, "[ocserverd] %s: %s is there but is not read: a main station installed from a release uses only $%s or %s. To use that file, set %s=%s\n",
+			name, st.serverConfigPath(), envConfigPath, st.configPath(), envConfigPath, st.serverConfigPath())
+	}
+	fmt.Fprintf(out, "[ocserverd] %s: database    = %s, from %s\n", name, announcedTarget(dsn), dsnSource(env, cfg, st))
 	return cfg, dsn, 0
 }

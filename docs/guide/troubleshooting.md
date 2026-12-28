@@ -46,7 +46,7 @@ The server's port is set in the `[server]` section of `oc.toml`, for example:
 port = 7756
 ```
 
-The install script reads `[server].port` only from the file named by `$OC_CONFIG` or from `oc.toml` in the folder you run the install from; it reads no other environment variables. The server reads the same `oc.toml` every time it starts afterwards, so **if that file is moved or deleted, the server can no longer see the changed port**. If you change the port while the server is already running, the install script stops and lists the differences; it only applies the change when you run it again with `--relocate`.
+The install script reads `[server].port` only from the file named by `$OC_CONFIG` or from `oc.toml` in the folder you run the install from; it reads no other environment variables. The server reads the same `oc.toml` every time it starts afterwards. **If that file is moved or deleted, the server keeps the port it last used, but commands such as `set-password` stop and name the missing file while `OC_CONFIG` points to it.** If you change the port while the server is already running, the install script stops and lists the differences; it only applies the change when you run it again with `--relocate`.
 
 After changing the port, the console address becomes `http://localhost:<new port>`. For other install options, see "Advanced: install options" in [Install, upgrade, and uninstall](install.md).
 
@@ -382,7 +382,7 @@ For two minutes after the server starts, it has not yet seen the members that we
 
 ### Encryption is enforced and no browser can open the console
 
-A browser that has not joined shows the sign-in page a browser that has not joined yet sees; signing in there with your password or a passkey also joins it; when that fails, see "Joining a new browser with the password fails" or "Joining a new browser with a passkey fails". To get in while password joining is unavailable and no passkey was added at this address, run `~/.officraft/bin/ocserverd channel-enforce off` on the server host (for a second studio, with its `OC_CONFIG`), sign in once in the browser (that joins it), then press "Enforce encryption" again in the avatar menu › Channel encryption.
+A browser that has not joined shows the sign-in page a browser that has not joined yet sees; signing in there with your password or a passkey also joins it; when that fails, see "Joining a new browser with the password fails" or "Joining a new browser with a passkey fails". To get in while password joining is unavailable and no passkey was added at this address, run `~/.officraft/bin/ocserverd channel-enforce off` on the server host (for a second studio, the program in its folder), sign in once in the browser (that joins it), then press "Enforce encryption" again in the avatar menu › Channel encryption.
 
 ### After moving the server back to a version without the encrypted channel
 

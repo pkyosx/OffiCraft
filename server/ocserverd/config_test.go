@@ -31,31 +31,6 @@ func TestDefaultConfig(t *testing.T) {
 	}
 }
 
-func TestConfigPath(t *testing.T) {
-	if got := configPath(func(string) string { return "" }, nil); got != "oc.toml" {
-		t.Fatalf("configPath(unset) = %q, want oc.toml", got)
-	}
-	if got := configPath(func(name string) string {
-		if name == envConfigPath {
-			return "deploy/oc.toml"
-		}
-		return ""
-	}, nil); got != "deploy/oc.toml" {
-		t.Fatalf("configPath(configured) = %q, want deploy/oc.toml", got)
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Fatalf("UserHomeDir: %v", err)
-	}
-	for _, p := range []string{"~", "~/nested/oc.toml"} {
-		t.Run(p, func(t *testing.T) {
-			if got, want := configPath(func(string) string { return p }, nil), filepath.Clean(home+strings.TrimPrefix(p, "~")); got != want {
-				t.Fatalf("configPath(%q) = %q, want %q", p, got, want)
-			}
-		})
-	}
-}
-
 func TestLoadConfig(t *testing.T) {
 	t.Run("missing file keeps convention defaults", func(t *testing.T) {
 		cfg, warnings, err := loadConfig(filepath.Join(t.TempDir(), "missing.toml"))
@@ -150,33 +125,6 @@ owned_by_extension = "kept"
 				t.Fatalf("loadConfig error = %v, want substring %q", err, tt.want)
 			}
 		})
-	}
-}
-
-func TestResolveDSN(t *testing.T) {
-	cfg := Config{StorageDSN: "sqlite:///from-config", Server: ServerConfig{Namespace: "tenant-1"}}
-	if got := resolveDSN(func(name string) string {
-		if name == envDatabaseURL {
-			return "postgres://ignored-by-driver"
-		}
-		return ""
-	}, cfg); got != "postgres://ignored-by-driver" {
-		t.Fatalf("resolveDSN(env, cfg) = %q, want environment override", got)
-	}
-	if got := resolveDSN(func(string) string { return "" }, cfg); got != cfg.StorageDSN {
-		t.Fatalf("resolveDSN(config, cfg) = %q, want %q", got, cfg.StorageDSN)
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Fatalf("UserHomeDir: %v", err)
-	}
-	want := "sqlite:///" + filepath.Join(home, ".officraft-tenant-1", "server", "data", "officraft.db")
-	if got := resolveDSN(func(string) string { return "" }, Config{Server: ServerConfig{Namespace: "tenant-1"}}); got != want {
-		t.Fatalf("resolveDSN(default, namespaced) = %q, want %q", got, want)
-	}
-	mainWant := "sqlite:///" + filepath.Join(home, ".officraft", "server", "data", "officraft.db")
-	if got := resolveDSN(func(string) string { return "" }, Config{}); got != mainWant {
-		t.Fatalf("resolveDSN(default, main) = %q, want %q", got, mainWant)
 	}
 }
 
