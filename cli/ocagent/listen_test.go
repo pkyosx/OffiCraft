@@ -2142,8 +2142,8 @@ func TestDrainReplyCards(t *testing.T) {
 		}
 		var out bytes.Buffer
 		drainReplyCards(client, cfg, loadReplyCardSeen(path), &out)
-		if want := "[ocagent] reply-card rc-1 answered by the OWNER, not by the external person: picked [0] \"a\" | the external person had answered too, " +
-			"and the Owner did not use it | asked: q1 — read the full card with get_reply_card(card_id=\"rc-1\")\n"; out.String() != want {
+		if want := "[ocagent] reply-card rc-1 answered by the OWNER, not by the external person: picked [0] \"a\"" +
+			" | asked: q1 — read the full card with get_reply_card(card_id=\"rc-1\")\n"; out.String() != want {
 			t.Errorf("printed\n%q\nwant\n%q", out.String(), want)
 		}
 	})
