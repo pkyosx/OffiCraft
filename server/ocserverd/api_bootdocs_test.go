@@ -475,8 +475,8 @@ func TestSystemInteractionText(t *testing.T) {
 			t.Fatalf("the boot fold and the read face disagree (%d vs %d runes)",
 				utf8.RuneCountInString(got), utf8.RuneCountInString(data["text"].(string)))
 		}
-		if n := utf8.RuneCountInString(got); n != 17579 {
-			t.Fatalf("the shipped block is %d runes, want 17579", n)
+		if n := utf8.RuneCountInString(got); n != 17708 {
+			t.Fatalf("the shipped block is %d runes, want 17708", n)
 		}
 	})
 
@@ -1447,7 +1447,7 @@ func TestHandleGetSystemInteractionApiSystemInteractionGet(t *testing.T) {
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
-		apiWantValue(t, "size_chars", data["size_chars"], 17579)
+		apiWantValue(t, "size_chars", data["size_chars"], 17708)
 		apiWantValue(t, "cap_chars", data["cap_chars"], 150000)
 		apiWantValue(t, "kind", data["kind"], "system_interaction")
 		apiWantValue(t, "key", data["key"], "global")
@@ -1457,8 +1457,8 @@ func TestHandleGetSystemInteractionApiSystemInteractionGet(t *testing.T) {
 		apiWantValue(t, "has_seed", data["has_seed"], true)
 		apiWantValue(t, "schema_version", data["schema_version"], 3)
 		text, ok := data["text"].(string)
-		if !ok || utf8.RuneCountInString(text) != 17579 {
-			t.Fatalf("the shipped system-interaction text has %d runes, want 17579", utf8.RuneCountInString(text))
+		if !ok || utf8.RuneCountInString(text) != 17708 {
+			t.Fatalf("the shipped system-interaction text has %d runes, want 17708", utf8.RuneCountInString(text))
 		}
 	})
 
@@ -1612,9 +1612,9 @@ func TestHandleResetSystemInteractionApiSystemInteractionResetPost(t *testing.T)
 			"kind":       "system_interaction",
 			"key":        "global",
 			"is_default": true,
-			"size_chars": 17579,
+			"size_chars": 17708,
 			"cap_chars":  150000,
-			"sha256":     "320129e04efc97727dde9eaa941539ffcc8dd7ccf31cdf7a21b804630e3aa898",
+			"sha256":     "0d7d067ab9cc87ccd94b1ae1643781892a1ad1893ffb40ad56dac5f555aaea56",
 		})
 		dashboard.wantFrames(map[string]any{
 			"seq":   2,
@@ -1645,9 +1645,9 @@ func TestHandleResetSystemInteractionApiSystemInteractionResetPost(t *testing.T)
 			"kind":       "system_interaction",
 			"key":        "global",
 			"is_default": true,
-			"size_chars": 17579,
+			"size_chars": 17708,
 			"cap_chars":  150000,
-			"sha256":     "320129e04efc97727dde9eaa941539ffcc8dd7ccf31cdf7a21b804630e3aa898",
+			"sha256":     "0d7d067ab9cc87ccd94b1ae1643781892a1ad1893ffb40ad56dac5f555aaea56",
 		})
 		dashboard.wantFrames()
 	})
