@@ -782,7 +782,7 @@ func TestDocumentSeedContent(t *testing.T) {
 			{"builtin-role-design", 9061, "92304673056702d6e4b57db8ae9f704342b3f5cd24820bc3b1a095d827694ae8"},
 			{"builtin-task-manual-design", 12337, "5c230a3b1edd760ff6262e72c1fa13e3c10d6b71b94b3c067172e8fc0c99004e"},
 			{"builtin-remote-access", 17816, "98123a1ccf71d407ab8458f5e388f67b0da6a3df8f10650f3787bec07096ff57"},
-			{"builtin-disk-cleanup", 12706, "e504e3472505842ed89b7eb26ad3a9e2abb794200937da2eed6f61a72ce1a32d"},
+			{"builtin-disk-cleanup", 15544, "02bd8ebe2bc215a228905dc8cfe1a7e2394e9b57f2c3a90fc419d1c54023baa6"},
 			{"builtin-lore-cleanup", 14897, "6989640b3cace7bdac3382ffb06cbc82a45e1df94fb340d81e2c306a579a272d"},
 		} {
 			got, hasSeed, err := api.documentSeedContent(docKindTaskManualSop, tc.typeKey)
