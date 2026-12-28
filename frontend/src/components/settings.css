@@ -374,6 +374,11 @@
   opacity: 0.5;
   cursor: default;
 }
+/* Flex, not inline: inline, the icon stands on a text baseline and the room
+ * under that baseline pushes it up. */
+.sw-refresh__icon {
+  display: inline-flex;
+}
 /* The button's accessible name is real text, kept out of sight (never
  * display:none / visibility:hidden — both would drop it from the a11y tree
  * and leave the icon button nameless). */
@@ -1121,7 +1126,7 @@
 .param-select,
 .param-input {
   flex: none;
-  height: 34px;
+  min-height: 34px;
   padding: 0 10px;
   border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--color-overlay) 10%, transparent);
@@ -1135,8 +1140,10 @@
 .param-input:focus {
   border-color: var(--color-accent);
 }
+/* `height` as well: Safari ignores `min-height` on a select it draws itself. */
 .param-select {
   min-width: 120px;
+  height: 34px;
 }
 .param-select--unit {
   min-width: 0;

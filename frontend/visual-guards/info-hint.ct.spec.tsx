@@ -8,6 +8,7 @@ import { test, expect } from "@playwright/experimental-ct-react";
 import type { Locator, Page } from "@playwright/test";
 import { InfoHintStory } from "./stories/InfoHintStory";
 import { zh } from "../src/i18n/locales/zh";
+import { paintedOffsets } from "./paintedCentre";
 
 const s = zh.settings;
 
@@ -92,51 +93,6 @@ async function expectIconsCentred(page: Page, atLeast: number) {
   const { checked, off } = await offCentreIcons(page);
   expect(checked).toBeGreaterThanOrEqual(atLeast);
   expect(off).toEqual([]);
-}
-
-/** How far each painted ⓘ sits below the painted H before it. offCentreIcons
- * reads boxes, which cannot show the browser rounding a box to whole pixels
- * as it paints. */
-async function paintedOffsets(page: Page) {
-  const png = (await page.screenshot({ fullPage: true })).toString("base64");
-  return page.evaluate(async (png) => {
-    const img = new Image();
-    img.src = `data:image/png;base64,${png}`;
-    await img.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = img.width;
-    canvas.height = img.height;
-    const ctx = canvas.getContext("2d")!;
-    ctx.drawImage(img, 0, 0);
-    const dpr = devicePixelRatio;
-    // The middle of the ink within `line` and between the sides of `r`, in CSS
-    // px, with half-covered edge rows counted by coverage.
-    const inkMiddle = (r: DOMRect, line: DOMRect) => {
-      const x = Math.floor(r.left * dpr);
-      const width = Math.ceil(r.right * dpr) - x;
-      const top = Math.ceil(line.top * dpr);
-      const height = Math.floor(line.bottom * dpr) - top;
-      const { data } = ctx.getImageData(x, top, width, height);
-      const rows = Array.from({ length: height }, (_, y) =>
-        Math.max(...Array.from({ length: width }, (_, i) => Math.abs(data[(y * width + i) * 4] - data[0]))),
-      );
-      const max = Math.max(...rows);
-      if (max < 30) return NaN;
-      const cover = rows.map((v) => v / max);
-      const first = cover.findIndex((v) => v > 0.12);
-      const last = cover.length - 1 - [...cover].reverse().findIndex((v) => v > 0.12);
-      return (first + 1 - cover[first] + last + cover[last]) / 2 / dpr;
-    };
-    return Array.from(document.querySelectorAll<HTMLElement>(".info-hint")).map((icon) => {
-      const text = icon.previousElementSibling!.firstChild as Text;
-      const range = document.createRange();
-      range.setStart(text, text.length - 1);
-      range.setEnd(text, text.length);
-      const line = icon.closest(".info-hint__title")!.parentElement!.getBoundingClientRect();
-      const low = inkMiddle(icon.querySelector("svg")!.getBoundingClientRect(), line) - inkMiddle(range.getBoundingClientRect(), line);
-      return { size: getComputedStyle(icon).fontSize, low };
-    });
-  }, png);
 }
 
 async function tapOutside(page: Page) {
@@ -243,7 +199,11 @@ for (const engine of ["", " @webkit"]) {
     test("as painted, at every font size", async ({ mount, page }) => {
       await mount(<InfoHintStory mode="sizes" />);
       await expect(page.getByTestId("info-hint")).toHaveCount(27);
-      const painted = await paintedOffsets(page);
+      const titles = await page.locator(".info-hint__title").all();
+      const painted = await paintedOffsets(
+        page,
+        titles.map((title) => ({ what: "ⓘ", mark: title.locator(".info-hint svg"), text: title.locator(".info-hint__text") })),
+      );
       // Browsers draw the letters themselves on whole pixels, which alone can be 0.5px.
       expect(painted).toHaveLength(27);
       expect(painted.filter((p) => !(Math.abs(p.low) <= 0.6))).toEqual([]);

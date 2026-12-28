@@ -3075,7 +3075,7 @@ export function AccountCard({
           {t.monitor.estimate} {costText}
           <button
             type="button"
-            className="mp-cost-reset mon-acct__reset"
+            className="mp-cost-reset"
             data-testid="mon-acct-cost-reset"
             // Nothing accumulated ⇒ nothing to destroy. The condition is the
             // SAME one the figure renders the dash for, so the button and the

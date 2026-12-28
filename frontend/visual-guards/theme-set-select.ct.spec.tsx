@@ -31,6 +31,19 @@ async function oneRowInside(page: Page, buttons: Locator[], box: Locator) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 }
 
+for (const engine of ["", " @webkit"]) {
+  test(`a slot's time and theme fields are the same height${engine}`, async ({ mount, page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await mount(<ThemeSetSelectStory />);
+    const dialog = page.getByTestId("theme-appearance-dialog");
+    const time = dialog.getByLabel("開始時間 1");
+    await expect(time).toBeVisible();
+    const [timeBox, themeBox] = [(await time.boundingBox())!, (await dialog.getByLabel("主題 1", { exact: true }).boundingBox())!];
+    expect(themeBox.y).toBeCloseTo(timeBox.y, 1);
+    expect(themeBox.height).toBeCloseTo(timeBox.height, 1);
+  });
+}
+
 for (const width of [390, 1440]) {
   test(`width ${width}: 套組 sits on its name's row, 新增時段 and 儲存 ▾ share a row, and the ▾ menu, with 更新「…」 for an edited followed custom set, stays inside the dialog`, async ({
     mount,

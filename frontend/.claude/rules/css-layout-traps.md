@@ -30,6 +30,14 @@ iOS Safari 在字小於 16px 的 input／textarea／select 聚焦時會放大整
 
 訊息框（`.chat__input`：聊天室、任務卡、傳承卡、請示卡）的提示字是 13px、一行、太長以「…」截斷（owner：字太大、太長截斷就好）；只縮 `::placeholder`，欄位本身的字級不動，否則觸控上會掉到 16px 以下、iOS 聚焦放大。textarea 的提示字省略號兩個引擎各取一處：Chromium 讀 textarea 自己的 `text-overflow`（所以 `:placeholder-shown` 要設），WebKit 讀 `::placeholder` 的；只設 `::placeholder` 那份，Chromium 會硬切、沒有「…」。守衛 `composer-placeholder` 在 320／390（觸控）／1440 中英用長名字量畫出來的提示字只佔一行、字級 13，觸控欄位字級 ≥16。
 
+## 同一行的圖示與文字置中
+
+按鈕與欄位的行高繼承頁面（`global.css`），不要設回 `normal`，也不要用沒寫行高的 `font` 簡寫：`normal` 的行框跟著字型走，中文的退路字型上下不對稱，字會比旁邊的圖示低約 1px。`lint:tokens` 會擋。單行輸入框的高度用 `min-height`，不用 `height`：設了 `height`，兩個引擎都不理行高，中文一樣低 1px 以上。`lint:tokens` 會擋寫在 `<input>` 上的 class；class 由 prop 傳入、寫在 `style`、或選擇器沒有寫到欄位自己的 class（`.box input`）時它看不到。原生選單（`select`）相反，要寫 `height`：Safari 自己畫的選單不理 `min-height`，會縮成 23px。Safari 的中文提示字在這兩種寫法下都低約 1.3px，改 `::placeholder` 的行高沒有作用。
+
+圖示與文字用 `align-items: center` 對齊，不要用 `margin-top`、`vertical-align` 或 `transform` 補幾 px：補的量只在一種字級、一種引擎上剛好。包著圖示的 `<span>` 要是 flex，行內元素會讓圖示站在基線上、偏高。文字會換行、圖示要對第一行時，讓第一行與圖示的框一樣高（`.lore-dir-card__name` 用上下 padding 補到 28px），不要把圖示往下推。
+
+守衛 `icon-label-centring` 用正式字型在 Chromium 與 WebKit 量畫出來的像素；新的排法加一列進去。框的座標看不出瀏覽器畫的時候取整，不要只比 `getBoundingClientRect`。
+
 ## 浮層與 CSS ownership
 
 絕對定位浮層不可用以視窗左緣為座標的 vw 夾寬度。讓父容器提供 `left:0; right:0; width:auto`，再以 max-width 收上限；量浮層自己與中間 scroll container，不要只量被壓回視窗寬的 flex parent。`documentElement` 沒橫溢出不代表沒 bug，祖先的 `overflow-y:auto` 可能把溢出吸進自己的 scroll container；CT 也要重現真實祖先鏈，裸掛會多出餘裕而假綠。
@@ -118,7 +126,7 @@ owner 裁定：hover 提示一律立刻顯示、樣子一致。
 - ⓘ 是 InstantHint 的 span（`role="img"`、名稱「關於 標題」），不是 button：可以放進列按鈕或 `<label>` 裡，點擊不冒泡、在 label 裡不會聚焦欄位，Esc 走 `useEscapeLayer`，所以對話框裡的 Esc 只收提示。
 - 放進列按鈕時，按鈕用 `aria-labelledby` 指向標題（與狀態標籤），否則列的讀名會變成「標題 關於 標題」；並傳 `descriptionId`、按鈕用 `aria-describedby` 指向它：按鈕裡不能有可聚焦元素（與 presence-and-badges.md 的圓點同一條），所以列裡的 ⓘ 不進 Tab 順序、`aria-hidden`，說明改成按鈕的 description（隱藏的 span），滑鼠 hover 與手機點一下照舊。代價是看得見畫面的鍵盤使用者 focus 列時看不到泡泡。放進 `<h2>` 時同理給標題自己的名字。`<label>` 裡的 ⓘ 要求欄位自己帶 `aria-label`。
 - ⓘ 不單獨換行，靠的是標題文字尾端留 18px、ⓘ 用負的 `margin-left` 畫進那塊空間，自己不佔寬度，瀏覽器就沒有理由把它移到下一行；只有連「最後一個字＋ⓘ」都放不下的盒子才會掉下去。兩個數字要一起改。守衛在 `visual-guards/info-hint.ct.spec.tsx`（含逐寬度掃描），jsdom 看不出來。
-- ⓘ 的高度只在 `info-hint.css` 決定，對齊標題大寫字母的正中央；各頁不要另外調它的 `vertical-align`、`margin` 或 `transform`，也不要把 ⓘ 拆出來跟標題並排在 flex 裡置中（那是對齊行框，不是對齊字）。`InfoHint` 因此不匯出。守衛同樣在 `info-hint.ct.spec.tsx`，Chromium 與 WebKit 都量。
+- ⓘ 的高度只在 `info-hint.css` 決定，對齊標題大寫字母的正中央；各頁不要另外調它的 `vertical-align`、`margin` 或 `transform`，也不要把 ⓘ 拆出來跟標題並排在 flex 裡置中（那是對齊行框，不是對齊字）。`InfoHint` 與它的圖示因此不匯出，其他樣式檔的選擇器寫到 `info-hint` 時 `lint:tokens` 會擋。守衛同樣在 `info-hint.ct.spec.tsx`，Chromium 與 WebKit 都量。
 
 ## 文件的編輯與版本紀錄入口
 

@@ -258,7 +258,7 @@
 .chat-groups__entry-input {
   flex: 1;
   min-width: 0;
-  height: 30px;
+  min-height: 30px;
   padding: 0 10px;
   border: 1px solid var(--color-border);
   border-radius: 8px;
@@ -269,7 +269,7 @@
 /* Under 16px, iOS zooms the page in on focus. On touch the entry row is a
  * heading's 44px. */
 .chat-groups__entry--touch .chat-groups__entry-input {
-  height: 40px;
+  min-height: 40px;
   font-size: 16px;
 }
 .chat-groups__entry--touch .chat-groups__entry-btn {

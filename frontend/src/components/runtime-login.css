@@ -277,7 +277,7 @@
 .runtime-login__code-input {
   flex: 1 1 180px;
   min-width: 0;
-  height: 34px;
+  min-height: 34px;
   padding: 0 12px;
   border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--color-overlay) 12%, transparent);

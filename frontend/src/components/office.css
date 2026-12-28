@@ -267,11 +267,6 @@
    * so the label now reads identically to the rest of the UI instead of as an
    * out-of-place bold. The font-family already inherited the global stack. */
   font-weight: 600;
-  /* Explicit ratio line-height (font-INDEPENDENT), like the chat header name
-   * (global 1.5). `normal` here resolved to a CJK-font-dependent line box, so
-   * this row's height — and thus the T-5557 divider Y — drifted between the
-   * app's font stack and the CT guard's; a ratio pins it deterministically. */
-  line-height: 1.5;
   color: var(--color-text-muted);
   transition: color 0.15s;
 }
@@ -304,9 +299,6 @@
 .office__tab-sub {
   min-height: 16px;
   font-size: 12.5px;
-  /* Ratio line-height (same reason as .office__tab-label): keep this row's
-   * height font-independent so the tab divider aligns deterministically. */
-  line-height: 1.5;
   color: var(--color-text-muted);
 }
 .office__members-list {

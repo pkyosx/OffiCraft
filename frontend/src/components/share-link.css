@@ -29,7 +29,7 @@
   box-sizing: border-box;
   flex: 1;
   min-width: 0;
-  height: 32px;
+  min-height: 32px;
   padding: 0 10px;
   border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--color-overlay) 12%, transparent);

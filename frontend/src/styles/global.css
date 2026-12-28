@@ -76,6 +76,19 @@ html {
   background-clip: padding-box;
 }
 
+/* Browsers give form controls their own line-height, `normal`, which takes the
+ * line box from the font: the CJK fallback font's is lopsided and leaves the
+ * text about 1px below the icon or frame it is centred with. Inherited, the box
+ * is a multiple of the font size, the same height in every language.
+ * An input given a `height` ignores it and puts Chinese text 1px low again;
+ * `min-height` does not. */
+button,
+input,
+select,
+textarea {
+  line-height: inherit;
+}
+
 button {
   font-family: inherit;
   cursor: pointer;
