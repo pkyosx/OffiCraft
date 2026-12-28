@@ -439,6 +439,10 @@ func unknownMcpMember(members []Member, ids []string) string {
 	return ""
 }
 
+// Phones and Macs type a curly apostrophe by default; shared.AIToolName would drop
+// it from what members read.
+var straightQuotes = strings.NewReplacer("\u2018", "'", "\u2019", "'")
+
 func (s *apiServer) HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch(w http.ResponseWriter, r *http.Request, connectionId string) {
 	var body McpConnectionUpdateDTO
 	if !decodeJSONBodyRequired(w, r, &body) {
@@ -456,7 +460,7 @@ func (s *apiServer) HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch(
 		}
 	}
 	if body.ClientName != nil {
-		name := trimString(*body.ClientName)
+		name := trimString(straightQuotes.Replace(*body.ClientName))
 		if name == "" {
 			writeError(w, http.StatusUnprocessableEntity, "client_name cannot be blank")
 			return

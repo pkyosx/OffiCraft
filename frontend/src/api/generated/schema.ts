@@ -15439,7 +15439,7 @@ export interface components {
         McpConnectionUpdateDTO: {
             /**
              * Client Name
-             * @description Renames this connection only, for what it sends from now on; trimmed, one line, 1 to 60 characters.
+             * @description Renames this connection only, for what it sends from now on; trimmed, one line, 1 to 60 characters. Curly single quotes are stored as straight ones.
              */
             client_name?: string | null;
             /**

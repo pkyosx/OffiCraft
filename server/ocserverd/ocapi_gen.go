@@ -3000,7 +3000,7 @@ type McpConnectionUpdateDTO struct {
 	// CanWrite May write what `writable` lists, as the owner, with each member it covers.
 	CanWrite *bool `json:"can_write,omitempty"`
 
-	// ClientName Renames this connection only, for what it sends from now on; trimmed, one line, 1 to 60 characters.
+	// ClientName Renames this connection only, for what it sends from now on; trimmed, one line, 1 to 60 characters. Curly single quotes are stored as straight ones.
 	ClientName *string `json:"client_name,omitempty"`
 
 	// MemberIds Replaces the staff members picked one by one; may be empty. An outsource member's id is refused like an unknown one.

@@ -467,6 +467,17 @@ func TestMcpRename(t *testing.T) {
 		t.Errorf("a change of permissions left the name %q", names()[0])
 	}
 
+	for _, name := range []string{"Seth’s Claude", "Seth‘s Claude"} {
+		if status, out := rename(name); status != 200 || out["client_name"] != "Seth's Claude" || names()[0] != "Seth's Claude" {
+			t.Errorf("%q answered %d %v, and the name is %q", name, status, out["client_name"], names()[0])
+		}
+		st.send(t, first)
+		if got := sentAs(); got[len(got)-1] != "Seth's Claude" {
+			t.Errorf("%q was sent as %q", name, got[len(got)-1])
+		}
+	}
+	rename("Seth 的 Claude")
+
 	for name, want := range map[string]string{
 		"":                      "client_name cannot be blank",
 		" \t\n ":                "client_name cannot be blank",
