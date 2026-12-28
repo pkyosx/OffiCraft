@@ -152,12 +152,11 @@ for (const width of [320, 375, 390, 1440]) {
     for (const outsource of [false, true]) {
       const who = outsource ? "outsource" : "staff";
       const desktop = width > 720;
-      const oneRow = desktop || outsource;
-      const shortened = !desktop && (outsource || width === 320);
+      const shortened = width === 320 && !outsource;
       test(`${width}px ${language} ${who} header: ${
-        oneRow
-          ? `one row — 請示卡, 提醒${outsource ? "" : ", 任務"}, files, search${desktop ? " — 12px apart" : ""}`
-          : "請示卡 + 提醒 + 任務 on top, files + search under them, right-aligned"
+        desktop
+          ? `one row — 請示卡, 提醒${outsource ? "" : ", 任務"}, files, search — 12px apart`
+          : `請示卡 + 提醒${outsource ? "" : " + 任務"} on top, files + search under them, right-aligned`
       }, inside the header, ${
         shortened ? "a long name ellipsized" : "a long name whole"
       }, without growing the header`, async ({ mount, page }) => {
@@ -189,21 +188,19 @@ for (const width of [320, 375, 390, 1440]) {
           expect(b.box.height).toBeGreaterThanOrEqual(30);
         }
         const rows = splitRows(buttons);
-        if (oneRow) {
+        if (desktop) {
           expect(rows).toHaveLength(1);
           buttons.forEach((b, i) => {
             if (i > 0) {
-              const gap = b.box.x - (buttons[i - 1].box.x + buttons[i - 1].box.width);
-              if (desktop) expect(gap).toBeCloseTo(12, 0);
-              else expect(gap).toBeGreaterThanOrEqual(0);
+              expect(b.box.x - (buttons[i - 1].box.x + buttons[i - 1].box.width)).toBeCloseTo(12, 0);
             }
           });
         } else {
           expect(rows.map((r) => r.map((b) => b.id))).toEqual([
-            [REPLIES, REMINDERS, TASKS],
+            outsource ? [REPLIES, REMINDERS] : [REPLIES, REMINDERS, TASKS],
             [GALLERY, SEARCH],
           ]);
-          expect(rows[0][2].right).toBe(rows[1][1].right);
+          expect(rows[0][rows[0].length - 1].right).toBe(rows[1][1].right);
           for (const row of rows) {
             row.forEach((b, i) => {
               if (i > 0) expect(b.box.x).toBeGreaterThanOrEqual(row[i - 1].box.x + row[i - 1].box.width);
@@ -224,6 +221,30 @@ for (const width of [320, 375, 390, 1440]) {
     }
   }
 }
+
+test("390px: an outsource member's four buttons stay two to a row beside a two-line task title, clear of it and inside the header", async ({ mount, page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const cmp = await mount(
+    <ChatSuggestedRepliesStory
+      name="T-1070"
+      outsource
+      taskTitle="提醒：成員與任務設一個時間，到了由系統通知，只通知一次，之後從清單消失"
+      waitingReplies={1}
+      reminders={0}
+    />,
+  );
+  const header = (await cmp.locator(".chat__header").boundingBox())!;
+  const title = (await cmp.getByTestId("chat-header-task-title").boundingBox())!;
+  const buttons = await headerButtons(cmp);
+  expect(splitRows(buttons).map((r) => r.map((b) => b.id))).toEqual([
+    [REPLIES, REMINDERS],
+    [GALLERY, SEARCH],
+  ]);
+  for (const b of buttons) {
+    inside(b.box, header);
+    expect(title.x + title.width).toBeLessThanOrEqual(b.box.x);
+  }
+});
 
 test("390px: with no jump button, files and search sit in one row at the header's right edge", async ({ mount, page }) => {
   await page.setViewportSize({ width: 390, height: 800 });

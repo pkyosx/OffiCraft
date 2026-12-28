@@ -59,6 +59,7 @@ export function ChatSuggestedRepliesStory({
   openTasks,
   reminders,
   outsource = false,
+  taskTitle,
 }: {
   /** Leave out for a peer without the suggested-replies button. */
   replies?: string[];
@@ -74,6 +75,8 @@ export function ChatSuggestedRepliesStory({
   reminders?: number;
   /** An outsource peer: no task jump, whatever allHeaderButtons says. */
   outsource?: boolean;
+  /** The outsource peer's current task, under its name. */
+  taskTitle?: string;
 }) {
   useState(() => thread.forEach(__injectMockChat));
   const [saved, setSaved] = useState(replies ?? []);
@@ -83,6 +86,7 @@ export function ChatSuggestedRepliesStory({
       <div style={{ height: 700, display: "flex", flexDirection: "column" }} data-testid="host">
         <ChatArea
           member={member}
+          headerTaskTitle={taskTitle}
           suggestedReplies={saved}
           onSaveSuggestedReplies={replies ? setSaved : undefined}
           onOpenTasks={allHeaderButtons && !outsource ? noop : undefined}
