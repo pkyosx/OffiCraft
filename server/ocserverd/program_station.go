@@ -14,6 +14,15 @@ import (
 // programPath is a variable so a test can put the program in a station folder.
 var programPath = os.Executable
 
+// accountHome is the home folder the system has on record, for a program
+// started without HOME. A variable for the same reason.
+var accountHome = func() string {
+	if account, err := user.Current(); err == nil {
+		return account.HomeDir
+	}
+	return ""
+}
+
 // installedStation is the station whose folder a program was installed into.
 type installedStation struct {
 	root       string
@@ -92,9 +101,7 @@ func programStation() (*installedStation, error) {
 	home := os.Getenv("HOME")
 	lookIn := home
 	if home == "" {
-		if account, err := user.Current(); err == nil {
-			lookIn = account.HomeDir
-		}
+		lookIn = accountHome()
 	}
 	// Named directly as well: a home folder may refuse to be listed.
 	for _, folder := range append(stationFolders(lookIn), filepath.Join(lookIn, filepath.Base(root))) {
@@ -135,36 +142,64 @@ func hasServerProgram(folder string) bool {
 }
 
 // stationOwning returns the folder of the other station that the database
-// belongs to, or "".
+// belongs to, or "". Config is the file this station was started with.
 //
-// ⚠️ A database in the station's own folder is its own, whatever another
-// station's config file says: a copy of a station folder kept as a backup names
-// the original's database.
-func (st *installedStation) stationOwning(database string) string {
-	database = resolveExisting(database)
-	if isBelow(database, filepath.Join(st.root, "server")) || (st.namespace == "" && configNames(st.configPath(), database)) {
+// ⚠️ Another station's config file is only a claim, and a wrong one must not
+// stop this station from using its own data. A copy of a station folder kept as
+// a backup still names the original's database, and a mistyped one can name a
+// path in this station's folder.
+func (st *installedStation) stationOwning(database, config string) string {
+	named, database := absolutePath(database), resolveExisting(database)
+	server := filepath.Join(st.root, "server")
+	if isBelow(database, server) {
 		return ""
 	}
+	var others []string
 	for _, folder := range stationFolders(filepath.Dir(st.root)) {
 		if sameFile(folder, st.root) || !hasServerProgram(folder) {
 			continue
 		}
-		if isBelow(database, filepath.Join(folder, "server")) ||
-			configNames(filepath.Join(folder, "server", "oc.toml"), database) ||
-			configNames(filepath.Join(folder, "oc.toml"), database) {
+		// As named too: that station's data folder may be a symlink to another disk.
+		if other := filepath.Join(folder, "server"); isBelow(database, other) || isBelow(named, other) {
 			return folder
+		}
+		others = append(others, folder)
+	}
+	// ⚠️ Only for the main station: a second station whose own config file names
+	// the main station's database is the mistake to stop.
+	if st.namespace == "" && (sameFile(config, st.configPath()) || sameFile(config, st.serverConfigPath())) {
+		if own, _, ok := databaseNamedIn(config); ok && sameDatabase(own, database) {
+			return ""
+		}
+	}
+	for _, folder := range others {
+		ns, _ := namespaceOfStationFolder(filepath.Base(folder))
+		configs := []string{filepath.Join(folder, "server", "oc.toml")}
+		if ns == "" {
+			configs = append(configs, filepath.Join(folder, "oc.toml"))
+		}
+		for _, c := range configs {
+			claimed, claimedBy, ok := databaseNamedIn(c)
+			isCopy := claimedBy != "" && claimedBy != ns
+			if ok && !isCopy && !isBelow(claimed, server) && sameDatabase(claimed, database) {
+				return folder
+			}
 		}
 	}
 	return ""
 }
 
-func configNames(config, database string) bool {
+func databaseNamedIn(config string) (database, namespace string, ok bool) {
 	cfg, _, err := loadConfig(config)
 	if err != nil {
-		return false
+		return "", "", false
 	}
-	named, ok := sqliteFilePath(cfg.StorageDSN)
-	return ok && filepath.IsAbs(named) && (resolveExisting(named) == database || sameFile(named, database))
+	database, ok = sqliteFilePath(cfg.StorageDSN)
+	return database, cfg.Server.Namespace, ok && filepath.IsAbs(database)
+}
+
+func sameDatabase(named, resolved string) bool {
+	return resolveExisting(named) == resolved || sameFile(named, resolved)
 }
 
 // resolveExisting follows the symlinks of the part of the path that exists: a

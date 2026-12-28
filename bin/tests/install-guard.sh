@@ -1098,11 +1098,12 @@ reset_linux() {
   mkdir -p "$LHOME" "$LSTATE"
 }
 # run_linux [install.sh args…] — LINUX_OC_CONFIG / SHIM_CLAIM_URL /
-# SHIM_LINGER_DENIED / SHIM_SS_FOREIGN_PORT / SHIM_SS_SERVE_PORT are passed through when set.
+# SHIM_LINGER_DENIED / SHIM_SS_FOREIGN_PORT / SHIM_SS_SERVE_PORT are passed through when set;
+# LINUX_CWD is the folder it runs in.
 run_linux() {
   local extra=()
   [[ -n "${LINUX_OC_CONFIG:-}" ]] && extra+=("OC_CONFIG=$LINUX_OC_CONFIG")
-  OUT="$(cd "$WORK" && env -i \
+  OUT="$(cd "${LINUX_CWD:-$WORK}" && env -i \
     PATH="$LINUX_PATH" HOME="$LHOME" SHIM_STATE="$LSTATE" \
     SHIM_UNAME_S=Linux SHIM_UNAME_M=x86_64 OC_SD_BOOTED_DIR="$WORK/lsd-booted" \
     SHIM_CLAIM_URL="${SHIM_CLAIM_URL:-}" SHIM_LINGER_DENIED="${SHIM_LINGER_DENIED:-0}" \
@@ -1223,6 +1224,31 @@ SHIM_SS_FOREIGN_PORT=7755 SHIM_SS_SERVE_PORT=7801 run_linux --force
 check "linux, port chosen in ~/.officraft/oc.toml: a reinstall uses it, not the held 7755" "0" "$RC"
 case "$OUT" in *"open:    http://127.0.0.1:7801/"*) ok "linux, port chosen in ~/.officraft/oc.toml: the printed address has it" ;; *) bad "linux, port chosen in ~/.officraft/oc.toml: wrong address:
 $OUT" ;; esac
+for from in "$WORK" "$LHOME/.officraft"; do
+  LINUX_CWD="$from" SHIM_SS_SERVE_PORT=7801 run_linux --force --restart-live
+  check "linux, port chosen in ~/.officraft/oc.toml: the next reinstall, run in ${from##*/}, is no move" "0" "$RC"
+  if lunit | grep -q OC_CONFIG; then bad "linux, port chosen in ~/.officraft/oc.toml: run in ${from##*/}, the service got an OC_CONFIG"; else ok "linux, port chosen in ~/.officraft/oc.toml: run in ${from##*/}, the service still reads its own folder"; fi
+done
+
+# The server reads one config file. When that one sets no port it uses 7755, and
+# a port in ~/.officraft/oc.toml, held here by another program, does not count.
+reset_linux
+mkdir -p "$LHOME/.officraft"
+printf '[server]\nport = 7801\n' > "$LHOME/.officraft/oc.toml"
+printf '[storage]\ndsn = "sqlite:////elsewhere/x.db"\n' > "$LHOME/x.toml"
+SHIM_SS_FOREIGN_PORT=7801 LINUX_OC_CONFIG="$LHOME/x.toml" run_linux
+check "linux, OC_CONFIG sets no port: the install uses the default" "0" "$RC"
+case "$OUT" in *"open:    http://127.0.0.1:7755/"*) ok "linux, OC_CONFIG sets no port: the printed address has the default" ;; *) bad "linux, OC_CONFIG sets no port: wrong address:
+$OUT" ;; esac
+SHIM_SS_FOREIGN_PORT=7801 run_linux --force --restart-live
+check "linux, the service's config sets no port: a reinstall uses the default" "0" "$RC"
+case "$OUT" in *"x.toml (port 7755)"*"open:    http://127.0.0.1:7755/"*) ok "linux, the service's config sets no port: the printed address has the default" ;; *) bad "linux, the service's config sets no port: wrong address:
+$OUT" ;; esac
+printf '[server]\nport = 7802\n' > "$LHOME/y.toml"
+LINUX_OC_CONFIG="$LHOME/y.toml" run_linux --force --restart-live
+case "$RC $OUT" in "1 "*"port:    7755  ->  7802"*) ok "linux, the service's config sets no port: a move is shown from the default" ;; *) bad "linux, the service's config sets no port: wrong move:
+$OUT" ;; esac
+
 reset_linux
 mkdir -p "$LHOME/.officraft"; printf '[server]\nport = 7801\n' > "$LHOME/.officraft/oc.toml"
 SHIM_SS_FOREIGN_PORT=7801 run_linux

@@ -109,7 +109,7 @@ func resolveStart(command string, env func(string) string, st *installedStation)
 		return
 	}
 	if isFile {
-		if owner := st.stationOwning(database); owner != "" {
+		if owner := st.stationOwning(database, choice.path); owner != "" {
 			err = fmt.Errorf("the database %s belongs to the station in %s, but this program is the station %q's (%s); to act on that station, run the program in its folder",
 				absolutePath(database), owner, st.displayName(), st.root)
 			return

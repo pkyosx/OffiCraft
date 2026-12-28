@@ -1077,6 +1077,12 @@ config_port() {
   # [server].port out of a config file, or "" when it does not set one.
   sed -n 's/^[[:space:]]*port[[:space:]]*=[[:space:]]*\([0-9]\{2,5\}\).*/\1/p' "$1" 2>/dev/null | head -1
 }
+# The port the server uses with that config file: it reads only one file, so one
+# that sets no port means the default, whatever another oc.toml says.
+port_with_config() {
+  local p; p="$(config_port "$1")"
+  echo "${p:-$DEFAULT_PORT}"
+}
 
 # ── ns_relocation_gate: changing an instance's port is a relocation ──────────
 # Runs HERE, before anything is written: a REFUSAL that fires after the binaries
@@ -1388,8 +1394,7 @@ fi
 # A main station without $OC_CONFIG in its service reads the oc.toml in its folder.
 STATION_PORT="$DEFAULT_PORT"
 if [[ -z "$NS" && -f "$ROOT_DIR/oc.toml" ]]; then
-  p="$(config_port "$ROOT_DIR/oc.toml")"
-  [[ -n "$p" ]] && STATION_PORT="$p"
+  STATION_PORT="$(port_with_config "$ROOT_DIR/oc.toml")"
 fi
 PORT="$STATION_PORT"
 CFG_ABS=""
@@ -1409,9 +1414,10 @@ else
   fi
   for cfg_kind in "env:${OC_CONFIG:-}" "cwd:./oc.toml"; do
     cfg="${cfg_kind#*:}"
+    # Standing in the station folder: its own oc.toml is not another config.
+    [[ "$cfg_kind" == "cwd:./oc.toml" && ./oc.toml -ef "$ROOT_DIR/oc.toml" ]] && continue
     if [[ -n "$cfg" && -f "$cfg" ]]; then
-      p="$(config_port "$cfg")"
-      [[ -n "$p" ]] && PORT="$p"
+      PORT="$(port_with_config "$cfg")"
       CFG_ABS="$(cd "$(dirname "$cfg")" && pwd)/$(basename "$cfg")"
       CFG_SRC="${cfg_kind%%:*}"
       break
@@ -1504,16 +1510,14 @@ if [[ "$OURS" == 1 ]]; then
   if [[ "$CFG_SRC" == "none" && -n "$OLD_CFG" && -f "$OLD_CFG" ]]; then
     CFG_ABS="$OLD_CFG"
     CFG_SRC="inherited"
-    p="$(config_port "$CFG_ABS")"
-    [[ -n "$p" ]] && PORT="$p"
+    PORT="$(port_with_config "$CFG_ABS")"
     echo "[install] carrying over the existing service's config: $CFG_ABS (port $PORT)"
   fi
 
   # Old port = the old job's own config, else the one it would have bound without.
   OLD_PORT="$STATION_PORT"
   if [[ -n "$OLD_CFG" && -f "$OLD_CFG" ]]; then
-    p="$(config_port "$OLD_CFG")"
-    [[ -n "$p" ]] && OLD_PORT="$p"
+    OLD_PORT="$(port_with_config "$OLD_CFG")"
   fi
 
   if [[ "$PORT" != "$OLD_PORT" || "$CFG_ABS" != "$OLD_CFG" ]] && [[ "$RELOCATE" == 1 ]]; then
