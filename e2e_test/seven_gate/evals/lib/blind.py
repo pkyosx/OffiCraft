@@ -204,7 +204,8 @@ class Blinder:
                 for match in pattern.finditer(line):
                     if kind != "model" or not inside_random_token(line, match):
                         yield Leftover(number, kind, line[max(0, match.start() - 20):match.end() + 20])
-            for match in re.finditer(r"\d{10,}", line):
+            # The digits after a decimal point are a fraction, never a time of their own.
+            for match in re.finditer(r"(?<!\d)(?<!\d\.)\d{10,}", line):
                 if any(abs(int(match[0][:10]) - run.start) < VERY_NEAR for run in runs):
                     yield Leftover(number, "timestamp", line[max(0, match.start() - 20):match.end() + 20])
 

@@ -262,6 +262,10 @@ class RecordTest(PackTest):
         self.assertIn('"ts": 12.5', records)
         self.assertIn("- 首末快照 0.0、60.0\n", records)
 
+    def test_a_long_fraction_that_starts_like_the_time_of_the_run_stays(self):
+        records, _ = self.record(body="比例 0.1800003612 與 37.18000036125，時間 1800003612")
+        self.assertIn("比例 0.1800003612 與 37.18000036125，時間 12.0", records)
+
     def test_text_version_commit_run_name_and_personal_details_go(self):
         body = f"版本 terse-v3，提交 c0ffee1，批次 my-batch，{HOME}/notes/a.txt，jane_doe，jane@example.com"
         listing = "-rw-r--r--@ 1 jane_doe staff 4821 Jan 15 17:03 a.md"
@@ -498,6 +502,14 @@ class RefusalTest(PackTest):
         self.assertIn("still give something away", err)
         self.assertFalse((self.out / "judge").exists())
         self.assertFalse((self.out / "judge.tar.gz").exists())
+
+    def test_a_time_that_masking_does_not_recognise_fails_the_command(self):
+        for name, body in (("digits", "代號 18000036120"), ("dot", "檔案 log.1800003612")):
+            self.run_dir("q61-now", name=name, body=body)
+        code, _, err = self.pack()
+        self.assertEqual(code, 1)
+        for left in ("代號 18000036120", "檔案 log.1800003612"):
+            self.assertRegex(err, rf"not blind: continuing_work/records\.md:\d+: timestamp: .*{re.escape(left)}")
 
     def test_missing_screenshots_fail_the_command_and_leave_nothing(self):
         def broken(_):
