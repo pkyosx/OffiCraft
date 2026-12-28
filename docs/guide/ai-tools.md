@@ -30,6 +30,8 @@ A connection starts with the name the tool gives itself, so two of them can both
 
 What the tool sends from then on carries the new name; earlier messages and answers keep the old one. In messages and answers a name is cut after 40 characters, and symbols such as brackets and emoji are left out.
 
+Signing in again from a tool that is already connected makes another connection, under the name the tool gives itself. You can disconnect the old one.
+
 ## What a connected tool may do
 
 After you press "Allow", the tool may read and write, and may talk to every member. You can change this at any time on the tool's card, and it takes effect at once:

@@ -124,11 +124,32 @@ it("renames one connection and leaves another of the same name alone", async () 
   const update = vi.spyOn(api, "updateMcpConnection").mockResolvedValue({ ...tool, clientName: "Seth 的 Claude" });
   const card = await openPage();
   fireEvent.click(card.getByRole("button", { name: "改名" }));
+  expect((card.getByRole("textbox", { name: "改名" }) as HTMLInputElement).maxLength).toBe(60);
   fireEvent.change(card.getByRole("textbox", { name: "改名" }), { target: { value: " Seth 的 Claude " } });
   fireEvent.mouseDown(card.getByRole("button", { name: "套用" }));
   expect(await card.findByText("Seth 的 Claude")).toBeTruthy();
   expect(update.mock.calls).toEqual([["mc-1", { clientName: "Seth 的 Claude" }]]);
   expect(within(screen.getByTestId("ai-tool-mc-2")).getByText("Claude")).toBeTruthy();
+});
+
+it("two names saved at the same time both stay", async () => {
+  vi.spyOn(api, "listMcpConnections").mockResolvedValue([tool, { ...tool, id: "mc-2" }]);
+  const answer: Record<string, () => void> = {};
+  vi.spyOn(api, "updateMcpConnection").mockImplementation(
+    (id, change) => new Promise((done) => (answer[id] = () => done({ ...tool, ...change, id } as McpConnection))),
+  );
+  await openPage();
+  for (const [id, name] of [["mc-1", "One"], ["mc-2", "Two"]]) {
+    const card = within(screen.getByTestId(`ai-tool-${id}`));
+    fireEvent.click(card.getByRole("button", { name: "改名" }));
+    fireEvent.change(card.getByRole("textbox", { name: "改名" }), { target: { value: name } });
+    fireEvent.mouseDown(card.getByRole("button", { name: "套用" }));
+  }
+  answer["mc-1"]();
+  expect(await screen.findByText("One")).toBeTruthy();
+  answer["mc-2"]();
+  expect(await screen.findByText("Two")).toBeTruthy();
+  expect(screen.getByText("One")).toBeTruthy();
 });
 
 it("a name that was not saved says so and keeps what was typed", async () => {

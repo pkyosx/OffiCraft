@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type SetStateAction } from "react";
 import { useI18n } from "../i18n";
 import { api } from "../api";
 import type { McpConnection, McpConnectionChange } from "../api/adapter";
@@ -51,7 +51,7 @@ export function McpIntegrationPage({ crumbs }: { crumbs: Crumb[] }) {
     }
   }
 
-  async function act(id: string, run: () => Promise<McpConnection[]>, failed: string) {
+  async function act(id: string, run: () => Promise<SetStateAction<McpConnection[] | null>>, failed: string) {
     setBusy(id);
     setError("");
     try {
@@ -70,7 +70,7 @@ export function McpIntegrationPage({ crumbs }: { crumbs: Crumb[] }) {
       id,
       async () => {
         const saved = await api.updateMcpConnection(id, next);
-        return (list ?? []).map((c) => (c.id === id ? saved : c));
+        return (cur) => (cur ?? []).map((c) => (c.id === id ? saved : c));
       },
       a.saveError,
     );

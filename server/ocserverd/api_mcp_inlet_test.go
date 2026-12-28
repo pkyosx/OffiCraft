@@ -459,6 +459,10 @@ func TestMcpRename(t *testing.T) {
 		t.Errorf("answered via %q", got)
 	}
 
+	if status, _ := rename("Claude"); status != 200 || !reflect.DeepEqual(names(), []string{"Claude", "Claude"}) {
+		t.Errorf("the name of another connection answered %d, names %v", status, names())
+	}
+	rename("Seth 的 Claude")
 	if st.set(t, `{"can_read":false}`); names()[0] != "Seth 的 Claude" {
 		t.Errorf("a change of permissions left the name %q", names()[0])
 	}
