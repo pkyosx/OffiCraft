@@ -1782,6 +1782,8 @@ func TestUnconfirmedExternalAnswerReachesNoMember(t *testing.T) {
 	// has to be the time since the step started: a clock that stopped at the
 	// answer would tell members when the answer was changed.
 	runningClock := regexp.MustCompile(`"worked_secs":[0-9.e-]+`)
+	// When the answer was last changed is all that a change may show (owner ruling).
+	answerTime := regexp.MustCompile(`"answered_ts":[0-9.e+]+`)
 	clocksRead := 0
 	var wantClockSinceStart func(t *testing.T, where string, v any, before, after float64)
 	wantClockSinceStart = func(t *testing.T, where string, v any, before, after float64) {
@@ -1824,7 +1826,7 @@ func TestUnconfirmedExternalAnswerReachesNoMember(t *testing.T) {
 					t.Fatalf("%s GET %s: %v", name, path, err)
 				}
 				wantClockSinceStart(t, name+" "+path, body, sent, nowSecs())
-				read[name+" "+path] = runningClock.ReplaceAllString(rec.Body.String(), "")
+				read[name+" "+path] = answerTime.ReplaceAllString(runningClock.ReplaceAllString(rec.Body.String(), ""), "")
 			}
 		}
 		return read
@@ -1841,7 +1843,7 @@ func TestUnconfirmedExternalAnswerReachesNoMember(t *testing.T) {
 	}
 	f.upload(t, tokens[3], `{"replaces":`+f.version(t, filed)+`,"keep_attachment_idxs":[0]}`, apiTestOutsideFile{"price-list-2.pdf", "%PDF"})
 
-	t.Run("a changed answer changes nothing a member reads", func(t *testing.T) {
+	t.Run("a changed answer changes nothing a member reads but its time", func(t *testing.T) {
 		for where, now := range membersRead(t) {
 			if now != firstAnswers[where] {
 				t.Errorf("%s was\n%s\nand is now\n%s", where, firstAnswers[where], now)
@@ -3176,6 +3178,7 @@ func TestListExternalReplyCards(t *testing.T) {
 		f.settle(t, id, `{"option_idxs":[0]}`)
 		c, _ := f.d.GetReplyCard(id)
 		c.AnsweredTS = nowSecs() - float64((3-i)*48*3600)
+		c.ExternalAnsweredTS = c.AnsweredTS - 60
 		if err := f.d.PutReplyCard(*c); err != nil {
 			t.Fatal(err)
 		}
@@ -3476,7 +3479,7 @@ func TestReplyCardStoresOneAnswer(t *testing.T) {
 
 	t.Run("confirmed with words and a file of the owner's, which stay apart from theirs", func(t *testing.T) {
 		f, id := open(t)
-		f.approveWith(t, id, `,"text":"my addition","attachments":[{"filename":"plan.txt","data_b64":"eA=="}]`)
+		f.approveWith(t, id, `,"text":"my addition","attachments":[{"id":"`+apiTestUploadNamed(t, f, "plan.txt", "x")+`"}]`)
 		f.wantStored(t, "confirmed", id, "answered"+both+"my addition|price-list.pdf [plan.txt]", true, true)
 		card := f.card(t, id, f.kip)
 		names := func(answer any) string {
