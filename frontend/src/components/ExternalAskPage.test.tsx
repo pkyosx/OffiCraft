@@ -1035,14 +1035,16 @@ describe("a card that was settled", () => {
   });
 
   const owners = { optionIdxs: [0], text: "先留", attachments: [] };
-  const decidedInstead = () =>
-    settled({ answer: owners, external: { ...mkCard().external!, answeredTs: now() - 60 }, externalAnswer: null });
+  const ownerFirst = async () => __injectMockReplyCard(settled({ answer: owners }));
+  const ownerInstead = async () => {
+    __injectMockReplyCard(mkCard({ external: { ...mkCard().external!, answeredTs: now() - 60 }, externalAnswer: picked() }));
+    await mockApi.answerReplyCard("rc-tttttt", owners);
+  };
   it.each([
-    ["answered by the owner first", () => settled({ answer: owners }), "taken", "負責人已回覆"],
-    ["the owner decided instead of taking the reader's answer", decidedInstead, "replaced", "負責人已另行決定"],
-  ] as const)("%s: the card with options nobody can pick, and nobody's answer", async (_, make, state, status) => {
-    const card = make();
-    __injectMockReplyCard(card);
+    ["answered by the owner first", ownerFirst, "taken", "負責人已回覆"],
+    ["the owner decided instead of taking the reader's answer", ownerInstead, "replaced", "負責人已另行決定"],
+  ] as const)("%s: the card with options nobody can pick, and nobody's answer", async (_, decide, state, status) => {
+    await decide();
     renderPage();
     await shown(state);
     expect(statusText()).toBe(status);
@@ -1050,7 +1052,7 @@ describe("a card that was settled", () => {
     expect(greeting(), "nobody is thanked for an answer").toBe("這個問題已經有答案了，謝謝你！");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("要不要保留「客戶代碼」？");
     const options = screen.getAllByTestId<HTMLButtonElement>("reply-option");
-    expect(options).toHaveLength(card.options.length);
+    expect(options).toHaveLength(mkCard().options.length);
     for (const o of options) {
       expect(o.disabled).toBe(true);
       expect(o.className).not.toContain("current");
