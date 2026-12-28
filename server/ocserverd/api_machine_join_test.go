@@ -104,8 +104,12 @@ fi
 chmod +x "$DIR/ocwarden"
 if [ -n "$NAMESPACE" ]; then
   export OC_NAMESPACE="$NAMESPACE"
+else
+  # A leftover value in this shell would pick another station.
+  unset OC_NAMESPACE
+  set -- --canonical
 fi
-"$DIR/ocwarden" install --force --base "$BASE" --server-key "$SERVER_KEY" --join-code "$JOIN_CODE" </dev/null
+"$DIR/ocwarden" install --force "$@" --base "$BASE" --server-key "$SERVER_KEY" --join-code "$JOIN_CODE" </dev/null
 }
 
 main "$@"
@@ -767,7 +771,11 @@ func TestInstallCommandRunsTheStationsScriptAndOnlyAMatchingWarden(t *testing.T)
 			run := runOnNewMachine(t, shelf, res.Command, c.on)
 			wantWarden := ""
 			if c.wantRun != "" {
-				wantWarden = c.wantRun + "|install --force --base " + relay.srv.URL + " --server-key " + res.ServerKeySha256 + " --join-code " + res.JoinCode
+				canonical := ""
+				if c.namespace == "" {
+					canonical = "--canonical "
+				}
+				wantWarden = c.wantRun + "|install --force " + canonical + "--base " + relay.srv.URL + " --server-key " + res.ServerKeySha256 + " --join-code " + res.JoinCode
 			}
 			if run.exit != c.wantExit || run.warden != wantWarden || run.output != c.wantOutput {
 				t.Errorf("exit=%d warden=%q output=%q\nwant exit=%d warden=%q output=%q", run.exit, run.warden, run.output, c.wantExit, wantWarden, c.wantOutput)
@@ -850,7 +858,7 @@ func TestInstallCommandRunsTheStationsScriptAndOnlyAMatchingWarden(t *testing.T)
 					case at >= len(script)-1:
 						// At most the final newline missing: the whole script. The
 						// script came from the station itself, so its own address.
-						wantWarden = "unset|install --force --base " + st.srv.URL + " --server-key " + res.ServerKeySha256 + " --join-code " + res.JoinCode
+						wantWarden = "unset|install --force --canonical --base " + st.srv.URL + " --server-key " + res.ServerKeySha256 + " --join-code " + res.JoinCode
 						wantOutput = withBrew
 					default:
 						wantExit, wantRan, wantOutput = c.syntaxErrorExit, onlyTheCommand, "(the shell's syntax error)"

@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"shared"
 )
 
 // Every command says which station, config file and database it resolved, and
@@ -65,7 +66,7 @@ func chooseConfig(command string, env func(string) string, st *installedStation)
 		return configChoice{path: named, exists: fileExists(named), from: "$" + envConfigPath}, nil
 	}
 	c := configChoice{path: st.configPath(), exists: fileExists(st.configPath()), from: "the station folder this program is in"}
-	if st.namespace == "" && !st.fromSource && fileExists("oc.toml") && !sameFile("oc.toml", c.path) {
+	if st.namespace == "" && !st.fromSource && fileExists("oc.toml") && !shared.SameFile("oc.toml", c.path) {
 		c.unread = absolutePath("oc.toml")
 		if command == "serve" {
 			return c, fmt.Errorf("%s is not read, because a station does not depend on the folder it is started in. To start with it: %s='%s' '%s' serve. To start without it, run serve in another folder",
@@ -167,7 +168,7 @@ func announcedStation(dsn string, cfg Config, st *installedStation) string {
 	if home, err := os.UserHomeDir(); ok && err == nil && home != "" {
 		abs := absolutePath(path)
 		root := filepath.Dir(filepath.Dir(filepath.Dir(abs)))
-		ns, isStation := namespaceOfStationFolder(filepath.Base(root))
+		ns, isStation := shared.NamespaceOfFolderName(filepath.Base(root))
 		if isStation && filepath.Dir(root) == filepath.Clean(home) && abs == filepath.Join(root, "server", "data", "officraft.db") {
 			return fmt.Sprintf("%s (%s)", (&installedStation{namespace: ns}).displayName(), root)
 		}

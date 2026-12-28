@@ -154,9 +154,6 @@ func validateTeardownTarget(env func(string) string, canonicalExplicit bool) err
 	if err != nil {
 		return err
 	}
-	if ns != "" && canonicalExplicit {
-		return fmt.Errorf("refusing: --canonical conflicts with OC_NAMESPACE=%q", ns)
-	}
 	if ns == "" && !canonicalExplicit {
 		// Message order is deliberate: a wrapper that scrapes stderr for a fix-up must
 		// read what this destroys and the namespaced escape before it finds --canonical.

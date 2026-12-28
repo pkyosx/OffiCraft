@@ -262,10 +262,12 @@ func TestParseInstallArgs(t *testing.T) {
 	}
 }
 
-const wantInstallUsage = "usage: ocwarden install [--force] [--base <url> --server-key <sha256> --join-code <code>]\n" +
+const wantInstallUsage = "usage: ocwarden install [--force] [--canonical] [--base <url> --server-key <sha256> --join-code <code>]\n" +
 	"  Installs and starts the warden service on this machine (launchd on macOS, systemd --user on Linux).\n" +
 	"  --force       replace a warden already installed here, also one that belongs to another machine.\n" +
 	"                An install with a join code always does.\n" +
+	"  --canonical   this warden is the main station's. For another station set OC_NAMESPACE=<name>. A warden\n" +
+	"                already in a station's folder needs neither.\n" +
 	"  --base        the station's address.\n" +
 	"  --server-key  the 64-hex SHA-256 of the station's identity key.\n" +
 	"  --join-code   the one-time code from the console (or set OC_JOIN_CODE).\n" +
@@ -407,7 +409,7 @@ func TestInstallSendsTheJoinCodeFromTheEnvironment(t *testing.T) {
 		return map[string]string{"HOME": home, "OC_JOIN_CODE": "code-from-env"}[k]
 	}
 	var out strings.Builder
-	rc := realMain([]string{"install", "--force", "--base", "https://station.example", "--server-key", hex.EncodeToString(digestOf(st.spki))}, env, &out)
+	rc := realMain([]string{"install", "--force", "--canonical", "--base", "https://station.example", "--server-key", hex.EncodeToString(digestOf(st.spki))}, env, &out)
 	// realMain has returned, so a join it made is already answered.
 	select {
 	case body := <-st.gotBody:
@@ -432,7 +434,7 @@ func TestInstallOnAMachineWithoutClaudeOrCodexKeepsTheJoinCodeAndRegistersNothin
 	home := t.TempDir()
 	env := func(k string) string { return map[string]string{"HOME": home}[k] }
 	var out strings.Builder
-	rc := realMain([]string{"install", "--force", "--base", "https://station.example", "--server-key", hex.EncodeToString(digestOf(st.spki)), "--join-code", "code-123"}, env, &out)
+	rc := realMain([]string{"install", "--force", "--canonical", "--base", "https://station.example", "--server-key", hex.EncodeToString(digestOf(st.spki)), "--join-code", "code-123"}, env, &out)
 
 	want := preflightLog(t, "https://station.example", home, "", true) +
 		"[ocwarden install] FATAL: neither Claude Code nor Codex is installed on this machine — NOTHING was installed\n" +
@@ -465,7 +467,7 @@ func TestInstallThatFailsAfterJoiningSaysTheMachineJoinedAndTheCodeIsSpent(t *te
 	sys.fail["mkdir "+home+"/.officraft/warden 755"] = errors.New("read-only file system")
 	env := func(k string) string { return map[string]string{"HOME": home}[k] }
 	var out strings.Builder
-	rc := realMain([]string{"install", "--force", "--base", "https://station.example", "--server-key", hex.EncodeToString(digestOf(st.spki)), "--join-code", "code-123"}, env, &out)
+	rc := realMain([]string{"install", "--force", "--canonical", "--base", "https://station.example", "--server-key", hex.EncodeToString(digestOf(st.spki)), "--join-code", "code-123"}, env, &out)
 
 	if body := <-st.gotBody; body != `POST /api/machines/channel-join {"join_code":"code-123","label":"`+hostnameForTest(t)+`"}` {
 		t.Errorf("station received %q", body)
@@ -547,7 +549,7 @@ func TestInstallWithAJoinCodeInstallsWithTheJoinedCredentialAndFetchesOcagentThr
 	sys := joinedInstallHost(t, home)
 	env := func(k string) string { return map[string]string{"HOME": home}[k] }
 	var out strings.Builder
-	rc := realMain([]string{"install", "--force", "--base", station.srv.URL, "--server-key", hex.EncodeToString(digestOf(station.spki)), "--join-code", "code-123"}, env, &out)
+	rc := realMain([]string{"install", "--force", "--canonical", "--base", station.srv.URL, "--server-key", hex.EncodeToString(digestOf(station.spki)), "--join-code", "code-123"}, env, &out)
 
 	if body := <-join.gotBody; body != `POST /api/machines/channel-join {"join_code":"code-123","label":"`+hostnameForTest(t)+`"}` {
 		t.Errorf("station received %q", body)
@@ -607,7 +609,7 @@ func TestInstallWithoutAJoinCodeInstallsWithOcTokenAndFetchesOcagentDirectly(t *
 		return map[string]string{"HOME": home, "OC_BASE": station.URL, "OC_TOKEN": jwtWardenOne}[k]
 	}
 	var out strings.Builder
-	rc := realMain([]string{"install", "--force"}, env, &out)
+	rc := realMain([]string{"install", "--force", "--canonical"}, env, &out)
 
 	w := home + "/.officraft/warden"
 	agentPath := "/api/agent/binary?os=" + runtime.GOOS + "&arch=" + runtime.GOARCH
@@ -655,7 +657,7 @@ func TestInstallThatCannotOpenTheChannelAfterJoiningSaysWhyAndThatTheMachineJoin
 	home := t.TempDir()
 	env := func(k string) string { return map[string]string{"HOME": home}[k] }
 	var out strings.Builder
-	rc := realMain([]string{"install", "--force", "--base", "https://station.example", "--server-key", hex.EncodeToString(digestOf(st.spki)), "--join-code", "code-123"}, env, &out)
+	rc := realMain([]string{"install", "--force", "--canonical", "--base", "https://station.example", "--server-key", hex.EncodeToString(digestOf(st.spki)), "--join-code", "code-123"}, env, &out)
 
 	if body := <-st.gotBody; body != `POST /api/machines/channel-join {"join_code":"code-123","label":"`+hostnameForTest(t)+`"}` {
 		t.Errorf("station received %q", body)
@@ -688,7 +690,7 @@ func TestInstallWithoutAJoinCodeChecksTheMachineBeforeTouchingIt(t *testing.T) {
 		return map[string]string{"HOME": home, "OC_BASE": "https://station.example", "OC_TOKEN": jwtWardenOne}[k]
 	}
 	var out strings.Builder
-	rc := realMain([]string{"install", "--force"}, env, &out)
+	rc := realMain([]string{"install", "--force", "--canonical"}, env, &out)
 
 	want := preflightLog(t, "https://station.example", home, "", false) +
 		"[ocwarden install] FATAL: neither Claude Code nor Codex is installed on this machine — NOTHING was installed\n" +
@@ -729,7 +731,7 @@ func TestReinstallingAMachineWhoseKeyWasRemovedClearsTheMarkAndTheWardenUsesTheC
 	env := func(k string) string { return map[string]string{"HOME": home}[k] }
 	var out strings.Builder
 
-	rc := realMain([]string{"install", "--force", "--base", station.srv.URL, "--server-key", hex.EncodeToString(digestOf(station.spki)), "--join-code", "code-123"}, env, &out)
+	rc := realMain([]string{"install", "--force", "--canonical", "--base", station.srv.URL, "--server-key", hex.EncodeToString(digestOf(station.spki)), "--join-code", "code-123"}, env, &out)
 
 	if rc != 0 {
 		t.Fatalf("install rc = %d, output:\n%s", rc, out.String())
@@ -789,7 +791,7 @@ func TestInstallRunFromAnotherStationsEnvironmentKeepsItsKeyWhereItsOwnWardenRea
 		return map[string]string{"HOME": home, "OC_WARDEN_TOKFILE": filepath.Join(other, "exec-warden.tok")}[k]
 	}
 	var out strings.Builder
-	rc := realMain([]string{"install", "--force", "--base", station.srv.URL, "--server-key", hex.EncodeToString(digestOf(station.spki)), "--join-code", "code-123"}, env, &out)
+	rc := realMain([]string{"install", "--force", "--canonical", "--base", station.srv.URL, "--server-key", hex.EncodeToString(digestOf(station.spki)), "--join-code", "code-123"}, env, &out)
 	if rc != 0 {
 		t.Fatalf("install rc = %d, output:\n%s", rc, out.String())
 	}

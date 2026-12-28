@@ -43,10 +43,12 @@ const (
 var errJoinServerKeyMismatch = errors.New("server identity mismatch: the station did not present the key named by --server-key; " +
 	"the join code was NOT sent. Check that you copied the whole install command from this station's console")
 
-const installUsage = `usage: ocwarden install [--force] [--base <url> --server-key <sha256> --join-code <code>]
+const installUsage = `usage: ocwarden install [--force] [--canonical] [--base <url> --server-key <sha256> --join-code <code>]
   Installs and starts the warden service on this machine (launchd on macOS, systemd --user on Linux).
   --force       replace a warden already installed here, also one that belongs to another machine.
                 An install with a join code always does.
+  --canonical   this warden is the main station's. For another station set OC_NAMESPACE=<name>. A warden
+                already in a station's folder needs neither.
   --base        the station's address.
   --server-key  the 64-hex SHA-256 of the station's identity key.
   --join-code   the one-time code from the console (or set OC_JOIN_CODE).
@@ -56,6 +58,7 @@ const installUsage = `usage: ocwarden install [--force] [--base <url> --server-k
 
 type installArgs struct {
 	force     bool
+	canonical bool
 	base      string
 	serverKey string
 	joinCode  string
@@ -74,6 +77,10 @@ func parseInstallArgs(args []string, env func(string) string) (installArgs, erro
 		}
 		if name == "force" && !hasVal {
 			a.force = true
+			continue
+		}
+		if name == "canonical" && !hasVal {
+			a.canonical = true
 			continue
 		}
 		var dst *string

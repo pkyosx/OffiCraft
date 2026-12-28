@@ -148,8 +148,12 @@ fi
 chmod +x "$DIR/ocwarden"
 if [ -n "$NAMESPACE" ]; then
   export OC_NAMESPACE="$NAMESPACE"
+else
+  # A leftover value in this shell would pick another station.
+  unset OC_NAMESPACE
+  set -- --canonical
 fi
-"$DIR/ocwarden" install --force --base "$BASE" --server-key "$SERVER_KEY" --join-code "$JOIN_CODE" </dev/null
+"$DIR/ocwarden" install --force "$@" --base "$BASE" --server-key "$SERVER_KEY" --join-code "$JOIN_CODE" </dev/null
 }
 
 main "$@"
