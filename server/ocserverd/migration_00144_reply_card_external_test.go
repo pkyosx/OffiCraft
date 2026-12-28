@@ -41,11 +41,29 @@ func TestMigration00144(t *testing.T) {
 	wantOwnerCards()
 	c, err := getReplyCardOn(db, "rc-1")
 	if err != nil || c == nil || c.IsExternal || answeredExternally(*c) || c.ExternalWaitingFor != "" ||
-		c.ExternalAllowAttachments || c.ExternalAnswerAttachments != nil || c.ExternalLinkRevoked || c.ExternalFirstAnsweredTS != 0 {
+		c.ExternalAllowAttachments || c.ExternalAnswerAttachments != nil || c.ExternalLinkRevoked || c.AnswerText != "yes" {
 		t.Fatalf("an existing card reads back as %+v, %v; want an owner card", c, err)
+	}
+	var by string
+	if err := db.QueryRow(`SELECT (SELECT answered_by FROM reply_card WHERE id = 'rc-1') || '|' ||
+		(SELECT answered_by FROM reply_card WHERE id = 'rc-2')`).Scan(&by); err != nil || by != "owner|" {
+		t.Fatalf("answered_by = %q, %v; want the owner on the answered card alone", by, err)
+	}
+	if _, err := db.Exec(`INSERT INTO reply_card (id, kind, status, is_external, external_answered_ts, answered_ts, answered_by, answer_text, owner_added_text)
+		VALUES ('rc-3', 'decision', 'review', 1, 5, 0, 'external', 'theirs', ''), ('rc-4', 'decision', 'waiting_external', 1, 0, 0, '', '', ''),
+			('rc-5', 'decision', 'answered', 1, 5, 6, 'external', 'theirs', 'added')`); err != nil {
+		t.Fatalf("seed external: %v", err)
 	}
 	if err := goose.DownTo(db, "migrations", 143); err != nil {
 		t.Fatalf("down: %v", err)
+	}
+	var left string
+	if err := db.QueryRow(`SELECT group_concat(status || ':' || answer_text, ' ') FROM
+		(SELECT status, answer_text FROM reply_card WHERE id IN ('rc-3', 'rc-4', 'rc-5') ORDER BY id)`).Scan(&left); err != nil || left != "waiting: waiting: answered:added" {
+		t.Fatalf("external cards after down: %q, %v; want no external answer left to read as the owner's", left, err)
+	}
+	if _, err := db.Exec(`DELETE FROM reply_card WHERE id IN ('rc-3', 'rc-4', 'rc-5')`); err != nil {
+		t.Fatal(err)
 	}
 	wantOwnerCards()
 	if err := goose.UpTo(db, "migrations", 144); err != nil {

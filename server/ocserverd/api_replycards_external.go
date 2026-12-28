@@ -8,11 +8,11 @@ package main
 //
 // 🔴 Until the owner confirms, the card stays waiting and only the owner reads
 // the answer: a member is told that there is one (external.answered_ts), never
-// what it says, how long it is, whether it has files, whether it is a secret's
-// value or whether that person has changed it since.
+// what it says, how long it is, whether it has files or whether it is a secret's
+// value. A member who reads the card again may see that the time moved.
 //
 // 🔴 What that person writes, file names included, is untrusted text for an AI
-// member to read. It lives only in ExternalAnswer*, always goes out beside
+// member to read. On a ReplyCard it is only ever in ExternalAnswer*, always goes out beside
 // externalAnswerNotice, and never enters answer, a notification or a log. Once
 // the owner answered instead, members read none of it, only that there was one.
 //
@@ -100,11 +100,11 @@ func ownerAnswered(c ReplyCard) bool {
 
 // answeredExternally: the owner confirmed the outside answer, so members read it.
 func answeredExternally(c ReplyCard) bool {
-	return c.Status == replyCardStatusAnswered && c.ExternalConfirmedTS > 0
+	return c.Status == replyCardStatusAnswered && c.ExternalConfirmed
 }
 
 // ownerAdded: the owner confirmed the outside answer and added to it. While
-// ExternalConfirmedTS is set, Answer* holds that addition, never an option.
+// ExternalConfirmed is set, Answer* holds that addition, never an option.
 func ownerAdded(c ReplyCard) bool {
 	return answeredExternally(c) && (c.AnswerText != "" || len(c.AnswerAttachments) > 0)
 }
@@ -113,7 +113,7 @@ func ownerAdded(c ReplyCard) bool {
 // 🔴 Owner ruling: he does so when that answer may be a bad one, so nothing of it is
 // kept, only that there was one and when.
 func externalAnswerDropped(c ReplyCard) bool {
-	return c.IsExternal && wasSettledByAnswer(c) && c.ExternalAnsweredTS > 0 && c.ExternalConfirmedTS <= 0
+	return c.IsExternal && wasSettledByAnswer(c) && c.ExternalAnsweredTS > 0 && !c.ExternalConfirmed
 }
 
 func dropExternalAnswer(c *ReplyCard) {
@@ -625,15 +625,9 @@ func (s *apiServer) externalDTOFor(reader externalReader, c ReplyCard, task *tas
 	if !c.IsExternal {
 		return nil
 	}
-	// 🔴 A member always reads when the first answer came, also once the owner
-	// confirmed: a later time would say that the answer was changed.
-	answeredTS := c.ExternalFirstAnsweredTS
-	if reader.owner {
-		answeredTS = c.ExternalAnsweredTS
-	}
 	dto := &replyCardExternalDTO{
 		ExternalWaitingFor: c.ExternalWaitingFor, ExternalAllowAttachments: c.ExternalAllowAttachments,
-		AnsweredTS: positiveTS(answeredTS),
+		AnsweredTS: positiveTS(c.ExternalAnsweredTS),
 	}
 	taskClosed := c.TaskID != "" && (task == nil || TaskIsTerminal(task.Status))
 	if externalLinkWorks(c) && externalCardState(c, taskClosed) != ExternalCardDTOStateClosed && reader.readsLink(c, executor) {
@@ -1113,7 +1107,6 @@ func (s *apiServer) takeExternalAnswer(
 		cur.ExternalAnsweredTS = laterVersion(before.ExternalAnsweredTS, now)
 		var step *TaskStep
 		if first = before.ExternalAnsweredTS <= 0; first {
-			cur.ExternalFirstAnsweredTS = cur.ExternalAnsweredTS
 			// It comes back to the owner's queue, where a snooze would hide it.
 			cur.SnoozedUntilTS = 0
 			if step, heldTask, err = planCardWaitOn(tx, *cur, now, language); err != nil {
@@ -1213,7 +1206,7 @@ func (s *apiServer) HandleConfirmExternalAnswerApiReplyCardsCardIdExternalAnswer
 		}
 		cur.Status = replyCardStatusAnswered
 		cur.AnsweredTS = now
-		cur.ExternalConfirmedTS = now
+		cur.ExternalConfirmed = true
 		if externalSecretProvided(*cur) {
 			stampSecretCardProvided(cur, now, ttl)
 		}

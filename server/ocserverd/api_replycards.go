@@ -869,7 +869,7 @@ func (s *apiServer) answerReplyCard(
 		cur.AnsweredTS = now
 		cur.AnswerOptionIdxs = optionIdxs
 		// Members now read only the owner's answer in place of a confirmed outside one.
-		cur.ExternalConfirmedTS = 0
+		cur.ExternalConfirmed = false
 		cur.AnsweredVia = via
 		return nil
 	})

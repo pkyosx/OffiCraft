@@ -70,7 +70,7 @@ func secretCardValueIsLive(c ReplyCard) bool {
 }
 
 func secretProviderOf(c ReplyCard) string {
-	if c.ExternalConfirmedTS > 0 {
+	if c.ExternalConfirmed {
 		return "the external person"
 	}
 	return "the owner"

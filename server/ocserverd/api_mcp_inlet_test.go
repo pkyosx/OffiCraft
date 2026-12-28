@@ -935,7 +935,8 @@ func TestMcpAnswerJudgedWhenStored(t *testing.T) {
 			return err
 		}, "This card waits for someone outside OffiCraft, not for the user."},
 		"someone outside has answered the card": {func(tx *writeTx) error {
-			_, err := tx.Exec(`UPDATE reply_card SET is_external = 1, external_waiting_for = '小禾', external_answered_ts = 5 WHERE id = 'rc-1'`)
+			_, err := tx.Exec(`UPDATE reply_card SET is_external = 1, external_waiting_for = '小禾', external_answered_ts = 5,
+				status = 'review', answered_by = 'external' WHERE id = 'rc-1'`)
 			return err
 		}, "Someone outside OffiCraft has answered this card. What they answered is not shown here: " +
 			"the user reads and decides on it in OffiCraft, and this card cannot be answered here."},

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
@@ -496,7 +497,7 @@ func (f chatListFilter) appendSQL(query *string, args *[]any, col string) {
 	if f.bodyContains != "" {
 		// SQLite lower() folds ASCII only; spec/openapi.json promises exactly that.
 		*query += ` AND (instr(lower(` + col + `body), lower(?)) > 0 OR ` + chatReplyCardContainsSQL(col) + `)`
-		*args = append(*args, f.bodyContains, f.bodyContains, f.bodyContains)
+		*args = append(*args, f.bodyContains, f.bodyContains, f.bodyContains, f.bodyContains)
 	}
 }
 
@@ -504,6 +505,8 @@ func (f chatListFilter) appendSQL(query *string, args *[]any, col string) {
 // the owner's answer live on the card. The card is found by primary key from
 // meta.reply_card_id (reply_card.chat_message_id has no index). ⚠️ Keep the
 // CASE: meta may not be JSON and json_extract raises on malformed input.
+// 🔴 answered_ts is 0 while an external answer waits for the owner, and a member who
+// found the card by a word of it would have read it.
 func chatReplyCardContainsSQL(col string) string {
 	msgTable := col
 	if msgTable == "" {
@@ -511,7 +514,8 @@ func chatReplyCardContainsSQL(col string) string {
 	}
 	return `EXISTS (SELECT 1 FROM reply_card rc WHERE rc.id = CASE WHEN json_valid(` + msgTable + `meta) ` +
 		`THEN json_extract(` + msgTable + `meta, '$.reply_card_id') END ` +
-		`AND (instr(lower(rc.body), lower(?)) > 0 OR instr(lower(rc.answer_text), lower(?)) > 0))`
+		`AND (instr(lower(rc.body), lower(?)) > 0 OR rc.answered_ts > 0 AND ` +
+		`(instr(lower(rc.answer_text), lower(?)) > 0 OR instr(lower(rc.owner_added_text), lower(?)) > 0)))`
 }
 
 // The sender test is what makes the marker trustworthy: POST /api/chat keeps
@@ -978,19 +982,18 @@ func collectSurvivingBlobRefs(tx *writeTx, into map[string]bool) error {
 		return err
 	}
 
-	rows, err := tx.Query(`SELECT answer_attachments, attachments, external_answer_attachments FROM reply_card`)
+	rows, err := tx.Query(`SELECT answer_attachments, attachments FROM reply_card`)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
-		var answerBlob, questionBlob, externalBlob string
-		if err := rows.Scan(&answerBlob, &questionBlob, &externalBlob); err != nil {
+		var answerBlob, questionBlob string
+		if err := rows.Scan(&answerBlob, &questionBlob); err != nil {
 			rows.Close()
 			return err
 		}
 		refIDsFromJSON(answerBlob, into)
 		refIDsFromJSON(questionBlob, into)
-		refIDsFromJSON(externalBlob, into)
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
@@ -1850,12 +1853,9 @@ type ReplyCard struct {
 	ExternalAnswerAttachments []any
 	// Also the answer's version: no two answers of a card share one.
 	ExternalAnsweredTS float64
-	// What a member always reads instead, also after the owner settled the card: a
-	// later time would tell it that the answer changed.
-	ExternalFirstAnsweredTS float64
-	// Set only while the confirmed outside answer is the card's answer; no member
+	// The owner confirmed the outside answer, and it is the card's answer; no member
 	// reads ExternalAnswer* without it.
-	ExternalConfirmedTS float64
+	ExternalConfirmed bool
 }
 
 const replyCardColumns = `id, from_member, kind, summary, body, options,
@@ -1865,12 +1865,90 @@ const replyCardColumns = `id, from_member, kind, summary, body, options,
 	secret_provided_ts, secret_retrieved_ts, secret_destroy_after_ts,
 	secret_destroyed_ts, secret_destroyed_reason,
 	is_external, external_waiting_for, external_allow_attachments, external_link_revoked,
-	external_answer_option_idxs, external_answer_text, external_answer_attachments, external_answered_ts,
-	external_first_answered_ts, external_confirmed_ts, answered_via`
+	external_answered_ts, answered_by, owner_added_text, answered_via`
+
+// What the status column holds beside the replyCardStatus* values. A ReplyCard
+// calls both of them waiting and tells them apart by its External* fields.
+const (
+	replyCardStoredWaitingExternal = "waiting_external"
+	replyCardStoredReview          = "review"
+
+	replyCardWaitingSQL = `status IN ('` + replyCardStatusWaiting + `', '` + replyCardStoredWaitingExternal + `', '` +
+		replyCardStoredReview + `')`
+
+	replyCardAnsweredByOwner    = "owner"
+	replyCardAnsweredByExternal = "external"
+
+	// Marks a file of the owner's among those of an external answer.
+	attachmentRefByOwnerKey = "by_owner"
+)
+
+func storedReplyCardStatus(c ReplyCard) string {
+	switch {
+	case c.Status != replyCardStatusWaiting || !c.IsExternal:
+		return c.Status
+	case c.ExternalAnsweredTS > 0:
+		return replyCardStoredReview
+	default:
+		return replyCardStoredWaitingExternal
+	}
+}
+
+// replyCardAnsweredBy: whose answer the row holds, "" for none.
+func replyCardAnsweredBy(c ReplyCard) string {
+	switch {
+	case c.ExternalAnsweredTS > 0 && (c.ExternalConfirmed || !wasSettledByAnswer(c)):
+		return replyCardAnsweredByExternal
+	case wasSettledByAnswer(c):
+		return replyCardAnsweredByOwner
+	default:
+		return ""
+	}
+}
+
+// splitStoredAnswer moves an external answer out of the fields that hold the
+// owner's. 🔴 Those are what every other reader of a card takes for the owner's
+// words, so nothing of an external answer may stay in them.
+func splitStoredAnswer(c *ReplyCard, answeredBy, ownerAdded string) {
+	if answeredBy != replyCardAnsweredByExternal {
+		return
+	}
+	c.ExternalAnswerOptionIdxs, c.AnswerOptionIdxs = c.AnswerOptionIdxs, nil
+	c.ExternalAnswerText, c.AnswerText = c.AnswerText, ownerAdded
+	c.ExternalConfirmed = wasSettledByAnswer(*c)
+	stored := c.AnswerAttachments
+	c.AnswerAttachments = nil
+	for _, ref := range stored {
+		fields, _ := ref.(map[string]any)
+		if fields[attachmentRefByOwnerKey] != true {
+			c.ExternalAnswerAttachments = append(c.ExternalAnswerAttachments, ref)
+			continue
+		}
+		delete(fields, attachmentRefByOwnerKey)
+		c.AnswerAttachments = append(c.AnswerAttachments, ref)
+	}
+}
+
+// joinStoredAnswer is splitStoredAnswer the other way round.
+func joinStoredAnswer(c ReplyCard) (optionIdxs []int, text string, attachments []any, answeredBy, ownerAdded string) {
+	answeredBy = replyCardAnsweredBy(c)
+	if answeredBy != replyCardAnsweredByExternal {
+		return c.AnswerOptionIdxs, c.AnswerText, c.AnswerAttachments, answeredBy, ""
+	}
+	attachments = append(attachments, c.ExternalAnswerAttachments...)
+	for _, ref := range c.AnswerAttachments {
+		marked := map[string]any{attachmentRefByOwnerKey: true}
+		if fields, ok := ref.(map[string]any); ok {
+			maps.Copy(marked, fields)
+		}
+		attachments = append(attachments, marked)
+	}
+	return c.ExternalAnswerOptionIdxs, c.ExternalAnswerText, attachments, answeredBy, c.AnswerText
+}
 
 func scanReplyCard(row interface{ Scan(...any) error }) (ReplyCard, error) {
 	var c ReplyCard
-	var options, answerAttachments, attachments, externalOptionIdxs, externalAttachments string
+	var options, answerAttachments, attachments, answeredBy, ownerAdded string
 	var optionIdxs sql.NullString
 	err := row.Scan(
 		&c.ID, &c.FromMember, &c.Kind, &c.Summary, &c.Body, &options,
@@ -1881,8 +1959,7 @@ func scanReplyCard(row interface{ Scan(...any) error }) (ReplyCard, error) {
 		&c.SecretProvidedTS, &c.SecretRetrievedTS, &c.SecretDestroyAfterTS,
 		&c.SecretDestroyedTS, &c.SecretDestroyedReason,
 		&c.IsExternal, &c.ExternalWaitingFor, &c.ExternalAllowAttachments, &c.ExternalLinkRevoked,
-		&externalOptionIdxs, &c.ExternalAnswerText, &externalAttachments, &c.ExternalAnsweredTS,
-		&c.ExternalFirstAnsweredTS, &c.ExternalConfirmedTS, &c.AnsweredVia,
+		&c.ExternalAnsweredTS, &answeredBy, &ownerAdded, &c.AnsweredVia,
 	)
 	if err != nil {
 		return ReplyCard{}, err
@@ -1901,16 +1978,10 @@ func scanReplyCard(row interface{ Scan(...any) error }) (ReplyCard, error) {
 			return ReplyCard{}, fmt.Errorf("reply_card %s: bad answer_option_idxs JSON: %w", c.ID, err)
 		}
 	}
-	if err := json.Unmarshal([]byte(externalOptionIdxs), &c.ExternalAnswerOptionIdxs); err != nil {
-		return ReplyCard{}, fmt.Errorf("reply_card %s: bad external_answer_option_idxs JSON: %w", c.ID, err)
+	if c.Status == replyCardStoredWaitingExternal || c.Status == replyCardStoredReview {
+		c.Status = replyCardStatusWaiting
 	}
-	c.ExternalAnswerOptionIdxs = normalizeAnswerOptionIdxs(c.ExternalAnswerOptionIdxs)
-	if err := json.Unmarshal([]byte(externalAttachments), &c.ExternalAnswerAttachments); err != nil {
-		return ReplyCard{}, fmt.Errorf("reply_card %s: bad external_answer_attachments JSON: %w", c.ID, err)
-	}
-	if len(c.ExternalAnswerAttachments) == 0 {
-		c.ExternalAnswerAttachments = nil
-	}
+	splitStoredAnswer(&c, answeredBy, ownerAdded)
 	return c, nil
 }
 
@@ -1933,10 +2004,13 @@ func listReplyCardsWhere(q sqlQuerier, where string, args ...any) ([]ReplyCard, 
 }
 
 func (d *DAL) ListWaitingReplyCards() ([]ReplyCard, error) {
-	return listReplyCardsWhere(d.rdb, `status = ?`, replyCardStatusWaiting)
+	return listReplyCardsWhere(d.rdb, replyCardWaitingSQL)
 }
 
 func (d *DAL) ListExternalReplyCards(status string) ([]ReplyCard, error) {
+	if status == replyCardStatusWaiting {
+		return listReplyCardsWhere(d.rdb, `is_external = 1 AND `+replyCardWaitingSQL)
+	}
 	return listReplyCardsWhere(d.rdb, `is_external = 1 AND status = ?`, status)
 }
 
@@ -1957,8 +2031,8 @@ func (d *DAL) ListReplyCardsExpiredSince(since float64) ([]ReplyCard, error) {
 // answered.
 func (d *DAL) ListReplyCardsWaitingOrSettledSince(since float64) ([]ReplyCard, error) {
 	return listReplyCardsWhere(d.rdb,
-		`status = ? OR `+answeredReplyCardsSinceSQL+` OR `+expiredReplyCardsSinceSQL,
-		replyCardStatusWaiting, since, since)
+		replyCardWaitingSQL+` OR `+answeredReplyCardsSinceSQL+` OR `+expiredReplyCardsSinceSQL,
+		since, since)
 }
 
 func (d *DAL) ReplyCardsByID(ids []string) (map[string]ReplyCard, error) {
@@ -1984,7 +2058,7 @@ func (d *DAL) ReplyCardsByID(ids []string) (map[string]ReplyCard, error) {
 func (d *DAL) GetReplyCard(id string) (*ReplyCard, error) { return getReplyCardOn(d.rdb, id) }
 
 func listWaitingReplyCardsOfTaskOn(q sqlQuerier, taskID string) ([]ReplyCard, error) {
-	return listReplyCardsWhere(q, `task_id = ? AND status = ?`, taskID, replyCardStatusWaiting)
+	return listReplyCardsWhere(q, `task_id = ? AND `+replyCardWaitingSQL, taskID)
 }
 
 func getReplyCardOn(q sqlRowQuerier, id string) (*ReplyCard, error) {
@@ -2118,7 +2192,7 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 	if options == nil {
 		options = []ReplyCardOption{}
 	}
-	answerAttachments := c.AnswerAttachments
+	answerOptionIdxs, answerText, answerAttachments, answeredBy, ownerAdded := joinStoredAnswer(c)
 	if answerAttachments == nil {
 		answerAttachments = []any{}
 	}
@@ -2143,28 +2217,12 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 		selectMode = replyCardSelectModeSingle
 	}
 	var optionIdxs any
-	if len(c.AnswerOptionIdxs) > 0 {
-		blob, err := json.Marshal(c.AnswerOptionIdxs)
+	if len(answerOptionIdxs) > 0 {
+		blob, err := json.Marshal(answerOptionIdxs)
 		if err != nil {
 			return err
 		}
 		optionIdxs = string(blob)
-	}
-	externalOptionIdxs := c.ExternalAnswerOptionIdxs
-	if externalOptionIdxs == nil {
-		externalOptionIdxs = []int{}
-	}
-	externalOptionIdxsBlob, err := json.Marshal(externalOptionIdxs)
-	if err != nil {
-		return err
-	}
-	externalAttachments := c.ExternalAnswerAttachments
-	if externalAttachments == nil {
-		externalAttachments = []any{}
-	}
-	externalAttachmentsBlob, err := json.Marshal(externalAttachments)
-	if err != nil {
-		return err
 	}
 	// Every write that answers or expires a card lands here, so this is the one
 	// place a snooze is dropped with the waiting state it belongs to.
@@ -2184,7 +2242,7 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 	_, err = ex.Exec(`
 		INSERT INTO reply_card (`+replyCardColumns+`)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-			?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET
 			from_member = excluded.from_member, kind = excluded.kind,
 			summary = excluded.summary, body = excluded.body,
@@ -2209,23 +2267,19 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 			external_waiting_for = excluded.external_waiting_for,
 			external_allow_attachments = excluded.external_allow_attachments,
 			external_link_revoked = excluded.external_link_revoked,
-			external_answer_option_idxs = excluded.external_answer_option_idxs,
-			external_answer_text = excluded.external_answer_text,
-			external_answer_attachments = excluded.external_answer_attachments,
 			external_answered_ts = excluded.external_answered_ts,
-			external_first_answered_ts = excluded.external_first_answered_ts,
-			external_confirmed_ts = excluded.external_confirmed_ts,
+			answered_by = excluded.answered_by,
+			owner_added_text = excluded.owner_added_text,
 			answered_via = excluded.answered_via`,
 		c.ID, c.FromMember, c.Kind, c.Summary, c.Body, string(optionsBlob),
-		selectMode, c.Status, c.CreatedTS, c.AnsweredTS, c.ExpiredTS,
+		selectMode, storedReplyCardStatus(c), c.CreatedTS, c.AnsweredTS, c.ExpiredTS,
 		c.ChatMessageID,
-		optionIdxs, c.AnswerText, string(answerAttachmentsBlob),
+		optionIdxs, answerText, string(answerAttachmentsBlob),
 		string(attachmentsBlob), c.TaskID, c.TaskStepID, c.AnswerReplyExcerpt,
 		snoozedUntil, c.SecretProvidedTS, c.SecretRetrievedTS, c.SecretDestroyAfterTS,
 		c.SecretDestroyedTS, c.SecretDestroyedReason,
 		c.IsExternal, c.ExternalWaitingFor, c.ExternalAllowAttachments, c.ExternalLinkRevoked,
-		string(externalOptionIdxsBlob), c.ExternalAnswerText, string(externalAttachmentsBlob), c.ExternalAnsweredTS,
-		c.ExternalFirstAnsweredTS, c.ExternalConfirmedTS, c.AnsweredVia,
+		c.ExternalAnsweredTS, answeredBy, ownerAdded, c.AnsweredVia,
 	)
 	return err
 }
