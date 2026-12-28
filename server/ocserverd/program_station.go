@@ -156,7 +156,12 @@ func hasServerProgram(folder string) bool {
 // only a claim, and another station's wrong one must not stop this station from
 // using its own data. ⚠️ The order matters: a copy of a station folder brings
 // the original's symlinks and config file along.
+//
+// ⚠️ A relative path depends on the folder a command is run in, so there it may
+// lead anywhere in another station's folder. An absolute one there may be meant:
+// members keep trial databases in ~/.officraft/agents.
 func (st *installedStation) stationOwning(database, config string) string {
+	relative := !filepath.IsAbs(database)
 	database = resolveExisting(database)
 	if isBelow(database, filepath.Join(st.root, "server")) {
 		return ""
@@ -166,7 +171,7 @@ func (st *installedStation) stationOwning(database, config string) string {
 		if sameFile(folder, st.root) || !hasServerProgram(folder) {
 			continue
 		}
-		if isBelow(database, filepath.Join(folder, "server")) {
+		if isBelow(database, filepath.Join(folder, "server")) || (relative && isBelow(database, folder)) {
 			return folder
 		}
 		others = append(others, folder)

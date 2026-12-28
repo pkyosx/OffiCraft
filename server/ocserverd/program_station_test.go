@@ -126,6 +126,9 @@ func TestAnnounceResolution(t *testing.T) {
 		h.symlink(t, h.path("disk"), ".officraft/server/data")
 		h.write(t, ".officraft-lab/server/oc.toml", "[server]\nnamespace = \"lab\"\n[storage]\ndsn = \"sqlite:///"+h.path("disk/officraft.db")+"\"\n")
 	}
+	labNamesARelativePath := func(t *testing.T, h stationsHome) {
+		h.write(t, ".officraft-lab/server/oc.toml", "[server]\nnamespace = \"lab\"\nport = 7756\n[storage]\ndsn = \"sqlite:///data/oc.db\"\n")
+	}
 	const elsewhereOutput = mainStationLine + "[ocserverd] CMD: config file = HOME/elsewhere/main.toml (from $OC_CONFIG)\n" +
 		"[ocserverd] CMD: database    = HOME/elsewhere/main.db (DSN sqlite:///HOME/elsewhere/main.db), from [storage].dsn in the config file\n"
 
@@ -213,6 +216,16 @@ func TestAnnounceResolution(t *testing.T) {
 				}
 			}, wantRC: 1,
 			want: labForeignDatabaseOutput("elsewhere/main.db")},
+
+		{name: "second station, whose config file names a relative path, run in its own folder", command: "serve", program: labProgram, cwd: ".officraft-lab",
+			setup: labNamesARelativePath, wantPort: 7756,
+			want: labStationLine + labConfigLine + "[ocserverd] CMD: database    = HOME/.officraft-lab/data/oc.db (DSN sqlite:///data/oc.db), from [storage].dsn in the config file\n"},
+		{name: "second station, whose config file names a relative path, run in the main station's folder", program: labProgram, cwd: ".officraft",
+			setup: labNamesARelativePath, wantRC: 1, want: labForeignDatabaseOutput(".officraft/data/oc.db")},
+		{name: "main station, whose oc.toml names a relative path, run in a second station's folder", program: mainProgram, cwd: ".officraft-lab/bin",
+			setup: func(t *testing.T, h stationsHome) {
+				h.write(t, ".officraft/oc.toml", "[storage]\ndsn = \"sqlite:///data/oc.db\"\n")
+			}, wantRC: 1, want: mainForeignDatabaseOutput("HOME/.officraft-lab/bin/data/oc.db", "HOME/.officraft-lab")},
 
 		// Backup copies and symlinked data folders.
 		{name: "second station with its database elsewhere, next to a copy of its folder", command: "serve", program: labProgram, cwd: "work",
