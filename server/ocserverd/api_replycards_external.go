@@ -109,6 +109,17 @@ func ownerAdded(c ReplyCard) bool {
 	return answeredExternally(c) && (c.AnswerText != "" || len(c.AnswerAttachments) > 0)
 }
 
+// externalAnswerDropped: the owner decided on a card the outside person had answered.
+// 🔴 Owner ruling: he does so when that answer may be a bad one, so nothing of it is
+// kept, only that there was one and when.
+func externalAnswerDropped(c ReplyCard) bool {
+	return c.IsExternal && wasSettledByAnswer(c) && c.ExternalAnsweredTS > 0 && c.ExternalConfirmedTS <= 0
+}
+
+func dropExternalAnswer(c *ReplyCard) {
+	c.ExternalAnswerOptionIdxs, c.ExternalAnswerText, c.ExternalAnswerAttachments = nil, "", nil
+}
+
 // ownerWroteAnswer: Answer* holds the owner's words, as the whole answer or as an
 // addition.
 func ownerWroteAnswer(c ReplyCard) bool {
@@ -121,8 +132,8 @@ func waitsOnOwner(c ReplyCard) bool {
 
 // Every other outside answer carries an option, a text or a file.
 func externalSecretProvided(c ReplyCard) bool {
-	return c.Kind == replyCardKindSecret && c.ExternalAnsweredTS > 0 && c.ExternalAnswerText == "" &&
-		len(c.ExternalAnswerAttachments) == 0
+	return c.Kind == replyCardKindSecret && c.ExternalAnsweredTS > 0 && !externalAnswerDropped(c) &&
+		c.ExternalAnswerText == "" && len(c.ExternalAnswerAttachments) == 0
 }
 
 // wasSettledByAnswer stays true on a secret card that expired after it was
@@ -138,6 +149,8 @@ func wasSettledByAnswer(c ReplyCard) bool {
 // would tell the link's holder that the owner took a value, not wrote a text.
 func externalCardState(c ReplyCard, taskClosed bool) ExternalCardDTOState {
 	switch {
+	case externalAnswerDropped(c):
+		return ExternalCardDTOStateReplaced
 	case wasSettledByAnswer(c) && c.ExternalAnsweredTS > 0:
 		return ExternalCardDTOStateHandled
 	case wasSettledByAnswer(c):
@@ -599,7 +612,7 @@ func (s *apiServer) externalReaderOf(r *http.Request) externalReader {
 // the owner has confirmed the answer, and stays so on a card that ended or was
 // answered by the owner instead.
 func (e externalReader) readsAnswer(c ReplyCard) bool {
-	return c.ExternalAnsweredTS > 0 && (e.owner || answeredExternally(c))
+	return c.ExternalAnsweredTS > 0 && !externalAnswerDropped(c) && (e.owner || answeredExternally(c))
 }
 
 // readsLink is true for the three who may send or manage the link. An admin
@@ -841,7 +854,7 @@ func (s *apiServer) HandleGetExternalCardApiExternalCardsTokenGet(w http.Respons
 // 🔴 It shows no attachment id: a member can open the link too, and an id is all a
 // member needs to download the file, which only the owner may read until then.
 func (s *apiServer) answerShownToItsWriter(c ReplyCard) (*externalCardAnswerDTO, error) {
-	if c.ExternalAnsweredTS <= 0 {
+	if c.ExternalAnsweredTS <= 0 || externalAnswerDropped(c) {
 		return nil, nil
 	}
 	files := []ExternalCardAnswerAttachmentDTO{}

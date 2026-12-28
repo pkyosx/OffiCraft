@@ -15815,7 +15815,7 @@ export interface components {
         };
         /**
          * ExternalCardDTO
-         * @description What the holder of a link sees. ``state``: ``open`` (can be answered), ``review`` (answered through the link, not settled yet; the answer can still be changed), ``handled`` (answered through the link and settled), ``taken`` (the owner answered first; the content without any answer), ``closed`` (voided before it was answered, as a card still waiting is when its task closes; no content). The holder reads only what was answered through the link: nothing here says whether the owner confirmed that answer or decided otherwise, or when. It never carries the member's name, whom the card waits for, the task or the owner's answer.
+         * @description What the holder of a link sees. ``state``: ``open`` (can be answered), ``review`` (answered through the link, not settled yet; the answer can still be changed), ``handled`` (answered through the link, and the owner confirmed that answer), ``replaced`` (answered through the link, but the owner decided instead; that answer is deleted, so the content comes without any answer), ``taken`` (the owner answered first; the content without any answer), ``closed`` (voided before it was answered, as a card still waiting is when its task closes; no content). The holder reads only what was answered through the link: nothing here says whether the owner added to a confirmed answer, what the owner decided instead, or when. It never carries the member's name, whom the card waits for, the task or the owner's answer.
          */
         ExternalCardDTO: {
             /**
@@ -15842,7 +15842,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "open" | "review" | "handled" | "taken" | "closed";
+            state: "open" | "review" | "handled" | "replaced" | "taken" | "closed";
             /**
              * Summary
              * @default
@@ -15861,7 +15861,7 @@ export interface components {
             kind: "decision" | "action" | "secret";
             /**
              * External Answer
-             * @description What was answered through the link; ``null`` when nothing was.
+             * @description What was answered through the link; ``null`` when nothing was, or when ``state`` is ``replaced``.
              * @default null
              */
             external_answer: components["schemas"]["ExternalCardAnswerDTO"] | null;

@@ -193,7 +193,7 @@ func TestExternalAnswerWithFiles(t *testing.T) {
 		wantRead(f.kip, "?status=answered")
 	})
 
-	t.Run("when the owner decides anew, only the owner still reads the files", func(t *testing.T) {
+	t.Run("when the owner decides anew, the files are deleted", func(t *testing.T) {
 		f := newAPITestExternalFixture(t)
 		id, token := f.openForFiles(t)
 		f.upload(t, token, `{}`, apiTestOutsideFile{"plan.pdf", "%PDF"})
@@ -201,10 +201,10 @@ func TestExternalAnswerWithFiles(t *testing.T) {
 		if card := f.card(t, id, f.kip); card["external_answer"] != nil || len(card["answer"].(map[string]any)["attachments"].([]any)) != 0 {
 			t.Errorf("the member reads %v", card)
 		}
-		atts := f.card(t, id, f.owner)["external_answer"].(map[string]any)["attachments"].([]any)
-		if len(atts) != 1 || atts[0].(map[string]any)["filename"] != "plan.pdf" {
-			t.Errorf("the owner reads %v, want the one file", atts)
+		if got, present := f.card(t, id, f.owner)["external_answer"]; present {
+			t.Errorf("the owner still reads %v", got)
 		}
+		f.wantStoredFiles(t, 0)
 	})
 
 	t.Run("a changed answer keeps the files it names, in their order, before the new ones, and the others are deleted", func(t *testing.T) {

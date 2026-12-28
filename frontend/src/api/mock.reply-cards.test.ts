@@ -428,6 +428,8 @@ describe("confirming an external answer with an addition in mock mode", () => {
     const redecided = await mockApi.reanswerReplyCard("rc-x", { optionIdxs: [0] });
     expect(redecided.ownerAdded).toBeUndefined();
     expect((await mockApi.getReplyCard("rc-x")).external!.ownerAdded).toBeUndefined();
+    expect((await mockApi.getReplyCard("rc-x")).externalAnswer, "the owner's own answer deletes theirs").toBeNull();
+    expect((await mockApi.getExternalCard("rc-x")).state).toBe("replaced");
     expect(await theirs()).toEqual([]);
   });
 

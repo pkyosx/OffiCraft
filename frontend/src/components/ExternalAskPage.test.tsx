@@ -767,16 +767,16 @@ describe("changing the answer while it is under review", () => {
   });
 
   it.each([
-    ["the owner approved", () => mockApi.confirmExternalAnswer("rc-tttttt", ANSWERED)],
-    ["the owner decided anew", () => mockApi.answerReplyCard("rc-tttttt", { text: "先留", attachments: [] })],
-  ])("%s first: the earlier answer stands, the words are kept, and nothing can be changed any more", async (_, settle) => {
+    ["the owner approved", () => mockApi.confirmExternalAnswer("rc-tttttt", ANSWERED), "handled", "你的回覆拿掉欄位原本的"],
+    ["the owner decided anew", () => mockApi.answerReplyCard("rc-tttttt", { text: "先留", attachments: [] }), "replaced", null],
+  ] as const)("%s first: the words are kept, and nothing can be changed any more", async (_, settle, state, standing) => {
     await startChanging({ text: "原本的" });
     retype("改過的");
     await settle();
     fireEvent.click(send());
     expect(await unsent()).toBe("你的回覆沒有送出，因為這個問題已經處理完了。你填的內容：改過的");
-    await shown("handled");
-    expect(answerText()).toBe("你的回覆拿掉欄位原本的");
+    await shown(state);
+    expect(screen.queryByTestId("ask-your-answer")?.textContent ?? null).toBe(standing);
     expect(screen.queryByRole("button", { name: "重新決定" })).toBeNull();
     expect(greeting()).toBeNull();
   });
@@ -1024,29 +1024,29 @@ describe("changing the answer while it is under review", () => {
 describe("a card that was settled", () => {
   const settled = (over: Partial<ReplyCard>) => mkCard({ status: "answered", answeredTs: now() - 30, ...over });
 
-  it("reads the same whether the owner confirmed the reader's answer or decided otherwise", async () => {
-    const seen: string[] = [];
-    for (const answer of [null, { optionIdxs: [0], text: "先留", attachments: [] }]) {
-      __resetMock();
-      __injectMockReplyCard(settled({ externalAnswer: picked(), answer }));
-      const { unmount } = renderPage();
-      await shown("handled");
-      expect(greeting()).toBe("謝謝你的回覆！");
-      expect(answerText()).toBe("你的回覆拿掉欄位");
-      expect(statusText()).toBe("已處理");
-      expect(screen.queryByRole("textbox")).toBeNull();
-      seen.push(document.querySelector(".ask")!.innerHTML);
-      unmount();
-    }
-    expect(seen[1]).toBe(seen[0]);
+  it("the owner confirmed the reader's answer: it still shows, and nothing can be typed", async () => {
+    __injectMockReplyCard(settled({ externalAnswer: picked() }));
+    renderPage();
+    await shown("handled");
+    expect(greeting()).toBe("謝謝你的回覆！");
+    expect(answerText()).toBe("你的回覆拿掉欄位");
+    expect(statusText()).toBe("已處理");
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 
-  it("answered by the owner first: the card with options nobody can pick, and not what the owner answered", async () => {
-    const card = settled({ answer: { optionIdxs: [0], text: "先留", attachments: [] } });
+  const owners = { optionIdxs: [0], text: "先留", attachments: [] };
+  const decidedInstead = () =>
+    settled({ answer: owners, external: { ...mkCard().external!, answeredTs: now() - 60 }, externalAnswer: null });
+  it.each([
+    ["answered by the owner first", () => settled({ answer: owners }), "taken", "負責人已回覆"],
+    ["the owner decided instead of taking the reader's answer", decidedInstead, "replaced", "負責人已另行決定"],
+  ] as const)("%s: the card with options nobody can pick, and nobody's answer", async (_, make, state, status) => {
+    const card = make();
     __injectMockReplyCard(card);
     renderPage();
-    await shown("taken");
-    expect(statusText()).toBe("負責人已回覆");
+    await shown(state);
+    expect(statusText()).toBe(status);
+    expect(screen.queryByTestId("ask-your-answer")).toBeNull();
     expect(greeting(), "nobody is thanked for an answer").toBe("這個問題已經有答案了，謝謝你！");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("要不要保留「客戶代碼」？");
     const options = screen.getAllByTestId<HTMLButtonElement>("reply-option");
@@ -1194,6 +1194,19 @@ describe("an answer that does not go through", () => {
     expect(await unsent()).toBe("你的回覆沒有送出，因為已經有人先回覆了。你填的內容：拿掉欄位我的回答");
     await shown("taken");
     expect(document.querySelector(".ask")!.textContent).not.toContain("先這樣");
+  });
+
+  it("the reply was lost and the owner decided instead, which deleted the answer: nobody claims that it was not sent", async () => {
+    await fillIn();
+    const real = mockApi.answerExternalCard.bind(mockApi);
+    vi.spyOn(mockApi, "answerExternalCard").mockImplementationOnce(async (token, answer) => {
+      await real(token, answer);
+      await mockApi.answerReplyCard("rc-tttttt", { text: "先這樣" });
+      throw new TypeError("the reply was lost");
+    });
+    fireEvent.click(send());
+    expect(await unsent()).toBe("你填的內容：我的回答");
+    await shown("replaced");
   });
 
   it("the card was voided meanwhile", async () => {

@@ -373,7 +373,7 @@ describe("the settled faces", () => {
     }
   });
 
-  it("after someone outside had provided one too: says which state is whose", () => {
+  it("after someone outside had provided one too: reads as the owner's alone", () => {
     const external = { waitingFor: "Amy", allowAttachments: false, answeredTs: 2000, link: null };
     const externalAnswer = { optionIdxs: null, text: "", attachments: [], secretProvided: true };
     for (const [secret, state] of [
@@ -381,10 +381,7 @@ describe("the settled faces", () => {
       [{ state: "retrieved", providedTs: now - 60, retrievedTs: now - 30, expiresTs: null }, "已取得"],
     ] as const) {
       const { container, unmount } = renderAnswered(answered(secret, { external, externalAnswer }));
-      expect([...container.querySelectorAll(".reply-card__answer")].map((row) => row.textContent)).toEqual([
-        "外部回覆已提供",
-        `你的回覆${state}`,
-      ]);
+      expect([...container.querySelectorAll(".reply-card__answer")].map((row) => row.textContent)).toEqual([state]);
       unmount();
     }
   });

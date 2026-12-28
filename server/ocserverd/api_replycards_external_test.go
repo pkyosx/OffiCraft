@@ -977,20 +977,20 @@ func TestExternalCardIsReadThroughItsLink(t *testing.T) {
 
 		reply := apiTestUploadNamed(t, f, "owner.txt", "x")
 		f.mustWrite(t, "PUT", id, "/answer", `{"text":"Monday, see [T-1](/#tasks/T-1)","reply_excerpt":"Which day","attachments":[{"id":"`+reply+`"}]}`)
-		want("handled", said)
+		want("replaced", nil)
 		if status, _ := f.outside(t, "GET", token+"/attachments/"+reply, ""); status != http.StatusNotFound {
 			t.Errorf("the owner's file: want 404, got %d", status)
 		}
 	})
 
-	t.Run("a settled card reads the same whether the owner confirmed the answer, added to it or decided otherwise", func(t *testing.T) {
+	t.Run("a settled card reads the same whether or not the owner added to the answer; once the owner decided otherwise, the answer is gone", func(t *testing.T) {
 		for name, answer := range map[string]func(t *testing.T, f apiTestExternalFixture, token string){
 			"an option": func(t *testing.T, f apiTestExternalFixture, token string) { f.answer(t, token, `{"option_idxs":[1]}`) },
 			"a text":    func(t *testing.T, f apiTestExternalFixture, token string) { f.answer(t, token, `{"text":"Friday"}`) },
 			"a secret":  func(t *testing.T, f apiTestExternalFixture, token string) { f.provide(t, token, "dummy-outside-key") },
 		} {
 			f := newAPITestExternalFixture(t)
-			read := func(settle func(id string)) string {
+			read := func(state string, settle func(id string)) string {
 				t.Helper()
 				question := apiTestAskBody
 				if name == "a secret" {
@@ -1002,8 +1002,8 @@ func TestExternalCardIsReadThroughItsLink(t *testing.T) {
 				f.setVersion(t, id, 1700000000)
 				settle(id)
 				rec := apiRequest(t, f.h, "GET", "/api/external-cards/"+token, "", "")
-				if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"state":"handled"`) {
-					t.Fatalf("%s: got %d %s", name, rec.Code, rec.Body)
+				if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"state":"`+state+`"`) {
+					t.Fatalf("%s: got %d %s, want %s", name, rec.Code, rec.Body, state)
 				}
 				return rec.Body.String()
 			}
@@ -1011,11 +1011,11 @@ func TestExternalCardIsReadThroughItsLink(t *testing.T) {
 			if name == "a secret" {
 				decide = func(id string) { f.mustWrite(t, "POST", id, "/secret", `{"value":"dummy-owner-key"}`) }
 			}
-			confirmed, decided := read(func(id string) { f.confirm(t, id) }), read(decide)
-			if confirmed != decided {
-				t.Errorf("%s: confirmed reads %s, decided otherwise reads %s", name, confirmed, decided)
+			confirmed := read("handled", func(id string) { f.confirm(t, id) })
+			if decided := read("replaced", decide); !strings.Contains(decided, `"external_answer":null`) || strings.Contains(decided, "1700000000") {
+				t.Errorf("%s: decided otherwise reads %s", name, decided)
 			}
-			if added := read(func(id string) { f.approveWith(t, id, `,"text":"my addition"`) }); added != confirmed {
+			if added := read("handled", func(id string) { f.approveWith(t, id, `,"text":"my addition"`) }); added != confirmed {
 				t.Errorf("%s: confirmed reads %s, added to reads %s", name, confirmed, added)
 			}
 		}
@@ -1038,9 +1038,9 @@ func TestExternalCardIsReadThroughItsLink(t *testing.T) {
 			outsideFirst bool
 			ways         []way
 		}{
-			"handled": {true, []way{{"the owner writes a text", text, false}, {"the owner confirms", confirm, true},
-				{"the owner gives a value", ownValue, true}}},
-			"taken": {false, []way{{"the owner writes a text", text, false}, {"the owner gives a value", ownValue, true}}},
+			"handled":  {true, []way{{"the owner confirms", confirm, true}}},
+			"replaced": {true, []way{{"the owner writes a text", text, false}, {"the owner gives a value", ownValue, true}}},
+			"taken":    {false, []way{{"the owner writes a text", text, false}, {"the owner gives a value", ownValue, true}}},
 		} {
 			for end, run := range map[string]func(t *testing.T, f apiTestExternalFixture){
 				"the task ended": func(t *testing.T, f apiTestExternalFixture) {
@@ -1671,8 +1671,13 @@ func TestExternalAnswerIsChangedUntilTheOwnerSettlesIt(t *testing.T) {
 			body := `{"text":"Monday","replaces":` + f.version(t, id) + `}`
 			c.settle(t, f, id)
 			wantRefused(t, f, token, body, c.status, c.message)
-			if got := f.card(t, id, f.owner)["external_answer"].(map[string]any)["text"]; got != "Friday" {
-				t.Errorf("%s: text = %q", name, got)
+			want := any("Friday")
+			if name == "decided anew" {
+				want = nil
+			}
+			outside, _ := f.card(t, id, f.owner)["external_answer"].(map[string]any)
+			if got := outside["text"]; got != want {
+				t.Errorf("%s: text = %v, want %v", name, got, want)
 			}
 		}
 	})
@@ -2617,7 +2622,7 @@ func TestTheOwnerAddsToTheAnswerHeConfirms(t *testing.T) {
 }
 
 func TestOwnerAnswersAnExternalCard(t *testing.T) {
-	wantOwnersOnly := func(t *testing.T, f apiTestExternalFixture, id, text string, outsideAnswered bool) {
+	wantOwnersOnly := func(t *testing.T, f apiTestExternalFixture, id, text string) {
 		t.Helper()
 		for name, reader := range map[string]string{"author": f.kip,
 			"admin agent": apiTestPrincipalToken(t, f.api, f.d, principalAdminAgent, "admin")} {
@@ -2632,8 +2637,8 @@ func TestOwnerAnswersAnExternalCard(t *testing.T) {
 				}
 			}
 		}
-		if _, present := f.card(t, id, f.owner)["external_answer"]; present != outsideAnswered {
-			t.Errorf("the owner reads the outside answer = %v, want %v", present, outsideAnswered)
+		if got, present := f.card(t, id, f.owner)["external_answer"]; present {
+			t.Errorf("the owner still reads the outside answer: %v", got)
 		}
 		snap, err := f.api.resumeSnapshotParts("kip", true)
 		if err != nil {
@@ -2669,6 +2674,18 @@ func TestOwnerAnswersAnExternalCard(t *testing.T) {
 			f.upload(t, f.link(t, id), `{"option_idxs":[1],"text":"client list"}`, apiTestOutsideFile{"price-list.pdf", "%PDF"})
 			file := f.card(t, id, f.owner)["external_answer"].(map[string]any)["attachments"].([]any)[0].(map[string]any)["id"].(string)
 			answerInstead(f, id)
+			var optionIdxs, text, files string
+			var answered, confirmed bool
+			if err := f.d.wdb.QueryRow(`SELECT external_answer_option_idxs, external_answer_text, external_answer_attachments,
+				external_answered_ts > 0, external_confirmed_ts > 0 FROM reply_card WHERE id = ?`, id).Scan(&optionIdxs, &text, &files, &answered, &confirmed); err != nil {
+				t.Fatal(err)
+			}
+			if optionIdxs != "[]" || text != "" || files != "[]" || !answered || confirmed {
+				t.Errorf("%s: stored %s %q %s, answered %v, confirmed %v; want only that there was an answer", name, optionIdxs, text, files, answered, confirmed)
+			}
+			if rec := apiRequest(t, f.h, "GET", "/api/chat/attachment/"+file, f.owner, ""); rec.Code != http.StatusNotFound {
+				t.Errorf("%s: the outside person's file: want 404, got %d", name, rec.Code)
+			}
 			for reader, credential := range map[string]string{"author": f.kip, "bystander": f.mira,
 				"admin agent": apiTestPrincipalToken(t, f.api, f.d, principalAdminAgent, "admin")} {
 				link := any(apiAnyString)
@@ -2702,7 +2719,7 @@ func TestOwnerAnswersAnExternalCard(t *testing.T) {
 		f := newAPITestExternalFixture(t)
 		id := f.openBound(t)
 		f.mustWrite(t, "POST", id, "/answer", `{"text":"Friday, said on Slack"}`)
-		wantOwnersOnly(t, f, id, "Friday, said on Slack", false)
+		wantOwnersOnly(t, f, id, "Friday, said on Slack")
 	})
 
 	t.Run("instead of confirming", func(t *testing.T) {
@@ -2710,7 +2727,7 @@ func TestOwnerAnswersAnExternalCard(t *testing.T) {
 		id := f.openBound(t)
 		f.answer(t, f.link(t, id), `{"text":"`+apiTestOutsideWords+`"}`)
 		f.mustWrite(t, "POST", id, "/answer", `{"text":"Monday"}`)
-		wantOwnersOnly(t, f, id, "Monday", true)
+		wantOwnersOnly(t, f, id, "Monday")
 	})
 
 	t.Run("after confirming", func(t *testing.T) {
@@ -2718,7 +2735,7 @@ func TestOwnerAnswersAnExternalCard(t *testing.T) {
 		id := f.openBound(t)
 		f.settle(t, id, `{"text":"`+apiTestOutsideWords+`"}`)
 		f.mustWrite(t, "PUT", id, "/answer", `{"text":"Monday"}`)
-		wantOwnersOnly(t, f, id, "Monday", true)
+		wantOwnersOnly(t, f, id, "Monday")
 	})
 }
 
@@ -2906,8 +2923,8 @@ func TestHandleProvideExternalSecretApiExternalCardsTokenSecretPost(t *testing.T
 			t.Error("the author still learns that the outside person provided a value")
 		}
 		_, seen := f.outside(t, "GET", token, "")
-		apiWantValue(t, "external_answer", seen["external_answer"], provided)
-		apiWantValue(t, "state", seen["state"], "handled")
+		apiWantValue(t, "external_answer", seen["external_answer"], nil)
+		apiWantValue(t, "state", seen["state"], "replaced")
 	})
 
 	t.Run("a value that cannot be taken is refused without repeating it", func(t *testing.T) {

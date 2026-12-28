@@ -110,7 +110,8 @@ async function readView(token: string, refused: Refusal | null, formOnScreen: bo
 /** What to say about a refused answer once the card is read. */
 function unsentOf(card: ExternalCardView, refused: Refusal, formOnScreen: boolean): Unsent | undefined {
   const { sent, words, leftOut, mayHaveLanded, replaces } = refused;
-  if (card.state === "closed") return unsentUnread(refused);
+  // A deleted answer cannot say whether it was the one that was sent.
+  if (card.state === "closed" || (card.state === "replaced" && mayHaveLanded)) return unsentUnread(refused);
   const stored = card.externalAnswer;
   // The very answer that was being changed is not the one that was sent, however
   // alike the two are.
@@ -300,6 +301,10 @@ function AskBackdrop({ theme }: { theme: AskPageTheme | null }) {
   );
 }
 
+/** The owner decided, and there is no answer of the reader's to show: none was given, or the
+ * owner's own replaced and deleted it. */
+const WITHOUT_THEIR_ANSWER: ReadonlySet<ExternalCardView["state"]> = new Set(["taken", "replaced"]);
+
 /** The octopus greeting the reader, and thanking them after the answer: where the
  * card stands has its own place, on the card (AskStatus). */
 function AskHost({ card, unsent }: { card: ExternalCardView; unsent?: Unsent }) {
@@ -310,7 +315,7 @@ function AskHost({ card, unsent }: { card: ExternalCardView; unsent?: Unsent }) 
     <div className="ask__host">
       <img src="/logo.svg" alt="" width={70} height={70} />
       <p className="ask__bubble" data-testid="ask-greeting">
-        {card.state === "open" ? t.ask.greeting : card.state === "taken" ? t.ask.takenGreeting : t.ask.thanks}
+        {card.state === "open" ? t.ask.greeting : WITHOUT_THEIR_ANSWER.has(card.state) ? t.ask.takenGreeting : t.ask.thanks}
       </p>
     </div>
   );
@@ -324,7 +329,10 @@ function AskStatus({ state, changed }: { state: ExternalCardView["state"]; chang
       ? [PencilIcon, t.ask.statusOpen]
       : state === "review"
         ? [ClockIcon, changed ? t.ask.statusChanged : t.ask.statusReview]
-        : [CircleCheckIcon, state === "taken" ? t.ask.statusTaken : t.ask.statusHandled];
+        : [
+            CircleCheckIcon,
+            state === "taken" ? t.ask.statusTaken : state === "replaced" ? t.ask.statusReplaced : t.ask.statusHandled,
+          ];
   return (
     <p className="ask__status" role="status" data-testid="ask-status">
       <Icon size={15} />
@@ -436,7 +444,7 @@ function AskCard({
             if (mayHaveLanded) onReread();
           }}
         />
-      ) : card.state === "taken" ? (
+      ) : WITHOUT_THEIR_ANSWER.has(card.state) ? (
         <ReplyOptionChips card={card} pickable={false} />
       ) : (
         <>

@@ -918,6 +918,7 @@ func (s *apiServer) settleReplyCardOn(
 		if cur == nil {
 			return refuseInTx(http.StatusNotFound, "reply card '"+cardID+"' not found")
 		}
+		before := *cur
 		wasWaiting := cur.Status == replyCardStatusWaiting
 		if err := settle(tx, cur, func(id string) (*Task, error) { return getTaskOn(tx, id) }); err != nil {
 			return err
@@ -928,8 +929,15 @@ func (s *apiServer) settleReplyCardOn(
 				return err
 			}
 		}
+		if externalAnswerDropped(*cur) {
+			dropExternalAnswer(cur)
+		}
 		settled = *cur
-		return putReplyCardWithStepAndTaskOn(tx, *cur, atts, rel.step, rel.task)
+		if err := putReplyCardWithStepAndTaskOn(tx, *cur, atts, rel.step, rel.task); err != nil {
+			return err
+		}
+		_, err = collectOrphanBlobs(tx, droppedExternalFiles(before, *cur))
+		return err
 	})
 	return settled, rel, err
 }

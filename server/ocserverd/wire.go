@@ -1153,7 +1153,7 @@ type replyCardExternalAnswerBriefDTO struct {
 
 // externalCardDTO is what an anonymous link holder reads. 🔴 Every field added
 // here is public: no external_waiting_for, task, member or owner name, and nothing that
-// tells whether the owner confirmed the answer or decided otherwise.
+// tells what the owner decided instead, or that he added to the answer.
 type externalCardDTO struct {
 	State        string                      `json:"state"`
 	Kind         string                      `json:"kind"`

@@ -72,6 +72,11 @@ export function secretLapsed(
   return card?.kind === "secret" && card.status === "expired" && card.answeredTs !== null;
 }
 
+/** The answer is the owner's own, not an external one he confirmed. */
+function ownerDecided(receipt: ReplyCardWriteReceipt): boolean {
+  return receipt.answer !== null && !receipt.ownerAdded;
+}
+
 /** `before` (the card on screen, read from the server) with ONLY the transition
  * the write just performed folded in. */
 export function mergeReplyCardWrite(
@@ -85,6 +90,8 @@ export function mergeReplyCardWrite(
     answeredTs: receipt.answeredTs,
     expiredTs: receipt.expiredTs,
     ...externalAfterWrite(before, receipt),
+    // The owner's own answer deletes the external one.
+    ...(before.externalAnswer && ownerDecided(receipt) ? { externalAnswer: null } : {}),
     ...(before.secret ? { secret: secretAfterWrite(before.secret, receipt, before.externalAnswer) } : {}),
   };
 }
@@ -147,7 +154,7 @@ export function mergeReplyCardRowWrite(
     expiredTs: receipt.expiredTs,
     // Answering or expiring clears a snooze server-side.
     snoozedUntilTs: null,
-    ownerAnswered: receipt.answer !== null && !receipt.ownerAdded,
+    ownerAnswered: ownerDecided(receipt),
     ...externalAfterWrite(before, receipt),
     ...(before.secret ? { secret: secretAfterWrite(before.secret, receipt) } : {}),
   };

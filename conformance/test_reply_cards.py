@@ -1438,8 +1438,7 @@ def test_external_answer_reaches_members_only_once_confirmed(client, owner_token
     assert card["status"] == "answered" and card["answer"] is None, card
     assert card["external_answer"]["text"] == said and card["external_answer"]["notice"], card
     assert "notice" not in card["external"], card
-    confirmed = client.get(f"/api/external-cards/{token}")
-    shown = confirmed.json()
+    shown = client.get(f"/api/external-cards/{token}").json()
     assert shown["state"] == "handled" and shown["external_answer"]["text"] == said, shown
 
     r = client.put(
@@ -1452,8 +1451,9 @@ def test_external_answer_reaches_members_only_once_confirmed(client, owner_token
     assert "That person had answered too, and the Owner did not use it." in card["external"]["notice"], card
     for path in (f"/api/reply-cards/{card_id}", "/api/reply-cards?status=answered"):
         assert said not in client.get(path, headers=_auth(asker.token)).text
-    decided = client.get(f"/api/external-cards/{token}")
-    assert decided.content == confirmed.content
+    assert "external_answer" not in _get_card(client, owner_token, card_id)
+    decided = client.get(f"/api/external-cards/{token}").json()
+    assert decided == {**shown, "state": "replaced", "external_answer": None}, decided
 
 
 def test_the_owner_adds_to_the_outside_answer_he_confirms(client, owner_token, asker):

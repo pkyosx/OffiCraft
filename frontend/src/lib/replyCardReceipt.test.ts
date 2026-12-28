@@ -142,7 +142,8 @@ describe("an external card's own transitions", () => {
     expect(renamed.external).toEqual({ ...external, waitingFor: "Bo", ownerAdded: true });
 
     const instead = receipt({ answer: { optionIdxs: [0], text: "", attachments: [] } });
-    expect(mergeReplyCardWrite(merged, instead).external).toEqual(external);
+    expect(merged.externalAnswer).toEqual(provided);
+    expect(mergeReplyCardWrite(merged, instead)).toMatchObject({ external, externalAnswer: null });
     expect(mergeReplyCardRowWrite(settledRow, instead)).toMatchObject({ ownerAnswered: true, external });
   });
 

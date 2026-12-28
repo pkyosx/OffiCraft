@@ -827,7 +827,9 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     swapBy("另行決定");
     fireEvent.click(screen.getAllByTestId("reply-option")[0]);
     await waitFor(async () => expect((await stored()).answer?.optionIdxs).toEqual([0]));
-    expect((await stored()).externalAnswer).toEqual(words());
+    expect((await stored()).externalAnswer).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId("external-override")).toBeNull());
+    expect(screen.queryByTestId("external-answer"), "settled, it shows the owner's answer alone").toBeNull();
   });
 
   it("a secret they provided is masked, the eye shows and hides it, and approving the card takes it away", async () => {
@@ -862,10 +864,10 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     expect(screen.queryByTestId("external-secret-toggle")).toBeNull();
   });
 
-  it("a confirmed answer reads 外部回覆; one the owner replaced shows both, with 重新決定 still there", async () => {
+  it("an answer the owner replaced shows his alone, with 重新決定 still there", async () => {
     injectConfirmed({ answer: { optionIdxs: [0], text: "", attachments: [] } });
     await open("answered");
-    expect(answerText()).toBe("外部回覆拿掉欄位");
+    expect(screen.queryByTestId("external-answer")).toBeNull();
     expect(screen.getByTestId("final-answer").textContent).toBe("你選的AI 建議保留欄位");
     fireEvent.click(screen.getByText("查看當初選項"));
     expect(button("重新決定")).toBeTruthy();

@@ -230,11 +230,12 @@ func (e ExternalCardDTOSelectMode) Valid() bool {
 
 // Defines values for ExternalCardDTOState.
 const (
-	ExternalCardDTOStateClosed  ExternalCardDTOState = "closed"
-	ExternalCardDTOStateHandled ExternalCardDTOState = "handled"
-	ExternalCardDTOStateOpen    ExternalCardDTOState = "open"
-	ExternalCardDTOStateReview  ExternalCardDTOState = "review"
-	ExternalCardDTOStateTaken   ExternalCardDTOState = "taken"
+	ExternalCardDTOStateClosed   ExternalCardDTOState = "closed"
+	ExternalCardDTOStateHandled  ExternalCardDTOState = "handled"
+	ExternalCardDTOStateOpen     ExternalCardDTOState = "open"
+	ExternalCardDTOStateReplaced ExternalCardDTOState = "replaced"
+	ExternalCardDTOStateReview   ExternalCardDTOState = "review"
+	ExternalCardDTOStateTaken    ExternalCardDTOState = "taken"
 )
 
 // Valid indicates whether the value is a known member of the ExternalCardDTOState enum.
@@ -245,6 +246,8 @@ func (e ExternalCardDTOState) Valid() bool {
 	case ExternalCardDTOStateHandled:
 		return true
 	case ExternalCardDTOStateOpen:
+		return true
+	case ExternalCardDTOStateReplaced:
 		return true
 	case ExternalCardDTOStateReview:
 		return true
@@ -2489,7 +2492,7 @@ type ExternalCardCustomThemeDTO struct {
 // ExternalCardCustomThemeDTOBackgroundMode defines model for ExternalCardCustomThemeDTO.BackgroundMode.
 type ExternalCardCustomThemeDTOBackgroundMode string
 
-// ExternalCardDTO What the holder of a link sees. “state“: “open“ (can be answered), “review“ (answered through the link, not settled yet; the answer can still be changed), “handled“ (answered through the link and settled), “taken“ (the owner answered first; the content without any answer), “closed“ (voided before it was answered, as a card still waiting is when its task closes; no content). The holder reads only what was answered through the link: nothing here says whether the owner confirmed that answer or decided otherwise, or when. It never carries the member's name, whom the card waits for, the task or the owner's answer.
+// ExternalCardDTO What the holder of a link sees. “state“: “open“ (can be answered), “review“ (answered through the link, not settled yet; the answer can still be changed), “handled“ (answered through the link, and the owner confirmed that answer), “replaced“ (answered through the link, but the owner decided instead; that answer is deleted, so the content comes without any answer), “taken“ (the owner answered first; the content without any answer), “closed“ (voided before it was answered, as a card still waiting is when its task closes; no content). The holder reads only what was answered through the link: nothing here says whether the owner added to a confirmed answer, what the owner decided instead, or when. It never carries the member's name, whom the card waits for, the task or the owner's answer.
 type ExternalCardDTO struct {
 	// AttachmentLimits How much may be attached to the answer; ``null`` when nothing may be, or when the card is neither ``open`` nor in ``review``.
 	AttachmentLimits *ExternalCardAttachmentLimitsDTO `json:"attachment_limits,omitempty"`
@@ -2498,7 +2501,7 @@ type ExternalCardDTO struct {
 	// Body Markdown. Links to this station are shown as text, in ``summary`` too.
 	Body *string `json:"body,omitempty"`
 
-	// ExternalAnswer What was answered through the link; ``null`` when nothing was.
+	// ExternalAnswer What was answered through the link; ``null`` when nothing was, or when ``state`` is ``replaced``.
 	ExternalAnswer *ExternalCardAnswerDTO `json:"external_answer,omitempty"`
 	Kind           ExternalCardDTOKind    `json:"kind"`
 

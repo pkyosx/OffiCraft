@@ -87,7 +87,7 @@ import { ExternalAnswerRow } from "./ReplyCardExternal";
 import { ExpireActionIcon } from "./replyCardActionIcons";
 import { CopyIdChip } from "./IdChips";
 import { TaskDueChip, TaskIdChip, TaskPriorityBadge } from "./TaskChips";
-import { ownerAdditionOf, ownerAnswerOf } from "../lib/externalCard";
+import { ownerAdditionOf, ownerAnswerOf, standingExternalAnswer } from "../lib/externalCard";
 import { effectiveLeadMinutes } from "../lib/dueDate";
 import { TERMINAL_TASK_STATUSES } from "../lib/taskStatus";
 import { CurrentTaskTitle } from "./CurrentTaskTitle";
@@ -1468,19 +1468,14 @@ export function ReplyCardExpiredBody({ card }: { card: ReplyCard }) {
 /** A secret card holding (or having held) a value, opened: its state only,
  * no timestamp, by owner ruling. Collapsed it reads as any answered card. A value
  * from outside wears that person's tag, with what the owner added under it; one the
- * owner gave instead stands under their answer, tagged as the owner's. */
+ * owner gave instead stands alone, as on an ordinary card. */
 function ReplyCardSecretValueFace({ card, secret }: { card: ReplyCard; secret: ReplyCardSecretView }) {
   const { t } = useI18n();
-  const external = card.externalAnswer;
-  const ownersValue = ownerAnswerOf(card) !== null;
   return (
     <>
-      {external && ownersValue && <ExternalAnswerRow card={card} answer={external} />}
       <div className="reply-card__answer" data-testid="secret-face" data-secret-state={secret.state}>
-        {external && (
-          <span className="reply-tag reply-tag--pick">
-            {ownersValue ? t.replies.ownSecretTag : t.replies.externalAnswerTag}
-          </span>
+        {standingExternalAnswer(card) && (
+          <span className="reply-tag reply-tag--pick">{t.replies.externalAnswerTag}</span>
         )}
         <span className="reply-tag reply-tag--answered" data-testid="secret-tag">
           {secret.state === "retrieved" ? t.replies.secretRetrievedTag : t.replies.secretProvidedTag}
@@ -1529,8 +1524,8 @@ function ReplyCardStandingAnswer({
   const [editing, setEditing] = useState(() => hasComposedAnswer(draftKey));
 
   const ans = ownerAnswerOf(card);
-  const externalAnswer = card.externalAnswer;
-  // A confirmed external answer stands until the owner gives his own.
+  // A confirmed external answer stands until the owner gives his own, which deletes it.
+  const externalAnswer = standingExternalAnswer(card);
   const optionIdxs = (ans ?? externalAnswer)?.optionIdxs ?? [];
   // What 重新決定 has staged. Seeded from the standing answer when edit mode
   // opens, so "change one of my three picks" does not start from nothing.
@@ -1600,7 +1595,7 @@ function ReplyCardStandingAnswer({
       {/* An answer may carry SEVERAL options AND typed text — all of them
        * render; showing only the first would silently drop the rest of the
        * decision. */}
-      {(ans || !externalAnswer) && (
+      {!externalAnswer && (
         <ReplyAnswerRow
           card={card}
           tag={t.replies.yourPick}

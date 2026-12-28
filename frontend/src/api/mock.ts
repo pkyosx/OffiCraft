@@ -1981,7 +1981,8 @@ function mockExternalCardByToken(token: string, path: string): ReplyCard {
 
 function mockExternalState(card: ReplyCard): ExternalCardView["state"] {
   if (!mockLinkWorks(card)) return "closed";
-  if (card.status !== "waiting") return card.externalAnswer ? "handled" : "taken";
+  if (card.status !== "waiting")
+    return card.externalAnswer ? "handled" : card.external?.answeredTs != null ? "replaced" : "taken";
   return card.externalAnswer ? "review" : "open";
 }
 
@@ -5774,6 +5775,7 @@ const mockApiImpl = {
     card.status = "answered";
     card.answeredTs = stamp / 1000;
     card.answer = stored;
+    if (card.externalAnswer) card.externalAnswer = null;
     card.snoozedUntilTs = null;
     if (card.secret) card.secret = { ...card.secret, state: "replied" };
     emitTopic("reply_card");
@@ -5808,6 +5810,7 @@ const mockApiImpl = {
     card.answeredTs = Date.now() / 1000;
     card.answer = stored;
     delete card.external?.ownerAdded;
+    if (card.externalAnswer) card.externalAnswer = null;
     emitTopic("reply_card");
     return mockReplyCardWriteReceipt(card);
   },
@@ -5886,6 +5889,7 @@ const mockApiImpl = {
     card.answeredTs = now;
     card.answer = { optionIdxs: null, text: "", attachments: [] };
     card.snoozedUntilTs = null;
+    if (card.externalAnswer) card.externalAnswer = null;
     card.secret = {
       state: "provided",
       providedTs: now,

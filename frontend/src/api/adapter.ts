@@ -474,10 +474,10 @@ export interface ExternalCardLookView {
 
 /** A card as the holder of its link reads it (wire `ExternalCardDTO`). `review`:
  * answered through the link, not settled yet, so the answer can still be changed; `handled`: answered through the
- * link and settled; `taken`: the owner answered first. A `taken` or `closed` card
- * carries no content. */
+ * link, and the owner confirmed it; `replaced`: answered through the link, but the owner decided
+ * instead, which deleted that answer; `taken`: the owner answered first. */
 export interface ExternalCardView {
-  state: "open" | "review" | "handled" | "taken" | "closed";
+  state: "open" | "review" | "handled" | "replaced" | "taken" | "closed";
   kind: ReplyCard["kind"];
   summary: string;
   body: string;
