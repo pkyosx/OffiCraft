@@ -71,13 +71,6 @@
   font-size: 12.5px;
   color: var(--color-text-muted);
 }
-.reminders__text {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  line-clamp: 4;
-  overflow: hidden;
-}
 .reminders__date {
   position: relative;
   box-sizing: border-box;

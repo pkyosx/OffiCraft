@@ -799,6 +799,13 @@ const REGISTRY = [
       "re-reads on its source's delta (`chat_suggested_reply`, `task_manual_suggested_reply`); global, not per conversation, and the callback only starts a read. The unsubscribe runs on unmount.",
   },
   {
+    file: "components/ClampedText.tsx",
+    kind: "Observer",
+    count: 1,
+    verdict:
+      "a reminder's text watching its own box in the reminder list. It writes only this component's own two flags (does the text overflow, is it open), measured from its own node as it is now, so a late callback cannot show another room's text. Disconnected in the same effect's cleanup when the text changes or the row goes",
+  },
+  {
     file: "components/ReminderList.tsx",
     kind: "await",
     count: 2,

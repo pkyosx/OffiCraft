@@ -11,11 +11,29 @@ async function expectInside(inner: Locator, outer: Locator) {
   }
 }
 
+/** A long reminder opens to its last line and closes again; a short one has no
+ * button. */
+async function expectLongTextOpens(list: Locator) {
+  const row = (i: number) => list.getByTestId("reminder-row").nth(i);
+  await expect(row(0).getByTestId("reminder-text-toggle")).toHaveCount(0);
+  const text = row(2).getByTestId("reminder-text-body");
+  const toggle = row(2).getByTestId("reminder-text-toggle");
+  const hidden = () => text.evaluate((el) => el.scrollHeight - el.clientHeight);
+  const closed = (await text.boundingBox())!.height;
+  expect(await hidden()).toBeGreaterThan(1);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(await hidden()).toBeLessThanOrEqual(1);
+  await expectInside(row(2).locator("*"), list);
+  await toggle.click();
+  expect((await text.boundingBox())!.height).toBe(closed);
+}
+
 /** Every row and the form stay inside the list, and nothing scrolls sideways. */
 async function expectListFits(list: Locator) {
   const body = list.locator(".reminders__body");
   await expect(list.getByTestId("reminder-row")).toHaveCount(4);
-  await expectInside(list.locator(".mp-schedmsg__row, .mp-schedmsg__row *:not(.reminders__text)"), list);
+  await expectInside(list.locator(".mp-schedmsg__row, .mp-schedmsg__row *"), list);
   const heads = await list
     .locator(".mp-schedmsg__rowhead")
     .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
@@ -39,6 +57,7 @@ for (const width of [320, 390, 1440]) {
         const title = (await task.locator(".reminders__task-title").boundingBox())!;
         expect(title.x, "the title follows the number on one line").toBeGreaterThanOrEqual(chip.x + chip.width);
         expect(title.height).toBeLessThan(chip.height * 1.5);
+        await expectLongTextOpens(panel);
         await expectListFits(panel);
         const room = (await cmp.getByTestId("host").or(cmp).first().boundingBox())!;
         const box = (await panel.boundingBox())!;
@@ -64,6 +83,7 @@ for (const width of [320, 390, 1440]) {
           return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + 20));
         });
         expect(onTop).toBe(true);
+        await expectLongTextOpens(pop);
         await expectListFits(pop);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       });
