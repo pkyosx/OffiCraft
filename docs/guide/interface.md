@@ -354,7 +354,7 @@ Chat attachments, task artifacts, files in the Collection, and their earlier ver
 - **Deleting a file** — The trash can in the title bar ("Delete file") deletes the open file from chats, reply cards and tasks. It first lists every place where the file appears, and you confirm there. Files can also be deleted from "Files & images" in a chat. Only you and the assistant can delete files.
   - Everywhere the file appeared, its name stays with the note "File deleted"; nobody can open or download it, and its share links stop working. Message texts, cards and tasks do not change.
   - For 7 days the note has a "Restore" button and says before which day to use it. Restoring brings the file back everywhere, and its share links work again. After 7 days the content is gone for good.
-  - A file in the Collection, or in one of its earlier versions, is not deleted this way: delete it on the Collection page. When you delete several files at once, the others are still deleted. Either all of them are deleted or, if something goes wrong, none.
+  - A file in the Collection, or in one of its earlier versions, is not deleted this way: delete it on the Collection page first, then delete it here. When you delete several files at once, the others are still deleted. Either all of them are deleted or, if something goes wrong, none.
   - Copies that someone already downloaded are not deleted.
 
 ## Document comments
@@ -560,7 +560,7 @@ Files and links in "Collection" do not belong to any task, and every member can 
 
 **Only the most recent few old versions are kept.** When a new version is saved, the oldest one is permanently discarded.
 
-Files opened from the Collection have no "Delete file" button in the viewer; they are deleted here.
+Files opened from the Collection have no "Delete file" button in the viewer; they are deleted here. If the file was also sent in a chat, or is on a card or a task, it stays there until you delete it there too.
 
 **The trash can in the list (Delete permanently) cannot be undone**: only you can see this button. The file and all its versions are deleted. Places in task manuals or tasks that reference this ID are not updated automatically, and will no longer find the file.
 
