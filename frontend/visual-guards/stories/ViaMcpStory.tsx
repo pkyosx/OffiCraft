@@ -44,7 +44,7 @@ const card: ReplyCard = {
   id: "rc-1a2b3c", from: PEER, kind: "decision", summary: "明天的會議要改到下午三點嗎？", body: "",
   options: [{ text: "改到下午三點", aiPick: true }, { text: "維持原本時間", aiPick: false }],
   selectMode: "single", status: "answered", attachments: [], createdTs: TS, answeredTs: TS + 30, chatMessageId: "card",
-  answer: { optionIdxs: [0], text: "", attachments: [], answeredVia: "Claude" },
+  answer: { optionIdxs: [0], text: "", attachments: [], answeredVia: LONG_NAME },
 } as ReplyCard;
 
 api.listChat = async () => log;

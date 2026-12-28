@@ -4,6 +4,7 @@
   max-width: 100%;
   font-size: 11px;
   line-height: 1.3;
+  color: var(--color-text-muted);
   /* Not part of what was said: selecting the text leaves it out. */
   -webkit-user-select: none;
   user-select: none;
@@ -36,9 +37,6 @@
   outline: 2px solid var(--color-accent);
   outline-offset: 1px;
 }
-.chat__msg-bubble > .via-mcp {
-  color: color-mix(in srgb, var(--chat-bubble-ink) 70%, transparent);
-}
 /* Closer to the text than the bubble's own gap. */
 .chat__msg-bubble > .via-mcp:has(+ .chat__msg-text) {
   margin-bottom: -5px;
@@ -46,5 +44,4 @@
 .reply-card__answer > .via-mcp {
   flex: 0 0 100%;
   margin-bottom: -3px;
-  color: var(--color-text-muted);
 }

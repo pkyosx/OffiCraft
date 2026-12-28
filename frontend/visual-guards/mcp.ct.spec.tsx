@@ -109,8 +109,18 @@ for (const width of [320, 390, 1440]) {
         const [typed, sent] = [await box(bubble("typed").locator(".chat__msg-text")), await box(bubble("text").locator(".chat__msg-text"))];
         near(sent.width, typed.width, 0.5, "same width as typed");
         near(sent.bottom - sent.top, typed.bottom - typed.top, 0.5, "wraps as typed");
-        const cut = await mark("long-name").locator(".via-mcp__name").evaluate((el) => el.scrollWidth > el.clientWidth);
-        expect(cut, "a long name is cut on a phone only").toBe(width < 720);
+        const isCut = (m: Locator) => m.locator(".via-mcp__name").evaluate((el) => el.scrollWidth > el.clientWidth);
+        expect(await isCut(mark("long-name")), "a long name is cut on a phone only").toBe(width < 720);
+        near((await box(mark("long-name").locator("svg"))).width, 13, 0.5, "the robot keeps its size beside a long name");
+        const selected = await bubble("text").evaluate((el) => {
+          getSelection()!.selectAllChildren(el);
+          const text = getSelection()!.toString().trim();
+          getSelection()!.removeAllRanges();
+          return text;
+        });
+        expect(selected, "selecting the message leaves the name out").toBe((await bubble("typed").innerText()).trim());
+
+        await expect(page.locator("[data-msg-id='unread'] .chat__msg-read")).toHaveCount(0);
 
         await bubble("link").scrollIntoViewIfNeeded();
         const link = await box(bubble("link").locator("a"));
@@ -126,8 +136,11 @@ for (const width of [320, 390, 1440]) {
         expect(name.top).toBeGreaterThanOrEqual(a.top);
         expect(name.bottom, "the name is on its own line above the answer").toBeLessThanOrEqual(pick.top);
         near(name.left, pick.left, 0.5, "name and answer line up");
+        expect(name.right, "a long name stays inside the answer's box").toBeLessThanOrEqual(a.right - 13);
+        expect(await isCut(answer.getByTestId("via-mcp")), "cut on a phone only").toBe(width < 720);
+        near((await box(answer.locator(".via-mcp__hint > svg"))).width, 13, 0.5, "the robot keeps its size");
         await answer.getByTestId("via-mcp").click();
-        await expect(page.getByRole("tooltip")).toHaveText(language === "zh" ? "透過 Claude（MCP）回答" : "Answered through Claude (MCP)");
+        await expect(page.getByRole("tooltip")).toHaveText(language === "zh" ? "透過 Seth's second Claude on the office laptop（MCP）回答" : "Answered through Seth's second Claude on the office laptop (MCP)");
         expect(await overflow(page)).toBe(0);
       });
     });
