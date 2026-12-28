@@ -3709,7 +3709,7 @@ function mockDeletionBar(p: MockAttachmentPlaces): { reason: string; reasonText:
   if (p.inCollection) {
     return {
       reason: "collection",
-      reasonText: `attachment '${p.id}' is in Collection: the owner can delete it there`,
+      reasonText: `attachment '${p.id}' is in Collection: the owner must delete it there first, then it can be deleted here`,
     };
   }
   if (!p.known) return { reason: "not_found", reasonText: `attachment '${p.id}' not found` };

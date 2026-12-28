@@ -145,8 +145,8 @@ describe("mock attachments", () => {
     ).toEqual([
       409,
       "nothing was deleted: " +
-        "attachment 'att-5d0c11a2b3c4' is in Collection: the owner can delete it there; " +
-        "attachment 'att-5d0c11a2b3b0' is in Collection: the owner can delete it there; " +
+        "attachment 'att-5d0c11a2b3c4' is in Collection: the owner must delete it there first, then it can be deleted here; " +
+        "attachment 'att-5d0c11a2b3b0' is in Collection: the owner must delete it there first, then it can be deleted here; " +
         "attachment 'ava-1' is an avatar: it is changed in the avatar settings; " +
         "attachment 'att-none' not found",
     ]);

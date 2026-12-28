@@ -5192,7 +5192,7 @@
       "name": "list_attachment_uses"
     },
     {
-      "description": "Delete files everywhere they appear. Messages, cards and tasks keep the file name, marked as deleted; nobody can open the file, and its share links stop working. restore_attachments undoes it for 7 days, then the content is gone for good. All or nothing: one id that cannot be deleted refuses the call. For a file in Collection, ask the owner to delete it there.",
+      "description": "Delete files everywhere they appear. Messages, cards and tasks keep the file name, marked as deleted; nobody can open the file, and its share links stop working. restore_attachments undoes it for 7 days, then the content is gone for good. All or nothing: one id that cannot be deleted refuses the call. For a file in Collection, ask the owner to delete it there first, then call this again.",
       "inputSchema": {
         "properties": {
           "ids": {

@@ -278,7 +278,7 @@ export const en: Dict = {
     keptLead: "Not deleted: ",
     keptCollectionLead: "It is in the Collection. Delete it in the ",
     keptCollectionLink: "Collection",
-    keptCollectionTail: ".",
+    keptCollectionTail: " first, then delete it here.",
     keptNotFound: "This file was not found.",
     failed: "Delete failed. No file was changed.",
     failedRetry: "Please try again.",

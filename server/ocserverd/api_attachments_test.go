@@ -124,7 +124,7 @@ func TestListAttachmentUses(t *testing.T) {
 	}
 	inCollection := func(id, version string) map[string]any {
 		return entry(id, map[string]string{"current": "runbook.md", "earlier": "old.md"}[version], "text/plain", "collection",
-			"attachment '"+id+"' is in Collection: the owner can delete it there",
+			"attachment '"+id+"' is in Collection: the owner must delete it there first, then it can be deleted here",
 			map[string]any{"collection": []any{map[string]any{"doc_id": "sd-1", "name": "Runbook", "version": version}}})
 	}
 	want := []any{
@@ -329,7 +329,7 @@ func TestOneBadIdInABatchChangesNothing(t *testing.T) {
 		code, want   string
 	}{
 		{"unknown", "delete", []string{"att-0123456789ab", "att-none"}, 404, "not_found", "nothing was deleted: attachment 'att-none' not found"},
-		{"in Collection", "delete", []string{"att-0123456789ab", "att-doc"}, 409, "conflict", "nothing was deleted: attachment 'att-doc' is in Collection: the owner can delete it there"},
+		{"in Collection", "delete", []string{"att-0123456789ab", "att-doc"}, 409, "conflict", "nothing was deleted: attachment 'att-doc' is in Collection: the owner must delete it there first, then it can be deleted here"},
 		{"link", "delete", []string{"att-0123456789ab", "att-link"}, 409, "conflict", "nothing was deleted: attachment 'att-link' is a link, not a file"},
 		{"avatar, and every problem is named", "delete", []string{"att-none", "att-0123456789ab", "ava-owner"}, 409, "conflict",
 			"nothing was deleted: attachment 'att-none' not found; attachment 'ava-owner' is an avatar: it is changed in the avatar settings"},

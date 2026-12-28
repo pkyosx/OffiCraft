@@ -67,7 +67,7 @@ describe("toAttachmentUses", () => {
         mime: "text/markdown",
         deletable: false,
         reason: "collection",
-        reason_text: "attachment 'att-1' is in Collection: the owner can delete it there",
+        reason_text: "attachment 'att-1' is in Collection: the owner must delete it there first, then it can be deleted here",
         deleted: DELETED,
         chats: [
           { message_id: "c-1", from: "m1", from_name: "Mira", to: "owner", to_name: "", ts: 5, message_deleted: true },
@@ -81,7 +81,7 @@ describe("toAttachmentUses", () => {
       filename: "a.md",
       deletable: false,
       reason: "collection",
-      reasonText: "attachment 'att-1' is in Collection: the owner can delete it there",
+      reasonText: "attachment 'att-1' is in Collection: the owner must delete it there first, then it can be deleted here",
       deleted: { restorableUntil: 604900 },
       chats: [
         { messageId: "c-1", from: "m1", fromName: "Mira", to: "owner", toName: "", ts: 5, messageDeleted: true },

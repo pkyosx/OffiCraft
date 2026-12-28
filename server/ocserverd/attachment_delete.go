@@ -197,7 +197,7 @@ func attachmentDeletionBar(id string, file *attachmentFile, refs []blobRef) *att
 	case isMemberAvatarAttachmentID(id) || heldBy(blobIsAvatar):
 		return &attachmentBar{attachmentBarAvatar, "attachment '" + id + "' is an avatar: it is changed in the avatar settings"}
 	case heldBy(blobInSharedDoc, blobInSharedDocOlder):
-		return &attachmentBar{attachmentBarCollection, "attachment '" + id + "' is in Collection: the owner can delete it there"}
+		return &attachmentBar{attachmentBarCollection, "attachment '" + id + "' is in Collection: the owner must delete it there first, then it can be deleted here"}
 	case file == nil:
 		return attachmentNotFoundBar(id)
 	case attachmentMimeBase(file.mime) == linkTargetMime:

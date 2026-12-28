@@ -87,7 +87,7 @@ describe("AttachmentDeleteDialog", () => {
     await loaded();
     expect(title()).toBe("刪除這 2 個檔案？");
     expect(document.querySelector(".attachment-delete__kept")!.textContent).toBe(
-      "不會刪除：b.md它在收藏裡，請到收藏刪除。",
+      "不會刪除：b.md它在收藏裡，請先到收藏刪除，再回來這裡刪一次。",
     );
     const link = screen.getByRole("link", { name: "收藏" });
     expect(link.getAttribute("href")).toBe("#shared-docs");
@@ -108,7 +108,7 @@ describe("AttachmentDeleteDialog", () => {
     await waitFor(() => expect(title()).toBe("無法刪除"));
     expect(confirmButton().disabled).toBe(true);
     expect([...document.querySelectorAll(".attachment-delete__kept")].map((e) => e.textContent)).toEqual([
-      "不會刪除：a.md它在收藏裡，請到收藏刪除。",
+      "不會刪除：a.md它在收藏裡，請先到收藏刪除，再回來這裡刪一次。",
       "不會刪除：b.md找不到這個檔案。",
       "不會刪除：c.mda reason this console does not know",
     ]);
@@ -165,7 +165,7 @@ describe("AttachmentDeleteDialog", () => {
       "刪除失敗，檔案沒有變動。nothing was deleted: b is in Collection",
     );
     expect(document.querySelector(".attachment-delete__kept")!.textContent).toBe(
-      "不會刪除：b.md它在收藏裡，請到收藏刪除。",
+      "不會刪除：b.md它在收藏裡，請先到收藏刪除，再回來這裡刪一次。",
     );
     await act(async () => fireEvent.click(confirmButton()));
     expect(remove.mock.calls).toEqual([[["a", "b"]], [["a"]]]);
