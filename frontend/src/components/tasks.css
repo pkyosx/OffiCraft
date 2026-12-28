@@ -1441,8 +1441,8 @@ button.task-card__waiting--dep:focus-visible {
   margin-top: 8px;
 }
 /* Inside a step on a phone the card is ~160px wide. There an option's AI tag
-   goes under its text, and the answer box takes a line of its own above 📎,
-   instead of both being squeezed to one letter per line. */
+   goes under its text, and the answer box takes a line of its own above 📎 and
+   送出, instead of both being squeezed to one letter per line. */
 .task-reply-card {
   container-type: inline-size;
 }
@@ -1468,6 +1468,16 @@ button.task-card__waiting--dep:focus-visible {
   .task-reply-card .chat__input {
     order: -1;
     flex-basis: 100%;
+  }
+  /* Up onto 📎's line, beside its 44px button. Positioned to stand above that
+     line, which would otherwise take the clicks. */
+  .task-reply-card .reply-composer__send-row {
+    position: relative;
+    margin: -52px 0 0 52px;
+    min-height: 44px;
+  }
+  .task-reply-card .reply-composer .chat__send {
+    padding: 0 14px;
   }
 }
 /* 已回覆卡收合成一行摘要(可展開) */

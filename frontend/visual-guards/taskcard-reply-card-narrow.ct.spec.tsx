@@ -2,11 +2,12 @@
 // width in zh and en: each option's text keeps at least half its option's
 // width (the AI tag goes under it when there is no room beside it), the answer
 // box keeps at least half the composer's width, and nothing in the card leaves
-// it or scrolls the page sideways. jsdom lays nothing out.
+// it or scrolls the page sideways. On a phone the box has a line of its own, and
+// 📎 and 送出 share the one under it. jsdom lays nothing out.
 import { test, expect } from "@playwright/experimental-ct-react";
 import { TaskCardReplyCardStory } from "./stories/TaskCardReplyCardStory";
 
-type Box = { left: number; right: number; width: number };
+type Box = { left: number; right: number; width: number; top: number; bottom: number };
 
 for (const width of [320, 390, 1440]) {
   for (const language of ["zh", "en"] as const) {
@@ -20,7 +21,7 @@ for (const width of [320, 390, 1440]) {
       const g = await card.evaluate((el) => {
         const b = (e: Element): Box => {
           const r = e.getBoundingClientRect();
-          return { left: r.left, right: r.right, width: r.width };
+          return { left: r.left, right: r.right, width: r.width, top: r.top, bottom: r.bottom };
         };
         const se = document.scrollingElement!;
         return {
@@ -30,9 +31,11 @@ for (const width of [320, 390, 1440]) {
             text: b(o.querySelector(".reply-option__text")!),
             parts: [...o.children].map(b),
           })),
-          composer: b(el.querySelector(".chat__composer-row")!),
-          composerParts: [...el.querySelectorAll(".chat__composer-row > :not(input[type=file])")].map(b),
+          composer: b(el.querySelector(".reply-composer")!),
+          composerParts: [...el.querySelectorAll(".chat__composer-row > :not(input[type=file]), .chat__send")].map(b),
           input: b(el.querySelector(".chat__input")!),
+          clip: b(el.querySelector(".chat__attach")!),
+          send: b(el.querySelector(".chat__send")!),
           pageOver: se.scrollWidth - se.clientWidth,
         };
       });
@@ -51,7 +54,41 @@ for (const width of [320, 390, 1440]) {
         expect.soft(p.left, `${tag} composer part inside`).toBeGreaterThanOrEqual(g.card.left - 1);
         expect.soft(p.right, `${tag} composer part inside`).toBeLessThanOrEqual(g.card.right + 1);
       }
+      if (width <= 480) {
+        const middle = (box: Box) => (box.top + box.bottom) / 2;
+        expect.soft(g.input.width, `${tag} answer box on a line of its own`).toBeCloseTo(g.composer.width, 0);
+        expect.soft(g.clip.top, `${tag} 📎 under the answer box`).toBeGreaterThanOrEqual(g.input.bottom);
+        expect.soft(Math.abs(middle(g.clip) - middle(g.send)), `${tag} 📎 and 送出 on one line`).toBeLessThanOrEqual(1);
+        expect.soft(g.clip.left, `${tag} 📎 at the left end`).toBeCloseTo(g.composer.left, 0);
+        expect.soft(g.send.right, `${tag} 送出 at the right end`).toBeCloseTo(g.composer.right, 0);
+      }
       expect.soft(g.pageOver, `${tag} page scrolls sideways`).toBeLessThanOrEqual(1);
+    });
+
+    test(`width ${width} ${language}: the card is answered, and changed again, with its buttons`, async ({ mount, page }) => {
+      await page.setViewportSize({ width, height: 1400 });
+      const cmp = await mount(<TaskCardReplyCardStory language={language} />);
+      await cmp.locator(".task-card__title").first().click();
+      const card = cmp.locator('[data-testid="task-reply-card"]');
+      await card.locator(".reply-card__summary").click();
+      const press = (selector: string) => card.locator(selector).first().click({ timeout: 3000 });
+      const files = page.waitForEvent("filechooser", { timeout: 3000 });
+      await press(".chat__attach");
+      await files;
+      await press(".reply-option");
+      await press(".chat__send");
+      await expect(card.locator(".chat__send")).toHaveCount(0);
+
+      if (!(await card.locator(".reply-card__toggle").count())) await card.locator(".reply-card__summary").click();
+      await press(".reply-card__toggle");
+      await press(".reply-card__redecide");
+      await press(".reply-card__cancel");
+      await expect(card.locator(".chat__send")).toHaveCount(0);
+      await press(".reply-card__redecide");
+      await press(".chat__attach");
+      await card.locator(".chat__input").fill("Neither");
+      await press(".chat__send");
+      await expect(card.locator(".reply-card__answer")).toContainText("Neither");
     });
   }
 }

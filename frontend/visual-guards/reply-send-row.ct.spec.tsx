@@ -58,7 +58,8 @@ for (const width of [390, 1280]) {
       await expectSendRow(cmp.getByTestId("card-multi"));
     });
 
-    test("a card in a task's step, in English", async ({ mount }) => {
+    // On a phone it is laid out differently: taskcard-reply-card-narrow.
+    if (width > 480) test("a card in a task's step, in English", async ({ mount }) => {
       const cmp = await mount(<TaskCardReplyCardStory language="en" />);
       await cmp.locator(".task-card__title").first().click();
       const card = cmp.getByTestId("task-reply-card");
