@@ -3513,7 +3513,7 @@ export interface paths {
          *     - The card becomes ``answered``, the author and the task's acting executor are notified, and a step that waited on the card goes back to ``in_progress``.
          *     - The external person's answer goes on whole and unchanged, attachments included; on a ``secret`` card the author can retrieve the value from this call on.
          *     - With ``text`` or ``attachments`` the owner adds to that answer: members read both, are told that the owner's words win where the two differ, and get the addition in ``answer``. The person asked never learns of it. Without them nothing is added.
-         *     - To answer differently instead, use the ordinary answer route: members then read the owner's answer only, and that the external person's answer was not used.
+         *     - To answer differently instead, use the ordinary answer route: members then read the owner's answer only, and that it is the owner's own.
          *     - The external person can change the answer until this call. ``answered_ts`` says which version the owner read: when the answer has changed since, nothing is confirmed (409) and the card has to be read again.
          *     - 400 an addition that the answer route would refuse too; 403 not the owner; 404 unknown; 409 not an external card, not answered by the external person yet, the answer changed since it was read, already answered or expired, or its task is closed.
          */
@@ -3682,9 +3682,9 @@ export interface paths {
         put?: never;
         /**
          * Answer the card an external link is for (public, by token).
-         * @description - The first answer takes an ``open`` card to ``review``. Until the owner settles the card, whoever holds the link can change the answer: send the whole new one with ``replaces``. It takes the place of the old one, whose files that are not kept are deleted, and nothing says that there was an earlier one. The earlier answer stands until then and the owner can confirm it.
+         * @description - The first answer takes an ``open`` card to ``review``. Until the owner settles the card, whoever holds the link can change the answer: send the whole new one with ``replaces``. It takes the place of the old one, whose files that are not kept are deleted, and nobody can read the old one any more. The earlier answer stands until then and the owner can confirm it.
          *     - Of simultaneous answers one lands and the others are a 409, so nobody overwrites an answer they have not seen.
-         *     - Only the first answer notifies the owner. Until the owner confirms, members learn only that someone answered: ``external.answered_ts`` is set, and a step that waited turns to ``waiting_owner``. What they read never says that an answer was changed.
+         *     - Only the first answer notifies the owner. Until the owner confirms, members learn only that someone answered: ``external.answered_ts`` is set, and a step that waited turns to ``waiting_owner``. A change sets a later ``answered_ts``: a member who reads the card again can tell that the answer changed, but reads nothing of it.
          *     - The answer is stored in ``external_answer``, never in ``answer``. The card stays ``waiting`` and comes back to the owner's count, and a step that waited on it turns to ``waiting_owner``: the owner reads the answer first and passes it on with ``POST /api/reply-cards/{card_id}/external-answer/confirm``.
          *     - To send files, send ``multipart/form-data``: the same JSON in the part ``answer``, first, then each file in a part ``files``. Only a card whose ``attachment_limits`` is not ``null`` takes files (409 otherwise, before the files are read). They are stored only together with an answer that is accepted.
          *     - One upload per card at a time (429 for another). An upload that stands still for 30 seconds or takes over 30 minutes is a 408.
