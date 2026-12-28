@@ -533,11 +533,16 @@ func TestMcpCardDuringConversation(t *testing.T) {
 				tool, args = "read_replies", map[string]any{"member": "Mira", "after": seen}
 			}
 			start, openedAt := time.Now(), time.Time{}
-			opened := make(chan int, 1)
+			opened, unstored := make(chan int, 1), ""
 			go func() {
 				// A card that is older than the message does not answer it.
-				for sent := tool != "send_message"; !sent && time.Since(start) < windowRequestDeadline; time.Sleep(time.Millisecond) {
-					_ = st.dal.rdb.QueryRow(`SELECT EXISTS (SELECT 1 FROM chat_message WHERE sender = 'owner' AND recipient = 'mira')`).Scan(&sent)
+				sent, err := tool != "send_message", error(nil)
+				for !sent && time.Since(start) < windowRequestDeadline {
+					time.Sleep(time.Millisecond)
+					err = st.dal.rdb.QueryRow(`SELECT EXISTS (SELECT 1 FROM chat_message WHERE sender = 'owner' AND recipient = 'mira')`).Scan(&sent)
+				}
+				if !sent {
+					unstored = fmt.Sprintf("the message was not stored within %s (last read: %v)", windowRequestDeadline, err)
 				}
 				openedAt = time.Now()
 				req, _ := http.NewRequest("POST", st.srv.URL+"/api/reply-cards", strings.NewReader(
@@ -556,6 +561,9 @@ func TestMcpCardDuringConversation(t *testing.T) {
 			answered := time.Now()
 			if status := <-opened; status != 200 {
 				t.Fatalf("opening the card answered %d", status)
+			}
+			if unstored != "" {
+				t.Error(unstored)
 			}
 			cards, err := st.dal.ListWaitingReplyCards()
 			if err != nil || len(cards) != 1 {
