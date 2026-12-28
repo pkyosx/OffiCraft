@@ -413,3 +413,16 @@ func TestSettleDeletedAttachments(t *testing.T) {
 		}
 	})
 }
+
+func TestGetChatAttachmentSize(t *testing.T) {
+	d, _ := attTestNew(t)
+	dalPutBlobs(t, d, "att-kept", "att-deleted")
+	attTestDelete(t, d, "att-deleted")
+	attTestPutLegacy(t, d, ChatAttachment{ID: "att-not-moved", Mime: "text/plain", Data: []byte("older")})
+	want := map[string]int{"att-kept": len(attTestGet(t, d, "att-kept").Data), "att-not-moved": 5, "att-deleted": 0, "att-unknown": 0}
+	for id, size := range want {
+		if got, err := d.GetChatAttachmentSize(id); err != nil || got != size {
+			t.Errorf("%s: got %d, %v; want %d", id, got, err, size)
+		}
+	}
+}

@@ -1,7 +1,9 @@
 package main
 
-// 🔴 A secret value travels in exactly two places: the owner's create/update
-// request body and the AI's reveal response body. It must never reach a log
+// 🔴 A stored secret's value travels in exactly two places: the owner's
+// create/update request body and the AI's reveal response body. The owner never
+// reads one back; the one value the owner is shown is a secret card's (see
+// api_replycards_secret.go). A value must never reach a log
 // line, an error message, an SSE frame, a chat row or telemetry — which is why
 // every refusal names only fields and limits, and the one event here (a secret
 // card's first retrieval) carries the card's id and status, never a value.

@@ -382,6 +382,11 @@ const (
 	mcpCutOff   = "This connection was disconnected in OffiCraft, so nothing more can be read."
 
 	mcpCardsInOfficraftOnly = "This kind of card can only be answered in OffiCraft: the user does it there."
+	mcpCardWaitsOutside     = "This card waits for someone outside OffiCraft, not for the user."
+	// The tool is not told what that person answered, so an answer given here would
+	// replace it without the user knowing.
+	mcpCardToCheck = "Someone outside OffiCraft has answered this card. What they answered is not shown here: " +
+		"the user reads and decides on it in OffiCraft, and this card cannot be answered here."
 )
 
 type mcpToolArgs struct {
@@ -600,7 +605,7 @@ func (s *apiServer) mcpConversation(c *mcpCall, m *Member, after *ChatMessage) (
 	}
 	n := 0
 	for _, card := range cards {
-		if card.FromMember != m.ID || (after != nil && card.CreatedTS <= after.TS) ||
+		if card.FromMember != m.ID || !waitsOnOwner(card) || (after != nil && card.CreatedTS <= after.TS) ||
 			(more && card.CreatedTS > messages[len(messages)-1].TS) {
 			continue
 		}
@@ -685,6 +690,8 @@ func writeMcpCard(b *strings.Builder, c ReplyCard, mayAnswer bool) {
 		takes = "one or more options"
 	}
 	switch {
+	case c.IsExternal:
+		b.WriteString("  " + mcpCardToCheck + "\n")
 	case c.Kind != replyCardKindDecision:
 		b.WriteString("  " + mcpCardsInOfficraftOnly + "\n")
 	case !mayAnswer:
@@ -762,7 +769,7 @@ func (s *apiServer) answerMcpCard(c *mcpCall) (string, bool) {
 		return mcpBroken, false
 	}
 	said := "Answered " + author + "'s card for the user:"
-	for _, o := range replyCardOptionWording(settled) {
+	for _, o := range replyCardOptionWording(settled, settled.AnswerOptionIdxs) {
 		said += "\n- " + mcpText(o, "the rest is in OffiCraft")
 	}
 	if settled.AnswerText != "" {
@@ -790,6 +797,12 @@ func mcpCardGate(card ReplyCard, version string, getTask func(string) (*Task, er
 	}
 	if err != nil {
 		return err
+	}
+	if card.IsExternal {
+		if waitsOnOwner(card) {
+			return refuseInTx(http.StatusConflict, mcpCardToCheck)
+		}
+		return refuseInTx(http.StatusConflict, mcpCardWaitsOutside)
 	}
 	if version != mcpCardVersion(card) {
 		return refuseInTx(http.StatusConflict, "The card has changed since it was read, or the version is not the one listed with it. "+

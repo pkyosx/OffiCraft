@@ -17,7 +17,7 @@
 # WHY EACH LINE CARRIES A CONTENT HASH. Editing an already-shipped migration is
 # invisible to goose (one row per version, never revisited): new installs get the
 # edit, upgraded stations never do, and nothing errors. Only the hash sees it.
-roll sha256:0501f00415eaa27344b47eb740559ddba5569955bdccc0e5b0b88f732ed9b5cf
+roll sha256:8058c1c875bb9bcebfc90f1fe2113a4c64db7aef15f5ddfee8b9eadd165f36ad
 00001 migrations/00001_schema.sql sha256:373a2a54ba46ba7fc3e10f592e663c639d7ca217ed9a50d4c93730c73e9f8298
 00002 migrations/00002_settings.sql sha256:800b45a9db1ba6fe7b79709f394a6990e270b4bdfda8d54f20e29f85f7ab089c
 00003 migrations/00003_reply_card.sql sha256:a5c9097852dbb2d953009b679e63c684331532648d92c229404f2b6748f78660
@@ -132,3 +132,4 @@ roll sha256:0501f00415eaa27344b47eb740559ddba5569955bdccc0e5b0b88f732ed9b5cf
 00140 migrations/00140_ai_tool_connection.sql sha256:2d6b924aec42ba4b98f5a8df5c4ed814c16a11fb018d96cd4e9ea54a6fa25f31
 00142 migrations/00142_rename_active_outsource_after_task.sql sha256:50f298b9eb7ea8dc95c09e2151828430abb577ecb7782a85da6b2f1fa94ec0e7
 00143 migrations/00143_reminder.sql sha256:db3f0192ea8fef66c7a7e0ab3de73c2b8c4f8e341b92db7c4208669266d0cc85
+00144 migrations/00144_reply_card_external.sql sha256:26a23cee487a76dfae0a35f93652d5eb325db77265b265a50163bed2c2b74dd9

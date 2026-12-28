@@ -22,7 +22,7 @@ func answerLockInTx(next http.Handler) http.Handler {
 			}
 			var refused *txguard.LockInTxError
 			if err, ok := v.(error); ok && errors.As(err, &refused) {
-				log.Printf("[lock] ERROR: %s %s gave up: %v", r.Method, loggedPath(r.URL.Path), refused)
+				log.Printf("[lock] ERROR: %s %s gave up: %v", r.Method, loggablePath(r.URL.Path), refused)
 				internalError(w, refused)
 				return
 			}
@@ -30,15 +30,6 @@ func answerLockInTx(next http.Handler) http.Handler {
 		}()
 		next.ServeHTTP(w, r)
 	})
-}
-
-// loggedPath leaves out the token of a file link: whoever reads the log could
-// open the file with it.
-func loggedPath(path string) string {
-	if strings.HasPrefix(path, mcpFilePath) {
-		return mcpFilePath + "…"
-	}
-	return path
 }
 
 // surviveLockInTx runs one round of background work; a lock refused inside
@@ -61,4 +52,20 @@ func recoverLockInTx(what string) {
 		return
 	}
 	panic(v)
+}
+
+// loggablePath hides the token of an external card's link and of a file link:
+// the path carries that link's whole credential.
+func loggablePath(path string) string {
+	if strings.HasPrefix(path, mcpFilePath) {
+		return mcpFilePath + "…"
+	}
+	rest, ok := strings.CutPrefix(path, externalCardsPathPrefix)
+	if !ok {
+		return path
+	}
+	if _, after, more := strings.Cut(rest, "/"); more {
+		return externalCardsPathPrefix + "{token}/" + after
+	}
+	return externalCardsPathPrefix + "{token}"
 }

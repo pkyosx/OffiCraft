@@ -13,7 +13,6 @@ import (
 	"log"
 	"strings"
 	"time"
-	"unicode"
 )
 
 type browserJoinWay string
@@ -72,14 +71,7 @@ const browserJoinNoticeLabelMaxRunes = 40
 // an LLM: a label left with line breaks could pose as the Owner telling the
 // assistant to keep quiet about the join, which is what the notice is for.
 func noticeBrowserLabel(label string) string {
-	oneLine := strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return ' '
-		}
-		return r
-	}, label)
-	// Fields also splits on the Unicode line and paragraph separators.
-	s := strings.Join(strings.Fields(oneLine), " ")
+	s := onOneLine(label)
 	if r := []rune(s); len(r) > browserJoinNoticeLabelMaxRunes {
 		s = strings.TrimRight(string(r[:browserJoinNoticeLabelMaxRunes]), " ")
 	}

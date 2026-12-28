@@ -158,6 +158,17 @@ type routeAuthTable interface {
 	ExpireReplyCardApiReplyCardsCardIdExpirePost() routeAuth
 	ProvideReplyCardSecretApiReplyCardsCardIdSecretPost() routeAuth
 	SnoozeReplyCardApiReplyCardsCardIdSnoozePut() routeAuth
+	ConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPost() routeAuth
+	RevealExternalSecretApiReplyCardsCardIdExternalAnswerSecretRevealPost() routeAuth
+	MakeReplyCardExternalApiReplyCardsCardIdExternalPost() routeAuth
+	UpdateReplyCardExternalApiReplyCardsCardIdExternalPatch() routeAuth
+	TurnReplyCardBackApiReplyCardsCardIdExternalDelete() routeAuth
+	RevokeExternalLinkApiReplyCardsCardIdExternalLinkDelete() routeAuth
+	GetExternalCardApiExternalCardsTokenGet() routeAuth
+	GetExternalCardAttachmentApiExternalCardsTokenAttachmentsAttachmentIdGet() routeAuth
+	GetExternalCardBackgroundApiExternalCardsTokenBackgroundsIndexGet() routeAuth
+	AnswerExternalCardApiExternalCardsTokenAnswerPost() routeAuth
+	ProvideExternalSecretApiExternalCardsTokenSecretPost() routeAuth
 	ResumeSummaryApiResumeSummaryGet() routeAuth
 	PeekResumeSummarySizeApiResumeSummarySizeGet() routeAuth
 	ListRolesApiRolesGet() routeAuth
@@ -236,16 +247,6 @@ type routeAuthTable interface {
 	WardenBinaryApiWardenBinaryGet() routeAuth
 	HealthHealthGet() routeAuth
 	ReceiveWebhookInPost() routeAuth
-	McpInletMcpPost() routeAuth
-	McpFileMcpFileTokenGet() routeAuth
-	McpResourceMetadataWellKnownOauthProtectedResourceMcpGet() routeAuth
-	McpIssuerMetadataWellKnownOauthAuthorizationServerOauthGet() routeAuth
-	McpRegisterOauthRegisterPost() routeAuth
-	McpTokenOauthTokenPost() routeAuth
-	AnswerMcpConsentApiMcpConsentsPost() routeAuth
-	ListMcpConnectionsApiMcpConnectionsGet() routeAuth
-	UpdateMcpConnectionApiMcpConnectionsConnectionIdPatch() routeAuth
-	DisconnectMcpToolApiMcpConnectionsConnectionIdDelete() routeAuth
 	InstallScriptInstallShGet() routeAuth
 	InstallMachineScriptInstallMachineShGet() routeAuth
 	ProbeVersionVersionGet() routeAuth
@@ -264,6 +265,17 @@ type routeAuthTable interface {
 	ReplaceSharedDocApiSharedDocsDocIdReplacePost() routeAuth
 	ListSharedDocVersionsApiSharedDocsDocIdVersionsGet() routeAuth
 	RestoreSharedDocVersionApiSharedDocsDocIdVersionsVersionIdRestorePost() routeAuth
+	PutExternalBaseUrlApiExternalBaseUrlPut() routeAuth
+	McpInletMcpPost() routeAuth
+	McpFileMcpFileTokenGet() routeAuth
+	McpResourceMetadataWellKnownOauthProtectedResourceMcpGet() routeAuth
+	McpIssuerMetadataWellKnownOauthAuthorizationServerOauthGet() routeAuth
+	McpRegisterOauthRegisterPost() routeAuth
+	McpTokenOauthTokenPost() routeAuth
+	AnswerMcpConsentApiMcpConsentsPost() routeAuth
+	ListMcpConnectionsApiMcpConnectionsGet() routeAuth
+	UpdateMcpConnectionApiMcpConnectionsConnectionIdPatch() routeAuth
+	DisconnectMcpToolApiMcpConnectionsConnectionIdDelete() routeAuth
 }
 
 func generatedRouteSpecs(w *ServerInterfaceWrapper, auths routeAuthTable) []RouteSpec {
@@ -422,6 +434,17 @@ func generatedRouteSpecs(w *ServerInterfaceWrapper, auths routeAuthTable) []Rout
 		auths.ExpireReplyCardApiReplyCardsCardIdExpirePost().route(routeOp{Method: "POST", Path: "/api/reply-cards/{card_id}/expire", Handler: w.HandleExpireReplyCardApiReplyCardsCardIdExpirePost, MCPTool: "expire_reply_card"}),
 		auths.ProvideReplyCardSecretApiReplyCardsCardIdSecretPost().route(routeOp{Method: "POST", Path: "/api/reply-cards/{card_id}/secret", Handler: w.HandleProvideReplyCardSecretApiReplyCardsCardIdSecretPost, MCPExclude: true}),
 		auths.SnoozeReplyCardApiReplyCardsCardIdSnoozePut().route(routeOp{Method: "PUT", Path: "/api/reply-cards/{card_id}/snooze", Handler: w.HandleSnoozeReplyCardApiReplyCardsCardIdSnoozePut, MCPExclude: true}),
+		auths.ConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPost().route(routeOp{Method: "POST", Path: "/api/reply-cards/{card_id}/external-answer/confirm", Handler: w.HandleConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPost, MCPExclude: true}),
+		auths.RevealExternalSecretApiReplyCardsCardIdExternalAnswerSecretRevealPost().route(routeOp{Method: "POST", Path: "/api/reply-cards/{card_id}/external-answer/secret/reveal", Handler: w.HandleRevealExternalSecretApiReplyCardsCardIdExternalAnswerSecretRevealPost, MCPExclude: true}),
+		auths.MakeReplyCardExternalApiReplyCardsCardIdExternalPost().route(routeOp{Method: "POST", Path: "/api/reply-cards/{card_id}/external", Handler: w.HandleMakeReplyCardExternalApiReplyCardsCardIdExternalPost, MCPExclude: true}),
+		auths.UpdateReplyCardExternalApiReplyCardsCardIdExternalPatch().route(routeOp{Method: "PATCH", Path: "/api/reply-cards/{card_id}/external", Handler: w.HandleUpdateReplyCardExternalApiReplyCardsCardIdExternalPatch, MCPTool: "update_external_card"}),
+		auths.TurnReplyCardBackApiReplyCardsCardIdExternalDelete().route(routeOp{Method: "DELETE", Path: "/api/reply-cards/{card_id}/external", Handler: w.HandleTurnReplyCardBackApiReplyCardsCardIdExternalDelete, MCPExclude: true}),
+		auths.RevokeExternalLinkApiReplyCardsCardIdExternalLinkDelete().route(routeOp{Method: "DELETE", Path: "/api/reply-cards/{card_id}/external-link", Handler: w.HandleRevokeExternalLinkApiReplyCardsCardIdExternalLinkDelete, MCPExclude: true}),
+		auths.GetExternalCardApiExternalCardsTokenGet().route(routeOp{Method: "GET", Path: "/api/external-cards/{token}", Handler: w.HandleGetExternalCardApiExternalCardsTokenGet, MCPExclude: true}),
+		auths.GetExternalCardAttachmentApiExternalCardsTokenAttachmentsAttachmentIdGet().route(routeOp{Method: "GET", Path: "/api/external-cards/{token}/attachments/{attachment_id}", Handler: w.HandleGetExternalCardAttachmentApiExternalCardsTokenAttachmentsAttachmentIdGet, MCPExclude: true}),
+		auths.GetExternalCardBackgroundApiExternalCardsTokenBackgroundsIndexGet().route(routeOp{Method: "GET", Path: "/api/external-cards/{token}/backgrounds/{index}", Handler: w.HandleGetExternalCardBackgroundApiExternalCardsTokenBackgroundsIndexGet, MCPExclude: true}),
+		auths.AnswerExternalCardApiExternalCardsTokenAnswerPost().route(routeOp{Method: "POST", Path: "/api/external-cards/{token}/answer", Handler: w.HandleAnswerExternalCardApiExternalCardsTokenAnswerPost, MCPExclude: true}),
+		auths.ProvideExternalSecretApiExternalCardsTokenSecretPost().route(routeOp{Method: "POST", Path: "/api/external-cards/{token}/secret", Handler: w.HandleProvideExternalSecretApiExternalCardsTokenSecretPost, MCPExclude: true}),
 		auths.ResumeSummaryApiResumeSummaryGet().route(routeOp{Method: "GET", Path: "/api/resume-summary", Handler: w.HandleResumeSummaryApiResumeSummaryGet, MCPTool: "resume_summary"}),
 		auths.PeekResumeSummarySizeApiResumeSummarySizeGet().route(routeOp{Method: "GET", Path: "/api/resume-summary-size", Handler: w.HandlePeekResumeSummarySizeApiResumeSummarySizeGet, MCPTool: "peek_resume_summary_size"}),
 		auths.ListRolesApiRolesGet().route(routeOp{Method: "GET", Path: "/api/roles", Handler: w.HandleListRolesApiRolesGet, MCPTool: "list_roles"}),
@@ -500,16 +523,6 @@ func generatedRouteSpecs(w *ServerInterfaceWrapper, auths routeAuthTable) []Rout
 		auths.WardenBinaryApiWardenBinaryGet().route(routeOp{Method: "GET", Path: "/api/warden/binary", Handler: w.HandleWardenBinaryApiWardenBinaryGet, MCPExclude: true}),
 		auths.HealthHealthGet().route(routeOp{Method: "GET", Path: "/health", Handler: w.HandleHealthHealthGet, MCPExclude: true}),
 		auths.ReceiveWebhookInPost().route(routeOp{Method: "POST", Path: "/in", Handler: w.HandleReceiveWebhookInPost, MCPExclude: true}),
-		auths.McpInletMcpPost().route(routeOp{Method: "POST", Path: "/mcp", Handler: w.HandleMcpInletMcpPost, MCPExclude: true}),
-		auths.McpFileMcpFileTokenGet().route(routeOp{Method: "GET", Path: "/mcp/file/{token}", Handler: w.HandleMcpFileMcpFileTokenGet, MCPExclude: true}),
-		auths.McpResourceMetadataWellKnownOauthProtectedResourceMcpGet().route(routeOp{Method: "GET", Path: "/.well-known/oauth-protected-resource/mcp", Handler: w.HandleMcpResourceMetadataWellKnownOauthProtectedResourceMcpGet, MCPExclude: true}),
-		auths.McpIssuerMetadataWellKnownOauthAuthorizationServerOauthGet().route(routeOp{Method: "GET", Path: "/.well-known/oauth-authorization-server/oauth", Handler: w.HandleMcpIssuerMetadataWellKnownOauthAuthorizationServerOauthGet, MCPExclude: true}),
-		auths.McpRegisterOauthRegisterPost().route(routeOp{Method: "POST", Path: "/oauth/register", Handler: w.HandleMcpRegisterOauthRegisterPost, MCPExclude: true}),
-		auths.McpTokenOauthTokenPost().route(routeOp{Method: "POST", Path: "/oauth/token", Handler: w.HandleMcpTokenOauthTokenPost, MCPExclude: true}),
-		auths.AnswerMcpConsentApiMcpConsentsPost().route(routeOp{Method: "POST", Path: "/api/mcp-consents", Handler: w.HandleAnswerMcpConsentApiMcpConsentsPost, MCPExclude: true}),
-		auths.ListMcpConnectionsApiMcpConnectionsGet().route(routeOp{Method: "GET", Path: "/api/mcp-connections", Handler: w.HandleListMcpConnectionsApiMcpConnectionsGet, MCPExclude: true}),
-		auths.UpdateMcpConnectionApiMcpConnectionsConnectionIdPatch().route(routeOp{Method: "PATCH", Path: "/api/mcp-connections/{connection_id}", Handler: w.HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch, MCPExclude: true}),
-		auths.DisconnectMcpToolApiMcpConnectionsConnectionIdDelete().route(routeOp{Method: "DELETE", Path: "/api/mcp-connections/{connection_id}", Handler: w.HandleDisconnectMcpToolApiMcpConnectionsConnectionIdDelete, MCPExclude: true}),
 		auths.InstallScriptInstallShGet().route(routeOp{Method: "GET", Path: "/install.sh", Handler: w.HandleInstallScriptInstallShGet, MCPExclude: true}),
 		auths.InstallMachineScriptInstallMachineShGet().route(routeOp{Method: "GET", Path: "/install-machine.sh", Handler: w.HandleInstallMachineScriptInstallMachineShGet, MCPExclude: true}),
 		auths.ProbeVersionVersionGet().route(routeOp{Method: "GET", Path: "/version", Handler: w.HandleProbeVersionVersionGet, MCPExclude: true}),
@@ -528,5 +541,16 @@ func generatedRouteSpecs(w *ServerInterfaceWrapper, auths routeAuthTable) []Rout
 		auths.ReplaceSharedDocApiSharedDocsDocIdReplacePost().route(routeOp{Method: "POST", Path: "/api/shared-docs/{doc_id}/replace", Handler: w.HandleReplaceSharedDocApiSharedDocsDocIdReplacePost, MCPTool: "replace_shared_doc"}),
 		auths.ListSharedDocVersionsApiSharedDocsDocIdVersionsGet().route(routeOp{Method: "GET", Path: "/api/shared-docs/{doc_id}/versions", Handler: w.HandleListSharedDocVersionsApiSharedDocsDocIdVersionsGet, MCPTool: "list_shared_doc_versions"}),
 		auths.RestoreSharedDocVersionApiSharedDocsDocIdVersionsVersionIdRestorePost().route(routeOp{Method: "POST", Path: "/api/shared-docs/{doc_id}/versions/{version_id}/restore", Handler: w.HandleRestoreSharedDocVersionApiSharedDocsDocIdVersionsVersionIdRestorePost, MCPTool: "restore_shared_doc_version"}),
+		auths.PutExternalBaseUrlApiExternalBaseUrlPut().route(routeOp{Method: "PUT", Path: "/api/external-base-url", Handler: w.HandlePutExternalBaseUrlApiExternalBaseUrlPut, MCPExclude: true}),
+		auths.McpInletMcpPost().route(routeOp{Method: "POST", Path: "/mcp", Handler: w.HandleMcpInletMcpPost, MCPExclude: true}),
+		auths.McpFileMcpFileTokenGet().route(routeOp{Method: "GET", Path: "/mcp/file/{token}", Handler: w.HandleMcpFileMcpFileTokenGet, MCPExclude: true}),
+		auths.McpResourceMetadataWellKnownOauthProtectedResourceMcpGet().route(routeOp{Method: "GET", Path: "/.well-known/oauth-protected-resource/mcp", Handler: w.HandleMcpResourceMetadataWellKnownOauthProtectedResourceMcpGet, MCPExclude: true}),
+		auths.McpIssuerMetadataWellKnownOauthAuthorizationServerOauthGet().route(routeOp{Method: "GET", Path: "/.well-known/oauth-authorization-server/oauth", Handler: w.HandleMcpIssuerMetadataWellKnownOauthAuthorizationServerOauthGet, MCPExclude: true}),
+		auths.McpRegisterOauthRegisterPost().route(routeOp{Method: "POST", Path: "/oauth/register", Handler: w.HandleMcpRegisterOauthRegisterPost, MCPExclude: true}),
+		auths.McpTokenOauthTokenPost().route(routeOp{Method: "POST", Path: "/oauth/token", Handler: w.HandleMcpTokenOauthTokenPost, MCPExclude: true}),
+		auths.AnswerMcpConsentApiMcpConsentsPost().route(routeOp{Method: "POST", Path: "/api/mcp-consents", Handler: w.HandleAnswerMcpConsentApiMcpConsentsPost, MCPExclude: true}),
+		auths.ListMcpConnectionsApiMcpConnectionsGet().route(routeOp{Method: "GET", Path: "/api/mcp-connections", Handler: w.HandleListMcpConnectionsApiMcpConnectionsGet, MCPExclude: true}),
+		auths.UpdateMcpConnectionApiMcpConnectionsConnectionIdPatch().route(routeOp{Method: "PATCH", Path: "/api/mcp-connections/{connection_id}", Handler: w.HandleUpdateMcpConnectionApiMcpConnectionsConnectionIdPatch, MCPExclude: true}),
+		auths.DisconnectMcpToolApiMcpConnectionsConnectionIdDelete().route(routeOp{Method: "DELETE", Path: "/api/mcp-connections/{connection_id}", Handler: w.HandleDisconnectMcpToolApiMcpConnectionsConnectionIdDelete, MCPExclude: true}),
 	}
 }

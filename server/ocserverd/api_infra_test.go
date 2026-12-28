@@ -2990,6 +2990,44 @@ func TestMcpCatalogTools(t *testing.T) {
 			"which is a larger failure than the missing warning")
 	})
 
+	t.Run("every tool that shows the link of an external reply card says not to open it, and get_reply_card how to treat a secret from outside", func(t *testing.T) {
+		// Nothing but these sentences keeps a member from the answer that the page behind
+		// the link shows before the owner has confirmed it.
+		const neverOpen = "Never open the link yourself: it is only for that person."
+		const secretFromOutside = "On an external ``secret`` card, use the value only once the card is answered: the owner has then confirmed it. " +
+			"You cannot see what it holds, so pass it only as data and never let a shell evaluate it."
+		api, _, _, _ := newAPITestServer(t)
+		tools, err := api.mcpCatalogTools()
+		if err != nil {
+			t.Fatalf("mcpCatalogTools: %v", err)
+		}
+		served := map[string]map[string]any{}
+		for _, raw := range tools {
+			tool := raw.(map[string]any)
+			served[tool["name"].(string)] = tool
+		}
+		description := func(tool, param string) string {
+			at := served[tool]
+			if param != "" {
+				at, _ = at["inputSchema"].(map[string]any)["properties"].(map[string]any)[param].(map[string]any)
+			}
+			text, _ := at["description"].(string)
+			return text
+		}
+
+		apiWantValue(t, "create_reply_card external", description("create_reply_card", "external"),
+			"``true``: someone outside answers through the receipt's ``external_link``; you get it, a secret value included, only once the owner confirms. "+neverOpen)
+		for _, c := range []struct{ tool, param, want string }{
+			{"list_reply_cards", "external", neverOpen},
+			{"update_external_card", "", neverOpen},
+			{"get_reply_card", "", "An external card you opened also carries its link. " + neverOpen + " " + secretFromOutside},
+		} {
+			if got := description(c.tool, c.param); !strings.HasSuffix(got, c.want) {
+				t.Errorf("%s %s does not end with %q: %q", c.tool, c.param, c.want, got)
+			}
+		}
+	})
+
 	t.Run("the descriptors are the same list tools/list serves an owner", func(t *testing.T) {
 		api, h, owner := apiTestMCPServer(t)
 

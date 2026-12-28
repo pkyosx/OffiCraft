@@ -506,6 +506,46 @@ func TestMcpWaitingCards(t *testing.T) {
 	}
 }
 
+// A card someone outside OffiCraft answers is not the user's until that person
+// has, and then only OffiCraft shows what they wrote.
+func TestMcpExternalCards(t *testing.T) {
+	const toCheck = "Someone outside OffiCraft has answered this card. What they answered is not shown here: " +
+		"the user reads and decides on it in OffiCraft, and this card cannot be answered here."
+	options := []ReplyCardOption{{Text: "青室"}, {Text: "白室"}}
+	for name, c := range map[string]struct {
+		card            ReplyCard
+		listed, refusal string
+	}{
+		"waiting for them": {ReplyCard{}, "No reply card waits for the user's answer.",
+			"This card waits for someone outside OffiCraft, not for the user."},
+		"answered by them": {ReplyCard{ExternalAnsweredTS: 5, ExternalAnswerOptionIdxs: []int{0}, ExternalAnswerText: "不過要加椅子",
+			ExternalAnswerAttachments: []any{map[string]any{"id": "att-1", "mime": "text/plain", "filename": "座位.txt"}}},
+			": 選哪間？\n  1. 青室\n  2. 白室\n  " + toCheck + "\n", toCheck},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st := newMcpStack(t)
+			access, _ := st.connect(t, "Claude")
+			c.card.ID, c.card.FromMember, c.card.Summary, c.card.Options = "rc-1", "mira", "選哪間？", options
+			c.card.IsExternal, c.card.ExternalWaitingFor = true, "小禾"
+			card := st.card(t, c.card)
+			_, said, isError := st.call(t, access, "read_replies", map[string]any{"member": "Mira"})
+			if isError || !strings.Contains(said, c.listed) {
+				t.Errorf("read_replies = %q, want %q in it", said, c.listed)
+			}
+			for _, theirs := range []string{"小禾", "加椅子", "座位", "att-1"} {
+				if strings.Contains(said, theirs) {
+					t.Errorf("read_replies tells the tool %q: %q", theirs, said)
+				}
+			}
+			_, said, isError = st.call(t, access, "answer_reply_card",
+				map[string]any{"card_id": "rc-1", "version": mcpCardVersion(card), "options": []int{2}})
+			if !isError || said != c.refusal+" The card was not answered." || !reflect.DeepEqual(st.storedCard(t, "rc-1"), card) {
+				t.Errorf("answer_reply_card = %v %q, stored %+v", isError, said, st.storedCard(t, "rc-1"))
+			}
+		})
+	}
+}
+
 // A card opened while the tool waits ends the wait, and the reply carries it whole.
 func TestMcpCardDuringConversation(t *testing.T) {
 	for name, c := range map[string]struct{ setting, kind, options, want string }{
@@ -890,6 +930,15 @@ func TestMcpAnswerJudgedWhenStored(t *testing.T) {
 			_, err := tx.Exec(`UPDATE reply_card SET summary = '全部刪掉？' WHERE id = 'rc-1'`)
 			return err
 		}, "The card has changed since it was read, or the version is not the one listed with it. Call read_replies without after, read the card out to the user again, and ask again."},
+		"the card now waits for someone outside": {func(tx *writeTx) error {
+			_, err := tx.Exec(`UPDATE reply_card SET is_external = 1, external_waiting_for = '小禾' WHERE id = 'rc-1'`)
+			return err
+		}, "This card waits for someone outside OffiCraft, not for the user."},
+		"someone outside has answered the card": {func(tx *writeTx) error {
+			_, err := tx.Exec(`UPDATE reply_card SET is_external = 1, external_waiting_for = '小禾', external_answered_ts = 5 WHERE id = 'rc-1'`)
+			return err
+		}, "Someone outside OffiCraft has answered this card. What they answered is not shown here: " +
+			"the user reads and decides on it in OffiCraft, and this card cannot be answered here."},
 		"writing was turned off": {func(tx *writeTx) error {
 			_, err := tx.Exec(`UPDATE ai_tool_connection SET can_write = 0`)
 			return err
