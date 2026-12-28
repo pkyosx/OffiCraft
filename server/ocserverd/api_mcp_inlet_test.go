@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -1062,8 +1063,14 @@ func TestMcpAnswerJudgedWhenStored(t *testing.T) {
 				return err
 			}, "This connection was disconnected in OffiCraft."},
 		} {
+			stored := cmp.Or(given.card.Status, "waiting")
 			if tool == "set_card_aside" && name == "the card changed" {
-				continue // it does not depend on what the card says
+				// It does not depend on what the card says, only on that it waits.
+				c.change = func(tx *writeTx) error {
+					_, err := tx.Exec(`UPDATE reply_card SET status = 'answered' WHERE id = 'rc-1'`)
+					return err
+				}
+				c.want, stored = "This card no longer waits for an answer: it is answered.", "answered"
 			}
 			t.Run(tool+", "+name, func(t *testing.T) {
 				st := newMcpStack(t)
@@ -1085,7 +1092,7 @@ func TestMcpAnswerJudgedWhenStored(t *testing.T) {
 					return called.run(st.api, &mcpCall{tool: called, conn: conn, covered: covered,
 						args: mcpToolArgs{CardID: "rc-1", Version: version, Options: []int{1}, InHours: &hour}})
 				})
-				if got := st.storedCard(t, "rc-1"); ok || said != c.want+given.refuse || got.Status != card.Status || got.AnsweredVia != "" || got.AnswerOptionIdxs != nil || got.AnswerText != card.AnswerText || got.SnoozedUntilTS != 0 {
+				if got := st.storedCard(t, "rc-1"); ok || said != c.want+given.refuse || got.Status != stored || got.AnsweredVia != "" || got.AnswerOptionIdxs != nil || got.AnswerText != card.AnswerText || got.SnoozedUntilTS != 0 {
 					t.Errorf("%v %q, stored %+v", ok, said, got)
 				}
 			})
