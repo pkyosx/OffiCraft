@@ -2,7 +2,7 @@
 
 This page explains how to connect an AI tool to OffiCraft, what you can do through it, and where your words travel.
 
-MCP is the standard way for AI tools to use other services, so any AI tool that supports MCP and can sign in with OAuth should be able to connect. This page uses Claude as the example; in another tool the names of the buttons differ, but what you do in OffiCraft is the same.
+MCP is the standard way for AI tools to use other services, so other AI tools that support MCP and can sign in with OAuth, for example Codex, can connect as well. This page uses Claude as the example; in another tool the steps look different, and not every tool can be used by voice.
 
 Once it is connected, you can talk to a member from Claude by voice or by typing: "Put me through to Mira", then say what you want. Claude passes your words on, waits for the reply, and tells you what the member said. You can also ask "Which reply cards are waiting for me?" and go through the cards of all members in one conversation.
 
@@ -15,6 +15,14 @@ First make sure the console has a public HTTPS address: tools such as Claude con
 3. Press "Connect" in Claude. An OffiCraft page opens; sign in if it asks you to, check what it lists, and press "Allow".
 
 The URL holds no key, so there is nothing secret to copy. The connection then appears under "Connected tools". Start a new conversation in Claude after connecting.
+
+In Codex, run this in a terminal with your own URL. It opens the same OffiCraft page, where you press "Allow":
+
+```
+codex mcp add officraft --url https://your-address/mcp
+```
+
+If that page does not open, run `codex mcp login officraft`.
 
 ## Naming a connection
 
