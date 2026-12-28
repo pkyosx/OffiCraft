@@ -114,6 +114,8 @@ import { api } from "../api";
 import { useFailedReadWatch, useFailedReads } from "./useFailedReadWatch";
 import { createDeltaSink, type DeltaBatch } from "../lib/deltaSink";
 import { mergeReplyCardRowWrite } from "../lib/replyCardReceipt";
+import { clearChatDrafts, isAnswerKeyOfSettledCard } from "../lib/chatDraftStore";
+import { discardFailedOutgoing } from "../lib/outbox";
 import { MAX_TIMEOUT_MS } from "./useNowSeconds";
 
 /** A handled card's pane stamp: answeredTs on an answered card, expiredTs on
@@ -292,6 +294,12 @@ function useReplyCardsState(): UseReplyCards {
           );
         }
       }
+      // An unsent answer to a card that no longer waits is drawn nowhere, and would
+      // hold off the reload to a new build.
+      const waitingIds = new Set(next.map((c) => c.id));
+      const settled = (key: string) => isAnswerKeyOfSettledCard(key, waitingIds);
+      clearChatDrafts(settled);
+      discardFailedOutgoing(settled);
       setWaiting(next);
       setClock(Date.now() / 1000);
       setNextChangeTs(counts.waitingNextChangeTs ?? null);

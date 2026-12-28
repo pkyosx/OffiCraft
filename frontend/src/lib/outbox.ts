@@ -198,6 +198,16 @@ export function discardOutgoing(slot: string, id: string): void {
   write(slot, list.filter((m) => m.id !== id));
 }
 
+/** Drop the failed messages of every slot `gone` picks; one still on its way is
+ * left to settle. */
+export function discardFailedOutgoing(gone: (slot: string) => boolean): void {
+  for (const [slot, list] of [...slots]) {
+    if (gone(slot) && list.some((m) => m.state === "failed")) {
+      write(slot, list.filter((m) => m.state !== "failed"));
+    }
+  }
+}
+
 /** Remove a message and hand it back, its files as staged attachments again. */
 export function takeOutgoing<P>(
   slot: string,

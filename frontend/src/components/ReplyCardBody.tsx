@@ -82,6 +82,7 @@ import {
   replyCardAnswerDraftKey,
   replyCardReanswerDraftKey,
   restoreChatDraft,
+  saveChatDraftPicks,
   saveChatDraftQuote,
   subscribeChatDraft,
 } from "../lib/chatDraftStore";
@@ -213,16 +214,16 @@ function sendAnswer(
 }
 
 /** Take a failed answer out of the outbox and back into the box it was typed
- * in; answers the options it had circled. */
-function reopenAnswer(draftKey: string, id: string): number[] {
+ * in. `initial` is what that box opens with ticked. */
+function reopenAnswer(draftKey: string, id: string, initial: number[]): void {
   const back = takeOutgoing<OutgoingAnswer>(draftKey, id);
-  if (!back) return [];
+  if (!back) return;
   restoreChatDraft(draftKey, {
     text: unlinkMentions(back.text),
     attachments: back.files,
     quote: back.payload.replyExcerpt,
+    optionIdxs: changedPicks(initial, back.payload.optionIdxs),
   });
-  return back.payload.optionIdxs;
 }
 
 /** 你選的 (+ AI 建議 when a circled option carries aiPick), the circled
@@ -350,14 +351,15 @@ function ReplyCardOutgoingAnswer({
   );
 }
 
-/** A card that is no longer waiting cannot take the answer that was on its way
- * to it: answered elsewhere, expired, or this very answer landed with its reply
- * lost. Kept, it would be drawn nowhere and would hold off the reload to a new
- * build. */
+/** A card that is no longer waiting cannot take the answer that was in its box or
+ * on its way to it: answered elsewhere, expired, or this very answer landed with
+ * its reply lost. Kept, it would be drawn nowhere and would hold off the reload to
+ * a new build. */
 function useDropUnsentAnswer(cardId: string) {
   useEffect(() => {
     const key = replyCardAnswerDraftKey(cardId);
     for (const m of getOutgoing(key)) discardOutgoing(key, m.id);
+    clearChatDraft(key);
   }, [cardId]);
 }
 
@@ -740,12 +742,35 @@ function useDraftQuote(draftKey: string): [string, (quote: string) => void] {
   return [quote, (next) => saveChatDraftQuote(draftKey, next)];
 }
 
-/** Whether 重新決定 was left with something the owner wrote. Opening edit mode
- * stores the standing answer's quote on its own, and that alone must not make
- * the card reopen in edit mode. */
+/** What a draft stores of the picks: nothing while they are the `initial` ones,
+ * so that a card put back as it was does not hold off the reload to a new build.
+ * Taking every initial pick back is a change, and is stored as `[]`. */
+function changedPicks(initial: number[], picks: number[]): number[] | undefined {
+  const same = picks.length === initial.length && picks.every((i) => initial.includes(i));
+  return same ? undefined : picks;
+}
+
+/** The options ticked in an answer box, which opens with the `initial` ones. */
+function useDraftPicks(
+  draftKey: string,
+  initial: number[],
+): [number[], (picks: number[]) => void] {
+  const changed = useSyncExternalStore(
+    useCallback((cb: () => void) => subscribeChatDraft(draftKey, cb), [draftKey]),
+    useCallback(() => getChatDraft(draftKey)?.optionIdxs, [draftKey]),
+  );
+  return [changed ?? initial, (next) => saveChatDraftPicks(draftKey, changedPicks(initial, next))];
+}
+
+/** Whether 重新決定 was left with something the owner wrote or picked. Opening
+ * edit mode stores the standing answer's quote on its own, and that alone must
+ * not make the card reopen in edit mode. */
 function hasComposedReanswer(draftKey: string): boolean {
   const draft = getChatDraft(draftKey);
-  return !!draft && (draft.text.length > 0 || draft.attachments.length > 0);
+  return (
+    !!draft &&
+    (draft.text.length > 0 || draft.attachments.length > 0 || draft.optionIdxs !== undefined)
+  );
 }
 
 /** The masked box a WAITING secret card shows where option chips would be.
@@ -852,10 +877,9 @@ export function ReplyCardWaitingBody({
   onSecretAutoFocused?: () => void;
 }) {
   const { t } = useI18n();
-  const [selected, setSelected] = useState<number[]>(() =>
-    initialSelection(card),
-  );
   const draftKey = replyCardAnswerDraftKey(card.id);
+  const initial = initialSelection(card);
+  const [selected, setSelected] = useDraftPicks(draftKey, initial);
   const [excerpt, setExcerpt] = useDraftQuote(draftKey);
   const focusRef = useRef<(() => void) | null>(null);
   useReplyCardQuoteTarget(card.id, (quoted) => {
@@ -870,7 +894,7 @@ export function ReplyCardWaitingBody({
         card={card}
         message={pending}
         onResend={() => retryOutgoing(draftKey, pending.id, answerTransport(draftKey, card.id, onAnswer))}
-        onRedecide={() => setSelected(reopenAnswer(draftKey, pending.id))}
+        onRedecide={() => reopenAnswer(draftKey, pending.id, initial)}
       />
     );
   }
@@ -908,18 +932,14 @@ export function ReplyCardWaitingBody({
         focusRef={focusRef}
         quote={excerpt}
         onClearQuote={() => setExcerpt("")}
-        onSend={(body, files) => {
-          const queued = sendAnswer(
+        onSend={(body, files) =>
+          sendAnswer(
             draftKey,
             card.id,
             { selected, text: body, files, replyExcerpt: excerpt },
             onAnswer,
-          );
-          if (!queued) return false;
-          setSelected([]);
-          setExcerpt("");
-          return true;
-        }}
+          )
+        }
       />
     </>
   );
@@ -1007,9 +1027,8 @@ function ReplyCardStandingAnswer({
 
   const ans = card.answer;
   const optionIdxs = ans?.optionIdxs ?? [];
-  const [selected, setSelected] = useState<number[]>(() =>
-    editing ? redecideSelection(card) : [],
-  );
+  const initial = redecideSelection(card);
+  const [selected, setSelected] = useDraftPicks(draftKey, initial);
   // 重新決定 replaces the whole answer, so the standing quote rides along
   // unless the owner removes it.
   const [excerpt, setExcerpt] = useDraftQuote(draftKey);
@@ -1018,7 +1037,6 @@ function ReplyCardStandingAnswer({
   const pending = outgoing[outgoing.length - 1];
 
   function startEditing() {
-    setSelected(redecideSelection(card));
     const draft = getChatDraft(draftKey);
     setExcerpt(draft ? (draft.quote ?? "") : (ans?.replyExcerpt ?? ""));
     setEditing(true);
@@ -1048,7 +1066,7 @@ function ReplyCardStandingAnswer({
         onResend={() => retryOutgoing(draftKey, pending.id, answerTransport(draftKey, card.id, onReanswer))}
         onRedecide={() => {
           setExpanded(true);
-          setSelected(reopenAnswer(draftKey, pending.id));
+          reopenAnswer(draftKey, pending.id, initial);
           setExcerpt(getChatDraft(draftKey)?.quote ?? "");
           setEditing(true);
         }}

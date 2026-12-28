@@ -60,6 +60,9 @@ export interface ChatDraft {
   /** The passage of a reply card's question the answer quotes (回覆這段).
    * Reply-card drafts only; unlike `replyExcerpt` it stands on its own. */
   quote?: string;
+  /** The options picked on a reply card. Absent while they are the ones the box
+   * opened with; `[]` when the owner took all of those back. */
+  optionIdxs?: number[];
 }
 
 export function replyCardAnswerDraftKey(cardId: string): string {
@@ -162,7 +165,8 @@ function write(peerId: string, next: ChatDraft): void {
     next.text.length === 0 &&
     next.attachments.length === 0 &&
     !next.replyTo &&
-    !next.quote
+    !next.quote &&
+    !next.optionIdxs
   ) {
     if (drafts.delete(peerId)) notify(peerId);
     return;
@@ -191,6 +195,7 @@ export function saveChatDraftText(
     replyTo,
     replyExcerpt: replyTo ? replyExcerpt : undefined,
     quote: cur?.quote,
+    optionIdxs: cur?.optionIdxs,
   });
 }
 
@@ -203,6 +208,20 @@ export function saveChatDraftQuote(draftKey: string, quote: string): void {
     replyTo: cur?.replyTo,
     replyExcerpt: cur?.replyExcerpt,
     quote: quote || undefined,
+    optionIdxs: cur?.optionIdxs,
+  });
+}
+
+/** Persist a reply-card draft's picked options, leaving the rest as it is. */
+export function saveChatDraftPicks(draftKey: string, optionIdxs: number[] | undefined): void {
+  const cur = drafts.get(draftKey);
+  write(draftKey, {
+    text: cur?.text ?? "",
+    attachments: cur?.attachments ?? [],
+    replyTo: cur?.replyTo,
+    replyExcerpt: cur?.replyExcerpt,
+    quote: cur?.quote,
+    optionIdxs,
   });
 }
 
@@ -218,6 +237,18 @@ export function clearChatDraft(draftKey: string): void {
   if (drafts.delete(draftKey)) notify(draftKey);
 }
 
+/** Whether `key` holds the first answer of a card that is not in `waitingCardIds`.
+ * A 重新決定 is for a settled card and is never one. */
+export function isAnswerKeyOfSettledCard(key: string, waitingCardIds: ReadonlySet<string>): boolean {
+  const cardId = /^reply-card:(.+):answer$/.exec(key)?.[1];
+  return cardId !== undefined && !waitingCardIds.has(cardId);
+}
+
+/** Drop every draft whose key `gone` picks. */
+export function clearChatDrafts(gone: (draftKey: string) => boolean): void {
+  for (const key of [...drafts.keys()]) if (gone(key)) clearChatDraft(key);
+}
+
 /** Put back a draft a failed send had cleared. Whatever was composed into the
  * box while the send was in flight wins over the snapshot; files from both are
  * kept. */
@@ -229,6 +260,7 @@ export function restoreChatDraft(draftKey: string, snapshot: ChatDraft): void {
     replyTo: cur?.replyTo ?? snapshot.replyTo,
     replyExcerpt: cur?.replyTo ? cur.replyExcerpt : snapshot.replyExcerpt,
     quote: cur?.quote ?? snapshot.quote,
+    optionIdxs: cur?.optionIdxs ?? snapshot.optionIdxs,
   });
 }
 
@@ -249,6 +281,7 @@ export function updateChatDraftAttachments(
     replyTo: cur?.replyTo,
     replyExcerpt: cur?.replyExcerpt,
     quote: cur?.quote,
+    optionIdxs: cur?.optionIdxs,
   });
 }
 
