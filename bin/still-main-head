@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Is this workflow run's commit still main's head? Writes fresh=yes or fresh=no
-# to $GITHUB_OUTPUT.
+# May this workflow run publish its commit? Only if the commit is still main's head
+# and, for a push, has no version yet. Writes fresh=yes or fresh=no to $GITHUB_OUTPUT.
 #
 # Nothing stops anyone re-running an OLD main run, and the version rule is
 # "greatest existing + patch", so an older tree would be handed a HIGHER tag than
@@ -11,18 +11,32 @@
 # A stale push run is not broken, and its gate jobs are still a real verdict on
 # that commit, so it only skips. Somebody waits for a run started by hand: green
 # would tell them that their version is out.
+#
+# Re-running one check runs the release jobs again, and they would give the same
+# commit one more version. A run started by hand may do that: its version was chosen
+# by somebody, perhaps for a commit that is already out under a computed one.
 set -euo pipefail
 git fetch --quiet origin main
 HEAD_SHA="$(git rev-parse FETCH_HEAD)"
-if [[ "$HEAD_SHA" == "$GITHUB_SHA" ]]; then
-  echo "fresh=yes" >> "$GITHUB_OUTPUT"
-  echo "this run's commit IS main's head ($HEAD_SHA) — proceeding"
+if [[ "$HEAD_SHA" != "$GITHUB_SHA" ]]; then
+  echo "fresh=no" >> "$GITHUB_OUTPUT"
+  WHY="this run's commit ($GITHUB_SHA) is no longer main's head ($HEAD_SHA), so publishing it would give OLDER code a HIGHER version than what is already out. This job published nothing."
+  if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+    echo "::error title=no beta::$WHY Start a new run on main."
+    exit 1
+  fi
+  echo "::notice title=beta skipped::$WHY"
   exit 0
 fi
-echo "fresh=no" >> "$GITHUB_OUTPUT"
-WHY="this run's commit ($GITHUB_SHA) is no longer main's head ($HEAD_SHA), so publishing it would give OLDER code a HIGHER version than what is already out. This job published nothing."
-if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-  echo "::error title=no beta::$WHY Start a new run on main."
-  exit 1
+if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
+  # From the remote: some of the jobs that run this check out no tags.
+  TAGS="$(git ls-remote origin 'refs/tags/v*')"
+  VERSIONS="$(awk -v sha="$GITHUB_SHA" '{ sub("^refs/tags/", "", $2); sub(/\^\{\}$/, "", $2) } $1 == sha && $2 ~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ { print $2 }' <<<"$TAGS" | paste -sd' ' -)"
+  if [[ -n "$VERSIONS" ]]; then
+    echo "fresh=no" >> "$GITHUB_OUTPUT"
+    echo "::notice title=beta skipped::this run's commit ($GITHUB_SHA) already has a version: $VERSIONS. This job published nothing. If that release is incomplete, publish the commit again under a new version: gh workflow run ci.yml --repo pkyosx/OffiCraft --ref main -f version=<version>"
+    exit 0
+  fi
 fi
-echo "::notice title=beta skipped::$WHY"
+echo "fresh=yes" >> "$GITHUB_OUTPUT"
+echo "this run's commit IS main's head ($HEAD_SHA) — proceeding"

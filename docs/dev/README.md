@@ -417,7 +417,7 @@ isDraft False | isPrerelease True | targetCommitish fb89a69aad8c
 
 **這條路徑上仍然沒有任何跳過開關**:`build` 與 `publish` 開始前讀那一輪 GitHub Actions 判決那道閘照跑(⚠️ T-7e6c 把證據來源從「自己跑一輪 `bin/ci.sh`」換成「讀該 commit 已經跑出來的判決」,閘本身沒有被移除也沒有被放寬,只是換了來源),第 7 步回讀照跑。
 
-⚠️ **在 main 的 run 上重跑任何一個 gate job 或建置 job，會把 `build-release` 重新排進來，替同一顆 commit 再發一顆新版號。** 唯一的擋板是「這顆 commit 還是不是 main 的 head」，是的話 `bin/next-beta-tag` 只取現存最大版號加一，不檢查這個 sha 是否已經發過版。只重跑 `auto-beta` 不會：版本號只在 `build-release` 算，已經發過的版本號會被擋下。要在 main 上多量一次就等下一次合併，或在 PR 上量（`auto-beta` 在 PR 上不跑）；真的必須在 main 上重跑，就盯著 `build-release`，在它算版號之前取消整個 run。
+在 main 的 run 上重跑 gate job 或建置 job，會把後面的發版步驟重新排進來。每個發版步驟開頭都跑 `bin/still-main-head`：這顆 commit 不再是 main 的 head，或已經有版本標籤，就跳過、不發版。手動觸發（`workflow_dispatch`，自己指定版本號）的 run 不同：commit 不再是 head 時直接失敗；有沒有版本標籤則不看，所以同一顆 commit 仍可另發一個指定的版本號。⚠️ 發版到一半失敗、但標籤已經建立時，重跑也會跳過，要改用手動觸發、指定新的版本號再發一次。
 
 ### GA 手動按鈕(`.github/workflows/ga-promote.yml`,T-39a5)
 

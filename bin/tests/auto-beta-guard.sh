@@ -2126,7 +2126,7 @@ check "W5b the publish step is gated on the staleness check (a re-run of an old 
 # is in question). A body that asks the remote gets a truthful answer about the
 # remote; a body that asks the local tree gets the trigger commit back, exactly as
 # real git would. The gate must OPEN when those two agree and CLOSE when they do
-# not.
+# not. It must also close when a push's commit already has a version.
 #
 # 🔴 WHAT THIS DOES AND DOES NOT CATCH — the honest list, because the previous
 # version of this comment claimed a general one and it was false.
@@ -2203,6 +2203,11 @@ case "${1:-}" in
         fi ;;
     esac ;;
   ls-remote)
+    # Tags do not count as asking for the remote's main.
+    if [[ "$*" == *refs/tags/* ]]; then
+      [[ -n "${OC_PC_TAGREPO:-}" ]] || exit 0
+      exec "$OC_PC_REAL_GIT" -C "$OC_PC_TAGREPO" "$@"
+    fi
     echo "ls-remote $*" >> "$OC_PC_REMOTELOG"
     printf '%s\trefs/heads/main\n' "$OC_PC_MAIN_HEAD" ;;
   *) : ;;
@@ -2217,6 +2222,7 @@ GITSH
     # drive <main-head> <trigger-sha> [<event>, default push] — sets FRESH_RC, FRESH_VAL, FRESH_CALLS,
     # FRESH_REMOTE. Anything in FRESH_EXTRA_ENV is added to the child environment.
     FRESH_EXTRA_ENV=()
+    REAL_GIT="$(command -v git)"
     drive() {
       : > "$FRESHDIR/out.txt"; : > "$FRESHDIR/git.log"; : > "$FRESHDIR/remote.log"
       ( cd "$ROOT" && env ${FRESH_EXTRA_ENV[@]+"${FRESH_EXTRA_ENV[@]}"} \
@@ -2224,6 +2230,7 @@ GITSH
           PATH="$FRESHDIR/bin:$PATH" \
           GITHUB_OUTPUT="$FRESHDIR/out.txt" \
           OC_PC_GITLOG="$FRESHDIR/git.log" \
+          OC_PC_REAL_GIT="$REAL_GIT" \
           OC_PC_REMOTELOG="$FRESHDIR/remote.log" \
           OC_PC_MAIN_HEAD="$1" \
           OC_PC_TRIGGER_SHA="$2" \
@@ -2258,6 +2265,38 @@ GITSH
       "1 no 1" "$FRESH_RC $FRESH_VAL $(grep -c "^::error title=no beta::this run's commit ($SHA_A) is no longer main's head ($SHA_B)" "$FRESHDIR/step.log")"
     drive "$SHA_A" "$SHA_A" workflow_dispatch
     check "W5c FRESH, started by hand: the gate opens as for a push" "0 $GATE_OPEN" "$FRESH_RC $FRESH_VAL"
+
+    # A commit that already has a version. The tags are real ones in a repo of their
+    # own, so that what the script asks for, and not only how it reads the answer, is
+    # put to the test. The cases above ran against a remote without tags.
+    TAGREPO="$FRESHDIR/tagrepo"
+    tr_git() { git -C "$TAGREPO" -c user.name=t -c user.email=t@t -c commit.gpgsign=false -c tag.gpgsign=false "$@"; }
+    git init -q "$TAGREPO"; tr_git remote add origin "$TAGREPO"
+    tr_git commit -q --allow-empty -m other; SHA_OTHER="$(tr_git rev-parse HEAD)"
+    tr_git commit -q --allow-empty -m this;  SHA_THIS="$(tr_git rev-parse HEAD)"
+    released() { # released [<event>] — SHA_THIS is main's head
+      FRESH_EXTRA_ENV=(OC_PC_TAGREPO="$TAGREPO")
+      drive "$SHA_THIS" "$SHA_THIS" "${1:-push}"
+      FRESH_EXTRA_ENV=()
+    }
+    tr_git tag v1.0.85 "$SHA_OTHER"
+    released
+    check "W5c other commits have versions, this one has none: the gate opens" "0 $GATE_OPEN" "$FRESH_RC $FRESH_VAL"
+    tr_git tag v1.0.86-try "$SHA_THIS"; tr_git tag vendor "$SHA_THIS"
+    released
+    check "W5c a tag that is not a version does not count: the gate opens" "0 $GATE_OPEN" "$FRESH_RC $FRESH_VAL"
+    tr_git tag v1.0.86 "$SHA_THIS"
+    released
+    check "W5c RELEASED (this commit has a version): a re-run skips, and names the version and the command for a new one" \
+      "0 no 1" "$FRESH_RC $FRESH_VAL $(grep -c "^::notice title=beta skipped::this run's commit ($SHA_THIS) already has a version: v1.0.86\. .*gh workflow run ci.yml .*-f version=" "$FRESHDIR/step.log")"
+    released workflow_dispatch
+    check "W5c RELEASED, started by hand: the gate opens, for the version somebody chose" "0 $GATE_OPEN" "$FRESH_RC $FRESH_VAL"
+    tr_git tag -d v1.0.86 >/dev/null; tr_git tag -a -m annotated v23.45.67 "$SHA_THIS"
+    released
+    check "W5c RELEASED under an annotated tag: skipped as well" "0 no" "$FRESH_RC $FRESH_VAL"
+    tr_git remote set-url origin "$FRESHDIR/no-such-repo"
+    released
+    check "W5c the remote does not answer about tags: the step fails and the gate stays closed" "128 " "$FRESH_RC $FRESH_VAL"
 
     # ── The same stale case again, this time inside a POPULATED GitHub Actions
     # environment. A condition widened with `|| [[ "$GITHUB_REF_NAME" == "main" ]]`
