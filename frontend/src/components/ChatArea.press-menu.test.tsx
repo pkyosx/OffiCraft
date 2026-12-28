@@ -186,6 +186,33 @@ describe("ChatArea long-press sheet", () => {
     expect(menuLabels()).toEqual(["回覆這則", "複製訊息", "選取文字"]);
   });
 
+  it("a reply card the owner has opened puts its own actions first, the only place a phone has them", async () => {
+    vi.spyOn(api, "getReplyCard").mockResolvedValue({
+      id: "rc-1",
+      from: "m1",
+      kind: "decision",
+      summary: "要不要先備份？",
+      body: "",
+      options: [{ text: "要", aiPick: false }],
+      selectMode: "single",
+      status: "waiting",
+      attachments: [],
+      createdTs: NOW - 60,
+      answeredTs: null,
+      chatMessageId: "card",
+      answer: null,
+      external: { waitingFor: "", allowAttachments: false, answeredTs: null, link: "https://station.example/ask#t" },
+    });
+    const { container } = renderChat();
+    await act(async () => {
+      fireEvent.click(container.querySelector("[data-testid='chat-reply-card-expand']")!);
+    });
+    hold(container.querySelector("[data-msg-id='card'] .reply-card__summary")!, 500);
+    expect(menuLabels()).toEqual(["外部請示卡的連結", "轉回一般請示卡", "作廢", "回覆這則", "複製訊息", "選取文字"]);
+    choose("轉回一般請示卡");
+    expect(container.querySelector("[data-testid='turn-back-confirm']")).not.toBeNull();
+  });
+
   it("opens only after a 500ms hold that stays put, and only for a finger", () => {
     const { container } = renderChat();
     const bubble = bubbleOf(container, "theirs");

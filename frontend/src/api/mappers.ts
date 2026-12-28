@@ -126,6 +126,9 @@ import type {
   WireReplyCardOption,
   WireReplyCardCount,
   WireReplyCardSnoozeReceipt,
+  WireReplyCardExternalReceipt,
+  WireReplyCardExternalPatch,
+  WireReplyCardExternalWrite,
   WireTaskRef,
   WireWebhookEndpoint,
   WireWebhookRequestLog,
@@ -164,6 +167,10 @@ import type {
   ReplyCardOption,
   ReplyCardCounts,
   ReplyCardSnoozeReceipt,
+  ReplyCardExternalReceipt,
+  ReplyCardExternalPatch,
+  ReplyCardExternalWrite,
+  ReplyCardExternalView,
   TaskRefView,
   ServerSettingsView,
   OnboardingReportView,
@@ -465,6 +472,7 @@ export function toChatMessage(w: WireChatMessage): ChatMessage {
       w.reply_card_status === "expired"
         ? w.reply_card_status
         : null,
+    replyCardExternal: w.reply_card_external ?? false,
     // Generic attachments (0..N; image is the special case). Honest
     // passthrough of the server list — an absent/defaulted wire field reads as
     // an empty list, never fabricated entries.
@@ -543,6 +551,17 @@ export function toChatInlineReplyCard(
       : {}),
     answeredTs: w.answered_ts ?? 0,
     answeredAtDisplay: w.answered_at_display ?? "",
+    ...(w.external_answer
+      ? {
+          externalAnswer: {
+            notice: w.external_answer.notice,
+            optionIdxs: w.external_answer.option_idxs,
+            textChars: w.external_answer.text_chars,
+            attachments: w.external_answer.attachments,
+            secretProvided: w.external_answer.secret_provided,
+          },
+        }
+      : {}),
   };
 }
 
@@ -615,10 +634,36 @@ function toReplyCardSecret(w: WireReplyCardRow["secret"]): ReplyCardSecretView |
   };
 }
 
+function toReplyCardExternal(
+  w: WireReplyCard["external"],
+): ReplyCardExternalView | null {
+  return w
+    ? {
+        waitingFor: w.external_waiting_for,
+        allowAttachments: w.external_allow_attachments,
+        answeredTs: w.answered_ts,
+        link: w.link,
+        ...(w.owner_added ? { ownerAdded: true } : {}),
+      }
+    : null;
+}
+
+export function toReplyCardExternalReceipt(w: WireReplyCardExternalReceipt): ReplyCardExternalReceipt {
+  return { id: w.id, link: w.link };
+}
+
+export function toWireExternalWrite(write: ReplyCardExternalWrite): WireReplyCardExternalWrite {
+  return { waiting_for: write.waitingFor, allow_attachments: write.allowAttachments };
+}
+
+export function toWireExternalPatch(change: ReplyCardExternalPatch): WireReplyCardExternalPatch {
+  return { waiting_for: change.waitingFor ?? null, allow_attachments: change.allowAttachments ?? null };
+}
+
 /** Map one wire LIGHT list row → the view-model `ReplyCardRow`. It maps only
  * what the pane draws collapsed (title, who asked, status + its stamps, the
- * task ref); the answered row's decision digest is deliberately dropped —
- * nothing renders it, and the expanded card is a full `getReplyCard` read.
+ * task ref); the answered row's decision digest is deliberately dropped but for
+ * whether there is one — nothing renders it, and the expanded card is a full `getReplyCard` read.
  *
  * 🔴 DO NOT "COMPLETE" THIS INTO A `ReplyCard`. The wire has no body, no option
  * text and no chat anchor here; filling those with "" / [] would produce an
@@ -636,6 +681,8 @@ export function toReplyCardRow(w: WireReplyCardRow): ReplyCardRow {
     task: w.task ? toTaskRef(w.task) : null,
     snoozedUntilTs: w.snoozed_until_ts ?? null,
     secret: toReplyCardSecret(w.secret),
+    external: toReplyCardExternal(w.external),
+    ownerAnswered: w.answer != null && !w.external?.owner_added,
   };
 }
 
@@ -664,6 +711,21 @@ export function toReplyCard(w: WireReplyCard): ReplyCard {
     chatMessageId: w.chat_message_id,
     snoozedUntilTs: w.snoozed_until_ts ?? null,
     secret: toReplyCardSecret(w.secret),
+    external: toReplyCardExternal(w.external),
+    externalAnswer: w.external_answer
+      ? {
+          optionIdxs: w.external_answer.option_idxs,
+          text: w.external_answer.text ?? "",
+          attachments: w.external_answer.attachments.map((a) => ({
+            id: a.id,
+            url: a.url,
+            filename: a.filename ?? "",
+            mime: a.mime ?? "",
+            isImage: a.is_image ?? false,
+          })),
+          secretProvided: w.external_answer.secret_provided,
+        }
+      : null,
     // The task the ask was armed from (SPEC §3.6 請示 → 任務): the honest null
     // for a pure chat ask — the UI then shows no task info and no jump.
     task: w.task ? toTaskRef(w.task) : null,
@@ -757,6 +819,7 @@ export function toTaskStep(w: WireTaskStep): TaskStepView {
       w.reply_card_status === "expired"
         ? w.reply_card_status
         : null,
+    replyCardExternal: w.reply_card_external ?? false,
     parallelGroup: w.parallel_group ?? "",
     orderIdx: w.order_idx,
     startedTs: w.started_ts ?? 0,
@@ -1528,6 +1591,7 @@ export function toServerSettings(w: WireServerSettings): ServerSettingsView {
     suggestedRepliesReplyCard: readSuggestedRepliesReplyCard(w),
     suggestedRepliesTaskMessage: readSuggestedRepliesTaskMessage(w),
     suggestedRepliesLoreMessage: readSuggestedRepliesLoreMessage(w),
+    externalCardLook: w.external_card_look,
     suggestedRepliesChat: readSuggestedRepliesChat(w),
     pushContactEmail: w.push_contact_email ?? "",
     // Cockpit display prefs (T-0b41-p2; schema-optional for DTO-compat — the Go
@@ -2398,6 +2462,7 @@ export function toResumeAnsweredCardStep(
     stepId: w.step_id,
     stepName: w.step_name,
     cardId: w.card_id,
+    answeredExternally: w.answered_externally,
   };
 }
 

@@ -41,11 +41,11 @@ import {
   GROUP_ORDER,
   groupLabel,
   tokenMeta,
-  toHex6,
   alphaPercent,
   withAlphaPercent,
   type TokenGroup,
 } from "../lib/themeTokenMeta";
+import { toHex6 } from "../lib/themeBundle";
 import { api } from "../api";
 import { ApiError, serverMessageOf } from "../api/errors";
 import { Breadcrumbs, type Crumb } from "./Breadcrumbs";

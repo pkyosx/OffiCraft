@@ -43,6 +43,8 @@ export function ReplyComposer({
   focusRef,
   quote = "",
   onClearQuote,
+  sendButton = true,
+  sendBlocked = false,
   onSend,
 }: {
   /** Where the typed text and staged files survive a collapse or a page
@@ -66,6 +68,11 @@ export function ReplyComposer({
    * an empty draft — and, symmetrically, an answer with NOTHING staged and
    * NOTHING typed must not be sendable at all. */
   hasSelection?: boolean;
+  /** False: the card has a button of its own that sends, through `sendNowRef`. */
+  sendButton?: boolean;
+  /** Nothing can be sent right now: Enter does nothing and the box keeps what it
+   * holds. */
+  sendBlocked?: boolean;
   /** Handed a callback that fires this composer's CURRENT content (typed text
    * + staged attachments) as part of an answer the CARD is submitting for its
    * own reason — a single-select chip click, which IS the decision. The
@@ -135,7 +142,7 @@ export function ReplyComposer({
   useEffect(() => openDraftAttachErrorScope(draftKey), [draftKey]);
 
   function submit({ force = false }: { force?: boolean } = {}) {
-    if (!force && !canSend) return;
+    if (sendBlocked || (!force && !canSend)) return;
     if (!onSend(linkMentions(draft.trim(), candidates), pendingAttachments)) {
       setAttachError(t.channel.sendHeldForReload);
       return;
@@ -247,15 +254,17 @@ export function ReplyComposer({
           placeholder={placeholder}
         />
         <MentionHighlight inputRef={draftRef} text={draft} ranges={mention.ranges} />
-        <button
-          type="button"
-          className="chat__send"
-          aria-label={t.chat.send}
-          onClick={() => void submit()}
-          disabled={!canSend}
-        >
-          <SendIcon size={16} />
-        </button>
+        {sendButton && (
+          <button
+            type="button"
+            className="chat__send"
+            aria-label={t.chat.send}
+            onClick={() => void submit()}
+            disabled={sendBlocked || !canSend}
+          >
+            <SendIcon size={16} />
+          </button>
+        )}
       </div>
       {/* T-122: a pick FILLS this box and leaves the send to the owner — the
        * answer it would fire closes the card for good, so a mis-tap must never

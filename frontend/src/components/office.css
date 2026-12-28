@@ -1259,14 +1259,16 @@
  * touch-only screen, and elsewhere while a finger is down on the thread
  * (`data-touch-press`, set by useLongPress). 選取文字 turns selection back on
  * for one message. The 請示 page's cards (`.replies .reply-card`) take the
- * same press, sheet and selection mode. */
+ * same press, sheet and selection mode, and a task's card
+ * (`.task-reply-card`) the press and sheet. */
 @media (hover: none) {
   .chat__msg-toolbar:has(.chat__msg-copy-status--failed):not(:has(:focus-visible))
     .chat__msg-actions {
     display: none;
   }
   .chat__msg:not(.chat__msg--selecting) :is(.chat__msg-bubble, .reply-card),
-  .replies .reply-card:not(.reply-card--selecting) {
+  .replies .reply-card:not(.reply-card--selecting),
+  .task-reply-card {
     -webkit-touch-callout: none;
     -webkit-user-select: none;
     user-select: none;
@@ -1275,13 +1277,15 @@
 .chat__messages[data-touch-press]
   .chat__msg:not(.chat__msg--selecting)
   :is(.chat__msg-bubble, .reply-card),
-.replies[data-touch-press] .reply-card:not(.reply-card--selecting) {
+.replies[data-touch-press] .reply-card:not(.reply-card--selecting),
+.task-reply-card[data-touch-press] {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
 }
 .chat__msg--card .reply-card :is(textarea, input),
-.replies .reply-card :is(textarea, input) {
+.replies .reply-card :is(textarea, input),
+.task-reply-card :is(textarea, input) {
   -webkit-touch-callout: default;
   -webkit-user-select: text;
   user-select: text;
@@ -1339,7 +1343,7 @@
 }
 /* A card in the mode is its title and question only: its first line, asker,
  * meta rows and the line under them, question attachments,
- * errors and options cannot be quoted, and 標為過期 is not done here (nor is a
+ * errors and options cannot be quoted, and 作廢 is not done here (nor is a
  * read still loading shown). Hidden, not unmounted, so a half-written answer
  * is there again after the mode. */
 :is(.chat__msg--selecting, .reply-card--selecting)

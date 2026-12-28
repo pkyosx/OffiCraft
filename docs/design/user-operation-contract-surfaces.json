@@ -5,6 +5,10 @@
       "screen": "chat-page"
     },
     {
+      "source": "frontend/src/components/ExternalAskPage.tsx",
+      "screen": "ask-page"
+    },
+    {
       "source": "frontend/src/components/RepliesPage.tsx",
       "screen": "replies-page"
     },

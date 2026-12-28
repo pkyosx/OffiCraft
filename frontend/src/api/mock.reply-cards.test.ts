@@ -365,6 +365,86 @@ describe("mock reply-card api", () => {
   });
 });
 
+describe("an external card when its task closes", () => {
+  const picked = { optionIdxs: [0], text: "", attachments: [], secretProvided: false };
+  const handedOut = (id: string, over: Partial<ReplyCard> = {}) =>
+    __injectMockReplyCard(
+      mkCard({
+        id,
+        task: { id: "T-7", typeKey: "", title: "t" },
+        external: { waitingFor: "", allowAttachments: false, answeredTs: null, link: `https://s.example/ask#${id}.sig` },
+        ...over,
+      })
+    );
+  const opened = async (id: string) => (await mockApi.getExternalCard(`${id}.sig`)).state;
+
+  it("keeps the link of an answered one until it is revoked, and voids one that still waits", async () => {
+    __injectMockTask({ id: "T-7", title: "t", status: "in_progress", steps: [], deps: [] } as unknown as TaskView);
+    handedOut("rc-theirs", { status: "answered", answeredTs: 1, externalAnswer: picked });
+    handedOut("rc-owners", {
+      status: "answered",
+      answeredTs: 1,
+      answer: { optionIdxs: [0], text: "", attachments: [] },
+    });
+    handedOut("rc-lapsed", { status: "expired", answeredTs: 1, expiredTs: 2, externalAnswer: picked });
+    handedOut("rc-waits");
+    await mockApi.terminateTask("T-7");
+    expect([
+      await opened("rc-theirs"),
+      await opened("rc-owners"),
+      await opened("rc-lapsed"),
+      await opened("rc-waits"),
+    ]).toEqual(["handled", "taken", "handled", "closed"]);
+    expect((await mockApi.getReplyCard("rc-waits")).status).toBe("expired");
+    await mockApi.revokeExternalLink("rc-theirs");
+    await mockApi.revokeExternalLink("rc-lapsed");
+    expect([await opened("rc-theirs"), await opened("rc-lapsed")]).toEqual(["closed", "closed"]);
+  });
+});
+
+describe("confirming an external answer with an addition in mock mode", () => {
+  const review = (id: string) =>
+    __injectMockReplyCard(
+      mkCard({
+        id,
+        external: { waitingFor: "Amy", allowAttachments: false, answeredTs: 5, link: `https://s.example/ask#${id}` },
+        externalAnswer: { optionIdxs: [1], text: "", attachments: [], secretProvided: false },
+      }),
+    );
+  const statusOf = (promise: Promise<unknown>) => promise.then(() => 0, (e: ApiError) => e.status);
+
+  it("stores it as the card's answer, marked as only added, and the card stays the outside person's until the owner answers instead", async () => {
+    review("rc-x");
+    const id = await mockApi.uploadAttachment(new Blob(["a"], { type: "text/plain" }), "a.txt");
+    const receipt = await mockApi.confirmExternalAnswer("rc-x", 5, { text: " 10 chairs ", replyExcerpt: "how many", attachments: [{ id }] });
+    expect(receipt).toMatchObject({ status: "answered", ownerAdded: true });
+    const card = await mockApi.getReplyCard("rc-x");
+    expect(card.answer).toMatchObject({ optionIdxs: null, text: "10 chairs", replyExcerpt: "how many" });
+    expect(card.answer!.attachments.map((a) => a.filename)).toEqual(["a.txt"]);
+    expect(card.external!.ownerAdded).toBe(true);
+    expect(card.externalAnswer!.optionIdxs).toEqual([1]);
+    const theirs = async () => (await mockApi.listExternalReplyCards("answered", { limit: 5 })).map((r) => [r.id, r.ownerAnswered]);
+    expect(await theirs()).toEqual([["rc-x", false]]);
+    const redecided = await mockApi.reanswerReplyCard("rc-x", { optionIdxs: [0] });
+    expect(redecided.ownerAdded).toBeUndefined();
+    expect((await mockApi.getReplyCard("rc-x")).external!.ownerAdded).toBeUndefined();
+    expect(await theirs()).toEqual([]);
+  });
+
+  it("refuses what the server refuses, and adds nothing when there is nothing", async () => {
+    review("rc-x");
+    const eleven = Array.from({ length: 11 }, () => ({ id: "att-1" }));
+    expect(await statusOf(mockApi.confirmExternalAnswer("rc-x", 5, { replyExcerpt: "how many" }))).toBe(400);
+    expect(await statusOf(mockApi.confirmExternalAnswer("rc-x", 5, { attachments: [{ id: "att-none" }] }))).toBe(400);
+    expect(await statusOf(mockApi.confirmExternalAnswer("rc-x", 5, { attachments: eleven }))).toBe(400);
+    expect(await statusOf(mockApi.confirmExternalAnswer("rc-x", 5, { text: "a", replyExcerpt: "x".repeat(5000) }))).toBe(400);
+    expect(await statusOf(mockApi.confirmExternalAnswer("rc-x", 4, { text: "a" }))).toBe(409);
+    expect((await mockApi.getReplyCard("rc-x")).status).toBe("waiting");
+    const receipt = await mockApi.confirmExternalAnswer("rc-x", 5, { text: "  ", attachments: [] });
+    expect([receipt.answer, receipt.ownerAdded]).toEqual([null, undefined]);
+  });
+});
+
 describe("a secret card in mock mode", () => {
   const SENTINEL = "dummy-aaaaaaaaaaaa";
   const secretCard = (over: Partial<ReplyCard> = {}) =>
@@ -389,6 +469,17 @@ describe("a secret card in mock mode", () => {
     const rows = await mockApi.listReplyCards("answered");
     expect(rows[0].secret).toEqual(card.secret);
     expect(JSON.stringify(rows)).not.toContain(SENTINEL);
+  });
+
+  it("shows a provided external secret, always the same fake one, only while it is under review", async () => {
+    const external = { waitingFor: "Amy", allowAttachments: false, answeredTs: null, link: "https://station.example/ask#t" };
+    __injectMockReplyCard(secretCard({ external }));
+    await expect(mockApi.revealExternalSecret("rc-s")).rejects.toSatisfy((e) => statusOf(e) === 409);
+    const { answeredTs } = await mockApi.provideExternalCardSecret("t", SENTINEL);
+    expect(await mockApi.revealExternalSecret("rc-s")).toBe("mock-not-a-real-secret");
+    await mockApi.confirmExternalAnswer("rc-s", answeredTs);
+    await expect(mockApi.revealExternalSecret("rc-s")).rejects.toSatisfy((e) => statusOf(e) === 409);
+    await expect(mockApi.revealExternalSecret("rc-none")).rejects.toSatisfy((e) => statusOf(e) === 404);
   });
 
   it("refuses like the server: another kind, a settled card, an empty or oversize value", async () => {

@@ -2,7 +2,7 @@
 // NOTE(joey): chat MESSAGE timestamps render hh:mm-only (formatTime). The CARD absolute stamp this note was written about is gone from the 請示 card (owner 2026-09-11) and survives only on answered and expired cards; whether chat messages should show absolute time is still an open question for kyle/Seth.
 //
 // C2 · reply-card 等待時間 — a 請示 card stamps how long it has been WAITING, as
-// a relative 已等你 counter in its head, to the RIGHT of 標為過期, and it carries
+// a relative 已等你 counter in its head, to the RIGHT of 作廢, and it carries
 // NO absolute open-time stamp at all.
 //
 // 🔴 THIS FILE USED TO ASSERT THE OPPOSITE, AND THE FLIP IS A RULING, NOT A
@@ -14,7 +14,7 @@
 // evidence that it belongs there.
 //
 // What is still absolute is the HANDLED pane's stamp (`已回覆 <time>` /
-// `已過期 <time>`) — a different pane, untouched by that ruling and out of this
+// `已作廢 <time>`) — a different pane, untouched by that ruling and out of this
 // spec's scope.
 const { test, expect } = require('@playwright/test');
 const {
@@ -71,7 +71,7 @@ function repliesTab(page) {
 const ABSOLUTE_RE = /\d{1,4}[/-]\d{1,2}.*\d{1,2}:\d{2}/;
 
 test.describe('C2 · reply cards stamp the WAIT as a relative counter, with no absolute open time', () => {
-  test('a waiting 請示 card shows 已等你 <duration> in its head, right of 標為過期, and no absolute open time', async ({
+  test('a waiting 請示 card shows 已等你 <duration> in its head, right of 作廢, and no absolute open time', async ({
     page,
   }) => {
     const request = page.request;
@@ -131,7 +131,7 @@ test.describe('C2 · reply cards stamp the WAIT as a relative counter, with no a
       'the waiting card must carry NO absolute open-time stamp',
     ).toHaveCount(0);
 
-    // Position: in the head, AFTER 標為過期 (owner:「相對時間在標為過期右方」).
+    // Position: in the head, AFTER 作廢 (owner:「相對時間在作廢右方」).
     const order = await waiting.evaluate((el) => {
       const head = el.querySelector('.reply-card__head');
       if (!head) return null;
@@ -149,7 +149,7 @@ test.describe('C2 · reply cards stamp the WAIT as a relative counter, with no a
     expect(order, 'the card must draw its head even while collapsed').not.toBeNull();
     expect(
       order.expire && order.waited && order.after,
-      `已等你 must sit in the head, to the right of 標為過期 (got ${JSON.stringify(order)})`,
+      `已等你 must sit in the head, to the right of 作廢 (got ${JSON.stringify(order)})`,
     ).toBe(true);
   });
 });

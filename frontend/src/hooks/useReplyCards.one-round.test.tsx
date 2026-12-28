@@ -124,7 +124,7 @@ describe("useReplyCards — one owner action costs one refetch round", () => {
   });
 
   it("expiring a card refetches the waiting pane EXACTLY once", async () => {
-    // 標為過期 is the other owner action that closes a waiting card, and it
+    // 作廢 is the other owner action that closes a waiting card, and it
     // rode the same duplicated path. Same write, same echo, same double round.
     __injectMockReplyCard(mkCard({ id: "rc-1", summary: "第一張" }));
     __injectMockReplyCard(mkCard({ id: "rc-2", summary: "第二張" }));

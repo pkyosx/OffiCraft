@@ -147,7 +147,7 @@ describe("OfficePage chat header 請示卡 jump", () => {
   it.each([
     ["mira", 2],
     ["ow-a", 1],
-  ])("clicking it in the %s room opens #replies/opener/<that peer> on 等待回覆 with exactly the cards its badge counted", async (id, count) => {
+  ])("clicking it in the %s room opens #replies/opener/<that peer> on 待我回覆 with exactly the cards its badge counted", async (id, count) => {
     openRoom(id);
     fireEvent.click(await button());
     expect(window.location.hash).toBe(`#replies/opener/${id}`);

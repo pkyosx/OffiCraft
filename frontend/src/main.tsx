@@ -1,8 +1,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nProvider } from "./i18n";
+import { visitorPageLanguage } from "./lib/browserLanguage";
 import { AuthGate } from "./AuthGate";
 import { DiffPage } from "./components/DiffPage";
+import { ExternalAskPage } from "./components/ExternalAskPage";
+import { externalAskToken } from "./lib/externalCardLink";
 import { McpConsentPage } from "./components/McpConsentPage";
 import { diffRouteFromLocation } from "./lib/diffLink";
 import { mcpConsentFromLocation } from "./lib/mcpConsentLink";
@@ -39,6 +42,12 @@ import "./styles/global.css";
 // the authenticated view instead of the studio.
 const diffRoute = diffRouteFromLocation();
 
+// The second path-level route: the page someone outside answers an external
+// reply card on. Its credential is the link's token, so it is mounted without
+// AuthGate and without the channel guard: a browser that has not joined must
+// see it, and nothing here may register, join or subscribe.
+const isExternalAskPage = externalAskToken(window.location) !== null;
+
 // An AI tool opens this path to ask for access (server/ocserverd/api_mcp_oauth.go
 // names it), so it is a real path too. Only the owner may answer: inside the wall.
 const mcpConsent = mcpConsentFromLocation();
@@ -50,6 +59,26 @@ const mcpConsent = mcpConsentFromLocation();
 const httpsTarget = httpsRedirectTarget(window.location);
 if (httpsTarget !== null) {
   window.location.replace(httpsTarget);
+} else if (isExternalAskPage) {
+  // The owner may open the link in his own browser: the sign-in it holds must
+  // not leave beside this page's requests.
+  setCredentialRoute("none");
+  // An attachment's address carries the token in its path.
+  const referrer = document.createElement("meta");
+  referrer.name = "referrer";
+  referrer.content = "no-referrer";
+  document.head.append(referrer);
+  // Asked before the first render, so that the words never change on screen.
+  void visitorPageLanguage().then((language) =>
+    createRoot(document.getElementById("root")!).render(
+      <StrictMode>
+        <I18nProvider visitorLanguage={language}>
+          <ExternalAskPage />
+          <HintLayer />
+        </I18nProvider>
+      </StrictMode>
+    ),
+  );
 } else {
   const root = createRoot(document.getElementById("root")!);
   const render = (guard: ChannelGuardResult) => {

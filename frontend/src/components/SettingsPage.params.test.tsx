@@ -20,6 +20,7 @@ const GENERAL_ROWS = [
   "任務訊息建議回覆",
   "傳承訊息建議回覆",
   "聊天室建議回覆",
+  "外部請示卡的頁面外觀",
   "快到期提醒",
 ];
 const SECURITY_ROWS = ["你的登入有效期", "成員登入有效期", "機器登入有效期"];
@@ -489,6 +490,17 @@ describe("SettingsPage · 參數調整", () => {
     const utils = await openParams(securityLabel ? "security" : "advanced");
     const row = utils.getByLabelText(label).closest(".param-row") as HTMLElement;
     expect(infoHintText(row)).toBe(hint);
+  });
+
+  it("外部請示卡的頁面外觀 follows the theme until pastel is picked, and saves the pick", async () => {
+    const utils = await openParams("general");
+    const look = utils.getByLabelText("外部請示卡的頁面外觀") as HTMLSelectElement;
+    expect(look.value).toBe("theme");
+    expect([...look.options].map((o) => o.textContent)).toEqual(["跟著系統主題", "固定粉彩"]);
+    expect(infoHintText(look.closest(".param-row") as HTMLElement)).toBe("對方打開連結時看到的背景和配色");
+    fireEvent.change(look, { target: { value: "pastel" } });
+    await waitFor(async () => expect((await api.getServerSettings()).externalCardLook).toBe("pastel"));
+    await waitFor(() => expect(look.value).toBe("pastel"));
   });
 
   it("ends the 進階設定 card with 開發者模式, carrying its label and help text, off by default", async () => {

@@ -104,9 +104,14 @@ import type {
   ReplyCard,
   ReplyCardRow,
   ReplyCardWriteReceipt,
+  ReplyCardAdditionInput,
   ReplyCardAnswerInput,
   ReplyCardCounts,
   ReplyCardSnoozeReceipt,
+  ReplyCardExternalReceipt,
+  ReplyCardExternalPatch,
+  ReplyCardExternalWrite,
+  ExternalCardLook,
   ServerSettingsView,
   ServerSettingsPatch,
   TaskView,
@@ -173,6 +178,9 @@ import {
   toReplyCardWriteReceipt,
   toReplyCardCounts,
   toReplyCardSnoozeReceipt,
+  toReplyCardExternalReceipt,
+  toWireExternalPatch,
+  toWireExternalWrite,
   toMonitoring,
   toVersion,
   toReleaseCheck,
@@ -233,6 +241,12 @@ import { suggestedRepliesPatchFields } from "./suggestedReplies";
 import { ownerToken, setToken } from "./auth";
 import { ApiError, parseRetryAfter } from "./errors";
 import { fetchDiffPair } from "./diff";
+import {
+  fetchExternalCard,
+  fetchExternalCardBackground,
+  postExternalCardAnswer,
+  postExternalCardSecret,
+} from "./externalCard";
 import type { WireChatAttachmentInput } from "./wire";
 import type { DiffParams } from "../lib/diffLink";
 import {
@@ -1103,13 +1117,20 @@ function attachmentRefs(attachments: ChatAttachmentInput[]) {
  * flattened to null: `[]` is a 400 server-side and the caller means for it to
  * be, so a caller with nothing circled omits the field. */
 function toAnswerBody(answer: ReplyCardAnswerInput) {
-  const attachments = answer.attachments ?? [];
   return {
     option_idxs: answer.optionIdxs
       ? [...new Set(answer.optionIdxs)].sort((x, y) => x - y)
       : null,
-    text: answer.text ?? "",
-    reply_excerpt: answer.replyExcerpt ?? "",
+    ...toOwnerWords(answer),
+  };
+}
+
+/** What an answer and an addition to an external answer both carry. */
+function toOwnerWords(words: ReplyCardAdditionInput) {
+  const attachments = words.attachments ?? [];
+  return {
+    text: words.text ?? "",
+    reply_excerpt: words.replyExcerpt ?? "",
     ...(attachments.length > 0
       ? {
           attachments: attachmentRefs(attachments),
@@ -2057,6 +2078,25 @@ export const httpApi: Api = {
     return rows.map(toReplyCardRow);
   },
 
+  async listExternalReplyCards(
+    status: "answered" | "expired",
+    page: { limit: number; beforeId?: string },
+  ): Promise<ReplyCardRow[]> {
+    const rows = unwrap(
+      await client.GET("/api/reply-cards", {
+        params: {
+          query: {
+            status,
+            external: "true",
+            limit: page.limit,
+            ...(page.beforeId ? { before_id: page.beforeId } : {}),
+          },
+        },
+      }),
+    );
+    return rows.map(toReplyCardRow);
+  },
+
   async getReplyCard(id: string): Promise<ReplyCard> {
     // GET /api/reply-cards/{card_id} -> ReplyCardDTO. B3's inline chat card
     // pulls the full card (options/status/answer) from the message's
@@ -2071,7 +2111,7 @@ export const httpApi: Api = {
 
   async getReplyCardCount(): Promise<ReplyCardCounts> {
     // GET /api/reply-cards/count -> {waiting, answered, expired}. Cheap counts
-    // (the nav badge's waiting; the 等我回覆 page's recently-handled header
+    // (the nav badge's waiting; the 請示 page's recently-handled header
     // sum), refetched on every reply_card SSE delta without pulling the lists.
     return toReplyCardCounts(unwrap(await client.GET("/api/reply-cards/count")));
   },
@@ -2124,7 +2164,7 @@ export const httpApi: Api = {
 
   async expireReplyCard(id: string): Promise<ReplyCardWriteReceipt> {
     // POST /api/reply-cards/{card_id}/expire -> ReplyCardReceiptDTO, merged into
-    // the held card exactly as the answer faces are (標為過期 — the
+    // the held card exactly as the answer faces are (作廢 — the
     // terminal exit that is NOT an answer; no body). Callers: the card's own
     // AUTHOR (T-1b88, owner 2026-08-07 card rc-3ff94b116970 — revising T-6020,
     // which held this at the admin floor), the owner, or an admin agent. Someone
@@ -2160,6 +2200,82 @@ export const httpApi: Api = {
     );
     return toReplyCardSnoozeReceipt(wire);
   },
+
+  async makeReplyCardExternal(id: string, write: ReplyCardExternalWrite): Promise<ReplyCardExternalReceipt> {
+    return toReplyCardExternalReceipt(
+      unwrap(
+        await client.POST("/api/reply-cards/{card_id}/external", {
+          params: { path: { card_id: id } },
+          body: toWireExternalWrite(write),
+        }),
+      ),
+    );
+  },
+
+  async updateReplyCardExternal(id: string, change: ReplyCardExternalPatch): Promise<ReplyCardExternalReceipt> {
+    return toReplyCardExternalReceipt(
+      unwrap(
+        await client.PATCH("/api/reply-cards/{card_id}/external", {
+          params: { path: { card_id: id } },
+          body: toWireExternalPatch(change),
+        }),
+      ),
+    );
+  },
+
+  async turnBackExternalReplyCard(id: string): Promise<ReplyCardWriteReceipt> {
+    return toReplyCardWriteReceipt(
+      unwrap(
+        await client.DELETE("/api/reply-cards/{card_id}/external", {
+          params: { path: { card_id: id } },
+        }),
+      ),
+    );
+  },
+
+  async revokeExternalLink(id: string): Promise<ReplyCardWriteReceipt> {
+    return toReplyCardWriteReceipt(
+      unwrap(
+        await client.DELETE("/api/reply-cards/{card_id}/external-link", {
+          params: { path: { card_id: id } },
+        }),
+      ),
+    );
+  },
+
+  async confirmExternalAnswer(
+    id: string,
+    answeredTs: number,
+    addition: ReplyCardAdditionInput = {},
+  ): Promise<ReplyCardWriteReceipt> {
+    const receipt = toReplyCardWriteReceipt(
+      unwrap(
+        await client.POST("/api/reply-cards/{card_id}/external-answer/confirm", {
+          params: { path: { card_id: id } },
+          body: { answered_ts: answeredTs, ...toOwnerWords(addition) },
+        }),
+      ),
+    );
+    // The receipt does not say it: an answer on this route is always an addition.
+    return receipt.answer ? { ...receipt, ownerAdded: true } : receipt;
+  },
+
+  async revealExternalSecret(id: string): Promise<string> {
+    return unwrap(
+      await client.POST("/api/reply-cards/{card_id}/external-answer/secret/reveal", {
+        params: { path: { card_id: id } },
+      }),
+    ).value;
+  },
+
+  async putExternalBaseUrl(baseUrl: string): Promise<void> {
+    unwrap(await client.PUT("/api/external-base-url", { body: { base_url: baseUrl } }));
+  },
+
+  getExternalCard: fetchExternalCard,
+  answerExternalCard: postExternalCardAnswer,
+  provideExternalCardSecret: postExternalCardSecret,
+  getExternalCardBackground: fetchExternalCardBackground,
 
   async listTasks(
     opts?: TaskPageQuery & { open?: boolean; limit?: number; offset?: number }
@@ -3378,6 +3494,7 @@ export const httpApi: Api = {
       display_seasonal_theme?: boolean;
       display_theme_schedule?: { start: string; theme: string }[];
       display_theme_set?: string;
+      external_card_look?: ExternalCardLook;
       onboarding_dismissed?: boolean;
     } = {};
     if (patch.ownerTokenTtl !== undefined)
@@ -3486,6 +3603,9 @@ export const httpApi: Api = {
     }
     if (patch.displayWide !== undefined) {
       body.display_wide = patch.displayWide;
+    }
+    if (patch.externalCardLook !== undefined) {
+      body.external_card_look = patch.externalCardLook;
     }
     if (patch.displaySeasonalTheme !== undefined) {
       body.display_seasonal_theme = patch.displaySeasonalTheme;

@@ -98,7 +98,7 @@ export function ConfirmModalLongTitleStory() {
       title={`Mark "${"x".repeat(160)}" as expired?`}
       body={"y".repeat(160)}
       cancelLabel="Cancel"
-      confirmLabel="Mark expired"
+      confirmLabel="Void"
       onCancel={() => {}}
       onConfirm={() => {}}
     />

@@ -1579,7 +1579,7 @@ test.describe("touch screen", () => {
       await expectNoZoomOnFocus(page);
     });
 
-    test(`live thread ${width}: a waiting card on no task keeps its title in the selection mode, its first line and 標為過期 not displayed, and they are back after`, async ({
+    test(`live thread ${width}: a waiting card on no task keeps its title in the selection mode, its first line and 作廢 not displayed, and they are back after`, async ({
       mount,
       page,
     }) => {

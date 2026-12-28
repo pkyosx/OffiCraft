@@ -1392,6 +1392,7 @@ export function TaskCard({
             key={step.replyCardId}
             replyCardId={step.replyCardId}
             initialStatus={step.replyCardStatus}
+            initialExternal={step.replyCardExternal}
             fallbackSummary={step.name}
             commentRecipientFor={docCommentRecipientFor}
             members={members}
