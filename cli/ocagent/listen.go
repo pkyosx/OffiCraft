@@ -986,7 +986,7 @@ func printReplyCardAnswered(out io.Writer, id string, card map[string]any, about
 // the external person had answered too, never what.
 func externalAnswerNotUsedNote(card map[string]any) string {
 	external, _ := card["external"].(map[string]any)
-	if answeredTS, _ := external["answered_ts"].(float64); answeredTS <= 0 {
+	if external["owner_answered_instead"] != true {
 		return ""
 	}
 	return " | the external person had answered too, and the Owner did not use it"

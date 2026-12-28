@@ -505,8 +505,8 @@ func (f chatListFilter) appendSQL(query *string, args *[]any, col string) {
 // the owner's answer live on the card. The card is found by primary key from
 // meta.reply_card_id (reply_card.chat_message_id has no index). ⚠️ Keep the
 // CASE: meta may not be JSON and json_extract raises on malformed input.
-// 🔴 answered_ts is 0 while an external answer waits for the owner, and a member who
-// found the card by a word of it would have read it.
+// 🔴 An external answer that the owner has not approved is left out: a member who found
+// the card by a word of it would have read it.
 func chatReplyCardContainsSQL(col string) string {
 	msgTable := col
 	if msgTable == "" {
@@ -514,8 +514,8 @@ func chatReplyCardContainsSQL(col string) string {
 	}
 	return `EXISTS (SELECT 1 FROM reply_card rc WHERE rc.id = CASE WHEN json_valid(` + msgTable + `meta) ` +
 		`THEN json_extract(` + msgTable + `meta, '$.reply_card_id') END ` +
-		`AND (instr(lower(rc.body), lower(?)) > 0 OR rc.answered_ts > 0 AND ` +
-		`(instr(lower(rc.answer_text), lower(?)) > 0 OR instr(lower(rc.owner_added_text), lower(?)) > 0)))`
+		`AND (instr(lower(rc.body), lower(?)) > 0 OR (rc.answered_by <> '` + replyCardAnsweredByExternal + `' OR rc.approval_ts > 0) AND ` +
+		`(instr(lower(rc.answer_text), lower(?)) > 0 OR instr(lower(rc.approval_note), lower(?)) > 0)))`
 }
 
 // The sender test is what makes the marker trustworthy: POST /api/chat keeps
@@ -1851,8 +1851,13 @@ type ReplyCard struct {
 	ExternalAnswerOptionIdxs  []int
 	ExternalAnswerText        string
 	ExternalAnswerAttachments []any
-	// Also the answer's version: no two answers of a card share one.
+	// When the outside answer was written, and its version: no two answers of a card
+	// share one. The answered_ts column holds it as long as that answer stands, and
+	// approval_ts then holds AnsweredTS, which on a ReplyCard is always when the card
+	// was settled.
 	ExternalAnsweredTS float64
+	// The owner's answer took the place of an outside one, of which nothing is left.
+	ExternalAnswerDropped bool
 	// The owner confirmed the outside answer, and it is the card's answer; no member
 	// reads ExternalAnswer* without it.
 	ExternalConfirmed bool
@@ -1865,7 +1870,7 @@ const replyCardColumns = `id, from_member, kind, summary, body, options,
 	secret_provided_ts, secret_retrieved_ts, secret_destroy_after_ts,
 	secret_destroyed_ts, secret_destroyed_reason,
 	is_external, external_waiting_for, external_allow_attachments, external_link_revoked,
-	external_answered_ts, answered_by, owner_added_text, answered_via`
+	answered_by, approval_ts, approval_note, answered_via`
 
 // What the status column holds beside the replyCardStatus* values. A ReplyCard
 // calls both of them waiting and tells them apart by its External* fields.
@@ -1876,8 +1881,9 @@ const (
 	replyCardWaitingSQL = `status IN ('` + replyCardStatusWaiting + `', '` + replyCardStoredWaitingExternal + `', '` +
 		replyCardStoredReview + `')`
 
-	replyCardAnsweredByOwner    = "owner"
-	replyCardAnsweredByExternal = "external"
+	replyCardAnsweredByOwner        = "owner"
+	replyCardAnsweredByOwnerInstead = "owner_instead"
+	replyCardAnsweredByExternal     = "external"
 
 	// Marks a file of the owner's among those of an external answer.
 	attachmentRefByOwnerKey = "by_owner"
@@ -1897,8 +1903,10 @@ func storedReplyCardStatus(c ReplyCard) string {
 // replyCardAnsweredBy: whose answer the row holds, "" for none.
 func replyCardAnsweredBy(c ReplyCard) string {
 	switch {
-	case c.ExternalAnsweredTS > 0 && (c.ExternalConfirmed || !wasSettledByAnswer(c)):
+	case c.ExternalAnsweredTS > 0:
 		return replyCardAnsweredByExternal
+	case c.ExternalAnswerDropped:
+		return replyCardAnsweredByOwnerInstead
 	case wasSettledByAnswer(c):
 		return replyCardAnsweredByOwner
 	default:
@@ -1909,13 +1917,15 @@ func replyCardAnsweredBy(c ReplyCard) string {
 // splitStoredAnswer moves an external answer out of the fields that hold the
 // owner's. 🔴 Those are what every other reader of a card takes for the owner's
 // words, so nothing of an external answer may stay in them.
-func splitStoredAnswer(c *ReplyCard, answeredBy, ownerAdded string) {
+func splitStoredAnswer(c *ReplyCard, answeredBy string, approvalTS float64, approvalNote string) {
+	c.ExternalAnswerDropped = answeredBy == replyCardAnsweredByOwnerInstead
 	if answeredBy != replyCardAnsweredByExternal {
 		return
 	}
+	c.ExternalAnsweredTS, c.AnsweredTS = c.AnsweredTS, approvalTS
+	c.ExternalConfirmed = approvalTS > 0
 	c.ExternalAnswerOptionIdxs, c.AnswerOptionIdxs = c.AnswerOptionIdxs, nil
-	c.ExternalAnswerText, c.AnswerText = c.AnswerText, ownerAdded
-	c.ExternalConfirmed = wasSettledByAnswer(*c)
+	c.ExternalAnswerText, c.AnswerText = c.AnswerText, approvalNote
 	stored := c.AnswerAttachments
 	c.AnswerAttachments = nil
 	for _, ref := range stored {
@@ -1929,13 +1939,24 @@ func splitStoredAnswer(c *ReplyCard, answeredBy, ownerAdded string) {
 	}
 }
 
+type storedAnswer struct {
+	optionIdxs   []int
+	text         string
+	attachments  []any
+	answeredTS   float64
+	answeredBy   string
+	approvalTS   float64
+	approvalNote string
+}
+
 // joinStoredAnswer is splitStoredAnswer the other way round.
-func joinStoredAnswer(c ReplyCard) (optionIdxs []int, text string, attachments []any, answeredBy, ownerAdded string) {
-	answeredBy = replyCardAnsweredBy(c)
-	if answeredBy != replyCardAnsweredByExternal {
-		return c.AnswerOptionIdxs, c.AnswerText, c.AnswerAttachments, answeredBy, ""
+func joinStoredAnswer(c ReplyCard) storedAnswer {
+	by := replyCardAnsweredBy(c)
+	if by != replyCardAnsweredByExternal {
+		return storedAnswer{optionIdxs: c.AnswerOptionIdxs, text: c.AnswerText, attachments: c.AnswerAttachments,
+			answeredTS: c.AnsweredTS, answeredBy: by}
 	}
-	attachments = append(attachments, c.ExternalAnswerAttachments...)
+	attachments := append([]any{}, c.ExternalAnswerAttachments...)
 	for _, ref := range c.AnswerAttachments {
 		marked := map[string]any{attachmentRefByOwnerKey: true}
 		if fields, ok := ref.(map[string]any); ok {
@@ -1943,12 +1964,14 @@ func joinStoredAnswer(c ReplyCard) (optionIdxs []int, text string, attachments [
 		}
 		attachments = append(attachments, marked)
 	}
-	return c.ExternalAnswerOptionIdxs, c.ExternalAnswerText, attachments, answeredBy, c.AnswerText
+	return storedAnswer{optionIdxs: c.ExternalAnswerOptionIdxs, text: c.ExternalAnswerText, attachments: attachments,
+		answeredTS: c.ExternalAnsweredTS, answeredBy: by, approvalTS: c.AnsweredTS, approvalNote: c.AnswerText}
 }
 
 func scanReplyCard(row interface{ Scan(...any) error }) (ReplyCard, error) {
 	var c ReplyCard
-	var options, answerAttachments, attachments, answeredBy, ownerAdded string
+	var options, answerAttachments, attachments, answeredBy, approvalNote string
+	var approvalTS float64
 	var optionIdxs sql.NullString
 	err := row.Scan(
 		&c.ID, &c.FromMember, &c.Kind, &c.Summary, &c.Body, &options,
@@ -1959,7 +1982,7 @@ func scanReplyCard(row interface{ Scan(...any) error }) (ReplyCard, error) {
 		&c.SecretProvidedTS, &c.SecretRetrievedTS, &c.SecretDestroyAfterTS,
 		&c.SecretDestroyedTS, &c.SecretDestroyedReason,
 		&c.IsExternal, &c.ExternalWaitingFor, &c.ExternalAllowAttachments, &c.ExternalLinkRevoked,
-		&c.ExternalAnsweredTS, &answeredBy, &ownerAdded, &c.AnsweredVia,
+		&answeredBy, &approvalTS, &approvalNote, &c.AnsweredVia,
 	)
 	if err != nil {
 		return ReplyCard{}, err
@@ -1981,7 +2004,7 @@ func scanReplyCard(row interface{ Scan(...any) error }) (ReplyCard, error) {
 	if c.Status == replyCardStoredWaitingExternal || c.Status == replyCardStoredReview {
 		c.Status = replyCardStatusWaiting
 	}
-	splitStoredAnswer(&c, answeredBy, ownerAdded)
+	splitStoredAnswer(&c, answeredBy, approvalTS, approvalNote)
 	return c, nil
 }
 
@@ -2015,7 +2038,7 @@ func (d *DAL) ListExternalReplyCards(status string) ([]ReplyCard, error) {
 }
 
 const (
-	answeredReplyCardsSinceSQL = `(status = '` + replyCardStatusAnswered + `' AND answered_ts >= ?)`
+	answeredReplyCardsSinceSQL = `(status = '` + replyCardStatusAnswered + `' AND MAX(answered_ts, approval_ts) >= ?)`
 	expiredReplyCardsSinceSQL  = `(status = '` + replyCardStatusExpired + `' AND expired_ts >= ?)`
 )
 
@@ -2192,7 +2215,8 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 	if options == nil {
 		options = []ReplyCardOption{}
 	}
-	answerOptionIdxs, answerText, answerAttachments, answeredBy, ownerAdded := joinStoredAnswer(c)
+	answer := joinStoredAnswer(c)
+	answerAttachments := answer.attachments
 	if answerAttachments == nil {
 		answerAttachments = []any{}
 	}
@@ -2217,8 +2241,8 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 		selectMode = replyCardSelectModeSingle
 	}
 	var optionIdxs any
-	if len(answerOptionIdxs) > 0 {
-		blob, err := json.Marshal(answerOptionIdxs)
+	if len(answer.optionIdxs) > 0 {
+		blob, err := json.Marshal(answer.optionIdxs)
 		if err != nil {
 			return err
 		}
@@ -2267,19 +2291,19 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 			external_waiting_for = excluded.external_waiting_for,
 			external_allow_attachments = excluded.external_allow_attachments,
 			external_link_revoked = excluded.external_link_revoked,
-			external_answered_ts = excluded.external_answered_ts,
 			answered_by = excluded.answered_by,
-			owner_added_text = excluded.owner_added_text,
+			approval_ts = excluded.approval_ts,
+			approval_note = excluded.approval_note,
 			answered_via = excluded.answered_via`,
 		c.ID, c.FromMember, c.Kind, c.Summary, c.Body, string(optionsBlob),
-		selectMode, storedReplyCardStatus(c), c.CreatedTS, c.AnsweredTS, c.ExpiredTS,
+		selectMode, storedReplyCardStatus(c), c.CreatedTS, answer.answeredTS, c.ExpiredTS,
 		c.ChatMessageID,
-		optionIdxs, answerText, string(answerAttachmentsBlob),
+		optionIdxs, answer.text, string(answerAttachmentsBlob),
 		string(attachmentsBlob), c.TaskID, c.TaskStepID, c.AnswerReplyExcerpt,
 		snoozedUntil, c.SecretProvidedTS, c.SecretRetrievedTS, c.SecretDestroyAfterTS,
 		c.SecretDestroyedTS, c.SecretDestroyedReason,
 		c.IsExternal, c.ExternalWaitingFor, c.ExternalAllowAttachments, c.ExternalLinkRevoked,
-		c.ExternalAnsweredTS, answeredBy, ownerAdded, c.AnsweredVia,
+		answer.answeredBy, answer.approvalTS, answer.approvalNote, c.AnsweredVia,
 	)
 	return err
 }

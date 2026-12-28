@@ -1449,6 +1449,7 @@ def test_external_answer_reaches_members_only_once_confirmed(client, owner_token
     assert card["answer"]["text"] == "Monday" and "external_answer" not in card, card
     assert "Owner's own answer" in card["external"]["notice"], card
     assert "That person had answered too, and the Owner did not use it." in card["external"]["notice"], card
+    assert card["external"]["owner_answered_instead"] is True and card["external"]["answered_ts"] is None, card
     for path in (f"/api/reply-cards/{card_id}", "/api/reply-cards?status=answered"):
         assert said not in client.get(path, headers=_auth(asker.token)).text
     assert "external_answer" not in _get_card(client, owner_token, card_id)
@@ -1528,7 +1529,14 @@ def test_an_outside_answer_is_replaced_until_the_owner_confirms_the_version_he_r
     r = client.post(path, json={"option_idxs": [0], "text": "from January"})
     assert r.status_code == 200, r.text
     first = r.json()["external_answer"]["answered_ts"]
-    told = _get_card(client, asker.token, card_id)
+
+    def told():
+        """What the asker reads; all that may change under review is the time."""
+        card = _get_card(client, asker.token, card_id)
+        assert card["external"].pop("answered_ts"), card
+        return card
+
+    before = told()
 
     assert client.post(path, json={"text": "Friday"}).status_code == 409
     r = client.post(path, json={"text": "Friday", "replaces": first})
@@ -1539,18 +1547,17 @@ def test_an_outside_answer_is_replaced_until_the_owner_confirms_the_version_he_r
     seen = client.get(f"/api/external-cards/{token}").json()
     assert seen["state"] == "review" and seen["external_answer"] == second, seen
     assert _get_card(client, owner_token, card_id)["external_answer"]["text"] == "Friday"
-    assert _get_card(client, asker.token, card_id) == told
+    assert told() == before
 
     confirm = f"/api/reply-cards/{card_id}/external-answer/confirm"
     assert client.post(confirm, headers=_auth(owner_token)).status_code == 422
     r = client.post(confirm, json={"answered_ts": first}, headers=_auth(owner_token))
     assert r.status_code == 409, r.text
-    assert _get_card(client, asker.token, card_id) == told
+    assert told() == before
     assert _confirm_external(client, owner_token, card_id).status_code == 200
     card = _get_card(client, asker.token, card_id)
     assert card["external_answer"]["text"] == "Friday"
-    assert card["external"]["answered_ts"] == told["external"]["answered_ts"], card
-    assert _get_card(client, owner_token, card_id)["external"]["answered_ts"] == second["answered_ts"]
+    assert card["external"]["answered_ts"] == second["answered_ts"], card
     r = client.post(path, json={"text": "x", "replaces": second["answered_ts"]})
     assert r.status_code == 409, r.text
 

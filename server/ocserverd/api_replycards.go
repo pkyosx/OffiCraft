@@ -929,7 +929,7 @@ func (s *apiServer) settleReplyCardOn(
 				return err
 			}
 		}
-		if externalAnswerDropped(*cur) {
+		if wasSettledByAnswer(*cur) && cur.ExternalAnsweredTS > 0 && !cur.ExternalConfirmed {
 			dropExternalAnswer(cur)
 		}
 		settled = *cur

@@ -1423,21 +1423,21 @@ func TestHandleReplyCard(t *testing.T) {
 
 	t.Run("an answer the owner gave instead prints as the owner's, and only that the external person had answered too", func(t *testing.T) {
 		const notUsed = " | the external person had answered too, and the Owner did not use it"
-		for _, c := range []struct{ name, answeredTS, card, want string }{
-			{"that person had answered", "1700", `"kind":"decision","summary":"題目","options":[{"text":"青室"},{"text":"白室"}],"answer":{"option_idxs":[1],"text":"","attachments":[]}`,
+		for _, c := range []struct{ name, instead, card, want string }{
+			{"that person had answered", `,"owner_answered_instead":true`, `"kind":"decision","summary":"題目","options":[{"text":"青室"},{"text":"白室"}],"answer":{"option_idxs":[1],"text":"","attachments":[]}`,
 				` answered by the OWNER, not by the external person: picked [1] "白室"` + notUsed + ` | asked: 題目`},
-			{"that person had not", "null", `"kind":"decision","summary":"題目","options":[{"text":"青室"}],"answer":{"option_idxs":null,"text":"白室就好","attachments":[]}`,
+			{"that person had not", "", `"kind":"decision","summary":"題目","options":[{"text":"青室"}],"answer":{"option_idxs":null,"text":"白室就好","attachments":[]}`,
 				` answered by the OWNER, not by the external person: "白室就好" | asked: 題目`},
-			{"the owner's value, that person had answered", "1700", `"kind":"secret","summary":"the key","options":[],"answer":{"option_idxs":null,"text":"","attachments":[]},` +
+			{"the owner's value, that person had answered", `,"owner_answered_instead":true`, `"kind":"secret","summary":"the key","options":[],"answer":{"option_idxs":null,"text":"","attachments":[]},` +
 				`"secret":{"state":"provided","provided_ts":1800}`,
 				": the owner provided the secret for card rc-1, retrievable with `ocagent secret run` or `ocagent secret write`" + notUsed + " | asked: the key"},
-			{"the owner's value, that person had not", "null", `"kind":"secret","summary":"the key","options":[],"answer":{"option_idxs":null,"text":"","attachments":[]},` +
+			{"the owner's value, that person had not", "", `"kind":"secret","summary":"the key","options":[],"answer":{"option_idxs":null,"text":"","attachments":[]},` +
 				`"secret":{"state":"provided","provided_ts":1800}`,
 				": the owner provided the secret for card rc-1, retrievable with `ocagent secret run` or `ocagent secret write` | asked: the key"},
 		} {
 			client := newRoutedHTTP(map[string]string{
 				"/api/reply-cards/rc-1": `{"id":"rc-1","from":"m-1","status":"answered","answered_ts":1800,` + c.card +
-					`,"external":{"external_waiting_for":"Mailed to Amy","answered_ts":` + c.answeredTS + `,"link":null,"notice":"n"}}`,
+					`,"external":{"external_waiting_for":"Mailed to Amy","answered_ts":null,"link":null,"notice":"n"` + c.instead + `}}`,
 			})
 			var out bytes.Buffer
 			handleReplyCard(client, cfg, frame("rc-1", "m-1"), newSeen(t), "owner", &out)

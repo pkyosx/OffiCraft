@@ -413,6 +413,9 @@ export interface ReplyCardExternalView {
   /** The owner confirmed the external answer and added to it: the card's `answer`
    * then holds only the addition. Absent otherwise. */
   ownerAdded?: true;
+  /** That person had answered and the owner answered instead, which deleted the
+   * external answer. Absent otherwise. */
+  ownerAnsweredInstead?: true;
 }
 
 /** The parts of one answer as a page shows it. */

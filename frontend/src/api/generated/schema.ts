@@ -15707,7 +15707,7 @@ export interface components {
             external_allow_attachments: boolean;
             /**
              * Answered Ts
-             * @description When the external person last answered; ``null`` before that. While the card is still ``waiting``, the answer waits for the owner, who alone reads it. It is also the version to confirm, and it stays after the owner has confirmed or decided anew.
+             * @description When the external person last answered; ``null`` before that. While the card is still ``waiting``, the answer waits for the owner, who alone reads it. It is also the version to confirm. ``null`` again once the owner answered instead (``owner_answered_instead``).
              */
             answered_ts: number | null;
             /**
@@ -15725,6 +15725,11 @@ export interface components {
              * @description ``true`` when the owner confirmed the external person's answer and added to it: ``answer`` then holds only the addition, and ``external_answer`` the confirmed answer. Absent otherwise.
              */
             owner_added?: boolean;
+            /**
+             * Owner Answered Instead
+             * @description ``true`` when the external person had answered and the owner answered instead, then or later: ``answer`` is the owner's, and nothing of the external answer is kept. Absent otherwise.
+             */
+            owner_answered_instead?: boolean;
             /**
              * External Waiting For
              * @description Whom or what the card waits for, such as a name or a link to where the question was sent. For the owner and members only, never shown to the person asked. One line of plain text.

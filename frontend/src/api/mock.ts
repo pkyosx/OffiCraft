@@ -1979,10 +1979,17 @@ function mockExternalCardByToken(token: string, path: string): ReplyCard {
   return card;
 }
 
+/** The owner's own answer deletes the external one it takes the place of. */
+function dropMockExternalAnswer(card: ReplyCard) {
+  if (!card.externalAnswer) return;
+  card.externalAnswer = null;
+  card.external = { ...card.external!, answeredTs: null, ownerAnsweredInstead: true };
+}
+
 function mockExternalState(card: ReplyCard): ExternalCardView["state"] {
   if (!mockLinkWorks(card)) return "closed";
   if (card.status !== "waiting")
-    return card.externalAnswer ? "handled" : card.external?.answeredTs != null ? "replaced" : "taken";
+    return card.externalAnswer ? "handled" : card.external?.ownerAnsweredInstead ? "replaced" : "taken";
   return card.externalAnswer ? "review" : "open";
 }
 
@@ -5775,7 +5782,7 @@ const mockApiImpl = {
     card.status = "answered";
     card.answeredTs = stamp / 1000;
     card.answer = stored;
-    if (card.externalAnswer) card.externalAnswer = null;
+    dropMockExternalAnswer(card);
     card.snoozedUntilTs = null;
     if (card.secret) card.secret = { ...card.secret, state: "replied" };
     emitTopic("reply_card");
@@ -5810,7 +5817,7 @@ const mockApiImpl = {
     card.answeredTs = Date.now() / 1000;
     card.answer = stored;
     delete card.external?.ownerAdded;
-    if (card.externalAnswer) card.externalAnswer = null;
+    dropMockExternalAnswer(card);
     emitTopic("reply_card");
     return mockReplyCardWriteReceipt(card);
   },
@@ -5889,7 +5896,7 @@ const mockApiImpl = {
     card.answeredTs = now;
     card.answer = { optionIdxs: null, text: "", attachments: [] };
     card.snoozedUntilTs = null;
-    if (card.externalAnswer) card.externalAnswer = null;
+    dropMockExternalAnswer(card);
     card.secret = {
       state: "provided",
       providedTs: now,

@@ -49,7 +49,7 @@ func TestMigration00144(t *testing.T) {
 		(SELECT answered_by FROM reply_card WHERE id = 'rc-2')`).Scan(&by); err != nil || by != "owner|" {
 		t.Fatalf("answered_by = %q, %v; want the owner on the answered card alone", by, err)
 	}
-	if _, err := db.Exec(`INSERT INTO reply_card (id, kind, status, is_external, external_answered_ts, answered_ts, answered_by, answer_text, owner_added_text)
+	if _, err := db.Exec(`INSERT INTO reply_card (id, kind, status, is_external, answered_ts, approval_ts, answered_by, answer_text, approval_note)
 		VALUES ('rc-3', 'decision', 'review', 1, 5, 0, 'external', 'theirs', ''), ('rc-4', 'decision', 'waiting_external', 1, 0, 0, '', '', ''),
 			('rc-5', 'decision', 'answered', 1, 5, 6, 'external', 'theirs', 'added')`); err != nil {
 		t.Fatalf("seed external: %v", err)
@@ -58,8 +58,8 @@ func TestMigration00144(t *testing.T) {
 		t.Fatalf("down: %v", err)
 	}
 	var left string
-	if err := db.QueryRow(`SELECT group_concat(status || ':' || answer_text, ' ') FROM
-		(SELECT status, answer_text FROM reply_card WHERE id IN ('rc-3', 'rc-4', 'rc-5') ORDER BY id)`).Scan(&left); err != nil || left != "waiting: waiting: answered:added" {
+	if err := db.QueryRow(`SELECT group_concat(status || ':' || answer_text || ':' || answered_ts, ' ') FROM
+		(SELECT status, answer_text, answered_ts FROM reply_card WHERE id IN ('rc-3', 'rc-4', 'rc-5') ORDER BY id)`).Scan(&left); err != nil || left != "waiting::0.0 waiting::0.0 answered:added:6.0" {
 		t.Fatalf("external cards after down: %q, %v; want no external answer left to read as the owner's", left, err)
 	}
 	if _, err := db.Exec(`DELETE FROM reply_card WHERE id IN ('rc-3', 'rc-4', 'rc-5')`); err != nil {

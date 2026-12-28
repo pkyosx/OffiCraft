@@ -132,20 +132,20 @@ func (f apiTestExternalFixture) version(t *testing.T, cardID string) string {
 
 func (f apiTestExternalFixture) setVersion(t *testing.T, cardID string, version float64) {
 	t.Helper()
-	if _, err := f.d.wdb.Exec(`UPDATE reply_card SET external_answered_ts = ? WHERE id = ?`, version, cardID); err != nil {
+	if _, err := f.d.wdb.Exec(`UPDATE reply_card SET answered_ts = ? WHERE id = ?`, version, cardID); err != nil {
 		t.Fatal(err)
 	}
 }
 
 // wantStored compares the row's answer, as "status|answered_by|option_idxs|answer_text|
-// owner_added_text|names of the files, the owner's in brackets", and whether it has the
-// time of an external answer.
-func (f apiTestExternalFixture) wantStored(t *testing.T, stage, cardID, want string, externalAnswered bool) {
+// approval_note|names of the files, the owner's in brackets", and whether it has an
+// answer and an approval time.
+func (f apiTestExternalFixture) wantStored(t *testing.T, stage, cardID, want string, wantAnswered, wantApproved bool) {
 	t.Helper()
 	var status, by, idxs, text, added, files string
-	var answered bool
-	if err := f.d.wdb.QueryRow(`SELECT status, answered_by, COALESCE(answer_option_idxs, ''), answer_text, owner_added_text, answer_attachments,
-		external_answered_ts > 0 FROM reply_card WHERE id = ?`, cardID).Scan(&status, &by, &idxs, &text, &added, &files, &answered); err != nil {
+	var answered, approved bool
+	if err := f.d.wdb.QueryRow(`SELECT status, answered_by, COALESCE(answer_option_idxs, ''), answer_text, approval_note, answer_attachments,
+		answered_ts > 0, approval_ts > 0 FROM reply_card WHERE id = ?`, cardID).Scan(&status, &by, &idxs, &text, &added, &files, &answered, &approved); err != nil {
 		t.Fatal(err)
 	}
 	var refs []map[string]any
@@ -160,8 +160,8 @@ func (f apiTestExternalFixture) wantStored(t *testing.T, stage, cardID, want str
 		}
 		names = append(names, name)
 	}
-	if got := strings.Join([]string{status, by, idxs, text, added, strings.Join(names, " ")}, "|"); got != want || answered != externalAnswered {
-		t.Errorf("%s: stored %s, answered outside %v; want %s, %v", stage, got, answered, want, externalAnswered)
+	if got := strings.Join([]string{status, by, idxs, text, added, strings.Join(names, " ")}, "|"); got != want || answered != wantAnswered || approved != wantApproved {
+		t.Errorf("%s: stored %s, answered %v, approved %v; want %s, %v, %v", stage, got, answered, approved, want, wantAnswered, wantApproved)
 	}
 }
 
@@ -2199,7 +2199,7 @@ func TestHandleConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPost
 		id := f.open(t, f.kip)
 		f.answer(t, f.link(t, id), `{"option_idxs":[0]}`)
 		// The answer waited for two days, longer than the answered list looks back.
-		if _, err := f.d.wdb.Exec(`UPDATE reply_card SET external_answered_ts = external_answered_ts - 172800 WHERE id = ?`, id); err != nil {
+		if _, err := f.d.wdb.Exec(`UPDATE reply_card SET answered_ts = answered_ts - 172800 WHERE id = ?`, id); err != nil {
 			t.Fatal(err)
 		}
 		since := nowSecs()
@@ -2667,7 +2667,7 @@ func TestOwnerAnswersAnExternalCard(t *testing.T) {
 			f.upload(t, f.link(t, id), `{"option_idxs":[1],"text":"client list"}`, apiTestOutsideFile{"price-list.pdf", "%PDF"})
 			file := f.card(t, id, f.owner)["external_answer"].(map[string]any)["attachments"].([]any)[0].(map[string]any)["id"].(string)
 			answerInstead(f, id)
-			f.wantStored(t, name, id, "answered|owner||Neither day||", true)
+			f.wantStored(t, name, id, "answered|owner_instead||Neither day||", true, false)
 			if rec := apiRequest(t, f.h, "GET", "/api/chat/attachment/"+file, f.owner, ""); rec.Code != http.StatusNotFound {
 				t.Errorf("%s: the outside person's file: want 404, got %d", name, rec.Code)
 			}
@@ -2677,7 +2677,7 @@ func TestOwnerAnswersAnExternalCard(t *testing.T) {
 				if reader != "author" {
 					link = nil
 				}
-				external := map[string]any{"external_waiting_for": "Amy", "external_allow_attachments": true, "answered_ts": apiAnyNumber, "link": link,
+				external := map[string]any{"external_waiting_for": "Amy", "external_allow_attachments": true, "answered_ts": nil, "link": link, "owner_answered_instead": true,
 					"notice": "The Owner answered this card. This is the Owner's own answer, not the answer of the person outside OffiCraft. " +
 						"That person had answered too, and the Owner did not use it."}
 				card, row := f.card(t, id, credential), apiTestReplyCardPane(t, f.h, credential, "?status=answered")[0].(map[string]any)
@@ -2758,7 +2758,7 @@ func TestHandleProvideExternalSecretApiExternalCardsTokenSecretPost(t *testing.T
 		}
 
 		// The value waited for a day.
-		if _, err := f.d.wdb.Exec(`UPDATE reply_card SET external_answered_ts = external_answered_ts - 86400 WHERE id = ?`, id); err != nil {
+		if _, err := f.d.wdb.Exec(`UPDATE reply_card SET answered_ts = answered_ts - 86400 WHERE id = ?`, id); err != nil {
 			t.Fatal(err)
 		}
 		since := nowSecs()
@@ -3273,11 +3273,11 @@ func TestExternalCardWritesJudgeTheRowsTheyWrite(t *testing.T) {
 			func(t *testing.T, f apiTestExternalFixture, _, token string) (int, map[string]any) {
 				return f.sendFiles(t, token, `{"text":"x"}`, apiTestOutsideFile{"a.txt", "x"})
 			}, "someone has already answered this question"},
-		{"another answer lands while an answer is on its way", `UPDATE reply_card SET status = 'review', external_answered_ts = 5, answered_by = 'external', answer_text = 'y' WHERE id = ?`,
+		{"another answer lands while an answer is on its way", `UPDATE reply_card SET status = 'review', answered_ts = 5, answered_by = 'external', answer_text = 'y' WHERE id = ?`,
 			func(t *testing.T, f apiTestExternalFixture, _, token string) (int, map[string]any) {
 				return f.outside(t, "POST", token+"/answer", `{"text":"x"}`)
 			}, "this question has already been answered"},
-		{"another answer lands while a secret is on its way", `UPDATE reply_card SET status = 'review', external_answered_ts = 5, answered_by = 'external', answer_text = 'y' WHERE id = ?`,
+		{"another answer lands while a secret is on its way", `UPDATE reply_card SET status = 'review', answered_ts = 5, answered_by = 'external', answer_text = 'y' WHERE id = ?`,
 			func(t *testing.T, f apiTestExternalFixture, _, token string) (int, map[string]any) {
 				return f.outside(t, "POST", token+"/secret", `{"value":"x"}`)
 			}, "this question has already been answered"},
@@ -3460,24 +3460,26 @@ func TestReplyCardStoresOneAnswer(t *testing.T) {
 	open := func(t *testing.T) (apiTestExternalFixture, string) {
 		f := newAPITestExternalFixture(t)
 		id := apiTestOpenReplyCard(t, f.h, f.kip, apiTestAskFilesBody+`null}`)
-		f.wantStored(t, "asked", id, "waiting_external|||||", false)
+		f.wantStored(t, "asked", id, "waiting_external|||||", false, false)
 		f.upload(t, f.link(t, id), theirs, apiTestOutsideFile{"price-list.pdf", "%PDF"})
-		f.wantStored(t, "answered outside", id, "review"+both+"|price-list.pdf", true)
+		f.wantStored(t, "answered outside", id, "review"+both+"|price-list.pdf", true, false)
 		return f, id
 	}
 
 	t.Run("confirmed as it is, then decided anew", func(t *testing.T) {
 		f, id := open(t)
 		f.confirm(t, id)
-		f.wantStored(t, "confirmed", id, "answered"+both+"|price-list.pdf", true)
+		f.wantStored(t, "confirmed", id, "answered"+both+"|price-list.pdf", true, true)
 		f.mustWrite(t, "PUT", id, "/answer", `{"option_idxs":[0]}`)
-		f.wantStored(t, "decided anew", id, "answered|owner|[0]|||", true)
+		f.wantStored(t, "decided anew", id, "answered|owner_instead|[0]|||", true, false)
+		f.mustWrite(t, "PUT", id, "/answer", `{"text":"later"}`)
+		f.wantStored(t, "and once more", id, "answered|owner_instead||later||", true, false)
 	})
 
 	t.Run("confirmed with words and a file of the owner's, which stay apart from theirs", func(t *testing.T) {
 		f, id := open(t)
 		f.approveWith(t, id, `,"text":"my addition","attachments":[{"filename":"plan.txt","data_b64":"eA=="}]`)
-		f.wantStored(t, "confirmed", id, "answered"+both+"my addition|price-list.pdf [plan.txt]", true)
+		f.wantStored(t, "confirmed", id, "answered"+both+"my addition|price-list.pdf [plan.txt]", true, true)
 		card := f.card(t, id, f.kip)
 		names := func(answer any) string {
 			said := ""
@@ -3492,13 +3494,13 @@ func TestReplyCardStoresOneAnswer(t *testing.T) {
 		if err := f.d.PutReplyCard(*f.stored(t, id)); err != nil {
 			t.Fatal(err)
 		}
-		f.wantStored(t, "read and written back", id, "answered"+both+"my addition|price-list.pdf [plan.txt]", true)
+		f.wantStored(t, "read and written back", id, "answered"+both+"my addition|price-list.pdf [plan.txt]", true, true)
 	})
 
 	t.Run("voided under review: whose it was stays, and only the owner reads it", func(t *testing.T) {
 		f, id := open(t)
 		f.mustWrite(t, "POST", id, "/expire", "")
-		f.wantStored(t, "voided", id, "expired"+both+"|price-list.pdf", true)
+		f.wantStored(t, "voided", id, "expired"+both+"|price-list.pdf", true, false)
 		if card := f.card(t, id, f.kip); card["external_answer"] != nil || card["answer"] != nil {
 			t.Errorf("a member reads %v", card)
 		}
@@ -3510,9 +3512,9 @@ func TestReplyCardStoresOneAnswer(t *testing.T) {
 	t.Run("an ordinary card", func(t *testing.T) {
 		f := newAPITestExternalFixture(t)
 		id := f.openOrdinaryBound(t)
-		f.wantStored(t, "asked", id, "waiting|||||", false)
+		f.wantStored(t, "asked", id, "waiting|||||", false, false)
 		f.mustWrite(t, "POST", id, "/answer", `{"option_idxs":[1],"text":"fine"}`)
-		f.wantStored(t, "answered", id, "answered|owner|[1]|fine||", false)
+		f.wantStored(t, "answered", id, "answered|owner|[1]|fine||", true, false)
 	})
 
 	t.Run("a chat search finds an external answer only once it is confirmed", func(t *testing.T) {
