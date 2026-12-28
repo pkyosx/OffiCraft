@@ -577,6 +577,7 @@ func TestMcpToolList(t *testing.T) {
 		"answer_reply_card": []any{[]any{"card_id", "version"}, false, false},
 		"change_answer":     []any{[]any{"card_id", "version"}, false, true},
 		"set_card_aside":    []any{[]any{"card_id"}, false, false},
+		"expire_reply_card": []any{[]any{"card_id", "version"}, false, true},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("tools = %v, want %v", got, want)
@@ -1038,6 +1039,7 @@ func TestMcpAnswerJudgedWhenStored(t *testing.T) {
 		"answer_reply_card": {ReplyCard{}, " The card was not answered."},
 		"change_answer":     {ReplyCard{Status: "answered", AnsweredTS: 5, AnswerText: "先前"}, " The answer was not changed."},
 		"set_card_aside":    {ReplyCard{}, " Nothing was changed."},
+		"expire_reply_card": {ReplyCard{}, " Nothing was changed."},
 	} {
 		for name, c := range map[string]struct {
 			change func(*writeTx) error

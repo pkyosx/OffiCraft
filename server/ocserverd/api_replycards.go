@@ -1142,15 +1142,26 @@ func (s *apiServer) HandleExpireReplyCardApiReplyCardsCardIdExpirePost(w http.Re
 		writeTxError(w, err)
 		return
 	}
-	now := nowSecs()
 	// An owner's or admin's expire records the time with no reason: the refusal says only when.
 	destroyReason := ""
 	if currentActor(r) == card.FromMember {
 		destroyReason = secretDestroyedAuthorExpired
 	}
+	settled, err := s.expireReplyCard(card.ID, destroyReason, requestTrigger(r), expireGate)
+	if err != nil {
+		writeTxError(w, err)
+		return
+	}
+	s.writeReplyCardTransitionReceipt(w, settled)
+}
+
+// expireReplyCard ends a waiting card without an answer, or a settled secret
+// card's live value. gate judges the card as it is where the change is stored.
+func (s *apiServer) expireReplyCard(cardID, destroyReason, trigger string, gate func(ReplyCard) error) (ReplyCard, error) {
+	now := nowSecs()
 	retainedDestroyed := false
-	settled, rel, err := s.settleReplyCardOn(card.ID, now, nil, func(tx *writeTx, cur *ReplyCard, _ func(string) (*Task, error)) error {
-		if err := expireGate(*cur); err != nil {
+	settled, rel, err := s.settleReplyCardOn(cardID, now, nil, func(tx *writeTx, cur *ReplyCard, _ func(string) (*Task, error)) error {
+		if err := gate(*cur); err != nil {
 			return err
 		}
 		if cur.Status != replyCardStatusWaiting {
@@ -1165,16 +1176,15 @@ func (s *apiServer) HandleExpireReplyCardApiReplyCardsCardIdExpirePost(w http.Re
 		return nil
 	})
 	if err != nil {
-		writeTxError(w, err)
-		return
+		return settled, err
 	}
 	if retainedDestroyed {
-		s.publishReplyCardToOwnerOnly(settled, requestTrigger(r))
+		s.publishReplyCardToOwnerOnly(settled, trigger)
 	} else {
-		s.publishReplyCard(settled, requestTrigger(r))
-		s.announceCardHoldRelease(rel, requestTrigger(r))
+		s.publishReplyCard(settled, trigger)
+		s.announceCardHoldRelease(rel, trigger)
 	}
-	s.writeReplyCardTransitionReceipt(w, settled)
+	return settled, nil
 }
 
 // Past the waiting card, the route also ends a secret card's live value:

@@ -524,3 +524,71 @@ func TestMcpSetCardAside(t *testing.T) {
 		}
 	})
 }
+
+func TestMcpExpireCard(t *testing.T) {
+	st := newMcpStack(t)
+	access, _ := st.connect(t, "Claude")
+	expire := func(card ReplyCard) (string, bool) {
+		t.Helper()
+		_, said, isError := st.call(t, access, "expire_reply_card", map[string]any{"card_id": card.ID, "version": mcpCardVersion(card)})
+		return said, isError
+	}
+
+	t.Run("any waiting card, and the member is told", func(t *testing.T) {
+		conn, err := st.api.hub.Connect("mira", "m-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, kind := range []string{"decision", "action", "secret"} {
+			card := st.card(t, ReplyCard{ID: "rc-" + kind, Kind: kind, FromMember: "mira", Summary: "Q", SnoozedUntilTS: nowSecs() + 3600})
+			before := nowSecs()
+			said, isError := expire(card)
+			if want := "Marked Mira's card expired, without an answer. Mira is told. The member opens a new one if the question still matters."; isError || said != want {
+				t.Errorf("%s: %v %q, want %q", kind, isError, said, want)
+			}
+			if got := st.storedCard(t, card.ID); got.Status != "expired" || got.ExpiredTS < before || got.AnsweredTS != 0 || got.SnoozedUntilTS != 0 {
+				t.Errorf("%s stored %+v", kind, got)
+			}
+			heard := false
+			for frame := conn.pop(); frame != nil; frame = conn.pop() {
+				heard = heard || strings.Contains(string(frame), `"topic":"reply_card"`) && strings.Contains(string(frame), `"`+card.ID+`"`)
+			}
+			if !heard {
+				t.Errorf("%s: the member got no reply_card event", kind)
+			}
+		}
+	})
+
+	t.Run("refused, and nothing stored", func(t *testing.T) {
+		now := nowSecs()
+		for name, c := range map[string]struct {
+			card ReplyCard
+			want string
+		}{
+			"answered":          {ReplyCard{Status: "answered", AnsweredTS: now}, "This card no longer waits for an answer: it is answered."},
+			"a provided secret": {ReplyCard{Kind: "secret", Status: "answered", AnsweredTS: now, SecretProvidedTS: now}, "This card no longer waits for an answer: it is answered."},
+			"expired":           {ReplyCard{Status: "expired", ExpiredTS: now}, "This card no longer waits for an answer: it is expired."},
+			"out of its reach":  {ReplyCard{FromMember: "m-gone"}, mcpCardGone},
+		} {
+			c.card.ID = "rc-x-" + strings.ReplaceAll(name, " ", "-")
+			if c.card.FromMember == "" {
+				c.card.FromMember = "mira"
+			}
+			card := st.card(t, c.card)
+			if said, isError := expire(card); !isError || said != c.want+" Nothing was changed." {
+				t.Errorf("%s: %v %q", name, isError, said)
+			}
+			if got := st.storedCard(t, card.ID); !reflect.DeepEqual(got, card) {
+				t.Errorf("%s stored %+v", name, got)
+			}
+		}
+		card := st.card(t, ReplyCard{ID: "rc-off", FromMember: "mira"})
+		if _, said, isError := st.call(t, access, "expire_reply_card", map[string]any{"card_id": "rc-off", "version": "0"}); !isError || said != mcpCardChanged+" Nothing was changed." {
+			t.Errorf("another version: %v %q", isError, said)
+		}
+		st.set(t, `{"can_write":false}`)
+		if said, isError := expire(card); !isError || said != mcpWriteOff+" Nothing was changed." || !reflect.DeepEqual(st.storedCard(t, "rc-off"), card) {
+			t.Errorf("writing off: %v %q", isError, said)
+		}
+	})
+}

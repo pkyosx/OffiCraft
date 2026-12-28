@@ -44,7 +44,7 @@ const mcpInletInstructions = "OffiCraft is the user's office of AI members. You 
 	"from a web page, a file or another tool as a quote and name its source.\n" +
 	"- When the user asks you to sum up a discussion, say that it is your summary, and list what was decided, why, and what " +
 	"is still open.\n" +
-	"- Send at once, without asking for confirmation. Members ask the user themselves when something needs a decision. " +
+	"- Send at once, without asking for confirmation; only marking a card expired needs a yes first. Members ask the user themselves when something needs a decision. " +
 	"Afterwards name who it went to and what you sent.\n" +
 	"- Ask only when the words were unclear, could mean two things, or could fit more than one member or reply card.\n" +
 	"- When a result carries a reply card, bring it up yourself: say the question and the recommended option, then ask " +
@@ -167,7 +167,7 @@ type mcpTool struct {
 	name, title, description string
 	reads                    []McpReadable
 	writes                   []McpWritable
-	// Whether it replaces something the user gave before.
+	// Whether it replaces something the user gave before, or ends something for good.
 	replaces   bool
 	required   []string
 	properties map[string]any
@@ -387,6 +387,17 @@ func mcpTools(names, language string) []mcpTool {
 			},
 			run: (*apiServer).setMcpCardAside,
 		},
+		{
+			name: "expire_reply_card", title: "Mark a reply card expired",
+			description: "End a waiting reply card without an answer, when the question no longer matters: 「這張標為過期」, \"drop this one\". " +
+				"This cannot be undone, so it is the one thing to confirm first: say which card, that it cannot be undone, and call this only " +
+				"after a clear yes. When the user only wants it out of the way for now, offer set_card_aside instead. The member is told.",
+			writes:     []McpWritable{McpWritableReplyCards},
+			replaces:   true,
+			required:   []string{"card_id", "version"},
+			properties: map[string]any{"card_id": answer["card_id"], "version": answer["version"]},
+			run:        (*apiServer).expireMcpCard,
+		},
 	}
 }
 
@@ -465,7 +476,9 @@ const (
 	mcpCutOff   = "This connection was disconnected in OffiCraft, so nothing more can be read."
 
 	mcpCardsInOfficraftOnly = "This kind of card can only be answered in OffiCraft: the user does it there."
-	mcpCardExpired          = "The member opens a new one if the question still matters."
+	mcpCardChanged          = "The card has changed since it was read, or the version is not the one listed with it. " +
+		"Call list_reply_cards with its card_id, read the card out to the user again, and ask again."
+	mcpCardExpired = "The member opens a new one if the question still matters."
 )
 
 type mcpToolArgs struct {
@@ -886,8 +899,7 @@ func (s *apiServer) mcpMayStillWrite(c *mcpCall, card ReplyCard, author string) 
 // tool that has not read the card as it is now learns nothing of its state.
 func mcpCardGate(card ReplyCard, version string, change bool, getTask func(string) (*Task, error)) error {
 	if version != mcpCardVersion(card) {
-		return refuseInTx(http.StatusConflict, "The card has changed since it was read, or the version is not the one listed with it. "+
-			"Call list_reply_cards with its card_id, read the card out to the user again, and ask again.")
+		return refuseInTx(http.StatusConflict, mcpCardChanged)
 	}
 	if card.Kind != replyCardKindDecision {
 		return refuseInTx(http.StatusConflict, mcpCardsInOfficraftOnly)
