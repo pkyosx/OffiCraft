@@ -856,6 +856,7 @@ export function ChatArea({
   const [galleryOpen, setGalleryOpen] = useState(false);
   const remindersSource = useRemindersContext();
   const reminderCount = remindersSource?.reminders?.length ?? 0;
+  const showReminders = remindersSource !== null && !composerLocked;
   const [remindersOpen, setRemindersOpen] = useState(false);
   const [searchMode, setSearchMode] = useState(false);
   const [searchListOpen, setSearchListOpen] = useState(false);
@@ -2677,7 +2678,11 @@ export function ChatArea({
          * silently picked up instead. */}
         <div
           className={`chat__header-actions${
-            onOpenReplies && onOpenTasks ? " chat__header-actions--stacked" : ""
+            onOpenReplies && onOpenTasks
+              ? " chat__header-actions--stacked"
+              : onOpenReplies && showReminders
+                ? " chat__header-actions--stacked chat__header-actions--pairs"
+                : ""
           }`}
         >
           {onOpenReplies && (
@@ -2701,7 +2706,7 @@ export function ChatArea({
               )}
             </button>
           )}
-          {remindersSource && !composerLocked && (
+          {showReminders && (
             <button
               type="button"
               className="chat__header-action chat__header-action--badged"
