@@ -354,7 +354,7 @@ describe("ChatArea inter-agent thread", () => {
     expect(container.querySelectorAll(".chat__msg-bubble").length).toBe(2);
   });
 
-  it("what the owner said through an AI tool is the owner's own message, marked beside the time", () => {
+  it("what the owner said through an AI tool is the owner's own message, named on its first line", () => {
     const served = (over: object) =>
       toChatMessage({ from: "owner", to: "b", attachments: [], meta: {}, ...over } as unknown as Parameters<typeof toChatMessage>[0]);
     messages = [
@@ -376,9 +376,9 @@ describe("ChatArea inter-agent thread", () => {
       expect(row(id).querySelector(".chat__msg-name")).toBeNull();
     }
     expect(row("c1").querySelector(".chat__msg-bubble")?.textContent).toContain("改到下午");
-    const marks = (id: string) => [...row(id).querySelector(".chat__msg-marks")!.children].map((el) => el.getAttribute("aria-label") ?? el.textContent);
-    expect([marks("c1"), marks("c0"), marks("c2")]).toEqual([["透過 MCP（Claude）"], ["透過 MCP（Claude）", "已讀"], []]);
-    const mark = row("c1").querySelector("[data-testid='via-mcp-icon']") as HTMLElement;
+    const mark = row("c1").querySelector("[data-testid='via-mcp']") as HTMLElement;
+    expect([mark.textContent, mark.getAttribute("aria-label")]).toEqual(["Claude", "透過 MCP（Claude）"]);
+    expect(row("c2").querySelector("[data-testid='via-mcp']")).toBeNull();
     fireEvent.click(mark);
     expect(document.querySelector("[role='tooltip']")?.textContent).toBe("透過 MCP（Claude）");
 

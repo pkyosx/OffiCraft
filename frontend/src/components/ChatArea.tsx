@@ -86,7 +86,7 @@ import { NameWithActivity } from "./MemberActivity";
 import { PresenceAvatar } from "./PresenceAvatar";
 import { CurrentTaskTitle } from "./CurrentTaskTitle";
 import { isSyntheticSender } from "../lib/syntheticSender";
-import { ViaMcpIcon } from "./ViaMcpIcon";
+import { ViaMcpMark } from "./ViaMcpMark";
 import { quotedMessageThreadPeer } from "../lib/quotedMessageThread";
 import { useHashRoute } from "../lib/hashRoute";
 import { docCommentRecipient, type DocCommentTarget } from "../lib/docComments";
@@ -2450,6 +2450,7 @@ export function ChatArea({
     ) : (
       <div className="chat__msg-bubble">
         {toolbar}
+        {m.viaMcp && <ViaMcpMark tool={m.viaMcp} on="message" />}
         {quoteLine}
         {/* T-84c8: the message body is the purest owner/agent free text in the
          * app (and, via webhooks, can carry text from an EXTERNAL system), so
@@ -2508,10 +2509,7 @@ export function ChatArea({
           // bubble, stacking "已讀" (when read) above the send time.
           <div className="chat__msg-line">
             <div className="chat__msg-sidemeta">
-              <span className="chat__msg-marks">
-                {m.viaMcp && <ViaMcpIcon tool={m.viaMcp} on="message" />}
-                {read && <span className="chat__msg-read">{t.chat.read}</span>}
-              </span>
+              {read && <span className="chat__msg-read">{t.chat.read}</span>}
               <span className="chat__msg-time">{formatTime(m.ts)}</span>
             </div>
             <div className="chat__msg-content">

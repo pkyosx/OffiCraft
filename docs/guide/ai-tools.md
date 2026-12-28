@@ -60,7 +60,7 @@ In OffiCraft only, on the Ask page:
 
 ## What to expect
 
-- **Members treat what arrives this way as said by you**, and act on it. It appears on your side of the chat with a small robot; tap the robot to see which tool sent it. A reply card answered this way has the same robot in front of your answer.
+- **Members treat what arrives this way as said by you**, and act on it. It appears on your side of the chat, and its first line is a small robot with the name of the connection. An answer to a reply card given this way starts with the same line.
 - **Nothing asks you to confirm before sending.** The tool is told to send at once and then say what it sent and to whom, and to ask only when your words were unclear. The tool itself may ask whether it may use the connection; that question comes from the tool, not from OffiCraft.
 - **A reply can take a while.** The tool waits up to 90 seconds at a time. If the member needs longer, ask it later whether they replied.
 - **Files a member sent you in chat**: ask the tool to show one, and it gives you a link that opens without signing in. A small image is also passed to the tool itself, so it can show it in the conversation and tell you what is in it. To play a video, open its link; a tool may not manage to show a video in the conversation. The link works for one hour, for anyone who has it, and stops at once when you turn off Read, stop letting the tool talk to that member, or disconnect the tool. Files on reply cards and tasks open only in OffiCraft.
