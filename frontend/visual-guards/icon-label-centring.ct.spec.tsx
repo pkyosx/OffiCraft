@@ -8,6 +8,7 @@ import { InfoHintStory } from "./stories/InfoHintStory";
 import { LoreRowHeadStory } from "./stories/LoreRowHeadStory";
 import { OpenTaskIconStory } from "./stories/OpenTaskIconStory";
 import { OutsourceRowLabelStory } from "./stories/OutsourceRowLabelStory";
+import { ReplyMultiSelectStory } from "./stories/ReplyMultiSelectStory";
 import { SoftwareUpdateStory } from "./stories/SoftwareUpdateStory";
 import { TaskCardLongTokenStory } from "./stories/TaskCardLongTokenStory";
 import { TaskCardStepWaitingStory } from "./stories/TaskCardStepWaitingStory";
@@ -94,6 +95,11 @@ for (const engine of ["", " @webkit"]) {
     test("the reset button beside an account's estimate", async ({ mount, page }) => {
       await mount(<AccountCostResetButtonStory />);
       await expectLevel(page, await rowsOf(page.locator(".mon-acct"), ".mp-cost-reset", ".mon-acct__cost"));
+    });
+
+    test("the icon of a reply card's send button", async ({ mount, page }) => {
+      await mount(<ReplyMultiSelectStory />);
+      await expectLevel(page, await rowsOf(page.getByTestId("card-multi").locator(".reply-composer__send-row"), ".chat__send svg", ".chat__send"));
     });
 
     test("the waiting icon of a step", async ({ mount, page }) => {

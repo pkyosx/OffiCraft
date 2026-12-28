@@ -67,21 +67,17 @@ for (const viewport of WIDTHS) {
     expect(countBox.y).toBeGreaterThanOrEqual(lastChipBox.y + lastChipBox.height);
     expect(sendBox.y).toBeGreaterThanOrEqual(countBox.y + countBox.height);
 
-    // (2b) the leading box on each chip — a tick box on the MULTI card, the
-    // 1/2/3/4 ordinal on the SINGLE one. MEASURE THE BOX ITSELF —
+    // (2b) the leading mark on each chip, square on the MULTI card and round on
+    // the SINGLE one. MEASURE THE BOX ITSELF —
     // `.reply-option` is `width: 100%`, so an assertion that stopped at the
     // chip would certify nothing about the box inside it (the mistake this
     // file already records once for the label).
-    //
-    // 🔴 BOTH CARDS. Measuring only `card-multi` here was GREEN against a
-    // `display: none` on `.reply-option__num` — the ordinal lives on the SINGLE
-    // card and nothing in this file was looking at it (measured).
     for (const kind of ["card-multi", "card-single"] as const) {
       const face = cmp.getByTestId(kind);
       const faceBox = (await face.boundingBox())!;
       const faceRight = faceBox.x + faceBox.width;
       const leads = await face
-        .locator(".reply-option__mark, .reply-option__num")
+        .locator(".reply-option__mark")
         .all();
       expect(leads.length, `${kind} must lead every chip with a box`).toBe(3);
       for (const lead of leads) {
@@ -100,32 +96,34 @@ for (const viewport of WIDTHS) {
   });
 }
 
-test("ticking a chip changes only its paint, never its box", async ({
-  mount,
-  page,
-}) => {
-  // The staged state is a border-colour + background swap. If it ever grows the
-  // chip (a thicker border, padding), every chip below it moves as the owner
-  // ticks — which is how a multi-select list becomes unclickable.
-  await page.setViewportSize({ width: 390, height: 900 });
-  const cmp = await mount(<ReplyMultiSelectStory />);
-  const card = cmp.getByTestId("card-multi");
-  const chip = card.locator(".reply-option").first();
+for (const kind of ["multi", "single"] as const) {
+  test(`ticking a chip of a ${kind} card changes only its paint, never its box`, async ({
+    mount,
+    page,
+  }) => {
+    // The staged state is a border-colour + background swap. If it ever grows the
+    // chip (a thicker border, padding), every chip below it moves as the owner
+    // ticks — which is how a multi-select list becomes unclickable.
+    await page.setViewportSize({ width: 390, height: 900 });
+    const cmp = await mount(<ReplyMultiSelectStory />);
+    const card = cmp.getByTestId(`card-${kind}`);
+    const chip = card.locator(".reply-option").first();
 
-  const before = (await chip.boundingBox())!;
-  const bgBefore = await chip.evaluate((el) => getComputedStyle(el).backgroundColor);
-  await chip.click();
-  await expect(chip).toHaveAttribute("data-selected", "true");
-  const after = (await chip.boundingBox())!;
-  const bgAfter = await chip.evaluate((el) => getComputedStyle(el).backgroundColor);
+    const before = (await chip.boundingBox())!;
+    const bgBefore = await chip.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await chip.click();
+    await expect(chip).toHaveAttribute("data-selected", "true");
+    const after = (await chip.boundingBox())!;
+    const bgAfter = await chip.evaluate((el) => getComputedStyle(el).backgroundColor);
 
-  expect(after.width).toBeCloseTo(before.width, 1);
-  expect(after.height).toBeCloseTo(before.height, 1);
-  expect(after.y).toBeCloseTo(before.y, 1);
-  // …and it DID repaint: a guard that only checked the box would stay green
-  // with the selected state painting nothing at all.
-  expect(bgAfter).not.toBe(bgBefore);
-});
+    expect(after.width).toBeCloseTo(before.width, 1);
+    expect(after.height).toBeCloseTo(before.height, 1);
+    expect(after.y).toBeCloseTo(before.y, 1);
+    // …and it DID repaint: a guard that only checked the box would stay green
+    // with the selected state painting nothing at all.
+    expect(bgAfter).not.toBe(bgBefore);
+  });
+}
 
 // ── T-40b / T-40c ──────────────────────────────────────────────────────────
 // Paint facts jsdom cannot state, each one an owner report:
@@ -133,17 +131,16 @@ test("ticking a chip changes only its paint, never its box", async ({
 //   * 「現在AI建議的，跟我選的，根本看不出來」 — `.reply-option--ai` and
 //     `.reply-option--selected` painted the SAME `--color-accent-cta-bg`
 //     background. Accent now means ONE thing: what you chose.
-//   * 「我UI也看不出來是單選還是多選」 — the MULTI card's tick box is the
-//     answer, and a shape is a computed border-radius, not a class name. The
-//     SINGLE card wears the 1/2/3/4 ordinal again (owner: 「單選可以跟之前一樣
-//     顯示 1, 2, 3, 4 就好嘛？」), which is its own visible difference.
+//   * 「我UI也看不出來是單選還是多選」 — the mark is square on a MULTI card and
+//     round on a SINGLE one, and a shape is a computed border-radius, not a class
+//     name.
 //
 // MUTANTS (measured, see the delivery note):
 //   * delete `.reply-option--selected`'s `background` → the pre-tick/un-tick
 //     paint pair red.
 //   * give `.reply-option--ai` a background of its own → the "paints like an
 //     ordinary chip" line red.
-//   * render the ordinal on a multi card too → the kind pair red.
+//   * drop `.reply-option__mark--round`'s radius → the kind pair red.
 //   * delete the `.reply-tag--ai` span from ReplyCardBody → the tag assertion
 //     red. (The option TEXT deliberately never contains the words 「AI 建議」,
 //     so `toContainText` on the chip could never stand in for the tag — that
@@ -198,19 +195,14 @@ test("the AI pick is told by its tag alone, and the card kind by what leads the 
     .poll(() => bg(plainChip), { message: "ticking is what accent means now" })
     .not.toBe(await bg(aiChip));
 
-  // Card kind: a tick box leads every chip on the multi card, an ordinal leads
-  // every chip on the single one, and neither borrows the other's.
+  // Card kind: the shape of the mark that leads every chip.
   await expect(multi.locator(".reply-option__mark")).toHaveCount(3);
-  await expect(multi.locator(".reply-option__num")).toHaveCount(0);
-  await expect(single.locator(".reply-option__mark")).toHaveCount(0);
-  await expect(single.locator(".reply-option__num")).toHaveText(["1", "2", "3"]);
-
-  const multiMark = multi.locator(".reply-option__mark").first();
-  const multiBox = (await multiMark.boundingBox())!;
+  await expect(single.locator(".reply-option__mark")).toHaveCount(3);
   expect(
-    parseFloat(await radius(multiMark)),
+    parseFloat(await radius(multi.locator(".reply-option__mark").first())),
     "a tick box is not a circle",
-  ).toBeLessThan(multiBox.width / 2 - 1);
+  ).toBeLessThan(10);
+  expect(await radius(single.locator(".reply-option__mark").first()), "a single card's mark is one").toBe("50%");
 });
 
 // 🔴 GREYSCALE. Accent now means one thing — what YOU chose — which puts the
@@ -221,44 +213,43 @@ test("the AI pick is told by its tag alone, and the card kind by what leads the 
 // 0.35 → 1.0. Someone who cannot separate those two oranges had no signal at
 // all, and 「按下去無效」 was an honest report.
 //
-// So: on the MULTI card — the only kind with a ticked state that persists on
-// screen — the ticked mark must carry a GLYPH, a real ::after box, that the
-// unticked one does not. (The single card is out of scope BY CONSTRUCTION: a
-// tap on it answers the card, so it has no ticked state to distinguish. Its
-// chips lead with an ordinal, which is text, not a colour.)
+// So the ticked mark must carry a GLYPH, a real ::after box, that the unticked
+// one does not: the tick on a multi card, the dot on a single one.
 //
-// MUTANT: delete the `.reply-option__mark--on::after` rule (leaving --on as a
-// pure background/border swap) → this test red; the paint test above stays
-// green, which is why the two are separate.
-test("on a multi card, ticked and unticked are told apart by shape, not only by colour", async ({
-  mount,
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 1200 });
-  const cmp = await mount(<ReplyMultiSelectStory />);
+// MUTANT: delete a `--on::after` rule (leaving --on as a pure background/border
+// swap) → this test red; the paint test above stays green, which is why the two
+// are separate.
+for (const kind of ["multi", "single"] as const) {
+  test(`on a ${kind} card, ticked and unticked are told apart by shape, not only by colour`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 1200 });
+    const cmp = await mount(<ReplyMultiSelectStory />);
 
-  const glyphArea = (loc: Locator) =>
-    loc.evaluate((el) => {
-      const a = getComputedStyle(el, "::after");
-      return (parseFloat(a.width) || 0) * (parseFloat(a.height) || 0);
-    });
+    const glyphArea = (loc: Locator) =>
+      loc.evaluate((el) => {
+        const a = getComputedStyle(el, "::after");
+        return (parseFloat(a.width) || 0) * (parseFloat(a.height) || 0);
+      });
 
-  const card = cmp.getByTestId("card-multi");
-  // Chip 0 carries no ai_pick, so it opens UNTICKED whatever the AI suggested.
-  const chip = card.locator(".reply-option").first();
-  const mark = chip.locator(".reply-option__mark");
-  expect(await glyphArea(mark), "an unticked tick box draws no glyph").toBe(0);
-  await chip.click();
-  expect(
-    await glyphArea(mark),
-    "a ticked tick box must draw a glyph — colour cannot be the only signal",
-  ).toBeGreaterThan(0);
+    const card = cmp.getByTestId(`card-${kind}`);
+    // Chip 0 carries no ai_pick, so it opens UNTICKED whatever the AI suggested.
+    const chip = card.locator(".reply-option").first();
+    const mark = chip.locator(".reply-option__mark");
+    expect(await glyphArea(mark), "an unticked tick box draws no glyph").toBe(0);
+    await chip.click();
+    expect(
+      await glyphArea(mark),
+      "a ticked tick box must draw a glyph — colour cannot be the only signal",
+    ).toBeGreaterThan(0);
 
-  // And the glyph is on the mark BECAUSE it is ticked, not because it is
-  // always there: un-ticking takes it away again.
-  await chip.click();
-  expect(await glyphArea(mark)).toBe(0);
-});
+    // And the glyph is on the mark BECAUSE it is ticked, not because it is
+    // always there: un-ticking takes it away again.
+    await chip.click();
+    expect(await glyphArea(mark)).toBe(0);
+  });
+}
 
 // 全選 / 清除 share the count line. Whether both buttons and the count fit on
 // a phone card, in both languages, is a width question, so the production fonts

@@ -31,6 +31,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, fireEvent, waitFor, act, within, screen } from "@testing-library/react";
+import { sendOption } from "../test/sendOption";
 import { I18nProvider } from "../i18n";
 import { zh } from "../i18n/locales/zh";
 import { RepliesPage } from "./RepliesPage";
@@ -502,31 +503,27 @@ describe("RepliesPage", () => {
     const { findAllByTestId } = renderPage();
     const [card] = await findAllByTestId("waiting-card");
     await openCards();
-    // Each chip WHOLE: its 1/2 ordinal, its wording and exactly the tags it
+    // Each chip WHOLE: its wording and exactly the tags it
     // earned. mkCard marks the SECOND option ai_pick, so the tag rides that one
     // and the first chip is bare — a reader that tagged by position fails
     // here.
     expect(
       [...card.querySelectorAll(".reply-option")].map((e) => e.textContent),
-    ).toEqual(["1寄出", "2先不要AI 建議"]);
+    ).toEqual(["寄出", "先不要AI 建議"]);
   });
 
-  // 🔴 Written from the OWNER's side of the screen: he taps ONE option and the
-  // ask is dealt with. Nothing here presses a send button, and nothing asserts
-  // that some submit function ran — an implementation-side assertion like that
-  // would stay green the day someone puts the two-step interaction back, which
-  // is exactly how the last round shipped a card the owner could not answer
-  // (「也沒人知道有這個改變，只以為是壞掉」).
-  it("one tap on an option answers a single-select card outright — no second click anywhere", async () => {
+  // 🔴 Written from the OWNER's side of the screen: the tap leaves the ask where it
+  // is, and 送出 deals with it.
+  it("an option of a single-select card is sent by the send button, not by the tap", async () => {
     __injectMockReplyCard(mkCard({}));
     const { findAllByTestId, findByTestId, queryAllByTestId } = renderPage();
     const [card] = await findAllByTestId("waiting-card");
     await openCards();
 
     fireEvent.click(card.querySelectorAll(".reply-option")[1]);
+    expect((await mockApiCard("rc-1")).status).toBe("waiting");
+    fireEvent.click(card.querySelector(".chat__send")!);
 
-    // Switching to 近期已回覆 is not answering anything: the ONLY click aimed
-    // at the card itself was the one above.
     await showHandled();
     const answeredCard = await findByTestId("answered-card");
     await openCards();
@@ -592,7 +589,7 @@ describe("RepliesPage", () => {
     await openCards();
     const before = listSpy.mock.calls.length;
 
-    fireEvent.click(card.querySelectorAll(".reply-option")[0]);
+    sendOption(card, 0);
 
     const notice = await findByTestId("replies-action-error");
     expect(notice.textContent).toBe(zh.replies.answerStale);
@@ -632,7 +629,7 @@ describe("RepliesPage", () => {
     await openCards();
     fireEvent.click(getByText("查看當初選項"));
     fireEvent.click(getByText("重新決定"));
-    fireEvent.click(card.querySelectorAll(".reply-option")[1]);
+    sendOption(card, 1);
 
     const notice = await findByTestId("replies-action-error");
     expect(notice.textContent).toBe(zh.replies.answerStale);
@@ -656,7 +653,7 @@ describe("RepliesPage", () => {
     await openCards();
     quoteStartOf(card.querySelector(".reply-card__body")!, 3);
 
-    fireEvent.click(card.querySelectorAll(".reply-option")[0]);
+    sendOption(card, 0);
 
     const notice = await findByTestId("replies-action-error");
     expect(notice.textContent).toBe(zh.replies.answerError);
@@ -1088,8 +1085,8 @@ describe("RepliesPage", () => {
     // the wrong chip, or a lost AI tag, is a failure here. The two tags sit on
     // DIFFERENT chips, which is what makes a positional reader of either fail.
     expect([...options].map((e) => e.textContent)).toEqual([
-      "1寄出目前",
-      "2先不要AI 建議",
+      "寄出目前",
+      "先不要AI 建議",
     ]);
     expect((options[0] as HTMLButtonElement).disabled).toBe(true);
     // 重新決定 sits at the expansion's bottom.
@@ -1124,8 +1121,7 @@ describe("RepliesPage", () => {
       card.querySelector('[data-testid="reply-composer-quote"]')?.textContent,
     ).toBe("引用原文這封信");
 
-    // Single-select 重新決定 also lands on the click.
-    fireEvent.click(options[0]);
+    sendOption(card, 0);
 
     await waitFor(async () => {
       card = await findByTestId("answered-card");
@@ -1144,7 +1140,7 @@ describe("RepliesPage", () => {
       card.querySelector(`[aria-label="${zh.replies.quoteCancel}"]`)!,
     );
     expect(card.querySelector('[data-testid="reply-composer-quote"]')).toBeNull();
-    fireEvent.click(card.querySelectorAll(".reply-option")[1]);
+    sendOption(card, 1);
 
     await waitFor(() =>
       expect(reanswer).toHaveBeenLastCalledWith("rc-1", {
@@ -1309,7 +1305,7 @@ describe("RepliesPage", () => {
     const [card] = await findAllByTestId("waiting-card");
     await openCards();
 
-    fireEvent.click(card.querySelectorAll(".reply-option")[0]);
+    sendOption(card, 0);
     await showHandled();
     await findByTestId("answered-card");
     await openCards();
@@ -2012,7 +2008,7 @@ describe("RepliesPage", () => {
     const answering = document.querySelector<HTMLElement>('[data-reply-card-id="rc-a"]')!;
     fireEvent.click(answering);
     await waitFor(() => expect(answering.querySelectorAll(".reply-option").length).toBe(2));
-    fireEvent.click(answering.querySelectorAll(".reply-option")[0]);
+    sendOption(answering, 0);
     await waitFor(() => expect(paneIds("snoozed-card")).toEqual(["rc-e"]));
     expect((await mockApiCard("rc-a")).status).toBe("answered");
 

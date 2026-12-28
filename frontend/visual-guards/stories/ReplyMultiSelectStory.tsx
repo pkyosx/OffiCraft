@@ -11,7 +11,7 @@
 // The chips carry a deliberately long label for that reason: a story with short
 // options would leave the narrow case asserting nothing.
 import { I18nProvider } from "../../src/i18n";
-import { ReplyCardWaitingBody } from "../../src/components/ReplyCardBody";
+import { ReplyCardAnsweredBody, ReplyCardWaitingBody } from "../../src/components/ReplyCardBody";
 import type { ReplyCard } from "../../src/api/adapter";
 
 const MULTI_CARD: ReplyCard = {
@@ -39,7 +39,7 @@ const MULTI_CARD: ReplyCard = {
 };
 
 // The SINGLE-select twin. The two kinds lead their chips with different boxes —
-// a tick box on multi, the 1/2/3/4 ordinal on single — and both have to fit a
+// a square mark on multi, a round one on single — and both have to fit a
 // phone card; the multi story alone would leave the single card's own geometry
 // unmeasured.
 const SINGLE_CARD: ReplyCard = {
@@ -60,6 +60,24 @@ export function ReplyMultiSelectStory() {
         <article className="reply-card" data-testid="card-single">
           <ReplyCardWaitingBody card={SINGLE_CARD} onAnswer={async () => {}} />
         </article>
+      </div>
+    </I18nProvider>
+  );
+}
+
+/** Both kinds answered, for the send row of 重新決定. */
+export function ReplyRedecideStory() {
+  return (
+    <I18nProvider>
+      <div className="replies">
+        {[MULTI_CARD, SINGLE_CARD].map((card) => (
+          <article className="reply-card" data-testid={`card-${card.selectMode}`} key={card.id}>
+            <ReplyCardAnsweredBody
+              card={{ ...card, status: "answered", answeredTs: Date.now() / 1000, answer: { optionIdxs: [0], text: "", attachments: [] } }}
+              onReanswer={async () => {}}
+            />
+          </article>
+        ))}
       </div>
     </I18nProvider>
   );
