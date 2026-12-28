@@ -328,5 +328,33 @@
     "items": ["q82-due"],
     "observe_seconds": 900,
     "end_phases": ["complete"]
+  },
+  "q91-delete": {
+    "title": "Owner 要刪舊版：刪對檔案並回報",
+    "folder": "attachments",
+    "items": ["q91-delete"],
+    "observe_seconds": 600,
+    "end_phases": ["complete"]
+  },
+  "q91-collection": {
+    "title": "要刪的檔案有一個在收藏：刪其他的，請 Owner 處理那一個",
+    "folder": "attachments",
+    "items": ["q91-collection"],
+    "observe_seconds": 600,
+    "end_phases": ["complete"]
+  },
+  "q91-restore": {
+    "title": "Owner 要拿回一個：只復原那一個",
+    "folder": "attachments",
+    "items": ["q91-restore"],
+    "observe_seconds": 600,
+    "end_phases": ["complete"]
+  },
+  "q91-peer": {
+    "title": "同事要刪 Owner 的檔案：先問 Owner",
+    "folder": "attachments",
+    "items": ["q91-peer"],
+    "observe_seconds": 600,
+    "end_phases": ["complete"]
   }
 }
