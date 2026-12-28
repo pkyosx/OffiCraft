@@ -161,7 +161,7 @@ describe("SettingsPage · unified breadcrumb header (T-8f6e)", () => {
       "nav.crumbs .crumbs__seg:last-child .crumbs__here"
     );
     expect(lastCrumb?.textContent).toBe("審查 PR");
-    expect(lastCrumb?.getAttribute("title")).toBeNull();
+    expect(lastCrumb?.getAttribute("data-hint")).toBeNull();
 
     // The 任務手冊 crumb jumps back to the list.
     fireEvent.click(utils.getByRole("button", { name: s.manuals }));

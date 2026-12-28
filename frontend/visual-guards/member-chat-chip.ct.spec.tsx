@@ -13,13 +13,8 @@
 // MUTANT (verified red→green, see task conclusion doc): delete the `onClick`
 // prop wiring in MemberChip.tsx → every test below goes red
 // (click and keyboard alike, since both ultimately fire the same handler).
-// Deleting `aria-label` alone (title still set) leaves click/keyboard green
-// and reddens ONLY the aria-label assertion below — checked via the raw
-// attribute, NOT getByRole name matching: Chromium's accname algorithm falls
-// back to `title` when aria-label is absent, so a role/name query alone
-// would have stayed green on that mutant (caught while authoring this guard
-// — a role-name assertion here would have been unfalsifiable against exactly
-// the regression it claims to catch).
+// Deleting `aria-label` alone leaves click/keyboard green and reddens ONLY the
+// aria-label assertion below.
 import { test, expect } from "@playwright/experimental-ct-react";
 import { MemberChatChipStory } from "./stories/MemberChatChipStory";
 

@@ -191,7 +191,8 @@ function DescriptionEdit({
         type="button"
         className={`shared-docs__description${value ? "" : " shared-docs__muted"}`}
         data-testid="shared-doc-description"
-        title={d.editDescription}
+        data-hint={d.editDescription}
+        aria-description={d.editDescription}
         onClick={() => {
           setDraft(value);
           setEditing(true);
@@ -224,7 +225,7 @@ function DescriptionEdit({
         className="inline-edit__iconbtn inline-edit__iconbtn--apply"
         data-testid="shared-doc-description-save"
         aria-label={t.common.apply}
-        title={t.common.apply}
+        data-hint={t.common.apply}
         disabled={saving}
         onClick={() => void commit()}
       >
@@ -235,7 +236,7 @@ function DescriptionEdit({
         className="inline-edit__iconbtn inline-edit__iconbtn--cancel"
         data-testid="shared-doc-description-cancel"
         aria-label={t.common.cancel}
-        title={t.common.cancel}
+        data-hint={t.common.cancel}
         onClick={() => setEditing(false)}
       >
         <CloseIcon size={14} />
@@ -357,7 +358,7 @@ export function SharedDocDetail({
             className="card-head__icon-btn"
             data-testid="shared-doc-upload-version"
             aria-label={d.uploadVersion}
-            title={d.uploadVersion}
+            data-hint={d.uploadVersion}
             disabled={editing}
             onClick={() => setReplacing(true)}
           >

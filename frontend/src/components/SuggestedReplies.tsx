@@ -90,7 +90,6 @@ export function SuggestedReplies({
               key={`${i}-${text}`}
               type="button"
               className="suggested-replies__chip"
-              title={text}
               onClick={() => onPick(text)}
             >
               {text}

@@ -340,7 +340,7 @@ export function WebhooksCard({ memberId }: { memberId: string }) {
                         <div className="mp-webhook__purpose">{wh.purpose}</div>
                       )}
                       <div className="mp-webhook__urlrow">
-                        <code className="mp-webhook__url" title={t.mp.webhook.copy}>
+                        <code className="mp-webhook__url" data-hint={t.mp.webhook.copy} aria-description={t.mp.webhook.copy}>
                           {webhookHostPath()}
                           <span className="mp-webhook__mask">
                             {"•".repeat(12)}

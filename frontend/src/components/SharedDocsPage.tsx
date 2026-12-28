@@ -90,7 +90,6 @@ function FileBlock({
   doc: SharedDocView;
   onPreview: (doc: SharedDocView) => void;
 }) {
-  const title = doc.description ? `${doc.name}\n${doc.description}` : doc.name;
   const name = <span className="shared-docs__name">{doc.name}</span>;
   return (
     <div className="shared-docs__file" data-testid="shared-doc-name">
@@ -103,7 +102,7 @@ function FileBlock({
               href={doc.url}
               target="_blank"
               rel="noopener noreferrer"
-              title={title}
+              data-hint={doc.name}
             >
               {name}
               <ExternalLinkIcon size={13} />
@@ -113,7 +112,7 @@ function FileBlock({
               type="button"
               className="shared-docs__file-open"
               data-testid="shared-doc-open"
-              title={title}
+              data-hint={doc.name}
               onClick={() => onPreview(doc)}
             >
               {name}
@@ -475,7 +474,7 @@ function RowActions({
         className="card-head__icon-btn"
         data-testid="shared-doc-edit-info"
         aria-label={`${infoLabel} ${doc.name}`}
-        title={infoLabel}
+        data-hint={infoLabel}
         onClick={onEditInfo}
       >
         <PencilIcon size={14} />
@@ -487,7 +486,7 @@ function RowActions({
         data-testid="shared-doc-upload"
         aria-label={`${uploadTitle} ${doc.name}`}
         aria-disabled={link || busy || undefined}
-        title={uploadTitle}
+        data-hint={uploadTitle}
         onClick={() => {
           if (!link && !busy) onUpload();
         }}
@@ -500,7 +499,7 @@ function RowActions({
           className="card-head__icon-btn card-head__icon-btn--danger"
           data-testid="shared-doc-delete"
           aria-label={`${d.delete} ${doc.name}`}
-          title={d.delete}
+          data-hint={d.delete}
           onClick={onDelete}
         >
           <TrashIcon size={14} />

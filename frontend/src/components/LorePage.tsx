@@ -1633,7 +1633,7 @@ function LoreView({
               type="button"
               className="filter-panel__trigger lore__collapse-all"
               aria-label={collapseLabel}
-              title={collapseLabel}
+              data-hint={collapseLabel}
               disabled={shown.length === 0}
               data-testid="lore-collapse-all"
               onClick={() => {
@@ -1764,7 +1764,7 @@ function LoreView({
                   type="button"
                   className="lore-section__name lore-section__name--link"
                   data-testid="lore-section-name"
-                  title={msg.loreOpenManual(sectionName(currentDef))}
+                  data-hint={msg.loreOpenManual(sectionName(currentDef))}
                   aria-label={msg.loreOpenManual(sectionName(currentDef))}
                   onClick={() => openManual(currentDef.scopeKey)}
                 >
@@ -2144,7 +2144,7 @@ function LoreRow({
               className={`lore-badge lore-badge--lore-type lore-row__status-chip${
                 stagedFrom?.loreType !== undefined ? " lore-row__status-chip--staged" : ""
               }`}
-              title={t.lore.typeMenuLabel}
+              data-hint={t.lore.typeMenuLabel}
               aria-label={t.lore.typeMenuLabel}
               aria-haspopup="menu"
               aria-expanded={typeOpen}
@@ -2206,7 +2206,7 @@ function LoreRow({
                 }`}
                 data-testid="lore-scope-name"
                 data-scope-kind={scope.kind}
-                title={t.lore.scopeMenuLabel}
+                data-hint={t.lore.scopeMenuLabel}
                 aria-label={`${t.lore.scopeMenuLabel}：${scope.label}`}
                 aria-haspopup="menu"
                 aria-expanded={scopeOpen}
@@ -2294,7 +2294,8 @@ function LoreRow({
               className="lore-badge lore-badge--scope"
               data-testid="lore-scope-name"
               data-scope-kind={scope.kind}
-              title={t.lore.scopeMenuLabel}
+              data-hint={t.lore.scopeMenuLabel}
+              aria-description={t.lore.scopeMenuLabel}
             >
               <span className="lore-badge__text">{scope.label}</span>
             </span>
@@ -2326,7 +2327,7 @@ function LoreRow({
             className={`lore-row__fold${expanded ? " lore-row__fold--open" : ""}`}
             data-testid="lore-fold-mark"
             aria-hidden="true"
-            title={expanded ? t.lore.collapseEntry : t.lore.expandEntry}
+            data-hint={expanded ? t.lore.collapseEntry : t.lore.expandEntry}
           >
             <ChevronRightIcon size={18} />
           </span>
@@ -2710,7 +2711,7 @@ function LoreMessageBox({
           type="button"
           className="chat__attach"
           aria-label={t.chat.attachLabel}
-          title={t.chat.attachLabel}
+          data-hint={t.chat.attachLabel}
           data-testid="lore-msg-attach"
           onClick={() => fileInputRef.current?.click()}
         >

@@ -830,7 +830,7 @@ export function ChatGroupPanel({
           type="button"
           className="chat-groups__tool chat-groups__tool--icon"
           aria-label={collapseLabel}
-          title={collapseLabel}
+          data-hint={collapseLabel}
           disabled={mine.length === 0}
           data-testid="chat-groups-collapse-all"
           onClick={() => {
@@ -848,7 +848,7 @@ export function ChatGroupPanel({
           type="button"
           className="chat-groups__tool chat-groups__tool--icon"
           aria-label={t.office.groups.newGroup}
-          title={t.office.groups.newGroup}
+          data-hint={t.office.groups.newGroup}
           data-testid="chat-group-new"
           onClick={() => setCreating({})}
         >

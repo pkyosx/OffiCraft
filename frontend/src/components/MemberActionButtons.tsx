@@ -210,7 +210,7 @@ interface MemberActionButtonsProps {
   /** Force-stop (immediate kill) — what the one ladder button becomes at stage
    * `accelerated`. The parent should gate it behind a confirm. */
   onForceStop?: () => void;
-  /** Optional per-action hint shown as the button `title` when that action is
+  /** Optional per-action hint shown on the button when that action is
    * DISABLED (no handler) — e.g. "no online machine" on spawn. Honest: it only
    * annotates an already-dead affordance, never enables one. */
   reasons?: Partial<Record<ActionKey, string>>;
@@ -307,7 +307,8 @@ export function MemberActionButtons({
             data-testid={`member-action-${key}`}
             className={`btn ${variant}`}
             disabled={!handler}
-            {...(reason ? { title: reason } : {})}
+            data-hint={reason}
+            aria-description={reason}
             {...(handler ? { onClick: handler } : {})}
           >
             {labels?.[key] ?? t.lifecycle.action[key]}

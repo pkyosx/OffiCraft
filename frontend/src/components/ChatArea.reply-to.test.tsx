@@ -329,24 +329,24 @@ describe("ChatArea 回覆這則", () => {
 
     const entry = rowOf(container, "c-1").querySelector(".chat__msg-reply")!;
     expect(entry.getAttribute("aria-label")).toBe(zh.chat.replyAction);
-    expect(entry.getAttribute("title")).toBe(zh.chat.replyAction);
+    expect(entry.getAttribute("data-hint")).toBe(zh.chat.replyAction);
 
     const copy = rowOf(container, "c-1").querySelector(".chat__msg-copy")!;
     expect(copy.getAttribute("aria-label")).toBe("複製訊息");
-    expect(copy.getAttribute("title")).toBe("複製訊息");
+    expect(copy.getAttribute("data-hint")).toBe("複製訊息");
 
     // The jump is an empty overlay over the quote, so its name must be explicit.
     const jump = rowOf(container, "c-2").querySelector(
       "[data-testid='msg-quote-jump']",
     )!;
     expect(jump.getAttribute("aria-label")).toBe(zh.chat.replyQuoteJump);
-    expect(jump.getAttribute("title")).toBe(zh.chat.replyQuoteJump);
+    expect(jump.getAttribute("data-hint")).toBe(zh.chat.replyQuoteJump);
     expect(jump.textContent).toBe("");
 
     fireEvent.click(entry);
     const x = container.querySelector(".chat__reply-banner__x")!;
     expect(x.getAttribute("aria-label")).toBe(zh.chat.replyCancel);
-    expect(x.getAttribute("title")).toBe(zh.chat.replyCancel);
+    expect(x.getAttribute("data-hint")).toBe(zh.chat.replyCancel);
   });
 
   it("tells the accessibility tree WHICH sentence is the quotation", () => {

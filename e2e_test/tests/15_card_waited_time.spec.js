@@ -117,9 +117,9 @@ test.describe('C2 · reply cards stamp the WAIT as a relative counter, with no a
     await expect(
       pill,
       'the card must carry the relative 已等你 counter',
-    ).toHaveAttribute('title', /^已等你 /);
+    ).toHaveAttribute('data-hint', /^已等你 /);
     expect(
-      `${await pill.getAttribute('title')} ${await waited.innerText()}`,
+      `${await pill.getAttribute('data-hint')} ${await waited.innerText()}`,
       'the 已等你 counter must NOT be an absolute date+time',
     ).not.toMatch(ABSOLUTE_RE);
 

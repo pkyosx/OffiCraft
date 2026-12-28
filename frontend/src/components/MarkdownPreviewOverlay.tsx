@@ -747,7 +747,7 @@ export function MarkdownPreviewOverlay({
               <button
                 type="button"
                 aria-label={t.chat.mdPreview.zoomOut}
-                title={t.chat.mdPreview.zoomOut}
+                data-hint={t.chat.mdPreview.zoomOut}
                 onClick={() => setZoom((value) => clampZoom(value - ZOOM_STEP))}
               >
                 −
@@ -756,7 +756,7 @@ export function MarkdownPreviewOverlay({
                 type="button"
                 className="md-preview__zoom-readout"
                 aria-label={t.chat.mdPreview.resetZoomLabel(Math.round(zoom * 100))}
-                title={t.chat.mdPreview.resetZoom}
+                data-hint={t.chat.mdPreview.resetZoom}
                 onClick={() => setZoom(1)}
               >
                 {Math.round(zoom * 100)}%
@@ -764,7 +764,7 @@ export function MarkdownPreviewOverlay({
               <button
                 type="button"
                 aria-label={t.chat.mdPreview.zoomIn}
-                title={t.chat.mdPreview.zoomIn}
+                data-hint={t.chat.mdPreview.zoomIn}
                 onClick={() => setZoom((value) => clampZoom(value + ZOOM_STEP))}
               >
                 +
@@ -819,7 +819,7 @@ export function MarkdownPreviewOverlay({
               className="md-preview__jump"
               data-testid="md-preview-jump"
               aria-label={t.replies.jumpToChat}
-              title={t.replies.jumpToChat}
+              data-hint={t.replies.jumpToChat}
               onClick={onJumpToMessage}
             >
               <JumpToMessageIcon size={14} />
@@ -830,7 +830,7 @@ export function MarkdownPreviewOverlay({
               type="button"
               className="md-preview__download md-preview__edit"
               aria-label={t.chat.mdPreview.edit}
-              title={t.chat.mdPreview.edit}
+              data-hint={t.chat.mdPreview.edit}
               onClick={onEdit}
             >
               <PencilIcon size={14} />
@@ -842,7 +842,7 @@ export function MarkdownPreviewOverlay({
               className="md-preview__download md-preview__comment-toggle"
               aria-pressed={commenting}
               aria-label={t.chat.mdPreview.comments.toggle}
-              title={t.chat.mdPreview.comments.toggle}
+              data-hint={t.chat.mdPreview.comments.toggle}
               onClick={() => setCommenting((v) => !v)}
             >
               <ChatBubbleIcon size={14} />
@@ -878,7 +878,7 @@ export function MarkdownPreviewOverlay({
               target="_blank"
               rel="noopener noreferrer"
               aria-label={t.chat.mdPreview.openInNewTab}
-              title={t.chat.mdPreview.openInNewTab}
+              data-hint={t.chat.mdPreview.openInNewTab}
             >
               <ExternalLinkIcon size={14} />
             </a>
@@ -891,7 +891,7 @@ export function MarkdownPreviewOverlay({
               href={downloadHref}
               download={title || undefined}
               aria-label={t.chat.mdPreview.download}
-              title={t.chat.mdPreview.download}
+              data-hint={t.chat.mdPreview.download}
             >
               <DownloadIcon size={14} />
             </a>
@@ -912,7 +912,7 @@ export function MarkdownPreviewOverlay({
             type="button"
             className={`md-preview__pager md-preview__pager--prev${pagedText ? " md-preview__pager--beside-text" : ""}`}
             aria-label={t.chat.mdPreview.previous}
-            title={t.chat.mdPreview.previous}
+            data-hint={t.chat.mdPreview.previous}
             disabled={pager.index <= 0}
             onClick={() => pager.onGo(pager.index - 1)}
           >
@@ -922,7 +922,7 @@ export function MarkdownPreviewOverlay({
             type="button"
             className={`md-preview__pager md-preview__pager--next${pagedText ? " md-preview__pager--beside-text" : ""}`}
             aria-label={t.chat.mdPreview.next}
-            title={t.chat.mdPreview.next}
+            data-hint={t.chat.mdPreview.next}
             disabled={pager.index >= pager.total - 1}
             onClick={() => pager.onGo(pager.index + 1)}
           >
@@ -1125,7 +1125,7 @@ export function PreviewShell({
           <div className="md-preview__lead">
             <span className="md-preview__title">
               <FileTextIcon size={16} />
-              <span className="md-preview__title-text" title={title}>
+              <span className="md-preview__title-text" data-hint={title}>
                 {title}
               </span>
             </span>

@@ -70,7 +70,7 @@ export function PresenceBadge({
           type="button"
           className="presence-badge__role"
           aria-label={t.mp.roleLink(role)}
-          title={t.chat.roleSettingsLink}
+          data-hint={t.chat.roleSettingsLink}
           data-testid="mp-role-settings"
           onClick={onOpenRole}
         >

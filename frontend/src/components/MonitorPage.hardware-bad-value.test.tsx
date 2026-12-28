@@ -141,7 +141,7 @@ describe("MonitorPage wrongly-typed hardware values", () => {
     expect(marker.textContent).toBeTruthy();
     // The hint is what turns a badge into an instruction; a wordless chip is
     // one more thing to guess at.
-    expect(marker.getAttribute("title")).toBeTruthy();
+    expect(marker.getAttribute("data-hint")).toBeTruthy();
   });
 
   it("marks ONLY the broken cell — a bad cpu_pct says nothing about ram", async () => {

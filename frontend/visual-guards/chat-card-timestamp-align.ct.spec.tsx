@@ -134,7 +134,7 @@ for (const width of [390, 1280]) {
       const card = cmp.getByTestId("chat-reply-card");
       const expire = card.getByRole("button", { name: "標為過期", exact: true });
       await expect(expire).toBeVisible();
-      await expect(expire).toHaveAttribute("title", "標為過期");
+      await expect(expire).toHaveAttribute("data-hint", "標為過期");
       expect(
         await expire.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight),
         "the expiry icon fits inside its button",
@@ -243,7 +243,7 @@ for (const width of [320, 390, 1440]) {
         const icon = row.getByTestId("reply-status-icon");
         await expect(icon, `${tag}: the icon shows the card's state`).toHaveAttribute("data-state", state);
         await expect(row.getByRole("img", { name, exact: true }), `${tag}: the icon is named ${name}`).toHaveCount(1);
-        await expect(icon, `${tag}: hovering the icon names the state`).toHaveAttribute("title", name);
+        await expect(icon, `${tag}: hovering the icon names the state`).toHaveAttribute("data-hint", name);
         await expect(row, `${tag}: the row's description is the state`).toHaveAccessibleDescription(name);
         await expect(row.locator(".reply-tag"), `${tag}: no text tag`).toHaveCount(0);
 

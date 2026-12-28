@@ -228,7 +228,7 @@ function StepMarker({ status, label }: { status: string; label: string }) {
     <span
       className={`task-timeline__marker task-timeline__marker--${status}`}
       role="img"
-      title={label}
+      data-hint={label}
       aria-label={label}
       data-testid="step-marker"
     >
@@ -1312,7 +1312,7 @@ export function TaskCard({
           <span
             className="task-step__gate"
             role="img"
-            title={t.tasks.needsApproval}
+            data-hint={t.tasks.needsApproval}
             aria-label={t.tasks.needsApproval}
             data-testid="step-gate"
           >
@@ -1375,7 +1375,7 @@ export function TaskCard({
               className="task-step__note-open"
               data-testid="step-note-open"
               aria-label={t.tasks.stepNoteExpand}
-              title={t.tasks.stepNoteExpand}
+              data-hint={t.tasks.stepNoteExpand}
               onClick={() => void openStepNote(step)}
             >
               <FileTextIcon size={15} />
@@ -1450,7 +1450,8 @@ export function TaskCard({
             <button
               type="button"
               className="card-meta__chip card-meta__chip--link"
-              title={t.tasks.duplicateJump}
+              data-hint={t.tasks.duplicateJump}
+              aria-description={t.tasks.duplicateJump}
               data-testid="task-duplicate-link"
               onClick={() => navigateHash({ page: "tasks", taskId: task.duplicateOf })}
             >
@@ -1633,7 +1634,7 @@ export function TaskCard({
                 <button
                   type="button"
                   className={`task-badge task-badge--prio-${task.priority} task-card__prio-chip`}
-                  title={t.tasks.priorityLabel}
+                  data-hint={t.tasks.priorityLabel}
                   aria-label={t.tasks.priorityLabel}
                   aria-haspopup="menu"
                   aria-expanded={prioOpen}
@@ -1689,7 +1690,7 @@ export function TaskCard({
               <button
                 type="button"
                 className="card-head__icon-btn"
-                title={t.tasks.reassign}
+                data-hint={t.tasks.reassign}
                 aria-label={t.tasks.reassign}
                 data-testid="task-reassign"
                 onClick={() => setReassignOpen(true)}
@@ -1770,7 +1771,8 @@ export function TaskCard({
                     className={`card-meta__chip card-meta__chip--link task-card__due-date${
                       dueDateText === null ? " task-card__due-date--unset" : dueToneClass
                     }`}
-                    title={t.tasks.dueEditLabel}
+                    data-hint={t.tasks.dueEditLabel}
+                    aria-description={t.tasks.dueEditLabel}
                     aria-describedby={dueDescribedBy}
                     aria-haspopup="dialog"
                     aria-expanded={dueOpen}
@@ -1840,7 +1842,7 @@ export function TaskCard({
                             type="button"
                             className="task-card__due-pick-clear"
                             aria-label={t.tasks.dueClearLabel}
-                            title={t.tasks.dueClearLabel}
+                            data-hint={t.tasks.dueClearLabel}
                             data-testid="task-due-date-clear"
                             onMouseDown={(e) => e.preventDefault()}
                             onClick={(e) => {
@@ -1883,7 +1885,7 @@ export function TaskCard({
                             type="button"
                             className="task-card__due-pick-clear"
                             aria-label={t.tasks.dueTimeClearLabel}
-                            title={t.tasks.dueTimeClearLabel}
+                            data-hint={t.tasks.dueTimeClearLabel}
                             data-testid="task-due-time-clear"
                             onMouseDown={(e) => e.preventDefault()}
                             onClick={(e) => {
@@ -1950,7 +1952,7 @@ export function TaskCard({
                         type="button"
                         className="inline-edit__iconbtn inline-edit__iconbtn--apply"
                         aria-label={t.common.apply}
-                        title={t.common.apply}
+                        data-hint={t.common.apply}
                         data-testid="task-due-apply"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => finishDue(true)}
@@ -1961,7 +1963,7 @@ export function TaskCard({
                         type="button"
                         className="inline-edit__iconbtn inline-edit__iconbtn--cancel"
                         aria-label={t.common.cancel}
-                        title={t.common.cancel}
+                        data-hint={t.common.cancel}
                         data-testid="task-due-cancel"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => finishDue(false)}
@@ -1980,7 +1982,8 @@ export function TaskCard({
             <button
               type="button"
               className="card-meta__chip card-meta__chip--link"
-              title={t.tasks.typeSettingsLink}
+              data-hint={t.tasks.typeSettingsLink}
+              aria-description={t.tasks.typeSettingsLink}
               data-testid="task-type-link"
               onClick={openTypeSettings}
             >
@@ -2069,7 +2072,8 @@ export function TaskCard({
                   href={task.dedupeKey}
                   target="_blank"
                   rel="noreferrer"
-                  title={t.tasks.openKeyLink}
+                  data-hint={t.tasks.openKeyLink}
+                  aria-description={t.tasks.openKeyLink}
                   data-testid="task-key-link"
                 >
                   <span className="task-card__key">{task.dedupeKey}</span>
@@ -2200,19 +2204,18 @@ export function TaskCard({
                   // Shortening the visible number is what owner asked for, but
                   // the short form is display-only and can collide — for an
                   // UNRESOLVABLE dep it is the only handle anyone has, and it
-                  // is now a lossy one. `title` gives the exact id back
+                  // is now a lossy one. The hint gives the exact id back
                   // without spending a pixel of the row.
                   // 🔴 It is NOT a complete answer, and the gap runs the wrong
-                  // way: `title` needs a hover, and owner reads the cockpit
+                  // way: a hint needs a hover, and owner reads the cockpit
                   // mostly ON A PHONE, where there is none. So on the surface
                   // that matters most, an unresolvable dep is the short number
                   // and nothing else. Recorded here rather than smoothed over
                   // — if that loss ever bites, this is the line to revisit
                   // (a tap-to-reveal or an inline id would be the fix, both of
                   // which cost row width owner did not agree to spend).
-                  // Safe here in a way it would not be on the resolved
-                  // <button> below: a div has no accessible name to displace.
-                  title={depId}
+                  data-hint={depId}
+                  aria-description={depId}
                 >
                   {/* 🔴 NO status badge on this branch, on purpose (T-c21e).
                       There is no `dep`, so there is no status to show — and a
@@ -2265,12 +2268,12 @@ export function TaskCard({
                 // text in accname computation, so labelling this 「跳到 T-35e0」
                 // would delete the dep's TITLE from the accessibility tree —
                 // the one thing this ticket exists to add, removed for exactly
-                // the users who cannot see the truncated row. `title` (the
-                // duplicated-link's convention right below) describes the
-                // action WITHOUT displacing the name, and leaves the full
-                // title readable to a screen reader even though CSS truncates
-                // it visually.
-                title={t.tasks.depJump(dep.taskNo)}
+                // the users who cannot see the truncated row.
+                // aria-description describes the action WITHOUT displacing the
+                // name, and leaves the full title readable to a screen reader
+                // even though CSS truncates it visually.
+                data-hint={t.tasks.depJump(dep.taskNo)}
+                aria-description={t.tasks.depJump(dep.taskNo)}
                 onClick={() => navigateHash({ page: "tasks", taskId: depId })}
               >
                 {/* 最前面的 label = THIS DEP's status (T-c21e, owner
@@ -2292,10 +2295,8 @@ export function TaskCard({
                   {t.tasks.blockedByLabel} <ExternalLinkIcon size={11} />
                   {idChipText(dep.taskNo)}
                 </span>
-                {/* Full text on hover: the row truncates at one line, and the
-                    title attribute is the only affordance that survives both
-                    the truncation and a keyboard-less read of the card. */}
-                <span className="task-card__dep-title" title={dep.title}>
+                {/* Full text on hover: the row truncates at one line. */}
+                <span className="task-card__dep-title" data-hint={dep.title}>
                   {dep.title}
                 </span>
               </button>
@@ -2319,7 +2320,7 @@ export function TaskCard({
           <span
             className="reply-card__waited-pill"
             role="img"
-            title={msg.taskElapsed(elapsedSeconds === null ? "—" : formatDuration(elapsedSeconds))}
+            data-hint={msg.taskElapsed(elapsedSeconds === null ? "—" : formatDuration(elapsedSeconds))}
             aria-label={msg.taskElapsed(elapsedSeconds === null ? "—" : formatDuration(elapsedSeconds))}
             data-testid="task-elapsed"
           >
@@ -2385,7 +2386,7 @@ export function TaskCard({
             type="button"
             className="chat__attach"
             aria-label={t.chat.attachLabel}
-            title={t.chat.attachLabel}
+            data-hint={t.chat.attachLabel}
             disabled={unassigned}
             data-testid="task-msg-attach"
             onClick={() => fileInputRef.current?.click()}

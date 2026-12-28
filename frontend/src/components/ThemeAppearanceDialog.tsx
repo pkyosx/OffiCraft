@@ -282,7 +282,7 @@ function SaveSplitButton({
         type="button"
         className="doc-btn doc-btn--accent ts-save-split__toggle"
         aria-label={t.settings.themeScheduleSaveMore}
-        title={t.settings.themeScheduleSaveMore}
+        data-hint={t.settings.themeScheduleSaveMore}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -308,7 +308,7 @@ function SaveSplitButton({
               role="menuitem"
               className="ts-save-menu__item"
               aria-label={item.content ? item.label : undefined}
-              title={item.content ? item.label : undefined}
+              data-hint={item.content ? item.label : undefined}
               disabled={item.disabled}
               onClick={() => {
                 close(false);
@@ -622,7 +622,7 @@ function ThemeAppearance({
                   type="button"
                   className="ts-icon-btn ts-icon-btn--danger"
                   aria-label={`${t.settings.themeScheduleRemove} ${i + 1}`}
-                  title={t.settings.themeScheduleRemove}
+                  data-hint={t.settings.themeScheduleRemove}
                   disabled={draft.length <= MIN_SCHEDULE_ENTRIES}
                   onClick={() => {
                     setStatus("");
@@ -869,7 +869,7 @@ export function ThemeAppearanceDialog({
             type="button"
             className="ts-icon-btn"
             aria-label={t.settings.themeDialogClose}
-            title={t.settings.themeDialogClose}
+            data-hint={t.settings.themeDialogClose}
             onClick={onClose}
           >
             <CloseIcon size={15} />

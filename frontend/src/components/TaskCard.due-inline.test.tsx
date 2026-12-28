@@ -202,7 +202,7 @@ describe("TaskCard", () => {
     expect(chip().tagName).toBe("BUTTON");
     expect(chip().textContent).toBe("未設定");
     expect(chip().className).toContain("task-card__due-date--unset");
-    expect(chip().getAttribute("title")).toBe("設定到期日");
+    expect(chip().getAttribute("data-hint")).toBe("設定到期日");
     expect(metaLabels()).toContain("到期日");
     expect(dueStatus()).toBeNull();
     expect(remaining()).toBeNull();

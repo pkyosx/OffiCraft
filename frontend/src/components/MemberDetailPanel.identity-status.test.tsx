@@ -96,7 +96,7 @@ describe("MemberDetailPanel identity card status line (T-dfae)", () => {
     expect(pill.closest(".mp-identity__status")).toBe(container.querySelector(".mp-identity__status"));
     expect(pill.textContent).toBe("特助");
     expect(pill.querySelector("svg")).not.toBeNull();
-    expect(pill.getAttribute("title")).toBe("開啟這個角色的定義設定");
+    expect(pill.getAttribute("data-hint")).toBe("開啟這個角色的定義設定");
     pill.focus();
     expect(document.activeElement).toBe(pill);
     fireEvent.click(pill);

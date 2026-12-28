@@ -300,7 +300,7 @@ test.describe('B13 · reply cards — SPEC full loop over real UI + API', () => 
     await expect(
       waitingA.getByTestId('waited-pill'),
       'a waiting card must show the ticking 已等你 counter',
-    ).toHaveAttribute('title', /^已等你 /);
+    ).toHaveAttribute('data-hint', /^已等你 /);
     // Server order = created ascending → A (older) renders ABOVE B.
     const order = await page
       .getByTestId('waiting-card')

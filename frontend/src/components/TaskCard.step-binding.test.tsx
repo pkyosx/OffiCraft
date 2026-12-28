@@ -192,7 +192,7 @@ describe("TaskCard 卡綁 step", () => {
     const steps = await findAllByTestId("task-step");
     const badge = (step: HTMLElement) =>
       within(step).queryByRole("img", { name: "需要你核可" });
-    expect(badge(steps[0])?.getAttribute("title")).toBe("需要你核可");
+    expect(badge(steps[0])?.getAttribute("data-hint")).toBe("需要你核可");
     // The person with a check: the shield means the encrypted channel.
     expect(
       Array.from(badge(steps[0])!.querySelectorAll("path, circle")).map((e) => e.getAttribute("d") ?? "head")
@@ -206,7 +206,7 @@ describe("TaskCard 卡綁 step", () => {
       "完成",
       "待辦 · 需要你核可",
     ]);
-    expect(markerOf(steps[0]).getAttribute("title")).toBe("完成 · 需要你核可");
+    expect(markerOf(steps[0]).getAttribute("data-hint")).toBe("完成 · 需要你核可");
 
     const pill = within(steps[0]).getByTestId("step-worked");
     expect(pill.textContent).toBe("4h");

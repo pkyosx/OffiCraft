@@ -16,7 +16,7 @@
 // Mutants run against this guard on the current code:
 //   1. `clamp` → `clamp={false}` in the story → the 1280 "clipped (clamped)"
 //      bound reddens (a phone head cuts the title to one line either way).
-//   2. drop the `title={title}` attr in CurrentTaskTitle → the hover-full
+//   2. drop the `data-hint={title}` attr in CurrentTaskTitle → the hover-full
 //      assertion reddens at 390 and 1280.
 //   3. drop `text-overflow: ellipsis` from the phone rule in replies.css → "the
 //      cut end is drawn as 「…」" reddens at 390.
@@ -42,8 +42,8 @@ for (const width of [390, 1280]) {
     const title = cmp.getByTestId("reply-card-task-title-rc-1");
     await expect(title).toBeVisible();
 
-    // (1) the ENTIRE title rides the native tooltip, as it does in the rail.
-    await expect(title).toHaveAttribute("title", VERY_LONG_TITLE);
+    // (1) the ENTIRE title rides the hint, as it does in the rail.
+    await expect(title).toHaveAttribute("data-hint", VERY_LONG_TITLE);
 
     // (2) the text is really cut, not merely short: on a phone one line whose
     // end is drawn as 「…」 (the same box with the ellipsis turned off paints

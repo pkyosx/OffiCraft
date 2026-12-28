@@ -40,6 +40,7 @@ type Layer = {
 };
 
 const layers: Layer[] = [];
+const watchers = new Set<() => void>();
 let listening = false;
 
 /** The layer with no other layer nested inside it — see the containment rule. */
@@ -69,6 +70,7 @@ function topLayer(): Layer | undefined {
 
 function handleKeyDown(e: KeyboardEvent) {
   if (e.key !== "Escape") return;
+  watchers.forEach((watcher) => watcher());
   // A focused control that already spent this Esc on itself (an inline edit
   // cancelling) calls preventDefault. The key is used up: it must NOT also
   // close the surface that control is sitting in.
@@ -76,25 +78,39 @@ function handleKeyDown(e: KeyboardEvent) {
   topLayer()?.onEscape();
 }
 
+function updateListening() {
+  const needed = layers.length > 0 || watchers.size > 0;
+  if (needed === listening) return;
+  listening = needed;
+  if (needed) window.addEventListener("keydown", handleKeyDown);
+  else window.removeEventListener("keydown", handleKeyDown);
+}
+
 /** Registers a layer. The returned function removes it — call it on unmount
  * (including a forced unmount: the caller's effect cleanup is the only path, so
  * there is no way to leave a dead layer behind). */
 export function pushEscapeLayer(layer: Layer): () => void {
   layers.push(layer);
-  if (!listening) {
-    window.addEventListener("keydown", handleKeyDown);
-    listening = true;
-  }
+  updateListening();
   let released = false;
   return () => {
     if (released) return;
     released = true;
     const i = layers.lastIndexOf(layer);
     if (i !== -1) layers.splice(i, 1);
-    if (layers.length === 0 && listening) {
-      window.removeEventListener("keydown", handleKeyDown);
-      listening = false;
-    }
+    updateListening();
+  };
+}
+
+/** Tells `watcher` about every Escape without taking the key: the top layer
+ * still gets it. For what should go away along with the press but must not cost
+ * the reader a second one, like a hover hint. Returns the unsubscribe. */
+export function onEscapePressed(watcher: () => void): () => void {
+  watchers.add(watcher);
+  updateListening();
+  return () => {
+    watchers.delete(watcher);
+    updateListening();
   };
 }
 

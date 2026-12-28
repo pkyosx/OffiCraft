@@ -138,7 +138,8 @@ export function PushNotifications() {
       className={`icon-btn${enabled ? " icon-btn--active" : ""}`}
       type="button"
       aria-label={label}
-      title={title}
+      data-hint={title}
+      aria-description={state === "error" ? title : undefined}
       aria-pressed={enabled}
       onClick={enabled ? disable : enable}
     >
@@ -150,7 +151,7 @@ export function PushNotifications() {
           className="push-notifications__notice-close"
           type="button"
           aria-label={t.notifications.dismiss}
-          title={t.notifications.dismiss}
+          data-hint={t.notifications.dismiss}
           onClick={dismissNotice}
         >
           <CloseIcon size={14} />

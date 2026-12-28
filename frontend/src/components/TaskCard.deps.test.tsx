@@ -23,7 +23,7 @@
 // truncation of a long title are CSS (tasks.css .task-card__waiting--dep-closed
 // / .task-card__dep-title) and are invisible here. So nothing below asserts
 // "it looks faded" — only that the class carrying the fade is applied and that
-// the title attribute (the affordance truncation depends on) is present with
+// the hint (the affordance truncation depends on) is present with
 // the FULL text. Asserting the look in jsdom would launder an unverified claim
 // as a test; the look is owner's 座艙驗收.
 
@@ -265,10 +265,11 @@ describe("T-1d82 ① 非終態 dep: 編號 + 標題, 整列可點跳轉", () => 
     // earlier cut labelled the button 「跳到 T-35e0」 via aria-label, which
     // WINS over descendant text in accname computation and would have deleted
     // the dep title from the a11y tree — this ticket's whole payload, removed
-    // for the users who most need it. `title` describes the ACTION without
-    // displacing the name (the duplicated-link's convention).
+    // for the users who most need it. The description says the ACTION without
+    // displacing the name.
     expect(dep.getAttribute("aria-label")).toBeNull();
-    expect(dep.getAttribute("title")).toBe("跳到 T-35e0");
+    expect(dep.getAttribute("data-hint")).toBe("跳到 T-35e0");
+    expect(dep.getAttribute("aria-description")).toBe("跳到 T-35e0");
     expect(dep.textContent).toContain("T-35e0");
     expect(dep.textContent).toContain("擋路的");
 
@@ -289,7 +290,7 @@ describe("T-1d82 ① 非終態 dep: 編號 + 標題, 整列可點跳轉", () => 
     const titleSpan = dep.querySelector(".task-card__dep-title")!;
     // The row truncates to one line in CSS; the attribute is the only place the
     // rest of the title survives, so it must carry the WHOLE string.
-    expect(titleSpan.getAttribute("title")).toBe(long);
+    expect(titleSpan.getAttribute("data-hint")).toBe(long);
   });
 });
 
@@ -370,13 +371,14 @@ describe("T-1d82 ③ 壞 id: 明說查無, 不可點, 不炸版", () => {
 
     const [dep] = await depsOf("被鬼擋的");
     expect(dep.getAttribute("data-dep-state")).toBe("missing");
+    expect(dep.getAttribute("aria-description")).toBe("t-deadbeefdead");
     // A handle on whatever this was STAYS — it just no longer masquerades as a
     // resolved dep. T-c21e narrowed WHICH handle: owner 2026-07-20 asked for
     // the id here to match the card's, so it is now the short number rather
     // T-5291 (owner 2026-08-25) settled the tradeoff this comment used to
     // agonise over: the number IS the id now, so nothing is lost to a
-    // screenshot and the short-form-collides caveat is void. The `title`
-    // below still carries the id, which is simply the same string.
+    // screenshot and the short-form-collides caveat is void. The hint
+    // still carries the id, which is simply the same string.
     expect(dep.textContent).toContain("t-deadbeefdead");
     expect(dep.textContent).toContain("查無此任務");
   });
@@ -427,10 +429,10 @@ describe("T-1d82 ③ 壞 id: 明說查無, 不可點, 不炸版", () => {
     expect(dep.getAttribute("data-dep-state")).toBe("unresolved");
     // It says only what it knows: waiting on this dep, cannot name it yet —
     // but it can NAME it. T-5291: the number is the id, so the row and the
-    // `title` now carry the same string (the old `not.toContain` here asserted
+    // hint now carry the same string (the old `not.toContain` here asserted
     // the opposite and is deleted, not relaxed — it can no longer be true).
     expect(dep.textContent).toContain("t-not-loaded-yet");
-    expect(dep.getAttribute("title")).toBe("t-not-loaded-yet");
+    expect(dep.getAttribute("data-hint")).toBe("t-not-loaded-yet");
     expect(dep.textContent).not.toContain("查無此任務");
     // And it does not wear the 壞 id styling either — that class IS the claim.
     expect(dep.classList.contains("task-card__waiting--dep-missing")).toBe(

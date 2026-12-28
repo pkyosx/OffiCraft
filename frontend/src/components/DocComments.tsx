@@ -598,7 +598,7 @@ export function DocCommentPanel({
           aria-expanded={!collapsed}
           aria-controls={listId}
           aria-label={collapsed ? tc.expandList : tc.collapseList}
-          title={collapsed ? tc.expandList : tc.collapseList}
+          data-hint={collapsed ? tc.expandList : tc.collapseList}
           onClick={() => setCollapsed((v) => !v)}
         >
           <ChevronRightIcon size={13} />
@@ -661,7 +661,8 @@ export function DocCommentPanel({
               <button
                 type="button"
                 className="doc-comments__goto"
-                title={tc.showInDocument}
+                data-hint={tc.showInDocument}
+                aria-description={tc.showInDocument}
                 onClick={() => showInDocument(c)}
               >
                 <Excerpt anchor={anchorOf(c)} />
@@ -707,7 +708,7 @@ export function DocCommentPanel({
                   type="button"
                   className="doc-comments__icon"
                   aria-label={tc.edit}
-                  title={tc.edit}
+                  data-hint={tc.edit}
                   onClick={() => setEditing({ id: c.id, text: c.comment })}
                 >
                   <PencilIcon size={13} />
@@ -716,7 +717,7 @@ export function DocCommentPanel({
                   type="button"
                   className="doc-comments__icon"
                   aria-label={tc.remove}
-                  title={tc.remove}
+                  data-hint={tc.remove}
                   onClick={() => commit(comments.filter((x) => x.id !== c.id))}
                 >
                   <TrashIcon size={13} />
@@ -766,7 +767,7 @@ export function DocCommentPanel({
                   style={spots[i] ? { top: spots[i].top, left: spots[i].left } : { visibility: "hidden" }}
                   data-count={b.ids.length > 1 ? b.ids.length : undefined}
                   aria-label={name}
-                  title={name}
+                  data-hint={name}
                   onClick={() => showComment(b.ids[0])}
                 >
                   <ChatBubbleIcon size={13} />

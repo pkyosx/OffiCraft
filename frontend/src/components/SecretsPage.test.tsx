@@ -75,7 +75,7 @@ describe("SecretsPage", () => {
       const icon = row.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!;
       expect(icon.textContent).toBe("");
       expect(icon.getAttribute("aria-label")).toBe(`${label} GitHub deploy token`);
-      expect(icon.getAttribute("title")).toBe(label);
+      expect(icon.getAttribute("data-hint")).toBe(label);
     }
     expect(container.querySelector("h2")).toBeNull();
   });
@@ -105,7 +105,7 @@ describe("SecretsPage", () => {
     const body = long.querySelector<HTMLElement>('[data-testid="secret-note-text-body"]')!;
     expect(container.querySelector('[data-testid="secret-note-text-toggle"]')).toBeNull();
     expect(body.textContent).toBe(longNote);
-    expect([body.getAttribute("role"), body.getAttribute("tabindex"), body.getAttribute("aria-expanded"), body.title]).toEqual([
+    expect([body.getAttribute("role"), body.getAttribute("tabindex"), body.getAttribute("aria-expanded"), body.dataset.hint]).toEqual([
       "button",
       "0",
       "false",
@@ -115,7 +115,7 @@ describe("SecretsPage", () => {
     expect(body.classList.contains("clamped-text__body--faded")).toBe(true);
 
     fireEvent.click(body);
-    expect([body.getAttribute("aria-expanded"), body.title]).toEqual(["true", zh.common.textShowLess]);
+    expect([body.getAttribute("aria-expanded"), body.dataset.hint]).toEqual(["true", zh.common.textShowLess]);
     expect(body.classList.contains("clamped-text__body--clamped")).toBe(false);
     expect(body.classList.contains("clamped-text__body--faded")).toBe(false);
     expect(shortBody.classList.contains("clamped-text__body--clamped")).toBe(true);

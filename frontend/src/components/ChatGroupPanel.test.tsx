@@ -172,7 +172,7 @@ describe("ChatGroupPanel", () => {
     expect(rows()).toEqual([]);
     expect(headings()).toEqual(["核心 · 24", "未分組 · 1"]);
     expect(all.getAttribute("aria-label")).toBe("全部展開");
-    expect(all.getAttribute("title")).toBe("全部展開");
+    expect(all.getAttribute("data-hint")).toBe("全部展開");
     fireEvent.click(all);
     expect(rows()).toEqual(["clara", "beto", "mira"]);
     expect(all.getAttribute("aria-label")).toBe("全部收合");

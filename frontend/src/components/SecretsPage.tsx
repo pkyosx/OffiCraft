@@ -187,7 +187,7 @@ function SecretRow({
             className="card-head__icon-btn"
             data-testid="secret-edit"
             aria-label={`${d.edit} ${secret.name}`}
-            title={d.edit}
+            data-hint={d.edit}
             onClick={onEdit}
           >
             <PencilIcon size={14} />
@@ -197,7 +197,7 @@ function SecretRow({
             className="card-head__icon-btn card-head__icon-btn--danger"
             data-testid="secret-delete"
             aria-label={`${d.delete} ${secret.name}`}
-            title={d.delete}
+            data-hint={d.delete}
             onClick={onDelete}
           >
             <TrashIcon size={14} />

@@ -30,7 +30,7 @@ function TaskJumpButton({
     <button
       type="button"
       className={className}
-      title={label}
+      data-hint={label}
       aria-label={label}
       data-testid={testId}
       onClick={(e) => {
@@ -110,7 +110,6 @@ export function TaskDueChip({
     <span
       className={`card-meta__chip task-card__due-date task-card__due-chip${tone}`}
       data-testid={testId}
-      title={remaining === null ? dueAt : `${dueAt} · ${remaining}`}
     >
       <span className="task-card__due-text">{dueAt}</span>
       {remaining !== null && (

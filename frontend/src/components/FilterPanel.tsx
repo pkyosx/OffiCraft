@@ -145,7 +145,7 @@ function CollapsedFilterPanel({
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-label={label}
-          title={label}
+          data-hint={label}
           data-testid={`${testId}-toggle`}
           onClick={() => setOpen((v) => !v)}
         >

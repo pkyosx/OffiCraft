@@ -1863,7 +1863,8 @@ function HardwareStaleMark() {
     <span
       className="mon-stale"
       data-testid="mon-hardware-stale"
-      title={t.monitor.machine.hardwareStaleHint}
+      data-hint={t.monitor.machine.hardwareStaleHint}
+      aria-description={t.monitor.machine.hardwareStaleHint}
     >
       {t.monitor.machine.hardwareStale}
     </span>
@@ -1890,7 +1891,8 @@ function HardwareBadMark() {
     <span
       className="mon-stale mon-bad"
       data-testid="mon-hardware-bad"
-      title={t.monitor.machine.hardwareBadHint}
+      data-hint={t.monitor.machine.hardwareBadHint}
+      aria-description={t.monitor.machine.hardwareBadHint}
     >
       {t.monitor.machine.hardwareBad}
     </span>
@@ -2021,7 +2023,7 @@ function RuntimeVersionTrigger({
  * ⚠️ Signed in and unknown (no login state reported) both show nothing after
  * the version: owner ruling, do not re-add a mark for either.
  * ⚠️ Owner ruling: stale telemetry carries no login state, so no 未登入 then.
- * ⚠️ Owner ruling: the chip has no hover or title; the word and its column say
+ * ⚠️ Owner ruling: the chip has no hover hint; the word and its column say
  * it all.
  *
  * `fallbackVersion` exists only for Claude: the machine registry has carried
@@ -2055,7 +2057,7 @@ function RuntimeVersionCell({
     return fallbackVersion != null ? (
       <span>{fallbackVersion}</span>
     ) : (
-      <span title={m.runtimeUnknown}>{dash}</span>
+      <span data-hint={m.runtimeUnknown} aria-description={m.runtimeUnknown}>{dash}</span>
     );
   }
 
@@ -2063,7 +2065,8 @@ function RuntimeVersionCell({
     <span
       className="mon-stale"
       data-testid={`${testIdPrefix}-stale`}
-      title={m.runtimeStaleHint}
+      data-hint={m.runtimeStaleHint}
+      aria-description={m.runtimeStaleHint}
     >
       {m.runtimeStale}
     </span>
@@ -2074,7 +2077,7 @@ function RuntimeVersionCell({
     return (
       <CellLine
         value={
-          <span className="mon-muted" title={m.runtimeNotInstalledHint}>
+          <span className="mon-muted" data-hint={m.runtimeNotInstalledHint} aria-description={m.runtimeNotInstalledHint}>
             {m.runtimeNotInstalled}
           </span>
         }
@@ -2086,7 +2089,7 @@ function RuntimeVersionCell({
 
   // installed === null with no version is "the probe told us nothing".
   if (capability.installed == null && capability.version == null) {
-    return <span title={m.runtimeUnknown}>{dash}</span>;
+    return <span data-hint={m.runtimeUnknown} aria-description={m.runtimeUnknown}>{dash}</span>;
   }
 
   return (
@@ -2095,7 +2098,7 @@ function RuntimeVersionCell({
         capability.version != null ? (
           <span>{capability.version}</span>
         ) : (
-          <span className="mon-muted" title={m.runtimeNoVersionHint}>
+          <span className="mon-muted" data-hint={m.runtimeNoVersionHint} aria-description={m.runtimeNoVersionHint}>
             {m.runtimeNoVersion}
           </span>
         )
@@ -2162,7 +2165,8 @@ function EffortBadge({
     <span
       className="mon-stale"
       data-testid="mon-effort-missing"
-      title={t.mp.effort}
+      data-hint={t.mp.effort}
+      aria-description={t.mp.effort}
     >
       {dash}
     </span>
@@ -2265,7 +2269,7 @@ function CommandIconButton({
       type="button"
       className="btn btn--ghost mon-install__cmd-icon"
       aria-label={label}
-      title={label}
+      data-hint={label}
       data-testid={testId}
       disabled={disabled}
       onClick={onClick}
@@ -3077,7 +3081,8 @@ export function AccountCard({
             // SAME one the figure renders the dash for, so the button and the
             // value can never disagree.
             disabled={costResetPending || account.cost == null}
-            title={t.monitor.costResetHint}
+            data-hint={t.monitor.costResetHint}
+            aria-description={t.monitor.costResetHint}
             onClick={() => setCostResetOpen(true)}
           >
             {t.monitor.costReset}

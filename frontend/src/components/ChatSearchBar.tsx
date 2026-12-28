@@ -74,7 +74,7 @@ export function ChatSearchBar({
                 : "")
             }
             role="status"
-            title={status}
+            data-hint={status}
           >
             {status}
           </span>
@@ -85,7 +85,7 @@ export function ChatSearchBar({
               type="button"
               className="chat-search__step"
               aria-label={t.chat.searchPrev}
-              title={t.chat.searchPrev}
+              data-hint={t.chat.searchPrev}
               disabled={!search.canOlder}
               onClick={search.older}
             >
@@ -95,7 +95,7 @@ export function ChatSearchBar({
               type="button"
               className="chat-search__step"
               aria-label={t.chat.searchNext}
-              title={t.chat.searchNext}
+              data-hint={t.chat.searchNext}
               disabled={!search.canNewer}
               onClick={search.newer}
             >
@@ -109,7 +109,7 @@ export function ChatSearchBar({
         type="button"
         className="chat-search__action"
         aria-label={t.chat.searchList}
-        title={t.chat.searchList}
+        data-hint={t.chat.searchList}
         aria-expanded={listOpen}
         onClick={onToggleList}
       >
@@ -119,7 +119,7 @@ export function ChatSearchBar({
         type="button"
         className="chat-search__action"
         aria-label={t.chat.searchExit}
-        title={t.chat.searchExit}
+        data-hint={t.chat.searchExit}
         onClick={onExit}
       >
         <CloseIcon size={18} />

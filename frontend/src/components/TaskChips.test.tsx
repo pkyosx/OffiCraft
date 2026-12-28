@@ -17,7 +17,7 @@ describe("TaskIdChip", () => {
         n.nodeName === "svg" ? (n as Element).querySelector("polyline")?.getAttribute("points") : n.textContent,
       ),
     ).toEqual(["15 3 21 3 21 9", "#T-812"]);
-    expect([chip.getAttribute("aria-label"), chip.title]).toEqual(["查看任務", "查看任務"]);
+    expect([chip.getAttribute("aria-label"), chip.dataset.hint]).toEqual(["查看任務", "查看任務"]);
     fireEvent.click(chip);
     expect(onOpen).toHaveBeenCalledTimes(1);
     expect(onCard).not.toHaveBeenCalled();

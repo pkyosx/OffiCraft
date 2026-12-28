@@ -131,7 +131,7 @@ describe("MonitorPage hardware freshness", () => {
       expect(cell.textContent).toContain("—");
       const marker = within(cell).getByTestId("mon-hardware-stale");
       expect(marker.textContent).toBeTruthy();
-      expect(marker.getAttribute("title")).toBeTruthy();
+      expect(marker.getAttribute("data-hint")).toBeTruthy();
     }
   });
 

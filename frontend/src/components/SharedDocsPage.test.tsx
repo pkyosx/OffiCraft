@@ -99,7 +99,7 @@ async function createUploaded(kind: "file" | "image", name: string, filename: st
 function actionStates(row: HTMLElement): string[][] {
   return Array.from(row.querySelectorAll<HTMLButtonElement>(".shared-docs__actions button")).map((b) => [
     b.dataset.testid ?? "",
-    b.title,
+    b.dataset.hint ?? "",
     b.getAttribute("aria-disabled") ?? "",
   ]);
 }
@@ -236,7 +236,7 @@ describe("SharedDocsPage", () => {
     const names = (id: string) =>
       ["shared-doc-edit-info", "shared-doc-history"].map((testId) => {
         const b = within(row(id)).getByTestId(testId);
-        return [b.getAttribute("aria-label"), b.title];
+        return [b.getAttribute("aria-label"), b.dataset.hint];
       });
     expect([names("sd-3f9a2c71b0e4"), names(shotId), names("sd-0c41e97a2b58")]).toEqual([
       [["編輯名稱與說明 Review Rule", "編輯名稱與說明"], ["版本紀錄 Review Rule", "版本紀錄"]],
@@ -426,7 +426,7 @@ describe("SharedDocsPage", () => {
 
   it("an owner token is offered 永久刪除", async () => {
     const ownerRow = await renderRealModeRow(fakeJwt({ scope: "owner", sub: "owner" }));
-    expect(within(ownerRow).getByTestId("shared-doc-delete").getAttribute("title")).toBe("永久刪除");
+    expect(within(ownerRow).getByTestId("shared-doc-delete").getAttribute("data-hint")).toBe("永久刪除");
   });
 
   it("the toolbar shows no count while the list loads, and none beside the error when it cannot load", async () => {

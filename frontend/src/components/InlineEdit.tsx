@@ -104,7 +104,7 @@ export function InlineEdit({
           type="button"
           className="inline-edit__iconbtn"
           aria-label={ariaLabel}
-          title={ariaLabel}
+          data-hint={ariaLabel}
           onClick={startEdit}
         >
           <PencilIcon size={14} />
@@ -158,7 +158,7 @@ export function InlineEdit({
         type="button"
         className="inline-edit__iconbtn inline-edit__iconbtn--apply"
         aria-label={t.common.apply}
-        title={t.common.apply}
+        data-hint={t.common.apply}
         onMouseDown={(e) => {
           e.preventDefault();
           void commit();
@@ -170,7 +170,7 @@ export function InlineEdit({
         type="button"
         className="inline-edit__iconbtn inline-edit__iconbtn--cancel"
         aria-label={t.common.cancel}
-        title={t.common.cancel}
+        data-hint={t.common.cancel}
         onMouseDown={(e) => {
           e.preventDefault();
           cancel();

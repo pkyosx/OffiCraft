@@ -273,7 +273,7 @@ describe("MonitorPage install on an online machine", () => {
         expect(copies.length).toBe(os === "windows" ? 2 : 1);
         for (const b of copies) {
           expect(b.textContent).toBe("");
-          expect(b.getAttribute("title")).toBe("複製");
+          expect(b.getAttribute("data-hint")).toBe("複製");
           expect(b.querySelector("svg")).toBeTruthy();
         }
       }
@@ -522,7 +522,7 @@ describe("MonitorPage install on an online machine", () => {
             "重新產生指令"
           )
         );
-        expect(screen.getByTestId("mon-copy-boot-cmd-btn").getAttribute("title")).toBe("重新產生指令");
+        expect(screen.getByTestId("mon-copy-boot-cmd-btn").getAttribute("data-hint")).toBe("重新產生指令");
         expect(screen.getByTestId("mon-copy-boot-cmd-btn").textContent).toBe("");
         expect(
           screen.getByTestId("mon-boot-cmd").closest(".mon-install__cmd-line")!.lastElementChild!

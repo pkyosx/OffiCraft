@@ -161,8 +161,7 @@ describe("請示卡的任務資訊 (RepliesPage)", () => {
     const chip = within(ref).getByRole("button", { name: "查看任務" });
     expect(chip).toBe(ref.querySelector('[data-testid="reply-task-no"]'));
     expect(chip.textContent).toBe("#t-77");
-    expect(chip.getAttribute("title")).toBe("查看任務");
-    // Named by aria-label, not only by the title fallback.
+    expect(chip.getAttribute("data-hint")).toBe("查看任務");
     expect(chip.getAttribute("aria-label")).toBe("查看任務");
     expect(within(ref).getAllByRole("button")).toEqual([chip]);
     expect(ref.textContent).not.toContain("sync-jira");
@@ -213,7 +212,7 @@ describe("請示卡的任務資訊 (ChatReplyCard)", () => {
     expect(taskRefTextOutsideTitle(ref)).toBe("#t-99");
     const jump = within(ref).getByRole("button", { name: "查看任務" });
     expect(jump.textContent).toBe("#t-99");
-    expect(jump.getAttribute("title")).toBe("查看任務");
+    expect(jump.getAttribute("data-hint")).toBe("查看任務");
     expect(jump.getAttribute("aria-label")).toBe("查看任務");
     fireEvent.click(jump);
     expect(window.location.hash).toBe("#tasks/t-99");

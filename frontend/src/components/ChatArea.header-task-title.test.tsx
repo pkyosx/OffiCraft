@@ -1,7 +1,7 @@
 // The chat header's current task title line. Locked here:
 //   1. headerTaskTitle present → the title renders in the header as its own
 //      line (data-testid chat-header-task-title), clamped to two lines, with the
-//      full text on the `title` tooltip.
+//      full text in its hint.
 //   2. headerTaskTitle absent / "" → NO empty line grows in the header (a
 //      released / taskless peer never gets a "no task" line there).
 import { describe, it, expect, vi } from "vitest";
@@ -67,7 +67,7 @@ describe("ChatArea header current-task title (T-3451)", () => {
     );
     const el = getByTestId("chat-header-task-title");
     expect(el.textContent).toBe(LONG);
-    expect(el.getAttribute("title")).toBe(LONG);
+    expect(el.getAttribute("data-hint")).toBe(LONG);
     expect(el.className).toContain("current-task-title--clamp");
   });
 

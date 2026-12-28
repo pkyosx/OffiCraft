@@ -119,7 +119,7 @@ async function measure(page: any): Promise<{
           row: r(row),
           actions: r(row.querySelector(".lore-row__actions")),
           actionButtons: [...row.querySelectorAll(".lore-row__actions button, .lore-row__actions > .lore-row__fold")].map((b) => ({
-            text: (b.textContent ?? "").trim() || b.getAttribute("title") || "",
+            text: (b.textContent ?? "").trim() || b.getAttribute("data-hint") || "",
             cls: b.className.toString(),
             svg: b.querySelector("svg") !== null,
             height: b.getBoundingClientRect().height,

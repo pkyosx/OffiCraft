@@ -32,7 +32,7 @@ export function EditIconButton({
       className="card-head__icon-btn"
       data-testid={testId}
       aria-label={named(label, subject)}
-      title={label}
+      data-hint={label}
       disabled={disabled}
       onClick={onClick}
     >
@@ -56,7 +56,7 @@ export function HistoryIconButton({
       className="card-head__icon-btn"
       data-testid={testId}
       aria-label={named(name, subject)}
-      title={name}
+      data-hint={name}
       disabled={disabled}
       onClick={onClick}
     >

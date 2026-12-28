@@ -5,6 +5,9 @@
   position: fixed;
   z-index: 1200;
   box-sizing: border-box;
+  /* Without this the width depends on `left`: a hint whose text changes near the
+   * right edge would be measured squeezed against it. */
+  width: max-content;
   max-width: min(320px, calc(100vw - 16px));
   padding: 6px 10px;
   border-radius: 8px;

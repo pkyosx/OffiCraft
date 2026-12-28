@@ -166,7 +166,7 @@ describe("useQuotedMessageOverlay", () => {
     });
     expect(asked).toEqual([original]);
     const jump = screen.getByRole("button", { name: zh.replies.jumpToChat });
-    expect(jump.getAttribute("title")).toBe(zh.replies.jumpToChat);
+    expect(jump.getAttribute("data-hint")).toBe(zh.replies.jumpToChat);
 
     await act(async () => {
       fireEvent.click(jump);

@@ -54,7 +54,7 @@ iOS Safari 在字小於 16px 的 input／textarea／select 聚焦時會放大整
 
 ## 卡片上重複的樣子只有一份
 
-owner `c-c6bd1f555f89`：五種卡片（任務、請示、金鑰、收藏、傳承）重複出現的樣子要抽成共用的一份，免得改一處漏一處。現在共用的：label/value 列與值 chip（`card-meta.css`）、人名 chip（`MemberChip.tsx`）、第一行下方的人（`PersonBlock.tsx`＋`person-block.css`：任務卡負責人與請示卡開卡人，34px 頭像可點開聊天室、粗體名字、灰字職責或外包任務，沒有尾端控制：任務卡的轉派鈕在第一行右端；CT `card-meta-rows` 量它在卡內、頭像 34px、名字一行、字的樣子跟任務卡同一份）、複製編號 chip（`IdChips.tsx` 的 `CopyIdChip`＋`id-chip.css`；跳轉編號是 `TaskIdChip`，兩者的「#」都由 `idChipText` 加）、時間（`lib/dateFormat.ts` 的 `formatAbsolute`、到期用 `lib/dueDate.ts` 的 `formatDue`）、沒有值的「-」（`t.common.emptyValue`）、整張卡是開關（`lib/cardToggle.ts`）、頁面工具列（`PageToolbar.tsx`）、第一行的狀態圖示與圖示鈕（`card-head.css` 的 `.card-head__status-icon`／`.card-head__icon-btn`，任務卡的大小；各頁只留狀態顏色；任務卡與傳承的狀態圖示是 `InstantHint` 的按鈕（`onActivate` 開選單，選單開著時 `hint` 傳空字串），hover 立刻顯示狀態名，不用原生 `title`；刪除鈕是同一顆加 `--danger`，沒有外框，任務產物列的移除也是）、文件的鉛筆＋版本紀錄（`DocHeadIcons.tsx`：`EditIconButton`、`HistoryIconButton`（lucide file-clock，`icons.tsx` 的 `FileClockIcon`）、成對的 `EditHistoryIcons`＝`.card-head__icons`）。`lore.css` 檔頭列出的其餘幾樣還是拷貝。新卡片或改這些樣子時，先找共用的那一份；CT `card-meta-rows` 量五種卡的列，並以任務卡為基準量另外四種卡的編號 chip。
+owner `c-c6bd1f555f89`：五種卡片（任務、請示、金鑰、收藏、傳承）重複出現的樣子要抽成共用的一份，免得改一處漏一處。現在共用的：label/value 列與值 chip（`card-meta.css`）、人名 chip（`MemberChip.tsx`）、第一行下方的人（`PersonBlock.tsx`＋`person-block.css`：任務卡負責人與請示卡開卡人，34px 頭像可點開聊天室、粗體名字、灰字職責或外包任務，沒有尾端控制：任務卡的轉派鈕在第一行右端；CT `card-meta-rows` 量它在卡內、頭像 34px、名字一行、字的樣子跟任務卡同一份）、複製編號 chip（`IdChips.tsx` 的 `CopyIdChip`＋`id-chip.css`；跳轉編號是 `TaskIdChip`，兩者的「#」都由 `idChipText` 加）、時間（`lib/dateFormat.ts` 的 `formatAbsolute`、到期用 `lib/dueDate.ts` 的 `formatDue`）、沒有值的「-」（`t.common.emptyValue`）、整張卡是開關（`lib/cardToggle.ts`）、頁面工具列（`PageToolbar.tsx`）、第一行的狀態圖示與圖示鈕（`card-head.css` 的 `.card-head__status-icon`／`.card-head__icon-btn`，任務卡的大小；各頁只留狀態顏色；任務卡與傳承的狀態圖示是 `InstantHint` 的按鈕（`onActivate` 開選單，選單開著時 `hint` 傳空字串），hover 立刻顯示狀態名；刪除鈕是同一顆加 `--danger`，沒有外框，任務產物列的移除也是）、文件的鉛筆＋版本紀錄（`DocHeadIcons.tsx`：`EditIconButton`、`HistoryIconButton`（lucide file-clock，`icons.tsx` 的 `FileClockIcon`）、成對的 `EditHistoryIcons`＝`.card-head__icons`）。`lore.css` 檔頭列出的其餘幾樣還是拷貝。新卡片或改這些樣子時，先找共用的那一份；CT `card-meta-rows` 量五種卡的列，並以任務卡為基準量另外四種卡的編號 chip。
 
 ## 頁面工具列與筆數那一行
 
@@ -91,6 +91,17 @@ styleOwnership test 防止最後一個間接 importer 消失後 dialog 變成原
 
 兩邊都沒有「只儲存，不喚醒」（owner `rc-baa00a00dbc9`）。released worker 的身分文字與入口共用，依 worker.status 判定；released 不畫生命週期卡或 dead action，offline 對照仍要保留。
 
+## hover 提示
+
+owner 裁定：hover 提示一律立刻顯示、樣子一致。
+
+- 元素的提示寫 `data-hint`，不寫原生 `title`（瀏覽器約等一秒才顯示）。`lint:native-title` 會擋；iframe 例外，它的 `title` 是名稱。
+- `HintLayer`（`main.tsx`，全站一份）顯示 `data-hint`：滑鼠移上去與鍵盤聚焦就顯示，觸控不顯示，disabled 的按鈕也顯示。
+- 提示跟元素畫面上的字相同、而且沒有被截斷時不顯示，改顯示外層元素的提示（沒有就不顯示）。呼叫端不必自己判斷。
+- `data-hint` 對螢幕閱讀器是看不到的。提示說了畫面文字與 `aria-label` 都沒說的事時，另外寫同一句 `aria-description`；不要寫成 `aria-label`，它會蓋掉元素自己的文字。
+- 手機也要讀得到的說明用 `InfoHint`／`InstantHint`（點一下釘住）。兩種提示共用 `HintBubble` 的外觀、定位與「同時只有一個」。
+- 元件測試與 CT 不經過 `main.tsx`，要看提示就自己掛 `HintLayer`。
+
 ## 說明收進 ⓘ
 
 設定列的說明一律放進 ⓘ，包括後果與警告（會刪除、要重新安裝、會被停下、會被別人看到）；設定列的標題底下不放說明文字。留在畫面上的只有四種：錯誤、空狀態、目前狀態（可編輯、開著／關著）、正在進行的步驟該怎麼做（掃 QR code、輸入驗證碼）。危險操作靠它自己的確認對話框把後果講清楚，不靠列上的字。狀態用標籤或狀態那一句（例如全域情境列的「可編輯」用 `.set-badge`），不要跟著說明一起收進 ⓘ。
@@ -111,7 +122,7 @@ styleOwnership test 防止最後一個間接 importer 消失後 dialog 變成原
 
 ## 文件的編輯與版本紀錄入口
 
-owner `rc-fa64f94a725d`：每個有版本紀錄的地方都一樣——第一行（卡片或列的標題列）鉛筆之後緊接 file-clock 版本紀錄圖示，兩顆都是 `DocHeadIcons.tsx`，不必進編輯模式就能開；編輯入口一律是鉛筆圖示，不是文字鈕。用在：收藏卡（鉛筆、版本紀錄、上傳、刪除；「最後更新」是純文字）、檔案頁（編輯內容、版本紀錄、上傳新版本三顆圖示，標題旁的改名小鉛筆另外留著）、傳承卡（鉛筆、版本紀錄、收合箭頭）、DocCard、Insight、任務手冊 §3（§1、§2、負責成員只有鉛筆）、任務產物列（版本 ≥2 才有版本紀錄圖示）。開發者模式鎖住的文件在關著時沒有兩顆圖示；文件還沒讀到（讀取中或讀取失敗）時沒有版本紀錄圖示，鉛筆停用——讀不到的文件不能從這裡還原或回到預設內容（owner 裁定，開機文件也一樣）。兩顆圖示的讀名是「<動作> <文件>」（`subject`：卡片標題、「#編號 標題」、檔名），`title` 只寫動作；一排卡片不能讀成一排同名按鈕。編輯中的 取消／完成編輯（儲存）仍是文字鈕。
+owner `rc-fa64f94a725d`：每個有版本紀錄的地方都一樣——第一行（卡片或列的標題列）鉛筆之後緊接 file-clock 版本紀錄圖示，兩顆都是 `DocHeadIcons.tsx`，不必進編輯模式就能開；編輯入口一律是鉛筆圖示，不是文字鈕。用在：收藏卡（鉛筆、版本紀錄、上傳、刪除；「最後更新」是純文字）、檔案頁（編輯內容、版本紀錄、上傳新版本三顆圖示，標題旁的改名小鉛筆另外留著）、傳承卡（鉛筆、版本紀錄、收合箭頭）、DocCard、Insight、任務手冊 §3（§1、§2、負責成員只有鉛筆）、任務產物列（版本 ≥2 才有版本紀錄圖示）。開發者模式鎖住的文件在關著時沒有兩顆圖示；文件還沒讀到（讀取中或讀取失敗）時沒有版本紀錄圖示，鉛筆停用——讀不到的文件不能從這裡還原或回到預設內容（owner 裁定，開機文件也一樣）。兩顆圖示的讀名是「<動作> <文件>」（`subject`：卡片標題、「#編號 標題」、檔名），`data-hint` 只寫動作；一排卡片不能讀成一排同名按鈕。編輯中的 取消／完成編輯（儲存）仍是文字鈕。
 
 未存的草稿與還原：DocCard／Insight／任務手冊的段落在編輯中把兩顆圖示換成 取消／完成編輯，版本紀錄開不了；收藏與傳承的編輯是視窗，蓋住卡上的圖示；檔案頁的編輯在頁面裡，編輯中版本紀錄與上傳新版本停用。所以還原或新版本不會在之後被存下的舊草稿蓋回去。不要把版本紀錄放回編輯列。
 

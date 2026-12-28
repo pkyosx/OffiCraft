@@ -158,7 +158,7 @@ const CHAT_CARD_ROOT = "[data-testid='chat-reply-card']";
 // feeds that banner a body WITH A NEWLINE so the collapse itself — not just the
 // clipping — is what the one-line assertion measures.
 //
-// It fed no `title` attribute and nothing else, so nothing else moved with it.
+// It fed no hover hint and nothing else, so nothing else moved with it.
 
 /** A message is INTER-AGENT (agent↔agent) when NEITHER endpoint is the owner:
  * owner↔agent always has the owner as one side; agent↔agent never does. This is
@@ -2342,7 +2342,7 @@ export function ChatArea({
          * two-line split nothing above it can take its width: it starts at the
          * row's left edge and runs to the right edge, still clipped to one line
          * (a quotation is not this message's to grow). */}
-        <span className="chat__msg-quote__body" title={quoteText}>
+        <span className="chat__msg-quote__body" data-hint={quoteText}>
           {quoteText}
         </span>
         {/* Offered for EVERY reply whose snapshot is present, never gated on
@@ -2355,7 +2355,7 @@ export function ChatArea({
          *
          * The whole row is the target (owner rc-4f3663c42554): this button is
          * an empty, transparent overlay stretched over the quote, so its name
-         * lives only in aria-label/title. The failure sentence on line 1 is
+         * lives only in aria-label/data-hint. The failure sentence on line 1 is
          * lifted above it in office.css so it stays readable. */}
         {m.replyTo && quoted && (
           <button
@@ -2363,7 +2363,7 @@ export function ChatArea({
             className="chat__msg-quote__jump"
             data-testid="msg-quote-jump"
             aria-label={t.chat.replyQuoteJump}
-            title={t.chat.replyQuoteJump}
+            data-hint={t.chat.replyQuoteJump}
             onClick={() => void quotedMessage.open(m.replyTo as string)}
           />
         )}
@@ -2406,7 +2406,7 @@ export function ChatArea({
                   type="button"
                   className={`chat__msg-${a.key}`}
                   aria-label={a.label}
-                  title={a.label}
+                  data-hint={a.label}
                   onClick={a.onSelect}
                 >
                   {a.icon}
@@ -2679,7 +2679,7 @@ export function ChatArea({
               type="button"
               className="chat__header-action chat__header-action--badged"
               aria-label={t.chat.waitingRepliesLink}
-              title={t.chat.waitingRepliesLink}
+              data-hint={t.chat.waitingRepliesLink}
               data-testid="chat-header-replies"
               onClick={(e) => {
                 e.stopPropagation();
@@ -2700,7 +2700,7 @@ export function ChatArea({
               type="button"
               className="chat__header-action chat__header-action--badged"
               aria-label={openTaskCount > 0 ? msg.chatTasksLinkCounted(openTaskCount) : t.chat.tasksLink}
-              title={t.chat.tasksLink}
+              data-hint={t.chat.tasksLink}
               data-testid="chat-header-tasks"
               onClick={(e) => {
                 e.stopPropagation();
@@ -2723,7 +2723,7 @@ export function ChatArea({
             type="button"
             className="chat__gallery-toggle"
             aria-label={t.chat.galleryLabel}
-            title={t.chat.galleryLabel}
+            data-hint={t.chat.galleryLabel}
             aria-expanded={galleryOpen}
             onClick={(e) => {
               e.stopPropagation();
@@ -2738,7 +2738,7 @@ export function ChatArea({
             type="button"
             className="chat__search-toggle"
             aria-label={t.chat.searchOpen}
-            title={t.chat.searchOpen}
+            data-hint={t.chat.searchOpen}
             aria-expanded={searchMode}
             data-testid="chat-header-search"
             onClick={(e) => {
@@ -2993,7 +2993,7 @@ export function ChatArea({
               type="button"
               className="chat__jump-miss__x"
               aria-label={t.chat.jumpTargetMissingDismiss}
-              title={t.chat.jumpTargetMissingDismiss}
+              data-hint={t.chat.jumpTargetMissingDismiss}
               onClick={() => setJumpNotice(null)}
             >
               ×
@@ -3014,7 +3014,7 @@ export function ChatArea({
                   type="button"
                   className="chat__reply-banner__x"
                   aria-label={t.chat.suggestedRepliesClose}
-                  title={t.chat.suggestedRepliesClose}
+                  data-hint={t.chat.suggestedRepliesClose}
                   onClick={onDismissSuggestedRepliesError}
                 >
                   <CloseIcon size={14} />
@@ -3194,7 +3194,7 @@ export function ChatArea({
                   type="button"
                   className="chat__reply-banner__x"
                   aria-label={t.chat.replyCancel}
-                  title={t.chat.replyCancel}
+                  data-hint={t.chat.replyCancel}
                   onClick={() => {
                     setReplyTarget(null);
                     // 🔴 GIVE THE FOCUS BACK. This button is about to unmount
@@ -3227,7 +3227,7 @@ export function ChatArea({
                 type="button"
                 className="chat__attach"
                 aria-label={t.chat.attachLabel}
-                title={t.chat.attachLabel}
+                data-hint={t.chat.attachLabel}
                 onClick={() => fileInputRef.current?.click()}
               >
                 <PaperclipIcon size={18} />

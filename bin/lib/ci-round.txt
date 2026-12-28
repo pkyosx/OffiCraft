@@ -85,6 +85,7 @@ frontend-checks     lint-css-tokens
 frontend-checks     lint-css-token-roles
 frontend-checks     lint-async-landing
 frontend-checks     lint-chat-area-key
+frontend-checks     lint-native-title
 drift-checks        drift-builtin-themes
 drift-checks        drift-theme-tokens
 drift-checks        drift-message-keys

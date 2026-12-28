@@ -280,7 +280,7 @@ describe("ChatReplyCard", () => {
     )!;
 
     const button = await findByRole("button", { name: "標為過期" });
-    expect(button.getAttribute("title")).toBe("標為過期");
+    expect(button.getAttribute("data-hint")).toBe("標為過期");
     fireEvent.click(button);
     const modal = await findByTestId("expire-confirm");
     expect(modal.textContent).toBe("將「要幫你寄出這封信嗎？」標為過期？無法復原。取消標為過期");
@@ -576,8 +576,10 @@ describe("ChatReplyCard", () => {
 
     const stub = await findByTestId("chat-reply-card-expand");
     expect(stubStatusOf()).toBe("waiting 待回覆");
-    expect(within(stub).getByRole("img", { name: "待回覆" })).toHaveProperty("title", "待回覆");
-    expect(screen.getByRole("button", { name: "展開回覆卡", description: "待回覆" })).toBe(stub);
+    const icon = within(stub).getByRole("img", { name: "待回覆" });
+    expect(icon.dataset.hint).toBe("待回覆");
+    expect(screen.getByRole("button", { name: "展開回覆卡" })).toBe(stub);
+    expect(stub.getAttribute("aria-describedby")).toBe(icon.id);
     expect(stub.textContent, "the status is the icon, not a text tag").toBe("要幫你寄出這封信嗎？");
     expect(
       getSpy,

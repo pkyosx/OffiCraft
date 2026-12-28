@@ -143,11 +143,11 @@ describe("ChatArea header jump buttons", () => {
       openTaskCount: 4,
     });
     const replies = getByTestId("chat-header-replies");
-    expect(replies.getAttribute("title")).toBe("這位成員還沒回的請示卡");
+    expect(replies.getAttribute("data-hint")).toBe("這位成員還沒回的請示卡");
     expect(getByTestId("chat-header-replies-badge").textContent).toBe("3");
     const tasks = getByTestId("chat-header-tasks");
     expect(tasks.getAttribute("aria-label")).toBe("查看這位成員未完成的任務 · 4 個任務");
-    expect(tasks.getAttribute("title")).toBe(zh.chat.tasksLink);
+    expect(tasks.getAttribute("data-hint")).toBe(zh.chat.tasksLink);
     expect(tasks.classList.contains("chat__header-action--badged")).toBe(true);
     expect(getByTestId("chat-header-tasks-badge").className).toBe("nav-tab__badge");
     expect(getByTestId("chat-header-tasks-badge").textContent).toBe("4");
@@ -438,7 +438,7 @@ describe("ChatArea header jump buttons", () => {
     const onOpenDetail = vi.fn();
     const { container, getByLabelText } = renderChat({ onOpenDetail });
     const toggle = getByLabelText(zh.chat.searchOpen);
-    expect(toggle.getAttribute("title")).toBe("搜尋這段對話");
+    expect(toggle.getAttribute("data-hint")).toBe("搜尋這段對話");
     expect(container.querySelector(".chat__header-actions")!.lastElementChild).toBe(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
 

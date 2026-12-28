@@ -78,7 +78,7 @@ export function IdentityActionsRowStory({
               </button>
               {/* The ladder cell gets a handler for every rung, so it is never
                   disabled for a reason the panel would not have — a disabled
-                  button still lays out, but its title tooltip is the only thing
+                  button still lays out, but its hint is the only thing
                   that differs and the measurements must not depend on it.
                   Mounting straight at `stage` also arms the row immediately
                   (LADDER_ARM_MS only fires on a stage CHANGE), so the geometry

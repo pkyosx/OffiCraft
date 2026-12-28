@@ -21,7 +21,7 @@ export function ChatJumpLatestButton({ onClick }: { onClick: () => void }) {
       className="chat__jump-latest"
       data-testid="chat-jump-latest"
       aria-label={t.chat.jumpToLatest}
-      title={t.chat.jumpToLatest}
+      data-hint={t.chat.jumpToLatest}
       onClick={onClick}
     >
       <ArrowDownIcon size={18} />

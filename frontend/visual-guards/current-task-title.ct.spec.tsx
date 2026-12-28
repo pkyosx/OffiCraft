@@ -1,8 +1,8 @@
 // HOTSPOT — the member/worker "current task title" line (T-3451, T-769).
 //
 // Roster ROW and chat HEADER: a long title CLAMPS to two lines with an ellipsis
-// (owner: 顯示兩行，超過就…截掉) while carrying the full text on its `title`
-// tooltip (hover 全文), and never forces a page-level horizontal scrollbar.
+// (owner: 顯示兩行，超過就…截掉) while carrying the full text in its
+// hint (hover 全文), and never forces a page-level horizontal scrollbar.
 // jsdom sees none of this (no -webkit-line-clamp box, no real layout) — measured
 // here in a real browser at narrow AND wide widths.
 //
@@ -11,7 +11,7 @@
 //      on either surface) → the title stops clamping → its clientHeight grows
 //      to ~scrollHeight → the `clientHeight < scrollHeight` (truncated) AND the
 //      `clientHeight <= ~2 lines` bounds both redden.
-//   2. remove the `title={title}` attr in CurrentTaskTitle → the hover-full
+//   2. remove the `data-hint={title}` attr in CurrentTaskTitle → the hover-full
 //      assertion reddens.
 import { test, expect } from "@playwright/experimental-ct-react";
 import type { Locator, Page } from "@playwright/test";
@@ -26,7 +26,7 @@ async function expectClampedTwoLinesWithHoverFull(
   fullTitle: string,
 ) {
   await expect(loc, `${label} title visible`).toBeVisible();
-  await expect(loc, `${label} title attr = full`).toHaveAttribute("title", fullTitle);
+  await expect(loc, `${label} hint = full`).toHaveAttribute("data-hint", fullTitle);
 
   const m = await loc.evaluate((el) => ({
     clientHeight: (el as HTMLElement).clientHeight,

@@ -37,7 +37,7 @@ export function PersonBlock({
             type="button"
             className="person-block__avatar"
             aria-label={openLabel}
-            title={openLabel}
+            data-hint={openLabel}
             data-testid={avatarTestId}
             onClick={onOpen}
           >
@@ -49,12 +49,12 @@ export function PersonBlock({
           </span>
         ))}
       <div className="person-block__who">
-        <span className="person-block__name" title={name} data-testid={nameTestId}>
+        <span className="person-block__name" data-hint={name} data-testid={nameTestId}>
           {name}
         </span>
         {typeof sub === "string" ? (
           sub && (
-            <span className="person-block__sub person-block__sub--text" title={sub}>
+            <span className="person-block__sub person-block__sub--text" data-hint={sub}>
               {sub}
             </span>
           )

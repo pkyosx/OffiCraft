@@ -182,7 +182,7 @@ function GroupHeading({
         className="chat-groups__more"
         aria-label={options}
         aria-haspopup="menu"
-        title={options}
+        data-hint={options}
         data-testid={`chat-group-more-${group.id}`}
         onClick={(e) => openMenu({ kind: "group", id: group.id }, anchorOf(e.currentTarget))}
       >

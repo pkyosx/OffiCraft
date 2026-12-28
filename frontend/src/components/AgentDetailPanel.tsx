@@ -637,7 +637,8 @@ export function AgentDetailPanel({
                 className={`mp-refocus mp-refocus--${refocusState}`}
                 data-testid={`${p}-refocus`}
                 disabled={!vm.online || refocusPending || !vm.onRefocus}
-                title={vm.online ? t.mp.refocus : t.mp.refocusOfflineHint}
+                data-hint={vm.online ? t.mp.refocus : t.mp.refocusOfflineHint}
+                aria-description={vm.online ? undefined : t.mp.refocusOfflineHint}
                 onClick={() => void handleRefocus()}
               >
                 {refocusLabel}
@@ -661,7 +662,8 @@ export function AgentDetailPanel({
                   // halves are absent — the same condition the cell renders as
                   // the dash, so the button and the value can never disagree.
                   disabled={costResetPending || vm.cost == null}
-                  title={t.mp.costResetHint}
+                  data-hint={t.mp.costResetHint}
+                  aria-description={t.mp.costResetHint}
                   onClick={() => setCostResetOpen(true)}
                 >
                   {t.mp.costReset}

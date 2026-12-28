@@ -188,7 +188,7 @@ describe("RepliesPage — the asking outsource worker's current task", () => {
     const { findByTestId } = renderPage();
 
     expect(
-      (await findByTestId("reply-card-task-title-rc-1")).getAttribute("title"),
+      (await findByTestId("reply-card-task-title-rc-1")).getAttribute("data-hint"),
     ).toBe("把請示卡列表補上外包正在做的任務");
   });
 

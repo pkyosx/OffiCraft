@@ -79,7 +79,7 @@ function OutgoingFileChip({
   return (
     <span
       className={"chat__msg-file outgoing-file" + (failed ? " outgoing-file--failed" : "")}
-      title={name}
+      data-hint={name}
       data-testid="outgoing-file"
     >
       {failed ? <PaperclipIcon size={16} /> : <UploadRing file={file} px={18} label={name} />}
@@ -137,7 +137,7 @@ export function OutgoingSendState({
           type="button"
           className="outgoing-resend"
           aria-label={t.chat.outgoingResend}
-          title={t.chat.outgoingResend}
+          data-hint={t.chat.outgoingResend}
           data-testid="outgoing-resend"
           onClick={(e) => {
             e.stopPropagation();
@@ -191,7 +191,7 @@ export function OutgoingBubble({
                       type="button"
                       className="chat__msg-delete"
                       aria-label={t.chat.deleteAction}
-                      title={t.chat.deleteAction}
+                      data-hint={t.chat.deleteAction}
                       onClick={(e) => {
                         e.stopPropagation();
                         onDiscard();

@@ -228,7 +228,7 @@ describe("MemberDetailPanel · presence-gated machine + account", () => {
       );
       const refocus = getByTestId("mp-refocus") as HTMLButtonElement;
       expect(refocus.disabled).toBe(disabled);
-      expect(refocus.getAttribute("title")).toBe(title);
+      expect(refocus.getAttribute("data-hint")).toBe(title);
     },
   );
 

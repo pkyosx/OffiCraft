@@ -183,7 +183,7 @@ export function ReplyComposer({
             type="button"
             className="reply-card__quote-x"
             aria-label={t.replies.quoteCancel}
-            title={t.replies.quoteCancel}
+            data-hint={t.replies.quoteCancel}
             onClick={() => {
               onClearQuote?.();
               draftRef.current?.focus();
@@ -215,7 +215,7 @@ export function ReplyComposer({
           type="button"
           className="chat__attach"
           aria-label={t.chat.attachLabel}
-          title={t.chat.attachLabel}
+          data-hint={t.chat.attachLabel}
           onClick={() => fileInputRef.current?.click()}
         >
           <PaperclipIcon size={18} />

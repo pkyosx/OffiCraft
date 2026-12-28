@@ -477,7 +477,8 @@ export function DocCard({
               <span
                 className="doc-card__usage"
                 data-testid="doc-card-usage"
-                title={t.settings.docUsage}
+                data-hint={t.settings.docUsage}
+                aria-description={t.settings.docUsage}
               >
                 {cap === undefined ? msg.docSize(shownSize) : `${shownSize} / ${cap}`}
               </span>

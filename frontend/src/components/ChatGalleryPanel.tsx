@@ -507,7 +507,8 @@ export function ChatGalleryPanel({
                 className="chat__gallery-item"
                 role="button"
                 tabIndex={0}
-                title={t.chat.galleryPreviewHint}
+                data-hint={t.chat.galleryPreviewHint}
+                aria-description={t.chat.galleryPreviewHint}
                 onClick={() => setPreviewKey(rowKey(e))}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" || event.key === " ") {

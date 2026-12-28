@@ -54,7 +54,7 @@ export function CopyIdChip({
       className={className ? `id-chip ${className}` : "id-chip"}
       data-testid={testId}
       aria-label={label}
-      title={label}
+      data-hint={label}
       onClick={() => void copy()}
     >
       {copied ? <CheckIcon size={13} /> : <CopyIcon size={13} />}

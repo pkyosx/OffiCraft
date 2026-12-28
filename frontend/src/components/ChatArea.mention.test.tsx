@@ -342,7 +342,7 @@ describe("ChatArea mention links in message bodies", () => {
     const { container } = renderChat();
     const quote = container.querySelector(".chat__msg-quote__body")!;
     expect(quote.textContent).toBe("@Family Money Eva 看一下");
-    expect(quote.getAttribute("title")).toBe("@Family Money Eva 看一下");
+    expect(quote.getAttribute("data-hint")).toBe("@Family Money Eva 看一下");
     fireEvent.click(
       container.querySelector('[data-msg-id="c-1"] .chat__msg-reply')!,
     );

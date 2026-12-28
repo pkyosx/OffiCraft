@@ -284,7 +284,8 @@ describe("MemberActionButtons", () => {
     );
     const stop = getByTestId("member-action-stop");
     expect((stop as HTMLButtonElement).disabled).toBe(true);
-    expect(stop.getAttribute("title")).toBe(zh.lifecycle.reason.alreadyStopping);
+    expect(stop.getAttribute("data-hint")).toBe(zh.lifecycle.reason.alreadyStopping);
+    expect(stop.getAttribute("aria-description")).toBe(zh.lifecycle.reason.alreadyStopping);
     fireEvent.click(stop);
     expect(onStop).not.toHaveBeenCalled();
   });
@@ -341,7 +342,7 @@ describe("MemberActionButtons", () => {
     const accel = getByTestId("member-action-accelerated-stop");
     expect(accel.textContent).toBe(accelLabel);
     expect((accel as HTMLButtonElement).disabled).toBe(true);
-    expect(accel.getAttribute("title")).toBe(zh.lifecycle.reason.justAppeared);
+    expect(accel.getAttribute("data-hint")).toBe(zh.lifecycle.reason.justAppeared);
     fireEvent.click(accel);
     expect(onAcceleratedStop).not.toHaveBeenCalled();
 

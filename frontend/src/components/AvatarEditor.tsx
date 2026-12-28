@@ -232,7 +232,7 @@ export function AvatarSettingsDialog({
             type="button"
             className="card-head__icon-btn"
             aria-label={t.mp.avatarsClose}
-            title={t.mp.avatarsClose}
+            data-hint={t.mp.avatarsClose}
             onClick={onClose}
           >
             <CloseIcon size={15} />
@@ -258,7 +258,7 @@ export const AvatarSettingsOpenButton = forwardRef<
       type="button"
       className="avatar-settings__open"
       aria-label={t.mp.avatarsOpen}
-      title={t.mp.avatarsOpen}
+      data-hint={t.mp.avatarsOpen}
       aria-haspopup="dialog"
       aria-expanded={expanded}
       data-testid="avatar-settings-open"

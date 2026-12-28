@@ -211,7 +211,7 @@ export function ReplySnoozeMenu({
         className="card-head__icon-btn"
         data-testid="snooze-card"
         aria-label={t.replies.snooze}
-        title={t.replies.snooze}
+        data-hint={t.replies.snooze}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => (open ? close(false) : setOpen(true))}

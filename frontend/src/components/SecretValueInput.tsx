@@ -40,7 +40,7 @@ export const SecretValueInput = forwardRef<HTMLTextAreaElement, Props>(function 
         data-testid="secret-reveal-toggle"
         aria-label={label}
         aria-pressed={revealed}
-        title={label}
+        data-hint={label}
         // Keeps the caret in the field while the owner checks what they pasted.
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setRevealed((r) => !r)}
