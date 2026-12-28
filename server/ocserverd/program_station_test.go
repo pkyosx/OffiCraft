@@ -196,7 +196,41 @@ func TestAnnounceResolution(t *testing.T) {
 			}, wantRC: 1,
 			want: "[ocserverd] FATAL: CMD: the database HOME/.officraft/server/data/officraft.db belongs to the station in HOME/.officraft, but this program is the station \"lab\"'s (HOME/.officraft-lab); to act on that station, run the program in its folder. Nothing was changed.\n"},
 
+		{name: "second station, given the database the main station keeps elsewhere", program: labProgram, cwd: "work",
+			setup: func(t *testing.T, h stationsHome) {
+				for _, config := range []string{".officraft/oc.toml", ".officraft-lab/server/oc.toml"} {
+					h.write(t, config, "[storage]\ndsn = \"sqlite:///"+h.path("elsewhere/main.db")+"\"\n")
+				}
+			}, wantRC: 1,
+			want: "[ocserverd] FATAL: CMD: the database HOME/elsewhere/main.db belongs to the station in HOME/.officraft, but this program is the station \"lab\"'s (HOME/.officraft-lab); to act on that station, run the program in its folder. Nothing was changed.\n"},
+
 		// The main station, installed from a release.
+		{name: "main station, next to a second one whose config file names its database", command: "serve", program: mainProgram, cwd: ".officraft",
+			setup: func(t *testing.T, h stationsHome) {
+				h.write(t, ".officraft-lab/server/oc.toml", "[storage]\ndsn = \"sqlite:///"+h.path(".officraft/server/data/officraft.db")+"\"\n")
+			}, wantPort: 7755, want: mainOutput},
+		{name: "main station, whose own oc.toml and a second station's name the same database elsewhere", program: mainProgram, cwd: ".officraft",
+			setup: func(t *testing.T, h stationsHome) {
+				for _, config := range []string{".officraft/oc.toml", ".officraft-lab/server/oc.toml"} {
+					h.write(t, config, "[storage]\ndsn = \"sqlite:///"+h.path("elsewhere/main.db")+"\"\n")
+				}
+			}, wantPort: 7755,
+			want: mainStationLine + "[ocserverd] CMD: config file = HOME/.officraft/oc.toml (from the station folder this program is in)\n" +
+				"[ocserverd] CMD: database    = HOME/elsewhere/main.db (DSN sqlite:///HOME/elsewhere/main.db), from [storage].dsn in the config file\n"},
+		{name: "main station, given the database of a station installed from source", program: mainProgram, cwd: ".officraft",
+			setup: func(t *testing.T, h stationsHome) { h.write(t, ".officraft-src/server/repo/.deploy/ocserverd", "") },
+			env:   map[string]string{envDatabaseURL: "sqlite:///HOME/.officraft-src/server/data/officraft.db"}, wantRC: 1,
+			want: mainForeignDatabaseOutput("HOME/.officraft-src/server/data/officraft.db", "HOME/.officraft-src")},
+		{name: "main station, given a hard link to the database another station keeps elsewhere", program: mainProgram, cwd: ".officraft",
+			setup: func(t *testing.T, h stationsHome) {
+				h.write(t, "elsewhere/lab.db", "")
+				if err := os.Link(h.path("elsewhere/lab.db"), h.path("elsewhere/link.db")); err != nil {
+					t.Fatal(err)
+				}
+				h.write(t, ".officraft-lab/server/oc.toml", "[storage]\ndsn = \"sqlite:///"+h.path("elsewhere/lab.db")+"\"\n")
+			},
+			env: map[string]string{envDatabaseURL: "sqlite:///HOME/elsewhere/link.db"}, wantRC: 1,
+			want: mainForeignDatabaseOutput("HOME/elsewhere/link.db", "HOME/.officraft-lab")},
 		{name: "main station, run in its folder as its service is", command: "serve", program: mainProgram, cwd: ".officraft", wantPort: 7755, want: mainOutput},
 		{name: "main station, with an oc.toml in its folder", command: "serve", program: mainProgram, cwd: ".officraft",
 			setup:    func(t *testing.T, h stationsHome) { h.write(t, ".officraft/oc.toml", "[server]\nport = 7802\n") },
@@ -278,6 +312,16 @@ func TestAnnounceResolution(t *testing.T) {
 			want: mainStationLine + "[ocserverd] CMD: config file = none (looked at HOME/.officraft/server/oc.toml, from $OC_CONFIG)\n" + portUnknownLine + mainDatabaseLine},
 
 		// HOME and the program's folder.
+		{name: "main station without HOME, given another station's database", program: mainProgram, cwd: ".officraft", noHome: true,
+			env: map[string]string{envDatabaseURL: "sqlite:///HOME/.officraft-lab/server/data/officraft.db"}, wantRC: 1,
+			want: mainForeignDatabaseOutput("HOME/.officraft-lab/server/data/officraft.db", "HOME/.officraft-lab")},
+		{name: "a home folder that cannot be listed", program: labProgram, cwd: "work",
+			setup: func(t *testing.T, h stationsHome) {
+				if err := os.Chmod(h.dir, 0o311); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { os.Chmod(h.dir, 0o755) })
+			}, wantPort: 7756, want: labOutput},
 		{name: "HOME is another folder", program: labProgram, cwd: "work", home: "work", wantRC: 1,
 			want: "[ocserverd] FATAL: CMD: this program belongs to the station in HOME/.officraft-lab, but HOME is HOME/work; run it with HOME=HOME. Nothing was changed.\n"},
 		{name: "HOME is a symlink to the home folder", program: mainProgram, cwd: ".officraft", home: "links/home",

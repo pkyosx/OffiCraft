@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/user"
 	"path/filepath"
 	"shared"
 	"strconv"
@@ -88,17 +89,18 @@ func programStation() (*installedStation, error) {
 	} else if filepath.Base(dir) != "bin" {
 		return nil, nil
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		home = ""
+	home := os.Getenv("HOME")
+	lookIn := home
+	if home == "" {
+		if account, err := user.Current(); err == nil {
+			lookIn = account.HomeDir
+		}
 	}
-	if home != "" {
-		for _, folder := range stationFolders(home) {
-			// Compared as files: the station folder itself may be a symlink.
-			if sameFile(folder, root) {
-				ns, _ := namespaceOfStationFolder(filepath.Base(folder))
-				return &installedStation{root: folder, namespace: ns, fromSource: fromSource}, nil
-			}
+	// Named directly as well: a home folder may refuse to be listed.
+	for _, folder := range append(stationFolders(lookIn), filepath.Join(lookIn, filepath.Base(root))) {
+		// Compared as files: the station folder itself may be a symlink.
+		if ns, ok := namespaceOfStationFolder(filepath.Base(folder)); ok && sameFile(folder, root) {
+			return &installedStation{root: folder, namespace: ns, fromSource: fromSource}, nil
 		}
 	}
 	ns, ok := namespaceOfStationFolder(filepath.Base(root))
@@ -112,8 +114,7 @@ func programStation() (*installedStation, error) {
 	return &installedStation{root: root, namespace: ns, fromSource: fromSource}, nil
 }
 
-// stationFolders are the folders in home with a station's name; the name alone
-// does not make one a station, see hasServerProgram.
+// The name alone does not make a folder a station, see hasServerProgram.
 func stationFolders(home string) []string {
 	entries, err := os.ReadDir(home)
 	if err != nil {
@@ -129,37 +130,41 @@ func stationFolders(home string) []string {
 }
 
 func hasServerProgram(folder string) bool {
-	for _, program := range []string{
-		filepath.Join(folder, "bin", "ocserverd"),
-		filepath.Join(folder, "server", "repo", ".deploy", "ocserverd"),
-	} {
-		if _, err := os.Stat(program); err == nil {
-			return true
-		}
-	}
-	return false
+	return fileExists(filepath.Join(folder, "bin", "ocserverd")) ||
+		fileExists(filepath.Join(folder, "server", "repo", ".deploy", "ocserverd"))
 }
 
 // stationOwning returns the folder of the other station that the database
 // belongs to, or "".
+//
+// ⚠️ A database in the station's own folder is its own, whatever another
+// station's config file says: a copy of a station folder kept as a backup names
+// the original's database.
 func (st *installedStation) stationOwning(database string) string {
 	database = resolveExisting(database)
+	if isBelow(database, filepath.Join(st.root, "server")) || (st.namespace == "" && configNames(st.configPath(), database)) {
+		return ""
+	}
 	for _, folder := range stationFolders(filepath.Dir(st.root)) {
 		if sameFile(folder, st.root) || !hasServerProgram(folder) {
 			continue
 		}
-		if isBelow(database, filepath.Join(folder, "server")) {
-			return folder
-		}
-		cfg, _, err := loadConfig(filepath.Join(folder, "server", "oc.toml"))
-		if err != nil {
-			continue
-		}
-		if configured, ok := sqliteFilePath(cfg.StorageDSN); ok && filepath.IsAbs(configured) && resolveExisting(configured) == database {
+		if isBelow(database, filepath.Join(folder, "server")) ||
+			configNames(filepath.Join(folder, "server", "oc.toml"), database) ||
+			configNames(filepath.Join(folder, "oc.toml"), database) {
 			return folder
 		}
 	}
 	return ""
+}
+
+func configNames(config, database string) bool {
+	cfg, _, err := loadConfig(config)
+	if err != nil {
+		return false
+	}
+	named, ok := sqliteFilePath(cfg.StorageDSN)
+	return ok && filepath.IsAbs(named) && (resolveExisting(named) == database || sameFile(named, database))
 }
 
 // resolveExisting follows the symlinks of the part of the path that exists: a

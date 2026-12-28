@@ -1385,7 +1385,13 @@ fi
 # from the job we are replacing), or none. "cwd" is the one that bites: the
 # difference between a config the operator chose and a file they happen to be
 # standing next to. See the relocation gate below.
-PORT="$DEFAULT_PORT"
+# A main station without $OC_CONFIG in its service reads the oc.toml in its folder.
+STATION_PORT="$DEFAULT_PORT"
+if [[ -z "$NS" && -f "$ROOT_DIR/oc.toml" ]]; then
+  p="$(config_port "$ROOT_DIR/oc.toml")"
+  [[ -n "$p" ]] && STATION_PORT="$p"
+fi
+PORT="$STATION_PORT"
 CFG_ABS=""
 CFG_SRC="none"
 if [[ -n "$NS" ]]; then
@@ -1503,8 +1509,8 @@ if [[ "$OURS" == 1 ]]; then
     echo "[install] carrying over the existing service's config: $CFG_ABS (port $PORT)"
   fi
 
-  # Old port = the old job's own config, else the default it would have bound.
-  OLD_PORT="$DEFAULT_PORT"
+  # Old port = the old job's own config, else the one it would have bound without.
+  OLD_PORT="$STATION_PORT"
   if [[ -n "$OLD_CFG" && -f "$OLD_CFG" ]]; then
     p="$(config_port "$OLD_CFG")"
     [[ -n "$p" ]] && OLD_PORT="$p"
@@ -1567,12 +1573,12 @@ if port_listening "$PORT"; then
     echo "[install] FATAL: port $PORT is already in use on this machine:" >&2
     port_listing "$PORT" | sed 's/^/[install]   /' >&2 || true
     echo "[install] The binaries are installed and the database is migrated, but the server was" >&2
-    if [[ -n "$CFG_ABS" ]]; then
-      echo "[install] NOT started. Set [server].port to a free port in $CFG_ABS, then:" >&2
+    port_file="${CFG_ABS:-$ROOT_DIR/oc.toml}"
+    if [[ -f "$port_file" ]]; then
+      echo "[install] NOT started. Set [server].port to a free port in $port_file, then:" >&2
     else
-      CFG_ABS="$ROOT_DIR/oc.toml"
       echo "[install] NOT started. Pick a free port, then start the server with it:" >&2
-      printf "[install]   printf '[server]\\\\nport = <free-port>\\\\n' > %q\n" "$CFG_ABS" >&2
+      printf "[install]   printf '[server]\\\\nport = <free-port>\\\\n' > %q\n" "$port_file" >&2
     fi
     echo "[install]   $(serve_cmd)" >&2
     exit 1
