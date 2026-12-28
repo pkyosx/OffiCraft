@@ -230,27 +230,28 @@ func mcpCardState(card ReplyCard, mayAnswer bool) string {
 	if card.SelectMode == replyCardSelectModeMulti {
 		takes = "one or more options"
 	}
-	inOffiCraftOnly := card.Kind != replyCardKindDecision
+	secret := card.Kind == replyCardKindSecret
+	asksToDo := ""
+	if card.Kind == replyCardKindAction {
+		asksToDo = " It asks them to do something: answer that it is done only when they say it is. Agreeing to do it is not that."
+	}
 	switch {
 	case card.Status == replyCardStatusExpired:
 		return "Expired " + ago(card.ExpiredTS) + ". " + mcpCardExpired
-	case card.Status == replyCardStatusAnswered && card.Kind == replyCardKindSecret:
+	case card.Status == replyCardStatusAnswered && secret:
 		return "The user dealt with it in OffiCraft " + ago(card.AnsweredTS) + "; what they entered is not shown here."
 	case card.Status == replyCardStatusAnswered:
 		said := "The user answered " + ago(card.AnsweredTS) + ":" + strings.ReplaceAll(mcpAnswer(card), "\n", "\n  ") + "\n  "
-		switch {
-		case inOffiCraftOnly:
-			return said + "This answer can only be changed in OffiCraft."
-		case !mayAnswer:
+		if !mayAnswer {
 			return said + "The user changes this answer in OffiCraft: writing is off for this connection."
 		}
-		return said + "The user can change it here, with change_answer: " + takes + ", text, or both."
-	case inOffiCraftOnly:
+		return said + "The user can change it here, with change_answer: " + takes + ", text, or both." + asksToDo
+	case secret:
 		return mcpCardsInOfficraftOnly
 	case !mayAnswer:
 		return "The user answers this card in OffiCraft: writing is off for this connection."
 	}
-	return "The user can answer it here, with answer_reply_card: " + takes + ", text, or both."
+	return "The user can answer it here, with answer_reply_card: " + takes + ", text, or both." + asksToDo
 }
 
 // mcpAnswer is the stored answer, one line for each part.

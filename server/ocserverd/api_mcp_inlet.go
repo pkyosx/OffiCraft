@@ -354,7 +354,8 @@ func mcpTools(names, language string) []mcpTool {
 			name: "answer_reply_card", title: "Answer a reply card",
 			description: "Answer a reply card for the user, with options, text or both. When only one card is waiting and the user's words match " +
 				"one of its options, send it at once without asking for confirmation; then name the member and the option's wording. " +
-				"When several cards wait and the words could mean more than one, ask which. " + language,
+				"When several cards wait and the words could mean more than one, ask which. A card that asks the user to do something is " +
+				"answered as done only when they say it is done; agreeing to do it is not that. " + language,
 			writes:     []McpWritable{McpWritableReplyCards},
 			required:   []string{"card_id", "version"},
 			properties: answer,
@@ -901,7 +902,7 @@ func mcpCardGate(card ReplyCard, version string, change bool, getTask func(strin
 	if version != mcpCardVersion(card) {
 		return refuseInTx(http.StatusConflict, mcpCardChanged)
 	}
-	if card.Kind != replyCardKindDecision {
+	if card.Kind == replyCardKindSecret {
 		return refuseInTx(http.StatusConflict, mcpCardsInOfficraftOnly)
 	}
 	gate := firstAnswerGate

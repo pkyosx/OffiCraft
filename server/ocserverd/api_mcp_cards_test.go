@@ -154,7 +154,7 @@ func TestMcpCardState(t *testing.T) {
 		AnswerReplyExcerpt: "那一段", AnswerAttachments: []any{map[string]any{"id": "att-1"}}})
 	for id, want := range map[string]string{
 		"rc-secret": " ago; what they entered is not shown here.\n",
-		"rc-action": " ago:\n  - 做好了\n  This answer can only be changed in OffiCraft.\n",
+		"rc-action": " ago:\n  - 做好了\n  The user can change it here, with change_answer: one option, text, or both. It asks them to do something: answer that it is done only when they say it is. Agreeing to do it is not that.\n",
 		"rc-files": " ago:\n  - in words: 看圖\n  - about this passage only: 那一段\n  - with files that only OffiCraft shows; a new answer replaces them too\n" +
 			"  The user can change it here, with change_answer: one option, text, or both.\n",
 	} {
@@ -363,6 +363,14 @@ func TestMcpChangeAnswer(t *testing.T) {
 		}
 	})
 
+	t.Run("a card that asks the user to do something", func(t *testing.T) {
+		card := st.card(t, ReplyCard{ID: "rc-do", FromMember: "mira", Kind: "action", Options: ab, Status: "answered", AnsweredTS: nowSecs(), AnswerOptionIdxs: []int{0}})
+		said, isError := change("rc-do", mcpCardVersion(card), two)
+		if got := st.storedCard(t, "rc-do"); isError || !reflect.DeepEqual(got.AnswerOptionIdxs, []int{1}) {
+			t.Errorf("%v %q, stored %+v", isError, said, got)
+		}
+	})
+
 	t.Run("refused changes store nothing", func(t *testing.T) {
 		now := nowSecs()
 		for name, c := range map[string]struct {
@@ -373,7 +381,6 @@ func TestMcpChangeAnswer(t *testing.T) {
 			"waiting":         {ReplyCard{Options: ab}, two, "This card has no answer yet: answer_reply_card answers it."},
 			"expired":         {ReplyCard{Options: ab, Status: "expired", ExpiredTS: now}, two, "This card has expired. The member opens a new one if the question still matters."},
 			"secret":          {ReplyCard{Kind: "secret", Status: "answered", AnsweredTS: now}, map[string]any{"text": "x"}, "This kind of card can only be answered in OffiCraft: the user does it there."},
-			"action":          {ReplyCard{Kind: "action", Options: ab, Status: "answered", AnsweredTS: now}, two, "This kind of card can only be answered in OffiCraft: the user does it there."},
 			"two on a single": {ReplyCard{Options: ab, Status: "answered", AnsweredTS: now}, map[string]any{"options": []int{1, 2}}, "The answer does not fit the card: choose from its numbered options, no more than it takes, or give text."},
 		} {
 			c.card.ID, c.card.FromMember = "rc-x-"+strings.ReplaceAll(name, " ", "-"), "mira"
@@ -475,7 +482,7 @@ func TestMcpSetCardAside(t *testing.T) {
 		}
 	})
 
-	t.Run("a card that only OffiCraft can answer", func(t *testing.T) {
+	t.Run("the other kinds of card", func(t *testing.T) {
 		for _, kind := range []string{"secret", "action"} {
 			st.card(t, ReplyCard{ID: "rc-" + kind, Kind: kind, FromMember: "mira", Summary: "Q"})
 			if said, isError := aside("rc-"+kind, map[string]any{"in_hours": 1}); isError || st.storedCard(t, "rc-"+kind).SnoozedUntilTS == 0 {

@@ -39,7 +39,7 @@ After you press "Allow", the tool may read and write, and may talk to every memb
 
 The card lists what reading and writing cover. When a later version adds something to either list, a tool that has that permission on may use it too.
 
-It cannot do anything else: it cannot change settings or tasks itself, and it cannot read secrets. Reply cards that ask for a secret, or ask you to do something yourself, can only be answered in OffiCraft.
+It cannot do anything else: it cannot change settings or tasks itself, and it cannot read secrets. Reply cards that ask for a secret can only be answered in OffiCraft.
 
 ## Going through reply cards
 
@@ -48,6 +48,7 @@ You do not have to connect to a member first, and you never need a card's number
 - **"Which reply cards are waiting for me?"** The tool says how many there are and what each one asks, then goes through them with you. "Show me the ones for later" and "What did I just answer?" read the other two lists of the Ask page. You can also ask for the cards of one member only.
 - **"Ask them why they recommend the first one."** The question goes to the member who opened the card. If someone else works on the task the card belongs to, the tool can ask them instead when you say so. The member sees which card you mean, and the card keeps waiting for your answer.
 - **"Then take the first one."** The tool answers the card for you, also when you had set it aside.
+- **"I have done that one."** Answers a card that asks you to do something yourself, and the member goes on from there.
 - **"Show me this one again tomorrow morning."** The card is set aside and comes back at that time, at most 90 days ahead, as with "Later" on the Ask page. The member is not told. "Bring it back now" undoes it.
 - **"Mark this one expired."** Ends a question that no longer needs an answer, and tells the member. This cannot be undone, so the tool asks you to confirm first.
 - **"Change the last one to the second option."** The new answer replaces the earlier one completely, and the member who opened the card is told. What was already done because of the earlier answer is not undone. An answer cannot be taken back; if you have no new one yet, answer in words, such as "Stop for now, I will decide again".

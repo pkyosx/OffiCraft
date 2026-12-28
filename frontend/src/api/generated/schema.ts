@@ -5209,7 +5209,7 @@ export interface paths {
          *     - A message sent here is stored as the owner's own, with the tool's name in `meta.via_mcp`; no other route accepts that key. An answered card carries the name in `answer.answered_via`.
          *     - `list_reply_cards` lists the cards of every member the connection covers, at most 20 at a time: waiting, set aside, and answered or expired in the last 24 hours. Cards of other members are neither listed nor counted.
          *     - `send_message` with a `card_id` is stored as a reply to the message that carries the card; the card itself does not change. It goes only to the member who opened the card or the one who executes its task.
-         *     - `answer_reply_card` answers a waiting card and `change_answer` replaces the answer of an answered one. Both take `decision` cards only and need the `version` the card was read with: a card that changed since is refused.
+         *     - `answer_reply_card` answers a waiting card and `change_answer` replaces the answer of an answered one. Both take `decision` and `action` cards, never a `secret` one, and need the `version` the card was read with: a card that changed since is refused.
          *     - `set_card_aside` does what `PUT /api/reply-cards/{card_id}/snooze` does, for a card of any kind that waits; it takes a time on the server's clock or a number of hours.
          *     - `expire_reply_card` marks a waiting card of any kind expired, as `POST /api/reply-cards/{card_id}/expire` does; it needs the `version` too. It never destroys a secret value that was already provided.
          *     - `send_message` and `read_replies` can hold the answer until the member replies, for at most 90 seconds; a tool that is cut off meanwhile gets nothing.

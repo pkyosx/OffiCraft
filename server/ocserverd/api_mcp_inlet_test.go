@@ -617,7 +617,7 @@ func TestMcpCardDuringConversation(t *testing.T) {
 		"writing off": {`{"can_write":false}`, "decision", `[{"text":"今天"},{"text":"明天"}]`,
 			"  Options:\n  1. 今天\n  2. 明天\n  The user answers this card in OffiCraft: writing is off for this connection.\n"},
 		"action": {`{}`, "action", `[{"text":"做好了"}]`,
-			"  Options:\n  1. 做好了\n  This kind of card can only be answered in OffiCraft: the user does it there.\n"},
+			"  Options:\n  1. 做好了\n  The user can answer it here, with answer_reply_card: one option, text, or both. It asks them to do something: answer that it is done only when they say it is. Agreeing to do it is not that.\n"},
 		"secret": {`{}`, "secret", `[]`,
 			"  This kind of card can only be answered in OffiCraft: the user does it there.\n"},
 	} {
@@ -868,7 +868,6 @@ func TestMcpAnswer(t *testing.T) {
 			want string
 		}{
 			"secret":            {ReplyCard{Kind: "secret"}, map[string]any{"text": "x"}, "This kind of card can only be answered in OffiCraft: the user does it there."},
-			"action":            {ReplyCard{Kind: "action", Options: abc}, one, "This kind of card can only be answered in OffiCraft: the user does it there."},
 			"answered":          {ReplyCard{Options: abc, Status: "answered", AnsweredTS: 5, AnswerText: "先前"}, one, "This card is already answered. Call list_reply_cards with its card_id and tell the user the answer it has; change_answer replaces it when they want another one."},
 			"expired":           {ReplyCard{Options: abc, Status: "expired", ExpiredTS: 5}, one, "This card has expired. The member opens a new one if the question still matters."},
 			"orphaned":          {ReplyCard{Options: abc, TaskID: "T-closed"}, one, "The task this card belongs to is closed, so the card can no longer be answered."},
@@ -895,6 +894,14 @@ func TestMcpAnswer(t *testing.T) {
 		}
 		if _, said, isError := st.call(t, access, "answer_reply_card", map[string]any{"card_id": "rc-x-nothing", "version": "x", "options": []string{"甲"}}); !isError || said != "The arguments do not match the tool's schema; nothing was done." {
 			t.Errorf("an option by its text: %v %q", isError, said)
+		}
+	})
+
+	t.Run("a card that asks the user to do something", func(t *testing.T) {
+		c := st.card(t, ReplyCard{ID: "rc-do", FromMember: "mira", Kind: "action", Summary: "登入", Options: []ReplyCardOption{{Text: "做好了"}, {Text: "做不到"}}})
+		said, isError := answer(c, map[string]any{"options": []int{1}, "text": "用手機登入的"})
+		if got := st.storedCard(t, "rc-do"); isError || got.Status != "answered" || !reflect.DeepEqual(got.AnswerOptionIdxs, []int{0}) || got.AnswerText != "用手機登入的" || got.AnsweredVia != "Claude" {
+			t.Errorf("%v %q, stored %+v", isError, said, got)
 		}
 	})
 
