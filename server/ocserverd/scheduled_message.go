@@ -21,10 +21,15 @@ func (s *apiServer) startScheduledMessageCadence(period time.Duration) {
 	go func() {
 		for {
 			time.Sleep(period)
-			surviveLockInTx("scheduled-message cadence", func() { s.runScheduledMessageTick(nowSecs()) })
+			s.runTimedMessageTicks(nowSecs())
 		}
 	}()
 	schedLog("cadence started (period=%gs)", period.Seconds())
+}
+
+func (s *apiServer) runTimedMessageTicks(now float64) {
+	surviveLockInTx("scheduled-message cadence", func() { s.runScheduledMessageTick(now) })
+	surviveLockInTx("reminder cadence", func() { s.runReminderTick(now) })
 }
 
 func (s *apiServer) runScheduledMessageTick(now float64) {
@@ -86,8 +91,12 @@ func (s *apiServer) deliverScheduledMessage(sm ScheduledMessage, slot string, no
 	if err := s.dal.PutChat(msg); err != nil {
 		return err
 	}
+	s.publishTimedChat(msg)
+	return nil
+}
+
+func (s *apiServer) publishTimedChat(msg ChatMessage) {
 	s.hub.Publish("chat", "patch", "chat", wireOwnerID+"::"+msg.ID,
 		map[string]any{"id": msg.ID, "from": msg.Sender, "to": msg.Recipient},
 		audienceMembers(msg.Sender, msg.Recipient), triggerServer)
-	return nil
 }

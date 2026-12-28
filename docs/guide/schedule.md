@@ -1,12 +1,17 @@
 # Doing something on a schedule (Scheduled messages)
 
-This page explains what a scheduled message is and what each setting of a scheduled message means.
+This page explains what a scheduled message is and what each setting of a scheduled message means, and how a reminder differs from it.
+
+| You want | Use |
+| --- | --- |
+| The same work again and again: every day, every week | A scheduled message |
+| One thing at one time, for example "ask the supplier again at 3 PM" | A reminder |
 
 ## Scheduled messages
 
 A scheduled message is a schedule set on one member. When the time comes, the message you wrote is sent to that member exactly as written, as if you had sent it in chat, and the member does what the message says. Scheduled messages suit routine work done every day or every week, for example summarizing the previous day's customer emails every morning, or writing a summary of last week's progress every Monday.
 
-Scheduled messages are set up in the "Scheduled messages" card in "Member details". Only you and the Assistant, Mira, can set them up. Members do not schedule messages for themselves.
+Scheduled messages are set up in the "Scheduled messages" card in "Member details". Only you and the Assistant, Mira, can set them up. Members do not schedule messages for themselves; what they can set for themselves is a reminder.
 
 ## What each scheduled message has
 
@@ -27,6 +32,26 @@ Deleting a scheduled message **cannot be undone**.
 - **If you choose the 29th, 30th, or 31st for a monthly schedule, months without that day are skipped entirely.** The message is not sent at the end of the month instead.
 
 For the full description of each field and the sending rules, see "Scheduled messages" in [Interface reference](interface.md).
+
+## Reminders
+
+A reminder is a text and one time. When the time comes, the system sends the text as a chat message, once, and the reminder disappears; the message in the chat is what remains. A reminder belongs to a member or to a task:
+
+- **A member's reminder** goes to that member. Use it for something the member promised you, or to have the member look at something later. The alarm icon above the member's chat shows how many will go to it, those of its tasks included.
+- **A task's reminder** goes to whoever is responsible for the task at that time, also after the task has been reassigned. The alarm icon at the top right of the task card shows them, and so does the one above that member's chat.
+
+Who can set them:
+
+- You and the Assistant, Mira: for every member and every task.
+- A member: for itself, and for tasks it is responsible for. It can also change or delete the ones you set there.
+
+What to know:
+
+- **A reminder does not check whether the work was done.** It is sent once, and there is no "overdue".
+- **It does not wake a member.** When the member is offline or stopped, the message waits until the member is back online.
+- **Closing the task, or the member leaving, cancels the reminders that have not been sent yet.**
+- If the system was down at that time, the reminder is sent after it recovers. A task with nobody responsible keeps its reminder until someone takes the task over.
+- When a member starts again with a fresh memory, it is shown its reminders and how much time is left.
 
 ## Related pages
 

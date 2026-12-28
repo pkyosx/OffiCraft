@@ -18,6 +18,7 @@ The "Task" tab lists all tasks. The number on the tab is the number of tasks tha
 - **Assignee**: the member currently working on the task.
 - **Priority**: the order in which tasks are handled. When "Frozen" is selected, the member stops moving this task forward.
 - **Due date**: changes color when the task is Due soon or Overdue.
+- **Reminders**: the alarm icon at the top right of the card shows how many are set on the task; press it to see and change them. See [Doing something on a schedule (Scheduled messages)](schedule.md).
 - **Step done/total**: how many steps are done and how many there are in total.
 - **Message box**: send a message directly to the assignee.
 

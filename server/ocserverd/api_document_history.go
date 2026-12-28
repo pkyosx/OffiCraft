@@ -414,7 +414,7 @@ func (s *apiServer) publishDocumentHistoryRestore(r *http.Request, kind, key str
 		s.publishTaskManual(key, requestTrigger(r))
 	case docKindTaskDescription, docKindTaskTitle:
 		if t, err := s.resolveTask(key); err == nil {
-			s.publishTask(*t, requestTrigger(r))
+			s.publishTaskAndReminders(*t, requestTrigger(r))
 		}
 	}
 }

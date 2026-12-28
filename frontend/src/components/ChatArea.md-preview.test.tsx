@@ -277,7 +277,7 @@ describe("chat .md attachment comments", () => {
     expect(view.getByText("對方已不在名冊上（已移除或已釋出），無法送出。")).toBeTruthy();
     view.unmount();
 
-    for (const from of ["hook:ep-aaaa", "sched:sc-aaaa", "system"]) {
+    for (const from of ["hook:ep-aaaa", "sched:sc-aaaa", "remind:rm-aaaa", "system"]) {
       messages = [{ ...msgWith([md("att-synthetic")]), id: "msg-s", from, to: "owner" }];
       const synthetic = await sendSeededComment("att-synthetic", [mkMember()], true);
       expect(recipientShown()).toBe("Mira");

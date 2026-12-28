@@ -25,6 +25,7 @@ import type { Member } from "../types";
 import { useBootDoc } from "./useBootDoc";
 import { useChat } from "./useChat";
 import { useChatGroups } from "./useChatGroups";
+import { useReminders } from "./useReminders";
 import { useChatSuggestedReplies } from "./useChatSuggestedReplies";
 import { useChatUnread } from "./useChatUnread";
 import { useDocumentHistory } from "./useDocumentHistory";
@@ -147,6 +148,7 @@ const VIEWS: [string, () => ReactElement, string[]][] = [
   ],
   ["chat groups", () => using(() => useChatGroups(null)), ["/api/chat/groups"]],
   ["quick replies per member", () => using(useChatSuggestedReplies), ["/api/chat/suggested-replies"]],
+  ["reminders", () => using(() => useReminders({ recipientId: "mira" })), ["/api/reminders?recipient_id=mira"]],
   ["quick replies", () => using(useSuggestedRepliesChat), ["/api/settings"]],
   ["due-soon lead", () => using(useDueSoonLeadMinutes), ["/api/settings"]],
   ["owner picture", () => using(useOwnerAvatar), ["/api/settings"]],

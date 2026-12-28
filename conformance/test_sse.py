@@ -437,6 +437,10 @@ def test_every_closed_topic_emits(
             json={"title": f"topic probe {tag}",
                   "executor_member_id": agent_a.member_id},
             headers=_auth(agent_a.token))),
+        ("reminder", lambda: client.post(
+            "/api/reminders",
+            json={"body": f"topic probe {tag}", "remind_ts": 4102444800},
+            headers=_auth(agent_a.token))),
         ("task_manual", lambda: client.post(
             "/api/task-manuals", json={"type_key": f"conf-topic-{tag}"},
             headers=_auth(owner_token))),
@@ -472,7 +476,7 @@ def test_every_closed_topic_emits(
         "chat_suggested_reply": "patch",
         "settings": "patch",
         "reply_card": "patch",
-        "task": "patch", "task_manual": "patch", "task_manual_suggested_reply": "patch",
+        "task": "patch", "reminder": "patch", "task_manual": "patch", "task_manual_suggested_reply": "patch",
         "global_context": "patch", "role_def": "patch",
         "insight": "patch",
         "context": "signal", "monitoring": "signal",

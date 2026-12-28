@@ -1,0 +1,140 @@
+.reminders {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--color-card);
+  color: var(--color-text);
+}
+/* Same place as the file gallery (office.css). */
+.reminders--panel {
+  position: absolute;
+  top: 64px;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  width: min(360px, 100%);
+  border-left: 1px solid color-mix(in srgb, var(--color-overlay) 6%, transparent);
+  border-radius: 0 0 14px 0;
+  box-shadow: -12px 0 28px color-mix(in srgb, var(--color-shadow) 35%, transparent);
+}
+.reminders__head {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  padding: 12px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-overlay) 5%, transparent);
+}
+.reminders__title {
+  flex: 1;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--color-text-strong);
+}
+.reminders__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.reminders__close:hover {
+  background: color-mix(in srgb, var(--color-overlay) 6%, transparent);
+  color: var(--color-text-strong);
+}
+.reminders__body {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+}
+.reminders__body > * {
+  flex: none;
+}
+.reminders__task {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.reminders__task > :first-child {
+  flex: none;
+}
+.reminders__task-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+}
+.reminders__text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+}
+.reminders__date {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+}
+.reminders__date:focus-within {
+  border-color: var(--color-indigo);
+}
+.reminders__date-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.reminders-anchor {
+  position: relative;
+  display: inline-flex;
+}
+.reminders-anchor__btn {
+  position: relative;
+}
+.reminders-anchor__btn > .nav-tab__badge {
+  position: absolute;
+  top: -6px;
+  right: -7px;
+}
+.reminders--pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 20;
+  width: 340px;
+  max-height: 480px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--color-shadow) 55%, transparent);
+  cursor: default;
+}
+@media (max-width: 720px) {
+  /* A phone's card is too narrow for a list hanging off the button: it spans
+   * the card's first line instead. */
+  .task-card__head-top:has(.reminders-anchor) {
+    position: relative;
+  }
+  .reminders-anchor {
+    position: static;
+  }
+  .reminders--pop {
+    left: 0;
+    width: auto;
+  }
+}

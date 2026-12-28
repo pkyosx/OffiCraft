@@ -56,6 +56,14 @@ function run(
 
 const OFFICE = "components/OfficePage.tsx";
 
+/** The office page keys the wrapper around the chat the same way, so the edit
+ * has to name the element. */
+function replaceChatAreaKey(code: string, key: string): string {
+  const mount = /(<ChatArea\s+)key=\{chatProjection\.member\.id\}/;
+  expect(code).toMatch(mount);
+  return code.replace(mount, `$1${key}`);
+}
+
 describe("check-chat-area-key", { timeout: 60_000 }, () => {
   it("passes on the tree as shipped, and finds the shared mount", () => {
     const { code, out } = run();
@@ -65,13 +73,7 @@ describe("check-chat-area-key", { timeout: 60_000 }, () => {
   });
 
   it("reddens when the shared mount loses its key", () => {
-    const keyProp = "key={chatProjection.member.id}";
-    const { code, out } = run((edit) =>
-      edit(OFFICE, (code) => {
-        expect(code).toContain(keyProp);
-        return code.replace(keyProp, "");
-      }),
-    );
+    const { code, out } = run((edit) => edit(OFFICE, (code) => replaceChatAreaKey(code, "")));
     expect(code, out).not.toBe(0);
     expect(out).toContain("components/OfficePage.tsx");
   });
@@ -88,31 +90,20 @@ describe("check-chat-area-key", { timeout: 60_000 }, () => {
   });
 
   it.each([
-    ["a string literal", "key={chatProjection.member.id}", 'key="chat"'],
-    ["a braced literal", "key={chatProjection.member.id}", 'key={"chat"}'],
-    ["a bare identifier", "key={chatProjection.member.id}", "key={selectedId}"],
-  ])("reddens when the key is %s", (_name, from, to) => {
+    ["a string literal", 'key="chat"'],
+    ["a braced literal", 'key={"chat"}'],
+    ["a bare identifier", "key={selectedId}"],
+  ])("reddens when the key is %s", (_name, to) => {
     // A constant key is one instance for every room — the same defect as no key,
     // and the one edit a `has a key=` rule cannot see.
-    const { code, out } = run((edit) =>
-      edit(OFFICE, (code) => {
-        expect(code).toContain(from);
-        return code.replace(from, to);
-      }),
-    );
+    const { code, out } = run((edit) => edit(OFFICE, (code) => replaceChatAreaKey(code, to)));
     expect(code, out).not.toBe(0);
     expect(out).toContain("does not identify the conversation");
   });
 
   it("reddens when the key names something this element never mentions", () => {
     const { code, out } = run((edit) =>
-      edit(OFFICE, (code) => {
-        expect(code).toContain("key={chatProjection.member.id}");
-        return code.replace(
-          "key={chatProjection.member.id}",
-          "key={someRoster.id}",
-        );
-      }),
+      edit(OFFICE, (code) => replaceChatAreaKey(code, "key={someRoster.id}")),
     );
     expect(code, out).not.toBe(0);
     expect(out).toContain("appears nowhere else on this element");

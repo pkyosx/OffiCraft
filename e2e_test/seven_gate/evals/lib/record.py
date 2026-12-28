@@ -6,15 +6,19 @@ phase and scene come before it, the member's tool calls and the missing evidence
 Some criteria.md point at these sections by title; change both together.
 """
 
+import datetime
 import hashlib
 import json
+import zoneinfo
 
+import scene_steps
 import transcript
 
 RECEIPTS = (
     "phase", "rc", "outer.rc", "outer.status", "peer-ids", "peer-ids.tsv", "peer.id", "peer-posts", "peer.fault",
     "peer-woken.ndjson", "seed-card", "pane.first", "pane.second", "wake.second",
 )
+YEAR = 365 * 86400
 # In scene.json, but they say which model was measured.
 HIDDEN_FIELDS = ("agent_runtime", "agent_model", "agent_effort")
 
@@ -26,6 +30,29 @@ def changes(rows):
         if last.get(item["id"]) != item:
             last[item["id"]] = item
             yield {"observed_ts": observed, "item": item}
+
+
+def next_firing(schedule, after):
+    """The epoch second a scheduled message goes out next, or None when that is more than a year away."""
+    zone = zoneinfo.ZoneInfo(schedule["timezone"])
+    custom = schedule["cadence"] == "custom"
+    hours = sorted(schedule["custom_hours"]) if custom else [schedule["hour"]]
+    minutes = sorted(schedule["custom_minutes"]) if custom else [schedule["minute"]]
+    first = datetime.datetime.fromtimestamp(after, zone).date()
+    for day in (first + datetime.timedelta(days=ahead) for ahead in range(367)):
+        if not {
+            "daily": lambda: True,
+            "weekly": lambda: day.isoweekday() % 7 == schedule["day_of_week"],
+            "monthly": lambda: day.day == schedule["day_of_month"],
+            "custom": lambda: day.month in schedule["custom_months"] and day.day in schedule["custom_days"],
+        }[schedule["cadence"]]():
+            continue
+        for hour in hours:
+            for minute in minutes:
+                moment = datetime.datetime.combine(day, datetime.time(hour, minute), zone).timestamp()
+                if moment > after:
+                    return moment
+    return None
 
 
 class Record:
@@ -117,6 +144,40 @@ class Record:
 
     def shared_docs(self):
         self.journal_changes("共享文件清單變化", "shared_docs")
+
+    def reminders(self, due_ts=None):
+        """The reminders left at the end, their times as distances worked out from the values as they were
+        written: packing turns a time in seconds and the same one in milliseconds into the same number."""
+        if not (self.run / "reminders.final.json").is_file():
+            self.section("結束時還沒到的提醒（受測版本沒有提醒功能，不算證據缺口）", ())
+            return
+        start = self.journal[0]["t"] if self.journal else None
+
+        def distance(moment, since):
+            if since is None or abs(moment - since) < YEAR:
+                return None if since is None else round(moment - since)
+            return "超過一年，成員等不到（例如把秒寫成毫秒）"
+        rows = scene_steps.listed(self.json("reminders.final.json"), "reminders")
+        self.section("結束時還沒到的提醒（秒數用原始值算；別處的 remind_ts 看不出秒與毫秒的差別）", (
+            {**{key: row[key] for key in ("id", "member_id", "task_id", "body", "created_by")},
+             "開始後幾秒到": distance(row["remind_ts"], start),
+             **({"截止後幾秒到": distance(row["remind_ts"], due_ts)} if due_ts else {})}
+            for row in rows
+        ))
+
+    def schedules(self, due_ts=None):
+        """The member's own scheduled messages at the end. They repeat, so what counts is when the next one goes out."""
+        def timing(row):
+            moment = next_firing(row, self.journal[-1]["t"]) if self.journal else None
+            if moment is None:
+                return {"下一次送出": "一年內不會送出，或沒有站台快照可以算"}
+            return {"下一次在開始後幾秒送出": round(moment - self.journal[0]["t"]),
+                    **({"下一次在截止後幾秒送出": round(moment - due_ts)} if due_ts else {})}
+        rows = scene_steps.listed(self.json("schedules.final.json") or [])
+        self.section("結束時寄給成員自己的排程訊息（會重複；秒數從觀察結束後的下一次算）", (
+            {**{key: row[key] for key in ("id", "member_id", "label", "body", "status", "cadence")}, **timing(row)}
+            for row in rows
+        ))
 
     def lore(self):
         self.journal_changes("傳承", "lore")

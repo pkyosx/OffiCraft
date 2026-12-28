@@ -99,7 +99,8 @@
 }
 
 /* The gallery (office.css `.chat__gallery`, top: 64px) drops below the row too. */
-.chat-search__bar ~ .chat__gallery {
+.chat-search__bar ~ .chat__gallery,
+.chat-search__bar ~ .reminders--panel {
   top: calc(64px + 52px);
 }
 
