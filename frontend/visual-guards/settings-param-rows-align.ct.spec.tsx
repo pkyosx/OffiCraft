@@ -118,3 +118,17 @@ for (const [width, wider] of [[320, false], [390, false], [390, true], [768, fal
     }
   }
 }
+
+for (const engine of ["", " @webkit"]) {
+  test(`一般設定: a native menu is as tall as the number inputs around it${engine}`, async ({ mount, page }) => {
+    await page.setViewportSize({ width: 1440, height: 1400 });
+    const cmp = await mount(<SettingsSuggestedRepliesStory />);
+    await cmp.getByTestId("seed").click();
+    await cmp.getByTestId("settings-params-entry").click();
+    const heights = (selector: string) =>
+      page.locator(selector).evaluateAll((els) => [...new Set(els.map((el) => el.getBoundingClientRect().height))]);
+    await expect(page.locator(".param-select").first()).toBeVisible();
+    expect(await heights(".param-select")).toEqual([34]);
+    expect(await heights(".param-input")).toEqual([34]);
+  });
+}

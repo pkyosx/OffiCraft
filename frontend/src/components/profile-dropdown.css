@@ -100,6 +100,15 @@
   min-width: 0;
 }
 
+/* A title with its state at the right end; when both do not fit, the state goes
+ * under the title instead of breaking it. */
+.profile-dd__row-body--state {
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px 8px;
+}
+
 .profile-dd__row-title {
   font-size: 13.5px;
   font-weight: 500;
@@ -191,7 +200,7 @@
  * 參數調整 view (settings.css .param-*); only the password form remains here. */
 .profile-dd__input {
   width: 100%;
-  height: 34px;
+  min-height: 34px;
   padding: 0 10px;
   border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--color-overlay) 10%, transparent);
@@ -531,15 +540,20 @@
   align-self: flex-end;
 }
 
-.profile-dd__row-title .info-hint {
-  vertical-align: -3px;
-}
-
 /* ---- profile menu › channel encryption ---- */
 .profile-dd__channel-head {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+.profile-dd__channel-title {
+  display: flex;
   align-items: center;
   gap: 4px;
+}
+.profile-dd__channel-head .set-badge {
+  margin: 5px 8px 5px 16px;
 }
 .profile-dd__channel-head .profile-dd__back {
   padding-right: 2px;
@@ -556,9 +570,6 @@
 .profile-dd__channel-icon {
   display: inline-flex;
   flex: none;
-}
-.profile-dd__channel-icon--ok {
-  color: var(--color-dot-online);
 }
 .profile-dd__channel-icon--caution {
   color: var(--color-caution-ink);
@@ -594,15 +605,6 @@
 }
 .profile-dd__channel-reload:hover {
   background: color-mix(in srgb, var(--color-overlay) 6%, transparent);
-}
-
-.profile-dd__channel-enforced {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-text-strong);
 }
 
 .profile-dd__channel-waiting {

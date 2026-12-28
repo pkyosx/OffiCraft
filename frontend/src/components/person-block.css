@@ -29,6 +29,12 @@ button.person-block__avatar:focus-visible {
   gap: 1px;
   min-width: 0;
 }
+.person-block__name-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
 .person-block__name {
   overflow: hidden;
   text-overflow: ellipsis;

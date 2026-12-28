@@ -44,7 +44,7 @@ import { ContentView } from "./ContentView";
 import { DocumentHistoryEntry } from "./DocumentHistoryEntry";
 import { LayersIcon } from "./icons";
 import { EditHistoryIcons } from "./DocHeadIcons";
-import { InfoHint } from "./InfoHint";
+import { TitleWithInfo } from "./InfoHint";
 import "./member-detail.css";
 
 interface InsightCardProps {
@@ -107,8 +107,9 @@ export function InsightCard({ roleKey }: InsightCardProps) {
       <div className={`mp-lessons__head${editing ? " mp-lessons__head--editing" : ""}`}>
         <span className="mp-lessons__title">
           <LayersIcon size={15} className="mp-lessons__icon" />
-          <span className="mp-lessons__title-label">{t.mp.insight}</span>
-          <InfoHint about={t.mp.insight} hint={t.mp.insightShared} />
+          <span className="mp-lessons__title-label">
+            <TitleWithInfo title={t.mp.insight} hint={t.mp.insightShared} />
+          </span>
           {/* 🔴 THE FACTORY STATUS (T-e1e3). Insight now folds against a PER-ROLE
             * file seed, so `text` being non-empty no longer proves a person
             * wrote it: an untouched `assistant` reads the factory wording.

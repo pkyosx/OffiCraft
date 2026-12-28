@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useState, useSyncExternalStore, type FormEvent } from "react";
 import { ApiError, isHttpStatus, serverMessageOf } from "../api/errors";
 import { ASSISTANT_ID } from "../lib/assistant";
 import { AssistantNotice } from "./AssistantNotice";
@@ -15,10 +15,11 @@ import { useChannelStatus } from "../hooks/useChannelStatus";
 import { useMachines } from "../hooks/useMachines";
 import { useMembers } from "../hooks/useMembers";
 import type { ChannelStatusView, Member } from "../types";
-import { InfoHint } from "./InfoHint";
+import { TitleWithInfo } from "./InfoHint";
 import { InstantHint } from "./InstantHint";
 import { legacyMemberHint, unjoinedMachineHint } from "./ChannelMarks";
-import { AlertTriangleIcon, ChevronLeftIcon, CircleCheckIcon, ServerIcon, ShieldIcon, UserIcon } from "./icons";
+import { ChannelStateTag } from "./ChannelStateTag";
+import { AlertTriangleIcon, ChevronLeftIcon, ServerIcon, ShieldIcon, UserIcon } from "./icons";
 import "./profile-dropdown.css";
 
 /** "cannot-join": this browser cannot hold a channel key (no service worker,
@@ -197,6 +198,7 @@ function WaitingNames({ status, members }: { status: ChannelStatusView; members:
 export function ChannelPanel({ onBack }: { onBack: () => void }) {
   const { t, msg } = useI18n();
   const c = t.channel;
+  const aboutId = useId();
   const { status, error, refresh } = useChannelStatus();
   const browser = useBrowserShown();
   const { members, loading: rosterLoading, error: rosterError } = useMembers({ showsUnread: false });
@@ -233,37 +235,40 @@ export function ChannelPanel({ onBack }: { onBack: () => void }) {
 
   const head = (
     <div className="profile-dd__channel-head" data-testid="channel-head">
-      <button type="button" className="profile-dd__back" onClick={onBack}>
-        <ChevronLeftIcon size={16} />
-        <span>{c.menuTitle}</span>
-      </button>
-      {status && browser === "protected" && (
-        <InstantHint
-          hint={c.browserProtected}
-          className="profile-dd__channel-shield"
-          data-testid="channel-browser-protected"
-          role="img"
-          aria-label={c.browserProtected}
-        >
-          <ShieldIcon size={14} />
-        </InstantHint>
-      )}
-      <InfoHint about={c.menuTitle} hint={c.about} />
+      <div className="profile-dd__channel-title">
+        <button type="button" className="profile-dd__back" aria-describedby={aboutId} onClick={onBack}>
+          <ChevronLeftIcon size={16} />
+          <TitleWithInfo title={c.menuTitle} hint={c.about} descriptionId={aboutId} />
+        </button>
+        {status && browser === "protected" && (
+          <InstantHint
+            hint={c.browserProtected}
+            className="profile-dd__channel-shield"
+            data-testid="channel-browser-protected"
+            role="img"
+            aria-label={c.browserProtected}
+          >
+            <ShieldIcon size={14} />
+          </InstantHint>
+        )}
+      </div>
+      {status && !error && <ChannelStateTag status={status} />}
     </div>
+  );
+  const unread = (
+    <>
+      <div className="profile-dd__error">{c.loadFailed}</div>
+      <button type="button" className="profile-dd__submit" onClick={() => void refresh()}>
+        {c.retry}
+      </button>
+    </>
   );
 
   if (!status) {
     return (
       <>
         {head}
-        {error && (
-          <div className="profile-dd__form">
-            <div className="profile-dd__error">{c.loadFailed}</div>
-            <button type="button" className="profile-dd__submit" onClick={() => void refresh()}>
-              {c.retry}
-            </button>
-          </div>
-        )}
+        {error && <div className="profile-dd__form">{unread}</div>}
       </>
     );
   }
@@ -274,6 +279,9 @@ export function ChannelPanel({ onBack }: { onBack: () => void }) {
       {head}
       {askResult !== null && <AssistantNotice text={askResult} onClose={() => setAskResult(null)} />}
       <div className="profile-dd__form profile-dd__channel" data-testid="channel-panel">
+        {/* Added above the rest, not in its place: one failed poll must not
+            empty the password field below. */}
+        {error && unread}
         <div className="profile-dd__hint">{c.summary}</div>
 
         {browser === "needs-reload" && (
@@ -290,15 +298,6 @@ export function ChannelPanel({ onBack }: { onBack: () => void }) {
         )}
 
         {!status.enforce && !status.channelAvailable && <div className="profile-dd__hint">{c.channelDisabled}</div>}
-
-        {status.enforce && (
-          <div className="profile-dd__channel-enforced" data-testid="channel-enforced">
-            <span className="profile-dd__channel-icon profile-dd__channel-icon--ok" aria-hidden="true">
-              <CircleCheckIcon size={14} />
-            </span>
-            {c.enforced}
-          </div>
-        )}
 
         {unmigrated && (
           <div className="profile-dd__channel-waiting" data-testid="channel-waiting">
@@ -325,14 +324,7 @@ export function ChannelPanel({ onBack }: { onBack: () => void }) {
           </div>
         )}
 
-        {ready && browser === "protected" && passwordJoinUnread && (
-          <>
-            <div className="profile-dd__error">{c.loadFailed}</div>
-            <button type="button" className="profile-dd__submit" onClick={() => void refresh()}>
-              {c.retry}
-            </button>
-          </>
-        )}
+        {ready && browser === "protected" && passwordJoinUnread && !error && unread}
 
         {ready && browser === "protected" && passwordJoinDisabled === true && (
           <div className="profile-dd__hint" data-testid="channel-password-join-disabled">

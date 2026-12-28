@@ -401,17 +401,15 @@ export function TaskReplyCard({
             }}
             openLabel={t.replies.messageOpener}
             onOpen={() => setRoute({ page: "office", chatId: askerId })}
-            sub={
-              askerMember && askerMember.kind !== "outsource"
-                ? roleLabel(t, askerMember)
-                : replyCardAskerTask({
-                    t,
-                    worker: askerWorker,
-                    cardTask: card.task,
-                    cardId: replyCardId,
-                    onOpenTask: (taskId) => setRoute({ page: "tasks", taskId }),
-                  })
-            }
+            {...(askerMember && askerMember.kind !== "outsource"
+              ? { sub: roleLabel(t, askerMember) }
+              : replyCardAskerTask({
+                  t,
+                  worker: askerWorker,
+                  cardTask: card.task,
+                  cardId: replyCardId,
+                  onOpenTask: (taskId) => setRoute({ page: "tasks", taskId }),
+                }))}
             testId="reply-card-asker"
             avatarTestId="reply-card-opener"
             nameTestId="reply-card-asker-name"

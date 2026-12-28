@@ -914,7 +914,7 @@ describe("WorkerDetailPanel — identity card matches the worker chat header", (
     expect(untitled.container.textContent).not.toContain("無當前任務");
   });
 
-  it("a worker named after its task shows the open-task icon in place of the number, and it opens the task", async () => {
+  it("a worker named after its task shows the open-task icon right after the name and only the task type under it, and the icon opens the task", async () => {
     __injectMockTaskType({ typeKey: "tm-officraft-dev", displayName: "OffiCraft 開發", purpose: "" });
     __injectMockTask(mkTask({ id: "T-1002", taskNo: "T-1002", title: "查帳單", typeKey: "tm-officraft-dev" }));
     __injectMockOutsourceWorker(
@@ -923,7 +923,12 @@ describe("WorkerDetailPanel — identity card matches the worker chat header", (
     const { findByTestId } = renderOfficeAt("#office/worker/ow-1");
     const line = await findByTestId("worker-detail-task-line-ow-1");
     expect(line.closest(".mp-identity__body")!.textContent).toBe("T-1002OffiCraft 開發查帳單");
-    const open = within(line).getByTestId("worker-detail-task-ow-1");
+    expect(line.textContent).toBe("OffiCraft 開發");
+    const open = await findByTestId("worker-detail-task-ow-1");
+    const name = open.previousElementSibling!;
+    expect(name.textContent).toBe("T-1002");
+    expect(name.getAttribute("data-hint")).toBe("T-1002");
+    expect(open.closest(".mp-identity__line")).not.toBeNull();
     expect(open.getAttribute("aria-label")).toBe("開啟任務詳情");
     expect(open.querySelector("svg")).not.toBeNull();
     fireEvent.click(open);

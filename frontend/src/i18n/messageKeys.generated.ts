@@ -137,6 +137,7 @@ export const MESSAGE_KEYS: readonly string[] = [
   "channel.browserProtected",
   "channel.cancel",
   "channel.channelDisabled",
+  "channel.channelOff",
   "channel.enforceButton",
   "channel.enforceFailed",
   "channel.enforcePasswordPrompt",

@@ -429,10 +429,13 @@ lint-ts: build-frontend-deps
 
 # A raw colour literal outside theme.css is invisible to the theme switch and to
 # user-defined themes — exactly how a new theme sprouts an un-restyled patch.
+# The same scan refuses what puts an icon or Chinese text off the middle of its
+# line: a `normal` line-height, a fixed height on a text field, and a page that
+# places the ⓘ itself.
 lint-css-tokens: build-frontend-deps
 	@$(P) \
 	NPM="$$(oc_npm)"; \
-	echo "[lint-css-tokens] no raw colour literals outside theme.css (T-16a1)"; \
+	echo "[lint-css-tokens] no raw colour literals outside theme.css (T-16a1), nothing that puts text or the ⓘ off centre"; \
 	(cd frontend && "$$NPM" run --silent lint:tokens); \
 	$(DONE)
 

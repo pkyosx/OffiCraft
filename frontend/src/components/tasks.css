@@ -1120,9 +1120,7 @@ button.task-card__status-icon--duplicated {
    shape stays reusable and the dep chip's own diff stays about colour. */
 .task-card__waiting {
   display: flex;
-  /* flex-start, not center: keeps the clock icon pinned to the text's first
-     line rather than floating to the vertical middle of a taller row. */
-  align-items: flex-start;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
   padding: 9px 12px;
@@ -1132,11 +1130,8 @@ button.task-card__status-icon--duplicated {
   color: var(--color-wait-external-text);
   font-size: 12.5px;
 }
-/* The icon must not be squeezed by a long reason, and flex-start would
-   otherwise hang it above the text's leading — nudge it onto the first line. */
 .task-card__waiting > svg {
   flex: none;
-  margin-top: 2px;
 }
 /* ── deps 「等 <task id>」 block (v6) ──
    Extends the ⏱ + rounded tinted shape above — that is already this card's word
@@ -1167,7 +1162,6 @@ button.task-card__waiting--dep {
   /* .task-card__waiting is flex-wrap: wrap for the waiting_external markdown
      column. A dep row has no such column: one line, truncated. */
   flex-wrap: nowrap;
-  align-items: center;
   text-align: left;
   font: inherit;
   font-size: 12.5px;
@@ -1184,14 +1178,6 @@ button.task-card__waiting--dep:focus-visible {
 button.task-card__waiting--dep:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--color-accent-soft);
-}
-/* Icons/label hold their size; only the title gives way. `margin-top: 2px`
-   comes from .task-card__waiting > svg, which nudges the icon onto the first
-   line of a multi-line waiting_external reason. This row is single-line and
-   align-items: center, so that nudge just sits both icons 2px low. */
-.task-card__waiting--dep > svg {
-  flex: none;
-  margin-top: 0;
 }
 /* The dep's OWN status badge, leading the row (T-c21e, owner 2026-07-20:
    「直接在最前面接 label 顯示這些 task 目前的狀態」).
@@ -1861,9 +1847,11 @@ button.task-card__waiting--dep:focus-visible {
    the label takes line 1, the markdown reason line 2, at every width (a
    bare-word reason can only be on line 2 because flex-basis:100% put it there —
    jsdom can't see it, the CT guard can). */
+/* The reason takes a line of its own (flex-basis: 100%), so centring only ever
+ * lines the icon up with the label. */
 .task-step__waiting {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   flex-wrap: wrap;
   gap: 0 5px;
   color: var(--color-text-muted);
@@ -1871,7 +1859,6 @@ button.task-card__waiting--dep:focus-visible {
 }
 .task-step__waiting > svg {
   flex: none;
-  margin-top: 2px;
   color: var(--color-step-waiting-external);
 }
 .task-step__waiting-label {

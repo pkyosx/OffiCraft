@@ -111,13 +111,10 @@ test("keeps every one of the 866 codes in the document, and the last one editabl
 
   // Rows have a real, uniform pitch and the scroll range spans the whole set —
   // measured, because this is the arithmetic the spacers used to fake.
+  // Not offsetTop: it rounds to whole px, and a row can be half a px taller.
   const geom = await list.evaluate((el) => {
-    const rows = el.querySelectorAll<HTMLElement>(".ts-wording-row");
-    return {
-      pitch: rows[1].offsetTop - rows[0].offsetTop,
-      firstTop: rows[0].offsetTop,
-      lastTop: rows[rows.length - 1].offsetTop,
-    };
+    const tops = Array.from(el.querySelectorAll(".ts-wording-row"), (row) => row.getBoundingClientRect().top);
+    return { pitch: tops[1] - tops[0], firstTop: tops[0], lastTop: tops[tops.length - 1] };
   });
   expect(geom.pitch).toBeGreaterThan(0);
   expect(geom.lastTop - geom.firstTop).toBeCloseTo(geom.pitch * (total - 1), -1);

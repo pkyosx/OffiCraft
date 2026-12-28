@@ -247,7 +247,7 @@ describe("OutsourcePanel", () => {
     expect(line.lastElementChild!.textContent).toBe("");
   });
 
-  it("the chat header of a worker named after its task shows the open-task icon in place of the number, and it opens the task", async () => {
+  it("the chat header of a worker named after its task shows the open-task icon right after the name and only the task type under it, and the icon opens the task", async () => {
     __injectMockTask(mkTask({ id: "T-1002", taskNo: "T-1002", typeKey: "review-pr" }));
     __injectMockOutsourceWorker(mkWorker({ id: "ow-named", codename: "T-1002", taskId: "T-1002" }));
 
@@ -255,7 +255,9 @@ describe("OutsourcePanel", () => {
     fireEvent.click(await findByTestId("outsource-row-ow-named"));
     const sub = await findByTestId("outsource-chat-sub");
     expect(sub.textContent).toBe("review-pr");
-    const open = within(sub).getByTestId("outsource-chat-task-ow-named");
+    const open = await findByTestId("outsource-chat-task-ow-named");
+    expect(open.parentElement!.className).toBe("chat__header-name");
+    expect(open.previousElementSibling!.textContent).toBe("T-1002");
     expect(open.getAttribute("aria-label")).toBe("開啟任務詳情");
     expect(open.querySelector("svg")).not.toBeNull();
     fireEvent.click(open);

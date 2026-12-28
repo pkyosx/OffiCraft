@@ -32,7 +32,7 @@ import { MemberCard } from "./MemberCard";
 import { ChatArea } from "./ChatArea";
 import { MemberDetailPanel } from "./MemberDetailPanel";
 import { WorkerDetailPanel } from "./WorkerDetailPanel";
-import { OutsourcePanel, OutsourceTaskLine } from "./OutsourcePanel";
+import { OpenTaskIcon, OutsourcePanel, OutsourceTaskLine } from "./OutsourcePanel";
 import { OfficeSidebarTabs } from "./OfficeSidebarTabs";
 import { OutsourceCapPopover } from "./OutsourceCapPopover";
 import { isInHint } from "./InstantHint";
@@ -57,6 +57,7 @@ type ChatSlotName =
   | "onWake"
   | "jumpToMsgId"
   | "draftSeed"
+  | "headerNameIcon"
   | "headerSub"
   | "headerTaskTitle";
 
@@ -792,6 +793,7 @@ export function OfficePage({
           onWake: undefined,
           jumpToMsgId: route.msgId,
           draftSeed: seedFor(releasedPeer.id),
+          headerNameIcon: undefined,
           headerSub: (
             <span
               className="chat__header-outsource"
@@ -818,6 +820,13 @@ export function OfficePage({
             onWake: () => api.activateMember(workerPeer.id),
             jumpToMsgId: route.msgId,
             draftSeed: seedFor(workerPeer.id),
+            headerNameIcon: (
+              <OpenTaskIcon
+                worker={workerPeer}
+                onOpenTask={(taskId) => setRoute({ page: "tasks", taskId })}
+                idPrefix="outsource-chat"
+              />
+            ),
             headerSub: (
               <span
                 className="chat__header-outsource"
@@ -858,6 +867,7 @@ export function OfficePage({
               jumpToMsgId:
                 selected.id === route.chatId ? route.msgId : undefined,
               draftSeed: seedFor(selected.id),
+              headerNameIcon: undefined,
               headerSub: undefined,
               headerTaskTitle: undefined,
             },

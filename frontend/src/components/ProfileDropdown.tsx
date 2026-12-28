@@ -19,10 +19,11 @@ import {
 import { InlineEdit } from "./InlineEdit";
 import { PasskeysPanel } from "./PasskeysPanel";
 import { ChannelPanel } from "./ChannelPanel";
+import { ChannelStateTag } from "./ChannelStateTag";
 import { useChannelStatusContext } from "../hooks/useChannelStatus";
 import { qrSvg } from "../lib/qrSvg";
 import { ThemeAppearanceDialog, ThemeEntryRow } from "./ThemeAppearanceDialog";
-import { InfoHint, TitleWithInfo } from "./InfoHint";
+import { TitleWithInfo } from "./InfoHint";
 import { Avatar } from "./Avatar";
 import { AvatarSettingsDialog, AvatarSettingsOpenButton } from "./AvatarEditor";
 import "./member-detail.css";
@@ -148,7 +149,7 @@ export function ProfileDropdown({
   // only key" from an unread default tells an owner whose factor IS armed the
   // exact opposite of the truth, on every fresh mount of the menu.
   const [mfaEnrolled, setMfaEnrolled] = useState<boolean | null>(null);
-  const channelStatus = useChannelStatusContext();
+  const { status: channelStatus, error: channelError } = useChannelStatusContext();
   // The ship-dark rollout flag. null = not read yet (same "never fabricate a
   // default" rule as mfaEnrolled): claiming the feature is unavailable when we
   // simply have not asked would hide a button the owner does have.
@@ -513,9 +514,16 @@ export function ProfileDropdown({
             <ChevronRightIcon size={16} className="profile-dd__row-chevron" />
           </button>
 
-          <button type="button" className="profile-dd__row" data-testid="profile-channel-row" aria-labelledby={`${rowsId}-channel`} aria-describedby={`${rowsId}-channel-state`} onClick={() => setView("channel")}>
+          <button type="button" className="profile-dd__row" data-testid="profile-channel-row" aria-labelledby={`${rowsId}-channel`} aria-describedby={channelStatus || channelError ? `${rowsId}-channel-state` : undefined} onClick={() => setView("channel")}>
             <span className="profile-dd__row-icon"><ShieldIcon size={16} /></span>
-            <span className="profile-dd__row-body"><span id={`${rowsId}-channel`} className="profile-dd__row-title">{t.channel.menuTitle}</span><span id={`${rowsId}-channel-state`} className="profile-dd__row-sub">{channelStatus === null ? "" : channelStatus.enforce ? t.channel.enforced : t.channel.notEnforced}</span></span>
+            <span className="profile-dd__row-body profile-dd__row-body--state">
+              <span id={`${rowsId}-channel`} className="profile-dd__row-title">{t.channel.menuTitle}</span>
+              {channelError ? (
+                <span id={`${rowsId}-channel-state`} className="profile-dd__row-sub">{t.channel.loadFailed}</span>
+              ) : (
+                channelStatus && <ChannelStateTag id={`${rowsId}-channel-state`} status={channelStatus} />
+              )}
+            </span>
             <ChevronRightIcon size={16} className="profile-dd__row-chevron" />
           </button>
 
@@ -987,8 +995,7 @@ function RowText({ id, title, hint, sub }: { id: string; title: string; hint?: s
   return (
     <span className="profile-dd__row-body">
       <span className="profile-dd__row-title">
-        <span id={id}>{title}</span>
-        {hint && <InfoHint about={title} hint={hint} descriptionId={`${id}-hint`} />}
+        <TitleWithInfo id={id} title={title} hint={hint} descriptionId={`${id}-hint`} />
       </span>
       {sub && (
         <span id={`${id}-sub`} className="profile-dd__row-sub">

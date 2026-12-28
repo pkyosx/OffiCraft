@@ -33,7 +33,7 @@ import { Avatar } from "./Avatar";
 import { ResumeSummaryCard } from "./ResumeSummaryCard";
 import { PresenceAvatar } from "./PresenceAvatar";
 import { NameWithActivity } from "./MemberActivity";
-import { OutsourceTaskLine } from "./OutsourcePanel";
+import { OpenTaskIcon, OutsourceTaskLine } from "./OutsourcePanel";
 import { CurrentTaskTitle } from "./CurrentTaskTitle";
 import { MemberActionButtons, stopLadderStageOf } from "./MemberActionButtons";
 import { ScheduledMessagesCard } from "./ScheduledMessagesCard";
@@ -498,9 +498,14 @@ export function WorkerDetailPanel({
         <div className="mp-identity__body">
           <div className="mp-identity__line">
             <NameWithActivity activity={worker.activity} presence={worker.presence} testId="worker-detail-identity-activity" layout="group">
-              <span className="outsource-row__codename">
+              <span className="outsource-row__codename" data-hint={worker.codename}>
                 {worker.codename}
               </span>
+              <OpenTaskIcon
+                worker={worker}
+                onOpenTask={() => onOpenTask?.()}
+                idPrefix="worker-detail"
+              />
             </NameWithActivity>
           </div>
           {/* The chat header's lines for this worker, from the same components;

@@ -1,12 +1,14 @@
 // The ⓘ after a title: a tap pins its explanation in a bubble anchored to the
 // icon, inside the viewport, without moving the page; a tap elsewhere closes
 // it; a tap on an ⓘ inside a row never opens the row; Esc inside a dialog
-// closes only the bubble. jsdom has no layout and no real hit-testing, so the
-// anchoring, the overflow and "the icon never wraps alone" live here.
+// closes only the bubble; and the icon is level with the title's letters in
+// Chromium and in WebKit, which place inline boxes differently. jsdom has no
+// layout and no real hit-testing, so all of that lives here.
 import { test, expect } from "@playwright/experimental-ct-react";
 import type { Locator, Page } from "@playwright/test";
 import { InfoHintStory } from "./stories/InfoHintStory";
 import { zh } from "../src/i18n/locales/zh";
+import { paintedOffsets } from "./paintedCentre";
 
 const s = zh.settings;
 
@@ -34,17 +36,16 @@ async function expectAnchored(page: Page, icon: Locator) {
 /** Every ⓘ sits on the same line as the last character of the title before it. */
 async function orphanIcons(page: Page) {
   return page.evaluate(() =>
-    Array.from(document.querySelectorAll<HTMLElement>(".info-hint__glue")).flatMap((box) => {
-      const title = box.firstChild;
-      if (!title || title.nodeType !== Node.TEXT_NODE || !title.textContent) return [];
+    Array.from(document.querySelectorAll<HTMLElement>(".info-hint__title")).flatMap((box) => {
+      const title = box.querySelector(".info-hint__text")!.firstChild as Text;
       const r = document.createRange();
-      r.setStart(title, title.textContent.length - 1);
-      r.setEnd(title, title.textContent.length);
+      r.setStart(title, title.length - 1);
+      r.setEnd(title, title.length);
       const last = r.getBoundingClientRect();
       const icon = box.querySelector(".info-hint")!.getBoundingClientRect();
       const mid = (icon.top + icon.bottom) / 2;
       const beside = icon.left >= last.right - 0.5 && icon.left - last.right <= 8;
-      return mid >= last.top && mid <= last.bottom && beside ? [] : [title.textContent];
+      return mid >= last.top && mid <= last.bottom && beside ? [] : [`${title.textContent} (${box.parentElement!.clientWidth}px, last line ${Math.round(last.right)})`];
     }),
   );
 }
@@ -59,6 +60,39 @@ async function titlesIntoControl(page: Page) {
       return icon && control && sameLine && icon.right > control.left ? [row.querySelector(".param-row__name")!.textContent] : [];
     }),
   );
+}
+
+/** Every drawn ⓘ whose centre is over 0.5px from the middle of a capital letter
+ * of its title. A zero-size inline box stands on the title's baseline, and the
+ * canvas gives the height of an H in the same font, measured large: Chromium on
+ * Linux rounds it to whole pixels. */
+async function offCentreIcons(page: Page) {
+  await page.evaluate(() => document.fonts.ready);
+  return page.evaluate(() => {
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    const icons = Array.from(document.querySelectorAll<HTMLElement>(".info-hint")).filter((el) => el.getClientRects().length > 0);
+    const off = icons.flatMap((icon) => {
+      const title = icon.parentElement!;
+      const probe = document.createElement("span");
+      probe.style.cssText = "display:inline-block;width:0;height:0";
+      title.insertBefore(probe, icon);
+      const baseline = probe.getBoundingClientRect().bottom;
+      const box = icon.querySelector("svg")!.getBoundingClientRect();
+      probe.remove();
+      const cs = getComputedStyle(title);
+      ctx.font = `${cs.fontWeight} 1000px ${cs.fontFamily}`;
+      const capital = (ctx.measureText("H").actualBoundingBoxAscent / 1000) * parseFloat(cs.fontSize);
+      const low = (box.top + box.bottom) / 2 - (baseline - capital / 2);
+      return Math.abs(low) <= 0.5 ? [] : [`${title.closest(".info-hint__title")?.textContent} ${cs.fontSize}: ${low.toFixed(2)}px low`];
+    });
+    return { checked: icons.length, off };
+  });
+}
+
+async function expectIconsCentred(page: Page, atLeast: number) {
+  const { checked, off } = await offCentreIcons(page);
+  expect(checked).toBeGreaterThanOrEqual(atLeast);
+  expect(off).toEqual([]);
 }
 
 async function tapOutside(page: Page) {
@@ -159,3 +193,42 @@ test("a wrapping title keeps its last character and the ⓘ on one line at every
   await expect(page.getByTestId("info-hint").first()).toBeVisible();
   expect(await orphanIcons(page)).toEqual([]);
 });
+
+for (const engine of ["", " @webkit"]) {
+  test.describe(`the ⓘ is level with its title${engine}`, () => {
+    test("as painted, at every font size", async ({ mount, page }) => {
+      await mount(<InfoHintStory mode="sizes" />);
+      await expect(page.getByTestId("info-hint")).toHaveCount(27);
+      const titles = await page.locator(".info-hint__title").all();
+      const painted = await paintedOffsets(
+        page,
+        titles.map((title) => ({ what: "ⓘ", mark: title.locator(".info-hint svg"), text: title.locator(".info-hint__text") })),
+      );
+      // Browsers draw the letters themselves on whole pixels, which alone can be 0.5px.
+      expect(painted).toHaveLength(27);
+      expect(painted.filter((p) => !(Math.abs(p.low) <= 0.6))).toEqual([]);
+    });
+
+    test("in the profile menu and its channel page, where tapping it does not go back", async ({ mount, page }) => {
+      await mount(<InfoHintStory mode="menu" />);
+      await expect(page.getByRole("button", { name: zh.profile.pushContactEmail })).toBeVisible();
+      await expectIconsCentred(page, 1);
+      await page.getByTestId("profile-channel-row").click();
+      const back = page.getByRole("button", { name: zh.channel.menuTitle, exact: true });
+      await expect(back).toHaveAccessibleDescription(zh.channel.about);
+      await expectIconsCentred(page, 1);
+      await back.getByTestId("info-hint").click();
+      await expect(page.getByRole("tooltip")).toHaveText(zh.channel.about);
+      await expect(back).toBeVisible();
+    });
+
+    for (const entry of ["global-context", "security", "params", "advanced"]) {
+      test(`on the settings page ${entry}`, async ({ mount, page }) => {
+        await mount(<InfoHintStory mode="settings" />);
+        await page.getByTestId(`settings-${entry}-entry`).click();
+        await expect(page.getByTestId("info-hint").first()).toBeVisible();
+        await expectIconsCentred(page, 1);
+      });
+    }
+  });
+}

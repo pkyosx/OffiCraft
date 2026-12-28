@@ -5,7 +5,7 @@ import { useEscapeLayer } from "../lib/useEscapeLayer";
 import { SuggestedRepliesEditor } from "./SuggestedRepliesEditor";
 import { CloseIcon } from "./icons";
 import "./chat-groups.css";
-import { InfoHint } from "./InfoHint";
+import { TitleWithInfo } from "./InfoHint";
 import "./suggested-replies.css";
 
 /** One member's chat 建議回覆, opened from the chip that ends the composer's suggestion row. */
@@ -107,10 +107,12 @@ export function ChatSuggestedRepliesDialog({
         <div className="chat-suggested-replies__head">
           <div>
             <h2 className="chat-groups__dialog-title" aria-labelledby={titleId}>
-              <span id={titleId}>
-                {t.chat.suggestedRepliesLabel} · {memberName}
-              </span>
-              <InfoHint about={t.chat.suggestedRepliesLabel} hint={t.chat.suggestedRepliesSub} />
+              <TitleWithInfo
+                id={titleId}
+                title={`${t.chat.suggestedRepliesLabel} · ${memberName}`}
+                about={t.chat.suggestedRepliesLabel}
+                hint={t.chat.suggestedRepliesSub}
+              />
             </h2>
           </div>
           <button

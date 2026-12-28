@@ -70,7 +70,8 @@ import { TaskDueChip, TaskIdChip, TaskPriorityBadge } from "./TaskChips";
 import { effectiveLeadMinutes } from "../lib/dueDate";
 import { TERMINAL_TASK_STATUSES } from "../lib/taskStatus";
 import { CurrentTaskTitle } from "./CurrentTaskTitle";
-import { OutsourceTaskLine } from "./OutsourcePanel";
+import { OpenTaskIcon, OutsourceTaskLine } from "./OutsourcePanel";
+import type { PersonTaskProps } from "./PersonBlock";
 import { taskTypeLabel } from "../lib/taskTypeLabel";
 import type { Dict } from "../i18n/locales/zh";
 import type { OutsourceWorkerView } from "../api/adapter";
@@ -660,11 +661,11 @@ export function ReplyCardTaskRow({
   );
 }
 
-/** The asking OUTSOURCE worker's current task, the second line of the asker
- * block under its 代號. When it is the card's own 相關任務 only its type is
- * drawn: the task itself is already on the card. Built from the office rail's
- * own `OutsourceTaskLine` and `CurrentTaskTitle`, without the presence dot
- * (presence lives in the rail).
+/** The asking OUTSOURCE worker's current task for the asker block: the icon
+ * beside its 代號 and the lines under it. When it is the card's own 相關任務
+ * only its type is drawn: the task itself is already on the card. Built from
+ * the office rail's own `OpenTaskIcon`, `OutsourceTaskLine` and
+ * `CurrentTaskTitle`, without the presence dot (presence lives in the rail).
  *
  * 🔴 NOT `cardTask`: that is the task the CARD is bound to (null on a plain
  * chat ask). This line is the WORKER's, so it shows even on a card bound to
@@ -686,8 +687,8 @@ export function replyCardAskerTask({
   cardTask: ReplyCard["task"] | undefined;
   cardId: string;
   onOpenTask: (taskId: string) => void;
-}): ReactNode {
-  if (!worker) return null;
+}): PersonTaskProps {
+  if (!worker) return {};
   // 🔴 A RELEASED worker has no current task, and its row still CARRIES the
   // old one: release flips the status and leaves task_id alone
   // (`dal_tasks.go` ReleaseWorkerByID), while the per-id read serves released
@@ -707,7 +708,7 @@ export function replyCardAskerTask({
   // reach this surface as a live-looking row, which is precisely the defect
   // this check exists for. An absent status (an older server) falls on the
   // silent side too: not knowing is not evidence of current work.
-  if (worker.status !== "assigned" && worker.status !== "active") return null;
+  if (worker.status !== "assigned" && worker.status !== "active") return {};
   // An empty taskId is the other honest nothing: the worker holds no task, or
   // the server could not resolve the one it holds. `OutsourceTaskLine` always
   // draws its type slot, falling back to 自由代辦 — true on the rail, where a
@@ -721,23 +722,23 @@ export function replyCardAskerTask({
   // above, one field later.
   const bound = Boolean(worker.taskNo);
   if (bound && cardTask && (cardTask.id === worker.taskId || cardTask.id === worker.taskNo))
-    return taskTypeLabel(t, worker.taskTypeKey ?? "", worker.taskTypeName ?? "") || t.tasks.adhoc;
-  return (
-    <div className="reply-card__worker-task">
-      {bound && (
-        <OutsourceTaskLine
-          worker={worker}
-          onOpenTask={onOpenTask}
-          idPrefix={`reply-card-${cardId}`}
+    return {
+      sub: taskTypeLabel(t, worker.taskTypeKey ?? "", worker.taskTypeName ?? "") || t.tasks.adhoc,
+    };
+  const idPrefix = `reply-card-${cardId}`;
+  return {
+    nameIcon: <OpenTaskIcon worker={worker} onOpenTask={onOpenTask} idPrefix={idPrefix} />,
+    sub: (
+      <div className="reply-card__worker-task">
+        {bound && <OutsourceTaskLine worker={worker} onOpenTask={onOpenTask} idPrefix={idPrefix} />}
+        <CurrentTaskTitle
+          title={worker.taskTitle ?? ""}
+          clamp
+          testid={`reply-card-task-title-${cardId}`}
         />
-      )}
-      <CurrentTaskTitle
-        title={worker.taskTitle ?? ""}
-        clamp
-        testid={`reply-card-task-title-${cardId}`}
-      />
-    </div>
-  );
+      </div>
+    ),
+  };
 }
 
 function useDraftQuote(draftKey: string): [string, (quote: string) => void] {

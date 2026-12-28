@@ -5,8 +5,8 @@
 //      head is `flex: none`. Whether it stays inside the card instead of pushing
 //      the head open (or spilling past the card's right edge) is a layout
 //      question; jsdom reports every box at x=0 with no width, so a pill that
-//      breaks the card reads as green there. Mutant: raise .mon-acct__reset's
-//      margin-left to 200px → the "inside the card" assertion reddens.
+//      breaks the card reads as green there. Mutant: raise .mon-acct__cost's
+//      gap to 200px → the "inside the card" assertion reddens.
 //   2. the confirm is position:fixed. Whether it actually COVERS the figure it
 //      is about to destroy — rather than rendering off the visible area — is a
 //      real-browser question.

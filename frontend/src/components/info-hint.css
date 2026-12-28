@@ -1,11 +1,19 @@
 /* The icon sits inline after a title, in the muted text colour; ::after widens
- * the tap target to 24×24 without moving the icon or the hint anchored to it. */
+ * the tap target to 24×24 without moving the icon or the hint anchored to it.
+ * This is the only place that sets its height: the centre of the icon on the
+ * middle of a capital letter, which is also the middle of a CJK character to
+ * within 0.15px. vertical-align leaves the 14px icon's centre 5px above the
+ * baseline and the transform moves it to half a cap height. Doing it all with
+ * vertical-align or top does not work: browsers round those to whole pixels,
+ * up to 0.8px off. The em line is for browsers without the cap unit. */
 .info-hint {
   position: relative;
   display: inline-flex;
   align-items: center;
-  margin-left: 4px;
+  margin-left: -14px;
   vertical-align: -2px;
+  transform: translateY(calc(5px - 0.35em));
+  transform: translateY(calc(5px - 0.5cap));
   color: var(--color-text-muted);
   font-weight: 400;
   cursor: help;
@@ -28,6 +36,9 @@
   outline-offset: 1px;
 }
 
-.info-hint__glue {
-  white-space: nowrap;
+/* The room for the icon (4px gap + 14px) belongs to the title's last word, and
+ * the icon's negative margin draws it there and leaves it no width of its own,
+ * so the browser never has a reason to move the icon to the next line. */
+.info-hint__text {
+  padding-right: 18px;
 }

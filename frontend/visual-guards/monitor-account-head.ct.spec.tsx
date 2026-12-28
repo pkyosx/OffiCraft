@@ -59,7 +59,7 @@ async function measureHead(page: Page) {
     const name = document.querySelector(".mon-acct__name")!;
     const pencil = document.querySelector(".mon-acct__id .inline-edit__iconbtn")!;
     const detail = document.querySelector(".mon-acct__detailbtn")!;
-    const reset = document.querySelector(".mon-acct__reset")!;
+    const reset = document.querySelector(".mon-acct__cost .mp-cost-reset")!;
     const costEl = document.querySelector(".mon-acct__cost")!;
     const figure = document.createRange();
     figure.setStartBefore(costEl.firstChild!);

@@ -12,7 +12,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { useState } from "react";
-import { render, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, render, fireEvent, waitFor, within } from "@testing-library/react";
 import type { LoadableSeasonalWindow } from "../lib/seasonalTheme";
 import { I18nProvider } from "../i18n";
 import { zh } from "../i18n/locales/zh";
@@ -21,7 +21,8 @@ import { ProfileDropdown } from "./ProfileDropdown";
 import { infoHintText } from "../test/infoHint";
 import { __resetMock, __setMockNoAppearance } from "../api/mock";
 import { api } from "../api";
-import { ChannelStatusProvider, resetChannelStatusForTest } from "../hooks/useChannelStatus";
+import type { ChannelStatusView } from "../types";
+import { ChannelStatusProvider, refreshChannelStatus, resetChannelStatusForTest } from "../hooks/useChannelStatus";
 
 const seasonalWindows = vi.hoisted(() => [] as LoadableSeasonalWindow[]);
 vi.mock("../lib/seasonalTheme", () => ({ SEASONAL_WINDOWS: seasonalWindows }));
@@ -258,30 +259,60 @@ describe("ProfileDropdown · channel encryption", () => {
       </I18nProvider>,
     );
   }
-  const row = (utils: ReturnType<typeof render>) => {
-    const el = utils.getByTestId("profile-channel-row");
-    return [el.querySelector(".profile-dd__row-title")?.textContent, el.querySelector(".profile-dd__row-sub")?.textContent];
+  /** The row's drawn text and the state a screen reader reads after its name. */
+  const row = (utils: ReturnType<typeof render>, name = "通道加密") => {
+    const el = utils.getByRole("button", { name });
+    const describedBy = el.getAttribute("aria-describedby");
+    return [el.textContent, describedBy && document.getElementById(describedBy)!.textContent];
   };
+  const STATUS: ChannelStatusView = {
+    enforce: false, channelAvailable: true, migrationComplete: true, unmigratedMachines: [], unmigratedMembers: [], machines: {}, legacyMemberIds: [], autoEnforcePending: false,
+  };
+  const OFF = { channelAvailable: false, migrationComplete: false };
 
   it.each([
-    ["zh", false, ["通道加密", "尚未強制加密"]],
-    ["zh", true, ["通道加密", "已強制加密"]],
-    ["en", false, ["Channel encryption", "Not enforced"]],
-    ["en", true, ["Channel encryption", "Encryption enforced"]],
-  ] as const)("in %s the row on the first level says whether encryption is enforced (%s)", async (language, enforce, want) => {
-    vi.spyOn(api, "getChannelStatus").mockResolvedValue({
-      enforce, channelAvailable: true, migrationComplete: true, unmigratedMachines: [], unmigratedMembers: [], machines: {}, legacyMemberIds: [], autoEnforcePending: false,
-    });
+    ["zh", "通道加密", { enforce: true }, "已強制加密", "set-badge set-badge--on"],
+    ["zh", "通道加密", { enforce: false }, "尚未強制加密", "set-badge set-badge--blocked"],
+    ["zh", "通道加密", OFF, "沒有啟用", "set-badge"],
+    ["en", "Channel encryption", { enforce: true }, "Encryption enforced", "set-badge set-badge--on"],
+    ["en", "Channel encryption", { enforce: false }, "Not enforced", "set-badge set-badge--blocked"],
+    ["en", "Channel encryption", OFF, "Disabled", "set-badge"],
+  ] as const)("in %s, %s with %o is tagged %s in the menu and on its page", async (language, title, status, text, look) => {
+    vi.spyOn(api, "getChannelStatus").mockResolvedValue({ ...STATUS, ...status });
     const utils = renderWithStatus(language);
-    await waitFor(() => expect(row(utils)).toEqual(want));
-    expect(utils.getByRole("button", { name: want[0], description: want[1] })).toBeTruthy();
+    await waitFor(() => expect(row(utils, title)).toEqual([`${title}${text}`, text]));
+    expect(utils.getByTestId("channel-state").className).toBe(look);
+
+    fireEvent.click(utils.getByTestId("profile-channel-row"));
+    expect(await utils.findByTestId("channel-panel")).toBeTruthy();
+    const onPage = within(utils.getByTestId("channel-head")).getByTestId("channel-state");
+    expect([onPage.textContent, onPage.className]).toEqual([text, look]);
   });
 
-  it("the status cannot be read: the row has no state", async () => {
-    const read = vi.spyOn(api, "getChannelStatus").mockRejectedValue(new Error("down"));
+  it("before the first read has answered, the row is its title alone", async () => {
+    const read = vi.spyOn(api, "getChannelStatus").mockReturnValue(new Promise(() => {}));
     const utils = renderWithStatus();
     await waitFor(() => expect(read).toHaveBeenCalled());
-    expect(row(utils)).toEqual(["通道加密", ""]);
+    expect(row(utils)).toEqual(["通道加密", null]);
+  });
+
+  it.each([
+    ["zh", "通道加密", "讀取失敗"],
+    ["en", "Channel encryption", "Could not load"],
+  ] as const)("in %s, a status that cannot be read says so in muted text, until a read succeeds, and again when a later one fails", async (language, title, text) => {
+    const read = vi.spyOn(api, "getChannelStatus").mockRejectedValue(new Error("down"));
+    const utils = renderWithStatus(language);
+    await waitFor(() => expect(row(utils, title)).toEqual([`${title}${text}`, text]));
+    expect(utils.getByText(text).className).toBe("profile-dd__row-sub");
+
+    read.mockResolvedValue({ ...STATUS, enforce: true });
+    await act(() => refreshChannelStatus());
+    expect(utils.getByTestId("channel-state").className).toBe("set-badge set-badge--on");
+
+    read.mockRejectedValue(new Error("down"));
+    await act(() => refreshChannelStatus());
+    expect(row(utils, title)).toEqual([`${title}${text}`, text]);
+    expect(utils.getByText(text).className).toBe("profile-dd__row-sub");
   });
 
   it("the row opens the channel's page, whose Back returns to the first level", async () => {
@@ -289,7 +320,7 @@ describe("ProfileDropdown · channel encryption", () => {
     fireEvent.click(utils.getByTestId("profile-channel-row"));
     expect(await utils.findByTestId("channel-panel")).toBeTruthy();
     const back = utils.container.querySelector<HTMLElement>(".profile-dd__back")!;
-    expect(back.textContent).toBe("通道加密");
+    expect(utils.getByRole("button", { name: "通道加密" })).toBe(back);
     fireEvent.click(back);
     expect(utils.container.querySelector(".profile-dd__back")).toBeNull();
     expect(utils.getByText("偏好設定")).toBeTruthy();

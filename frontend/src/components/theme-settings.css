@@ -499,6 +499,10 @@
   flex: 0 0 8.5em;
   width: auto;
 }
+/* A browser draws a time field taller than a menu of the same class. */
+.ts-schedule-row > .ts-input {
+  align-self: stretch;
+}
 .ts-schedule-row > select {
   flex: 1 1 auto;
   min-width: 0;

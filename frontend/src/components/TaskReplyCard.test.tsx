@@ -11,7 +11,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, fireEvent, waitFor, act, within, screen } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { TaskReplyCard } from "./TaskReplyCard";
-import type { ReplyCard } from "../api/adapter";
+import type { OutsourceWorkerView, ReplyCard } from "../api/adapter";
 import type { Member } from "../types";
 import { api } from "../api";
 import {
@@ -309,6 +309,33 @@ describe("TaskReplyCard", () => {
 
     fireEvent.click(asker.querySelector('[data-testid="reply-card-opener"]')!);
     expect(window.location.hash).toBe("#office/chat/mira");
+  });
+
+  it("an outsource asker named after a task other than the card's has the open-task icon right after the name, and it opens that task", async () => {
+    __injectMockReplyCard(mkCard({ from: "ow-named" }));
+    const worker = {
+      id: "ow-named",
+      codename: "T-1002",
+      status: "active",
+      taskId: "T-1002",
+      taskNo: "T-1002",
+      taskTitle: "查帳單",
+      taskTypeName: "OffiCraft · 開發",
+    } as unknown as OutsourceWorkerView;
+    const { findByTestId } = render(
+      <I18nProvider>
+        <ReplyCardsProvider>
+          <TaskReplyCard replyCardId="rc-1" workers={[worker]} />
+        </ReplyCardsProvider>
+      </I18nProvider>
+    );
+    const open = await findByTestId("reply-card-rc-1-task-ow-named");
+    expect(open.previousElementSibling).toBe(await findByTestId("reply-card-asker-name"));
+    expect((await findByTestId("reply-card-asker")).querySelector(".person-block__sub")!.textContent).toBe(
+      "OffiCraft · 開發查帳單",
+    );
+    fireEvent.click(open);
+    expect(window.location.hash).toBe("#tasks/T-1002");
   });
 
   it("a reply typed into an open card is still in its answer box after the card is collapsed and opened again", async () => {

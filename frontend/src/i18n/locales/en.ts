@@ -1278,6 +1278,7 @@ export const en: Dict = {
     askNotNeeded: "Everything is already on the encrypted channel; no help is needed.",
     askNoAssistant: "There is no assistant on the roster, so nothing was sent.",
     noAssistantOnRoster: "There is no assistant on the roster.",
+    channelOff: "Disabled",
     channelDisabled: "The encrypted channel is disabled on this server (no identity key).",
     notViaChannelCannotEnforce: "Enforce encryption from a browser that uses the encrypted channel.",
     enforcePasswordPrompt: "Enter your password again to turn on enforced encryption.",
