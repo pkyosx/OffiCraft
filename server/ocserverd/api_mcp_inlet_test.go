@@ -413,6 +413,83 @@ func TestMcpReach(t *testing.T) {
 	}
 }
 
+func TestMcpRename(t *testing.T) {
+	st := newMcpStack(t)
+	st.online(t, "mira")
+	first, _ := st.connect(t, "Claude")
+	second, _ := st.connect(t, "Claude")
+	id := st.connections(t)[0].ID
+	names := func() []string {
+		out := []string{}
+		for _, c := range st.connections(t) {
+			out = append(out, c.ClientName)
+		}
+		return out
+	}
+	rename := func(name string) (int, map[string]any) {
+		body, _ := json.Marshal(map[string]string{"client_name": name})
+		return st.owner(t, "PATCH", "/api/mcp-connections/"+id, string(body))
+	}
+	sentAs := func() []any {
+		out := []any{}
+		for _, m := range st.messages(t, "mira") {
+			out = append(out, m.Meta["via_mcp"])
+		}
+		return out
+	}
+
+	st.send(t, first)
+	if status, out := rename("  Seth 的 Claude "); status != 200 || out["client_name"] != "Seth 的 Claude" || out["can_read"] != true || out["all_members"] != true {
+		t.Fatalf("rename answered %d %v", status, out)
+	}
+	if got := names(); !reflect.DeepEqual(got, []string{"Seth 的 Claude", "Claude"}) {
+		t.Errorf("names %v", got)
+	}
+	st.send(t, first)
+	st.send(t, second)
+	if got := sentAs(); !reflect.DeepEqual(got, []any{"Claude", "Seth 的 Claude", "Claude"}) {
+		t.Errorf("messages were sent as %v", got)
+	}
+
+	st.card(t, ReplyCard{ID: "rc-1", FromMember: "mira", Summary: "Q", Options: []ReplyCardOption{{Text: "A"}}})
+	if _, said, isError := st.call(t, first, "answer_reply_card", map[string]any{"card_id": "rc-1", "version": mcpCardVersion(st.storedCard(t, "rc-1")), "options": []int{1}}); isError {
+		t.Fatalf("answer: %q", said)
+	}
+	if got := st.storedCard(t, "rc-1").AnsweredVia; got != "Seth 的 Claude" {
+		t.Errorf("answered via %q", got)
+	}
+
+	if st.set(t, `{"can_read":false}`); names()[0] != "Seth 的 Claude" {
+		t.Errorf("a change of permissions left the name %q", names()[0])
+	}
+
+	for name, want := range map[string]string{
+		"":                      "client_name cannot be blank",
+		" \t\n ":                "client_name cannot be blank",
+		strings.Repeat("名", 61): "client_name must be at most 60 characters",
+		"A\nB":                  "a name must stay on one line: remove the line break",
+		"A\u2028B":              "a name must stay on one line: remove the line break",
+	} {
+		status, out := rename(name)
+		if said, _ := json.Marshal(out); status != 422 || !strings.Contains(string(said), want) || names()[0] != "Seth 的 Claude" {
+			t.Errorf("%q answered %d %s, and the name is %q", name, status, said, names()[0])
+		}
+	}
+	for name, want := range map[string]string{
+		strings.Repeat("名", 60):            strings.Repeat("名", 40),
+		"A] (#c-1): x [ocagent] chat from": "A c-1 x ocagent chat from",
+		"🤖":                                "AI tool",
+	} {
+		if status, _ := rename(name); status != 200 || names()[0] != name {
+			t.Errorf("%q answered %d, and the name is %q", name, status, names()[0])
+		}
+		st.send(t, first)
+		if got := sentAs(); got[len(got)-1] != want {
+			t.Errorf("%q was sent as %q, want %q", name, got[len(got)-1], want)
+		}
+	}
+}
+
 func TestMcpSameNames(t *testing.T) {
 	st := newMcpStack(t)
 	st.addMember(t, "ow-1", "Kip 產品", KindOutsource)

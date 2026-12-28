@@ -1777,7 +1777,7 @@ export interface WebhookEndpoint {
 /** One AI tool the owner allowed (view model of `McpConnectionDTO`). */
 export interface McpConnection {
   id: string;
-  /** What the tool calls itself; may be "". */
+  /** The owner's name for it, or what the tool calls itself; may be "", and two may share one. */
   clientName: string;
   canRead: boolean;
   canWrite: boolean;
@@ -1801,6 +1801,7 @@ export type McpWritable = "chat" | "reply_cards";
 
 /** What the owner changes about one connection; a field left out stays. */
 export interface McpConnectionChange {
+  clientName?: string;
   canRead?: boolean;
   canWrite?: boolean;
   allMembers?: boolean;
@@ -2413,7 +2414,7 @@ export interface Api {
   ): Promise<WebhookEndpoint>;
   /** The AI tools the owner allowed, oldest first (`GET /api/mcp-connections`). */
   listMcpConnections(): Promise<McpConnection[]>;
-  /** Change what one may do, from its next call (`PATCH
+  /** Rename one, or change what it may do, from its next call (`PATCH
    * /api/mcp-connections/{id}`, owner only). */
   updateMcpConnection(
     connectionId: string,

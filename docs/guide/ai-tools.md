@@ -1,18 +1,26 @@
-# Talk to members from the Claude app (Connect via MCP)
+# Talk to members from an AI tool such as Claude (Connect via MCP)
 
-This page explains how to connect an AI tool such as the Claude app to OffiCraft, what you can do through it, and where your words travel.
+This page explains how to connect an AI tool to OffiCraft, what you can do through it, and where your words travel.
 
-Once it is connected, you can talk to a member from Claude by voice or by typing: "Put me through to Mira", then say what you want. Claude passes your words on, waits for the reply, and tells you what the member said. You can also ask "Which reply cards are waiting for me?" and go through the cards of all members in one conversation. MCP is the standard way for AI tools to use other services.
+MCP is the standard way for AI tools to use other services, so any AI tool that supports MCP and can sign in with OAuth should be able to connect. This page uses Claude as the example; in another tool the names of the buttons differ, but what you do in OffiCraft is the same.
+
+Once it is connected, you can talk to a member from Claude by voice or by typing: "Put me through to Mira", then say what you want. Claude passes your words on, waits for the reply, and tells you what the member said. You can also ask "Which reply cards are waiting for me?" and go through the cards of all members in one conversation.
 
 ## Connecting
 
-First make sure the console has a public HTTPS address: Claude connects from its own servers, so it cannot reach `localhost` or a private network. If you have no such address yet, see [Use it on your phone](mobile.md).
+First make sure the console has a public HTTPS address: tools such as Claude connect from their own servers, so they cannot reach `localhost` or a private network. If you have no such address yet, see [Use it on your phone](mobile.md).
 
 1. Open the console through that address, go to "Settings › Connect to OffiCraft via MCP", and press "Copy URL".
 2. In Claude, add a custom connector and paste the URL. If Claude asks how to sign in, choose OAuth. On a Team or Enterprise plan, an administrator of the organization has to add the connector.
 3. Press "Connect" in Claude. An OffiCraft page opens; sign in if it asks you to, check what it lists, and press "Allow".
 
 The URL holds no key, so there is nothing secret to copy. The connection then appears under "Connected tools". Start a new conversation in Claude after connecting.
+
+## Naming a connection
+
+A connection starts with the name the tool gives itself, so two of them can both be called "Claude". Press the pencil beside the name on the tool's card to give each its own name, such as "Seth's Claude". The card also shows when it was connected, which helps you tell them apart.
+
+What the tool sends from then on carries the new name; earlier messages and answers keep the old one. In messages and answers a name is cut after 40 characters, and symbols such as brackets and emoji are left out.
 
 ## What a connected tool may do
 
@@ -58,7 +66,7 @@ In OffiCraft only, on the Ask page:
 
 ## Disconnecting
 
-Press "Disconnect" on the tool's card. It stops working at once, including a reply it is waiting for. Removing the connector in Claude alone leaves the connection in OffiCraft, so disconnect it here too. To use it again, press "Connect" in Claude and allow it once more; that makes a new connection with the settings of a new one.
+Press "Disconnect" on the tool's card. It stops working at once, including a reply it is waiting for. Removing the connector in Claude alone leaves the connection in OffiCraft, so disconnect it here too. To use it again, press "Connect" in Claude and allow it once more; that makes a new connection with the settings of a new one, under the name the tool gives itself.
 
 ## Related pages
 

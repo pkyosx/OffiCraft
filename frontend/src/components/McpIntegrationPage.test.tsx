@@ -44,7 +44,7 @@ it("gives the URL to copy, with how to use it behind the ⓘ", async () => {
   expect(screen.getByText(url).closest(".param-card")?.textContent).toBe(`${url}複製網址`);
   fireEvent.click(screen.getByRole("img", { name: "關於 連接網址" }));
   expect(screen.getByRole("tooltip").textContent).toBe(
-    "加到 Claude 這類 AI 工具的連接器，登入方式選 OAuth，再回到 OffiCraft 按「允許」。網址不含鑰匙。",
+    "加到支援 MCP 的 AI 工具（例如 Claude）的連接器，登入方式選 OAuth，再回到 OffiCraft 按「允許」。網址不含鑰匙。",
   );
   fireEvent.click(screen.getByRole("button", { name: "複製網址" }));
   expect(await screen.findByRole("button", { name: "已複製" })).toBeTruthy();
@@ -117,6 +117,44 @@ it("a change that was not saved says so and stays as it was", async () => {
   fireEvent.click(card.getByRole("checkbox", { name: /^讀取/ }));
   expect(await screen.findByText("沒有存好，請再試一次。")).toBeTruthy();
   expect(on(card.getByRole("checkbox", { name: /^讀取/ }))).toBe(false);
+});
+
+it("renames one connection and leaves another of the same name alone", async () => {
+  vi.spyOn(api, "listMcpConnections").mockResolvedValue([tool, { ...tool, id: "mc-2" }]);
+  const update = vi.spyOn(api, "updateMcpConnection").mockResolvedValue({ ...tool, clientName: "Seth 的 Claude" });
+  const card = await openPage();
+  fireEvent.click(card.getByRole("button", { name: "改名" }));
+  fireEvent.change(card.getByRole("textbox", { name: "改名" }), { target: { value: " Seth 的 Claude " } });
+  fireEvent.mouseDown(card.getByRole("button", { name: "套用" }));
+  expect(await card.findByText("Seth 的 Claude")).toBeTruthy();
+  expect(update.mock.calls).toEqual([["mc-1", { clientName: "Seth 的 Claude" }]]);
+  expect(within(screen.getByTestId("ai-tool-mc-2")).getByText("Claude")).toBeTruthy();
+});
+
+it("a name that was not saved says so and keeps what was typed", async () => {
+  vi.spyOn(api, "updateMcpConnection").mockRejectedValue(new Error("x"));
+  const card = await openPage();
+  fireEvent.click(card.getByRole("button", { name: "改名" }));
+  fireEvent.change(card.getByRole("textbox", { name: "改名" }), { target: { value: "Seth" } });
+  fireEvent.mouseDown(card.getByRole("button", { name: "套用" }));
+  expect(await screen.findByText("沒有存好，請再試一次。")).toBeTruthy();
+  expect((card.getByRole("textbox", { name: "改名" }) as HTMLInputElement).value).toBe("Seth");
+});
+
+it("a tool that gave no name can be named", async () => {
+  vi.spyOn(api, "listMcpConnections").mockResolvedValue([{ ...tool, clientName: "" }]);
+  const card = await openPage();
+  expect(card.getByText("未命名的工具")).toBeTruthy();
+  fireEvent.click(card.getByRole("button", { name: "改名" }));
+  expect((card.getByRole("textbox", { name: "改名" }) as HTMLInputElement).value).toBe("");
+});
+
+it("shows when it was connected and last used", async () => {
+  const at = (hour: number) => new Date(2020, 0, 2, hour, 5).getTime() / 1000;
+  vi.spyOn(api, "listMcpConnections").mockResolvedValue([{ ...tool, createdTs: at(9), lastUsedTs: at(10) }]);
+  const card = await openPage();
+  expect(card.getByText("連接於 2020/1/2 09:05")).toBeTruthy();
+  expect(card.getByText("上次使用 2020/1/2 10:05")).toBeTruthy();
 });
 
 it("disconnects a tool", async () => {

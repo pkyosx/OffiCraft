@@ -15140,7 +15140,7 @@
           "client_name": {
             "title": "Client Name",
             "type": "string",
-            "description": "The name the tool gave itself; may be empty."
+            "description": "The name the owner gave this connection, or the one the tool gave itself; may be empty. Names may repeat."
           },
           "created_ts": {
             "title": "Created Ts",
@@ -15340,6 +15340,18 @@
         "additionalProperties": false,
         "description": "What the owner changes about one connection; a field left out stays.",
         "properties": {
+          "client_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Name",
+            "description": "Renames this connection only, for what it sends from now on; trimmed, one line, 1 to 60 characters."
+          },
           "member_ids": {
             "anyOf": [
               {
@@ -32158,8 +32170,8 @@
         }
       },
       "patch": {
-        "summary": "Change what one AI tool may do.",
-        "description": "- Owner only. Applies from the tool's next call: every call reads the connection again.\n- 404 if the connection is absent; 422 when `member_ids` names someone who is not a current staff member.",
+        "summary": "Rename one AI tool, or change what it may do.",
+        "description": "- Owner only. Applies from the tool's next call: every call reads the connection again.\n- 404 if the connection is absent; 422 when `client_name` is blank, longer than 60 characters or not on one line, or when `member_ids` names someone who is not a current staff member.",
         "operationId": "handle_update_mcp_connection_api_mcp_connections__connection_id__patch",
         "parameters": [
           {

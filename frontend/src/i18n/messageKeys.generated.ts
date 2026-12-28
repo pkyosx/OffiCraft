@@ -51,6 +51,8 @@ export const MESSAGE_KEYS: readonly string[] = [
   "aiTools.loadError",
   "aiTools.noMembers",
   "aiTools.read",
+  "aiTools.rename",
+  "aiTools.renamePlaceholder",
   "aiTools.saveError",
   "aiTools.title",
   "aiTools.write",

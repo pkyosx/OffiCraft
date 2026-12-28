@@ -74,6 +74,7 @@ func (d *DAL) InsertMcpConnection(c McpConnection) error {
 
 // McpConnectionChange is what the owner changes; nil keeps what is stored.
 type McpConnectionChange struct {
+	ClientName                            *string
 	Read, Write, AllMembers, AllOutsource *bool
 	PickedStaff                           *[]string
 }
@@ -91,8 +92,11 @@ func (d *DAL) UpdateMcpConnection(id string, change McpConnectionChange) (saved 
 				*to = *from
 			}
 		}
-		if _, err := tx.Exec(`UPDATE ai_tool_connection SET can_read = ?, can_write = ?, all_members = ?, all_outsource = ? WHERE id = ?`,
-			c.Read, c.Write, c.AllMembers, c.AllOutsource, id); err != nil {
+		if change.ClientName != nil {
+			c.ClientName = *change.ClientName
+		}
+		if _, err := tx.Exec(`UPDATE ai_tool_connection SET client_name = ?, can_read = ?, can_write = ?, all_members = ?, all_outsource = ? WHERE id = ?`,
+			c.ClientName, c.Read, c.Write, c.AllMembers, c.AllOutsource, id); err != nil {
 			return err
 		}
 		if change.PickedStaff != nil {
