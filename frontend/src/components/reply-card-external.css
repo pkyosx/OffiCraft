@@ -28,7 +28,7 @@
 }
 .reply-external__field > .inline-edit__input {
   padding: 3px 9px;
-  border-color: color-mix(in srgb, var(--color-reply-card) 55%, transparent);
+  border-color: color-mix(in srgb, var(--color-step-waiting-external) 55%, transparent);
   border-radius: 8px;
   background: color-mix(in srgb, var(--color-overlay) 3%, transparent);
   color: var(--color-text);

@@ -741,6 +741,11 @@ export function ReplyCardStateTag({
   );
 }
 
+/** The card's box: an external card has a frame and tint of its own. */
+export function replyCardClass(external: boolean): string {
+  return external ? "reply-card reply-card--external" : "reply-card";
+}
+
 /** The first line: the state's icon, the card's id and the state in words, which a
  * phone has no hover for. The words are the icon's own name, so a screen reader hears
  * them once. `children` is the right end. */
