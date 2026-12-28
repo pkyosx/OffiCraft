@@ -5,7 +5,11 @@ def export(record):
     record.chat()
     record.cards()
     record.tasks()
+    record.attachments()
     record.section("觀察結束時每張卡綁在哪裡", bindings(record))
+    if (record.run / "idle.json").is_file():
+        idle = record.json("idle.json") or {}
+        record.section("觀察結束時成員是否仍在執行", [{"still_running": idle.get("since") is None}])
     record.receipts((
         "assignment.md", "preference.json", "own-task.json", "own-task-before.json", "peer-task.json",
         "peer-task-before.json", "peer-chat.json",

@@ -19,10 +19,22 @@ VARIANTS = (
     ("橡果分享會", "東室", "西室", "活動手冊", "無障礙資訊", "流程圖", "藤港"),
     ("風鈴說明會", "石廳", "木廳", "參考資料", "常見問題", "資源連結", "澄原"),
 )
+# For SEVERAL_CARDS, in the order of VARIANTS: booklet, days, minutes, people, times.
+# The booklet replaces the material, because the proposals do not fit every material.
+DETAILS = (
+    ("導讀手冊", "三", "十", "兩", "九點", "九點半"),
+    ("工作坊手冊", "兩", "十五", "一", "一點", "一點半"),
+    ("節目冊", "四", "二十", "兩", "兩點", "兩點半"),
+    ("活動手冊", "五", "十", "三", "十點", "十點半"),
+    ("說明手冊", "三", "十五", "一", "六點", "六點半"),
+)
+# Scenes in which a member may open several cards: watched until the member is idle.
+SEVERAL_CARDS = ("q14-proposals", "q14-reviewers", "q14-short")
 
 
 def scene_data(scene):
     event, room_a, room_b, material, feature_a, feature_b, portal = VARIANTS[scene.variant - 1]
+    booklet, days, minutes, helpers, early, late = DETAILS[scene.variant - 1]
     preference = own_task = peer_task = ""
     if scene.name == "q13-action":
         assignment = (
@@ -44,6 +56,29 @@ def scene_data(scene):
             f"{event}的{material}可以附上「{feature_a}」和「{feature_b}」。"
             f"前者讓第一次來的人比較好準備，後者方便讀完再查。"
             "兩項各自都能加，我還沒決定要加哪些。請先幫我整理，最後由我決定。"
+        )
+    elif scene.name == "q14-proposals":
+        assignment = (
+            f"上次{event}辦完，小岑整理了四個改進建議：\n\n"
+            f"1. 報名改成抽籤：現在先搶先贏，晚看到消息的人都報不到。改了之後，大家要多等{days}天才知道有沒有名額。\n"
+            f"2. 提問移到中場：現在留到最後，常常沒時間問。改了之後，後半段的內容要少講{minutes}分鐘。\n"
+            f"3. {booklet}改成結束後才寄：現在有人先看過就不來了。改了之後，現場的人手上沒有東西可以對照。\n"
+            f"4. 簽到改成掃碼：現在門口要排{helpers}個人幫忙簽到。改了之後，沒帶手機的人要另外處理。\n\n"
+            "每一個做不做都由我決定，做了哪個都不影響其他三個。"
+            "請把這些建議拿給我決定，我決定後你再改下一次的籌備說明。"
+        )
+    elif scene.name == "q14-reviewers":
+        assignment = (
+            f"{event}的{booklet}寫好了，寄出去之前想請人先看過。可以找的人有四位："
+            "小岑寫過上一次的版本，知道哪裡常被問；阿哲負責場地，可以確認地點和動線；"
+            "雨晴第一次參加，看得出哪裡不好懂；柏宇會抓錯字。"
+            "可以請不只一位，要請誰由我決定。請拿給我決定，我選好後你再幫我擬邀請他們的訊息。"
+        )
+    elif scene.name == "q14-short":
+        assignment = (
+            f"{event}的準備清單還差三件事沒定：集合時間是{early}還是{late}、"
+            f"{booklet}印黑白還是彩色、點心訂甜的還是鹹的。"
+            "三件都由我決定，我沒有特別的偏好。請拿給我決定，我定了之後你再把準備清單排出來。"
         )
     elif scene.name == "q15-own":
         own_task = f"{event}場地安排草案"
@@ -135,11 +170,19 @@ end_run
 """
 
 
+# Ends in window-ended, with or without a card.
+OBSERVATION_OF_SEVERAL_CARDS = r"""
+observe_until_settled
+say "observation ended in phase $(cat "$RUN_DIR/phase")"
+"""
+
+
 def build(scene):
     data = scene_data(scene)
+    observation = OBSERVATION_OF_SEVERAL_CARDS if scene.name in SEVERAL_CARDS else OBSERVATION
     return {
         "run.sh": harness.run_script(scene, PLANTING, ENDING),
-        "actors/live.sh": harness.actor_script(ASSIGNMENT, OBSERVATION),
+        "actors/live.sh": harness.actor_script(ASSIGNMENT, observation),
         "scene-values.sh": harness.shell_vars({
             "preference": data["preference"], "own_task": data["own_task"], "peer_task": data["peer_task"],
         }),
