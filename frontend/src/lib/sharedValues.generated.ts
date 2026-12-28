@@ -21,6 +21,10 @@ export const CHAT_BODY_MAX_CHARS = 4000;
 /** chatAttachmentsMaxCount (server/ocserverd/api_chat.go), per message or card. */
 export const CHAT_ATTACHMENTS_MAX_COUNT = 10;
 
+/** attachmentActionIDsMaxCount (server/ocserverd/api_attachments.go), per delete,
+ * restore or uses call. */
+export const ATTACHMENT_ACTION_IDS_MAX_COUNT = 100;
+
 /** shortLabelMaxChars (server/ocserverd/api_chat.go), in code points. */
 export const SHORT_LABEL_MAX_CHARS = 128;
 

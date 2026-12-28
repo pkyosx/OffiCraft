@@ -4,7 +4,7 @@
 // question-side attachments never become a third copy-paste. Class knobs keep
 // each call site's EXISTING markup/classes byte-identical.
 //
-// EVERY item — image thumbnail and non-image chip alike — opens the SAME
+// EVERY item that is not deleted — image thumbnail and non-image chip alike — opens the SAME
 // MarkdownPreviewOverlay. The strip owns that state; callers do not pass an
 // image-open callback and cannot route images anywhere else. Before T-f014 the
 // image branch nominally deferred to a caller-owned Lightbox via an
@@ -18,6 +18,7 @@ import { useI18n } from "../i18n";
 import type { ChatAttachmentView } from "../api/adapter";
 import type { DocCommentTarget } from "../lib/docComments";
 import { authedAttachmentUrl } from "../api/http";
+import { DeletedFile } from "./DeletedFile";
 import { MarkdownPreviewOverlay } from "./MarkdownPreviewOverlay";
 import { PaperclipIcon } from "./icons";
 
@@ -95,8 +96,10 @@ export function AttachmentStrip({
   // paging inherits the property above: both are derived from the list on
   // screen on the same render, and a strip handed a different list simply
   // stops having an open preview rather than paging through a stale one.
-  const previewIndex = attachments.findIndex((a) => a.id === previewId);
-  const preview = previewIndex >= 0 ? attachments[previewIndex] : null;
+  // A deleted file has nothing to show, so paging passes over it.
+  const openable = attachments.filter((a) => !a.deleted);
+  const previewIndex = openable.findIndex((a) => a.id === previewId);
+  const preview = previewIndex >= 0 ? openable[previewIndex] : null;
 
   if (attachments.length === 0) return null;
 
@@ -124,6 +127,19 @@ export function AttachmentStrip({
   }
 
   function renderOne(att: ChatAttachmentView) {
+    if (att.deleted) {
+      return (
+        <div key={itemClassName ? undefined : att.id} className={`${fileChipClassName} deleted-file-box`}>
+          <PaperclipIcon size={15} />
+          <DeletedFile
+            attachmentId={att.backingAttachmentId ?? att.id}
+            filename={att.filename || t.tasks.artifacts.versionsUnnamed}
+            deletion={att.deleted}
+            meta={renderMeta?.(att)}
+          />
+        </div>
+      );
+    }
     if (att.isImage && imageChipThumbClassName) {
       return renderChip(
         att,
@@ -185,7 +201,7 @@ export function AttachmentStrip({
       * under a human name. The overlay's type detection reads the second (and
       * falls back to the first when the caller has only one), so passing
       * `blobFilename` here is what keeps a .md artifact previewable. */}
-    {/* T-123 — paging is over THIS strip's whole list, in the order it is drawn,
+    {/* T-123 — paging is over every file of this strip that opens, in the order it is drawn,
       * images and download chips alike: the row on screen is the list the reader
       * counts, so `3 / 7` has to mean the same seven they can see, and the same
       * click must not produce arrows for a .png and none for a .md. The overlay
@@ -204,7 +220,7 @@ export function AttachmentStrip({
       * ONE attachment ⇒ no `pager` at all, so neither the chevrons, the counter,
       * nor the key listener exist. Passing a 1-of-1 pager would draw two dead
       * controls that can never do anything. */}
-    {preview && <MarkdownPreviewOverlay title={preview.filename || t.chat.downloadAttachment} filename={preview.blobFilename} url={preview.url} attachmentId={preview.backingAttachmentId ?? preview.id} mime={preview.mime} docComments={docCommentsFor?.(preview)} pager={attachments.length > 1 ? { index: previewIndex, total: attachments.length, onGo: (i) => setPreviewId(attachments[i].id) } : undefined} onClose={() => setPreviewId(null)} />}
+    {preview && <MarkdownPreviewOverlay title={preview.filename || t.chat.downloadAttachment} filename={preview.blobFilename} url={preview.url} attachmentId={preview.backingAttachmentId ?? preview.id} mime={preview.mime} canDelete docComments={docCommentsFor?.(preview)} pager={openable.length > 1 ? { index: previewIndex, total: openable.length, onGo: (i) => setPreviewId(openable[i].id) } : undefined} onClose={() => setPreviewId(null)} />}
     </>
   );
 }

@@ -25,6 +25,41 @@ describe("MarkdownPreviewOverlay", () => {
     localStorage.removeItem("oc_token");
   });
 
+  it("offers 刪除檔案 only when its host says the file can be deleted here", () => {
+    globalThis.fetch = vi.fn(async () => ({ ok: true, text: async () => "x" })) as unknown as typeof fetch;
+    const button = () => screen.queryByRole("button", { name: "刪除檔案" });
+    const stored = { title: "a.md", url: "/api/chat/attachment/att-1", attachmentId: "att-1", onClose: () => {} };
+    const view = render(<I18nProvider><MarkdownPreviewOverlay {...stored} canDelete /></I18nProvider>);
+    expect(button()).toBeTruthy();
+    // A file of the Collection, opened from its page.
+    view.rerender(<I18nProvider><MarkdownPreviewOverlay {...stored} /></I18nProvider>);
+    expect(button()).toBeNull();
+    view.rerender(<I18nProvider><MarkdownPreviewOverlay title="Mira" source="hi" onClose={() => {}} /></I18nProvider>);
+    expect(button()).toBeNull();
+    view.rerender(
+      <I18nProvider>
+        <MarkdownPreviewOverlay title="a.png" imageSrc="data:image/png;base64,AA==" onClose={() => {}} />
+      </I18nProvider>,
+    );
+    expect(button()).toBeNull();
+  });
+
+  it("closes when the delete dialog's link to the Collection is followed, so it does not cover that page", async () => {
+    globalThis.fetch = vi.fn(async () => ({ ok: true, text: async () => "x" })) as unknown as typeof fetch;
+    vi.spyOn(api, "listAttachmentUses").mockResolvedValue([
+      { id: "att-1", filename: "a.md", deletable: false, reason: "collection", reasonText: "", chats: [], replyCards: [], tasks: [] },
+    ]);
+    const onClose = vi.fn();
+    render(
+      <I18nProvider>
+        <MarkdownPreviewOverlay title="a.md" url="/api/chat/attachment/att-1" attachmentId="att-1" canDelete onClose={onClose} />
+      </I18nProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "刪除檔案" }));
+    fireEvent.click(await screen.findByRole("link", { name: "收藏" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("fetches the blob text and renders it as markdown, block images included", async () => {
     localStorage.setItem("oc_token", "tok-aaaaaaaaaaaa");
     globalThis.fetch = vi.fn(async () => ({

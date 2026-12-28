@@ -96,7 +96,7 @@ func (s *apiServer) sharedDocContentOrError(
 	}
 	if att == nil {
 		writeError(w, http.StatusBadRequest,
-			"attachment '"+attID+"' not found (upload it first via POST /api/chat/attachments)")
+			s.attachmentGoneText(attID, "attachment '"+attID+"' not found (upload it first via POST /api/chat/attachments)"))
 		return "", nil, false
 	}
 	return attID, nil, true
@@ -195,7 +195,7 @@ func (s *apiServer) HandleCreateSharedDocApiSharedDocsPost(w http.ResponseWriter
 		ContentUpdatedTS: now, ContentUpdatedBy: actor,
 	}
 	if err := s.dal.CreateSharedDoc(doc, minted); err != nil {
-		internalError(w, err)
+		writeTxError(w, err)
 		return
 	}
 	s.publishSharedDoc(doc.ID, "patch", requestTrigger(r))

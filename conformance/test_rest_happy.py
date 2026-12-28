@@ -2346,6 +2346,51 @@ def _check_shared_doc_deleted(ctx: HCtx, r: httpx.Response) -> None:
     assert gone.status_code == 404, (gone.status_code, gone.text)
 
 
+def _happy_sent_file(ctx: HCtx) -> str:
+    """A fresh file the owner sent the happy agent; returns its ``att-`` id."""
+    r = ctx.client.post(
+        "/api/chat",
+        json={
+            "to": ctx.agent.member_id,
+            "body": "conformance file to delete",
+            "attachments": [{"data_b64": _PNG_B64, "filename": "delete-me.png"}],
+        },
+        headers=_auth(ctx.owner_token),
+    )
+    assert r.status_code == 200, (r.status_code, r.text)
+    return r.json()["attachments"][0]["id"]
+
+
+def _happy_deleted_file(ctx: HCtx) -> str:
+    att_id = _happy_sent_file(ctx)
+    r = ctx.client.post(
+        "/api/attachments/delete", json={"ids": [att_id]}, headers=_auth(ctx.owner_token)
+    )
+    assert r.status_code == 200, (r.status_code, r.text)
+    return att_id
+
+
+def _check_file_deleted(ctx: HCtx, r: httpx.Response) -> None:
+    (entry,) = r.json()["attachments"]
+    assert entry["filename"] == "delete-me.png" and entry["mime"] == "image/png", entry
+    mark = entry["deleted"]
+    assert mark["by"] == "owner" and mark["restorable_until"] - mark["ts"] == 7 * 24 * 3600, entry
+    gone = ctx.client.get(f"/api/chat/attachment/{entry['id']}", headers=_auth(ctx.owner_token))
+    assert gone.status_code == 404, (gone.status_code, gone.text)
+    assert gone.json()["error"]["message"] == f"attachment '{entry['id']}' was deleted", gone.text
+    gallery = ctx.client.get(
+        f"/api/chat/attachments?with={ctx.agent.member_id}", headers=_auth(ctx.owner_token)
+    ).json()
+    assert [row["deleted"] for row in gallery if row["id"] == entry["id"]] == [mark], gallery
+
+
+def _check_file_restored(ctx: HCtx, r: httpx.Response) -> None:
+    (entry,) = r.json()["attachments"]
+    assert "deleted" not in entry, entry
+    back = ctx.client.get(f"/api/chat/attachment/{entry['id']}", headers=_auth(ctx.owner_token))
+    assert back.status_code == 200 and back.content == _PNG_BYTES, back.status_code
+
+
 HAPPY: dict[str, Happy] = {
     # ── public ───────────────────────────────────────────────────────────────
     "GET /api/health": Happy(identity="none"),
@@ -2811,6 +2856,22 @@ HAPPY: dict[str, Happy] = {
     ),
     "GET /api/chat": Happy(
         path=_seeded_chat_path("/api/chat"), check=_nonempty_chat_page
+    ),
+    "POST /api/attachments/uses": Happy(
+        body=lambda ctx: {"ids": [_happy_sent_file(ctx)]},
+        check=lambda ctx, r: _expect(
+            r,
+            lambda d: d["attachments"][0]["deletable"] is True
+            and [c["to"] for c in d["attachments"][0]["chats"]] == [ctx.agent.member_id],
+        ),
+    ),
+    "POST /api/attachments/delete": Happy(
+        body=lambda ctx: {"ids": [_happy_sent_file(ctx)]},
+        check=_check_file_deleted,
+    ),
+    "POST /api/attachments/restore": Happy(
+        body=lambda ctx: {"ids": [_happy_deleted_file(ctx)]},
+        check=_check_file_restored,
     ),
     "GET /api/chat/attachment/{attachment_id}": Happy(
         path=lambda ctx: f"/api/chat/attachment/{ctx.attachment()[0]}",

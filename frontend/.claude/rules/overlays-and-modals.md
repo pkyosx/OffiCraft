@@ -2,6 +2,9 @@
 paths:
   - "src/components/MarkdownPreviewOverlay*"
   - "src/components/AttachmentStrip*"
+  - "src/components/AttachmentDeleteDialog*"
+  - "src/components/DeletedFile*"
+  - "src/components/ChatGalleryPanel*"
   - "src/components/DocComments*"
   - "src/components/doc-comments.css"
   - "src/lib/docComments.ts"
@@ -68,11 +71,13 @@ paths:
 
 MarkdownPreviewOverlay 是唯一的全幅面，props 是互斥的 url+attachmentId、source、imageSrc 或 diffParams（diffParams 是一份比較，由 /diff 網址的兩個位址指名）。url 自己 fetch，保留下載與以 att- blob id mint 的分享連結；text/html 例外，不 fetch 內容，而是把 mint 到的分享連結（`?sig=`）放進 body 裡的 iframe（`referrerpolicy="no-referrer"`），iframe 的 sandbox 與 server 對 sig-only HTML 加的 CSP sandbox 都只給 `allow-scripts allow-popups allow-popups-to-escape-sandbox`——兩者取交集，CSP 少了 popups 頁面裡的連結就開不了新分頁；不給 allow-same-origin，否則 agent 寫的 script 會跑在 studio 的 origin、拿得到 owner 存的 token；連結還在 mint 時是載入中，mint 失敗是「無法預覽」；source 是聊天本文，不 fetch、不可下載或分享；imageSrc 是尚未上傳的圖片 bytes，只能下載。
 
-分頁（pager）是 optional，而且「下一張是誰」永遠由呼叫端回答，overlay 自己不猜：它只收到 index、total 與 onGo，換到哪一張是呼叫端重新 render 的結果。呼叫端要翻的那份清單，就是使用者當下看得見的那一份 —— 例如相簿面板翻的是套完 tab 與上傳者篩選後的結果，附件列翻的是那一列的完整顯示順序（圖片與下載列一起，因為畫面上的計數要對得上使用者數得出來的東西）。清單只有一項時不要傳 pager：傳一個 1/1 會畫出兩顆永遠按不動的控制項，還會白掛一組方向鍵監聽。⚠️ 相簿面板今天還沒有照這一句做（它無條件傳 pager），所以**不要拿它當這一句的參考實作**；那是 T-123 記下來、還沒有人去修的落差，不是這一句寫錯了。方向鍵只在圖片模式生效，文字內容的方向鍵留給捲動，兩顆 chevron 則兩種模式都能翻。
+分頁（pager）是 optional，而且「下一張是誰」永遠由呼叫端回答，overlay 自己不猜：它只收到 index、total 與 onGo，換到哪一張是呼叫端重新 render 的結果。呼叫端要翻的那份清單，就是使用者當下看得見的那一份 —— 例如相簿面板翻的是套完 tab 與上傳者篩選後的結果，附件列翻的是那一列的完整顯示順序（圖片與下載列一起，因為畫面上的計數要對得上使用者數得出來的東西）；已刪除的檔案打不開，兩處都跳過、不算進計數。清單只有一項時不要傳 pager：傳一個 1/1 會畫出兩顆永遠按不動的控制項，還會白掛一組方向鍵監聽。⚠️ 相簿面板今天還沒有照這一句做（它無條件傳 pager），所以**不要拿它當這一句的參考實作**；那是 T-123 記下來、還沒有人去修的落差，不是這一句寫錯了。方向鍵只在圖片模式生效，文字內容的方向鍵留給捲動，兩顆 chevron 則兩種模式都能翻。
 
 圖片縮放必須改變 layout：用圖片 width/height 乘 fit box 與 zoom，不能只用 transform；量測 fit 前要移除 inline 尺寸，resize 在所有倍率重算，並解除 stylesheet 百分比 cap。pointer drag 與原生捲動共用 scrollLeft/scrollTop。滾輪交給 frame 的原生捲動；只有按住 Ctrl 或 ⌘ 的滾輪（Chromium 與 Firefox 的觸控板雙指開合也是帶 ctrlKey 的 wheel 事件）才縮放，並擋掉瀏覽器的整頁縮放。縮放控制（−｜百分比｜+）在 header 裡、緊接在分享／新分頁／下載左邊，中間一條細分隔線；它不能放進 scroll container，否則放大後拖到角落時會跟著內容跑出畫面。這一組在任何寬度都跟旁邊的圖示鈕同高（32px）、同框線與底色，手機也一樣，不另放大成觸控尺寸（owner 裁定）；百分比格固定 56px 寬，數字變長變短時 −／+ 不會左右移，點它回到 100%，≤350px 時不顯示；它的讀名以畫面上的數字開頭（`resetZoomLabel`：「125%，重設縮放比例」），`data-hint` 只寫動作。縮小到 100% 以下時 frame 固定在 100% 時 frame 自己的高度（inline `height`），panel 與 header 不跟著縮，−／+ 不會在指標下移動。這個高度是 `measureFit` 連同 fit box 一起量的 frame 高度，不是圖片的 fit 高度：矮寬圖在 100% 時撐住 frame 的是 stylesheet 的 min-height（最多 360px），用圖片高度會讓 frame、panel 縮小、header 往下掉。resize 時跟 fit box 一起重量。只在 100% 以下固定：放大時 frame 照常隨圖片長高到 max-height，固定住會讓 125% 的圖在 360px 的 frame 裡捲動。矮視窗的兩條高度 cap 都要扣除 overlay chrome。
 
 有 pager 時（附件列有多個附件、相簿面板，都會傳 pager）header 還有位置計數。計數跟標題包在 `.md-preview__lead` 裡，緊接在標題後面；桌面上 lead 是 `display: contents`，標題、計數在左，縮放組仍緊接在動作左邊、× 在最右。≤720px 的圖片 header 第一列是標題＋計數（lead 變成一列 flex，長檔名在自己那一份寬度裡兩行截斷，計數留在右邊），第二列是縮放組＋動作，× 在最右。計數不放第二列：390 寬時計數＋縮放組＋動作放不進一列，會掉出第三列。計數不可放回 header 的縮放組後面：它的 `margin-right: auto` 會跟縮放組的 `margin-left: auto` 平分空白，縮放組離開動作、手機上動作掉到第三列。非圖片的 header 不受影響（lead 是 `display: contents`）。兩顆 chevron 在 panel 左右緣、垂直置中於 panel。
+
+≤720px 時 `.md-preview` 左右內距是 16px（上下仍是 32px）：圖片 header 第二列的縮放組加上全部動作（含刪除），用 32px 的內距在 390 與 320 都會掉出第三列；CT `delete-attachments` 量。
 
 CT `image-zoom-pan` 在 1440／390／320 量縮放組與圖示鈕同高同列、緊接在它們左邊，量 50%／100%／400% 時百分比格與整組寬度不變；縮到 50% 時 frame、panel、header 的位置與高度跟 100% 相同（高圖 900×700、1440×900，矮寬圖 1600×400 在 900×700、1440×900、390×844）；矮寬圖在 1440×900 放大到 125%、200% 時 frame 跟著長高；50% 時 resize 後 frame 換成新視窗 100% 的高度；有 pager 時在 1440／390／320 量計數在標題後、縮放組緊接動作、× 在最右、手機上只有兩列、沒有橫溢出、chevron 離 panel 緣 11px 且垂直置中。
 
@@ -91,6 +96,14 @@ url 模式的 markdown 文件把獨立成行的圖片畫出來，走的就是使
 ### 附件連結
 
 訊息本文裡指向單一附件的同源連結（`/api/chat/attachment/att-<12hex>`，query 不看，例如文件註解訊息的開頭與圖片引言）由 `AttachmentModalHost`（App 根，跟 `DiffModalHost` 同一個模式：context 在 `hooks/useAttachmentOpener.tsx`，沒有 provider 就是普通連結）在原頁以 url 模式開這個 overlay。與比較連結不同，**所有點擊都攔**（含 ⌘/ctrl/shift 與中鍵）：serve route 要 token，新分頁一定 401，而 token 不能寫進 href 或網址列；只剩右鍵選單的「在新分頁開啟」攔不到。連結本身沒有 mime／檔名，也沒有回附件 metadata 的 route：型態先用 `attachmentMimeForName(連結文字)` 判（跟 server 同一張副檔名表）；判不出可預覽的型態（圖片引言的連結文字是 alt，常常沒有副檔名）就對 serve route 送 HEAD（Go ServeMux 的 `GET` pattern 也接 HEAD，token 只在請求裡），等回應時 overlay 以 `typePending` 顯示載入中、不 fetch 內容，回應的 Content-Type 決定型態；HEAD 失敗才是「無法預覽」加下載。連結本身答不出收件人，由畫出連結的那個面以同檔的 `AttachmentLinkCommentsContext` 提供，開啟請求帶著它、host 轉成 overlay 的 docComments：ChatArea 包住訊息本文、放大閱讀與看原訊息給聊天室對象；請示卡（`ReplyCardBody.tsx` 的 `ReplyCardLinkComments`，聊天內嵌、任務步驟內嵌、請示卡頁三處共用，卡上的提問／回答附件列也讀它）給開卡人；TaskCard 整張給負責人。最內層的 provider 勝出，所以任務卡裡的請示卡回給開卡人；請示卡一律自己提供（解不出開卡人就是 null），不繼承外層。沒有 provider 或值為 null（續接摘要、使用說明、未指派的任務、開卡人是 owner）就是唯讀閱覽。收件人的 roster 狀態要跟著名冊即時變（名冊載完、對方離開時送出鈕跟著變）：opener 回傳一個 refresher，連結在 context 值變動時呼叫它，host 只更新還是同一次開啟的那份、值相同就不動；docComments 不放進觸發型態探測的 state，否則每次名冊變動都會重送 HEAD。型態還在問（`typePending`）時沒有註解鈕。從連結與從附件列打開同一份附件是同一份草稿（鍵是附件 id）。
+
+### 刪除與已刪除的檔案
+
+刪除附件只有 `AttachmentDeleteDialog` 一個視窗：先問 server 檔案出現在哪裡，問到之前不能刪；兩個入口（預覽標題列、圖庫的「選取」）都開它。預覽標題列的「刪除檔案」要呼叫端傳 `canDelete`：聊天、請示卡、任務產物、圖庫與內文連結都傳；收藏的頁面不傳，收藏的檔案只能在收藏刪。
+
+列出已存檔案的地方，遇到 `deleted` 一律畫 `DeletedFile`（檔名、「檔案已刪除 · M/D 前可復原」、復原），不畫縮圖、不能打開。M/D 是期限那一刻的當地日期，「前」不含當天，所以那句話說的時間內一定還能復原。期限到了不會有任何事件，`DeletedFile` 靠自己的時鐘收掉按鈕。會跟著 chat／reply_card／task 事件重讀的畫面，復原後不用另外處理（已回覆或已過期的請示卡、請示頁上打開的卡，平常不隨事件重讀，靠 `cardFilesMayHaveChanged` 認出點名自己的事件）；不會重讀的（產物版本閱讀器、續接摘要、內文連結）要傳 `onRestored` 自己重讀。檔案刪除或復原時，每個聊天室只收到一個 `chat` 事件，`filesChangedIn` 點名是哪幾則訊息：`useChat` 只重讀手上有的那幾列，不重讀最新一頁與已讀，也不算未讀變動。
+
+內文連結本身不知道檔案被刪：讀不到時由 `AttachmentModalHost` 問 `listAttachmentUses`，不要拿 404 的文字判斷。
 
 ## Esc 分層
 

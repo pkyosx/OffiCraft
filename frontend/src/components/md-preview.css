@@ -200,6 +200,10 @@
   color: var(--color-accent);
   border-color: color-mix(in srgb, var(--color-accent) 40%, transparent);
 }
+.md-preview__delete:hover {
+  color: var(--color-danger-soft);
+  border-color: color-mix(in srgb, var(--color-danger-soft) 40%, transparent);
+}
 @media (max-width: 600px) {
   /* Mobile tightens the same icon-only header: the controls are already square
    * at every width (owner 2026-09-02, c-36e8473bc6d8 — 「都有字太多了，可以一起
@@ -218,6 +222,11 @@
  * takes a full-width line of its own beneath them, up to two lines before the
  * ellipsis — beside a full row of icons it was squeezed to a few characters. */
 @media (max-width: 720px) {
+  /* The image header's second line (zoom and every action) needs more width
+   * than the 32px insets leave at 390 and 320. */
+  .md-preview {
+    padding-inline: 16px;
+  }
   .md-preview__header {
     flex-wrap: wrap;
     row-gap: 6px;
@@ -240,6 +249,7 @@
   }
 }
 .md-preview__share,
+.md-preview__delete,
 .md-preview__jump {
   cursor: pointer;
   font-family: inherit;

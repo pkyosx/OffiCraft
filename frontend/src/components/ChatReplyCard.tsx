@@ -34,7 +34,7 @@ import { api } from "../api";
 import { useFailedReadWatch } from "../hooks/useFailedReadWatch";
 import { useHashRoute } from "../lib/hashRoute";
 import { useReplyCardSnoozed } from "../hooks/useReplyCards";
-import { mergeReplyCardWrite, secretCardMayStillChange } from "../lib/replyCardReceipt";
+import { cardFilesMayHaveChanged, mergeReplyCardWrite, secretCardMayStillChange } from "../lib/replyCardReceipt";
 import { Markdown } from "./Markdown";
 import {
   ReplyCardAnsweredBody,
@@ -221,13 +221,14 @@ export function ChatReplyCard({
     // the 等我回覆 page or another window — re-pulls THIS card so a still-waiting
     // card flips to answered in place. But the reply_card topic is NOT
     // per-card: any card being opened/answered fans it to every mounted card.
-    // Once THIS card is answered or expired (both terminal) the only thing
-    // that changes it is a local 重新決定 (answered only), which refetches
-    // itself (doReanswer) — so an already-settled card (incl. a collapsed,
+    // Once THIS card is answered or expired (both terminal) only two things
+    // change it: a local 重新決定 (answered only), which refetches itself
+    // (doReanswer), and its files being deleted or restored, whose event names
+    // it (cardFilesMayHaveChanged) — so an already-settled card (incl. a collapsed,
     // never-fetched one via the seeded statusRef) ignores the SSE delta and
     // stops the broadcast storm (70+ historical cards no longer each refetch
     // on one unrelated answer).
-    const unsubscribe = api.subscribeEvents((topic) => {
+    const unsubscribe = api.subscribeEvents((topic, delta) => {
       if (topic === "task") {
         // The task row is read live from the task, so an open card follows a
         // task edit or close; a closed task cannot change again.
@@ -239,7 +240,8 @@ export function ChatReplyCard({
       if (topic !== "reply_card") return;
       if (
         (statusRef.current === "answered" || statusRef.current === "expired") &&
-        !secretCardMayStillChange(cardRef.current)
+        !secretCardMayStillChange(cardRef.current) &&
+        !cardFilesMayHaveChanged(cardRef.current, delta)
       )
         return;
       refetch().catch((e) =>
@@ -266,8 +268,9 @@ export function ChatReplyCard({
   //   reanswer— this card is already ANSWERED, and the guard deliberately drops
   //             the delta for terminal cards (that is what stops 70+ historical
   //             cards each refetching on one unrelated answer). So the SSE path
-  //             will NOT fire, and this refetch is the ONLY thing that updates
-  //             the card. Removing it leaves 重新決定 showing the OLD answer:
+  //             fires only for a card that holds files (its cost is one GET
+  //             more), and for every other this refetch is the ONLY thing that
+  //             updates the card. Removing it leaves 重新決定 showing the OLD answer:
   //             ReplyCardAnsweredBody closes edit mode as soon as onReanswer
   //             resolves, so the stale value is what the owner is left looking
   //             at. It stays.
@@ -306,7 +309,7 @@ export function ChatReplyCard({
     try {
       // Adopt first (so a read in flight can no longer un-revise this card),
       // then still refetch — see the asymmetry note above: the SSE path does not
-      // fire for a terminal card, and the one-round budget is spent HERE.
+      // fire for a terminal card without files, and the one-round budget is spent HERE.
       mergeWrite(await api.reanswerReplyCard(replyCardId, input));
       setActionError(null);
       // The revision is recorded; this refetch exists only because the terminal

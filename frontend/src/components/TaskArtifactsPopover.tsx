@@ -76,37 +76,21 @@ import "./card-meta.css";
  *     rows.
  *   · `isImage` ← the mime's prefix. It was always exactly that; carrying both
  *     was one fact in two fields.
- *   · `backingAttachmentId` ← the tail of `url`, which for a file/image IS
- *     `/api/chat/attachment/{id}`. ⚠️ It is derived by PATH SHAPE, so a change
- *     to that route silently empties it.
- *     🔴 THE PREMISE OF THAT DERIVATION IS GONE (owner rc-91e29b576ad8):
- *     `attachment_id` came BACK to the wire, so this component is now computing
- *     from `url` a value that arrives beside it. It is left as-is deliberately —
- *     swapping it is a behaviour change on a path nothing here tests — but it is
- *     NOT the cheapest correct thing any more. ⚠️ AND THE OBVIOUS FIX DOES NOT
- *     COMPILE TODAY: `attachmentId` is back on the WIRE, but `TaskArtifactView`
- *     has no such property — `toTaskArtifact` (mappers.ts:526, NOT adapter.ts)
- *     never maps it. The hop that is missing is there, not here, so "just read
- *     the field" is two edits, not one. */
+ *   · `backingAttachmentId` ← `a.attachmentId`: `url` cannot name the blob, it
+ *     is empty once the file is deleted. */
 function asAttachmentView(a: TaskArtifactView): ChatAttachmentView {
   return {
     id: a.id,
-    // undefined, NOT "": both readers fall back with `?? att.id`, and `??` does
-    // not fire on an empty string. Emitting "" here would take a fallback that
-    // works today and silently kill it — the field has always been optional.
-    backingAttachmentId: a.url.startsWith(BLOB_SERVE_PREFIX)
-      ? a.url.slice(BLOB_SERVE_PREFIX.length)
-      : undefined,
+    // undefined, NOT "": the readers fall back with `?? att.id`.
+    backingAttachmentId: a.attachmentId || undefined,
     url: a.url,
     filename: a.name,
     blobFilename: a.filename,
     mime: a.mime,
     isImage: a.mime.startsWith("image/"),
+    deleted: a.deleted,
   };
 }
-
-/** The serve path every file/image artifact's `url` is built from. */
-const BLOB_SERVE_PREFIX = "/api/chat/attachment/";
 
 /** What a LINK row is called on screen.
  *

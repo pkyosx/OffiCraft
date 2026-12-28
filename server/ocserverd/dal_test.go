@@ -1531,6 +1531,12 @@ func TestCollectSurvivingBlobRefs(t *testing.T) {
 	); err != nil {
 		t.Fatalf("seed a non-conforming meta row: %v", err)
 	}
+	if _, err := d.wdb.Exec(
+		`INSERT INTO chat_message (id, sender, recipient, body, ts, meta) VALUES (?, ?, ?, ?, ?, ?)`,
+		"m4", "ann", "bob", "free-form meta", 400, `{"attachments":{"id":"att-not-listed"}}`,
+	); err != nil {
+		t.Fatalf("seed a non-conforming meta row: %v", err)
+	}
 	if err := d.PutReplyCard(ReplyCard{
 		ID: "rc-1", FromMember: "ann", Kind: "decision", SelectMode: "single", Status: "answered",
 		AnswerAttachments: []any{dalAttRef("att-answer", "image/png", "b.png")},
@@ -1543,7 +1549,7 @@ func TestCollectSurvivingBlobRefs(t *testing.T) {
 		t.Fatalf("PutTaskArtifact: %v", err)
 	}
 	live.AttachmentID = "att-artifact"
-	if replaced, err := d.ReplaceTaskArtifact(live); err != nil || !replaced {
+	if replaced, err := d.ReplaceTaskArtifactMintingBlob(live, nil); err != nil || !replaced {
 		t.Fatalf("ReplaceTaskArtifact: %v, %v", replaced, err)
 	}
 	member := dalTestMember("dee", "Dee")
@@ -1580,51 +1586,6 @@ func TestCollectSurvivingBlobRefs(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("the liveness verdict:\n got %v\nwant %v", got, want)
-	}
-}
-
-func TestCollectChatMetaRefs(t *testing.T) {
-	d := newAPITestDAL(t)
-	dalPutChats(t, d,
-		dalChatWithAtts("m1", "ann", "bob", 100,
-			dalAttRef("att-1", "image/png", "a.png"), dalAttRef("", "image/png", "")),
-		dalChatWithAtts("m2", "carl", "dee", 200, dalAttRef("att-2", "image/png", "b.png")),
-		dalChat("m3", "ann", "bob", 300))
-	if _, err := d.wdb.Exec(
-		`INSERT INTO chat_message (id, sender, recipient, body, ts, meta) VALUES (?, ?, ?, ?, ?, ?)`,
-		"m4", "ann", "bob", "free-form meta", 400, `{"attachments":{"id":"att-3"}}`,
-	); err != nil {
-		t.Fatalf("seed a non-conforming meta row: %v", err)
-	}
-
-	for _, tc := range []struct {
-		name  string
-		query string
-		args  []any
-		want  []string
-	}{
-		{"every message", `SELECT meta FROM chat_message`, nil, []string{"att-1", "att-2"}},
-		{"one side of the stream", `SELECT meta FROM chat_message WHERE sender = ? OR recipient = ?`,
-			[]any{"ann", "ann"}, []string{"att-1"}},
-		{"a query that returns nothing", `SELECT meta FROM chat_message WHERE sender = ?`,
-			[]any{"nobody"}, []string{}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var got []string
-			if err := d.inTx(func(tx *writeTx) error {
-				into := map[string]bool{}
-				if err := collectChatMetaRefs(tx, tc.query, into, tc.args...); err != nil {
-					return err
-				}
-				got = dalSortedKeys(into)
-				return nil
-			}); err != nil {
-				t.Fatalf("collectChatMetaRefs: %v", err)
-			}
-			if !reflect.DeepEqual(got, tc.want) {
-				t.Fatalf("want %v, got %v", tc.want, got)
-			}
-		})
 	}
 }
 

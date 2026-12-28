@@ -28,7 +28,12 @@ import { api } from "../api";
 import { watchFailedReads } from "../lib/failedReads";
 import { createDeltaSink } from "../lib/deltaSink";
 import { authedAttachmentUrl } from "../api/http";
-import { ChevronDownIcon, CloseIcon, FileTextIcon } from "./icons";
+import { ATTACHMENT_ACTION_IDS_MAX_COUNT } from "../lib/sharedValues.generated";
+import { AttachmentDeleteDialog } from "./AttachmentDeleteDialog";
+import { DeletedFile } from "./DeletedFile";
+import { ChevronDownIcon, CloseIcon, FileTextIcon, TrashIcon } from "./icons";
+import "./confirm-modal.css";
+import "./deleted-file.css";
 import { MarkdownPreviewOverlay } from "./MarkdownPreviewOverlay";
 import type { DocCommentTarget } from "../lib/docComments";
 
@@ -228,7 +233,7 @@ export function ChatGalleryPanel({
   docComments?: DocCommentTarget;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, msg } = useI18n();
   const [entries, setEntries] = useState<GalleryAttachment[]>([]);
   const [tab, setTab] = useState<GalleryTab>("images");
   // Uploader filter (batch 18, reshaped by T-51 ②): the SET of selected sender
@@ -262,6 +267,10 @@ export function ChatGalleryPanel({
   // list (deleted, or filtered out), the lookup fails and the overlay closes —
   // the honest outcome, and the only one that cannot show a stale file.
   const [previewKey, setPreviewKey] = useState<string | null>(null);
+  // Attachment ids, across both tabs and any uploader filter; null = not
+  // selecting.
+  const [ticked, setTicked] = useState<ReadonlySet<string> | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   useEffect(() => {
     // A NEW MEMBER IS A NEW GALLERY, so the ticks do not travel. They were made
@@ -282,6 +291,8 @@ export function ChatGalleryPanel({
     // removing it reddens `ChatGalleryPanel.test.tsx` and nothing else, and
     // that is the honest extent of what it holds.
     setPreviewKey(null);
+    setTicked(null);
+    setConfirmingDelete(false);
   }, [member.id]);
 
   useEffect(() => {
@@ -418,11 +429,28 @@ export function ChatGalleryPanel({
   // The row key is the same one the list items are keyed by — one definition,
   // used by both, so a paging lookup can never disagree with what is rendered.
   const rowKey = (e: GalleryAttachment): string => `${e.messageId}-${e.id}`;
+  // A deleted file has nothing to show, so paging passes over it.
+  const openable = shown.filter((e) => !e.deleted);
   const previewIndex =
-    previewKey === null ? -1 : shown.findIndex((e) => rowKey(e) === previewKey);
-  const preview = previewIndex >= 0 ? shown[previewIndex] : null;
+    previewKey === null ? -1 : openable.findIndex((e) => rowKey(e) === previewKey);
+  const preview = previewIndex >= 0 ? openable[previewIndex] : null;
+
+  // One entry per ticked file that can still be deleted: a file sent twice has
+  // two rows, and one deleted elsewhere meanwhile no longer counts.
+  const selecting = ticked !== null;
+  const selected = new Map<string, { id: string; filename: string }>();
+  for (const e of entries) {
+    if (ticked?.has(e.id) && !e.deleted) selected.set(e.id, { id: e.id, filename: e.filename });
+  }
+  const atLimit = selected.size >= ATTACHMENT_ACTION_IDS_MAX_COUNT;
+  const toggleTicked = (id: string) => {
+    const next = new Set(selected.keys());
+    if (!next.delete(id)) next.add(id);
+    setTicked(next);
+  };
 
   return (
+    <>
     <div
       ref={rootRef}
       className="chat__gallery"
@@ -431,6 +459,15 @@ export function ChatGalleryPanel({
     >
       <div className="chat__gallery-header">
         <span className="chat__gallery-title">{t.chat.galleryLabel}</span>
+        {(selecting || entries.some((e) => !e.deleted)) && (
+          <button
+            type="button"
+            className="file-action"
+            onClick={() => setTicked(selecting ? null : new Set())}
+          >
+            {selecting ? t.common.cancel : t.fileDelete.select}
+          </button>
+        )}
         <button
           type="button"
           className="chat__gallery-close"
@@ -500,23 +537,38 @@ export function ChatGalleryPanel({
       ) : (
         <div className="chat__gallery-list">
           {shown.map((e) => {
+            const checkbox = selecting && (
+              <input
+                type="checkbox"
+                className="chat__gallery-check"
+                aria-label={e.filename || t.chat.downloadAttachment}
+                checked={selected.has(e.id)}
+                disabled={!!e.deleted || (atLimit && !selected.has(e.id))}
+                onChange={() => toggleTicked(e.id)}
+              />
+            );
+            const fileIcon = (
+              <span className="chat__gallery-fileicon" aria-hidden>
+                <FileTextIcon size={20} />
+              </span>
+            );
+            if (e.deleted) {
+              return (
+                <div key={rowKey(e)} className="chat__gallery-item">
+                  {checkbox}
+                  {fileIcon}
+                  <DeletedFile
+                    attachmentId={e.id}
+                    filename={e.filename || t.tasks.artifacts.versionsUnnamed}
+                    deletion={e.deleted}
+                  />
+                </div>
+              );
+            }
             const href = authedAttachmentUrl(e.url);
-            return (
-              <div
-                key={rowKey(e)}
-                className="chat__gallery-item"
-                role="button"
-                tabIndex={0}
-                data-hint={t.chat.galleryPreviewHint}
-                aria-description={t.chat.galleryPreviewHint}
-                onClick={() => setPreviewKey(rowKey(e))}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    setPreviewKey(rowKey(e));
-                  }
-                }}
-              >
+            const content = (
+              <>
+                {checkbox}
                 {e.isImage ? (
                   <img
                     className="chat__gallery-thumb"
@@ -539,9 +591,7 @@ export function ChatGalleryPanel({
                     loading="lazy"
                   />
                 ) : (
-                  <span className="chat__gallery-fileicon" aria-hidden>
-                    <FileTextIcon size={20} />
-                  </span>
+                  fileIcon
                 )}
                 <div className="chat__gallery-meta">
                   <span className="chat__gallery-name">
@@ -551,9 +601,55 @@ export function ChatGalleryPanel({
                     {senderLabel(e)} · {formatDateTime(e.ts)}
                   </span>
                 </div>
+              </>
+            );
+            if (selecting) {
+              return (
+                <label
+                  key={rowKey(e)}
+                  className="chat__gallery-item chat__gallery-item--selectable"
+                >
+                  {content}
+                </label>
+              );
+            }
+            return (
+              <div
+                key={rowKey(e)}
+                className="chat__gallery-item"
+                role="button"
+                tabIndex={0}
+                data-hint={t.chat.galleryPreviewHint}
+                aria-description={t.chat.galleryPreviewHint}
+                onClick={() => setPreviewKey(rowKey(e))}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    setPreviewKey(rowKey(e));
+                  }
+                }}
+              >
+                {content}
               </div>
             );
           })}
+        </div>
+      )}
+      {selecting && (
+        <div className="chat__gallery-actions">
+          <span className="chat__gallery-count" role="status">
+            {msg.fileDeleteSelected(selected.size)}
+            {atLimit && ` · ${msg.fileDeleteLimit(ATTACHMENT_ACTION_IDS_MAX_COUNT)}`}
+          </span>
+          <button
+            type="button"
+            className="confirm-modal__btn confirm-modal__btn--danger"
+            disabled={selected.size === 0}
+            onClick={() => setConfirmingDelete(true)}
+          >
+            <TrashIcon size={14} />
+            {t.fileDelete.delete}
+          </button>
         </div>
       )}
       {preview && (
@@ -562,6 +658,7 @@ export function ChatGalleryPanel({
           url={preview.url}
           attachmentId={preview.id}
           mime={preview.mime}
+          canDelete
           docComments={docComments && { ...docComments, replyTo: preview.messageId }}
           /* T-51 ① — paging is over the list the reader is LOOKING AT (both
            * filters applied), not over every attachment the member ever sent:
@@ -569,12 +666,24 @@ export function ChatGalleryPanel({
            * question nobody asked. */
           pager={{
             index: previewIndex,
-            total: shown.length,
-            onGo: (i) => setPreviewKey(rowKey(shown[i])),
+            total: openable.length,
+            onGo: (i) => setPreviewKey(rowKey(openable[i])),
           }}
           onClose={() => setPreviewKey(null)}
         />
       )}
     </div>
+    {/* Outside the panel: its z-index would confine the dialog under the bars. */}
+    {confirmingDelete && (
+      <AttachmentDeleteDialog
+        files={[...selected.values()]}
+        onClose={() => setConfirmingDelete(false)}
+        onDeleted={() => {
+          setConfirmingDelete(false);
+          setTicked(null);
+        }}
+      />
+    )}
+    </>
   );
 }

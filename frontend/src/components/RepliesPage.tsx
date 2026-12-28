@@ -55,8 +55,8 @@ import {
 } from "react";
 import { useI18n, type Locale } from "../i18n";
 import { api } from "../api";
-import { watchFailedReads } from "../lib/failedReads";
-import { secretCardMayStillChange } from "../lib/replyCardReceipt";
+import { watchFailedReads, type FailedReadWatch } from "../lib/failedReads";
+import { cardFilesMayHaveChanged, secretCardMayStillChange } from "../lib/replyCardReceipt";
 import type {
   OutsourceWorkerView,
   ReplyCard,
@@ -920,6 +920,35 @@ export function RepliesPage({
       }
     }
   });
+
+  // A file deleted or restored moves nothing in the row, so the version check
+  // above cannot see it. An answer or an expiry given here names the card just the
+  // same, and `readCard` would take that for a card settled elsewhere and keep it
+  // on the list it is leaving.
+  const openCardsRef = useRef(openCards);
+  openCardsRef.current = openCards;
+  useEffect(() => {
+    const reads = new Map<string, FailedReadWatch>();
+    const reread = (id: string) => {
+      const read = reads.get(id) ?? watchFailedReads(() => reread(id));
+      reads.set(id, read);
+      read
+        .land(api.getReplyCard(id), (card) =>
+          setOpenCards((prev) => (prev.has(id) ? new Map(prev).set(id, card) : prev))
+        )
+        .catch((e) => console.warn("RepliesPage: re-reading a card's files failed", e));
+    };
+    const unsubscribe = api.subscribeEvents((topic, delta) => {
+      if (topic !== "reply_card") return;
+      for (const [id, card] of openCardsRef.current) {
+        if (cardFilesMayHaveChanged(card, delta)) reread(id);
+      }
+    });
+    return () => {
+      unsubscribe();
+      for (const read of reads.values()) read.stop();
+    };
+  }, []);
 
   // ── 複製・長按選單・選取模式 (the chat room's, on this page's cards) ──────
   const messageCopy = useMessageCopy();

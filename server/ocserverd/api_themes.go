@@ -121,7 +121,7 @@ func (s *apiServer) HandleImportThemeApiThemesImportPost(w http.ResponseWriter, 
 	}
 	if !found {
 		writeError(w, http.StatusBadRequest,
-			"attachment '"+attID+"' not found (upload it first with ocagent upload)")
+			s.attachmentGoneText(attID, "attachment '"+attID+"' not found (upload it first with ocagent upload)"))
 		return
 	}
 	var bundle themeBundleInput

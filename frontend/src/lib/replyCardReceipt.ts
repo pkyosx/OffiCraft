@@ -22,6 +22,7 @@ import type {
   ReplyCardRow,
   ReplyCardSecretView,
   ReplyCardWriteReceipt,
+  SseDelta,
 } from "../api/adapter";
 
 /** The receipt carries no `secret` block, so the transition is read off it here;
@@ -53,6 +54,18 @@ export function secretCardMayStillChange(card: ReplyCard | null | undefined): bo
   const secret = card?.secret;
   if (!secret) return false;
   return secret.state === "provided" || (secret.state === "retrieved" && secret.expiresTs !== null);
+}
+
+/** Whether a `reply_card` event may have changed the files of a card already
+ * read: deleting or restoring one moves neither its status nor its stamps, so
+ * the status guards would miss it. Only the card the event names, or every other
+ * settled card on screen would be read again too. */
+export function cardFilesMayHaveChanged(
+  card: ReplyCard | null | undefined,
+  delta: SseDelta | undefined
+): boolean {
+  if (!card || card.attachments.length + (card.answer?.attachments.length ?? 0) === 0) return false;
+  return delta?.resync === true || delta?.names.id === card.id;
 }
 
 /** `before` (the card on screen, read from the server) with ONLY the transition

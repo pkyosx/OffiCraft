@@ -9,6 +9,9 @@ type routeAuthTable interface {
 	AgentBinaryApiAgentBinaryGet() routeAuth
 	IngestAgentActivityApiAgentActivityPost() routeAuth
 	IngestAgentContextApiAgentContextPost() routeAuth
+	DeleteAttachmentsApiAttachmentsDeletePost() routeAuth
+	RestoreAttachmentsApiAttachmentsRestorePost() routeAuth
+	ListAttachmentUsesApiAttachmentsUsesPost() routeAuth
 	ChangePasswordApiAuthChangePasswordPost() routeAuth
 	RedeemLoginLinkApiAuthLoginLinkPost() routeAuth
 	LoginProtectionApiAuthLoginProtectionGet() routeAuth
@@ -273,6 +276,9 @@ func generatedRouteSpecs(w *ServerInterfaceWrapper, auths routeAuthTable) []Rout
 		auths.AgentBinaryApiAgentBinaryGet().route(routeOp{Method: "GET", Path: "/api/agent/binary", Handler: w.HandleAgentBinaryApiAgentBinaryGet, MCPExclude: true}),
 		auths.IngestAgentActivityApiAgentActivityPost().route(routeOp{Method: "POST", Path: "/api/agent/activity", Handler: w.HandleIngestAgentActivityApiAgentActivityPost, MCPExclude: true}),
 		auths.IngestAgentContextApiAgentContextPost().route(routeOp{Method: "POST", Path: "/api/agent/context", Handler: w.HandleIngestAgentContextApiAgentContextPost, MCPTool: "ingest_agent_context"}),
+		auths.DeleteAttachmentsApiAttachmentsDeletePost().route(routeOp{Method: "POST", Path: "/api/attachments/delete", Handler: w.HandleDeleteAttachmentsApiAttachmentsDeletePost, MCPTool: "delete_attachments"}),
+		auths.RestoreAttachmentsApiAttachmentsRestorePost().route(routeOp{Method: "POST", Path: "/api/attachments/restore", Handler: w.HandleRestoreAttachmentsApiAttachmentsRestorePost, MCPTool: "restore_attachments"}),
+		auths.ListAttachmentUsesApiAttachmentsUsesPost().route(routeOp{Method: "POST", Path: "/api/attachments/uses", Handler: w.HandleListAttachmentUsesApiAttachmentsUsesPost, MCPTool: "list_attachment_uses"}),
 		auths.ChangePasswordApiAuthChangePasswordPost().route(routeOp{Method: "POST", Path: "/api/auth/change-password", Handler: w.HandleChangePasswordApiAuthChangePasswordPost, MCPExclude: true}),
 		auths.RedeemLoginLinkApiAuthLoginLinkPost().route(routeOp{Method: "POST", Path: "/api/auth/login-link", Handler: w.HandleRedeemLoginLinkApiAuthLoginLinkPost, MCPExclude: true}),
 		auths.LoginProtectionApiAuthLoginProtectionGet().route(routeOp{Method: "GET", Path: "/api/auth/login-protection", Handler: w.HandleLoginProtectionApiAuthLoginProtectionGet, MCPTool: "get_login_protection"}),

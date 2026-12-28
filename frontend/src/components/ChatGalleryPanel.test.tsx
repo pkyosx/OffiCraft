@@ -30,8 +30,24 @@ const getChatAttachmentShareLink = vi.fn(
 
 let handlers: ((topic: string, delta?: unknown) => void)[] = [];
 
+const listAttachmentUses = vi.fn(async (ids: string[]) =>
+  ids.map((id) => ({
+    id,
+    filename: "",
+    deletable: true,
+    reason: "",
+    reasonText: "",
+    chats: [],
+    replyCards: [],
+    tasks: [],
+  })),
+);
+const deleteAttachments = vi.fn(async (_ids: string[]) => {});
+
 vi.mock("../api", () => ({
   api: {
+    listAttachmentUses: (ids: string[]) => listAttachmentUses(ids),
+    deleteAttachments: (ids: string[]) => deleteAttachments(ids),
     listChatAttachments: (withId: string) => listChatAttachments(withId),
     getChatAttachmentShareLink: (id: string) => getChatAttachmentShareLink(id),
     subscribeEvents: (cb: (topic: string, delta?: unknown) => void) => {
@@ -673,5 +689,138 @@ describe("ChatGalleryPanel", () => {
     expect(screen.queryByRole("dialog", { name: "shot.png" })).toBeNull();
     expect(container.querySelector(".chat__gallery")).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  describe("selecting files to delete", () => {
+    const soon = () => ({ restorableUntil: Date.now() / 1000 + 86400 });
+    const button = (name: string) => screen.queryByRole("button", { name }) as HTMLButtonElement;
+    const box = (name: string) => screen.getAllByRole("checkbox", { name }) as HTMLInputElement[];
+    const count = () => screen.getByRole("status").textContent;
+    const start = async () => {
+      const view = renderPanel();
+      fireEvent.click(await screen.findByRole("button", { name: "選取" }));
+      return view;
+    };
+    beforeEach(() => deleteAttachments.mockClear());
+
+    it("toggles rows instead of opening them, and keeps ticks across tabs and the uploader filter", async () => {
+      galleryRows = [
+        row("i1", "image/png", "m1", "Mira", 3, "一.png"),
+        row("f1", "text/plain", "m1", "Mira", 2, "甲.txt"),
+        row("f2", "text/plain", "m2", "Nova", 1, "乙.txt"),
+      ];
+      const { container } = await start();
+      expect(count()).toBe("已選 0 個");
+      expect(button("刪除").disabled).toBe(true);
+      fireEvent.click(itemsIn(container)[0]!);
+      expect(document.body.querySelector(".md-preview")).toBeNull();
+      expect(count()).toBe("已選 1 個");
+      fireEvent.click(screen.getByRole("tab", { name: "檔案" }));
+      fireEvent.click(box("甲.txt")[0]!);
+      fireEvent.click(button("依上傳者篩選"));
+      fireEvent.click(screen.getByRole("checkbox", { name: /Nova/ }));
+      expect(itemsIn(container)).toHaveLength(1);
+      expect(count()).toBe("已選 2 個");
+      fireEvent.click(button("刪除"));
+      await waitFor(() =>
+        expect((screen.getByTestId("attachment-delete-confirm") as HTMLButtonElement).disabled).toBe(false),
+      );
+      expect(document.querySelector(".confirm-modal__title")!.textContent).toBe("刪除這 2 個檔案？");
+      fireEvent.click(screen.getByTestId("attachment-delete-confirm"));
+      await waitFor(() => expect(button("選取")).toBeTruthy());
+      expect(deleteAttachments.mock.calls).toEqual([[["i1", "f1"]]]);
+      expect(screen.queryByTestId("attachment-delete")).toBeNull();
+      fireEvent.click(button("選取"));
+      expect(count()).toBe("已選 0 個");
+    });
+
+    it("counts a file sent twice once and ticks both of its rows", async () => {
+      const once = row("i1", "image/png", "m1", "Mira", 3, "一.png");
+      galleryRows = [once, { ...once, messageId: "msg-again", ts: 2 }];
+      await start();
+      fireEvent.click(box("一.png")[1]!);
+      expect(box("一.png").map((b) => b.checked)).toEqual([true, true]);
+      expect(count()).toBe("已選 1 個");
+    });
+
+    it("leaves deleted files out: no tick, no preview, no thumbnail, no page", async () => {
+      galleryRows = [
+        row("i1", "image/png", "m1", "Mira", 3, "一.png"),
+        { ...row("i2", "image/png", "m1", "Mira", 2, "二.png"), deleted: soon() },
+        row("i3", "image/png", "m1", "Mira", 1, "三.png"),
+      ];
+      const { container } = renderPanel();
+      await waitFor(() => expect(itemsIn(container)).toHaveLength(3));
+      const gone = itemsIn(container)[1]!;
+      expect(gone.querySelector("img")).toBeNull();
+      expect(gone.textContent).toMatch(/^二\.png檔案已刪除 · \d+\/\d+ 前可復原復原$/);
+      fireEvent.click(gone);
+      expect(document.body.querySelector(".md-preview")).toBeNull();
+      fireEvent.click(itemsIn(container)[0]!);
+      expect(document.body.querySelector(".md-preview__pager-count")!.textContent).toBe("1 / 2");
+      fireEvent.keyDown(document, { key: "ArrowRight" });
+      expect(document.body.querySelector(".md-preview__title")!.textContent).toContain("三.png");
+      expect(button("刪除檔案")).toBeTruthy();
+      fireEvent.click(document.body.querySelector(".md-preview__close")!);
+      fireEvent.click(button("選取"));
+      expect(box("二.png")[0]!.disabled).toBe(true);
+    });
+
+    it("reads the list again once for files changed in this member's conversation, and not for another's", async () => {
+      galleryRows = [row("i1", "image/png", "m1", "Mira", 3, "一.png")];
+      await start();
+      listChatAttachments.mockClear();
+      const hear = (from: string) =>
+        act(async () => {
+          const delta = { topic: "chat", names: { from, to: "owner" }, ids: [from, "owner"], filesChangedIn: ["c-1", "c-2"] };
+          for (const cb of [...handlers]) cb("chat", delta);
+        });
+      await hear("m2");
+      expect(listChatAttachments).not.toHaveBeenCalled();
+      await hear("m1");
+      expect(listChatAttachments).toHaveBeenCalledTimes(1);
+    });
+
+    it("drops a tick from a file that was deleted elsewhere meanwhile", async () => {
+      galleryRows = [row("i1", "image/png", "m1", "Mira", 3, "一.png"), row("i2", "image/png", "m1", "Mira", 2, "二.png")];
+      await start();
+      fireEvent.click(box("一.png")[0]!);
+      fireEvent.click(box("二.png")[0]!);
+      galleryRows = [{ ...galleryRows[0]!, deleted: soon() }, galleryRows[1]!];
+      await refetchBurst();
+      expect(count()).toBe("已選 1 個");
+    });
+
+    it("stops at the most files one delete takes, and says so", async () => {
+      galleryRows = Array.from({ length: 101 }, (_, i) => row(`i${i}`, "image/png", "m1", "Mira", 200 - i, `${i}.png`));
+      await start();
+      // Looked up once: a lookup by role reads every row, too slow to repeat per click.
+      const boxes = screen.getAllByRole<HTMLInputElement>("checkbox");
+      expect(boxes).toHaveLength(101);
+      for (const each of boxes.slice(0, 100)) fireEvent.click(each);
+      expect(count()).toBe("已選 100 個 · 一次最多 100 個");
+      expect(boxes[100]!.disabled).toBe(true);
+      fireEvent.click(boxes[0]!);
+      expect(count()).toBe("已選 99 個");
+      expect(boxes[100]!.disabled).toBe(false);
+    });
+
+    it("clears on cancel and on a change of member", async () => {
+      galleryRows = [row("i1", "image/png", "m1", "Mira", 3, "一.png")];
+      const { rerender } = await start();
+      fireEvent.click(box("一.png")[0]!);
+      fireEvent.click(button("取消"));
+      expect(screen.queryByRole("checkbox")).toBeNull();
+      fireEvent.click(button("選取"));
+      expect(count()).toBe("已選 0 個");
+      fireEvent.click(box("一.png")[0]!);
+      rerender(
+        <I18nProvider>
+          <ChatGalleryPanel member={mkMember("m2", "Nova")} onClose={() => {}} />
+        </I18nProvider>,
+      );
+      expect(button("選取")).toBeTruthy();
+      expect(screen.queryByRole("checkbox")).toBeNull();
+    });
   });
 });

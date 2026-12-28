@@ -81,7 +81,8 @@ func (s *apiServer) resolveDiffSide(raw, label string) DiffSideDTO {
 			return diffGone(dto, "this side could not be read")
 		}
 		if att == nil {
-			return diffGone(dto, "attachment '"+side.AttachmentID+"' is no longer stored")
+			return diffGone(dto, s.attachmentGoneText(side.AttachmentID,
+				"attachment '"+side.AttachmentID+"' is no longer stored"))
 		}
 		filename := ""
 		if att.Filename != nil {

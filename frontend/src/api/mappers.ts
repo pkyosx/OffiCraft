@@ -119,6 +119,9 @@ import type {
   WireBootstrapResult,
   WireChatRead,
   WireChatMarkReadReceipt,
+  WireAttachmentDeletion,
+  WireAttachmentUses,
+  WireChatAttachment,
   WireChatGalleryEntry,
   WireReplyCard,
   WireReplyCardRow,
@@ -156,6 +159,9 @@ import type {
   ChatMessage,
   ChatReadReceipt,
   ChatMarkReadReceipt,
+  AttachmentDeletion,
+  AttachmentUses,
+  ChatAttachmentView,
   GalleryAttachment,
   ReplyCard,
   ReplyCardRow,
@@ -468,13 +474,7 @@ export function toChatMessage(w: WireChatMessage): ChatMessage {
     // Generic attachments (0..N; image is the special case). Honest
     // passthrough of the server list — an absent/defaulted wire field reads as
     // an empty list, never fabricated entries.
-    attachments: (w.attachments ?? []).map((a) => ({
-      id: a.id,
-      url: a.url,
-      filename: a.filename ?? "",
-      mime: a.mime ?? "",
-      isImage: a.is_image ?? false,
-    })),
+    attachments: (w.attachments ?? []).map(toChatAttachmentView),
     // Display names beside the ids, and the SERVER-rendered timestamp beside
     // the epoch one. All honest passthrough: an absent/defaulted wire field
     // reads as "" (or 0), NEVER back-filled from the id — a name the server
@@ -546,6 +546,50 @@ export function toChatInlineReplyCard(
   };
 }
 
+function toDeletedMark(w: { deleted?: WireAttachmentDeletion | null }): { deleted?: AttachmentDeletion } {
+  return w.deleted ? { deleted: { restorableUntil: w.deleted.restorable_until } } : {};
+}
+
+export function toChatAttachmentView(
+  w: Pick<WireChatAttachment, "id" | "url" | "filename" | "mime" | "is_image" | "deleted">,
+): ChatAttachmentView {
+  return {
+    id: w.id,
+    url: w.url,
+    filename: w.filename ?? "",
+    mime: w.mime ?? "",
+    isImage: w.is_image ?? false,
+    ...toDeletedMark(w),
+  };
+}
+
+export function toAttachmentUses(w: WireAttachmentUses): AttachmentUses {
+  return {
+    id: w.id,
+    filename: w.filename ?? "",
+    deletable: w.deletable,
+    reason: w.reason ?? "",
+    reasonText: w.reason_text ?? "",
+    ...toDeletedMark(w),
+    chats: w.chats.map((c) => ({
+      messageId: c.message_id,
+      from: c.from,
+      fromName: c.from_name ?? "",
+      to: c.to,
+      toName: c.to_name ?? "",
+      ts: c.ts,
+      messageDeleted: c.message_deleted,
+    })),
+    replyCards: w.reply_cards.map((c) => ({ cardId: c.card_id, summary: c.summary, side: c.side })),
+    tasks: w.tasks.map((x) => ({
+      taskId: x.task_id,
+      title: x.title,
+      artifactId: x.artifact_id,
+      version: x.version,
+    })),
+  };
+}
+
 /** Map one wire gallery row → the view-model `GalleryAttachment`. Honest
  * passthrough — `fromName` stays "" when the server could not resolve a display
  * name (the component decides the fallback label), never fabricated. */
@@ -553,11 +597,7 @@ export function toGalleryAttachment(
   w: WireChatGalleryEntry,
 ): GalleryAttachment {
   return {
-    id: w.id,
-    url: w.url,
-    filename: w.filename ?? "",
-    mime: w.mime ?? "",
-    isImage: w.is_image ?? false,
+    ...toChatAttachmentView(w),
     messageId: w.message_id,
     from: w.from,
     fromName: w.from_name ?? "",
@@ -651,13 +691,7 @@ export function toReplyCard(w: WireReplyCard): ReplyCard {
     status: w.status as ReplyCard["status"],
     // QUESTION-side attachments (T-5e8a): honest passthrough of the served
     // refs — an absent/defaulted wire field reads as an empty list.
-    attachments: (w.attachments ?? []).map((a) => ({
-      id: a.id,
-      url: a.url,
-      filename: a.filename ?? "",
-      mime: a.mime ?? "",
-      isImage: a.is_image ?? false,
-    })),
+    attachments: (w.attachments ?? []).map(toChatAttachmentView),
     createdTs: w.created_ts ?? 0,
     answeredTs: w.answered_ts,
     expiredTs: w.expired_ts,
@@ -674,13 +708,7 @@ export function toReplyCard(w: WireReplyCard): ReplyCard {
           ...(w.answer.reply_excerpt
             ? { replyExcerpt: w.answer.reply_excerpt }
             : {}),
-          attachments: (w.answer.attachments ?? []).map((a) => ({
-            id: a.id,
-            url: a.url,
-            filename: a.filename ?? "",
-            mime: a.mime ?? "",
-            isImage: a.is_image ?? false,
-          })),
+          attachments: (w.answer.attachments ?? []).map(toChatAttachmentView),
           ...(w.answer.answered_via ? { answeredVia: w.answer.answered_via } : {}),
         }
       : null,
@@ -714,13 +742,7 @@ export function toReplyCardWriteReceipt(
           ...(w.answer.reply_excerpt
             ? { replyExcerpt: w.answer.reply_excerpt }
             : {}),
-          attachments: (w.answer.attachments ?? []).map((a) => ({
-            id: a.id,
-            url: a.url,
-            filename: a.filename ?? "",
-            mime: a.mime ?? "",
-            isImage: a.is_image ?? false,
-          })),
+          attachments: (w.answer.attachments ?? []).map(toChatAttachmentView),
           ...(w.answer.answered_via ? { answeredVia: w.answer.answered_via } : {}),
         }
       : null,
@@ -806,6 +828,8 @@ export function toTaskArtifact(w: WireTaskArtifact): TaskArtifactView {
     // one is what the deliverable is called, the other is what its bytes are
     // called, and only the second one has the extension the preview reads.
     filename: w.filename ?? "",
+    attachmentId: w.attachment_id ?? "",
+    ...toDeletedMark(w),
     createdTs: w.created_ts ?? 0,
     createdBy: w.created_by ?? "",
     versionCount: w.version_count ?? 0,
@@ -834,6 +858,7 @@ export function toTaskArtifactVersion(
     mime: w.mime ?? "",
     isImage: w.is_image ?? false,
     attachmentId: w.attachment_id ?? "",
+    ...toDeletedMark(w),
     createdTs: w.created_ts ?? 0,
     createdBy: w.created_by ?? "",
   };

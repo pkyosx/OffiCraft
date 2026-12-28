@@ -64,6 +64,7 @@ export const UNREAD_ONLY_TOPICS = new Set(["chat", "chat_read"]);
  * from/to/reader/peer), so this costs no request to answer.
  */
 export function couldMoveOwnerUnread(d: SseDelta): boolean {
+  if (d.filesChangedIn) return false;
   if (d.topic === "chat") return d.names.to === OWNER_ID;
   if (d.topic === "chat_read") return d.names.reader === OWNER_ID;
   return false;

@@ -137,7 +137,7 @@ routes and its own pointer, with the member routes' formats, cap and errors:
   follow without a reload.
 - Storage: the `setting` row `owner.avatar_attachment_id` holds an `ava-` blob
   id in the attachment store (no migration). Replace and remove are one
-  transaction each, deleting the previous blob, and `collectSurvivingBlobRefs`
+  transaction each, deleting the previous blob, and `blobReferrers` (`dal.go`)
   lists the setting row so no sweep collects a live owner avatar.
 - Display order, wherever the owner is pictured (the account button at the top
   right, the account menu's header, his creator chip in the collection): his

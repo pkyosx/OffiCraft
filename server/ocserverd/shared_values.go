@@ -55,6 +55,7 @@ type sharedValuesDocument struct {
 	GeneratedBy          string            `json:"generated_by"`
 	ChatBodyMaxChars     int               `json:"chat_body_max_chars"`
 	ChatAttachmentsMax   int               `json:"chat_attachments_max_count"`
+	AttachmentActionMax  int               `json:"attachment_action_ids_max_count"`
 	ShortLabelMaxChars   int               `json:"short_label_max_chars"`
 	ChatIDsMax           int               `json:"chat_ids_max_count"`
 	ChatListDefault      int               `json:"chat_list_default_count"`
@@ -110,6 +111,7 @@ func liveSharedValues() sharedValuesDocument {
 		GeneratedBy:          sharedValuesGeneratedBy,
 		ChatBodyMaxChars:     chatBodyMaxChars,
 		ChatAttachmentsMax:   chatAttachmentsMaxCount,
+		AttachmentActionMax:  attachmentActionIDsMaxCount,
 		ShortLabelMaxChars:   shortLabelMaxChars,
 		ChatIDsMax:           chatByIDsMax,
 		ChatListDefault:      chatListDefaultLimit,
@@ -198,6 +200,10 @@ func renderSharedValuesTS(doc sharedValuesDocument) []byte {
 
 	w("/** chatAttachmentsMaxCount (server/ocserverd/api_chat.go), per message or card. */\n")
 	w("export const CHAT_ATTACHMENTS_MAX_COUNT = %d;\n\n", doc.ChatAttachmentsMax)
+
+	w("/** attachmentActionIDsMaxCount (server/ocserverd/api_attachments.go), per delete,\n")
+	w(" * restore or uses call. */\n")
+	w("export const ATTACHMENT_ACTION_IDS_MAX_COUNT = %d;\n\n", doc.AttachmentActionMax)
 
 	w("/** shortLabelMaxChars (server/ocserverd/api_chat.go), in code points. */\n")
 	w("export const SHORT_LABEL_MAX_CHARS = %d;\n\n", doc.ShortLabelMaxChars)

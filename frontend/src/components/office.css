@@ -2080,6 +2080,35 @@
   font-size: 13.5px;
   font-weight: 600;
   color: var(--color-text-strong);
+  flex: 1;
+  min-width: 0;
+}
+.chat__gallery-check {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+.chat__gallery-item--selectable {
+  cursor: pointer;
+}
+.chat__gallery-item > .deleted-file {
+  flex: 1;
+  font-size: 13px;
+}
+.chat__gallery-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid color-mix(in srgb, var(--color-overlay) 8%, transparent);
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+}
+.chat__gallery-count {
+  flex: 1;
+  min-width: 0;
 }
 .chat__gallery-close {
   display: flex;

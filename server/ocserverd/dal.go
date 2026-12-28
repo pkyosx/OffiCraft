@@ -966,136 +966,100 @@ func collectOrphanBlobs(tx *writeTx, candidates map[string]bool) (int, error) {
 	return deleted, nil
 }
 
-// collectSurvivingBlobRefs is the only liveness verdict for attachments
-// (collectOrphanBlobs, dal_task_artifacts.go, settleDeletedAttachments). A NEW
-// non-derived column holding blob ids MUST be added here: a blob whose referrer
-// this scan does not know is deleted under it, silently.
-// chat_attachment_ref.attachment_id deliberately does NOT vote — it is a
-// trigger-maintained index over chat_message.meta, so voting would keep a blob
+type blobReferrer string
+
+const (
+	blobInChatMessage     blobReferrer = "chat message"
+	blobInCardQuestion    blobReferrer = "reply card question"
+	blobInCardAnswer      blobReferrer = "reply card answer"
+	blobInTaskArtifact    blobReferrer = "task artifact"
+	blobInArtifactVersion blobReferrer = "earlier task artifact version"
+	blobInSharedDoc       blobReferrer = "shared document"
+	blobInSharedDocOlder  blobReferrer = "earlier shared document version"
+	blobIsAvatar          blobReferrer = "avatar"
+)
+
+// blobRef is one row that refers to an attachment. HolderID is the message, the
+// card, the artifact (of a version too), the shared document or the avatar's owner.
+type blobRef struct {
+	AttachmentID string
+	Referrer     blobReferrer
+	HolderID     string
+}
+
+// blobReferrers names every place that holds attachment ids. A NEW non-derived
+// column holding them MUST be added here: a blob whose referrer this list does
+// not know is deleted under it, silently.
+// chat_attachment_ref.attachment_id deliberately is NOT here — it is a
+// trigger-maintained index over chat_message.meta, so it would keep a blob
 // alive on the strength of its own referrer.
-func collectSurvivingBlobRefs(tx *writeTx, into map[string]bool) error {
-	if err := collectChatMetaRefs(tx, `SELECT meta FROM chat_message`, into); err != nil {
-		return err
-	}
+//
+// Each query answers (holder id, value). On a NULL value the row stops voting;
+// every such column is NOT NULL today.
+var blobReferrers = []struct {
+	referrer blobReferrer
+	query    string
+	idsIn    func(value string, into map[string]bool)
+}{
+	{blobInChatMessage, `SELECT id, meta FROM chat_message`, refIDsFromChatMeta},
+	{blobInCardQuestion, `SELECT id, attachments FROM reply_card`, refIDsFromJSON},
+	{blobInCardAnswer, `SELECT id, answer_attachments FROM reply_card`, refIDsFromJSON},
+	{blobInTaskArtifact, `SELECT id, attachment_id FROM task_artifact`, refIDItself},
+	{blobInArtifactVersion, `SELECT artifact_id, attachment_id FROM task_artifact_history`, refIDItself},
+	{blobInSharedDoc, `SELECT id, attachment_id FROM shared_doc`, refIDItself},
+	{blobInSharedDocOlder, `SELECT doc_id, attachment_id FROM shared_doc_history`, refIDItself},
+	{blobIsAvatar, `SELECT id, avatar_attachment_id FROM member`, refIDItself},
+	{blobIsAvatar, `SELECT member_id, attachment_id FROM member_avatar_state`, refIDItself},
+	{blobIsAvatar, `SELECT '` + wireOwnerID + `', value FROM setting WHERE key = '` + settingOwnerAvatarAttachmentID + `'`, refIDItself},
+}
 
-	rows, err := tx.Query(`SELECT answer_attachments, attachments FROM reply_card`)
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var answerBlob, questionBlob string
-		if err := rows.Scan(&answerBlob, &questionBlob); err != nil {
-			rows.Close()
+func eachBlobRef(q sqlQuerier, visit func(blobRef)) error {
+	for _, r := range blobReferrers {
+		rows, err := q.Query(r.query)
+		if err != nil {
 			return err
 		}
-		refIDsFromJSON(answerBlob, into)
-		refIDsFromJSON(questionBlob, into)
-	}
-	if err := rows.Err(); err != nil {
+		for rows.Next() {
+			var holder string
+			var value sql.NullString
+			if err := rows.Scan(&holder, &value); err != nil {
+				rows.Close()
+				return err
+			}
+			ids := map[string]bool{}
+			r.idsIn(value.String, ids)
+			for id := range ids {
+				visit(blobRef{AttachmentID: id, Referrer: r.referrer, HolderID: holder})
+			}
+		}
+		err = rows.Err()
 		rows.Close()
-		return err
-	}
-	rows.Close()
-
-	// COALESCE here and in collectBlobIDColumn is NOT a fail-safe: every such
-	// column is NOT NULL today, and on a NULL the row stops voting either
-	// way. If one becomes nullable, the predicate must become
-	// `attachment_id IS NULL OR attachment_id <> ''`.
-	artRows, err := tx.Query(
-		`SELECT attachment_id FROM task_artifact
-		 WHERE COALESCE(attachment_id, '') <> ''`)
-	if err != nil {
-		return err
-	}
-	for artRows.Next() {
-		var id string
-		if err := artRows.Scan(&id); err != nil {
-			return err
-		}
-		into[id] = true
-	}
-	if err := artRows.Err(); err != nil {
-		artRows.Close()
-		return err
-	}
-	artRows.Close()
-
-	memberRows, err := tx.Query(
-		`SELECT avatar_attachment_id FROM member
-		 WHERE COALESCE(avatar_attachment_id, '') <> ''`)
-	if err != nil {
-		return err
-	}
-	for memberRows.Next() {
-		var id string
-		if err := memberRows.Scan(&id); err != nil {
-			memberRows.Close()
-			return err
-		}
-		into[id] = true
-	}
-	if err := memberRows.Err(); err != nil {
-		memberRows.Close()
-		return err
-	}
-	memberRows.Close()
-
-	for _, query := range []string{
-		`SELECT attachment_id FROM member_avatar_state`,
-		`SELECT attachment_id FROM task_artifact_history`,
-		`SELECT attachment_id FROM shared_doc`,
-		`SELECT attachment_id FROM shared_doc_history`,
-		`SELECT attachment_id FROM (SELECT value AS attachment_id FROM setting WHERE key = '` +
-			settingOwnerAvatarAttachmentID + `')`,
-	} {
-		if err := collectBlobIDColumn(tx, query, into); err != nil {
+		if err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func collectBlobIDColumn(tx *writeTx, query string, into map[string]bool) error {
-	rows, err := tx.Query(query + ` WHERE COALESCE(attachment_id, '') <> ''`)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return err
-		}
-		into[id] = true
-	}
-	return rows.Err()
+// collectSurvivingBlobRefs is the only liveness verdict for attachments
+// (collectOrphanBlobs, dal_task_artifacts.go, settleDeletedAttachments).
+func collectSurvivingBlobRefs(tx *writeTx, into map[string]bool) error {
+	return eachBlobRef(tx, func(ref blobRef) { into[ref.AttachmentID] = true })
 }
 
-func collectChatMetaRefs(tx *writeTx, query string, into map[string]bool, args ...any) error {
-	rows, err := tx.Query(query, args...)
-	if err != nil {
-		return err
+func refIDItself(value string, into map[string]bool) {
+	if value != "" {
+		into[value] = true
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var blob string
-		if err := rows.Scan(&blob); err != nil {
-			return err
-		}
-		var meta struct {
-			Attachments []struct {
-				ID string `json:"id"`
-			} `json:"attachments"`
-		}
-		if err := json.Unmarshal([]byte(blob), &meta); err == nil {
-			for _, ref := range meta.Attachments {
-				if ref.ID != "" {
-					into[ref.ID] = true
-				}
-			}
-		}
+}
+
+func refIDsFromChatMeta(value string, into map[string]bool) {
+	var meta struct {
+		Attachments json.RawMessage `json:"attachments"`
 	}
-	return rows.Err()
+	if err := json.Unmarshal([]byte(value), &meta); err == nil {
+		refIDsFromJSON(string(meta.Attachments), into)
+	}
 }
 
 // chat_attachment_ref is written ONLY by three triggers on chat_message

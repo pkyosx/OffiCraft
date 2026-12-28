@@ -656,7 +656,7 @@ for (const { width, height, headerHeight, titleTextHeight } of LONG_TITLE_HEADER
 // 1600×400 image (360px frame, held by min-height), item 3 a 1000×1600 portrait.
 const PAGING_FRAMES = [
   { width: 1440, height: 900, via: "button", shortFrame: 360, tallFrame: 630 },
-  { width: 390, height: 844, via: "ArrowRight", shortFrame: 360, tallFrame: 454 },
+  { width: 390, height: 844, via: "ArrowRight", shortFrame: 360, tallFrame: 506 },
 ] as const;
 for (const { width, height, via, shortFrame, tallFrame } of PAGING_FRAMES) {
   test(`${width}x${height}: paging (${via}) from a zoomed-out image opens the next at 100% in its own frame height`, async ({ mount, page }) => {

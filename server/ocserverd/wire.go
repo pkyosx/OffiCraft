@@ -545,12 +545,78 @@ type runtimeUpgradeDTO struct {
 	UpdatedTS   float64 `json:"updated_ts"`
 }
 
+// attachmentDeletionDTO marks a file that was deleted, wherever it is shown.
+// By is an id, like every created_by.
+type attachmentDeletionDTO struct {
+	TS              float64  `json:"ts"`
+	By              string   `json:"by"`
+	RestorableUntil *float64 `json:"restorable_until"`
+}
+
 type chatAttachmentDTO struct {
 	ID       string `json:"id"`
 	URL      string `json:"url"`
 	Filename string `json:"filename"`
 	Mime     string `json:"mime"`
 	IsImage  bool   `json:"is_image"`
+
+	Deleted *attachmentDeletionDTO `json:"deleted,omitempty"`
+}
+
+type attachmentChangeDTO struct {
+	ID       string `json:"id"`
+	Filename string `json:"filename"`
+	Mime     string `json:"mime"`
+
+	Deleted *attachmentDeletionDTO `json:"deleted,omitempty"`
+}
+
+type attachmentChangeListDTO struct {
+	Attachments []attachmentChangeDTO `json:"attachments"`
+}
+
+type attachmentUsesListDTO struct {
+	Attachments []attachmentUsesDTO `json:"attachments"`
+}
+
+type attachmentUsesDTO struct {
+	attachmentChangeDTO
+	Deletable  bool                         `json:"deletable"`
+	Reason     string                       `json:"reason"`
+	ReasonText string                       `json:"reason_text"`
+	Chats      []attachmentChatUseDTO       `json:"chats"`
+	ReplyCards []attachmentReplyCardUseDTO  `json:"reply_cards"`
+	Tasks      []attachmentTaskUseDTO       `json:"tasks"`
+	Collection []attachmentCollectionUseDTO `json:"collection"`
+}
+
+type attachmentChatUseDTO struct {
+	MessageID      string  `json:"message_id"`
+	From           string  `json:"from"`
+	FromName       string  `json:"from_name"`
+	To             string  `json:"to"`
+	ToName         string  `json:"to_name"`
+	TS             float64 `json:"ts"`
+	MessageDeleted bool    `json:"message_deleted"`
+}
+
+type attachmentReplyCardUseDTO struct {
+	CardID  string `json:"card_id"`
+	Summary string `json:"summary"`
+	Side    string `json:"side"`
+}
+
+type attachmentTaskUseDTO struct {
+	TaskID     string `json:"task_id"`
+	Title      string `json:"title"`
+	ArtifactID string `json:"artifact_id"`
+	Version    string `json:"version"`
+}
+
+type attachmentCollectionUseDTO struct {
+	DocID   string `json:"doc_id"`
+	Name    string `json:"name"`
+	Version string `json:"version"`
 }
 
 type chatAttachmentUploadDTO struct {
@@ -694,6 +760,8 @@ type chatGalleryEntryDTO struct {
 	FromName  string  `json:"from_name"`
 	To        string  `json:"to"`
 	TS        float64 `json:"ts"`
+
+	Deleted *attachmentDeletionDTO `json:"deleted,omitempty"`
 }
 
 type chatReadDTO struct {
@@ -1714,6 +1782,8 @@ type taskArtifactDTO struct {
 	CreatedBy   string  `json:"created_by"`
 
 	VersionCount int `json:"version_count"`
+
+	Deleted *attachmentDeletionDTO `json:"deleted,omitempty"`
 }
 
 type taskArtifactVersionDTO struct {
@@ -1728,6 +1798,8 @@ type taskArtifactVersionDTO struct {
 	AttachmentID string  `json:"attachment_id"`
 	CreatedTS    float64 `json:"created_ts"`
 	CreatedBy    string  `json:"created_by"`
+
+	Deleted *attachmentDeletionDTO `json:"deleted,omitempty"`
 }
 
 func newTaskArtifactVersionDTO(h TaskArtifactHistory, att *ChatAttachment) taskArtifactVersionDTO {

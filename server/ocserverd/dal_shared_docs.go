@@ -134,10 +134,8 @@ func (d *DAL) ListSharedDocVersions(docID string) ([]SharedDocVersion, error) {
 // but never bound would never be found.
 func (d *DAL) CreateSharedDoc(doc SharedDoc, minted *ChatAttachment) error {
 	return d.inTx(func(tx *writeTx) error {
-		if minted != nil {
-			if err := putChatAttachmentOn(tx, *minted); err != nil {
-				return err
-			}
+		if err := d.bindAttachmentOn(tx, doc.AttachmentID, minted); err != nil {
+			return err
 		}
 		_, err := tx.Exec(`INSERT INTO shared_doc (`+sharedDocColumns+`)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -222,10 +220,8 @@ func (d *DAL) ReplaceSharedDoc(r SharedDocReplacement, minted *ChatAttachment) e
 		}
 		next.AttachmentID = r.AttachmentID
 		next.ContentUpdatedTS, next.ContentUpdatedBy = r.UpdatedTS, r.UpdatedBy
-		if minted != nil {
-			if err := putChatAttachmentOn(tx, *minted); err != nil {
-				return err
-			}
+		if err := d.bindAttachmentOn(tx, next.AttachmentID, minted); err != nil {
+			return err
 		}
 		if err := retainSharedDocVersion(tx, *current); err != nil {
 			return err

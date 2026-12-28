@@ -253,10 +253,18 @@ func (s *apiServer) openReplyCard(
 	if about != nil {
 		card.TaskID = about.ID
 	}
+	write := func(put func(tx *writeTx) error) error {
+		return s.dal.inTx(func(tx *writeTx) error {
+			if err := s.referencedAttachmentsGone(resolved); err != nil {
+				return err
+			}
+			return put(tx)
+		})
+	}
 	var heldTask *Task
 	switch {
 	case about != nil:
-		err := s.dal.inTx(func(tx *writeTx) error {
+		err := write(func(tx *writeTx) error {
 			cur, err := getTaskOn(tx, about.ID)
 			if err != nil {
 				return err
@@ -270,11 +278,14 @@ func (s *apiServer) openReplyCard(
 			return nil, "", err
 		}
 	case step == nil:
-		if err := s.dal.PutReplyCardWithChat(card, msg, fresh); err != nil {
+		err := write(func(*writeTx) error {
+			return s.dal.PutReplyCardWithChat(card, msg, fresh)
+		})
+		if err != nil {
 			return nil, "", err
 		}
 	default:
-		err := s.dal.inTx(func(tx *writeTx) error {
+		err := write(func(tx *writeTx) error {
 			cur, err := getTaskOn(tx, taskID)
 			if err != nil {
 				return err
@@ -329,6 +340,13 @@ func (s *apiServer) publishReplyCardToOwnerOnly(c ReplyCard, trigger string) {
 
 func (s *apiServer) replyCardDTOOf(c ReplyCard) (replyCardDTO, error) {
 	dto := newReplyCardDTO(c)
+	shown := [][]chatAttachmentDTO{dto.Attachments}
+	if dto.Answer != nil {
+		shown = append(shown, dto.Answer.Attachments)
+	}
+	if err := s.markDeletedIn(shown...); err != nil {
+		return replyCardDTO{}, err
+	}
 	dto.SnoozedUntilTS = replyCardSnoozedUntil(c, nowSecs())
 	ref, executor, err := s.cardTaskRef(c)
 	dto.Task, dto.TaskExecutor = ref, executor

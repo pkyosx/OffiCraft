@@ -32,6 +32,60 @@ func (e AgentRuntime) Valid() bool {
 	}
 }
 
+// Defines values for AttachmentCollectionUseDTOVersion.
+const (
+	AttachmentCollectionUseDTOVersionCurrent AttachmentCollectionUseDTOVersion = "current"
+	AttachmentCollectionUseDTOVersionEarlier AttachmentCollectionUseDTOVersion = "earlier"
+)
+
+// Valid indicates whether the value is a known member of the AttachmentCollectionUseDTOVersion enum.
+func (e AttachmentCollectionUseDTOVersion) Valid() bool {
+	switch e {
+	case AttachmentCollectionUseDTOVersionCurrent:
+		return true
+	case AttachmentCollectionUseDTOVersionEarlier:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AttachmentReplyCardUseDTOSide.
+const (
+	Answer   AttachmentReplyCardUseDTOSide = "answer"
+	Question AttachmentReplyCardUseDTOSide = "question"
+)
+
+// Valid indicates whether the value is a known member of the AttachmentReplyCardUseDTOSide enum.
+func (e AttachmentReplyCardUseDTOSide) Valid() bool {
+	switch e {
+	case Answer:
+		return true
+	case Question:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AttachmentTaskUseDTOVersion.
+const (
+	AttachmentTaskUseDTOVersionCurrent AttachmentTaskUseDTOVersion = "current"
+	AttachmentTaskUseDTOVersionEarlier AttachmentTaskUseDTOVersion = "earlier"
+)
+
+// Valid indicates whether the value is a known member of the AttachmentTaskUseDTOVersion enum.
+func (e AttachmentTaskUseDTOVersion) Valid() bool {
+	switch e {
+	case AttachmentTaskUseDTOVersionCurrent:
+		return true
+	case AttachmentTaskUseDTOVersionEarlier:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BackupFileInventoryDTOBackupType.
 const (
 	BackupFileInventoryDTOBackupTypeManual       BackupFileInventoryDTOBackupType = "manual"
@@ -1181,6 +1235,135 @@ type AliasUpdateDTO struct {
 	DisplayName *string `json:"display_name,omitempty"`
 }
 
+// AttachmentChangeDTO One file as a delete or restore left it.
+type AttachmentChangeDTO struct {
+	// Deleted Present only when the file was deleted with ``POST /api/attachments/delete``.
+	Deleted *AttachmentDeletionDTO `json:"deleted,omitempty"`
+
+	// Filename ``""`` for a file without a name.
+	Filename *string `json:"filename,omitempty"`
+	Id       string  `json:"id"`
+	Mime     *string `json:"mime,omitempty"`
+}
+
+// AttachmentChangeListDTO The files a delete or restore was asked about, one entry per id in the order asked.
+type AttachmentChangeListDTO struct {
+	// Attachments One entry per id.
+	Attachments []AttachmentChangeDTO `json:"attachments"`
+}
+
+// AttachmentChatUseDTO A chat message that carries the file. The message that opened a reply card is listed as the card instead.
+type AttachmentChatUseDTO struct {
+	From string `json:"from"`
+
+	// FromName The sender's display name; ``""`` for the owner and for an id nobody has.
+	FromName *string `json:"from_name,omitempty"`
+
+	// MessageDeleted The owner deleted this message, so the chat no longer shows it; the file is still stored with it.
+	MessageDeleted bool   `json:"message_deleted"`
+	MessageId      string `json:"message_id"`
+	To             string `json:"to"`
+
+	// ToName Like ``from_name``, for the recipient.
+	ToName *string `json:"to_name,omitempty"`
+	Ts     float64 `json:"ts"`
+}
+
+// AttachmentCollectionUseDTO A document in Collection that holds the file.
+type AttachmentCollectionUseDTO struct {
+	DocId string `json:"doc_id"`
+	Name  string `json:"name"`
+
+	// Version ``current``, or ``earlier`` for a retained previous version.
+	Version AttachmentCollectionUseDTOVersion `json:"version"`
+}
+
+// AttachmentCollectionUseDTOVersion “current“, or “earlier“ for a retained previous version.
+type AttachmentCollectionUseDTOVersion string
+
+// AttachmentDeletionDTO The file was deleted: nobody can open it, and only its name, type and size are kept.
+type AttachmentDeletionDTO struct {
+	// By Who deleted it: ``owner`` or a member id.
+	By string `json:"by"`
+
+	// RestorableUntil Until when ``POST /api/attachments/restore`` brings it back; ``null`` once that time has passed and the content is gone for good.
+	RestorableUntil *float64 `json:"restorable_until"`
+
+	// Ts When it was deleted, in epoch seconds.
+	Ts float64 `json:"ts"`
+}
+
+// AttachmentIdsDTO The files to act on.
+type AttachmentIdsDTO struct {
+	// Ids Attachment ids (``att-…``). An id sent twice counts once.
+	Ids []string `json:"ids"`
+}
+
+// AttachmentReplyCardUseDTO A reply card that carries the file.
+type AttachmentReplyCardUseDTO struct {
+	CardId string `json:"card_id"`
+
+	// Side ``question``, or ``answer`` for a file the answer carries.
+	Side    AttachmentReplyCardUseDTOSide `json:"side"`
+	Summary string                        `json:"summary"`
+}
+
+// AttachmentReplyCardUseDTOSide “question“, or “answer“ for a file the answer carries.
+type AttachmentReplyCardUseDTOSide string
+
+// AttachmentTaskUseDTO A task deliverable that holds the file.
+type AttachmentTaskUseDTO struct {
+	ArtifactId string `json:"artifact_id"`
+	TaskId     string `json:"task_id"`
+
+	// Title The task's title.
+	Title string `json:"title"`
+
+	// Version ``current``, or ``earlier`` for a retained previous version.
+	Version AttachmentTaskUseDTOVersion `json:"version"`
+}
+
+// AttachmentTaskUseDTOVersion “current“, or “earlier“ for a retained previous version.
+type AttachmentTaskUseDTOVersion string
+
+// AttachmentUsesDTO Where one file appears, and whether it can be deleted.
+type AttachmentUsesDTO struct {
+	// Chats Newest first.
+	Chats []AttachmentChatUseDTO `json:"chats"`
+
+	// Collection A file listed here cannot be deleted.
+	Collection []AttachmentCollectionUseDTO `json:"collection"`
+
+	// Deletable Whether ``POST /api/attachments/delete`` accepts this id. An already deleted file is accepted and left as it is.
+	Deletable bool `json:"deletable"`
+
+	// Deleted Present only when the file was deleted with ``POST /api/attachments/delete``.
+	Deleted *AttachmentDeletionDTO `json:"deleted,omitempty"`
+
+	// Filename ``""`` for a file without a name and for an id no file has.
+	Filename *string `json:"filename,omitempty"`
+	Id       string  `json:"id"`
+	Mime     *string `json:"mime,omitempty"`
+
+	// Reason Why it cannot be deleted: ``collection``, ``avatar``, ``link`` or ``not_found``; ``""`` when it can. More may be added.
+	Reason *string `json:"reason,omitempty"`
+
+	// ReasonText The same reason as a sentence.
+	ReasonText *string `json:"reason_text,omitempty"`
+
+	// ReplyCards Newest first.
+	ReplyCards []AttachmentReplyCardUseDTO `json:"reply_cards"`
+
+	// Tasks Task deliverables, earlier versions included.
+	Tasks []AttachmentTaskUseDTO `json:"tasks"`
+}
+
+// AttachmentUsesListDTO Where files appear, one entry per id in the order asked.
+type AttachmentUsesListDTO struct {
+	// Attachments One entry per id.
+	Attachments []AttachmentUsesDTO `json:"attachments"`
+}
+
 // AuthStatusDTO First-run probe (`GET /api/auth/status`, PUBLIC): whether an owner password
 // has been set. The UI branches first-run setup vs login on this; /api/login
 // itself stays a flat 401 either way and never discloses the first-run state.
@@ -1662,11 +1845,13 @@ type ChannelUnmigratedMemberDTO struct {
 // Derived entirely from the “meta["attachments"]“ refs stamped at post time,
 // so building the DTO needs no blob read.
 type ChatAttachmentDTO struct {
-	Filename *string `json:"filename,omitempty"`
-	Id       string  `json:"id"`
-	IsImage  *bool   `json:"is_image,omitempty"`
-	Mime     *string `json:"mime,omitempty"`
-	Url      string  `json:"url"`
+	// Deleted Present only when the file was deleted with ``POST /api/attachments/delete``.
+	Deleted  *AttachmentDeletionDTO `json:"deleted,omitempty"`
+	Filename *string                `json:"filename,omitempty"`
+	Id       string                 `json:"id"`
+	IsImage  *bool                  `json:"is_image,omitempty"`
+	Mime     *string                `json:"mime,omitempty"`
+	Url      string                 `json:"url"`
 }
 
 // ChatAttachmentInputDTO An attachment carried on a posted chat message — either INLINE BYTES or a
@@ -1742,16 +1927,18 @@ type ChatAttachmentUploadDTO struct {
 //     inter-agent rows without re-deriving direction).
 //   - “ts“ — the message's epoch-second send time.
 type ChatGalleryEntryDTO struct {
-	Filename  *string  `json:"filename,omitempty"`
-	From      string   `json:"from"`
-	FromName  *string  `json:"from_name,omitempty"`
-	Id        string   `json:"id"`
-	IsImage   *bool    `json:"is_image,omitempty"`
-	MessageId string   `json:"message_id"`
-	Mime      *string  `json:"mime,omitempty"`
-	To        string   `json:"to"`
-	Ts        *float64 `json:"ts,omitempty"`
-	Url       string   `json:"url"`
+	// Deleted Present only when the file was deleted with ``POST /api/attachments/delete``.
+	Deleted   *AttachmentDeletionDTO `json:"deleted,omitempty"`
+	Filename  *string                `json:"filename,omitempty"`
+	From      string                 `json:"from"`
+	FromName  *string                `json:"from_name,omitempty"`
+	Id        string                 `json:"id"`
+	IsImage   *bool                  `json:"is_image,omitempty"`
+	MessageId string                 `json:"message_id"`
+	Mime      *string                `json:"mime,omitempty"`
+	To        string                 `json:"to"`
+	Ts        *float64               `json:"ts,omitempty"`
+	Url       string                 `json:"url"`
 }
 
 // ChatGroupDTO One of the owner's chat-list groups. Each cockpit tab (staff, outsource) has its own ordered groups; a member of that tab in no group is ungrouped, which is not stored — the cockpit shows ungrouped members after the groups, in the tab's default order.
@@ -5329,6 +5516,9 @@ type TaskArtifactDTO struct {
 	CreatedBy    *string  `json:"created_by,omitempty"`
 	CreatedTs    *float64 `json:"created_ts,omitempty"`
 
+	// Deleted Present only when the file was deleted with ``POST /api/attachments/delete``.
+	Deleted *AttachmentDeletionDTO `json:"deleted,omitempty"`
+
 	// Description Prose about this deliverable, for a reader deciding whether it is the one they want (T-92 — the half of the old ``label`` that was not a title). MAY BE EMPTY, and MAY BE LONGER THAN THE 256-RUNE WRITE CAP: the cap binds new writes only and never touched the values migrated in from ``label``. Do not size a buffer or a column on 256.
 	Description *string `json:"description,omitempty"`
 
@@ -5343,7 +5533,7 @@ type TaskArtifactDTO struct {
 	// Name The deliverable's display name. NEVER EMPTY on the wire — and that is a read-time DERIVATION rather than a stored guarantee (T-92): the stored name when the row has one, else the blob's filename for a file/image, else the link target for a link, else ``#`` + the id without its ``ta-`` prefix. ⚠️ A derived name is NOT capped: the 48-rune limit gates what may be STORED and says nothing about this value.
 	Name *string `json:"name,omitempty"`
 
-	// Url Where to go for this deliverable's content — ONE meaning, both kinds (T-92): the blob serve path (``/api/chat/attachment/{attachment_id}``) for a file/image, the external address for a link. Resolved read-time, and honest-empty when a file/image's blob is gone.
+	// Url Where to go for this deliverable's content — ONE meaning, both kinds (T-92): the blob serve path (``/api/chat/attachment/{attachment_id}``) for a file/image, the external address for a link. Resolved read-time, and honest-empty when a file/image's blob is gone or deleted; a deleted one still has its ``filename`` and ``mime``.
 	Url *string `json:"url,omitempty"`
 
 	// VersionCount How many versions of this deliverable exist, the LIVE one included — 1 for an artifact that has never been replaced. additive-optional (absent reads as 0 for older servers).
@@ -5409,6 +5599,9 @@ type TaskArtifactVersionDTO struct {
 	CreatedBy    *string  `json:"created_by,omitempty"`
 	CreatedTs    *float64 `json:"created_ts,omitempty"`
 
+	// Deleted Present only when the file was deleted with ``POST /api/attachments/delete``.
+	Deleted *AttachmentDeletionDTO `json:"deleted,omitempty"`
+
 	// Description This version's prose (T-92 — the half of the old ``label`` that was not a title). May be empty, and may exceed the 256-rune write cap for the same reason the live artifact's may: the cap never touched migrated values.
 	Description *string `json:"description,omitempty"`
 
@@ -5426,7 +5619,7 @@ type TaskArtifactVersionDTO struct {
 	// Name This version's display name AS STORED (T-92). Unlike the live artifact's ``name`` this one is NOT derived — it is the column, so it is empty on a version written before names existed.
 	Name *string `json:"name,omitempty"`
 
-	// Url Where THIS version's content is. For a file/image it is the retained blob's serve path (``/api/chat/attachment/{attachment_id}``), exactly as on the live artifact; for a link it is the external url that version pointed at, read out of that version's ``text/uri-list`` blob. There is no stored ``url`` column on either artifact table — every kind's url is computed read-time.
+	// Url Where THIS version's content is. For a file/image it is the retained blob's serve path (``/api/chat/attachment/{attachment_id}``), exactly as on the live artifact; for a link it is the external url that version pointed at, read out of that version's ``text/uri-list`` blob. There is no stored ``url`` column on either artifact table — every kind's url is computed read-time. Empty for a deleted file, which still has its ``filename`` and ``mime``.
 	Url *string `json:"url,omitempty"`
 }
 
@@ -6723,6 +6916,15 @@ type HandleIngestAgentActivityApiAgentActivityPostJSONRequestBody = AgentActivit
 // HandleIngestAgentContextApiAgentContextPostJSONRequestBody defines body for HandleIngestAgentContextApiAgentContextPost for application/json ContentType.
 type HandleIngestAgentContextApiAgentContextPostJSONRequestBody = AgentContextIngestDTO
 
+// HandleDeleteAttachmentsApiAttachmentsDeletePostJSONRequestBody defines body for HandleDeleteAttachmentsApiAttachmentsDeletePost for application/json ContentType.
+type HandleDeleteAttachmentsApiAttachmentsDeletePostJSONRequestBody = AttachmentIdsDTO
+
+// HandleRestoreAttachmentsApiAttachmentsRestorePostJSONRequestBody defines body for HandleRestoreAttachmentsApiAttachmentsRestorePost for application/json ContentType.
+type HandleRestoreAttachmentsApiAttachmentsRestorePostJSONRequestBody = AttachmentIdsDTO
+
+// HandleListAttachmentUsesApiAttachmentsUsesPostJSONRequestBody defines body for HandleListAttachmentUsesApiAttachmentsUsesPost for application/json ContentType.
+type HandleListAttachmentUsesApiAttachmentsUsesPostJSONRequestBody = AttachmentIdsDTO
+
 // HandleActivateApiAuthActivatePostJSONRequestBody defines body for HandleActivateApiAuthActivatePost for application/json ContentType.
 type HandleActivateApiAuthActivatePostJSONRequestBody = ActivateDTO
 
@@ -7237,6 +7439,15 @@ type ServerInterface interface {
 	// Ingest an agent's context gauge (in-memory; bad body → 400). Answers with a bounded receipt (“agent_id“, “ts“), not the stored entry echoed back — call “get_monitoring“ when you need the rest.
 	// (POST /api/agent/context)
 	HandleIngestAgentContextApiAgentContextPost(w http.ResponseWriter, r *http.Request)
+	// Delete files everywhere they appear.
+	// (POST /api/attachments/delete)
+	HandleDeleteAttachmentsApiAttachmentsDeletePost(w http.ResponseWriter, r *http.Request)
+	// Restore files deleted less than 7 days ago, everywhere they appear.
+	// (POST /api/attachments/restore)
+	HandleRestoreAttachmentsApiAttachmentsRestorePost(w http.ResponseWriter, r *http.Request)
+	// List where files appear: chats, reply cards, tasks and Collection.
+	// (POST /api/attachments/uses)
+	HandleListAttachmentUsesApiAttachmentsUsesPost(w http.ResponseWriter, r *http.Request)
 	// First-time activation: claim the station, set the owner password and display language.
 	// (POST /api/auth/activate)
 	HandleActivateApiAuthActivatePost(w http.ResponseWriter, r *http.Request)
@@ -8275,6 +8486,48 @@ func (siw *ServerInterfaceWrapper) HandleIngestAgentContextApiAgentContextPost(w
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.HandleIngestAgentContextApiAgentContextPost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleDeleteAttachmentsApiAttachmentsDeletePost operation middleware
+func (siw *ServerInterfaceWrapper) HandleDeleteAttachmentsApiAttachmentsDeletePost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleDeleteAttachmentsApiAttachmentsDeletePost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleRestoreAttachmentsApiAttachmentsRestorePost operation middleware
+func (siw *ServerInterfaceWrapper) HandleRestoreAttachmentsApiAttachmentsRestorePost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleRestoreAttachmentsApiAttachmentsRestorePost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleListAttachmentUsesApiAttachmentsUsesPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleListAttachmentUsesApiAttachmentsUsesPost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleListAttachmentUsesApiAttachmentsUsesPost(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15036,6 +15289,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/agent/activity", wrapper.HandleIngestAgentActivityApiAgentActivityPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/agent/binary", wrapper.HandleAgentBinaryApiAgentBinaryGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/agent/context", wrapper.HandleIngestAgentContextApiAgentContextPost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/attachments/delete", wrapper.HandleDeleteAttachmentsApiAttachmentsDeletePost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/attachments/restore", wrapper.HandleRestoreAttachmentsApiAttachmentsRestorePost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/attachments/uses", wrapper.HandleListAttachmentUsesApiAttachmentsUsesPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/activate", wrapper.HandleActivateApiAuthActivatePost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/change-password", wrapper.HandleChangePasswordApiAuthChangePasswordPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/login-link", wrapper.HandleRedeemLoginLinkApiAuthLoginLinkPost)

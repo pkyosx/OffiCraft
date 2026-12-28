@@ -366,6 +366,15 @@ func (routeAuths) ListChatAttachmentsApiChatAttachmentsGet() routeAuth {
 func (routeAuths) UploadChatAttachmentApiChatAttachmentsPost() routeAuth {
 	return Gated(principalMachine)
 }
+func (routeAuths) ListAttachmentUsesApiAttachmentsUsesPost() routeAuth {
+	return Gated(principalAdminAgent)
+}
+func (routeAuths) DeleteAttachmentsApiAttachmentsDeletePost() routeAuth {
+	return Gated(principalAdminAgent)
+}
+func (routeAuths) RestoreAttachmentsApiAttachmentsRestorePost() routeAuth {
+	return Gated(principalAdminAgent)
+}
 func (routeAuths) MarkChatReadApiChatMarkReadPost() routeAuth  { return Gated(principalMachine) }
 func (routeAuths) ListChatReadsApiChatReadsGet() routeAuth     { return Gated(principalMachine) }
 func (routeAuths) GetChatGroupsApiChatGroupsGet() routeAuth    { return Gated(principalOwner) }

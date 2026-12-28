@@ -40,7 +40,8 @@ const (
 	attachmentMetaShrinkMain = "shrink_main"
 
 	// A deleted attachment stays this long (owner ruling), so that restoring the
-	// main database from a recent backup finds it.
+	// main database from a recent backup finds it, and one deleted by a person
+	// (attachment_delete.go) can be restored.
 	attachmentDeletedKeep = 7 * 24 * time.Hour
 
 	// One video is fetched in many ranges; the record is for telling months apart.
@@ -90,6 +91,23 @@ CREATE TABLE IF NOT EXISTS attachment (
 );
 CREATE INDEX IF NOT EXISTS idx_attachment_deleted ON attachment(deleted_ts) WHERE deleted_ts IS NOT NULL;
 CREATE TABLE IF NOT EXISTS attachment_content (
+    id   TEXT PRIMARY KEY,
+    data BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS attachment_deletion (
+    id           TEXT PRIMARY KEY,
+    mime         TEXT NOT NULL,
+    filename     TEXT,
+    size         INTEGER NOT NULL,
+    sha256       TEXT NOT NULL,
+    created_ts   REAL,
+    last_used_ts REAL,
+    deleted_by   TEXT NOT NULL,
+    deleted_ts   REAL NOT NULL,
+    purged_ts    REAL
+);
+CREATE INDEX IF NOT EXISTS idx_attachment_deletion_unpurged ON attachment_deletion(deleted_ts) WHERE purged_ts IS NULL;
+CREATE TABLE IF NOT EXISTS attachment_deletion_content (
     id   TEXT PRIMARY KEY,
     data BLOB NOT NULL
 );`
@@ -223,9 +241,15 @@ func storeAttachment(att *writeTx, a ChatAttachment, createdTS *float64) error {
 
 // deleteChatAttachmentOn marks the attachment; settleDeletedAttachments removes
 // it later. One still waiting in the main database is brought over first, or
-// the mover would remove its only copy without the grace period.
+// the mover would remove its only copy without the grace period. One a person
+// deleted already has its own grace period and only loses the copy there.
 func deleteChatAttachmentOn(tx *writeTx, id string) (deleted bool, err error) {
 	err = tx.onAttachments(func(att *writeTx) error {
+		if recorded, err := attachmentDeletionRecordedOn(att, id); err != nil {
+			return err
+		} else if recorded {
+			return removeLegacyCopyOn(tx, id)
+		}
 		var known int
 		if err := att.QueryRow(`SELECT COUNT(*) FROM attachment WHERE id = ?`, id).Scan(&known); err != nil {
 			return err
@@ -257,6 +281,11 @@ func legacyAttachmentOn(q sqlRowQuerier, id string) (*ChatAttachment, error) {
 		`SELECT id, mime, filename, data FROM chat_attachment WHERE id = ?`, id))
 }
 
+func removeLegacyCopyOn(tx *writeTx, id string) error {
+	_, err := tx.Exec(`DELETE FROM chat_attachment WHERE id = ?`, id)
+	return err
+}
+
 func scanChatAttachment(row *sql.Row) (*ChatAttachment, error) {
 	var a ChatAttachment
 	var filename sql.NullString
@@ -279,10 +308,15 @@ type storedAttachmentState struct {
 	deleted  bool
 }
 
+// state puts the record of a deletion first: an older release can have moved the
+// file in again from a restored backup, and that row must not count.
 func (s *attachmentStore) state(id string) (*storedAttachmentState, error) {
 	var st storedAttachmentState
-	err := s.r.QueryRow(`SELECT size, last_used_ts, deleted_ts IS NOT NULL FROM attachment WHERE id = ?`, id).
-		Scan(&st.size, &st.lastUsed, &st.deleted)
+	err := s.r.QueryRow(`
+		SELECT size, last_used_ts, 1 AS deleted FROM attachment_deletion WHERE id = ?1
+		UNION ALL
+		SELECT size, last_used_ts, deleted_ts IS NOT NULL FROM attachment WHERE id = ?1
+		ORDER BY deleted DESC LIMIT 1`, id).Scan(&st.size, &st.lastUsed, &st.deleted)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -357,6 +391,11 @@ func (d *DAL) GetChatAttachmentDataWithin(id string, maxBytes int64) (data []byt
 			return ErrChatAttachmentTooLarge
 		}
 		err := s.r.QueryRow(`SELECT data FROM attachment_content WHERE id = ?`, id).Scan(&data)
+		if errors.Is(err, sql.ErrNoRows) {
+			// Deleted since its state was read.
+			found = false
+			return nil
+		}
 		if err == nil {
 			s.markUsed(id, st)
 		}
@@ -438,7 +477,7 @@ func (d *DAL) settleDeletedAttachments(now time.Time) (restored, purged int, err
 				case ts <= epochOf(now.Add(-attachmentDeletedKeep)):
 					// Without its mark, a copy still waiting to be moved would
 					// be read, and moved, as if it had never been deleted.
-					if _, err := tx.Exec(`DELETE FROM chat_attachment WHERE id = ?`, id); err != nil {
+					if err := removeLegacyCopyOn(tx, id); err != nil {
 						return err
 					}
 					expired = append(expired, id)

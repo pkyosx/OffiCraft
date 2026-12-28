@@ -11,7 +11,8 @@
 // render, with no effect to fire and no guard to forget.
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, fireEvent, waitFor } from "@testing-library/react";
+import { render, fireEvent, waitFor, screen } from "@testing-library/react";
+import { api } from "../api";
 import { I18nProvider } from "../i18n";
 import { AttachmentStrip } from "./AttachmentStrip";
 import type { ChatAttachmentView } from "../api/adapter";
@@ -57,6 +58,7 @@ function renderStrip(attachments: ChatAttachmentView[]) {
 }
 
 beforeEach(() => {
+  vi.restoreAllMocks();
   localStorage.setItem("oc_token", "jwt-1");
   globalThis.fetch = vi.fn(async () => ({
     ok: true,
@@ -220,5 +222,62 @@ describe("AttachmentStrip", () => {
 
     fireEvent.keyDown(document, { key: "ArrowRight" });
     await waitFor(() => expect(openTitle()).toBe("唯一.png"));
+  });
+
+  it("draws a deleted file as a row with its name, whatever its kind, that nothing opens", () => {
+    const gone = { restorableUntil: Date.now() / 1000 + 86400 };
+    const { container } = renderStrip([
+      { ...img("a1", "圖卡.png"), deleted: gone },
+      { ...att("a2", "舊.md"), deleted: { restorableUntil: null } },
+    ]);
+    expect(container.querySelector("img, a")).toBeNull();
+    const rows = [...container.querySelectorAll(".chat__msg-file")];
+    expect(rows.map((r) => r.querySelector(".deleted-file__name")!.textContent)).toEqual(["圖卡.png", "舊.md"]);
+    expect(rows.map((r) => [...r.querySelectorAll("button")].map((b) => b.textContent))).toEqual([["復原"], []]);
+    rows.forEach((r) => fireEvent.click(r));
+    expect(document.body.querySelector(".md-preview")).toBeNull();
+  });
+
+  it("restores a task artifact by its blob, not by the artifact's own id", () => {
+    const restore = vi.spyOn(api, "restoreAttachments").mockResolvedValue();
+    const { container } = renderStrip([
+      {
+        ...att("ta-1", "計畫"),
+        url: "",
+        backingAttachmentId: "att-9",
+        deleted: { restorableUntil: Date.now() / 1000 + 86400 },
+      },
+    ]);
+    fireEvent.click(container.querySelector(".deleted-file button")!);
+    expect(restore.mock.calls).toEqual([[["att-9"]]]);
+  });
+
+  it("pages past deleted files and leaves them out of the count", async () => {
+    const { container } = renderStrip([
+      img("i1", "第一張.png"),
+      { ...img("i2", "刪掉的.png"), deleted: { restorableUntil: null } },
+      img("i3", "第三張.png"),
+    ]);
+    fireEvent.click(container.querySelector("img")!);
+    expect(pagerCount()).toBe("1 / 2");
+    fireEvent.keyDown(document, { key: "ArrowRight" });
+    expect(openTitle()).toContain("第三張.png");
+    expect(pagerCount()).toBe("2 / 2");
+  });
+
+  it("deletes the open file from the preview's header, closing the preview", async () => {
+    vi.spyOn(api, "listAttachmentUses").mockResolvedValue([
+      { id: "a1", filename: "設計.md", deletable: true, reason: "", reasonText: "", chats: [], replyCards: [], tasks: [] },
+    ]);
+    const remove = vi.spyOn(api, "deleteAttachments").mockResolvedValue();
+    const { container } = renderStrip([att("a1", "設計.md")]);
+    fireEvent.click(container.querySelector("button.chat__msg-file")!);
+    fireEvent.click(screen.getByRole("button", { name: "刪除檔案" }));
+    const confirm = () => screen.getByTestId("attachment-delete-confirm") as HTMLButtonElement;
+    await waitFor(() => expect(confirm().disabled).toBe(false));
+    expect(confirm().closest(".md-preview")).toBeTruthy();
+    fireEvent.click(confirm());
+    await waitFor(() => expect(document.body.querySelector(".md-preview")).toBeNull());
+    expect(remove.mock.calls).toEqual([[["a1"]]]);
   });
 });

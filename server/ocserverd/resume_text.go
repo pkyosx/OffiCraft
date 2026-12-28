@@ -200,6 +200,9 @@ func resumeTextChatHeader(actor string, m chatMessageDTO, shown map[string]bool)
 	}
 	for _, a := range m.Attachments {
 		head += " 📎" + resumeQuote(a.ID) + " " + resumeQuote(a.Filename)
+		if a.Deleted != nil {
+			head += " (deleted)"
+		}
 	}
 	head += resumeTextMeta(m)
 	if m.BodyOmittedChars > 0 {

@@ -546,7 +546,7 @@ func TestReplaceTaskArtifact(t *testing.T) {
 			ID: "ta-1", TaskID: "T-1", Kind: ArtifactKindLink, AttachmentID: "att-9",
 			Name: "the second draft", Description: "what changed", CreatedTS: 500, CreatedBy: "bob",
 		}
-		replaced, err := d.ReplaceTaskArtifact(next)
+		replaced, err := d.ReplaceTaskArtifactMintingBlob(next, nil)
 		if err != nil {
 			t.Fatalf("ReplaceTaskArtifact: %v", err)
 		}
@@ -565,7 +565,7 @@ func TestReplaceTaskArtifact(t *testing.T) {
 		next := before
 		next.TaskID = "T-2"
 		next.Name = "moved?"
-		if _, err := d.ReplaceTaskArtifact(next); err != nil {
+		if _, err := d.ReplaceTaskArtifactMintingBlob(next, nil); err != nil {
 			t.Fatalf("ReplaceTaskArtifact: %v", err)
 		}
 		want := next
@@ -602,7 +602,7 @@ func TestReplaceTaskArtifact(t *testing.T) {
 	t.Run("an id naming no artifact reports false, writes no version and touches no other row", func(t *testing.T) {
 		d := newAPITestDAL(t)
 		stored := dalPutArtifact(t, d, dalTestArtifact("ta-1", "T-1"))
-		replaced, err := d.ReplaceTaskArtifact(dalTestArtifact("ta-ghost", "T-1"))
+		replaced, err := d.ReplaceTaskArtifactMintingBlob(dalTestArtifact("ta-ghost", "T-1"), nil)
 		if err != nil {
 			t.Fatalf("ReplaceTaskArtifact(ta-ghost): %v", err)
 		}
@@ -661,7 +661,7 @@ func TestReplaceTaskArtifactOn(t *testing.T) {
 		dalWantArtifact(t, d, before)
 		dalWantArtifactHistory(t, d, "ta-1", nil)
 
-		if _, err := d.ReplaceTaskArtifact(next); err != nil {
+		if _, err := d.ReplaceTaskArtifactMintingBlob(next, nil); err != nil {
 			t.Fatalf("the write pool is wedged after the rollback: %v", err)
 		}
 		dalWantArtifact(t, d, next)
@@ -938,7 +938,7 @@ func dalPutArtifact(t *testing.T, d *DAL, a TaskArtifact) TaskArtifact {
 
 func dalReplaceArtifact(t *testing.T, d *DAL, next TaskArtifact, wantReplaced bool) {
 	t.Helper()
-	replaced, err := d.ReplaceTaskArtifact(next)
+	replaced, err := d.ReplaceTaskArtifactMintingBlob(next, nil)
 	if err != nil {
 		t.Fatalf("ReplaceTaskArtifact(%q): %v", next.ID, err)
 	}

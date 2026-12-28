@@ -76,6 +76,8 @@ import type {
   ChatAttachmentInput,
   PushSubscriptionInput,
   ChatAttachmentView,
+  AttachmentDeletion,
+  AttachmentUses,
   GalleryAttachment,
   MemberPatch,
   WebhookEndpoint,
@@ -149,6 +151,7 @@ import type {
   ReminderCreate,
   ReminderFilter,
   ReminderUpdate,
+  SseDelta,
 } from "./adapter";
 import type {
   WireMember,
@@ -225,6 +228,7 @@ import {
   // How much of a quoted message a quote line carries: the server's
   // chatReplyQuoteMaxChars, generated from server/ocserverd/wire.go.
   REPLY_QUOTE_MAX_CHARS,
+  ATTACHMENT_ACTION_IDS_MAX_COUNT,
 } from "../lib/sharedValues.generated";
 import {
   CHAT_BUDGET_CHARS_DEFAULT,
@@ -1716,7 +1720,9 @@ const mockDocs: DocView[] = [
 // it has no wire frame to project, and an absent delta is the honest "something
 // in this topic changed, refetch the lot" — the mock's behaviour is unchanged by
 // the one-item refetch the http adapter can now name (T-8115).
-const topicSubscribers = new Set<(topic: string) => void>();
+// One exception: a change to one reply card names it, as the server does. An
+// open card that holds files is read again only when it is named.
+const topicSubscribers = new Set<(topic: string, delta?: SseDelta) => void>();
 let reminders: ReminderView[] = [];
 
 function withTask(r: ReminderView): ReminderView {
@@ -1751,8 +1757,9 @@ function findReminder(verb: string, id: string): ReminderView {
   return found;
 }
 
-function emitTopic(topic: string): void {
-  for (const cb of [...topicSubscribers]) cb(topic);
+function emitTopic(topic: string, id?: string): void {
+  const delta = id === undefined ? undefined : { topic, names: { id }, ids: [id] };
+  for (const cb of [...topicSubscribers]) cb(topic, delta);
 }
 
 // The mock stands in for both the server and the warden: a start moves to
@@ -2010,6 +2017,7 @@ function mockReplyToChatOf(
 function mockServedChatMessage(m: ChatMessage): ChatMessage {
   return {
     ...m,
+    attachments: mockServedAttachments(m.attachments),
     replyCardStatus: mockReplyCardStatusOf(m.replyCardId),
     replyToChat: mockReplyToChatOf(m.replyTo, chatReplyExcerpts.get(m.id)),
     deletedTs: m.deletedTs ?? 0,
@@ -3557,6 +3565,7 @@ function mockReferencedAttachments(
   where: string,
 ): ChatAttachmentView[] {
   return (inputs ?? []).map((att) => {
+    mockRefuseDeletedAttachment(att.id, where);
     const blob = mockBlobs[att.id];
     if (!blob) {
       throw mockApiError(`http 400 for ${where}`, 400, `attachment '${att.id}' not found`);
@@ -3569,6 +3578,198 @@ function mockReferencedAttachments(
       isImage: blob.mime.startsWith("image/"),
     };
   });
+}
+
+// ── deleted attachments (mirrors attachment_delete.go and api_attachments.go) ──
+
+/** Mirrors the server's `attachmentDeletedKeep`, in seconds. */
+const MOCK_ATTACHMENT_DELETED_KEEP_SECS = 7 * 24 * 60 * 60;
+
+let mockAttachmentDeletions = new Map<string, { ts: number; filename: string; mime: string }>();
+
+function mockAttachmentPath(id: string): string {
+  return `/api/chat/attachment/${id}`;
+}
+
+function mockDeletedMark(id: string): { deleted?: AttachmentDeletion } {
+  const deletion = mockAttachmentDeletions.get(id);
+  if (!deletion) return {};
+  const until = deletion.ts + MOCK_ATTACHMENT_DELETED_KEEP_SECS;
+  return { deleted: { restorableUntil: Date.now() / 1000 < until ? until : null } };
+}
+
+function mockRefuseDeletedAttachment(id: string, where: string, status = 400): void {
+  if (mockAttachmentDeletions.has(id)) {
+    throw mockApiError(`http ${status} for ${where}`, status, `attachment '${id}' was deleted`);
+  }
+}
+
+/** A deleted file's `data:` URI is withheld: the server no longer serves it. */
+function mockServedAttachments(atts: ChatAttachmentView[]): ChatAttachmentView[] {
+  return atts.map((a) => {
+    const mark = mockDeletedMark(a.id);
+    return mark.deleted ? { ...a, ...mark, url: mockAttachmentPath(a.id) } : a;
+  });
+}
+
+function mockArtifactBlobId(a: { attachmentId?: string; url: string }): string {
+  const path = mockAttachmentPath("");
+  return a.attachmentId || (a.url.startsWith(path) ? a.url.slice(path.length) : "");
+}
+
+function mockServedArtifact<T extends { attachmentId?: string; url: string }>(a: T): T {
+  const mark = mockDeletedMark(mockArtifactBlobId(a));
+  return mark.deleted ? { ...a, ...mark, url: "" } : a;
+}
+
+type MockAttachmentPlaces = Omit<AttachmentUses, "deletable" | "reason" | "reasonText"> & {
+  mime: string;
+  known: boolean;
+  inCollection: boolean;
+  isAvatar: boolean;
+};
+
+function mockAttachmentPlaces(id: string): MockAttachmentPlaces {
+  const blob = mockBlobs[id];
+  const deletion = mockAttachmentDeletions.get(id);
+  const facts: { filename: string; mime: string }[] = [];
+  if (deletion) facts.push(deletion);
+  if (blob) facts.push(blob);
+  const holds = (atts: ChatAttachmentView[] | undefined) => {
+    const held = (atts ?? []).find((a) => a.id === id);
+    if (held) facts.push(held);
+    return held !== undefined;
+  };
+  const nameOf = (who: string) => wireMembers.find((w) => w.id === who)?.name ?? "";
+  const openedCard = new Set<string>();
+  const cards = [...replyCards].sort((a, b) => b.createdTs - a.createdTs);
+  const cardUses: AttachmentUses["replyCards"] = [];
+  for (const c of cards) {
+    if (holds(c.attachments)) {
+      openedCard.add(c.id);
+      cardUses.push({ cardId: c.id, summary: c.summary, side: "question" });
+    }
+    if (holds(c.answer?.attachments)) {
+      cardUses.push({ cardId: c.id, summary: c.summary, side: "answer" });
+    }
+  }
+  const chats = [...chatLog]
+    .sort((a, b) => b.ts - a.ts)
+    .filter((m) => holds(m.attachments) && !openedCard.has(m.replyCardId ?? ""))
+    .map((m) => ({
+      messageId: m.id,
+      from: m.from,
+      fromName: nameOf(m.from),
+      to: m.to,
+      toName: nameOf(m.to),
+      ts: m.ts,
+      messageDeleted: (m.deletedTs ?? 0) > 0,
+    }));
+  const taskUses: AttachmentUses["tasks"] = [];
+  for (const task of tasks) {
+    for (const a of task.artifacts ?? []) {
+      const use = { taskId: task.id, title: task.title, artifactId: a.id };
+      const isThis = (x: { attachmentId?: string; url: string; filename: string; mime: string }) => {
+        const same = x.url !== "" && mockArtifactBlobId(x) === id;
+        if (same) facts.push(x);
+        return same;
+      };
+      if (isThis(a)) taskUses.push({ ...use, version: "current" });
+      if ((artifactVersions.get(a.id) ?? []).some(isThis)) taskUses.push({ ...use, version: "earlier" });
+    }
+  }
+  const avatarUrls = [
+    mockServerSettings.owner_avatar_url,
+    ...wireMembers.flatMap((m) => [m.avatar_url, ...Object.values(m.avatar_state_urls ?? {})]),
+  ];
+  return {
+    id,
+    filename: facts[0]?.filename ?? "",
+    mime: facts[0]?.mime ?? "",
+    ...mockDeletedMark(id),
+    chats,
+    replyCards: cardUses,
+    tasks: taskUses,
+    known: facts.length > 0,
+    inCollection:
+      mockSharedDocs.some((d) => d.attachment_id === id) ||
+      Object.values(mockSharedDocVersions).some((vs) => vs.some((v) => v.attachment_id === id)),
+    isAvatar: id.startsWith("ava-") || avatarUrls.includes(mockAttachmentPath(id)),
+  };
+}
+
+/** Why a file cannot be deleted, in the server's order; null when it can. */
+function mockDeletionBar(p: MockAttachmentPlaces): { reason: string; reasonText: string } | null {
+  if (p.isAvatar) {
+    return {
+      reason: "avatar",
+      reasonText: `attachment '${p.id}' is an avatar: it is changed in the avatar settings`,
+    };
+  }
+  if (p.inCollection) {
+    return {
+      reason: "collection",
+      reasonText: `attachment '${p.id}' is in Collection: the owner must delete it there first, then it can be deleted here`,
+    };
+  }
+  if (!p.known) return { reason: "not_found", reasonText: `attachment '${p.id}' not found` };
+  if (p.mime === "text/uri-list") {
+    return { reason: "link", reasonText: `attachment '${p.id}' is a link, not a file` };
+  }
+  return null;
+}
+
+function mockAttachmentActionIds(ids: string[], where: string): string[] {
+  const named = [...new Set(ids.map((id) => id.trim()))];
+  if (named.length === 0) {
+    throw mockApiError(`http 422 for ${where}`, 422, "ids must name at least one attachment");
+  }
+  if (named.length > ATTACHMENT_ACTION_IDS_MAX_COUNT) {
+    throw mockApiError(
+      `http 422 for ${where}`,
+      422,
+      `ids may name at most ${ATTACHMENT_ACTION_IDS_MAX_COUNT} attachments, got ${named.length}`,
+    );
+  }
+  return named;
+}
+
+/** Every problem at once: 404 when no id is known, 409 otherwise. */
+function mockRefuseAttachments(
+  where: string,
+  outcome: string,
+  bars: { reason: string; reasonText: string }[],
+): void {
+  if (bars.length === 0) return;
+  const status = bars.every((b) => b.reason === "not_found") ? 404 : 409;
+  throw mockApiError(
+    `http ${status} for ${where}`,
+    status,
+    `${outcome}: ${bars.map((b) => b.reasonText).join("; ")}`,
+  );
+}
+
+function mockEmitAttachmentHolders(places: MockAttachmentPlaces[]): void {
+  const messages = new Set(places.flatMap((p) => p.chats.map((c) => c.messageId)));
+  const asked = new Set(
+    places.flatMap((p) => p.replyCards.filter((c) => c.side === "question").map((c) => c.cardId)),
+  );
+  const changedIn = new Map<string, { names: { from: string; to: string }; ids: string[] }>();
+  for (const m of chatLog) {
+    if (!messages.has(m.id) && !asked.has(m.replyCardId ?? "")) continue;
+    const [from, to] = [m.from, m.to].sort() as [string, string];
+    const key = `${from}::${to}`;
+    const conversation = changedIn.get(key) ?? { names: { from, to }, ids: [] };
+    conversation.ids.push(m.id);
+    changedIn.set(key, conversation);
+  }
+  for (const { names, ids } of changedIn.values()) {
+    const delta: SseDelta = { topic: "chat", names, ids: [names.from, names.to], filesChangedIn: ids };
+    for (const cb of [...topicSubscribers]) cb("chat", delta);
+  }
+  if (places.some((p) => p.tasks.length > 0)) emitTopic("task");
+  const cards = new Set(places.flatMap((p) => p.replyCards.map((c) => c.cardId)));
+  for (const id of cards) emitTopic("reply_card", id);
 }
 
 const MOCK_SHARED_DOC_KEEP = 3;
@@ -3679,6 +3880,7 @@ function mockSharedDocContent(
     return { attachment_id: id, filename: "", mime: "text/uri-list", url: url ?? "" };
   }
   const id = attachmentId ?? "";
+  mockRefuseDeletedAttachment(id, "/api/shared-docs");
   const blob = mockBlobs[id];
   return {
     attachment_id: id,
@@ -4822,7 +5024,7 @@ const mockApiImpl = {
       )
       .sort((a, b) => b.ts - a.ts);
     return involved.flatMap((m) =>
-      m.attachments.map((att) => ({
+      mockServedAttachments(m.attachments).map((att) => ({
         ...att,
         messageId: m.id,
         from: m.from,
@@ -4836,10 +5038,72 @@ const mockApiImpl = {
     );
   },
 
+  async listAttachmentUses(ids: string[]): Promise<AttachmentUses[]> {
+    return mockAttachmentActionIds(ids, "POST /api/attachments/uses").map((id) => {
+      const places = mockAttachmentPlaces(id);
+      const { known: _k, inCollection: _c, isAvatar: _a, mime: _m, ...uses } = places;
+      const bar = uses.deleted ? null : mockDeletionBar(places);
+      return {
+        ...uses,
+        deletable: bar === null,
+        reason: bar?.reason ?? "",
+        reasonText: bar?.reasonText ?? "",
+      };
+    });
+  },
+
+  async deleteAttachments(ids: string[]): Promise<void> {
+    const where = "POST /api/attachments/delete";
+    const fresh = mockAttachmentActionIds(ids, where)
+      .filter((id) => !mockAttachmentDeletions.has(id))
+      .map(mockAttachmentPlaces);
+    mockRefuseAttachments(
+      where,
+      "nothing was deleted",
+      fresh.flatMap((p) => mockDeletionBar(p) ?? []),
+    );
+    const ts = Date.now() / 1000;
+    for (const { id, filename, mime } of fresh) mockAttachmentDeletions.set(id, { ts, filename, mime });
+    mockEmitAttachmentHolders(fresh);
+  },
+
+  async restoreAttachments(ids: string[]): Promise<void> {
+    const where = "POST /api/attachments/restore";
+    const named = mockAttachmentActionIds(ids, where).map(mockAttachmentPlaces);
+    mockRefuseAttachments(
+      where,
+      "nothing was restored",
+      named.flatMap((p) => {
+        if (!p.deleted) {
+          return p.known
+            ? []
+            : { reason: "not_found", reasonText: `attachment '${p.id}' not found` };
+        }
+        if (p.deleted.restorableUntil === null) {
+          return {
+            reason: "",
+            reasonText: `attachment '${p.id}' was deleted more than 7 days ago and is gone for good`,
+          };
+        }
+        return p.chats.length + p.replyCards.length + p.tasks.length > 0
+          ? []
+          : { reason: "", reasonText: `attachment '${p.id}' is not used anywhere any more` };
+      }),
+    );
+    const deleted = named.filter((p) => p.deleted);
+    for (const { id } of deleted) mockAttachmentDeletions.delete(id);
+    mockEmitAttachmentHolders(deleted);
+  },
+
   async getChatAttachmentShareLink(attachmentId: string): Promise<string> {
     // Mock face: the same URL SHAPE as the BE (serve path + ?sig=) with a
     // deterministic fake sig — never a verifiable credential (no secret in
     // mock mode; the copy-share-link UI just needs a resolvable string).
+    mockRefuseDeletedAttachment(
+      attachmentId,
+      `GET /api/chat/attachments/${attachmentId}/share-link`,
+      404,
+    );
     return `/api/chat/attachment/${attachmentId}?sig=mock-share-sig`;
   },
 
@@ -5243,6 +5507,11 @@ const mockApiImpl = {
     const card = findReplyCard(id);
     return structuredClone({
       ...card,
+      attachments: mockServedAttachments(card.attachments),
+      answer: card.answer && {
+        ...card.answer,
+        attachments: mockServedAttachments(card.answer.attachments),
+      },
       task: mockTaskRefOf(card),
       snoozedUntilTs: mockSnoozeOf(card),
     });
@@ -5311,7 +5580,7 @@ const mockApiImpl = {
     card.answer = stored;
     card.snoozedUntilTs = null;
     if (card.secret) card.secret = { ...card.secret, state: "replied" };
-    emitTopic("reply_card");
+    emitTopic("reply_card", id);
     return mockReplyCardWriteReceipt(card);
   },
 
@@ -5342,7 +5611,7 @@ const mockApiImpl = {
     const stored = toStoredReplyAnswer(id, answer);
     card.answeredTs = Date.now() / 1000;
     card.answer = stored;
-    emitTopic("reply_card");
+    emitTopic("reply_card", id);
     return mockReplyCardWriteReceipt(card);
   },
 
@@ -5374,7 +5643,7 @@ const mockApiImpl = {
     }
     if (valueLive && secret!.state === "retrieved") {
       card.secret = { ...secret!, expiresTs: null };
-      emitTopic("reply_card");
+      emitTopic("reply_card", id);
       return mockReplyCardWriteReceipt(card);
     }
     const wasWaiting = card.status === "waiting";
@@ -5383,7 +5652,7 @@ const mockApiImpl = {
     card.snoozedUntilTs = null;
     if (secret) card.secret = { ...secret, state: "expired", expiresTs: null };
     if (wasWaiting) mockReleaseCardHold(id);
-    emitTopic("reply_card");
+    emitTopic("reply_card", id);
     return mockReplyCardWriteReceipt(card);
   },
 
@@ -5427,7 +5696,7 @@ const mockApiImpl = {
       expiresTs: now + (mockServerSettings.secret_card_unretrieved_ttl_secs ?? SECRET_CARD_UNRETRIEVED_TTL_SECS_DEFAULT),
     };
     mockReleaseCardHold(id);
-    emitTopic("reply_card");
+    emitTopic("reply_card", id);
     return mockReplyCardWriteReceipt(card);
   },
 
@@ -5454,7 +5723,7 @@ const mockApiImpl = {
       );
     }
     card.snoozedUntilTs = untilTs;
-    emitTopic("reply_card");
+    emitTopic("reply_card", id);
     return { id, snoozedUntilTs: untilTs };
   },
 
@@ -5608,7 +5877,7 @@ const mockApiImpl = {
     // `findTask` still runs, so an unknown task id is a not-found here exactly
     // as it is against a real server — never a silent [].
     const task = findTask(taskId);
-    return structuredClone(task.artifacts ?? []);
+    return structuredClone((task.artifacts ?? []).map(mockServedArtifact));
   },
 
   async getTaskPageCount(q: TaskPageQuery): Promise<TaskPageCountView> {
@@ -6237,7 +6506,7 @@ const mockApiImpl = {
         `artifact '${artifactId}' not found`,
       );
     }
-    return structuredClone(artifactVersions.get(artifactId) ?? []);
+    return structuredClone((artifactVersions.get(artifactId) ?? []).map(mockServedArtifact));
   },
 
   async postTaskMessage(id: string, msg: TaskMessageInput): Promise<void> {
@@ -9609,6 +9878,7 @@ export function __resetMock(): void {
   replyCards = [];
   tasks = [];
   artifactVersions = new Map();
+  mockAttachmentDeletions = new Map();
   outsourceWorkers = [];
   chatGroups = [];
   chatGroupSeq = 0;
@@ -9684,12 +9954,12 @@ export function __mockRetrieveSecretCard(id: string): void {
     retrievedTs: now,
     expiresTs: retention === 0 ? null : now + retention,
   };
-  emitTopic("reply_card");
+  emitTopic("reply_card", id);
 }
 
 export function __injectMockReplyCard(card: ReplyCard): void {
   replyCards.push(card);
-  emitTopic("reply_card");
+  emitTopic("reply_card", card.id);
 }
 
 // Test-only hook: land a task in the mock store, the way a live agent's MCP

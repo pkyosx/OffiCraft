@@ -1208,6 +1208,22 @@ MATRIX: dict[str, Route] = {
         body={"to": "owner", "body": "conformance ping"},
     ),
     "GET /api/chat": Route(requires="machine"),
+    # an id no file has: at-floor faces pass authz; the list answers an entry
+    # that says so, the two writes refuse it.
+    "POST /api/attachments/uses": Route(
+        requires="admin_agent",
+        body={"ids": ["att-conf-missing"]},
+    ),
+    "POST /api/attachments/delete": Route(
+        requires="admin_agent",
+        overrides={"owner": 404, "admin_agent": 404},
+        body={"ids": ["att-conf-missing"]},
+    ),
+    "POST /api/attachments/restore": Route(
+        requires="admin_agent",
+        overrides={"owner": 404, "admin_agent": 404},
+        body={"ids": ["att-conf-missing"]},
+    ),
     "GET /api/chat/attachment/{attachment_id}": Route(
         # unknown blob id: authz face passes, lookup 404s — uniform across
         # authenticated identities (no attachment fixture in batch 1).

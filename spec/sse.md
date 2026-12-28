@@ -124,6 +124,11 @@ data: {"seq":42,"topic":"member","op":"patch","data":{"entity":"member","key":"o
     delta adds `deleted_ts` (epoch seconds), so an owner tab holding the row can mark it
     without a refetch. A delete also appends a `system` notice to the recipient, which
     emits its own `chat` delta `{id, from, to}`
+  - `chat` (files deleted or restored): `{from, to, files_changed_in}` and no `id`. One delta
+    per conversation and call, whatever the number of files. `from` and `to` are the two
+    participants in no particular order; `files_changed_in` lists the ids of the messages
+    whose files changed, sent by either side. No message was added and nothing was read, so a
+    client needs to refetch only the listed messages it holds
   - `chat_read`: `{reader, peer, last_read_ts}`
   - `chat_group`: `payload` is `null`; refetch `GET /api/chat/groups`
   - `chat_suggested_reply`: `payload` is `null`; refetch `GET /api/chat/suggested-replies`
@@ -148,6 +153,7 @@ data: {"seq":42,"topic":"member","op":"patch","data":{"entity":"member","key":"o
   parse them): `{owner}::{id}` for member/chat/reply_card/task/role_def,
   `{owner}::{type_key}` for task_manual, `{owner}::{doc_id}` for shared_doc, `{owner}::task.due_soon_lead_minutes` for the
   due-soon lead change on task,
+  `{owner}::{participant}::{participant}` for a chat delta that carries `files_changed_in`,
   `{owner}::{reader}::{peer}` for chat_read, the bare owner id for chat_group, chat_suggested_reply, task_manual_suggested_reply, reminder and settings,
   `{owner}::{role_key}` for insight, the bare owner id for global_context, the bare agent id for context/monitoring signals.
 
@@ -254,13 +260,13 @@ is the M1 freeze):
 | topic | trigger | op |
 |---|---|---|
 | `member` | any roster write, including outsource assignment / claim / release; a telemetry ingest that changes a member's derived warnings (`runtime_login_warnings`, `model_call_warnings`); an activity report that changes a member's derived `activity` (owner-only); a usage-limit reset timer firing at a reported `resets_at`; a member or machine coming online or going offline (owner-only); a wake that passes its time limit (owner-only) | patch / remove |
-| `chat` | message append; the owner deleting a message (`DELETE /api/chat/{message_id}`) | patch |
+| `chat` | message append; the owner deleting a message (`DELETE /api/chat/{message_id}`); deleting or restoring files that messages carry (`POST /api/attachments/delete`, `POST /api/attachments/restore`) | patch |
 | `chat_read` | read-watermark advance | patch |
 | `chat_group` | group set replaced (`PUT /api/chat/groups`); a new outsource worker auto-joined to a group by its task type | patch |
 | `chat_suggested_reply` | one member's list replaced (`PUT /api/chat/suggested-replies/{member_id}`) | patch |
 | `settings` | a `PATCH /api/settings` that stored at least one field; a `PUT /api/owner/avatar`, or a `DELETE /api/owner/avatar` that removed one; a theme delete that also cleared `display_theme` or rewrote `display_theme_schedule` (`DELETE /api/themes/{theme_id}`). Creating, editing or deleting a theme without touching those two settings does NOT emit it — a theme list is re-read when the theme settings are opened | patch |
-| `reply_card` | reply-card create / answer / answer revision / expire / the owner's snooze or unsnooze | patch |
-| `task` | any durable task write (create / status / priority / plan / step / deps / executor assignment / terminate); a change to the workspace due-soon lead | patch |
+| `reply_card` | reply-card create / answer / answer revision / expire / the owner's snooze or unsnooze; deleting or restoring a file the card or its answer carries | patch |
+| `task` | any durable task write (create / status / priority / plan / step / deps / executor assignment / terminate); a change to the workspace due-soon lead; deleting or restoring a file that a deliverable or one of its earlier versions holds | patch |
 | `reminder` | reminder create / change / cancel; a reminder sent; a task close that cancelled its reminders; a change of who executes a task that has some, or of its title | patch |
 | `task_manual` | manual create / edit / delete | patch |
 | `task_manual_suggested_reply` | one task type's list replaced (`PUT /api/task-manual-suggested-replies/{type_key}`); a manual delete that removed that type's list | patch |
@@ -344,6 +350,11 @@ A blank id in an audience (an unassigned executor) is dropped — it narrows the
 set, never widens it. An implementation MAY carry a
 system-broadcast audience (reaches every agent); `shared_doc` is the only producer that
 emits one.
+
+Deleting or restoring a file (`POST /api/attachments/delete`, `POST /api/attachments/restore`) emits
+one `chat` delta for every conversation (`files_changed_in`, §2.2), and one `reply_card` or `task`
+delta, with that topic's usual payload, for every card and task that shows the file. These are owner cockpit only: members act on these topics, and a
+deleted file gives them nothing to do. They see it when they read the message, card or task.
 
 ## 5. Presence = pure connection projection
 

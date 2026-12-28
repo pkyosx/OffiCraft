@@ -658,6 +658,10 @@ func (s *apiServer) mcpConversation(c *mcpCall, m *Member, after *ChatMessage) (
 	if len(messages) == 0 {
 		b.WriteString("(none)\n")
 	}
+	deletions, err := s.dal.AttachmentDeletions(attachmentIDsOfMessages(messages))
+	if err != nil {
+		return "", err
+	}
 	for _, msg := range messages {
 		last = msg.ID
 		who := m.Name
@@ -669,7 +673,7 @@ func (s *apiServer) mcpConversation(c *mcpCall, m *Member, after *ChatMessage) (
 			kind = ", a reply card"
 		}
 		fmt.Fprintf(&b, "- [%s ago%s] %s: %s\n", time.Since(time.Unix(int64(msg.TS), 0)).Round(time.Second), kind, who,
-			strings.TrimSpace(mcpText(msg.Body, "the rest is in OffiCraft")+" "+mcpAttachments(msg)))
+			strings.TrimSpace(mcpText(msg.Body, "the rest is in OffiCraft")+" "+mcpAttachments(msg, deletions)))
 	}
 	more := after != nil && len(messages) == mcpNewerMessages
 	if more {
@@ -713,22 +717,26 @@ func (s *apiServer) mcpConversation(c *mcpCall, m *Member, after *ChatMessage) (
 
 // mcpAttachments names a message's files; what is in them is never read here.
 // Only a file the member sent gets its id: show_file refuses the owner's own.
-func mcpAttachments(msg ChatMessage) string {
+func mcpAttachments(msg ChatMessage, deletions map[string]AttachmentDeletion) string {
 	refs, _ := msg.Meta["attachments"].([]any)
 	files := attachmentDTOsFromRefs(refs)
 	if len(files) == 0 {
 		return ""
 	}
 	names := make([]string, len(files))
-	images := 0
+	images, open := 0, 0
 	fromMember := msg.Sender != wireOwnerID
 	for i, f := range files {
 		names[i] = resumeOneLine(f.Filename)
 		if names[i] == "" {
 			names[i] = "no name"
 		}
-		if fromMember {
-			names[i] += " (file " + f.ID + ")"
+		if _, deleted := deletions[f.ID]; deleted {
+			names[i] += " (deleted)"
+		} else {
+			if open++; fromMember {
+				names[i] += " (file " + f.ID + ")"
+			}
 		}
 		if f.IsImage {
 			images++
@@ -747,15 +755,19 @@ func mcpAttachments(msg ChatMessage) string {
 	if n := len(files) - images; n > 0 {
 		kinds = append(kinds, count(n, "file"))
 	}
+	attached := "[" + strings.Join(kinds, " and ") + " attached: " + strings.Join(names, ", ")
+	if open == 0 {
+		return attached + "]"
+	}
 	them := "it"
-	if len(files) > 1 {
+	if open > 1 {
 		them = "them"
 	}
 	how := ""
 	if fromMember {
 		how = "show_file gives a link; "
 	}
-	return "[" + strings.Join(kinds, " and ") + " attached: " + strings.Join(names, ", ") + " — " + how + "the user can see " + them + " in OffiCraft]"
+	return attached + " — " + how + "the user can see " + them + " in OffiCraft]"
 }
 
 // mcpCardVersion changes with everything a tool reads the user before an answer.

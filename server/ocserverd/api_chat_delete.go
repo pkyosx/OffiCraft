@@ -103,6 +103,10 @@ func (s *apiServer) HandleDeleteChatMessageApiChatMessageIdDelete(w http.Respons
 		internalError(w, err)
 		return
 	}
+	if err := s.markDeletedInChat([]chatMessageDTO{dto}); err != nil {
+		internalError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, dto)
 }
 

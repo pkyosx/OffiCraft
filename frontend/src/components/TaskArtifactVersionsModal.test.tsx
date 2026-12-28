@@ -32,6 +32,7 @@ vi.mock("../api", () => ({
     listTaskArtifactVersions: vi.fn(),
     getChatAttachmentShareLink: vi.fn(),
     listMembers: vi.fn(),
+    restoreAttachments: vi.fn(async () => {}),
     subscribeEvents: () => () => {},
   },
 }));
@@ -49,7 +50,7 @@ const realFetch = globalThis.fetch;
 // server derives one from the blob's filename when the row has no stored one)
 // plus `description` and the blob's own `filename` beside it — the same two
 // questions the version row has always answered separately. No is_image (it is
-// the mime's prefix) and no attachment_id on the VIEW.
+// the mime's prefix).
 function mkArtifact(over: Partial<TaskArtifactView>): TaskArtifactView {
   return {
     id: "ta-1",
@@ -610,5 +611,34 @@ describe("TaskArtifactVersionsModal", () => {
 
     await waitFor(() => expect(screen.getByTestId("ta-versions-load-error")).toBeTruthy());
     expect(screen.queryByTestId("ta-versions-empty")).toBeNull();
+  });
+
+  it("marks deleted versions, and reads the history again after one is restored", async () => {
+    const deleted = { restorableUntil: Date.now() / 1000 + 86400 };
+    mockedApi.listTaskArtifacts.mockResolvedValue([
+      mkArtifact({ url: "", attachmentId: "att-live", deleted: { restorableUntil: null } }),
+    ]);
+    mockedApi.listTaskArtifactVersions.mockResolvedValue([mkVersion({ url: "", deleted })]);
+    render(
+      <I18nProvider>
+        <TaskArtifactVersionsModal taskId="T-1" artifactId="ta-1" onClose={() => {}} />
+      </I18nProvider>,
+    );
+    const restore = await screen.findByRole("button", { name: "復原 spec.txt" });
+    expect(rowMeta("ta-versions-row-1")).toContain(" · 檔案已刪除");
+    expect(rowMeta("ta-versions-row-live")).toBe("spec.txt · 檔案已刪除");
+    expect(screen.queryByTestId("ta-versions-pane-diff")).toBeNull();
+
+    globalThis.fetch = vi.fn(async () =>
+      new Response("舊內容", { headers: { "content-type": "text/plain" } }),
+    ) as unknown as typeof fetch;
+    mockedApi.listTaskArtifactVersions.mockResolvedValue([mkVersion({})]);
+    fireEvent.click(restore);
+    expect(await screen.findByText("舊內容")).toBeTruthy();
+    expect(rowMeta("ta-versions-row-1")).not.toContain("檔案已刪除");
+
+    fireEvent.click(screen.getByTestId("ta-versions-row-live"));
+    expect(document.querySelector(".deleted-file__status")!.textContent).toBe("檔案已刪除");
+    expect(screen.queryByRole("button", { name: /復原/ })).toBeNull();
   });
 });

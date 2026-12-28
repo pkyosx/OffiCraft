@@ -348,22 +348,35 @@ const REGISTRY = [
   {
     file: "hooks/useChat.ts",
     kind: "await",
-    count: 27,
+    count: 28,
     verdict:
-      "one hook instance per room (R13-3), so a commit from a room the owner has left lands in a discarded component; the generation clock is what orders the commits WITHIN a room. 🔴 17 → 23 (T-48): every one of the six thread-writing paths now goes through `lib/threadCommit`, which awaits the page's WAITING reply cards before the rows reach the view — resetToLatest / refetch / load() / loadAround each traded a bare setter for `await commit(seq, …)`, and loadOlder for `await mergeHistory(…)`. The re-signed verdict is the same one: the extra awaits widen the window a newer load can commit inside, and `commit` is where the ticket is re-asked AFTER its own await. 🔴 23 → 24 (T-48 fix12): the forward PAGER is gone and `fetchToLatest` is here instead — a loop that awaits `listChatWindow` once per 100 rows, from the jump anchor to the live tail. It is by far the longest await window in this file (79 round trips at 8,000 rows, measured) and it is also the only one that CANNOT land in the wrong place, because it commits nothing: it accumulates into a local array and hands the finished thread to `loadAround`, which makes the single ticketed commit. A load that lands inside that window is not raced by it — it is judged by `commit` in the ordinary way, once, at the end. 🔴 24 → 27: the unread-entry fetcher awaits `getFirstUnreadChat`, then `loadAroundFrom` or `resetToLatest` (and `settleFirstLoad` after the latter). Its own write is `entryUnreadId`, a state of this instance; every thread write goes through those two doors and their ticketed `commit`. After each await it asks `walkAliveRef` and stops when the owner has left, so a late lookup fetches nothing for a room that is gone",
+      "one hook instance per room (R13-3), so a commit from a room the owner has left lands in a discarded component; the generation clock is what orders the commits WITHIN a room. 🔴 17 → 23 (T-48): every one of the six thread-writing paths now goes through `lib/threadCommit`, which awaits the page's WAITING reply cards before the rows reach the view — resetToLatest / refetch / load() / loadAround each traded a bare setter for `await commit(seq, …)`, and loadOlder for `await mergeHistory(…)`. The re-signed verdict is the same one: the extra awaits widen the window a newer load can commit inside, and `commit` is where the ticket is re-asked AFTER its own await. 🔴 23 → 24 (T-48 fix12): the forward PAGER is gone and `fetchToLatest` is here instead — a loop that awaits `listChatWindow` once per 100 rows, from the jump anchor to the live tail. It is by far the longest await window in this file (79 round trips at 8,000 rows, measured) and it is also the only one that CANNOT land in the wrong place, because it commits nothing: it accumulates into a local array and hands the finished thread to `loadAround`, which makes the single ticketed commit. A load that lands inside that window is not raced by it — it is judged by `commit` in the ordinary way, once, at the end. 🔴 24 → 27: the unread-entry fetcher awaits `getFirstUnreadChat`, then `loadAroundFrom` or `resetToLatest` (and `settleFirstLoad` after the latter). Its own write is `entryUnreadId`, a state of this instance; every thread write goes through those two doors and their ticketed `commit`. After each await it asks `walkAliveRef` and stops when the owner has left, so a late lookup fetches nothing for a room that is gone. 27 → 28: rereadHeld reads named rows again and commits nothing itself",
   },
   {
     file: "hooks/useChat.ts",
     kind: ".then/.catch/.finally",
-    count: 2,
+    count: 4,
     verdict:
-      "load()'s arms; the effect's own `alive` flag, re-asked after every await",
+      "load()'s arms, and the re-read of rows an event named; the effect's own `alive` flag, re-asked after every await. The .finally only says that the page has landed, so that rows an event named meanwhile are read again",
   },
   {
     file: "hooks/useChat.ts",
     kind: "subscribe",
     count: 1,
     verdict: "the SSE delta sink; unsubscribed in the same cleanup",
+  },
+  {
+    file: "hooks/useQuotedMessageOverlay.tsx",
+    kind: ".then/.catch/.finally",
+    count: 1,
+    verdict:
+      "the re-read of the shown message; the effect keyed on its id drops a late answer, and the write asks again that the same message is shown",
+  },
+  {
+    file: "hooks/useQuotedMessageOverlay.tsx",
+    kind: "subscribe",
+    count: 1,
+    verdict: "starts that re-read; unsubscribed in the same effect's cleanup",
   },
   {
     file: "hooks/useQuotedMessageOverlay.tsx",
@@ -424,6 +437,20 @@ const REGISTRY = [
 
   // ─── Rendered by ChatArea without a key of their own — they live and die
   //     with ChatArea, which lives and dies with the conversation. ───
+  {
+    file: "components/AttachmentDeleteDialog.tsx",
+    kind: "await",
+    count: 3,
+    verdict:
+      "the uses read, the delete, and the uses read again after a refusal, all of the files named when the dialog opened; writes are this dialog's own state, and after a success the host closes what it opened — state of a mount that a room switch discards",
+  },
+  {
+    file: "components/DeletedFile.tsx",
+    kind: "await",
+    count: 1,
+    verdict:
+      "the restore under the click, of the attachment captured at render; writes only this mark's own state, which dies with its row",
+  },
   {
     file: "components/ChatGalleryPanel.tsx",
     kind: ".then/.catch/.finally",
@@ -638,8 +665,9 @@ const REGISTRY = [
   {
     file: "components/MarkdownPreviewOverlay.tsx",
     kind: "JSX onLoad/onError",
-    count: 1,
-    verdict: "<img onLoad> sizing; writes only this overlay's own layout",
+    count: 2,
+    verdict:
+      "<img onLoad> sizing; writes only this overlay's own layout. <img onError> only tells the host, which ChatArea's surfaces do not pass",
   },
   // ⚠️ READ THIS BEFORE TRUSTING ANY VERDICT HERE. The five rows above used to
   // point at an exemption reading: `.md-preview` is `position: fixed; inset: 0`

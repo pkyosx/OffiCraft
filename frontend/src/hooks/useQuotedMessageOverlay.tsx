@@ -42,6 +42,9 @@
 // captured <body> as the element to restore focus to and closing it dropped a
 // keyboard user at the top of the page. The read is one point query.
 //
+// The one other read: while a message is shown, an event that names it (a file
+// of it was deleted or restored) reads it again.
+//
 // 🔴 ONE CLICK, ONE REQUEST, AND NOTHING THAT OUTLIVES IT. `open` is a click
 // handler, not an effect: React never re-runs it and no dependency array can
 // fire it again on a repaint. On failure it remembers exactly one id and stops
@@ -50,8 +53,10 @@
 // states drew identical pixels whether they were right or wrong;
 // `ChatArea.quote-no-fetch.test.tsx` holds that line.
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
+import { createDeltaSink } from "../lib/deltaSink";
+import { watchFailedReads } from "../lib/failedReads";
 import { useI18n } from "../i18n";
 import { MarkdownPreviewOverlay } from "../components/MarkdownPreviewOverlay";
 import { AttachmentStrip } from "../components/AttachmentStrip";
@@ -132,6 +137,30 @@ export function useQuotedMessageOverlay(
       busyRef.current = false;
     }
   }
+
+  const shownId = shown?.id;
+  useEffect(() => {
+    if (shownId === undefined) return;
+    let alive = true;
+    const reads = watchFailedReads(() => reread());
+    const reread = () => {
+      reads
+        .land(api.getChatMessage(shownId), ({ attachments }) => {
+          if (alive) setShown((cur) => (cur?.id === shownId ? { ...cur, attachments } : cur));
+        })
+        .catch((e) => console.warn("useQuotedMessageOverlay: re-read failed", e));
+    };
+    const unsubscribe = api.subscribeEvents(
+      createDeltaSink((batch) => {
+        if (batch.deltas.some((d) => d.filesChangedIn?.includes(shownId))) reread();
+      }),
+    );
+    return () => {
+      alive = false;
+      reads.stop();
+      unsubscribe();
+    };
+  }, [shownId]);
 
   // FOCUS IS NOT HANDLED HERE. MarkdownPreviewOverlay focuses itself on mount
   // and hands focus back on unmount — to the button that was clicked. Doing it

@@ -32,12 +32,16 @@ import { zh } from "../i18n/locales/zh";
 // further: the task read carries a COUNT and nothing else, so there is not even
 // an id to draw a row from. Every case now goes through this stub, and the stub
 // itself is asserted on.
-const { listTaskArtifacts } = vi.hoisted(() => ({ listTaskArtifacts: vi.fn() }));
+const { listTaskArtifacts, restoreAttachments } = vi.hoisted(() => ({
+  listTaskArtifacts: vi.fn(),
+  restoreAttachments: vi.fn(async () => {}),
+}));
 vi.mock("../api", () => ({
   api: {
     subscribeEvents: () => () => {},
     getChatAttachmentShareLink: vi.fn(),
     listTaskArtifacts,
+    restoreAttachments,
     // T-60: the version reader reads its own state from the server (never from
     // these rows), so the popover's tests have to answer its version call too.
     listTaskArtifactVersions: vi.fn(async () => []),
@@ -405,6 +409,27 @@ describe("任務產物 markdown 預覽的分享連結", () => {
     expect(container.querySelector(".task-artifacts")).toBeNull();
   });
 
+  it("shows a deleted artifact by its name with 復原, and keeps the row's own actions", async () => {
+    const { container } = renderBadge([
+      mkArtifact({
+        id: "ta-gone", kind: "image", name: "登入頁", filename: "login.png", mime: "image/png", url: "",
+        attachmentId: "att-gone", versionCount: 2, deleted: { restorableUntil: Date.now() / 1000 + 86400 },
+      }),
+    ]);
+    fireEvent.click(screen.getByTestId("task-artifacts-badge"));
+    const row = await waitFor(() => {
+      const el = container.querySelector<HTMLElement>(".task-artifacts__item");
+      expect(el).toBeTruthy();
+      return el!;
+    });
+    expect(row.querySelector("img, a")).toBeNull();
+    expect(row.querySelector(".deleted-file__name")!.textContent).toBe("登入頁");
+    expect(row.querySelector(".deleted-file__status")!.textContent).toMatch(/^檔案已刪除 · /);
+    expect(screen.getByTestId("task-artifact-versions-ta-gone")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "復原 登入頁" }));
+    await waitFor(() => expect(restoreAttachments).toHaveBeenCalledWith(["att-gone"]));
+  });
+
   it("shares a download-only artifact from the popup using its backing att- id", async () => {
     const mint = vi
       .mocked(api.getChatAttachmentShareLink)
@@ -415,7 +440,7 @@ describe("任務產物 markdown 預覽的分享連結", () => {
     const { container } = renderBadge([
       mkArtifact({
         id: "ta-binary", kind: "file", name: "bundle.zip",
-        mime: "application/zip", url: "/api/chat/attachment/att-backing",
+        mime: "application/zip", url: "/api/chat/attachment/att-backing", attachmentId: "att-backing",
       }),
     ]);
     fireEvent.click(screen.getByTestId("task-artifacts-badge"));
@@ -455,11 +480,8 @@ describe("任務產物 markdown 預覽的分享連結", () => {
           kind: "file",
           name: "task.md",
           mime: "text/markdown",
-          // T-92: the blob id is the TAIL OF `url`, never a field of its own —
-          // one string said twice was the drift the DTO was reshaped to remove.
-          // So the artifact's own `ta-` id and its backing blob differ exactly
-          // here, which is what this case is about.
           url: "/api/chat/attachment/att-backing",
+          attachmentId: "att-backing",
         }),
       ],
       { count: 1 },
@@ -611,6 +633,7 @@ describe("任務產物 .md 的註解", () => {
       filename: "weekly-0930.md",
       mime: "application/octet-stream",
       url: "/api/chat/attachment/att-dddddddddddd",
+      attachmentId: "att-dddddddddddd",
     });
 
   async function openCommentsOn(view: ReturnType<typeof renderBadge>) {

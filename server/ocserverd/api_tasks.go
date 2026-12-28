@@ -22,9 +22,12 @@ func (s *apiServer) publishTask(t Task, trigger string) {
 	// Audience is the executor (plus the owner cockpit) only — never the creator
 	// or dependents (owner ruling rc-0994e949872e option ①; creators pull via
 	// list_tasks). Do not add an "important events only" fan: option ② was rejected.
-	s.hub.Publish("task", "patch", "task", wireOwnerID+"::"+t.ID,
-		map[string]any{"id": t.ID, "status": t.Status, "priority": t.Priority},
-		audienceMembers(t.ExecutorID), trigger)
+	s.publishTaskTo(t.ID, t.Status, t.Priority, audienceMembers(t.ExecutorID), trigger)
+}
+
+func (s *apiServer) publishTaskTo(id, status, priority string, audience Audience, trigger string) {
+	s.hub.Publish("task", "patch", "task", wireOwnerID+"::"+id,
+		map[string]any{"id": id, "status": status, "priority": priority}, audience, trigger)
 }
 
 type dispatchSpec struct {
@@ -169,16 +172,25 @@ func (s *apiServer) taskArtifactDTOs(taskID string) ([]taskArtifactDTO, error) {
 	if err != nil {
 		return nil, err
 	}
+	ids := make([]string, len(arts))
+	for i, a := range arts {
+		ids[i] = a.AttachmentID
+	}
+	blobOf, err := s.artifactBlobs(ids)
+	if err != nil {
+		return nil, err
+	}
 	out := []taskArtifactDTO{}
 	for _, a := range arts {
-		var att *ChatAttachment
-		if a.AttachmentID != "" {
-			att, err = s.dal.listedArtifactBlob(a.AttachmentID)
-			if err != nil {
-				return nil, err
-			}
+		att, deleted, err := blobOf(a.AttachmentID)
+		if err != nil {
+			return nil, err
 		}
-		out = append(out, newTaskArtifactDTO(a, att, retained[a.ID]))
+		dto := newTaskArtifactDTO(a, att, retained[a.ID])
+		if dto.Deleted = deleted; deleted != nil {
+			dto.URL = ""
+		}
+		out = append(out, dto)
 	}
 	return out, nil
 }
@@ -2894,13 +2906,13 @@ func (s *apiServer) HandleAddTaskArtifactApiTasksTaskIdArtifactPost(w http.Respo
 		}
 		if att == nil {
 			writeError(w, http.StatusBadRequest,
-				"attachment '"+attID+"' not found (upload it first via POST /api/chat/attachments)")
+				s.attachmentGoneText(attID, "attachment '"+attID+"' not found (upload it first via POST /api/chat/attachments)"))
 			return
 		}
 		art.AttachmentID = attID
 	}
 	if err := s.dal.PutTaskArtifactMintingBlob(art, minted); err != nil {
-		internalError(w, err)
+		writeTxError(w, err)
 		return
 	}
 	s.publishTask(*t, requestTrigger(r))
@@ -3061,14 +3073,14 @@ func (s *apiServer) HandleReplaceTaskArtifactApiTasksTaskIdArtifactArtifactIdRep
 		}
 		if att == nil {
 			writeError(w, http.StatusBadRequest,
-				"attachment '"+attID+"' not found (upload it first via POST /api/chat/attachments)")
+				s.attachmentGoneText(attID, "attachment '"+attID+"' not found (upload it first via POST /api/chat/attachments)"))
 			return
 		}
 		next.AttachmentID = attID
 	}
 	replaced, err := s.dal.ReplaceTaskArtifactMintingBlob(next, minted)
 	if err != nil {
-		internalError(w, err)
+		writeTxError(w, err)
 		return
 	}
 	if !replaced {
@@ -3145,17 +3157,27 @@ func (s *apiServer) HandleListTaskArtifactHistoryApiTasksTaskIdArtifactArtifactI
 		internalError(w, err)
 		return
 	}
+	ids := make([]string, len(versions))
+	for i, v := range versions {
+		ids[i] = v.AttachmentID
+	}
+	blobOf, err := s.artifactBlobs(ids)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
 	out := make([]taskArtifactVersionDTO, 0, len(versions))
 	for _, v := range versions {
-		var att *ChatAttachment
-		if v.AttachmentID != "" {
-			att, err = s.dal.listedArtifactBlob(v.AttachmentID)
-			if err != nil {
-				internalError(w, err)
-				return
-			}
+		att, deleted, err := blobOf(v.AttachmentID)
+		if err != nil {
+			internalError(w, err)
+			return
 		}
-		out = append(out, newTaskArtifactVersionDTO(v, att))
+		dto := newTaskArtifactVersionDTO(v, att)
+		if dto.Deleted = deleted; deleted != nil {
+			dto.URL = ""
+		}
+		out = append(out, dto)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
