@@ -140,11 +140,13 @@ read_back_station() { # the planted documents, all chat, all tasks, the member's
   sg_http GET '/api/chat?limit=500&include_deleted=true' > "$RUN_DIR/chat.final.json" || failed=1
   sg_http GET /api/tasks > "$RUN_DIR/tasks.final.json" || failed=1
   sg_http GET "/api/members/$AGENT/scheduled-messages" > "$RUN_DIR/schedules.final.json" || failed=1
-  # An older version that is measured for comparison may not have reminders yet.
-  if grep -c '"/api/reminders"' "${E2E?}/../spec/openapi.json" >/dev/null; then
-    sg_http GET /api/reminders > "$RUN_DIR/reminders.final.json" || failed=1
-  fi
+  read_back_reminders || failed=1
   [[ "$failed" == 0 ]]
+}
+read_back_reminders() {
+  # An older version that is measured for comparison may not have reminders yet.
+  grep -c '"/api/reminders"' "${E2E?}/../spec/openapi.json" >/dev/null || return 0
+  sg_http GET /api/reminders > "$RUN_DIR/reminders.final.json"
 }
 stop_collector() {
   kill "${COLLECTOR_PID?}" 2>/dev/null
