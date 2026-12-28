@@ -3,8 +3,8 @@
 // in a real browser: the answer page and the card's faces never widen the screen,
 // every control stays inside it, and a touch-only screen draws none of a card's
 // action buttons outside the 請示 page either. An external card's first line is laid
-// out as an ordinary one's; an external card has one frame and tint in every state and
-// wherever it is shown, and an ordinary card never has them; and an external card's settings are ordinary meta rows: whom it
+// out as an ordinary one's; its box looks like an ordinary one's in every state and
+// wherever it is shown; and an external card's settings are ordinary meta rows: whom it
 // waits for with a pencil after the last word, and the switch that allows attachments.
 // One press on 重新決定 or 取消 changes no answer: only a real browser repeats a held
 // Enter on whatever has the focus, and gives a double click's second press to whatever
@@ -406,7 +406,7 @@ const looks = (cards: Locator) =>
     ),
   );
 
-/** Every colour a card's box may take, told apart: external red, on grey cards. */
+/** Every colour near a card's box, told apart, on grey cards. */
 const paint = (page: Page) =>
   page.evaluate(() => {
     const root = document.documentElement.style;
@@ -416,17 +416,16 @@ const paint = (page: Page) =>
     root.setProperty("--color-accent", "rgb(0, 255, 0)");
     root.setProperty("--color-dot-waking", "rgb(0, 0, 255)");
   });
-const EXTERNAL = "1px | color(srgb 0.95 0.54 0.48 / 0.42) | color(srgb 0.79 0.77 0.76)";
-/** An ordinary card's own look on each surface. */
-const ORDINARY = {
+/** Every card's look on each surface. */
+const LOOKS = {
   task: "1px | color(srgb 0 0 1 / 0.35) | color(srgb 0 0 0 / 0.02)",
   chat: "1px | color(srgb 0 1 0 / 0.3) | rgb(200, 200, 200)",
   desk: "1px | color(srgb 0 0 0 / 0.06) | rgb(200, 200, 200)",
 };
-const painted = (surface: keyof typeof ORDINARY, ids: string[]) =>
-  Object.fromEntries(ids.map((id) => [id, id.startsWith("rc-plain") ? ORDINARY[surface] : EXTERNAL]));
+const painted = (surface: keyof typeof LOOKS, ids: string[]) =>
+  Object.fromEntries(ids.map((id) => [id, LOOKS[surface]]));
 
-test("a task draws an external card in the external colour, in any state, folded or open, and never an ordinary one", async ({ mount, page }) => {
+test("a task draws an external card's box like an ordinary one's, in any state, folded or open", async ({ mount, page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const cmp = await mount(<ExternalTaskCardsStory />);
   await expect(cmp.locator('[data-reply-card-id="rc-answered"]').getByTestId("task-reply-card-expand")).toContainText("外部回覆");
@@ -450,7 +449,7 @@ test("the box that changes 等待外部對象 is framed in the external colour",
   await expect(card.getByRole("textbox", { name: "等待外部對象" })).toHaveCSS("border-top-color", "color(srgb 1 0 0 / 0.55)");
 });
 
-test("a chat and the 請示 page draw external cards in that same colour, a voided one too, and ordinary cards in their own", async ({ mount, page }) => {
+test("a chat and the 請示 page draw an external card's box like an ordinary one's, a voided one too", async ({ mount, page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const chat = await mount(<ExternalChatCardsStory />);
   await paint(page);
@@ -492,7 +491,7 @@ test("the status icon, its globe and the tag after the id take the colour of the
   expect(colours).toEqual({
     "rc-plain": ["rgb(1, 1, 1)", null, "rgb(1, 1, 1)"],
     "rc-asked": ["rgb(2, 2, 2)", "rgb(2, 2, 2)", "rgb(2, 2, 2)"],
-    "rc-review": ["rgb(1, 1, 1)", "rgb(1, 1, 1)", "rgb(1, 1, 1)"],
+    "rc-review": ["rgb(2, 2, 2)", "rgb(2, 2, 2)", "rgb(2, 2, 2)"],
     "rc-answered": ["rgb(3, 3, 3)", "rgb(3, 3, 3)", "rgb(3, 3, 3)"],
     "rc-plain-answered": ["rgb(3, 3, 3)", null, "rgb(3, 3, 3)"],
   });

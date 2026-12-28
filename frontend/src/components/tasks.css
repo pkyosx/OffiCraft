@@ -1446,8 +1446,7 @@ button.task-card__waiting--dep:focus-visible {
 }
 
 /* ── embedded reply card (task 面) ── */
-/* An external card keeps its own frame and tint (replies.css). */
-.task-reply-card:not(.reply-card--external) {
+.task-reply-card {
   border-color: color-mix(in srgb, var(--color-dot-waking) 35%, transparent);
   background: color-mix(in srgb, var(--color-overlay) 2%, transparent);
 }

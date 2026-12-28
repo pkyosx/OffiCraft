@@ -35,7 +35,7 @@
 //   ⑨ a theme that does not set the --color-step-* tokens still paints each
 //      icon in the colour its own pack gives the token that status follows.
 //   ⑩ every text on a reply card, ordinary and external, clears AA on the card's
-//      own background; an external card's is told apart from an untinted card.
+//      own background.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -479,8 +479,6 @@ for (const theme of STEP_THEMES) {
 
 /** Every text of the cards on screen: its colour, and what is painted under it. */
 async function cardTexts(page: Page) {
-  // An id's box fades to its new background when a card is read and turns out to be external.
-  await page.evaluate(() => document.getAnimations().forEach((animation) => animation.finish()));
   const raw = await page.locator("[data-reply-card-id]").evaluateAll((cards) =>
     cards.flatMap((card) =>
       [...card.querySelectorAll<HTMLElement>("*")]
@@ -520,10 +518,6 @@ for (const theme of STEP_THEMES) {
     console.log(`${theme.id} lowest text contrast on a reply card: ${Math.min(...texts.map((t) => t.ratio)).toFixed(2)}`);
     const failures = texts.filter((t) => t.ratio < 4.5).map((t) => `${t.what}: ${t.ratio.toFixed(2)}:1`);
     expect(failures).toEqual([]);
-
-    const plain = parseColor(await resolveToken(page, "--color-card"));
-    const fill = parseColor(await cmp.locator('[data-reply-card-id="rc-asked"]').evaluate((el) => getComputedStyle(el).backgroundColor));
-    expect(deltaE(fill, plain), "an external card is tinted").toBeGreaterThan(0.015);
   });
 }
 

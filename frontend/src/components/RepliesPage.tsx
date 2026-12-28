@@ -176,7 +176,6 @@ import {
   ReplyCardLinkComments,
   ReplyCardHandledRow,
   ReplyCardHead,
-  replyCardClass,
   ReplyCardQuestionAttachments,
   ReplyCardTaskRow,
   replyCardAskerTask,
@@ -1816,7 +1815,7 @@ export function RepliesPage({
         // padding for ChatReplyCard's bare one-line stub, and this page's
         // collapsed card is a REAL card (head, title, meta) that keeps its box.
         className={
-          `${replyCardClass(row.external != null)} ${opts.className}`.trimEnd() +
+          `reply-card ${opts.className}`.trimEnd() +
           (row.id === selectingId ? " reply-card--selecting" : "") +
           (row.id === pressMenu ? " reply-card--pressed" : "")
         }
