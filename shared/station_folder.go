@@ -44,7 +44,8 @@ func SameFile(a, b string) bool {
 
 // StationOfFolder says which station root is the folder of; folder is "" when
 // it is no station's. Home is $HOME, and accountHome answers when that is empty.
-// Named settles which one it is when symlinks give one folder two stations' names.
+// Named, "" for the main station, settles which one it is when symlinks give
+// one folder two stations' names.
 func StationOfFolder(root, home, named string, accountHome func() string) (folder, ns string, err error) {
 	lookIn := home
 	if home == "" {
@@ -52,7 +53,7 @@ func StationOfFolder(root, home, named string, accountHome func() string) (folde
 	}
 	// The folder's own name as well: a home folder may refuse to be listed.
 	candidates := append(StationFolders(lookIn), filepath.Join(lookIn, filepath.Base(root)))
-	if ValidNamespace(named) {
+	if named == "" || ValidNamespace(named) {
 		candidates = append([]string{OfficraftRootFor(lookIn, named)}, candidates...)
 	}
 	for _, folder := range candidates {

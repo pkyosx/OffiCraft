@@ -69,7 +69,7 @@ func TestRunCutover(t *testing.T) {
 		if code := runCutover(rec.ops(), p, exe, log.logf); code != 0 {
 			t.Fatalf("runCutover = %d, want 0", code)
 		}
-		if want := []string{argvKey(exe, "install", "--force")}; !reflect.DeepEqual(rec.installerCalls, want) {
+		if want := []string{argvKey(exe, "install", "--force", "--canonical")}; !reflect.DeepEqual(rec.installerCalls, want) {
 			t.Errorf("installer calls = %v, want %v", rec.installerCalls, want)
 		}
 		if rec.files[prevPath] != "<plist>old shape</plist>" {
@@ -83,7 +83,7 @@ func TestRunCutover(t *testing.T) {
 		}
 		wantLog := []string{
 			fmt.Sprintf("backed up current plist -> %s (24 bytes)", prevPath),
-			fmt.Sprintf("running: %s install --force", exe),
+			fmt.Sprintf("running: %s install --force --canonical", exe),
 			"install output:\n[ocwarden install] done\n",
 			fmt.Sprintf("SUCCESS: installed the current plist; the previous one is kept at %s", prevPath),
 		}
@@ -146,7 +146,7 @@ func TestRunCutover(t *testing.T) {
 		}
 		wantLog := []string{
 			fmt.Sprintf("backed up current plist -> %s (24 bytes)", prevPath),
-			fmt.Sprintf("running: %s install --force", exe),
+			fmt.Sprintf("running: %s install --force --canonical", exe),
 			"install FAILED (exit status 1) but nothing was modified — machine is untouched, leaving no sentinel so the next start retries",
 		}
 		if !reflect.DeepEqual(log.lines, wantLog) {
@@ -191,7 +191,7 @@ func TestRunCutover(t *testing.T) {
 		}
 		wantLog := []string{
 			fmt.Sprintf("backed up current plist -> %s (24 bytes)", prevPath),
-			fmt.Sprintf("running: %s install --force", exe),
+			fmt.Sprintf("running: %s install --force --canonical", exe),
 			"install output:\nbootstrap failed\n",
 			"install FAILED (exit status 1) — rolling back to the pre-conversion plist",
 			fmt.Sprintf("restored %s from backup", p.plistPath),
@@ -675,7 +675,7 @@ func TestCutoverCmd(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("cutoverCmd = %d, want 0\n%s", code, out.String())
 		}
-		if want := []string{argvKey(exe, "install", "--force")}; !reflect.DeepEqual(rec.installerCalls, want) {
+		if want := []string{argvKey(exe, "install", "--force", "--canonical")}; !reflect.DeepEqual(rec.installerCalls, want) {
 			t.Errorf("installer calls = %v, want %v", rec.installerCalls, want)
 		}
 		if want := []string{lock}; !reflect.DeepEqual(rec.removes, want) {
@@ -683,7 +683,7 @@ func TestCutoverCmd(t *testing.T) {
 		}
 		wantLines := []string{
 			fmt.Sprintf("[cutover] backed up current plist -> %s (24 bytes)", plist+".prev"),
-			fmt.Sprintf("[cutover] running: %s install --force", exe),
+			fmt.Sprintf("[cutover] running: %s install --force --canonical", exe),
 			fmt.Sprintf("[cutover] SUCCESS: installed the current plist; the previous one is kept at %s", plist+".prev"),
 		}
 		if got := stripTimestamps(t, out.String()); !reflect.DeepEqual(got, wantLines) {

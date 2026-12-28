@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/hex"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -106,6 +107,17 @@ func TestWhichStationTheWardenIsFor(t *testing.T) {
 		{name: "second station's warden, whose folder has the main station's name too", program: labWarden, namespace: "lab", want: "lab", wantService: "lab",
 			setup: mainIsLab},
 		{name: "main station's warden, whose folder has a second station's name too", program: labWarden, setup: mainIsLab},
+		{name: "main station's warden, whose folder is a symlink in a home that cannot be listed", program: mainWarden,
+			setup: func(t *testing.T, home string) {
+				if err := os.Rename(home+"/.officraft", home+"/.officraft-data"); err != nil {
+					t.Fatal(err)
+				}
+				symlink(t, home+"/.officraft-data", home+"/.officraft")
+				if err := os.Chmod(home, 0o311); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(home, 0o755) })
+			}},
 		{name: "second station's warden without HOME", program: labWarden, noHome: true, want: "lab", wantService: "lab"},
 		{name: "second station's warden, HOME is another folder", program: labWarden, home: "tmp",
 			wantErr: "this program belongs to the station in HOME/.officraft-lab, but HOME is HOME/tmp; run it with HOME=HOME"},
@@ -161,7 +173,7 @@ func TestWhichStationTheWardenIsFor(t *testing.T) {
 					t.Errorf("install: want error %q, got %q", tc.wantInstallErr, got)
 				}
 			}
-			if got := serviceEnv(envMap(vars))("OC_NAMESPACE"); tc.namespace != "Lab" && got != tc.wantService {
+			if got := serviceEnv(envMap(vars))("OC_NAMESPACE"); got != tc.wantService {
 				t.Errorf("the service acts on %q, want %q", got, tc.wantService)
 			}
 		})
@@ -268,6 +280,24 @@ func TestInstallAndTeardownChangeOnlyTheStationOfTheirFolder(t *testing.T) {
 		if rc != 0 || !slices.Equal(got, tc.want) {
 			t.Errorf("%v in %s: rc = %d, left %v, want 0 and %v\n%s", tc.argv, tc.folder, rc, got, tc.want, out.String())
 		}
+	}
+}
+
+func TestInstallWithAJoinCodeChangesOnlyTheStationOfItsFolder(t *testing.T) {
+	station := newFakeStation(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "OCAGENT-BYTES")
+	}))
+	newFakeJoinStationWithKey(t, `{"token":"tok-new","machine_id":"m-new"}`, station.key)
+	home := putLabWarden(t)
+	sys := joinedInstallHost(t, home)
+	var out strings.Builder
+	rc := realMain([]string{"install", "--base", station.srv.URL, "--server-key", hex.EncodeToString(digestOf(station.spki)), "--join-code", "code-123"},
+		envMap(map[string]string{"HOME": home}), &out)
+	if got := sys.files[home+"/.officraft-lab/warden/exec-warden.tok"]; rc != 0 || got != "tok-new" {
+		t.Errorf("rc = %d, this station's credential is %q, want 0 and tok-new\n%s", rc, got, out.String())
+	}
+	if got, ok := sys.files[home+"/.officraft/warden/exec-warden.tok"]; ok {
+		t.Errorf("the main station was given the credential %q", got)
 	}
 }
 
