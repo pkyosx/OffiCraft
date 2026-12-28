@@ -35,7 +35,7 @@ export function ChannelLegacyMemberMark({
   machineId: string | null | undefined;
 }) {
   const { t } = useI18n();
-  const status = useChannelStatusContext();
+  const { status } = useChannelStatusContext();
   if (!status || !status.legacyMemberIds.includes(memberId)) return null;
   return <WarningMark tone="caution" hint={legacyMemberHint(t, status, machineId)} testId="channel-legacy-member" />;
 }
@@ -67,7 +67,7 @@ export function unjoinedMachineHint(
  * reinstall brings it back: its keys were all revoked, or a key conflict. */
 export function ChannelMachineMark({ machineId, online }: { machineId: string; online: boolean }) {
   const { t } = useI18n();
-  const status = useChannelStatusContext();
+  const { status } = useChannelStatusContext();
   const state = status?.machines[machineId];
   if (!state) return null;
   if (state === "joined") {

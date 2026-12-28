@@ -1378,6 +1378,7 @@ export const zh = {
     askNotNeeded: "全部都已改用加密通道，不需要協助。",
     askNoAssistant: "名冊上沒有特助，訊息沒有送出。",
     noAssistantOnRoster: "名冊上沒有特助。",
+    channelOff: "沒有啟用",
     channelDisabled: "這台 server 的加密通道沒有啟用（找不到身分金鑰）。",
     notViaChannelCannotEnforce: "要在走加密通道的瀏覽器上才能強制加密。",
     enforcePasswordPrompt: "要再次輸入密碼，才能啟動強制加密。",

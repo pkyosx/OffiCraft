@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import type { ChannelStatusView } from "../types";
 import { api } from "../api";
 import { ApiError } from "../api/errors";
@@ -174,8 +174,9 @@ function subscribe(l: () => void) {
 }
 
 export interface UseChannelStatus {
-  /** null while loading or when the read failed. */
+  /** The last good read, kept when a later one fails; null before the first. */
   status: ChannelStatusView | null;
+  /** The latest read failed, so `status` may no longer hold. */
   error: boolean;
   /** Reads the status again, after any read already in flight; resolves with
    * null when that read failed (the last good one stays on screen). */
@@ -205,16 +206,19 @@ export function useChannelStatus(): UseChannelStatus {
   return { status, error, refresh: freshChannelStatus };
 }
 
-const ChannelStatusContext = createContext<ChannelStatusView | null>(null);
+type SharedChannelStatus = Pick<UseChannelStatus, "status" | "error">;
+
+const ChannelStatusContext = createContext<SharedChannelStatus>({ status: null, error: false });
 
 /** Mounted once in App. The marks read the context instead of the hook so a
  * surface that must not touch the api while painting (ChatArea) stays quiet;
  * without a provider they show nothing. */
 export function ChannelStatusProvider({ children }: { children: ReactNode }) {
-  const { status } = useChannelStatus();
-  return <ChannelStatusContext.Provider value={status}>{children}</ChannelStatusContext.Provider>;
+  const { status, error } = useChannelStatus();
+  const shared = useMemo(() => ({ status, error }), [status, error]);
+  return <ChannelStatusContext.Provider value={shared}>{children}</ChannelStatusContext.Provider>;
 }
 
-export function useChannelStatusContext(): ChannelStatusView | null {
+export function useChannelStatusContext(): SharedChannelStatus {
   return useContext(ChannelStatusContext);
 }
