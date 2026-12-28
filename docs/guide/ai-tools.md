@@ -4,7 +4,7 @@ This page explains how to connect an AI tool to OffiCraft, what you can do throu
 
 MCP is the standard way for AI tools to use other services. Any AI tool that supports MCP and can sign in with OAuth can connect, for example Claude or Codex.
 
-Once a tool is connected, you talk to a member through it: "Put me through to Mira", then say what you want. The tool passes your words on, waits for the reply, and tells you what the member said. You can also ask "Which reply cards are waiting for me?" and go through the cards of all members in one conversation. If the tool has a voice mode, you can do all of this by voice.
+Once a tool is connected, you talk to a member through it: "Put me through to Mira", then say what you want. The tool passes your words on, waits for the reply, and tells you what the member said. You can also ask "Which reply cards are waiting for me?" and go through the cards of all members in one conversation. If the tool can use MCP in its voice mode, you can do all of this by voice.
 
 ## Connecting
 
