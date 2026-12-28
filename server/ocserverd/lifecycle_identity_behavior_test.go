@@ -1278,7 +1278,10 @@ var identityGateLedger = map[string]string{
 	"api_mcp_inlet.go :: mcpCardGate :: card.Kind != replyCardKindDecision": "" +
 		"the reply card's own kind vocabulary (decision/action/secret), not a member kind: " +
 		"whoever opened the card, staff or outsource, gets the same behaviour.",
-	"api_mcp_inlet.go :: writeMcpCard :: c.Kind != replyCardKindDecision": "" +
+	"api_mcp_cards.go :: mcpCardState :: card.Kind != replyCardKindDecision": "" +
+		"the reply card's own kind vocabulary (decision/action/secret), not a member kind: " +
+		"whoever opened the card, staff or outsource, gets the same behaviour.",
+	"api_mcp_cards.go :: mcpCardState :: card.Kind == replyCardKindSecret": "" +
 		"the reply card's own kind vocabulary (decision/action/secret), not a member kind: " +
 		"whoever opened the card, staff or outsource, gets the same behaviour.",
 	"api_replycards_secret.go :: provideSecretGate :: card.Kind != replyCardKindSecret": "" +
