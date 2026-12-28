@@ -2,7 +2,9 @@ package main
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -298,4 +300,70 @@ func (s *apiServer) mcpAskedCard(c *mcpCall, m *Member) (card *ReplyCard, refusa
 		}
 	}
 	return nil, refusal + ". It can also be sent without card_id. Nothing was sent.", nil
+}
+
+// setMcpCardAside is 稍後再看 on the Ask page. It takes any waiting card, also one
+// that only OffiCraft can answer, and no version: it does not depend on what the
+// card says.
+func (s *apiServer) setMcpCardAside(c *mcpCall) (string, bool) {
+	refuse := func(why string) (string, bool) { return why + " Nothing was changed.", false }
+	if !c.mayWrite(McpWritableReplyCards) {
+		return refuse(mcpWriteOff)
+	}
+	card, err := s.dal.GetReplyCard(trimString(c.args.CardID))
+	if err != nil {
+		return mcpBroken, false
+	}
+	if card == nil || mcpMemberByID(c.covered, card.FromMember) == nil {
+		return refuse(mcpCardGone)
+	}
+	author := mcpMemberByID(c.covered, card.FromMember).Name
+	now := nowSecs()
+	until, ok := mcpAsideUntil(c.args, now)
+	if !ok {
+		return refuse("Give either until, as YYYY-MM-DD HH:MM, or in_hours. The time must be later than now and at most 90 days ahead; it is now " +
+			resumeDisplayTime(now) + ".")
+	}
+	_, err = s.snoozeReplyCard(card.ID, until, wireOwnerID, func(cur ReplyCard) error {
+		if err := s.mcpMayStillWrite(c, cur, author); err != nil {
+			return err
+		}
+		if snoozeGate(cur) != nil {
+			return refuseInTx(http.StatusConflict, "This card no longer waits for an answer: it is "+cur.Status+".")
+		}
+		return nil
+	})
+	var refusal *txRefusal
+	switch {
+	case errors.As(err, &refusal) && refusal.status == http.StatusNotFound:
+		return refuse(mcpCardGone)
+	case errors.As(err, &refusal):
+		return refuse(refusal.msg)
+	case err != nil:
+		return mcpBroken, false
+	case until == 0:
+		return author + "'s card waits for the user's answer again.", true
+	}
+	return "Set " + author + "'s card aside until " + resumeDisplayTime(until) + "; it is now " + resumeDisplayTime(now) +
+		". It then waits for the user's answer again.", true
+}
+
+// mcpAsideUntil is when the card comes back, 0 for at once.
+func mcpAsideUntil(a mcpToolArgs, now float64) (until float64, ok bool) {
+	given := trimString(a.Until)
+	switch {
+	case (given == "") == (a.InHours == nil):
+		return 0, false
+	case a.InHours != nil && *a.InHours == 0:
+		return 0, true
+	case a.InHours != nil:
+		until = now + *a.InHours*3600
+	default:
+		at, err := time.ParseInLocation("2006-01-02 15:04", given, time.Local)
+		if err != nil {
+			return 0, false
+		}
+		until = float64(at.Unix())
+	}
+	return until, replyCardSnoozeFits(until, now)
 }

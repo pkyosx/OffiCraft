@@ -576,6 +576,7 @@ func TestMcpToolList(t *testing.T) {
 		"list_reply_cards":  []any{[]any{}, true, false},
 		"answer_reply_card": []any{[]any{"card_id", "version"}, false, false},
 		"change_answer":     []any{[]any{"card_id", "version"}, false, true},
+		"set_card_aside":    []any{[]any{"card_id"}, false, false},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("tools = %v, want %v", got, want)
@@ -1029,12 +1030,14 @@ func TestMcpQuestionJudgedWhenStored(t *testing.T) {
 // What the owner changes while an answer is on its way counts: the call passed
 // its first checks, and the write that settles the card comes after.
 func TestMcpAnswerJudgedWhenStored(t *testing.T) {
+	hour := 1.0
 	for tool, given := range map[string]struct {
 		card   ReplyCard
 		refuse string
 	}{
 		"answer_reply_card": {ReplyCard{}, " The card was not answered."},
 		"change_answer":     {ReplyCard{Status: "answered", AnsweredTS: 5, AnswerText: "先前"}, " The answer was not changed."},
+		"set_card_aside":    {ReplyCard{}, " Nothing was changed."},
 	} {
 		for name, c := range map[string]struct {
 			change func(*writeTx) error
@@ -1057,6 +1060,9 @@ func TestMcpAnswerJudgedWhenStored(t *testing.T) {
 				return err
 			}, "This connection was disconnected in OffiCraft."},
 		} {
+			if tool == "set_card_aside" && name == "the card changed" {
+				continue // it does not depend on what the card says
+			}
 			t.Run(tool+", "+name, func(t *testing.T) {
 				st := newMcpStack(t)
 				st.connect(t, "Claude")
@@ -1075,9 +1081,9 @@ func TestMcpAnswerJudgedWhenStored(t *testing.T) {
 				called, _ := mcpToolNamed(tool)
 				said, ok := st.changedBeforeStored(t, c.change, func() (string, bool) {
 					return called.run(st.api, &mcpCall{tool: called, conn: conn, covered: covered,
-						args: mcpToolArgs{CardID: "rc-1", Version: version, Options: []int{1}}})
+						args: mcpToolArgs{CardID: "rc-1", Version: version, Options: []int{1}, InHours: &hour}})
 				})
-				if got := st.storedCard(t, "rc-1"); ok || said != c.want+given.refuse || got.Status != card.Status || got.AnsweredVia != "" || got.AnswerOptionIdxs != nil || got.AnswerText != card.AnswerText {
+				if got := st.storedCard(t, "rc-1"); ok || said != c.want+given.refuse || got.Status != card.Status || got.AnsweredVia != "" || got.AnswerOptionIdxs != nil || got.AnswerText != card.AnswerText || got.SnoozedUntilTS != 0 {
 					t.Errorf("%v %q, stored %+v", ok, said, got)
 				}
 			})

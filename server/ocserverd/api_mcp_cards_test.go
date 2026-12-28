@@ -426,3 +426,101 @@ func TestMcpCardsComeBackBetweenPages(t *testing.T) {
 		t.Errorf("the second page lists %v: %q", got, said)
 	}
 }
+
+func TestMcpSetCardAside(t *testing.T) {
+	st := newMcpStack(t)
+	access, _ := st.connect(t, "Claude")
+	aside := func(id string, args map[string]any) (string, bool) {
+		t.Helper()
+		all := map[string]any{"card_id": id}
+		for k, v := range args {
+			all[k] = v
+		}
+		_, said, isError := st.call(t, access, "set_card_aside", all)
+		return said, isError
+	}
+	at := func(ts float64) string { return time.Unix(int64(ts), 0).Format("2006-01-02 15:04") }
+
+	t.Run("until a time on the clock, moved by hours, and back", func(t *testing.T) {
+		st.card(t, ReplyCard{ID: "rc-1", FromMember: "mira", Summary: "哪一天？", Options: []ReplyCardOption{{Text: "甲"}}})
+		conn, err := st.api.hub.Connect("mira", "m-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		tomorrow := time.Now().AddDate(0, 0, 1).Truncate(time.Minute)
+		said, isError := aside("rc-1", map[string]any{"until": tomorrow.Format("2006-01-02 15:04")})
+		if got := st.storedCard(t, "rc-1"); isError || got.SnoozedUntilTS != float64(tomorrow.Unix()) || got.Status != "waiting" ||
+			!strings.HasPrefix(said, "Set Mira's card aside until "+tomorrow.Format("2006-01-02 15:04:05 -07:00")+"; it is now "+time.Now().Format("2006-01-02 ")) ||
+			!strings.HasSuffix(said, ". It then waits for the user's answer again.") {
+			t.Errorf("until: %v %q, stored %+v", isError, said, got)
+		}
+		if said, _ := st.listCards(t, access, map[string]any{"which": "later"}); !strings.Contains(said, "哪一天？") {
+			t.Errorf("it is not in the list for later: %q", said)
+		}
+		for frame := conn.pop(); frame != nil; frame = conn.pop() {
+			if strings.Contains(string(frame), `"rc-1"`) {
+				t.Errorf("the member was told: %s", frame)
+			}
+		}
+
+		before := nowSecs()
+		if said, isError := aside("rc-1", map[string]any{"in_hours": 1.5}); isError {
+			t.Errorf("in_hours: %q", said)
+		}
+		if got := st.storedCard(t, "rc-1").SnoozedUntilTS; got < before+5400 || got > nowSecs()+5400 {
+			t.Errorf("in 1.5 hours is stored as %f, called at %f", got, before)
+		}
+		if said, isError := aside("rc-1", map[string]any{"in_hours": 0}); isError || said != "Mira's card waits for the user's answer again." || st.storedCard(t, "rc-1").SnoozedUntilTS != 0 {
+			t.Errorf("back: %v %q", isError, said)
+		}
+	})
+
+	t.Run("a card that only OffiCraft can answer", func(t *testing.T) {
+		for _, kind := range []string{"secret", "action"} {
+			st.card(t, ReplyCard{ID: "rc-" + kind, Kind: kind, FromMember: "mira", Summary: "Q"})
+			if said, isError := aside("rc-"+kind, map[string]any{"in_hours": 1}); isError || st.storedCard(t, "rc-"+kind).SnoozedUntilTS == 0 {
+				t.Errorf("%s: %v %q", kind, isError, said)
+			}
+		}
+	})
+
+	t.Run("refused, and nothing stored", func(t *testing.T) {
+		now := nowSecs()
+		badTime := "Give either until, as YYYY-MM-DD HH:MM, or in_hours. The time must be later than now and at most 90 days ahead; it is now "
+		for name, c := range map[string]struct {
+			card ReplyCard
+			args map[string]any
+			want string
+		}{
+			"no time":          {ReplyCard{}, nil, badTime},
+			"both":             {ReplyCard{}, map[string]any{"until": at(now + 7200), "in_hours": 2}, badTime},
+			"past":             {ReplyCard{}, map[string]any{"until": at(now - 7200)}, badTime},
+			"negative":         {ReplyCard{}, map[string]any{"in_hours": -1}, badTime},
+			"over 90 days":     {ReplyCard{}, map[string]any{"in_hours": 90*24 + 1}, badTime},
+			"not a time":       {ReplyCard{}, map[string]any{"until": "tomorrow"}, badTime},
+			"answered":         {ReplyCard{Status: "answered", AnsweredTS: now}, map[string]any{"in_hours": 1}, "This card no longer waits for an answer: it is answered."},
+			"expired":          {ReplyCard{Status: "expired", ExpiredTS: now}, map[string]any{"in_hours": 1}, "This card no longer waits for an answer: it is expired."},
+			"out of its reach": {ReplyCard{FromMember: "m-gone"}, map[string]any{"in_hours": 1}, mcpCardGone},
+		} {
+			c.card.ID = "rc-x-" + strings.ReplaceAll(name, " ", "-")
+			if c.card.FromMember == "" {
+				c.card.FromMember = "mira"
+			}
+			card := st.card(t, c.card)
+			if said, isError := aside(card.ID, c.args); !isError || !strings.HasPrefix(said, c.want) || !strings.HasSuffix(said, " Nothing was changed.") {
+				t.Errorf("%s: %v %q", name, isError, said)
+			}
+			if got := st.storedCard(t, card.ID); !reflect.DeepEqual(got, card) {
+				t.Errorf("%s stored %+v", name, got)
+			}
+		}
+		if said, isError := aside("rc-none", map[string]any{"in_hours": 1}); !isError || said != mcpCardGone+" Nothing was changed." {
+			t.Errorf("no such card: %v %q", isError, said)
+		}
+		card := st.card(t, ReplyCard{ID: "rc-off", FromMember: "mira"})
+		st.set(t, `{"can_write":false}`)
+		if said, isError := aside("rc-off", map[string]any{"in_hours": 1}); !isError || said != mcpWriteOff+" Nothing was changed." || !reflect.DeepEqual(st.storedCard(t, "rc-off"), card) {
+			t.Errorf("writing off: %v %q", isError, said)
+		}
+	})
+}

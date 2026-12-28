@@ -34,7 +34,7 @@ Signing in again from a tool that is already connected makes another connection,
 After you press "Allow", the tool may read and write, and may talk to every member. You can change this at any time on the tool's card, and it takes effect at once:
 
 - **Read**: your conversations with the members it may talk to, the files those members sent you in them, their reply cards (the ones that wait for you, the ones you set aside, and the ones answered or expired in the last 24 hours, with your answers), and their unfinished tasks (title, status, current step). What members write to each other cannot be read.
-- **Write**: send messages to those members, answer their reply cards, and change an answer you gave.
+- **Write**: send messages to those members, answer their reply cards, change an answer you gave, and set a card aside for later.
 - **May talk to**: all members, or the staff members you tick. "All members" includes outsource members and anyone who joins later. Outsource members come and go, so they are one choice, "All outsource members".
 
 The card lists what reading and writing cover. When a later version adds something to either list, a tool that has that permission on may use it too.
@@ -48,6 +48,7 @@ You do not have to connect to a member first, and you never need a card's number
 - **"Which reply cards are waiting for me?"** The tool says how many there are and what each one asks, then goes through them with you. "Show me the ones for later" and "What did I just answer?" read the other two lists of the Ask page. You can also ask for the cards of one member only.
 - **"Ask them why they recommend the first one."** The question goes to the member who opened the card. If someone else works on the task the card belongs to, the tool can ask them instead when you say so. The member sees which card you mean, and the card keeps waiting for your answer.
 - **"Then take the first one."** The tool answers the card for you, also when you had set it aside.
+- **"Show me this one again tomorrow morning."** The card is set aside and comes back at that time, at most 90 days ahead, as with "Later" on the Ask page. The member is not told. "Bring it back now" undoes it.
 - **"Change the last one to the second option."** The new answer replaces the earlier one completely, and the member who opened the card is told. What was already done because of the earlier answer is not undone. An answer cannot be taken back; if you have no new one yet, answer in words, such as "Stop for now, I will decide again".
 
 The tool gets at most 20 cards at a time, together with how many are left, so ask it to go on. Only cards from the members the tool may talk to are listed; it is not told that there are others.
@@ -56,7 +57,6 @@ In OffiCraft only, on the Ask page:
 
 - **Cards from members who have left.** An outsource member leaves when its task is closed, so a card it opened can disappear from the tool soon after you answer it.
 - **Cards answered or expired more than 24 hours ago.** Open them by their number.
-- **Setting a card aside for later.**
 
 ## What to expect
 

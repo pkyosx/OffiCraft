@@ -371,6 +371,22 @@ func mcpTools(names, language string) []mcpTool {
 			properties: answer,
 			run:        (*apiServer).changeMcpAnswer,
 		},
+		{
+			name: "set_card_aside", title: "Set a reply card aside for later",
+			description: "Set a reply card aside for the user until a time, or change that time: 「這張明天早上再看」, \"remind me of this one in " +
+				"three hours\". It leaves the waiting list and comes back by itself; the member is not told, and it can still be answered " +
+				"meanwhile. Give until or in_hours, not both. When the user names no time, ask how long. Afterwards say when it comes back.",
+			writes:   []McpWritable{McpWritableReplyCards},
+			required: []string{"card_id"},
+			properties: map[string]any{
+				"card_id": answer["card_id"],
+				"until": text("When it comes back, on OffiCraft's clock, as YYYY-MM-DD HH:MM. The user's \"morning\" is 09:00 unless they say otherwise. " +
+					"At most 90 days ahead."),
+				"in_hours": map[string]any{"type": "number", "minimum": 0,
+					"description": "How many hours from now it comes back, such as 3, or 72 for three days. 0 brings back a card that was set aside."},
+			},
+			run: (*apiServer).setMcpCardAside,
+		},
 	}
 }
 
@@ -453,17 +469,19 @@ const (
 )
 
 type mcpToolArgs struct {
-	Member  string `json:"member"`
-	Message string `json:"message"`
-	After   string `json:"after"`
-	Wait    *bool  `json:"wait"`
-	CardID  string `json:"card_id"`
-	Version string `json:"version"`
-	Options []int  `json:"options"`
-	Text    string `json:"text"`
-	File    string `json:"file"`
-	Which   string `json:"which"`
-	Next    string `json:"next"`
+	Member  string   `json:"member"`
+	Message string   `json:"message"`
+	After   string   `json:"after"`
+	Wait    *bool    `json:"wait"`
+	CardID  string   `json:"card_id"`
+	Version string   `json:"version"`
+	Options []int    `json:"options"`
+	Text    string   `json:"text"`
+	File    string   `json:"file"`
+	Until   string   `json:"until"`
+	InHours *float64 `json:"in_hours"`
+	Which   string   `json:"which"`
+	Next    string   `json:"next"`
 }
 
 func (s *apiServer) callMcpTool(conn *McpConnection, r *http.Request, name string, raw json.RawMessage) (said string, image map[string]any, ok, known bool) {
@@ -829,16 +847,8 @@ func (s *apiServer) settleMcpAnswer(c *mcpCall, change bool) (settled ReplyCard,
 	if err = judge(*card, s.dal.GetTask); err == nil {
 		settled, err = s.answerReplyCard(*card, ReplyCardAnswerPostDTO{OptionIdxs: &idxs, Text: &a.Text},
 			shared.AIToolName(c.conn.ClientName), func(cur ReplyCard, getTask func(string) (*Task, error)) error {
-				now, covers, err := s.dal.McpReach(c.conn.ID, cur.FromMember)
-				switch {
-				case err != nil:
+				if err := s.mcpMayStillWrite(c, cur, author); err != nil {
 					return err
-				case now == nil:
-					return refuseInTx(http.StatusForbidden, "This connection was disconnected in OffiCraft.")
-				case !c.over(now).mayWrite(McpWritableReplyCards):
-					return refuseInTx(http.StatusForbidden, mcpWriteOff)
-				case !covers:
-					return refuseInTx(http.StatusForbidden, "This connection no longer reaches "+author+".")
 				}
 				return judge(cur, getTask)
 			}, wireOwnerID)
@@ -853,6 +863,22 @@ func (s *apiServer) settleMcpAnswer(c *mcpCall, change bool) (settled ReplyCard,
 		return refuse(mcpBroken)
 	}
 	return settled, author, ""
+}
+
+// mcpMayStillWrite reads the connection again where a card is stored.
+func (s *apiServer) mcpMayStillWrite(c *mcpCall, card ReplyCard, author string) error {
+	now, covers, err := s.dal.McpReach(c.conn.ID, card.FromMember)
+	switch {
+	case err != nil:
+		return err
+	case now == nil:
+		return refuseInTx(http.StatusForbidden, "This connection was disconnected in OffiCraft.")
+	case !c.over(now).mayWrite(McpWritableReplyCards):
+		return refuseInTx(http.StatusForbidden, mcpWriteOff)
+	case !covers:
+		return refuseInTx(http.StatusForbidden, "This connection no longer reaches "+author+".")
+	}
+	return nil
 }
 
 // mcpCardGate is the gate of the same answer given in OffiCraft, in words the
