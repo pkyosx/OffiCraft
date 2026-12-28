@@ -34,6 +34,7 @@ import {
   getChatAttachError,
   hasAnyChatDraft,
   resetChatDrafts,
+  saveChatDraftPicks,
   saveChatDraftQuote,
   saveChatDraftText,
   setChatAttachError,
@@ -99,6 +100,24 @@ describe("chatDraftStore", () => {
     expect(hasAnyChatDraft()).toBe(false);
   });
 
+  it("keeps the picked options across text, attachment and quote writes; none picked is a draft, untouched is not", () => {
+    saveChatDraftPicks(A, [1]);
+    saveChatDraftText(A, "回覆");
+    updateChatDraftAttachments(A, () => [{ key: "pa-1" } as never]);
+    saveChatDraftQuote(A, "引用");
+    expect(getChatDraft(A)).toEqual({ text: "回覆", attachments: [{ key: "pa-1" }], quote: "引用", optionIdxs: [1] });
+
+    saveChatDraftPicks(A, []);
+    saveChatDraftText(A, "");
+    updateChatDraftAttachments(A, () => []);
+    saveChatDraftQuote(A, "");
+    expect(getChatDraft(A)).toEqual({ text: "", attachments: [], optionIdxs: [] });
+    expect(hasAnyChatDraft()).toBe(true);
+
+    saveChatDraftPicks(A, undefined);
+    expect(hasAnyChatDraft()).toBe(false);
+  });
+
   it("drops the whole draft on clear and notifies only that room", () => {
     saveChatDraftText(A, "for A");
     updateChatDraftAttachments(A, () => [{ key: "pa-1" } as never]);
@@ -153,11 +172,11 @@ describe("chatDraftStore", () => {
     });
   });
 
-  it("moves a whole draft to another key, behind what that one already holds", () => {
+  it("moves a draft to another key without its picks, behind what that one already holds", () => {
     const from = replyCardAdditionDraftKey("rc-1");
     const to = replyCardAnswerDraftKey("rc-1");
     const file = (key: string) => ({ key, file: new Blob(), previewUri: "", filename: key, size: 1, isImage: false });
-    restoreChatDraft(from, { text: "不要", attachments: [file("a")], quote: "段落" });
+    restoreChatDraft(from, { text: "不要", attachments: [file("a")], quote: "段落", optionIdxs: [1] });
     moveChatDraft(from, to);
     expect(getChatDraft(from)).toBeUndefined();
     expect(getChatDraft(to)).toEqual({ text: "不要", attachments: [file("a")], quote: "段落" });

@@ -243,7 +243,7 @@ describe("ReplyCardWaitingBody", () => {
     multi.unmount();
 
     // Not radios: a second click takes the option back.
-    const single = renderWaiting(mkCard({ selectMode: "single" }));
+    const single = renderWaiting(mkCard({ id: "rc-2", selectMode: "single" }));
     const pressed = () => single.chips().map((e) => e.getAttribute("aria-pressed"));
     expect(single.chips().every((e) => !e.hasAttribute("role") && !e.hasAttribute("aria-checked"))).toBe(true);
     expect(pressed()).toEqual(["false", "false", "false"]);

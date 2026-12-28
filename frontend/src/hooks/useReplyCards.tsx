@@ -123,7 +123,7 @@ import {
   withoutExternalLink,
   withoutExternalSide,
 } from "../lib/replyCardReceipt";
-import { dropAdditionsExceptOf } from "../lib/chatDraftStore";
+import { dropAnswerDraftsExceptOf } from "../lib/chatDraftStore";
 import { awaitsConfirmation, awaitsExternal } from "../lib/externalCard";
 import { turnReplyCardExternal } from "../lib/turnReplyCardExternal";
 import { MAX_TIMEOUT_MS } from "./useNowSeconds";
@@ -324,7 +324,7 @@ function useReplyCardsState(): UseReplyCards {
           );
         }
       }
-      dropAdditionsExceptOf(new Set(w.map((c) => c.id)));
+      dropAnswerDraftsExceptOf(new Set(w.map((c) => c.id)));
       setWaiting(next);
       setClock(Date.now() / 1000);
       setNextChangeTs(counts.waitingNextChangeTs ?? null);

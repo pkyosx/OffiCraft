@@ -105,6 +105,7 @@ import {
   replyCardAnswerDraftKey,
   replyCardReanswerDraftKey,
   restoreChatDraft,
+  saveChatDraftPicks,
   saveChatDraftQuote,
   setChatAttachError,
   subscribeChatDraft,
@@ -227,17 +228,16 @@ function sendAnswer(
   return queued !== null;
 }
 
-/** Take a failed answer out of the outbox and back into the box it was typed
- * in; answers the options it had circled. */
-function reopenAnswer(draftKey: string, id: string): number[] {
+/** Take a failed answer out of the outbox and back into the box it was typed in. */
+function reopenAnswer(card: ReplyCard, draftKey: string, id: string): void {
   const back = takeOutgoing<OutgoingAnswer>(draftKey, id);
-  if (!back) return [];
+  if (!back) return;
   restoreChatDraft(draftKey, {
     text: unlinkMentions(back.text),
     attachments: back.files,
     quote: back.payload.replyExcerpt,
+    optionIdxs: touchedPicks(card, back.payload.optionIdxs),
   });
-  return back.payload.optionIdxs;
 }
 
 /** `tag` (+ AI 建議 when a circled option carries aiPick), the circled
@@ -401,11 +401,13 @@ function ReplyCardOutgoingAnswer({
 /** A card that is no longer waiting cannot take the answer or addition that was on
  * its way to it: answered elsewhere, expired, or this very one landed with its reply
  * lost. Kept, they would be drawn nowhere and would hold off the reload to a new
- * build. (An addition still in the box: `dropAdditionsExceptOf`.) */
+ * build. The same goes for what is still in the boxes, which `dropAnswerDraftsExceptOf`
+ * drops for a card that is not on screen. */
 function useDropUnsentAnswer(cardId: string) {
   useEffect(() => {
     for (const key of [replyCardAnswerDraftKey(cardId), replyCardAdditionDraftKey(cardId)]) {
       for (const m of getOutgoing(key)) discardOutgoing(key, m.id);
+      clearChatDraft(key);
     }
   }, [cardId]);
 }
@@ -915,12 +917,34 @@ function useDraftQuote(draftKey: string): [string, (quote: string) => void] {
   return [quote, (next) => saveChatDraftQuote(draftKey, next)];
 }
 
-/** Whether an answer box was left with something the owner wrote. Opening
- * 重新決定 stores the standing answer's quote on its own, and that alone must
- * not make the card reopen in edit mode. */
-function hasComposedAnswer(draftKey: string): boolean {
+/** What a draft stores of the picks. A single card proposes nothing, so with nothing
+ * picked it is as if it had never been touched. */
+function touchedPicks(card: ReplyCard, optionIdxs: number[]): number[] | undefined {
+  return card.selectMode === "single" && optionIdxs.length === 0 ? undefined : optionIdxs;
+}
+
+/** The options ticked in an answer box: `proposed` until the owner touches them. */
+function useDraftPicks(
+  card: ReplyCard,
+  draftKey: string,
+  proposed: number[],
+): [number[], (optionIdxs: number[]) => void] {
+  const touched = useSyncExternalStore(
+    useCallback((cb: () => void) => subscribeChatDraft(draftKey, cb), [draftKey]),
+    useCallback(() => getChatDraft(draftKey)?.optionIdxs, [draftKey]),
+  );
+  return [touched ?? proposed, (next) => saveChatDraftPicks(draftKey, touchedPicks(card, next))];
+}
+
+/** Whether 重新決定 was left with something the owner wrote or picked. Opening it
+ * stores the standing answer's quote on its own, and that alone must not make the
+ * card reopen in edit mode. */
+function hasComposedAnswer(draftKey: string, proposed: number[]): boolean {
   const draft = getChatDraft(draftKey);
-  return !!draft && (draft.text.length > 0 || draft.attachments.length > 0);
+  if (!draft) return false;
+  const picks = draft.optionIdxs ?? proposed;
+  const repicked = picks.length !== proposed.length || picks.some((i) => !proposed.includes(i));
+  return draft.text.length > 0 || draft.attachments.length > 0 || repicked;
 }
 
 /** The masked box a WAITING secret card shows where option chips would be.
@@ -1035,18 +1059,9 @@ export function ReplyCardWaitingBody({
   /** Every surface that shows real cards gives it. */
   onConfirmExternal?: ConfirmExternal;
 }) {
-  // Held here because the box below is another one once someone outside answers.
-  const [touched, onTouched] = useState<number[] | null>(null);
-  const picks: OwnerPicks = { touched, onTouched };
   const answer = box.card.externalAnswer;
-  if (!answer) return <ReplyCardAnswerBox {...box} {...picks} />;
-  return <ReplyCardExternalReview {...box} {...picks} answer={answer} onConfirm={onConfirmExternal} />;
-}
-
-/** The options the owner has set; null while they stand as the card proposes. */
-interface OwnerPicks {
-  touched: number[] | null;
-  onTouched: React.Dispatch<React.SetStateAction<number[] | null>>;
+  if (!answer) return <ReplyCardAnswerBox {...box} />;
+  return <ReplyCardExternalReview {...box} answer={answer} onConfirm={onConfirmExternal} />;
 }
 
 /** Longer than a press already on its way when the answer on screen changes. */
@@ -1061,7 +1076,7 @@ function ReplyCardExternalReview({
   answer,
   onConfirm,
   ...box
-}: WaitingBodyProps & OwnerPicks & {
+}: WaitingBodyProps & {
   answer: ReplyCardExternalAnswerView;
   onConfirm?: ConfirmExternal;
 }) {
@@ -1071,7 +1086,7 @@ function ReplyCardExternalReview({
   const additionKey = replyCardAdditionDraftKey(card.id);
   const sendingAnswer = useOutgoing<OutgoingAnswer>(answerKey).length > 0;
   const [overriding, setOverriding] = useState(
-    () => sendingAnswer || box.touched !== null || getChatDraft(answerKey) !== undefined,
+    () => sendingAnswer || getChatDraft(answerKey) !== undefined,
   );
   const [swappedAt, setSwappedAt] = useState<number | null>(null);
   const tooEarly = useEarlyPress(swappedAt);
@@ -1115,10 +1130,7 @@ function ReplyCardExternalReview({
           <ReplyCardAnswerBox
             {...box}
             revising={answer}
-            onCancel={() => {
-              box.onTouched(null);
-              swap(false);
-            }}
+            onCancel={() => swap(false)}
           />
         ) : (
           <ReplyCardExternalApproval
@@ -1307,10 +1319,8 @@ function ReplyCardAnswerBox({
   autoFocusSecret = false,
   onSecretAutoFocused,
   revising,
-  touched,
-  onTouched,
   onCancel,
-}: WaitingBodyProps & OwnerPicks & {
+}: WaitingBodyProps & {
   /** The external answer the owner is replacing. */
   revising?: ReplyCardExternalAnswerView;
   onCancel?: () => void;
@@ -1318,10 +1328,8 @@ function ReplyCardAnswerBox({
   const { t } = useI18n();
   const proposed =
     revising && card.selectMode === "multi" ? (revising.optionIdxs ?? []) : initialSelection(card);
-  const selected = touched ?? proposed;
-  const setSelected = (next: React.SetStateAction<number[]>) =>
-    onTouched((prev) => (typeof next === "function" ? next(prev ?? proposed) : next));
   const draftKey = replyCardAnswerDraftKey(card.id);
+  const [selected, setSelected] = useDraftPicks(card, draftKey, proposed);
   const [excerpt, setExcerpt] = useDraftQuote(draftKey);
   const focusRef = useRef<(() => void) | null>(null);
   useReplyCardQuoteTarget(card.id, (quoted) => {
@@ -1336,9 +1344,7 @@ function ReplyCardAnswerBox({
         card={card}
         message={pending}
         onResend={() => retryOutgoing(draftKey, pending.id, answerTransport(draftKey, card.id, onAnswer))}
-        onRedecide={() => {
-          setSelected(reopenAnswer(draftKey, pending.id));
-        }}
+        onRedecide={() => reopenAnswer(card, draftKey, pending.id)}
       />
     );
   }
@@ -1360,7 +1366,7 @@ function ReplyCardAnswerBox({
             selectedIdxs={selected}
             currentIdxs={revising?.optionIdxs ?? []}
             tagCurrent={false}
-            onToggle={(i) => setSelected((prev) => toggleSelection(card.selectMode, prev, i))}
+            onToggle={(i) => setSelected(toggleSelection(card.selectMode, selected, i))}
           />
           <ReplySelectionBar
             card={card}
@@ -1378,18 +1384,9 @@ function ReplyCardAnswerBox({
         focusRef={focusRef}
         quote={excerpt}
         onClearQuote={() => setExcerpt("")}
-        onSend={(body, files) => {
-          const queued = sendAnswer(
-            draftKey,
-            card.id,
-            { selected, text: body, files, replyExcerpt: excerpt },
-            onAnswer,
-          );
-          if (!queued) return false;
-          setSelected([]);
-          setExcerpt("");
-          return true;
-        }}
+        onSend={(body, files) =>
+          sendAnswer(draftKey, card.id, { selected, text: body, files, replyExcerpt: excerpt }, onAnswer)
+        }
         onCancel={onCancel}
       />
     </>
@@ -1480,20 +1477,19 @@ function ReplyCardStandingAnswer({
   const { t } = useI18n();
   const noOptionsToReview = card.kind === "secret";
   const draftKey = replyCardReanswerDraftKey(card.id);
-  // A 重新決定 left half-written reopens in edit mode, so a collapse or a page
-  // switch hands the draft straight back.
-  const [expanded, setExpanded] = useState(() => hasComposedAnswer(draftKey));
-  const [editing, setEditing] = useState(() => hasComposedAnswer(draftKey));
-
   const ans = ownerAnswerOf(card);
   // A confirmed external answer stands until the owner gives his own, which deletes it.
   const externalAnswer = standingExternalAnswer(card);
   const optionIdxs = (ans ?? externalAnswer)?.optionIdxs ?? [];
-  // What 重新決定 has staged. Seeded from the standing answer when edit mode
-  // opens, so "change one of my three picks" does not start from nothing.
-  const [selected, setSelected] = useState<number[]>(() =>
-    editing ? seededSelection() : [],
-  );
+  // 重新決定 starts from the standing answer so 「改掉三個裡的一個」 does not
+  // start from nothing — MULTI only. On a single card words typed to take the
+  // old option's place would otherwise take it along.
+  const proposed = card.selectMode === "multi" ? optionIdxs : [];
+  const [selected, setSelected] = useDraftPicks(card, draftKey, proposed);
+  // A 重新決定 left half-done reopens in edit mode, so a collapse or a page
+  // switch hands the draft straight back.
+  const [expanded, setExpanded] = useState(() => hasComposedAnswer(draftKey, proposed));
+  const [editing, setEditing] = useState(() => hasComposedAnswer(draftKey, proposed));
   // 重新決定 replaces the whole answer, so the standing quote rides along
   // unless the owner removes it.
   const [excerpt, setExcerpt] = useDraftQuote(draftKey);
@@ -1501,15 +1497,7 @@ function ReplyCardStandingAnswer({
   const outgoing = useOutgoing<OutgoingAnswer>(draftKey);
   const pending = outgoing[outgoing.length - 1];
 
-  // Seed edit mode from the standing answer so 「改掉三個裡的一個」 does not
-  // start from nothing — MULTI only. On a single card words typed to take the
-  // old option's place would otherwise take it along.
-  function seededSelection(): number[] {
-    return card.selectMode === "multi" ? optionIdxs : [];
-  }
-
   function startEditing() {
-    setSelected(seededSelection());
     const draft = getChatDraft(draftKey);
     setExcerpt(draft ? (draft.quote ?? "") : (ans?.replyExcerpt ?? ""));
     setEditing(true);
@@ -1523,7 +1511,7 @@ function ReplyCardStandingAnswer({
       return;
     }
     setExpanded(true);
-    if (hasComposedAnswer(draftKey)) startEditing();
+    if (hasComposedAnswer(draftKey, proposed)) startEditing();
   }
 
   function cancelEditing() {
@@ -1539,8 +1527,7 @@ function ReplyCardStandingAnswer({
         onResend={() => retryOutgoing(draftKey, pending.id, answerTransport(draftKey, card.id, onReanswer))}
         onRedecide={() => {
           setExpanded(true);
-          setSelected(reopenAnswer(draftKey, pending.id));
-          setExcerpt(getChatDraft(draftKey)?.quote ?? "");
+          reopenAnswer(card, draftKey, pending.id);
           setEditing(true);
         }}
       />
@@ -1579,7 +1566,7 @@ function ReplyCardStandingAnswer({
               pickable={editing}
               selectedIdxs={editing ? selected : []}
               currentIdxs={optionIdxs}
-              onToggle={(i) => setSelected((prev) => toggleSelection(card.selectMode, prev, i))}
+              onToggle={(i) => setSelected(toggleSelection(card.selectMode, selected, i))}
             />
           )}
           {editing && (

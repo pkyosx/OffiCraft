@@ -280,12 +280,15 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("an addition left on a folded card goes once the card is settled elsewhere; one on a card that still waits stays, put off or not", async () => {
+it.each([
+  ["an addition", replyCardAdditionDraftKey],
+  ["an answer", replyCardAnswerDraftKey],
+])("%s left on a folded card goes once the card is settled elsewhere; one on a card that still waits stays, put off or not", async (_, keyOf) => {
   injectReview();
   injectReview({ id: "rc-bbbbbbbbbbbb" });
   injectReview({ id: "rc-cccccccccccc", snoozedUntilTs: Date.now() / 1000 + 3600 });
   page(<ChatRoom status="waiting" />);
-  const drafts = ["rc-bbbbbbbbbbbb", "rc-cccccccccccc", CARD_ID].map(replyCardAdditionDraftKey);
+  const drafts = ["rc-bbbbbbbbbbbb", "rc-cccccccccccc", CARD_ID].map(keyOf);
   act(() => drafts.forEach((key) => saveChatDraftText(key, "椅子最多 10 張")));
   const left = () => drafts.map((key) => getChatDraft(key)?.text);
   await act(async () => void (await mockApi.answerReplyCard(CARD_ID, { text: "先留", attachments: [] })));
@@ -925,6 +928,17 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     await waitFor(() => expect(answerText()).toBe("外部回覆拿掉欄位"));
     expect(iconOf(cardEl())).toBe("外部請示卡 · 待我審核 + 外部");
     expect((await stored()).externalAnswer, "an answer the owner had not seen").toMatchObject({ optionIdxs: [1] });
+  });
+
+  it("an option picked before the card is folded is still picked when it opens again, and goes with the words", async () => {
+    inject();
+    await open("waiting");
+    fireEvent.click(screen.getAllByTestId("reply-option")[1]);
+    write("週五前");
+    await reopen();
+    expect(screen.getAllByTestId("reply-option").map((o) => o.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+    fireEvent.click(button("送出"));
+    await waitFor(async () => expect((await stored()).answer).toMatchObject({ optionIdxs: [1], text: "週五前" }));
   });
 
   it("their answer takes the place of the options in a card that is open when it arrives", async () => {

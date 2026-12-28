@@ -60,6 +60,9 @@ export interface ChatDraft {
   /** The passage of a reply card's question the answer quotes (回覆這段).
    * Reply-card drafts only; unlike `replyExcerpt` it stands on its own. */
   quote?: string;
+  /** The options picked on a reply card. Absent while the owner has not touched
+   * them, so that the card's own proposal stands; `[]` once he cleared them all. */
+  optionIdxs?: number[];
 }
 
 export function replyCardAnswerDraftKey(cardId: string): string {
@@ -169,7 +172,8 @@ function write(peerId: string, next: ChatDraft): void {
     next.text.length === 0 &&
     next.attachments.length === 0 &&
     !next.replyTo &&
-    !next.quote
+    !next.quote &&
+    !next.optionIdxs
   ) {
     if (drafts.delete(peerId)) notify(peerId);
     return;
@@ -198,6 +202,7 @@ export function saveChatDraftText(
     replyTo,
     replyExcerpt: replyTo ? replyExcerpt : undefined,
     quote: cur?.quote,
+    optionIdxs: cur?.optionIdxs,
   });
 }
 
@@ -210,6 +215,20 @@ export function saveChatDraftQuote(draftKey: string, quote: string): void {
     replyTo: cur?.replyTo,
     replyExcerpt: cur?.replyExcerpt,
     quote: quote || undefined,
+    optionIdxs: cur?.optionIdxs,
+  });
+}
+
+/** Persist a reply-card draft's picked options, leaving the rest as it is. */
+export function saveChatDraftPicks(draftKey: string, optionIdxs: number[] | undefined): void {
+  const cur = drafts.get(draftKey);
+  write(draftKey, {
+    text: cur?.text ?? "",
+    attachments: cur?.attachments ?? [],
+    replyTo: cur?.replyTo,
+    replyExcerpt: cur?.replyExcerpt,
+    quote: cur?.quote,
+    optionIdxs,
   });
 }
 
@@ -225,12 +244,12 @@ export function clearChatDraft(draftKey: string): void {
   if (drafts.delete(draftKey)) notify(draftKey);
 }
 
-/** Nothing can be added to a card that no longer waits, so what was left in its
- * addition box is dropped: nothing draws it any more, and it would hold off the
- * reload to a new build. */
-export function dropAdditionsExceptOf(waitingCardIds: ReadonlySet<string>): void {
+/** A card that no longer waits takes neither an answer nor an addition, so what was
+ * left in their boxes is dropped: nothing draws it any more, and it would hold off
+ * the reload to a new build. A 重新決定 is for a settled card and stays. */
+export function dropAnswerDraftsExceptOf(waitingCardIds: ReadonlySet<string>): void {
   for (const key of [...drafts.keys()]) {
-    const cardId = /^reply-card:(.+):addition$/.exec(key)?.[1];
+    const cardId = /^reply-card:(.+):(?:answer|addition)$/.exec(key)?.[1];
     if (cardId !== undefined && !waitingCardIds.has(cardId)) clearChatDraft(key);
   }
 }
@@ -246,10 +265,12 @@ export function restoreChatDraft(draftKey: string, snapshot: ChatDraft): void {
     replyTo: cur?.replyTo ?? snapshot.replyTo,
     replyExcerpt: cur?.replyTo ? cur.replyExcerpt : snapshot.replyExcerpt,
     quote: cur?.quote ?? snapshot.quote,
+    optionIdxs: cur?.optionIdxs ?? snapshot.optionIdxs,
   });
 }
 
-/** Hand a whole draft on to another box. What that box already holds stays, first. */
+/** Hand a draft on to another box, all but its picks: an addition has none. What that
+ * box already holds stays, first. */
 export function moveChatDraft(fromKey: string, toKey: string): void {
   const from = drafts.get(fromKey);
   if (!from) return;
@@ -259,6 +280,7 @@ export function moveChatDraft(fromKey: string, toKey: string): void {
     text: [to?.text, from.text].filter(Boolean).join("\n"),
     attachments: [...(to?.attachments ?? []), ...from.attachments],
     quote: from.quote ?? to?.quote,
+    optionIdxs: to?.optionIdxs,
   });
 }
 
@@ -279,6 +301,7 @@ export function updateChatDraftAttachments(
     replyTo: cur?.replyTo,
     replyExcerpt: cur?.replyExcerpt,
     quote: cur?.quote,
+    optionIdxs: cur?.optionIdxs,
   });
 }
 

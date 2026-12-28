@@ -487,9 +487,9 @@ const REGISTRY = [
   {
     file: "components/ReplyCardBody.tsx",
     kind: "subscribe",
-    count: 1,
+    count: 2,
     verdict:
-      "a reply card's quoted-passage slice of its own draft key (answer or 重新決定, minted from the card id); React unsubscribes on unmount, and the key cannot name a chat room",
+      "a reply card's quoted-passage and picked-options slices of its own draft key (answer or 重新決定, minted from the card id); React unsubscribes on unmount, and the key cannot name a chat room",
   },
 
   // ─── Rendered by ChatArea without a key of their own — they live and die
