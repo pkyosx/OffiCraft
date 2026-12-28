@@ -222,7 +222,7 @@ for (const width of [320, 375, 390, 1440]) {
   }
 }
 
-test("390px: an outsource member's four buttons stay two to a row beside a two-line task title, clear of it and inside the header", async ({ mount, page }) => {
+test("390px: an outsource member's four buttons stay two to a row beside a two-line task title, clear of it, inside the header and above an open panel", async ({ mount, page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   const cmp = await mount(
     <ChatSuggestedRepliesStory
@@ -244,6 +244,9 @@ test("390px: an outsource member's four buttons stay two to a row beside a two-l
     inside(b.box, header);
     expect(title.x + title.width).toBeLessThanOrEqual(b.box.x);
   }
+  await cmp.getByTestId(REMINDERS).click();
+  const panel = (await cmp.locator(".reminders--panel").boundingBox())!;
+  for (const b of await headerButtons(cmp)) expect(b.box.y + b.box.height).toBeLessThanOrEqual(panel.y);
 });
 
 test("390px: with no jump button, files and search sit in one row at the header's right edge", async ({ mount, page }) => {

@@ -2048,9 +2048,11 @@
     width: calc(3 * 34px - 2px);
     margin: -5px 0 -18px;
   }
-  /* An outsource member has no task button: four, in two rows of two. Its text
-   * without a task title is 1px shorter than a staff member's. */
+  /* An outsource member has no task button: four, in two rows of two. Its task
+   * title makes the header taller than the panels' top offset, so the rows stay
+   * at the top, where an open panel does not cover them. */
   .chat__header-actions--pairs {
+    align-self: flex-start;
     width: calc(2 * 34px - 2px);
     margin-top: -6px;
   }
