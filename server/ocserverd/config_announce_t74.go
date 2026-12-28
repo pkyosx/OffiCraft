@@ -99,7 +99,7 @@ func resolveStart(command string, env func(string) string, st *installedStation)
 	}
 	dsn = resolveDSN(env, cfg, st)
 	if dsn == "" {
-		err = errors.New("nothing says which database to use, and this program is not in a station's folder. " +
+		err = errors.New("nothing says which database to use, and this program is in " + programFolder() + ", which is not a station's folder. " +
 			"Run the program of the station you mean, for example ~/.officraft/bin/ocserverd, " +
 			"or set " + envDatabaseURL + "=sqlite:////absolute/path/officraft.db (the main station's is ~/.officraft/server/data/officraft.db)")
 		return

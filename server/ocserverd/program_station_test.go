@@ -91,7 +91,7 @@ const (
 	labOutput        = labStationLine + labConfigLine + labDatabaseLine
 	portUnknownLine  = "[ocserverd] CMD: the config file is missing: serve uses the port this station last used, or 7755 if none is stored. Put the file back to choose the port.\n"
 	noStationLine    = "[ocserverd] CMD: station     = not a station folder of this account — see the database below\n"
-	noDatabaseOutput = "[ocserverd] FATAL: CMD: nothing says which database to use, and this program is not in a station's folder. " +
+	noDatabaseOutput = "[ocserverd] FATAL: CMD: nothing says which database to use, and this program is in HOME/loose, which is not a station's folder. " +
 		"Run the program of the station you mean, for example ~/.officraft/bin/ocserverd, " +
 		"or set OC_DATABASE_URL=sqlite:////absolute/path/officraft.db (the main station's is ~/.officraft/server/data/officraft.db). Nothing was changed.\n"
 )
@@ -280,6 +280,11 @@ func TestAnnounceResolution(t *testing.T) {
 				h.symlink(t, h.path("disk"), ".officraft-lab/server/data")
 				h.write(t, ".officraft/oc.toml", "[storage]\ndsn = \"sqlite:///"+h.path("disk/officraft.db")+"\"\n")
 			}, wantRC: 1, want: mainForeignDatabaseOutput("HOME/disk/officraft.db", "HOME/.officraft-lab")},
+		{name: "second station, whose data folder is a symlink to the main station's", program: labProgram, cwd: "work",
+			setup: func(t *testing.T, h stationsHome) {
+				h.write(t, ".officraft/server/data/officraft.db", "")
+				h.symlink(t, h.path(".officraft/server/data"), ".officraft-lab/server/data")
+			}, wantRC: 1, want: labForeignDatabaseOutput(".officraft-lab/server/data/officraft.db")},
 		{name: "main station with its data folder on another disk, next to a copy of its folder", command: "serve", program: mainProgram, cwd: ".officraft",
 			setup: func(t *testing.T, h stationsHome) {
 				h.write(t, "disk/officraft.db", "")

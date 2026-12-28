@@ -79,19 +79,27 @@ func sameFile(a, b string) bool {
 	return err == nil && os.SameFile(aInfo, bInfo)
 }
 
+// programFolder follows symlinks: a program may be run through one.
+func programFolder() string {
+	exe, err := programPath()
+	if err != nil {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = resolved
+	}
+	return filepath.Dir(exe)
+}
+
 // programStation is nil for a program that is not installed in a station.
 // ⚠️ "Somewhere below ~/.officraft" is not enough: members keep their checkouts
 // in ~/.officraft/agents, and a program built there must not act on the main
 // station.
 func programStation() (*installedStation, error) {
-	exe, err := programPath()
-	if err != nil {
+	dir := programFolder()
+	if dir == "" {
 		return nil, nil
 	}
-	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
-		exe = resolved
-	}
-	dir := filepath.Dir(exe)
 	root, fromSource := filepath.Dir(dir), false
 	if sourceDir := filepath.Join("server", "repo", ".deploy"); strings.HasSuffix(dir, string(filepath.Separator)+sourceDir) {
 		root, fromSource = strings.TrimSuffix(dir, string(filepath.Separator)+sourceDir), true
