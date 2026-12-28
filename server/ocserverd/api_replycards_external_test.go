@@ -3224,6 +3224,16 @@ func TestListExternalReplyCards(t *testing.T) {
 	}
 	want("?status=expired")
 	want("?status=expired&external=true", expired[1], expired[0])
+
+	approvedNow := f.open(t, f.kip)
+	f.answer(t, f.link(t, approvedNow), `{"option_idxs":[0]}`)
+	c, _ := f.d.GetReplyCard(approvedNow)
+	c.ExternalAnsweredTS = nowSecs() - 72*3600
+	if err := f.d.PutReplyCard(*c); err != nil {
+		t.Fatal(err)
+	}
+	f.confirm(t, approvedNow)
+	want("?status=answered", approvedNow)
 }
 
 func TestExternalLinkTokenStaysOutOfTheLog(t *testing.T) {
