@@ -1356,7 +1356,7 @@ export function RepliesPage({
     }
   }
 
-  function renderAskerCurrentTask(row: ReplyCardRow) {
+  function askerCurrentTask(row: ReplyCardRow) {
     return replyCardAskerTask({
       t,
       worker: workerTasks.get(row.from),
@@ -1439,7 +1439,7 @@ export function RepliesPage({
         }}
         openLabel={t.replies.messageOpener}
         onOpen={() => setRoute({ page: "office", chatId: row.from })}
-        sub={asker && asker.kind !== "outsource" ? roleLabel(t, asker) : renderAskerCurrentTask(row)}
+        {...(asker && asker.kind !== "outsource" ? { sub: roleLabel(t, asker) } : askerCurrentTask(row))}
         testId="reply-card-asker"
         avatarTestId="reply-card-opener"
         nameTestId="reply-card-asker-name"

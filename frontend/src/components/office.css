@@ -2955,17 +2955,15 @@ button.chat__msg-file {
   min-width: 0;
 }
 .outsource-row__codename {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-text-strong);
-}
-/* The name gives way to the icon and the badge on its line, never the other
- * way round: only a 14-character name from an old-format task is that long. */
-.outsource-row__line > .outsource-row__codename {
+  /* The name gives way to the icon and the badge on its line, never the other
+   * way round: only a 14-character name from an old-format task is that long. */
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-strong);
 }
 .outsource-row__line > .member-card__unread-slot {
   align-self: center;
@@ -2974,7 +2972,9 @@ button.chat__msg-file {
 .outsource-row__task-open {
   position: relative;
   flex: none;
+  align-self: center;
   display: inline-flex;
+  margin: 0 -3px 0 -2px;
   padding: 2px;
   border: 0;
   border-radius: 4px;
@@ -2987,21 +2987,13 @@ button.chat__msg-file {
 .outsource-row__task-open:focus-visible {
   background: color-mix(in srgb, var(--color-dot-waking) 12%, transparent);
 }
-.outsource-row__line > .outsource-row__task-open {
-  align-self: center;
-  margin: 0 -3px 0 -2px;
-}
 /* Touch area of 32px. It never grows left: the browser's tap adjustment would
- * pull taps on the name beside it, which open the chat, onto this icon; on the
- * task line, left is the warning mark's own tap area. There it does not grow
- * up either, because up is the name's line. */
+ * pull taps on the name beside it, which open the chat or the card, onto this
+ * icon. */
 @media (hover: none) {
   .outsource-row__task-open::after {
     content: "";
     position: absolute;
-    inset: 0 -15px -15px 0;
-  }
-  .outsource-row__line > .outsource-row__task-open::after {
     inset: -9px -15px -6px 0;
   }
 }

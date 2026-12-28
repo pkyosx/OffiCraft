@@ -6,6 +6,8 @@ import { AccountCostResetButtonStory } from "./stories/AccountCostResetStory";
 import { ChatSuggestedRepliesStory } from "./stories/ChatSuggestedRepliesStory";
 import { InfoHintStory } from "./stories/InfoHintStory";
 import { LoreRowHeadStory } from "./stories/LoreRowHeadStory";
+import { OpenTaskIconStory } from "./stories/OpenTaskIconStory";
+import { OutsourceRowLabelStory } from "./stories/OutsourceRowLabelStory";
 import { SoftwareUpdateStory } from "./stories/SoftwareUpdateStory";
 import { TaskCardLongTokenStory } from "./stories/TaskCardLongTokenStory";
 import { TaskCardStepWaitingStory } from "./stories/TaskCardStepWaitingStory";
@@ -31,6 +33,7 @@ const FONTS: [string, string][] = [
   ['400 14px "Noto Sans TC"', "國"],
   ['700 15px "Noto Sans TC"', "國"],
   ['400 14px "Schibsted Grotesk"', "H"],
+  ['600 14px "Schibsted Grotesk"', "H"],
 ];
 
 /** `mark` and `text` in each element `row` matches. */
@@ -103,5 +106,22 @@ for (const engine of ["", " @webkit"]) {
       await mount(<TaskCardLongTokenStory />);
       await expectLevel(page, await rowsOf(page.locator(".task-card__waiting"), "svg", ".task-card__dep-no"));
     });
+
+    test("the icon that opens a worker's task, beside its name in the rail", async ({ mount, page }) => {
+      await mount(<OutsourceRowLabelStory mobile={false} />);
+      const line = page.getByTestId("outsource-row-ow-first").locator(".outsource-row__line");
+      await expectLevel(page, await rowsOf(line, ".outsource-row__task-open svg", ".outsource-row__codename"));
+    });
+
+    for (const [surface, line, name] of [
+      ["chat header", ".chat__header-name", ":scope > span:last-of-type"],
+      ["identity card", ".mp-identity__line", ".outsource-row__codename"],
+      ["asker block", ".person-block__name-line", ".person-block__name"],
+    ] as const) {
+      test(`the icon that opens a worker's task, beside its name in the ${surface}`, async ({ mount, page }) => {
+        await mount(<OpenTaskIconStory surface={surface} codename="T-1002" taskNo="T-1002" />);
+        await expectLevel(page, await rowsOf(page.locator(line), ".outsource-row__task-open svg", name));
+      });
+    }
   });
 }

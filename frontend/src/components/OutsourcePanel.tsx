@@ -47,21 +47,21 @@ import { ChatGroupPanel } from "./ChatGroupPanel";
 import type { ChatGrouping } from "./ChatGroupPanel";
 import type { ChatGroupRow } from "./ChatGroupList";
 
-/** The worker's ONE-LINE task line — [the way to the task → task type],
- * optionally led by the runtime warning mark. SHARED between the rail's
- * outsource row, the worker chat header's subtitle, the detail panel and the
- * reply-card header (owner's ruling: the places show the same thing). Presence
- * is not on this line: it is the avatar-corner dot.
+/** The worker's ONE-LINE task line — the task type, optionally led by the
+ * runtime warning mark. SHARED between the rail's outsource row, the worker
+ * chat header's subtitle, the detail panel and the reply-card header (owner's
+ * ruling: the places show the same thing). Presence is not on this line: it is
+ * the avatar-corner dot.
  *
- *   · The way to the task is the task-id chip, or the open-task icon alone when
- *     the worker's name already is that number. Honest: rendered only when the
- *     bound task resolved (taskNo joined by useOutsourceWorkers).
+ *   · A worker whose name is not its task's number gets the task-id chip before
+ *     the type; the others have the way to the task beside the name
+ *     (`OpenTaskIcon`). Honest: rendered only when the bound task resolved
+ *     (taskNo joined by useOutsourceWorkers).
  *   · "" typeKey = ad-hoc task → the tasks page's 自由代辦 word. */
 export function OutsourceTaskLine({
   worker: w,
   onOpenTask,
   mark,
-  iconBesideName,
   idPrefix,
 }: {
   worker: OutsourceWorkerView;
@@ -69,16 +69,12 @@ export function OutsourceTaskLine({
   /** Lead the line with the runtime warning mark (where the avatar carries the
    * presence dot: the rail row and the chat header). */
   mark?: boolean;
-  /** The caller draws the open-task icon beside the name itself (the rail
-   * row), so this line leaves it out. */
-  iconBesideName?: boolean;
   /** data-testid namespace: `${idPrefix}-task-line-<id>` / `-task-<id>` /
    * `-type-<id>` — "outsource" (rail) keeps its historical testids. */
   idPrefix: string;
 }) {
   const { t } = useI18n();
   const typeLabel = taskTypeLabel(t, w.taskTypeKey ?? "", w.taskTypeName ?? "") || t.tasks.adhoc;
-  const nameIsTask = nameShowsTaskNo(w.codename, w.taskNo ?? "");
   return (
     <span
       className="outsource-row__task-line"
@@ -91,16 +87,14 @@ export function OutsourceTaskLine({
         />
       )}
       {mark && <ChannelLegacyMemberMark memberId={w.id} machineId={w.desiredMachineId} />}
-      {nameIsTask
-        ? !iconBesideName && <OpenTaskIcon worker={w} onOpenTask={onOpenTask} idPrefix={idPrefix} />
-        : w.taskNo && (
-            <TaskIdChip
-              taskNo={w.taskNo}
-              label={t.office.outsource.openTask}
-              onOpen={() => onOpenTask(w.taskId)}
-              testId={`${idPrefix}-task-${w.id}`}
-            />
-          )}
+      {w.taskNo && !nameShowsTaskNo(w.codename, w.taskNo) && (
+        <TaskIdChip
+          taskNo={w.taskNo}
+          label={t.office.outsource.openTask}
+          onOpen={() => onOpenTask(w.taskId)}
+          testId={`${idPrefix}-task-${w.id}`}
+        />
+      )}
       <span
         className="outsource-row__type"
         data-testid={`${idPrefix}-type-${w.id}`}
@@ -112,7 +106,10 @@ export function OutsourceTaskLine({
   );
 }
 
-function OpenTaskIcon({
+/** The icon that opens the worker's task, drawn directly after the name on every
+ * surface that also draws `OutsourceTaskLine`. Nothing for a worker whose name
+ * does not say its task's number: that line has the number to click. */
+export function OpenTaskIcon({
   worker: w,
   onOpenTask,
   idPrefix,
@@ -122,6 +119,7 @@ function OpenTaskIcon({
   idPrefix: string;
 }) {
   const { t } = useI18n();
+  if (!nameShowsTaskNo(w.codename, w.taskNo ?? "")) return null;
   return (
     <TaskOpenIcon
       label={t.office.outsource.openTask}
@@ -291,9 +289,7 @@ function OutsourceRow({
                 {w.codename}
               </span>
             </NameWithActivity>
-            {nameShowsTaskNo(w.codename, w.taskNo ?? "") && (
-              <OpenTaskIcon worker={w} onOpenTask={onOpenTask} idPrefix="outsource" />
-            )}
+            <OpenTaskIcon worker={w} onOpenTask={onOpenTask} idPrefix="outsource" />
             {/* The member card's unread signal and suppression: the open,
              * watched chat never accumulates (owner: 外包有未讀也要有紅點). */}
             <span className="member-card__unread-slot">
@@ -313,7 +309,6 @@ function OutsourceRow({
             worker={w}
             onOpenTask={onOpenTask}
             mark
-            iconBesideName
             idPrefix="outsource"
           />
           {/* line 3 (T-3451) — the bound task's real TITLE (not its type,

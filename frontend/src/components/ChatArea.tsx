@@ -363,6 +363,7 @@ export function ChatArea({
   onWake,
   jumpToMsgId,
   draftSeed,
+  headerNameIcon,
   headerSub,
   headerTaskTitle,
 }: {
@@ -452,6 +453,9 @@ export function ChatArea({
   // empty draft (never clobbers what the owner is typing) and only once per
   // distinct seed value; the owner can freely delete it.
   draftSeed?: string;
+  /** Drawn directly after the name and never shortened with it: an outsource
+   * peer's open-task icon. */
+  headerNameIcon?: React.ReactNode;
   // Header subtitle OVERRIDE. Default (absent) = the shared PresenceBadge —
   // the single member-presence truth. An OUTSOURCE chat (M3 §4.2) passes its
   // own line instead: a worker is bound to one task, with NO member
@@ -2646,6 +2650,7 @@ export function ChatArea({
             >
               <span>{member.name}</span>
             </NameWithActivity>
+            {headerNameIcon}
           </div>
           {/* Presence is the avatar-corner dot; this line is the warning mark
            * and the role (or the caller's own sub line). */}

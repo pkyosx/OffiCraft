@@ -24,14 +24,8 @@ import "../../src/components/replies.css";
 import "../../src/components/card-head.css";
 import "../../src/components/office.css";
 
-export function ReplyCardWorkerTaskStory({
-  codename = "O-30",
-  taskNo = "t-3ed85291a010",
-}: {
-  codename?: string;
-  taskNo?: string;
-}) {
-  const worker = mkWorker({ codename, taskNo });
+export function ReplyCardWorkerTaskStory() {
+  const worker = mkWorker({});
   return (
     <I18nProvider>
       <div className="replies" style={{ padding: 12 }}>
@@ -52,7 +46,7 @@ export function ReplyCardWorkerTaskStory({
             </div>
           </header>
           <PersonBlock
-            name={codename}
+            name={worker.codename}
             avatar={{ kind: "outsource" }}
             openLabel="傳訊息給開卡人"
             onOpen={() => {}}
