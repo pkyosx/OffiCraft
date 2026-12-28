@@ -676,6 +676,12 @@ function replyCardStateLabel(t: Dict, state: ReplyCardState, external: boolean, 
   }[state];
 }
 
+/** Whose colour the icon and the tag take: an external answer waiting for the owner's review
+ * has the external one, told apart from a card that waits for the owner's own (owner). */
+function stateColour(state: ReplyCardState, external: boolean): ReplyCardState {
+  return state === "waiting" && external ? "external" : state;
+}
+
 const STATE_GLYPHS = {
   waiting: UserIcon,
   external: UserIcon,
@@ -705,7 +711,7 @@ export function ReplyCardStatusIcon({
   return (
     <span
       id={id}
-      className={`reply-card__status-icon reply-card__status-icon--${state}`}
+      className={`reply-card__status-icon reply-card__status-icon--${stateColour(state, external)}`}
       role="img"
       aria-label={label}
       title={label}
@@ -732,18 +738,13 @@ export function ReplyCardStateTag({
   const { t } = useI18n();
   return (
     <span
-      className={`task-badge reply-card__state reply-card__state--${state}`}
+      className={`task-badge reply-card__state reply-card__state--${stateColour(state, external)}`}
       aria-hidden="true"
       data-testid="reply-card-state"
     >
       {replyCardStateLabel(t, state, external, lapsed)}
     </span>
   );
-}
-
-/** The card's box: an external card has a frame and tint of its own. */
-export function replyCardClass(external: boolean): string {
-  return external ? "reply-card reply-card--external" : "reply-card";
 }
 
 /** The first line: the state's icon, the card's id and the state in words, which a

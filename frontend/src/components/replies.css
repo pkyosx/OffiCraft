@@ -591,8 +591,7 @@
   white-space: nowrap;
 }
 .reply-tag--ai {
-  /* On an external card's tint itself the accent falls under AA in the night themes. */
-  background: linear-gradient(var(--color-accent-soft), var(--color-accent-soft)), var(--color-card);
+  background: var(--color-accent-soft);
   color: var(--color-accent);
 }
 .reply-tag--pick {
@@ -889,30 +888,6 @@
   width: 100%;
   padding: 13px 15px;
   border-color: color-mix(in srgb, var(--color-accent) 30%, transparent);
-}
-/* An external card, in every state and wherever it is shown: purple means external
- * (owner). After .reply-card--chat, whose frame it replaces. */
-.reply-card--external {
-  --external-frame: color-mix(in srgb, var(--color-step-waiting-external) 30%, transparent);
-  --external-fill: color-mix(in srgb, var(--color-step-waiting-external) 5%, var(--color-card));
-  border-color: var(--external-frame);
-  background: var(--external-fill);
-  /* On the tint itself an id would fall under AA in office. */
-  --id-chip-under: var(--color-card);
-}
-/* A theme gives the hue; how light and how strong is set here. The rule above is for a
- * browser that cannot do this. */
-@supports (color: light-dark(oklch(from red l c h), red)) {
-  .reply-card--external {
-    --external-frame: light-dark(
-      color-mix(in srgb, oklch(from var(--color-step-waiting-external) 0.6 min(0.13, c * 2) h) 36%, transparent),
-      color-mix(in srgb, oklch(from var(--color-step-waiting-external) 0.74 min(0.13, c * 2) h) 42%, transparent)
-    );
-    --external-fill: light-dark(
-      color-mix(in srgb, oklch(from var(--color-step-waiting-external) 0.6 min(0.13, c * 2) h) 6%, var(--color-card)),
-      color-mix(in srgb, oklch(from var(--color-step-waiting-external) 0.74 min(0.12, c * 2) h) 7%, var(--color-card))
-    );
-  }
 }
 /* The options and the answer of a chat card: a grouping for the selection
  * mode to hide, with no box of its own. */

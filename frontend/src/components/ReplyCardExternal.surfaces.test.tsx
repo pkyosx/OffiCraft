@@ -134,8 +134,6 @@ const iconOf = (card: HTMLElement) => {
   if (badge) expect(badge.innerHTML).toBe(GLOBE);
   return `${icon.title}${badge ? " + globe" : ""}`;
 };
-/** Which kind of card the box is drawn as. */
-const kindOf = (card: HTMLElement) => (card.classList.contains("reply-card--external") ? "external" : "ordinary");
 
 interface Surface {
   name: string;
@@ -611,7 +609,6 @@ describe.each(surfaces)("$name", ({ name, open, hold, menu }) => {
     put();
     const card = await open(tab);
     await waitFor(() => expect(iconOf(card)).toBe(icon));
-    expect(kindOf(card)).toBe(icon.endsWith("globe") ? "external" : "ordinary");
     const words = within(card).getByTestId("reply-card-state");
     expect(words.textContent).toBe(state);
     expect(words.getAttribute("aria-hidden"), "the icon's name says it already").toBe("true");
@@ -1344,7 +1341,6 @@ it.each([
   page(<ChatRoom status="waiting" />);
   const row = await screen.findByTestId("chat-reply-card-expand");
   await waitFor(() => expect(iconOf(row)).toBe(icon));
-  expect(kindOf(cardEl())).toBe(icon.endsWith("globe") ? "external" : "ordinary");
   expect(row.textContent).toBe(`${tag}${TITLE}`);
 });
 
@@ -1356,7 +1352,6 @@ it("a settled task card folded back to its row keeps the status icon with its gl
   fireEvent.click(screen.getByTestId("task-reply-card-collapse"));
   const row = screen.getByTestId("task-reply-card-expand");
   expect(iconOf(row)).toBe("外部請示卡 · 已回覆 + globe");
-  expect(kindOf(cardEl())).toBe("external");
   expect(row.textContent).toBe(`已回覆${TITLE}外部回覆 拿掉欄位`);
 });
 
@@ -1427,12 +1422,10 @@ it.each([
     <ChatReplyCard replyCardId={CARD_ID} fallbackSummary={TITLE} initialStatus={status} initialExternal={external} />,
   );
   expect(iconOf(cardEl())).toBe(icon);
-  expect(kindOf(cardEl())).toBe(external ? "external" : "ordinary");
   expect(screen.getByTestId("reply-card-state").textContent).toBe(status === "answered" ? "已回覆" : "已作廢");
   chat.unmount();
   page(<TaskReplyCard replyCardId={CARD_ID} fallbackSummary={TITLE} initialStatus={status} initialExternal={external} />);
   expect(iconOf(cardEl())).toBe(icon);
-  expect(kindOf(cardEl())).toBe(external ? "external" : "ordinary");
   expect(screen.getByTestId("reply-card-state").textContent).toBe(status === "answered" ? "已回覆" : "已作廢");
   expect(read).not.toHaveBeenCalled();
 });
@@ -1443,11 +1436,9 @@ it("once a card is read, what it says replaces its message's or step's word", as
     <ChatReplyCard replyCardId={CARD_ID} fallbackSummary={TITLE} initialStatus="waiting" initialExternal />,
   );
   await waitFor(() => expect(iconOf(cardEl())).toBe("待我回覆"));
-  expect(kindOf(cardEl())).toBe("ordinary");
   chat.unmount();
   page(<TaskReplyCard replyCardId={CARD_ID} initialStatus="waiting" initialExternal />);
   await waitFor(() => expect(iconOf(cardEl())).toBe("待我回覆"));
-  expect(kindOf(cardEl())).toBe("ordinary");
 });
 
 it.each([
