@@ -894,7 +894,7 @@ export const zh = {
     clearSelection: "清除",
     yourPick: "你選的",
     jumpToChat: "跳到原訊息",
-    inputPlaceholder: "輸入回覆…",
+    inputPlaceholder: "輸入其他回覆或補充說明…",
     answerError: "回覆失敗，請稍後重試",
     // T-4166:409 不是暫時性失敗——這張卡已經不能再回覆了（任務已結束，或卡片
     // 已被處理）。叫使用者「稍後重試」是把他推上一條重試一百次都會失敗的路。

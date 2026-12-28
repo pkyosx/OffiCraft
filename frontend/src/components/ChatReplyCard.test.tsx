@@ -354,7 +354,7 @@ describe("ChatReplyCard", () => {
       await renderOpenCard();
     await findAllByText("寄出");
 
-    const input = getByPlaceholderText("輸入回覆…");
+    const input = getByPlaceholderText("輸入其他回覆或補充說明…");
     fireEvent.change(input, { target: { value: "收件人是誰？" } });
     fireEvent.keyDown(input, { key: "Enter" });
 
@@ -584,7 +584,7 @@ describe("ChatReplyCard", () => {
     ).not.toHaveBeenCalled();
     // Nothing actionable is on screen: no chips, no composer.
     expect(container.querySelectorAll(".reply-option")).toHaveLength(0);
-    expect(queryByPlaceholderText("輸入回覆…")).toBeNull();
+    expect(queryByPlaceholderText("輸入其他回覆或補充說明…")).toBeNull();
     expect(queryByTestId("final-answer")).toBeNull();
   });
 
@@ -741,7 +741,7 @@ describe("ChatReplyCard", () => {
       container.querySelectorAll(".reply-option"),
       "chips were painted over an already-answered card — one click from POSTing to it",
     ).toHaveLength(0);
-    expect(queryByPlaceholderText("輸入回覆…")).toBeNull();
+    expect(queryByPlaceholderText("輸入其他回覆或補充說明…")).toBeNull();
 
     await act(async () => {
       release();
@@ -752,7 +752,7 @@ describe("ChatReplyCard", () => {
     expect(final.textContent).toBe("你選的AI 建議先不要");
     expect(getSpy).toHaveBeenCalledTimes(1);
     expect(container.querySelectorAll(".reply-option")).toHaveLength(0);
-    expect(queryByPlaceholderText("輸入回覆…")).toBeNull();
+    expect(queryByPlaceholderText("輸入其他回覆或補充說明…")).toBeNull();
   });
 
   it("a collapsed ANSWERED-hinted card ignores an unrelated reply_card SSE delta WITHOUT fetching (seeded statusRef — T-cdf4 extended)", async () => {

@@ -105,7 +105,7 @@ describe("ReplyCardWaitingBody", () => {
     // on a disabled button, so the assertion above only ever exercises the
     // attribute; Enter reaches the submit path itself, which has to refuse an
     // empty answer on its own.
-    fireEvent.keyDown(getByPlaceholderText("輸入回覆…"), { key: "Enter" });
+    fireEvent.keyDown(getByPlaceholderText("輸入其他回覆或補充說明…"), { key: "Enter" });
     expect(sent).toEqual([]);
 
     // One tick arms it; un-ticking that same chip disarms it again — "nothing
@@ -144,7 +144,7 @@ describe("ReplyCardWaitingBody", () => {
       mkPlainCard(),
     );
     fireEvent.click(chips()[1]);
-    fireEvent.change(getByPlaceholderText("輸入回覆…"), {
+    fireEvent.change(getByPlaceholderText("輸入其他回覆或補充說明…"), {
       target: { value: "空運那條要走 DHL" },
     });
     fireEvent.click(send());
@@ -181,7 +181,7 @@ describe("ReplyCardWaitingBody", () => {
 
   it.each(["the send button", "Enter"])("sends a single card's option with the typed text, once, by %s", async (by) => {
     const { sent, chips, send, getByPlaceholderText } = renderWaiting(mkCard({ selectMode: "single" }));
-    const box = getByPlaceholderText("輸入回覆…");
+    const box = getByPlaceholderText("輸入其他回覆或補充說明…");
     fireEvent.click(chips()[1]);
     fireEvent.change(box, { target: { value: "但空運要先問報價" } });
     expect(sent).toEqual([]);
@@ -200,10 +200,10 @@ describe("ReplyCardWaitingBody", () => {
       mkCard({ selectMode: "single" }),
     );
     expect(send().disabled).toBe(true);
-    fireEvent.keyDown(getByPlaceholderText("輸入回覆…"), { key: "Enter" });
+    fireEvent.keyDown(getByPlaceholderText("輸入其他回覆或補充說明…"), { key: "Enter" });
     expect(sent).toEqual([]);
 
-    fireEvent.change(getByPlaceholderText("輸入回覆…"), {
+    fireEvent.change(getByPlaceholderText("輸入其他回覆或補充說明…"), {
       target: { value: "都不要" },
     });
     fireEvent.click(send());
@@ -341,7 +341,7 @@ describe("ReplyCardWaitingBody", () => {
   it("ticks every option with 全選 and none with 清除, sending nothing until the send button", async () => {
     const { sent, chips, send, getByTestId, getByPlaceholderText } =
       renderWaiting(mkCard());
-    fireEvent.change(getByPlaceholderText("輸入回覆…"), {
+    fireEvent.change(getByPlaceholderText("輸入其他回覆或補充說明…"), {
       target: { value: "都走" },
     });
 
@@ -363,7 +363,7 @@ describe("ReplyCardWaitingBody", () => {
     expect(getByTestId("reply-selected-count").textContent).toBe("已選 0 項");
     expect(sent).toEqual([]);
     expect(
-      (getByPlaceholderText("輸入回覆…") as HTMLTextAreaElement).value,
+      (getByPlaceholderText("輸入其他回覆或補充說明…") as HTMLTextAreaElement).value,
       "the typed text survives both buttons",
     ).toBe("都走");
 

@@ -678,7 +678,7 @@ describe("RepliesPage", () => {
     expect(
       waiting.querySelector('[data-testid="reply-composer-quote"]')?.textContent,
     ).toBe("引用原文收件人");
-    const input = getByPlaceholderText("輸入回覆…");
+    const input = getByPlaceholderText("輸入其他回覆或補充說明…");
     expect(document.activeElement).toBe(input);
 
     fireEvent.change(input, { target: { value: "收件人是誰？" } });
@@ -702,7 +702,7 @@ describe("RepliesPage", () => {
     await findAllByTestId("waiting-card");
     await openCards();
 
-    const input = getByPlaceholderText("輸入回覆…");
+    const input = getByPlaceholderText("輸入其他回覆或補充說明…");
     await waitFor(() => {
       fireEvent.change(input, { target: { value: "@mi" } });
       expect(document.querySelector('[role="listbox"]')?.textContent).toBe("Mira特助");
@@ -789,7 +789,7 @@ describe("RepliesPage", () => {
     await findAllByTestId("waiting-card");
     await openCards();
 
-    const input = getAllByPlaceholderText("輸入回覆…")[0];
+    const input = getAllByPlaceholderText("輸入其他回覆或補充說明…")[0];
     await waitFor(() => {
       fireEvent.change(input, { target: { value: "@492" } });
       expect(document.querySelector('[role="listbox"]')?.textContent).toContain("O-7");

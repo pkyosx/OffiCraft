@@ -852,7 +852,7 @@ export const en: Dict = {
     clearSelection: "Clear",
     yourPick: "Your choice",
     jumpToChat: "View in chat",
-    inputPlaceholder: "Type a reply…",
+    inputPlaceholder: "Another reply or details…",
     answerError: "Reply failed. Please try again.",
     answerStale:
       "This card can no longer be answered — its task has closed, or the card was already handled. If it is still listed, close it with “Mark expired” on the card.",

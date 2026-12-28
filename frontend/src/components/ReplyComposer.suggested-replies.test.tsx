@@ -29,7 +29,7 @@ function renderComposer(authorId?: string, taskTypeKey?: string) {
           draftKey="reply-card:rc-1:answer"
           authorId={authorId}
           taskTypeKey={taskTypeKey}
-          placeholder="輸入回覆…"
+          placeholder="輸入其他回覆或補充說明…"
           onSend={onSend}
         />
       </WithSuggestedReplies>
