@@ -1979,17 +1979,22 @@ function mockExternalCardByToken(token: string, path: string): ReplyCard {
   return card;
 }
 
+/** Cards whose external answer the owner's own took the place of; only the page of the
+ * link says so. */
+const overruledCards = new WeakSet<ReplyCard>();
+
 /** The owner's own answer deletes the external one it takes the place of. */
 function dropMockExternalAnswer(card: ReplyCard) {
   if (!card.externalAnswer) return;
   card.externalAnswer = null;
-  card.external = { ...card.external!, answeredTs: null, ownerAnsweredInstead: true };
+  card.external = { ...card.external!, answeredTs: null };
+  overruledCards.add(card);
 }
 
 function mockExternalState(card: ReplyCard): ExternalCardView["state"] {
   if (!mockLinkWorks(card)) return "closed";
   if (card.status !== "waiting")
-    return card.externalAnswer ? "handled" : card.external?.ownerAnsweredInstead ? "replaced" : "taken";
+    return card.externalAnswer ? "handled" : overruledCards.has(card) ? "replaced" : "taken";
   return card.externalAnswer ? "review" : "open";
 }
 

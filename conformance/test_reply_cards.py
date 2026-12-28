@@ -1448,8 +1448,7 @@ def test_external_answer_reaches_members_only_once_confirmed(client, owner_token
     card = _get_card(client, asker.token, card_id)
     assert card["answer"]["text"] == "Monday" and "external_answer" not in card, card
     assert "Owner's own answer" in card["external"]["notice"], card
-    assert "That person had answered too, and the Owner did not use it." in card["external"]["notice"], card
-    assert card["external"]["owner_answered_instead"] is True and card["external"]["answered_ts"] is None, card
+    assert card["external"]["answered_ts"] is None, card
     for path in (f"/api/reply-cards/{card_id}", "/api/reply-cards?status=answered"):
         assert said not in client.get(path, headers=_auth(asker.token)).text
     assert "external_answer" not in _get_card(client, owner_token, card_id)

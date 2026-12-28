@@ -966,8 +966,8 @@ func printReplyCardAnswered(out io.Writer, id string, card map[string]any, about
 		return
 	}
 	if replyCardHoldsProvidedSecret(card) {
-		fmt.Fprintf(out, "[ocagent] reply-card %s: the owner provided the secret for card %s, %s%s | asked: %s%s%s — read the full card with %s\n",
-			id, id, secretRetrievalHint(about), externalAnswerNotUsedNote(card),
+		fmt.Fprintf(out, "[ocagent] reply-card %s: the owner provided the secret for card %s, %s | asked: %s%s%s — read the full card with %s\n",
+			id, id, secretRetrievalHint(about),
 			renderMessageBody(strOrEmpty(card["summary"]), replyCardFullReadTool), about, byTrigger(trigger),
 			replyCardReadCall(id))
 		return
@@ -976,20 +976,10 @@ func printReplyCardAnswered(out io.Writer, id string, card map[string]any, about
 	if card["external"] != nil {
 		answered = "answered by the OWNER, not by the external person"
 	}
-	fmt.Fprintf(out, "[ocagent] reply-card %s %s: %s%s | asked: %s%s%s — read the full card with %s\n",
-		id, answered, renderReplyCardAnswer(card), externalAnswerNotUsedNote(card),
+	fmt.Fprintf(out, "[ocagent] reply-card %s %s: %s | asked: %s%s%s — read the full card with %s\n",
+		id, answered, renderReplyCardAnswer(card),
 		renderMessageBody(strOrEmpty(card["summary"]), replyCardFullReadTool), about, byAnswerer(card, trigger),
 		replyCardReadCall(id))
-}
-
-// externalAnswerNotUsedNote is for a card the owner answered: a member learns that
-// the external person had answered too, never what.
-func externalAnswerNotUsedNote(card map[string]any) string {
-	external, _ := card["external"].(map[string]any)
-	if external["owner_answered_instead"] != true {
-		return ""
-	}
-	return " | the external person had answered too, and the Owner did not use it"
 }
 
 // 🔴 Never print what the external person wrote, a file's name included: this line

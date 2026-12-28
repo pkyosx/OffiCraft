@@ -644,7 +644,6 @@ function toReplyCardExternal(
         answeredTs: w.answered_ts,
         link: w.link,
         ...(w.owner_added ? { ownerAdded: true } : {}),
-        ...(w.owner_answered_instead ? { ownerAnsweredInstead: true } : {}),
       }
     : null;
 }

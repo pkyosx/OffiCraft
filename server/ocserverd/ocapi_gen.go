@@ -4242,7 +4242,7 @@ type ReplyCardExternalConfirmDTO struct {
 
 // ReplyCardExternalDTO Present only on an external reply card: one that a person outside OffiCraft answers through a link, without an account. The owner reads the answer before any member does (“answered_ts“).
 type ReplyCardExternalDTO struct {
-	// AnsweredTs When the external person last answered; ``null`` before that. While the card is still ``waiting``, the answer waits for the owner, who alone reads it. It is also the version to confirm. ``null`` again once the owner answered instead (``owner_answered_instead``).
+	// AnsweredTs When the external person last answered; ``null`` before that. While the card is still ``waiting``, the answer waits for the owner, who alone reads it. It is also the version to confirm. ``null`` again once the owner answered instead.
 	AnsweredTs *float64 `json:"answered_ts"`
 
 	// ExternalAllowAttachments Whether the person asked may attach files to the answer: at most 5 files of at most 20 MB each. It says nothing about whether the person sent any.
@@ -4254,14 +4254,11 @@ type ReplyCardExternalDTO struct {
 	// Link The link to send, ``https://<station>/ask#<token>``. Present only while it opens the card, answered or not, and only for the owner, the card's author and the acting executor of its task; ``null`` for everyone else and once the card expired without an answer or the link was revoked. It changes when the station starts signing with a new key; a link sent before then works until the key that signed it is removed.
 	Link *string `json:"link"`
 
-	// Notice A fixed sentence that says whose words ``answer`` holds. Present when the owner answered the card instead of the external person, and then it also says whether that person had answered, and when the owner confirmed that person's answer and added to it.
+	// Notice A fixed sentence that says whose words ``answer`` holds. Present when the owner answered the card instead of the external person, and when the owner confirmed that person's answer and added to it.
 	Notice *string `json:"notice,omitempty"`
 
 	// OwnerAdded ``true`` when the owner confirmed the external person's answer and added to it: ``answer`` then holds only the addition, and ``external_answer`` the confirmed answer. Absent otherwise.
 	OwnerAdded *bool `json:"owner_added,omitempty"`
-
-	// OwnerAnsweredInstead ``true`` when the external person had answered and the owner answered instead, then or later: ``answer`` is the owner's, and nothing of the external answer is kept. Absent otherwise.
-	OwnerAnsweredInstead *bool `json:"owner_answered_instead,omitempty"`
 }
 
 // ReplyCardExternalPatchDTO A change to the settings of an external reply card. Send one field or both; a field left out or “null“ keeps its value.

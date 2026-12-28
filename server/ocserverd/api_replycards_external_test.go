@@ -2079,7 +2079,6 @@ func TestHandleConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPost
 
 	t.Run("the owner's own answer says that it is not the outside person's", func(t *testing.T) {
 		const own = "The Owner answered this card. This is the Owner's own answer, not the answer of the person outside OffiCraft."
-		const instead = own + " That person had answered too, and the Owner did not use it."
 		f := newAPITestExternalFixture(t)
 		want := func(stage, id, pane string, notice any) {
 			t.Helper()
@@ -2098,13 +2097,13 @@ func TestHandleConfirmExternalAnswerApiReplyCardsCardIdExternalAnswerConfirmPost
 		f.confirm(t, id)
 		want("confirmed", id, "?status=answered", nil)
 		f.mustWrite(t, "PUT", id, "/answer", `{"text":"Tuesday"}`)
-		want("decided anew", id, "?status=answered", instead)
+		want("decided anew", id, "?status=answered", own)
 
 		f = newAPITestExternalFixture(t)
 		id = f.open(t, f.kip)
 		f.answer(t, f.link(t, id), `{"text":"Friday"}`)
 		f.mustWrite(t, "POST", id, "/answer", `{"text":"Tuesday"}`)
-		want("answered instead of confirming", id, "?status=answered", instead)
+		want("answered instead of confirming", id, "?status=answered", own)
 
 		f = newAPITestExternalFixture(t)
 		id = f.open(t, f.kip)
@@ -2677,9 +2676,8 @@ func TestOwnerAnswersAnExternalCard(t *testing.T) {
 				if reader != "author" {
 					link = nil
 				}
-				external := map[string]any{"external_waiting_for": "Amy", "external_allow_attachments": true, "answered_ts": nil, "link": link, "owner_answered_instead": true,
-					"notice": "The Owner answered this card. This is the Owner's own answer, not the answer of the person outside OffiCraft. " +
-						"That person had answered too, and the Owner did not use it."}
+				external := map[string]any{"external_waiting_for": "Amy", "external_allow_attachments": true, "answered_ts": nil, "link": link,
+					"notice": "The Owner answered this card. This is the Owner's own answer, not the answer of the person outside OffiCraft."}
 				card, row := f.card(t, id, credential), apiTestReplyCardPane(t, f.h, credential, "?status=answered")[0].(map[string]any)
 				apiWantValue(t, name+": card external", card["external"], external)
 				apiWantValue(t, name+": row external", row["external"], external)

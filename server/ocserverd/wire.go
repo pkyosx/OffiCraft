@@ -1130,7 +1130,6 @@ type replyCardExternalDTO struct {
 	Link                     *string  `json:"link"`
 	Notice                   string   `json:"notice,omitempty"`
 	OwnerAdded               bool     `json:"owner_added,omitempty"`
-	OwnerAnsweredInstead     bool     `json:"owner_answered_instead,omitempty"`
 }
 
 type replyCardExternalAnswerDTO struct {
