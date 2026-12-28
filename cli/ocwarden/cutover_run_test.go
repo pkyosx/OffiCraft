@@ -92,6 +92,19 @@ func TestRunCutover(t *testing.T) {
 		}
 	})
 
+	t.Run("a second station's install is not told it is the main one", func(t *testing.T) {
+		lab := p
+		lab.namespace = "lab"
+		rec := convertibleMachine(lab)
+
+		if code := runCutover(rec.ops(), lab, exe, (&cutoverLog{}).logf); code != 0 {
+			t.Fatalf("runCutover = %d, want 0", code)
+		}
+		if want := []string{argvKey(exe, "install", "--force")}; !reflect.DeepEqual(rec.installerCalls, want) {
+			t.Errorf("installer calls = %v, want %v", rec.installerCalls, want)
+		}
+	})
+
 	t.Run("an unreadable plist aborts before anything is written", func(t *testing.T) {
 		rec := newCutoverRec()
 		rec.readErr[p.plistPath] = errors.New("no such file or directory")
