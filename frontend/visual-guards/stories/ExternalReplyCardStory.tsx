@@ -184,7 +184,11 @@ export function ExternalTaskCardsStory() {
   seed();
   return (
     <I18nProvider>
-      <div data-testid="column" style={{ display: "flex", flexDirection: "column", gap: 12, width: "100%" }}>
+      {/* A task's ordinary card is see-through: what shows under it is the task's own card. */}
+      <div
+        data-testid="column"
+        style={{ display: "flex", flexDirection: "column", gap: 12, width: "100%", background: "var(--color-card)" }}
+      >
         {["rc-plain", "rc-asked", "rc-review", "rc-answered", "rc-plain-answered"].map((id) => (
           <TaskReplyCard key={id} replyCardId={id} />
         ))}
