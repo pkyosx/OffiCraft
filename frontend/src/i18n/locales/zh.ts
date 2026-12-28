@@ -32,7 +32,7 @@ export const zh = {
     allOutsource: "所有外包",
     saveError: "沒有存好，請再試一次。",
     address: "連接網址",
-    addressHint: "加到支援 MCP 的 AI 工具（例如 Claude）的連接器，登入方式選 OAuth，再回到 OffiCraft 按「允許」。網址不含鑰匙。",
+    addressHint: "加到支援 MCP 的 AI 工具，登入方式選 OAuth，再到 OffiCraft 的頁面按「允許」。網址不含鑰匙。",
     copy: "複製網址",
     copied: "已複製",
     copyError: "複製失敗，請手動選取網址。",

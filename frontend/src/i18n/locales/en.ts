@@ -39,7 +39,7 @@ export const en: Dict = {
     allOutsource: "All outsource members",
     saveError: "Not saved. Try again.",
     address: "Connection URL",
-    addressHint: "Add it as a connector in any AI tool that supports MCP, for example Claude, choose OAuth as the sign-in method, then press Allow in OffiCraft. The URL holds no key.",
+    addressHint: "Add it to any AI tool that supports MCP, choose OAuth as the sign-in method, then press Allow on the OffiCraft page. The URL holds no key.",
     copy: "Copy URL",
     copied: "Copied",
     copyError: "Could not copy. Select the URL by hand.",

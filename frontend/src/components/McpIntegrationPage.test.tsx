@@ -44,7 +44,7 @@ it("gives the URL to copy, with how to use it behind the ⓘ", async () => {
   expect(screen.getByText(url).closest(".param-card")?.textContent).toBe(`${url}複製網址`);
   fireEvent.click(screen.getByRole("img", { name: "關於 連接網址" }));
   expect(screen.getByRole("tooltip").textContent).toBe(
-    "加到支援 MCP 的 AI 工具（例如 Claude）的連接器，登入方式選 OAuth，再回到 OffiCraft 按「允許」。網址不含鑰匙。",
+    "加到支援 MCP 的 AI 工具，登入方式選 OAuth，再到 OffiCraft 的頁面按「允許」。網址不含鑰匙。",
   );
   fireEvent.click(screen.getByRole("button", { name: "複製網址" }));
   expect(await screen.findByRole("button", { name: "已複製" })).toBeTruthy();
