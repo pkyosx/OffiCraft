@@ -528,9 +528,23 @@ func TestMcpCardDuringConversation(t *testing.T) {
 				t.Fatal(err)
 			}
 			st.set(t, c.setting)
-			opened := make(chan int, 1)
+			tool, args := "send_message", map[string]any{"member": "Mira", "message": "哪天搬好？"}
+			if name == "writing off" {
+				tool, args = "read_replies", map[string]any{"member": "Mira", "after": seen}
+			}
+			start, openedAt := time.Now(), time.Time{}
+			opened, unstored := make(chan int, 1), ""
 			go func() {
-				time.Sleep(100 * time.Millisecond)
+				// A card that is older than the message does not answer it.
+				sent, err := tool != "send_message", error(nil)
+				for !sent && time.Since(start) < windowRequestDeadline {
+					time.Sleep(time.Millisecond)
+					err = st.dal.rdb.QueryRow(`SELECT EXISTS (SELECT 1 FROM chat_message WHERE sender = 'owner' AND recipient = 'mira')`).Scan(&sent)
+				}
+				if !sent {
+					unstored = fmt.Sprintf("the message was not stored within %s (last read: %v)", windowRequestDeadline, err)
+				}
+				openedAt = time.Now()
 				req, _ := http.NewRequest("POST", st.srv.URL+"/api/reply-cards", strings.NewReader(
 					`{"kind":"`+c.kind+`","summary":"哪天搬？","body":"車都有空","linked_task":null,"options":`+c.options+`}`))
 				req.Header.Set("Content-Type", "application/json")
@@ -543,14 +557,13 @@ func TestMcpCardDuringConversation(t *testing.T) {
 				resp.Body.Close()
 				opened <- resp.StatusCode
 			}()
-			tool, args := "send_message", map[string]any{"member": "Mira", "message": "哪天搬好？"}
-			if name == "writing off" {
-				tool, args = "read_replies", map[string]any{"member": "Mira", "after": seen}
-			}
-			start := time.Now()
 			_, said, isError := st.call(t, access, tool, args)
+			answered := time.Now()
 			if status := <-opened; status != 200 {
 				t.Fatalf("opening the card answered %d", status)
+			}
+			if unstored != "" {
+				t.Error(unstored)
 			}
 			cards, err := st.dal.ListWaitingReplyCards()
 			if err != nil || len(cards) != 1 {
@@ -558,8 +571,8 @@ func TestMcpCardDuringConversation(t *testing.T) {
 			}
 			want := "\nReply cards that wait for the user's answer. Bring them up now:\n- card_id " + cards[0].ID + ", version " +
 				mcpCardVersion(cards[0]) + ": 哪天搬？\n  車都有空\n" + c.want
-			if isError || !strings.Contains(said, want) || time.Since(start) > 5*time.Second {
-				t.Errorf("%s answered after %s: %v %q\nwant %q", tool, time.Since(start), isError, said, want)
+			if isError || !strings.Contains(said, want) || answered.Sub(openedAt) > 5*time.Second {
+				t.Errorf("%s answered %s after the card: %v %q\nwant %q", tool, answered.Sub(openedAt), isError, said, want)
 			}
 		})
 	}
@@ -835,11 +848,12 @@ func (st mcpStack) changedBeforeStored(t *testing.T, change func(*writeTx) error
 	t.Helper()
 	done := make(chan struct{})
 	if err := st.dal.inTx(func(tx *writeTx) error {
+		queued := windowQueuedSoFar(st.dal)
 		go func() {
 			defer close(done)
 			said, ok = call()
 		}()
-		time.Sleep(200 * time.Millisecond)
+		windowAwaitQueued(t, st.dal, queued)
 		return change(tx)
 	}); err != nil {
 		t.Fatal(err)
