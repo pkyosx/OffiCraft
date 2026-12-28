@@ -49,20 +49,29 @@ func TestMigration00144(t *testing.T) {
 		(SELECT answered_by FROM reply_card WHERE id = 'rc-2')`).Scan(&by); err != nil || by != "owner|" {
 		t.Fatalf("answered_by = %q, %v; want the owner on the answered card alone", by, err)
 	}
-	if _, err := db.Exec(`INSERT INTO reply_card (id, kind, status, is_external, answered_ts, approval_ts, answered_by, answer_text, approval_note)
-		VALUES ('rc-3', 'decision', 'review', 1, 5, 0, 'external', 'theirs', ''), ('rc-4', 'decision', 'waiting_external', 1, 0, 0, '', '', ''),
-			('rc-5', 'decision', 'answered', 1, 5, 6, 'external', 'theirs', 'added')`); err != nil {
+	if _, err := db.Exec(`INSERT INTO reply_card (id, kind, status, is_external, answered_ts, approval_ts, answered_by, answer_text, approval_note, answer_attachments)
+		VALUES ('rc-3', 'decision', 'review', 1, 5, 0, 'external', 'theirs', '', '[{"id":"att-theirs"}]'),
+			('rc-4', 'decision', 'waiting_external', 1, 0, 0, '', '', '', '[]'),
+			('rc-5', 'decision', 'answered', 1, 5, 6, 'external', 'theirs', 'added',
+				'[{"id":"att-theirs"},{"by_owner":true,"filename":"seats.txt","id":"att-own-1"},{"by_owner":true,"id":"att-own-2"}]'),
+			('rc-6', 'decision', 'answered', 1, 7, 0, 'owner_instead', 'own', '', '[{"id":"att-own-3"}]')`); err != nil {
 		t.Fatalf("seed external: %v", err)
 	}
 	if err := goose.DownTo(db, "migrations", 143); err != nil {
 		t.Fatalf("down: %v", err)
 	}
 	var left string
-	if err := db.QueryRow(`SELECT group_concat(status || ':' || answer_text || ':' || answered_ts, ' ') FROM
-		(SELECT status, answer_text, answered_ts FROM reply_card WHERE id IN ('rc-3', 'rc-4', 'rc-5') ORDER BY id)`).Scan(&left); err != nil || left != "waiting::0.0 waiting::0.0 answered:added:6.0" {
-		t.Fatalf("external cards after down: %q, %v; want no external answer left to read as the owner's", left, err)
+	if err := db.QueryRow(`SELECT group_concat(status || ':' || answer_text || ':' || answered_ts || ':' || answer_attachments, ' ') FROM
+		(SELECT * FROM reply_card WHERE id IN ('rc-3', 'rc-4', 'rc-5', 'rc-6') ORDER BY id)`).Scan(&left); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := db.Exec(`DELETE FROM reply_card WHERE id IN ('rc-3', 'rc-4', 'rc-5')`); err != nil {
+	want := `waiting::0.0:[] waiting::0.0:[] ` +
+		`answered:added:6.0:[{"filename":"seats.txt","id":"att-own-1"},{"id":"att-own-2"}] ` +
+		`answered:own:7.0:[{"id":"att-own-3"}]`
+	if left != want {
+		t.Fatalf("external cards after down:\n%s\nwant what the owner wrote and attached, and nothing of the external answer:\n%s", left, want)
+	}
+	if _, err := db.Exec(`DELETE FROM reply_card WHERE id IN ('rc-3', 'rc-4', 'rc-5', 'rc-6')`); err != nil {
 		t.Fatal(err)
 	}
 	wantOwnerCards()

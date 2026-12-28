@@ -22,8 +22,9 @@ UPDATE reply_card SET answered_by = 'owner' WHERE answered_ts > 0;
 
 -- +goose Down
 -- Without answered_by an external answer would read as the owner's.
-UPDATE reply_card SET answer_option_idxs = NULL, answer_text = approval_note, answer_attachments = '[]',
-    answered_ts = approval_ts
+UPDATE reply_card SET answer_option_idxs = NULL, answer_text = approval_note, answered_ts = approval_ts,
+    answer_attachments = (SELECT json_group_array(json(json_remove(value, '$.by_owner')))
+        FROM json_each(answer_attachments) WHERE json_extract(value, '$.by_owner'))
     WHERE answered_by = 'external';
 UPDATE reply_card SET status = 'waiting' WHERE status IN ('waiting_external', 'review');
 ALTER TABLE reply_card DROP COLUMN approval_note;
