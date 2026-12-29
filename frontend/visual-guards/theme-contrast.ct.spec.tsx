@@ -426,7 +426,7 @@ async function mountAllSteps(
   else await applyPack(page, theme.colors);
   const cmp = await mount(<TaskCardSectionsStory description="short" steps="all" />);
   await cmp.locator(".task-card__head").first().click();
-  await expect(cmp.getByTestId("task-step")).toHaveCount(9);
+  await expect(cmp.getByTestId("task-step")).toHaveCount(10);
   if (theme.kind === "builtin") await expectBuiltinApplied(page, theme.id);
   else
     expect(
@@ -441,13 +441,16 @@ for (const theme of STEP_THEMES) {
     const cmp = await mountAllSteps(mount, page, theme);
     const steps = cmp.getByTestId("task-step");
     const ratios: Record<string, string> = {};
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 10; i++) {
       const step = steps.nth(i);
       const id = (await step.getAttribute("data-step-id"))!;
       ratios[id] = (await stepTextContrast(step.locator(".task-step__name"))).toFixed(2);
     }
     ratios["s-external reason"] = (
       await stepTextContrast(cmp.getByTestId("step-waiting-reason").locator(".task-step__waiting-label"))
+    ).toFixed(2);
+    ratios["s-gate-done no recorded start"] = (
+      await stepTextContrast(cmp.locator('[data-step-id="s-gate-done"]').getByTestId("step-no-start"))
     ).toFixed(2);
     console.log(`${theme.id} step title contrast: ${JSON.stringify(ratios)}`);
     for (const [which, ratio] of Object.entries(ratios)) {

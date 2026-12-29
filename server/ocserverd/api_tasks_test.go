@@ -7288,11 +7288,48 @@ func TestHandleUpdateTaskStepStatusApiTasksTaskIdStepsStepIdStatusPost(t *testin
 			"task_id": "T-1", "step_id": step.ID, "step_status": "done",
 			"waiting_reason": "", "task_status": "in_progress", "closed_ts": nil,
 			"progress_done": 1, "progress_total": 2,
+			"next_step_note": "The next step is \"Review\". When you start working on it, report it as in_progress first, so that its start time is recorded.",
 		})
 		got := readStep(t, d, step.ID)
 		if got.Status != "done" || got.StartedTS != 0 || got.FinishedTS <= 0 {
 			t.Fatalf("step = %+v, want done with no start time and a finish time", got)
 		}
+	})
+
+	t.Run("the step a done report names next is the first pending one in the plan, and none once every other step has started", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		apiJSON(t, h, "POST", "/api/tasks", owner, `{"title":"Ship it","executor_member_id":"kip"}`)
+		agent := apiTestAgentToken(t, api, "kip", "")
+		apiJSON(t, h, "POST", "/api/tasks/T-1/plan", agent,
+			`{"steps":[{"name":"Draft","dod":"d"},{"name":"Build","dod":"d"},{"name":"Review","dod":"d"},{"name":"Announce","dod":"d"}]}`)
+		steps, err := d.ListTaskSteps("T-1")
+		if err != nil || len(steps) != 4 {
+			t.Fatalf("ListTaskSteps: %v (%d rows)", err, len(steps))
+		}
+		report := func(i int, status string) map[string]any {
+			t.Helper()
+			code, data := apiJSON(t, h, "POST", "/api/tasks/T-1/steps/"+steps[i].ID+"/status", agent, `{"status":"`+status+`"}`)
+			if code != 200 {
+				t.Fatalf("report %s %s: want 200, got %d (%v)", steps[i].Name, status, code, data)
+			}
+			return data
+		}
+		report(1, "in_progress")
+
+		apiWantBody(t, report(0, "done"), map[string]any{
+			"task_id": "T-1", "step_id": steps[0].ID, "step_status": "done",
+			"waiting_reason": "", "task_status": "in_progress", "closed_ts": nil,
+			"progress_done": 1, "progress_total": 4,
+			"next_step_note": "The next step is \"Review\". When you start working on it, report it as in_progress first, so that its start time is recorded.",
+		})
+
+		report(2, "in_progress")
+		report(3, "in_progress")
+		apiWantBody(t, report(1, "done"), map[string]any{
+			"task_id": "T-1", "step_id": steps[1].ID, "step_status": "done",
+			"waiting_reason": "", "task_status": "in_progress", "closed_ts": nil,
+			"progress_done": 2, "progress_total": 4,
+		})
 	})
 
 	t.Run("a pending step reported waiting_external starts then and completes directly", func(t *testing.T) {
@@ -7320,6 +7357,7 @@ func TestHandleUpdateTaskStepStatusApiTasksTaskIdStepsStepIdStatusPost(t *testin
 			"task_id": "T-1", "step_id": step.ID, "step_status": "done",
 			"waiting_reason": "", "task_status": "in_progress", "closed_ts": nil,
 			"progress_done": 1, "progress_total": 2,
+			"next_step_note": "The next step is \"Review\". When you start working on it, report it as in_progress first, so that its start time is recorded.",
 		})
 		done := readStep(t, d, step.ID)
 		if done.StartedTS != waiting.StartedTS || done.FinishedTS <= 0 || done.WaitingReason != "" {
@@ -7358,15 +7396,16 @@ func TestHandleUpdateTaskStepStatusApiTasksTaskIdStepsStepIdStatusPost(t *testin
 			if status != 200 {
 				t.Fatalf("want 200, got %d (%v)", status, data)
 			}
-			progressDone := 0
-			if tc.status == "done" {
-				progressDone = 1
-			}
-			apiWantBody(t, data, map[string]any{
+			want := map[string]any{
 				"task_id": "T-1", "step_id": step.ID, "step_status": tc.status,
 				"waiting_reason": tc.reason, "task_status": tc.taskStatus, "closed_ts": nil,
-				"progress_done": progressDone, "progress_total": 2,
-			})
+				"progress_done": 0, "progress_total": 2,
+			}
+			if tc.status == "done" {
+				want["progress_done"] = 1
+				want["next_step_note"] = "The next step is \"Review\". When you start working on it, report it as in_progress first, so that its start time is recorded."
+			}
+			apiWantBody(t, data, want)
 			if got := readStep(t, d, step.ID); !reflect.DeepEqual(got, step) {
 				t.Fatalf("step = %+v, want it untouched: %+v", got, step)
 			}

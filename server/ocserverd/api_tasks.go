@@ -303,6 +303,7 @@ func (s *apiServer) writeTaskStepStatusReceipt(w http.ResponseWriter, t Task, st
 		WaitingReason: t.WaitingReason, TaskStatus: t.Status,
 		ClosedTS: closedTS, ProgressDone: done, ProgressTotal: total,
 		ReadyForDoneNote: readyForDoneNote(arrived),
+		NextStepNote:     nextStepNote(step.Status, steps),
 	})
 }
 
@@ -544,6 +545,21 @@ const readyForDoneReceiptNote = "This report completed every step of the task, s
 func readyForDoneNote(arrived bool) string {
 	if arrived {
 		return readyForDoneReceiptNote
+	}
+	return ""
+}
+
+// nextStepReceiptNote is wire (next_step_note) and a constant like the note above.
+const nextStepReceiptNote = `The next step is "%s". When you start working on it, report it as in_progress first, so that its start time is recorded.`
+
+func nextStepNote(reportedStatus string, planOrder []TaskStep) string {
+	if reportedStatus != StepStatusDone {
+		return ""
+	}
+	for _, st := range planOrder {
+		if st.Status == StepStatusPending {
+			return fmt.Sprintf(nextStepReceiptNote, st.Name)
+		}
 	}
 	return ""
 }

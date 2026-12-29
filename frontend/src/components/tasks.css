@@ -1682,28 +1682,35 @@ button.task-card__waiting--dep:focus-visible {
   display: block;
 }
 
-/* One colour per step status drives the timeline icon and the box tint. */
+/* One colour per step status drives the timeline icon, the box tint and the
+   bar on the time axis. */
 .task-timeline__marker--pending,
+.step-spans__step--pending,
 .task-step--pending {
   --task-step-status: var(--color-step-pending);
 }
 .task-timeline__marker--in_progress,
+.step-spans__step--in_progress,
 .task-step--in_progress {
   --task-step-status: var(--color-step-progress);
 }
 .task-timeline__marker--waiting_owner,
+.step-spans__step--waiting_owner,
 .task-step--waiting_owner {
   --task-step-status: var(--color-step-waiting-owner);
 }
 .task-timeline__marker--waiting_external,
+.step-spans__step--waiting_external,
 .task-step--waiting_external {
   --task-step-status: var(--color-step-waiting-external);
 }
 .task-timeline__marker--done,
+.step-spans__step--done,
 .task-step--done {
   --task-step-status: var(--color-step-done);
 }
 .task-timeline__marker--superseded,
+.step-spans__step--superseded,
 .task-step--superseded {
   --task-step-status: var(--color-step-superseded);
 }
@@ -1767,19 +1774,132 @@ button.task-card__waiting--dep:focus-visible {
   display: inline-flex;
   gap: 6px;
 }
-/* A narrow phone or a parallel stage on a phone: two pills side by side would
-   leave the title a few characters per line or no room at all, so the work
-   goes under the wait. */
-@container (max-width: 200px) {
-  .task-step__times {
+/* A narrow phone or a parallel stage on a phone: the work goes under the gap
+   where the title would get less than five Chinese characters (65px) beside
+   the widest pair, "空檔 999d" (89px) and the work (64px), with their gaps. */
+@container (max-width: 231px) {
+  .task-step__times:not(.task-step__times--plain) {
     flex-direction: column;
+    align-items: flex-end;
   }
 }
 .task-step__time {
   cursor: default;
 }
+/* Wide enough for its word, unlike the 64px pills that hold a figure only. */
 .reply-card__waited-pill.task-step__time--waited {
+  width: auto;
+  padding: 0 8px;
+}
+/* A parallel stage on the smallest phones: with the cup the title would get
+   three characters per line. */
+@container (max-width: 150px) {
+  .reply-card__waited-pill.task-step__time--waited > svg {
+    display: none;
+  }
+}
+.task-step__time.task-step__time--waited {
   color: var(--color-dot-waking);
+}
+/* Wraps rather than taking the title's half of a narrow step. */
+.task-step__no-start {
+  flex: none;
+  max-width: 50%;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 19.5px;
+  text-align: right;
+}
+
+/* ── the steps on a time axis: the name and figures above a full-width bar ── */
+.step-spans__ticks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding-bottom: 6px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.step-spans__ticks > :nth-child(2) {
+  text-align: center;
+}
+.step-spans__ticks > :nth-child(3) {
+  text-align: right;
+}
+.step-spans__step {
+  padding: 9px 0 11px;
+  border-top: 1px solid color-mix(in srgb, var(--color-overlay) 9%, transparent);
+}
+.step-spans__step:last-child {
+  padding-bottom: 2px;
+}
+.step-spans__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.step-spans__name {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-strong);
+}
+.step-spans__status {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 19.5px;
+}
+.task-step__times--plain {
+  gap: 10px;
+}
+.task-step__time--plain {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 19.5px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.task-step__time--plain > svg {
+  flex: none;
+}
+.step-spans__track {
+  cursor: default;
+  margin-top: 6px;
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-overlay) 7%, transparent);
+}
+/* Each part stays at least 4px wide however short it was, and a bar near the
+   end moves left to make room for that instead of leaving the track. */
+.step-spans__bar {
+  --bar-min: calc(var(--bar-parts) * 4px);
+  position: relative;
+  left: min(var(--bar-left), 100% - var(--bar-min));
+  display: flex;
+  min-width: var(--bar-min);
+  height: 100%;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.step-spans__gap {
+  flex: 0 1 auto;
+  min-width: 4px;
+  background: repeating-linear-gradient(
+    135deg,
+    var(--color-dot-waking) 0 3px,
+    color-mix(in srgb, var(--color-dot-waking) 30%, transparent) 3px 6px
+  );
+}
+.step-spans__work {
+  flex: 1 1 0;
+  min-width: 4px;
+  background: var(--task-step-status);
 }
 .task-step__dod {
   color: var(--color-text-muted);

@@ -1358,6 +1358,7 @@ type taskStepStatusReceiptDTO struct {
 	ProgressDone     int      `json:"progress_done"`
 	ProgressTotal    int      `json:"progress_total"`
 	ReadyForDoneNote string   `json:"ready_for_done_note,omitempty"`
+	NextStepNote     string   `json:"next_step_note,omitempty"`
 }
 
 type taskArtifactReceiptDTO struct {

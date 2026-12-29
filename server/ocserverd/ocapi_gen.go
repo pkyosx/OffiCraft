@@ -6154,7 +6154,7 @@ type TaskStepDTO struct {
 	Status          string   `json:"status"`
 	TaskId          string   `json:"task_id"`
 
-	// WaitedBeforeStartSecs Seconds the task sat idle before this step started, computed on each read: 0 when a step that started earlier was still running, otherwise the time since the last step ended, or since the task was created. Work on an unfinished step that a new plan removed or a reassignment reset is not kept, so it counts as idle time; a superseded step keeps its times. null = the step has not started.
+	// WaitedBeforeStartSecs Seconds the task sat idle before this step started, computed on each read: 0 when a step that started earlier was still running, otherwise the time since the last step ended, or since the task was created. Work on an unfinished step that a new plan removed or a reassignment reset is not kept, so it counts as idle time; a superseded step keeps its times. null = no start was recorded: the step has not started, or it was marked done without being started.
 	WaitedBeforeStartSecs *float64 `json:"waited_before_start_secs,omitempty"`
 	WaitingReason         *string  `json:"waiting_reason,omitempty"`
 
@@ -6190,7 +6190,7 @@ type TaskStepDetailDTO struct {
 	Status          string   `json:"status"`
 	TaskId          string   `json:"task_id"`
 
-	// WaitedBeforeStartSecs Seconds the task sat idle before this step started, computed on each read: 0 when a step that started earlier was still running, otherwise the time since the last step ended, or since the task was created. Work on an unfinished step that a new plan removed or a reassignment reset is not kept, so it counts as idle time; a superseded step keeps its times. null = the step has not started.
+	// WaitedBeforeStartSecs Seconds the task sat idle before this step started, computed on each read: 0 when a step that started earlier was still running, otherwise the time since the last step ended, or since the task was created. Work on an unfinished step that a new plan removed or a reassignment reset is not kept, so it counts as idle time; a superseded step keeps its times. null = no start was recorded: the step has not started, or it was marked done without being started.
 	WaitedBeforeStartSecs *float64 `json:"waited_before_start_secs,omitempty"`
 	WaitingReason         *string  `json:"waiting_reason,omitempty"`
 
@@ -6275,9 +6275,12 @@ type TaskStepReorderDTO struct {
 
 // TaskStepStatusReceiptDTO Bounded receipt returned after updating one task step. Fetch GET /api/tasks/{task_id} when full task detail is needed.
 type TaskStepStatusReceiptDTO struct {
-	ClosedTs      *float64 `json:"closed_ts"`
-	ProgressDone  int      `json:"progress_done"`
-	ProgressTotal int      `json:"progress_total"`
+	ClosedTs *float64 `json:"closed_ts"`
+
+	// NextStepNote Present only when this call reported the step ``done`` and the task still has a ``pending`` step. Then it names the first pending step in plan order and asks for it to be reported ``in_progress`` when work on it starts, so that its start time is recorded.
+	NextStepNote  *string `json:"next_step_note,omitempty"`
+	ProgressDone  int     `json:"progress_done"`
+	ProgressTotal int     `json:"progress_total"`
 
 	// ReadyForDoneNote Absent unless THIS call made the task arrive at ``ready_for_done`` — every step that is not superseded is now done, and the task was not already there. Then it carries one fixed sentence: the task has stopped at ready_for_done, and the close-out the system instructs comes before the close. It rides back because the receipt is the one thing the executor is certainly reading at that moment: the close-out instructions arrive separately as a chat message, and counters that read 'all done' look exactly like a cue to call ``mark_task_done``. It is decided by this write, not an echo: a call on a task that was already in ready_for_done carries none.
 	ReadyForDoneNote *string `json:"ready_for_done_note,omitempty"`
