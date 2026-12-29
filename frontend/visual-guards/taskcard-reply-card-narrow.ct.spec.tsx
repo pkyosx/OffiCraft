@@ -9,7 +9,7 @@ import { TaskCardReplyCardStory } from "./stories/TaskCardReplyCardStory";
 
 type Box = { left: number; right: number; width: number; top: number; bottom: number };
 
-for (const width of [320, 390, 1440]) {
+for (const width of [320, 360, 390, 1440]) {
   for (const language of ["zh", "en"] as const) {
     test(`width ${width} ${language}: a step's waiting reply card, opened, keeps its options and answer box readable and inside it`, async ({ mount, page }) => {
       await page.setViewportSize({ width, height: 1400 });
@@ -79,12 +79,16 @@ for (const width of [320, 390, 1440]) {
       await press(".chat__send");
       await expect(card.locator(".chat__send")).toHaveCount(0);
 
-      if (!(await card.locator(".reply-card__toggle").count())) await card.locator(".reply-card__summary").click();
       await press(".reply-card__toggle");
       await press(".reply-card__redecide");
       await press(".reply-card__cancel");
       await expect(card.locator(".chat__send")).toHaveCount(0);
       await press(".reply-card__redecide");
+      if (width <= 480) {
+        const boxes = await Promise.all([".chat__attach", ".chat__send"].map((s) => card.locator(s).boundingBox()));
+        const [clip, send] = boxes.map((box) => box!.y + box!.height / 2);
+        expect(Math.abs(clip - send), `[${width}px ${language}] 📎 and 送出 on one line beside 取消`).toBeLessThanOrEqual(1);
+      }
       await press(".chat__attach");
       await card.locator(".chat__input").fill("Neither");
       await press(".chat__send");
