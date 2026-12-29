@@ -19,6 +19,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, fireEvent, waitFor, act, within, screen } from "@testing-library/react";
+import { sendOption } from "../test/sendOption";
 import { I18nProvider } from "../i18n";
 import { ChatReplyCard } from "./ChatReplyCard";
 import { ChatArea } from "./ChatArea";
@@ -204,12 +205,12 @@ describe("ChatReplyCard", () => {
       row.querySelector('[data-testid="chat-reply-card-expand"]')!,
     );
     await findAllByText("寄出");
-    // Each chip WHOLE: its 1/2 ordinal, its wording and exactly the tags it
+    // Each chip WHOLE: its wording and exactly the tags it
     // earned. mkCard puts ai_pick on the SECOND option, so the AI tag rides that
     // one and nothing else — a reader that tags by position fails here.
     expect(
       [...row.querySelectorAll(".reply-option")].map((e) => e.textContent),
-    ).toEqual(["1寄出", "2先不要AI 建議"]);
+    ).toEqual(["寄出", "先不要AI 建議"]);
     const card = row.querySelector('[data-testid="chat-reply-card"]')!;
     const head = card.firstElementChild!;
     expect(head.className).toBe("reply-card__head");
@@ -319,17 +320,13 @@ describe("ChatReplyCard", () => {
     },
   );
 
-  // The same owner-side claim on the CHAT surface: one tap on a chip and the
-  // inline card is answered in place. Deliberately not "the answer POST fired"
-  // — that phrasing survives a return to the two-step interaction.
-  it("one tap on a chip flips the inline card to answered (你選的 + AI 建議) and drops the waiting count", async () => {
+  // The same owner-side claim on the CHAT surface.
+  it("a chip and the send button flip the inline card to answered (你選的 + AI 建議) and drops the waiting count", async () => {
     __injectMockReplyCard(mkCard({}));
     const { container, findAllByText, findByTestId } = await renderOpenCard();
     await findAllByText("寄出");
 
-    // A SINGLE card (mkCard's default) answers on the CLICK — no send button
-    // in the loop (owner, rc-06bc715358c2).
-    fireEvent.click(container.querySelectorAll(".reply-option")[1]);
+    sendOption(container, 1);
 
     const final = await findByTestId("final-answer");
     expect(final.textContent).toBe(
@@ -357,7 +354,7 @@ describe("ChatReplyCard", () => {
       await renderOpenCard();
     await findAllByText("寄出");
 
-    const input = getByPlaceholderText("輸入回覆…");
+    const input = getByPlaceholderText("輸入其他回覆或補充說明…");
     fireEvent.change(input, { target: { value: "收件人是誰？" } });
     fireEvent.keyDown(input, { key: "Enter" });
 
@@ -389,7 +386,7 @@ describe("ChatReplyCard", () => {
     expect((options[0] as HTMLButtonElement).disabled).toBe(false);
     expect(getByPlaceholderText("或直接打字改寫回覆…")).toBeTruthy();
 
-    fireEvent.click(options[0]);
+    sendOption(container, 0);
 
     await waitFor(() => {
       // Moved OFF the ai_pick option → the AI 建議 tag goes with it.
@@ -587,7 +584,7 @@ describe("ChatReplyCard", () => {
     ).not.toHaveBeenCalled();
     // Nothing actionable is on screen: no chips, no composer.
     expect(container.querySelectorAll(".reply-option")).toHaveLength(0);
-    expect(queryByPlaceholderText("輸入回覆…")).toBeNull();
+    expect(queryByPlaceholderText("輸入其他回覆或補充說明…")).toBeNull();
     expect(queryByTestId("final-answer")).toBeNull();
   });
 
@@ -601,7 +598,7 @@ describe("ChatReplyCard", () => {
     await findAllByText("寄出");
     expect(
       [...container.querySelectorAll(".reply-option")].map((e) => e.textContent),
-    ).toEqual(["1寄出", "2先不要AI 建議"]);
+    ).toEqual(["寄出", "先不要AI 建議"]);
     expect(getSpy).toHaveBeenCalledTimes(1);
   });
 
@@ -744,7 +741,7 @@ describe("ChatReplyCard", () => {
       container.querySelectorAll(".reply-option"),
       "chips were painted over an already-answered card — one click from POSTing to it",
     ).toHaveLength(0);
-    expect(queryByPlaceholderText("輸入回覆…")).toBeNull();
+    expect(queryByPlaceholderText("輸入其他回覆或補充說明…")).toBeNull();
 
     await act(async () => {
       release();
@@ -755,7 +752,7 @@ describe("ChatReplyCard", () => {
     expect(final.textContent).toBe("你選的AI 建議先不要");
     expect(getSpy).toHaveBeenCalledTimes(1);
     expect(container.querySelectorAll(".reply-option")).toHaveLength(0);
-    expect(queryByPlaceholderText("輸入回覆…")).toBeNull();
+    expect(queryByPlaceholderText("輸入其他回覆或補充說明…")).toBeNull();
   });
 
   it("a collapsed ANSWERED-hinted card ignores an unrelated reply_card SSE delta WITHOUT fetching (seeded statusRef — T-cdf4 extended)", async () => {

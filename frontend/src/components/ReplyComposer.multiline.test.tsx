@@ -17,7 +17,7 @@ const onSend = vi.fn(() => true);
 function renderComposer() {
   const utils = render(
     <I18nProvider>
-      <ReplyComposer draftKey="reply-card:rc-1:answer" placeholder="輸入回覆…" onSend={onSend} />
+      <ReplyComposer draftKey="reply-card:rc-1:answer" placeholder="輸入其他回覆或補充說明…" onSend={onSend} />
     </I18nProvider>,
   );
   const input = utils.container.querySelector(

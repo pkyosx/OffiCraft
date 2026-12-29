@@ -845,10 +845,6 @@ export const en: Dict = {
     secretExpiredTag: "No longer valid",
     secretExpiredNote: "There is nothing to retrieve; the member opens a new card if it is still needed",
     aiPick: "AI pick",
-    // The line above the options: what KIND of card this is and, more
-    // importantly, what a click DOES. A single-select click answers the card on
-    // the spot, and a reply card is one-shot — "I tapped it to see" cannot be
-    // undone. The tick box / radio says single-or-several; this says consequence.
     selectedCountLead: "Selected",
     selectedCountTailOne: "option",
     selectedCountTailMany: "options",
@@ -856,7 +852,7 @@ export const en: Dict = {
     clearSelection: "Clear",
     yourPick: "Your choice",
     jumpToChat: "View in chat",
-    inputPlaceholder: "Type a reply…",
+    inputPlaceholder: "Another reply or details…",
     answerError: "Reply failed. Please try again.",
     answerStale:
       "This card can no longer be answered — its task has closed, or the card was already handled. If it is still listed, close it with “Mark expired” on the card.",

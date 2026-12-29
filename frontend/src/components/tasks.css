@@ -1469,8 +1469,17 @@ button.task-card__waiting--dep:focus-visible {
     order: -1;
     flex-basis: 100%;
   }
-  .task-reply-card .chat__send {
-    margin-left: auto;
+  /* Up onto 📎's line, beside its 44px button. Positioned to stand above that
+     line, which would otherwise take the clicks. When 取消 does not fit beside
+     送出, the reversed wrap puts 取消 below and leaves 送出 on 📎's line. */
+  .task-reply-card .reply-composer__send-row {
+    position: relative;
+    flex-wrap: wrap-reverse;
+    margin: -52px 0 0 52px;
+  }
+  .task-reply-card .reply-composer .chat__send {
+    margin: 2px 0;
+    padding: 0 14px;
   }
 }
 /* 已回覆卡收合成一行摘要(可展開) */

@@ -39,11 +39,11 @@ export function ReplyComposer({
   taskTypeKey,
   placeholder,
   hasSelection = false,
-  sendNowRef,
   focusRef,
   quote = "",
   onClearQuote,
   onSend,
+  onCancel,
 }: {
   /** Where the typed text and staged files survive a collapse or a page
    * switch (`chatDraftStore`). The quoted passage is the caller's to keep. */
@@ -66,19 +66,14 @@ export function ReplyComposer({
    * an empty draft — and, symmetrically, an answer with NOTHING staged and
    * NOTHING typed must not be sendable at all. */
   hasSelection?: boolean;
-  /** Handed a callback that fires this composer's CURRENT content (typed text
-   * + staged attachments) as part of an answer the CARD is submitting for its
-   * own reason — a single-select chip click, which IS the decision. The
-   * empty-answer refusal does not apply there (the click carries the option),
-   * so the callback bypasses `canSend`. A second click cannot answer twice
-   * because the card swaps this box out for the answer it is sending. */
-  sendNowRef?: React.MutableRefObject<(() => void) | null>;
   focusRef?: React.MutableRefObject<(() => void) | null>;
   /** Submit the answer — the typed text and staged files, which the caller
    * combines with whatever it has staged and hands to the outbox. Never
    * called on a wholly empty answer. False: nothing was queued, and the box
    * keeps what it holds. */
   onSend: (body: string, files: PendingAttachment[]) => boolean;
+  /** Draws 取消 beside the send button. */
+  onCancel?: () => void;
 }) {
   const { t } = useI18n();
   const [draft, setDraft] = useDraftText(draftKey);
@@ -134,8 +129,8 @@ export function ReplyComposer({
 
   useEffect(() => openDraftAttachErrorScope(draftKey), [draftKey]);
 
-  function submit({ force = false }: { force?: boolean } = {}) {
-    if (!force && !canSend) return;
+  function submit() {
+    if (!canSend) return;
     if (!onSend(linkMentions(draft.trim(), candidates), pendingAttachments)) {
       setAttachError(t.channel.sendHeldForReload);
       return;
@@ -143,16 +138,6 @@ export function ReplyComposer({
     clearChatDraft(draftKey);
     clearAttachments();
   }
-
-  // Re-published on EVERY render so the callback the card holds closes over
-  // this render's draft/attachments — a stale one would send yesterday's text.
-  useLayoutEffect(() => {
-    if (!sendNowRef) return;
-    sendNowRef.current = () => void submit({ force: true });
-    return () => {
-      sendNowRef.current = null;
-    };
-  });
 
   useLayoutEffect(() => {
     if (!focusRef) return;
@@ -169,7 +154,7 @@ export function ReplyComposer({
     // inserts a native newline.
     if (enterShouldSend(e, { isMobile, composing: isComposingRef.current })) {
       e.preventDefault();
-      void submit();
+      submit();
     }
   }
 
@@ -247,14 +232,18 @@ export function ReplyComposer({
           placeholder={placeholder}
         />
         <MentionHighlight inputRef={draftRef} text={draft} ranges={mention.ranges} />
-        <button
-          type="button"
-          className="chat__send"
-          aria-label={t.chat.send}
-          onClick={() => void submit()}
-          disabled={!canSend}
-        >
+      </div>
+      {/* 送出 has a row of its own on a card (owner); the chat room's composer keeps
+       * it beside the box. */}
+      <div className="reply-composer__send-row">
+        {onCancel && (
+          <button type="button" className="reply-card__cancel" onClick={onCancel}>
+            {t.common.cancel}
+          </button>
+        )}
+        <button type="button" className="chat__send" onClick={submit} disabled={!canSend}>
           <SendIcon size={16} />
+          {t.chat.send}
         </button>
       </div>
       {/* T-122: a pick FILLS this box and leaves the send to the owner — the

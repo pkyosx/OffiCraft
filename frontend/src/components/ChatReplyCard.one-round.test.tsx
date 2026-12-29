@@ -29,6 +29,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, fireEvent, waitFor } from "@testing-library/react";
+import { sendOption } from "../test/sendOption";
 import { I18nProvider } from "../i18n";
 import { ChatReplyCard } from "./ChatReplyCard";
 import { __resetMock, __injectMockReplyCard } from "../api/mock";
@@ -90,7 +91,7 @@ describe("ChatReplyCard — one owner action costs one card refetch", () => {
     );
 
     const spy = vi.spyOn(api, "getReplyCard");
-    fireEvent.click(container.querySelectorAll(".reply-option")[0]);
+    sendOption(container, 0);
 
     // The card really does flip to answered — the reconcile still works, it
     // just happens once. Without this, "exactly 1" below would also be
@@ -133,7 +134,7 @@ describe("ChatReplyCard — one owner action costs one card refetch", () => {
     await waitFor(() =>
       expect(container.querySelectorAll(".reply-option").length).toBeGreaterThan(1),
     );
-    fireEvent.click(container.querySelectorAll(".reply-option")[0]);
+    sendOption(container, 0);
 
     await waitFor(() => {
       const mine = spy.mock.calls.filter((c) => c[0] === "rc-inline");

@@ -344,6 +344,22 @@ describe("ReplyCardWaitingBody", () => {
     });
     expect(upload).toHaveBeenCalledTimes(1);
   });
+
+  it("after a failed answer of a single card, 重新決定 brings its option back into the box, picked", async () => {
+    const onAnswer = vi.fn<(input: ReplyCardAnswerInput) => Promise<void>>().mockRejectedValueOnce(new Error("offline")).mockResolvedValue();
+    const u = renderWaiting(mkCard({ selectMode: "single" }), onAnswer);
+    fireEvent.click(u.getByText("走空運"));
+    fireEvent.click(u.send());
+    await waitFor(() => expect(u.outgoing()!.dataset.state).toBe("failed"));
+    fireEvent.click(u.getByText("查看當初選項"));
+    fireEvent.click(u.getByText("重新決定"));
+    expect(
+      Array.from(u.container.querySelectorAll('[data-testid="reply-option"]')).map((o) => o.getAttribute("aria-pressed")),
+    ).toEqual(["false", "true"]);
+    fireEvent.click(u.send());
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(2));
+    expect(onAnswer).toHaveBeenLastCalledWith({ optionIdxs: [1], text: "", attachments: [] });
+  });
 });
 
 describe("ReplyCardAnsweredBody", () => {
