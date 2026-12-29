@@ -345,7 +345,7 @@ describe("ChatReplyCard", () => {
     const { findByTestId } = await renderOpenCard();
     const final = await findByTestId("final-answer");
     expect(final.textContent).toBe("Claude你選的AI 建議先不要");
-    expect(within(final).getByTestId("via-mcp").getAttribute("aria-label")).toBe("透過 Claude（MCP）回答");
+    expect(within(final).getByTestId("via-mcp").textContent).toBe("Claude");
   });
 
   it("answering via the typed composer closes the card with the free text", async () => {

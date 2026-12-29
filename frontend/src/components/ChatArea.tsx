@@ -2450,7 +2450,7 @@ export function ChatArea({
     ) : (
       <div className="chat__msg-bubble">
         {toolbar}
-        {m.viaMcp && <ViaMcpMark tool={m.viaMcp} on="message" />}
+        {m.viaMcp && <ViaMcpMark tool={m.viaMcp} />}
         {quoteLine}
         {/* T-84c8: the message body is the purest owner/agent free text in the
          * app (and, via webhooks, can carry text from an EXTERNAL system), so

@@ -127,9 +127,6 @@ for (const width of [320, 390, 1440]) {
         const link = await box(bubble("link").locator("a"));
         const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("a")?.textContent, [link.left + 10, link.top + 1]);
         expect(hit, "the link under the name stays clickable").toBe("會議室的預約頁");
-        await mark("text").click();
-        await expect(page.getByRole("tooltip")).toHaveText(language === "zh" ? "透過 MCP（Claude）" : "via MCP (Claude)");
-        await page.keyboard.press("Escape");
 
         await page.getByTestId("chat-reply-card-expand").click();
         const answer = page.locator(".reply-card__answer");
@@ -139,9 +136,7 @@ for (const width of [320, 390, 1440]) {
         near(name.left, pick.left, 0.5, "name and answer line up");
         expect(name.right, "a long name stays inside the answer's box").toBeLessThanOrEqual(a.right - 13);
         if (width !== 390) expect(await isCut(answer.getByTestId("via-mcp")), "cut only where it does not fit").toBe(width === 320);
-        near((await box(answer.locator(".via-mcp__hint > svg"))).width, 13, 0.5, "the robot keeps its size");
-        await answer.getByTestId("via-mcp").click();
-        await expect(page.getByRole("tooltip")).toHaveText(language === "zh" ? "透過 Seth's second Claude on the office laptop（MCP）回答" : "Answered through Seth's second Claude on the office laptop (MCP)");
+        near((await box(answer.locator(".via-mcp > svg"))).width, 13, 0.5, "the robot keeps its size");
         expect(await overflow(page)).toBe(0);
       });
     });

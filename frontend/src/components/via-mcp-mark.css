@@ -1,5 +1,7 @@
 .via-mcp {
   display: flex;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
   max-width: 100%;
   font-size: 11px;
@@ -9,33 +11,13 @@
   -webkit-user-select: none;
   user-select: none;
 }
-.via-mcp__hint {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  cursor: help;
-  border-radius: 4px;
-}
-.via-mcp__hint > svg {
+.via-mcp > svg {
   flex: none;
 }
 .via-mcp__name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-/* Widens the tap target upwards and sideways only: below it is the text, whose
- * links must stay clickable. */
-.via-mcp__hint::after {
-  content: "";
-  position: absolute;
-  inset: -8px -6px -2px;
-}
-.via-mcp__hint:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
 }
 /* Closer to the text than the bubble's own gap. */
 .chat__msg-bubble > .via-mcp:has(+ .chat__msg-text) {

@@ -376,11 +376,8 @@ describe("ChatArea inter-agent thread", () => {
       expect(row(id).querySelector(".chat__msg-name")).toBeNull();
     }
     expect(row("c1").querySelector(".chat__msg-bubble")?.textContent).toContain("改到下午");
-    const mark = row("c1").querySelector("[data-testid='via-mcp']") as HTMLElement;
-    expect([mark.textContent, mark.getAttribute("aria-label")]).toEqual(["Claude", "透過 MCP（Claude）"]);
+    expect(row("c1").querySelector("[data-testid='via-mcp']")?.textContent).toBe("Claude");
     expect(row("c2").querySelector("[data-testid='via-mcp']")).toBeNull();
-    fireEvent.click(mark);
-    expect(document.querySelector("[role='tooltip']")?.textContent).toBe("透過 MCP（Claude）");
 
     const quote = row("c3").querySelector("[data-testid='msg-quote']")!;
     expect(quote.querySelector(".chat__msg-quote__who")?.textContent).toBe("CEO（你） → Beto");
