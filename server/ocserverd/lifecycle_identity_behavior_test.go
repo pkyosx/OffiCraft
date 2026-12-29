@@ -1275,10 +1275,10 @@ var identityGateLedger = map[string]string{
 		"other), copied from the report onto the stored failure.",
 	"model_call.go :: modelCallWarningOf :: Kind: f.Kind": "" +
 		"NOT an identity gate — the same model-call failure kind, copied onto the warning DTO.",
-	"api_mcp_inlet.go :: mcpCardGate :: card.Kind != replyCardKindDecision": "" +
+	"api_mcp_inlet.go :: mcpCardGate :: card.Kind == replyCardKindSecret": "" +
 		"the reply card's own kind vocabulary (decision/action/secret), not a member kind: " +
 		"whoever opened the card, staff or outsource, gets the same behaviour.",
-	"api_mcp_cards.go :: mcpCardState :: card.Kind != replyCardKindDecision": "" +
+	"api_mcp_cards.go :: mcpCardState :: card.Kind == replyCardKindAction": "" +
 		"the reply card's own kind vocabulary (decision/action/secret), not a member kind: " +
 		"whoever opened the card, staff or outsource, gets the same behaviour.",
 	"api_mcp_cards.go :: mcpCardState :: card.Kind == replyCardKindSecret": "" +

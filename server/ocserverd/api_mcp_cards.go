@@ -2,7 +2,9 @@ package main
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -228,27 +230,28 @@ func mcpCardState(card ReplyCard, mayAnswer bool) string {
 	if card.SelectMode == replyCardSelectModeMulti {
 		takes = "one or more options"
 	}
-	inOffiCraftOnly := card.Kind != replyCardKindDecision
+	secret := card.Kind == replyCardKindSecret
+	asksToDo := ""
+	if card.Kind == replyCardKindAction {
+		asksToDo = " It asks them to do something: answer that it is done only when they say it is. Agreeing to do it is not that."
+	}
 	switch {
 	case card.Status == replyCardStatusExpired:
 		return "Expired " + ago(card.ExpiredTS) + ". " + mcpCardExpired
-	case card.Status == replyCardStatusAnswered && card.Kind == replyCardKindSecret:
+	case card.Status == replyCardStatusAnswered && secret:
 		return "The user dealt with it in OffiCraft " + ago(card.AnsweredTS) + "; what they entered is not shown here."
 	case card.Status == replyCardStatusAnswered:
 		said := "The user answered " + ago(card.AnsweredTS) + ":" + strings.ReplaceAll(mcpAnswer(card), "\n", "\n  ") + "\n  "
-		switch {
-		case inOffiCraftOnly:
-			return said + "This answer can only be changed in OffiCraft."
-		case !mayAnswer:
+		if !mayAnswer {
 			return said + "The user changes this answer in OffiCraft: writing is off for this connection."
 		}
-		return said + "The user can change it here, with change_answer: " + takes + ", text, or both."
-	case inOffiCraftOnly:
+		return said + "The user can change it here, with change_answer: " + takes + ", text, or both." + asksToDo
+	case secret:
 		return mcpCardsInOfficraftOnly
 	case !mayAnswer:
 		return "The user answers this card in OffiCraft: writing is off for this connection."
 	}
-	return "The user can answer it here, with answer_reply_card: " + takes + ", text, or both."
+	return "The user can answer it here, with answer_reply_card: " + takes + ", text, or both." + asksToDo
 }
 
 // mcpAnswer is the stored answer, one line for each part.
@@ -298,4 +301,105 @@ func (s *apiServer) mcpAskedCard(c *mcpCall, m *Member) (card *ReplyCard, refusa
 		}
 	}
 	return nil, refusal + ". It can also be sent without card_id. Nothing was sent.", nil
+}
+
+// writeMcpCardState runs write on the card the call names; refused says why it did
+// not. write's gate sees the card and the connection as they are where the
+// change is stored.
+func (s *apiServer) writeMcpCardState(c *mcpCall, write func(card ReplyCard, gate func(ReplyCard) error) error) (author, refused string) {
+	if !c.mayWrite(McpWritableReplyCards) {
+		return "", mcpWriteOff
+	}
+	card, err := s.dal.GetReplyCard(trimString(c.args.CardID))
+	if err != nil {
+		return "", mcpBroken
+	}
+	if card == nil || mcpMemberByID(c.covered, card.FromMember) == nil {
+		return "", mcpCardGone
+	}
+	author = mcpMemberByID(c.covered, card.FromMember).Name
+	err = write(*card, func(cur ReplyCard) error {
+		if err := s.mcpMayStillWrite(c, cur, author); err != nil {
+			return err
+		}
+		if cur.Status != replyCardStatusWaiting {
+			return refuseInTx(http.StatusConflict, "This card no longer waits for an answer: it is "+cur.Status+".")
+		}
+		return nil
+	})
+	var refusal *txRefusal
+	switch {
+	case errors.As(err, &refusal) && refusal.status == http.StatusNotFound:
+		return "", mcpCardGone
+	case errors.As(err, &refusal):
+		return "", refusal.msg
+	case err != nil:
+		return "", mcpBroken
+	}
+	return author, ""
+}
+
+// setMcpCardAside is 稍後再看 on the Ask page. It takes any waiting card, also one
+// that only OffiCraft can answer, and no version: it does not depend on what the
+// card says.
+func (s *apiServer) setMcpCardAside(c *mcpCall) (string, bool) {
+	now := nowSecs()
+	until, fits := mcpAsideUntil(c.args, now)
+	author, refused := s.writeMcpCardState(c, func(card ReplyCard, gate func(ReplyCard) error) error {
+		if !fits {
+			return refuseInTx(http.StatusUnprocessableEntity, "Give either until, as YYYY-MM-DD HH:MM, or in_hours. The time must be later than now and at most 90 days ahead; it is now "+
+				resumeDisplayTime(now)+".")
+		}
+		_, err := s.snoozeReplyCard(card.ID, until, wireOwnerID, gate)
+		return err
+	})
+	switch {
+	case refused != "":
+		return refused + " Nothing was changed.", false
+	case until == 0:
+		return author + "'s card waits for the user's answer again.", true
+	}
+	return "Set " + author + "'s card aside until " + resumeDisplayTime(until) + "; it is now " + resumeDisplayTime(now) +
+		". It then waits for the user's answer again.", true
+}
+
+// expireMcpCard takes any waiting card. A secret card that already holds a value
+// is not waiting, so its value cannot be destroyed from here.
+func (s *apiServer) expireMcpCard(c *mcpCall) (string, bool) {
+	author, refused := s.writeMcpCardState(c, func(card ReplyCard, gate func(ReplyCard) error) error {
+		_, err := s.expireReplyCard(card.ID, "", wireOwnerID, func(cur ReplyCard) error {
+			if err := gate(cur); err != nil {
+				return err
+			}
+			if c.args.Version != mcpCardVersion(cur) {
+				return refuseInTx(http.StatusConflict, mcpCardChanged)
+			}
+			return nil
+		})
+		return err
+	})
+	if refused != "" {
+		return refused + " Nothing was changed.", false
+	}
+	return "Marked " + author + "'s card expired, without an answer. " + author + " is told. " + mcpCardExpired, true
+}
+
+// mcpAsideUntil is when the card comes back, 0 for at once.
+func mcpAsideUntil(a mcpToolArgs, now float64) (until float64, ok bool) {
+	given := trimString(a.Until)
+	switch {
+	case (given == "") == (a.InHours == nil):
+		return 0, false
+	case a.InHours != nil && *a.InHours == 0:
+		return 0, true
+	case a.InHours != nil:
+		until = now + *a.InHours*3600
+	default:
+		at, err := time.ParseInLocation("2006-01-02 15:04", given, time.Local)
+		if err != nil {
+			return 0, false
+		}
+		until = float64(at.Unix())
+	}
+	return until, replyCardSnoozeFits(until, now)
 }

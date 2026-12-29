@@ -1142,15 +1142,26 @@ func (s *apiServer) HandleExpireReplyCardApiReplyCardsCardIdExpirePost(w http.Re
 		writeTxError(w, err)
 		return
 	}
-	now := nowSecs()
 	// An owner's or admin's expire records the time with no reason: the refusal says only when.
 	destroyReason := ""
 	if currentActor(r) == card.FromMember {
 		destroyReason = secretDestroyedAuthorExpired
 	}
+	settled, err := s.expireReplyCard(card.ID, destroyReason, requestTrigger(r), expireGate)
+	if err != nil {
+		writeTxError(w, err)
+		return
+	}
+	s.writeReplyCardTransitionReceipt(w, settled)
+}
+
+// expireReplyCard ends a waiting card without an answer, or a settled secret
+// card's live value. gate judges the card as it is where the change is stored.
+func (s *apiServer) expireReplyCard(cardID, destroyReason, trigger string, gate func(ReplyCard) error) (ReplyCard, error) {
+	now := nowSecs()
 	retainedDestroyed := false
-	settled, rel, err := s.settleReplyCardOn(card.ID, now, nil, func(tx *writeTx, cur *ReplyCard, _ func(string) (*Task, error)) error {
-		if err := expireGate(*cur); err != nil {
+	settled, rel, err := s.settleReplyCardOn(cardID, now, nil, func(tx *writeTx, cur *ReplyCard, _ func(string) (*Task, error)) error {
+		if err := gate(*cur); err != nil {
 			return err
 		}
 		if cur.Status != replyCardStatusWaiting {
@@ -1165,16 +1176,15 @@ func (s *apiServer) HandleExpireReplyCardApiReplyCardsCardIdExpirePost(w http.Re
 		return nil
 	})
 	if err != nil {
-		writeTxError(w, err)
-		return
+		return settled, err
 	}
 	if retainedDestroyed {
-		s.publishReplyCardToOwnerOnly(settled, requestTrigger(r))
+		s.publishReplyCardToOwnerOnly(settled, trigger)
 	} else {
-		s.publishReplyCard(settled, requestTrigger(r))
-		s.announceCardHoldRelease(rel, requestTrigger(r))
+		s.publishReplyCard(settled, trigger)
+		s.announceCardHoldRelease(rel, trigger)
 	}
-	s.writeReplyCardTransitionReceipt(w, settled)
+	return settled, nil
 }
 
 // Past the waiting card, the route also ends a secret card's live value:
@@ -1214,36 +1224,48 @@ func (s *apiServer) HandleSnoozeReplyCardApiReplyCardsCardIdSnoozePut(w http.Res
 	until := 0.0
 	if body.SnoozedUntilTs != nil {
 		until = *body.SnoozedUntilTs
-		if until <= now || until > now+replyCardSnoozeMaxAheadSecs {
+		if !replyCardSnoozeFits(until, now) {
 			writeError(w, http.StatusUnprocessableEntity, replyCardSnoozeWindowMsg)
 			return
 		}
 	}
-	var saved ReplyCard
+	saved, err := s.snoozeReplyCard(cardId, until, requestTrigger(r), snoozeGate)
+	if err != nil {
+		writeTxError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, replyCardSnoozeReceiptDTO{
+		ID:             saved.ID,
+		SnoozedUntilTS: replyCardSnoozedUntil(saved, now),
+	})
+}
+
+func replyCardSnoozeFits(until, now float64) bool {
+	return until > now && until <= now+replyCardSnoozeMaxAheadSecs
+}
+
+// snoozeReplyCard sets a card aside until then, or with 0 brings it back. gate
+// judges the card as it is where the change is stored.
+func (s *apiServer) snoozeReplyCard(cardID string, until float64, trigger string, gate func(ReplyCard) error) (saved ReplyCard, err error) {
 	err = s.dal.inTx(func(tx *writeTx) error {
-		cur, err := getReplyCardOn(tx, cardId)
+		cur, err := getReplyCardOn(tx, cardID)
 		if err != nil {
 			return err
 		}
 		if cur == nil {
-			return refuseInTx(http.StatusNotFound, "reply card '"+cardId+"' not found")
+			return refuseInTx(http.StatusNotFound, "reply card '"+cardID+"' not found")
 		}
-		if err := snoozeGate(*cur); err != nil {
+		if err := gate(*cur); err != nil {
 			return err
 		}
 		cur.SnoozedUntilTS = until
 		saved = *cur
 		return putReplyCardOn(tx, *cur)
 	})
-	if err != nil {
-		writeTxError(w, err)
-		return
+	if err == nil {
+		s.publishReplyCardToOwnerOnly(saved, trigger)
 	}
-	s.publishReplyCardToOwnerOnly(saved, requestTrigger(r))
-	writeJSON(w, http.StatusOK, replyCardSnoozeReceiptDTO{
-		ID:             saved.ID,
-		SnoozedUntilTS: replyCardSnoozedUntil(saved, now),
-	})
+	return saved, err
 }
 
 func snoozeGate(card ReplyCard) error {

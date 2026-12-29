@@ -3173,6 +3173,27 @@ func TestHandleExpireReplyCardApiReplyCardsCardIdExpirePost(t *testing.T) {
 		bystander.wantFrames()
 	})
 
+	t.Run("the owner retiring a card that holds a task step sets the task going again and tells its executor", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		executor, steps := apiTestTwoStepTask(t, api, h, owner)
+		cardID := apiTestOpenReplyCard(t, h, executor,
+			`{"kind":"decision","summary":"出貨路線","options":[{"text":"走 A"}],"linked_task":{"task_id":"T-1","step_id":"`+steps[0]+`"}}`)
+		listener := apiTestListen(t, api, "kip")
+
+		if status, data := apiJSON(t, h, "POST", "/api/reply-cards/"+cardID+"/expire", owner, `{}`); status != 200 {
+			t.Fatalf("want 200, got %d (%v)", status, data)
+		}
+		listener.wantFrames(apiTestAboutCardFrame(cardID, "kip", "expired", "owner", "kip"), map[string]any{
+			"seq": apiAnyNumber, "topic": "task", "op": "patch",
+			"data": map[string]any{
+				"entity": "task", "key": "owner::T-1", "epoch": apiAnyNumber, "deleted": false,
+				"payload": map[string]any{"id": "T-1", "priority": "mid", "status": "in_progress"},
+			},
+			"ts": apiAnyNumber, "trigger": "owner",
+		})
+		apiTestWantStepStatuses(t, d, "T-1", "in_progress", "pending")
+	})
+
 	t.Run("an admin agent retires a card it did not open", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		agent := apiTestAgentToken(t, api, apiTestPlainAgentID, "")
@@ -3515,6 +3536,34 @@ func TestHandleSnoozeReplyCardApiReplyCardsCardIdSnoozePut(t *testing.T) {
 		_, card := apiJSON(t, h, "GET", "/api/reply-cards/"+cardID, owner, "")
 		apiWantValue(t, "card.status", card["status"], "answered")
 		apiWantValue(t, "card.snoozed_until_ts", card["snoozed_until_ts"], nil)
+	})
+
+	t.Run("a card answered while the snooze is on its way answers 409", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		agent := apiTestAgentToken(t, api, apiTestPlainAgentID, "")
+		cardID := openCard(t, h, agent)
+		var status int
+		var data map[string]any
+		done := make(chan struct{})
+		if err := d.inTx(func(tx *writeTx) error {
+			queued := windowQueuedSoFar(d)
+			go func() {
+				defer close(done)
+				status, data = apiJSON(t, h, "PUT", "/api/reply-cards/"+cardID+"/snooze", owner, apiTestSnoozeBody(apiTestNow()+3600))
+			}()
+			windowAwaitQueued(t, d, queued)
+			_, err := tx.Exec(`UPDATE reply_card SET status = 'answered' WHERE id = ?`, cardID)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		<-done
+		if status != 409 {
+			t.Fatalf("want 409, got %d (%v)", status, data)
+		}
+		apiWantError(t, data, "conflict",
+			"reply card '"+cardID+"' is already answered — only a waiting card can be snoozed")
+		wantNotSnoozed(t, h, owner, cardID)
 	})
 
 	t.Run("an expired card answers 409, even to an unsnooze", func(t *testing.T) {
