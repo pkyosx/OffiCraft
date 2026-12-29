@@ -9,6 +9,7 @@ import {
   ReplyCardWaitingBody,
 } from "./ReplyCardBody";
 import type { OutsourceWorkerView, ReplyCard, ReplyCardAnswerInput } from "../api/adapter";
+import { ApiError } from "../api/errors";
 import {
   getChatAttachError,
   getChatDraft,
@@ -18,7 +19,7 @@ import {
   setChatAttachError,
 } from "../lib/chatDraftStore";
 import { resetOutgoing } from "../lib/outbox";
-import { hasRegisteredUnsavedWork } from "../lib/unsavedInput";
+import { hasRegisteredUnsavedWork, hasUnsentInput } from "../lib/unsavedInput";
 import { api } from "../api";
 
 beforeEach(() => {
@@ -459,5 +460,182 @@ describe("ReplyCardAnsweredBody", () => {
     fireEvent.click(answered.getByText("查看當初選項"));
     fireEvent.click(answered.getByText("重新決定"));
     expect(answered.input()?.value).toBe("");
+  });
+});
+
+describe("the picked options", () => {
+  const OPTIONS = ["走海運", "走空運", "先擱著"].map((text, i) => ({ text, aiPick: i === 1 }));
+  type Kind = ReplyCard["selectMode"];
+  type Rendered = ReturnType<typeof render>;
+
+  const openRedecide = (u: Rendered) => {
+    fireEvent.click(u.getByText("查看當初選項"));
+    fireEvent.click(u.getByText("重新決定"));
+  };
+  const modes = {
+    "a first answer": {
+      card: (selectMode: Kind) => mkCard({ selectMode, options: OPTIONS }),
+      show: renderWaiting,
+      open: () => {},
+    },
+    重新決定: {
+      card: (selectMode: Kind) =>
+        answeredCard({
+          selectMode,
+          options: OPTIONS,
+          answer: { optionIdxs: [0], text: "", attachments: [], replyExcerpt: "" },
+        }),
+      show: renderAnswered,
+      open: openRedecide,
+    },
+  };
+
+  const chips = (u: Rendered) => u.queryAllByTestId("reply-option");
+  const picked = (u: Rendered) => chips(u).flatMap((o, i) => (o.dataset.selected === "true" ? [i] : []));
+  const type = (u: Rendered, value: string) =>
+    fireEvent.change(u.container.querySelector(".chat__input")!, { target: { value } });
+  const send = (u: Rendered) => fireEvent.click(u.container.querySelector(".chat__send")!);
+
+  it.each([
+    ["a first answer", "single", [], [2]],
+    ["a first answer", "multi", [1], [1, 2]],
+    ["重新決定", "single", [], [2]],
+    ["重新決定", "multi", [0], [0, 2]],
+  ] as const)(
+    "%s on a %s card comes back with its picks and words after a page switch, sends both and leaves no draft",
+    async (mode, kind, before, after) => {
+      const { card, show, open } = modes[mode];
+      const onAnswer = vi.fn<(input: ReplyCardAnswerInput) => Promise<void>>().mockResolvedValue();
+      const first = show(card(kind), onAnswer);
+      open(first);
+      expect(picked(first)).toEqual(before);
+      fireEvent.click(chips(first)[2]);
+      type(first, "週五前");
+      first.unmount();
+
+      const second = show(card(kind), onAnswer);
+      expect(picked(second)).toEqual(after);
+      expect((second.container.querySelector(".chat__input") as HTMLTextAreaElement).value).toBe("週五前");
+      send(second);
+      await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(1));
+      expect(onAnswer).toHaveBeenCalledWith({ optionIdxs: after, text: "週五前", attachments: [] });
+      await waitFor(() => expect(hasUnsentInput()).toBe(false));
+    },
+  );
+
+  it.each([
+    ["a first answer", "multi", 1],
+    ["重新決定", "multi", 0],
+  ] as const)(
+    "%s on a %s card whose only pick was taken back comes back with none, and a failed send returns to none",
+    async (mode, kind, preset) => {
+      const { card, show, open } = modes[mode];
+      const onAnswer = vi
+        .fn<(input: ReplyCardAnswerInput) => Promise<void>>()
+        .mockRejectedValue(new Error("offline"));
+      const first = show(card(kind), onAnswer);
+      open(first);
+      fireEvent.click(chips(first)[preset]);
+      first.unmount();
+
+      const second = show(card(kind), onAnswer);
+      expect(chips(second)).toHaveLength(3);
+      expect(picked(second)).toEqual([]);
+      type(second, "都不要");
+      send(second);
+      await waitFor(() => expect(second.outgoing()!.dataset.state).toBe("failed"));
+      expect(onAnswer).toHaveBeenCalledWith({ text: "都不要", attachments: [] });
+      openRedecide(second);
+      expect(picked(second)).toEqual([]);
+    },
+  );
+
+  it.each(["a first answer", "重新決定"] as const)(
+    "%s that failed comes back with its picks, which then outlast a page switch",
+    async (mode) => {
+      const { card, show, open } = modes[mode];
+      const first = show(card("multi"), () => Promise.reject(new Error("offline")));
+      open(first);
+      fireEvent.click(chips(first)[2]);
+      const sent = picked(first);
+      expect(sent).toHaveLength(2);
+      send(first);
+      await waitFor(() => expect(first.outgoing()!.dataset.state).toBe("failed"));
+      openRedecide(first);
+      expect(picked(first)).toEqual(sent);
+      first.unmount();
+      expect(picked(show(card("multi")))).toEqual(sent);
+    },
+  );
+
+  it("重新決定 on a single card that failed with the standing option picked again comes back with it", async () => {
+    const u = renderAnswered(modes.重新決定.card("single"), () => Promise.reject(new Error("offline")));
+    openRedecide(u);
+    fireEvent.click(chips(u)[0]);
+    type(u, "週五前");
+    send(u);
+    await waitFor(() => expect(u.outgoing()!.dataset.state).toBe("failed"));
+    openRedecide(u);
+    expect(picked(u)).toEqual([0]);
+  });
+
+  it.each(["a first answer", "重新決定"] as const)(
+    "%s put back to what it started with leaves nothing that holds off a reload",
+    (mode) => {
+      const { card, show, open } = modes[mode];
+      const u = show(card("single"));
+      open(u);
+      const start = picked(u);
+      fireEvent.click(chips(u)[2]);
+      expect(hasUnsentInput()).toBe(true);
+      fireEvent.click(chips(u)[start[0] ?? 2]);
+      expect(picked(u)).toEqual(start);
+      expect(hasUnsentInput()).toBe(false);
+    },
+  );
+
+  it("收合選項 keeps the picks of 重新決定, and 取消 drops them", () => {
+    const u = renderAnswered(modes.重新決定.card("multi"));
+    openRedecide(u);
+    fireEvent.click(chips(u)[2]);
+    fireEvent.click(u.getByText("收合選項"));
+    fireEvent.click(u.getByText("查看當初選項"));
+    expect(u.input()).not.toBeNull();
+    expect(picked(u)).toEqual([0, 2]);
+
+    fireEvent.click(u.getByText("取消"));
+    expect(hasUnsentInput()).toBe(false);
+    fireEvent.click(u.getByText("重新決定"));
+    expect(picked(u)).toEqual([0]);
+  });
+
+  it("an answer refused because the card is settled leaves nothing behind", async () => {
+    const u = renderWaiting(modes["a first answer"].card("multi"), () =>
+      Promise.reject(new ApiError("settled", 409, "conflict", "settled")),
+    );
+    fireEvent.click(chips(u)[2]);
+    send(u);
+    await waitFor(() => expect(u.outgoing()).toBeNull());
+    expect(hasUnsentInput()).toBe(false);
+  });
+
+  it.each([
+    ["answered", () => renderAnswered(modes.重新決定.card("multi"))],
+    [
+      "expired",
+      () =>
+        render(
+          <I18nProvider>
+            <ReplyCardExpiredBody card={mkCard({ status: "expired" })} />
+          </I18nProvider>,
+        ),
+    ],
+  ])("a card found %s elsewhere drops the unsent picks and words", (_, showSettled) => {
+    const u = renderWaiting(modes["a first answer"].card("multi"));
+    fireEvent.click(chips(u)[2]);
+    type(u, "週五前");
+    u.unmount();
+    showSettled();
+    expect(hasUnsentInput()).toBe(false);
   });
 });

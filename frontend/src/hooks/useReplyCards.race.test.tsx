@@ -55,6 +55,13 @@ vi.mock("../api", () => ({
 }));
 
 import { ReplyCardsProvider, useReplyCards, useReplyCardWaitingCount } from "./useReplyCards";
+import {
+  getChatDraft,
+  replyCardAnswerDraftKey,
+  replyCardReanswerDraftKey,
+  saveChatDraftText,
+} from "../lib/chatDraftStore";
+import { getOutgoing, resetOutgoing, sendOutgoing } from "../lib/outbox";
 
 function card(id: string, snoozedUntilTs: number | null = null): ReplyCard {
   return {
@@ -183,6 +190,63 @@ describe("useReplyCards state race (T-e862)", () => {
       expect(screen.getByTestId("list-ids").textContent).toBe("A,B")
     );
     expect(screen.getByTestId("list-len").textContent).toBe("2");
+  });
+
+  it("drops the unsent answer of a card that no longer waits, and keeps every other draft", async () => {
+    h.listReplyCards.mockResolvedValue([card("A"), card("B", 9_999_999_999)]);
+    renderProvider();
+    await waitFor(() => expect(screen.getByTestId("list-ids").textContent).toBe("A"));
+    const kept = [replyCardAnswerDraftKey("B"), replyCardReanswerDraftKey("A"), "task-message:t-1", "mira"];
+    for (const key of [replyCardAnswerDraftKey("A"), ...kept]) saveChatDraftText(key, "打到一半");
+
+    h.listReplyCards.mockResolvedValue([card("B", 9_999_999_999)]);
+    emit("reply_card");
+    await waitFor(() => expect(screen.getByTestId("list-ids").textContent).toBe(""));
+
+    expect(getChatDraft(replyCardAnswerDraftKey("A"))).toBeUndefined();
+    expect(kept.map((key) => getChatDraft(key)?.text)).toEqual(kept.map(() => "打到一半"));
+  });
+
+  it("keeps the unsent answer of a card that only an outdated read leaves out", async () => {
+    const calls: Array<ReturnType<typeof deferred<ReplyCard[]>>> = [];
+    h.listReplyCards.mockImplementation(() => {
+      const d = deferred<ReplyCard[]>();
+      calls.push(d);
+      return d.promise;
+    });
+    renderProvider();
+    await waitFor(() => expect(calls.length).toBe(1));
+    await act(async () => calls[0].resolve([]));
+    emit("reply_card");
+    await waitFor(() => expect(calls.length).toBe(2));
+    emit("reply_card");
+    await waitFor(() => expect(calls.length).toBe(3));
+    await act(async () => calls[2].resolve([card("A")]));
+    saveChatDraftText(replyCardAnswerDraftKey("A"), "打到一半");
+    await act(async () => calls[1].resolve([]));
+    expect(screen.getByTestId("list-ids").textContent).toBe("A");
+    expect(getChatDraft(replyCardAnswerDraftKey("A"))?.text).toBe("打到一半");
+  });
+
+  it("drops the failed answer of a card that no longer waits, and keeps one on its way and every other failed message", async () => {
+    resetOutgoing();
+    h.listReplyCards.mockResolvedValue([card("A"), card("B"), card("C")]);
+    renderProvider();
+    await waitFor(() => expect(screen.getByTestId("list-ids").textContent).toBe("A,B,C"));
+    const queue = (slot: string, deliver: () => Promise<void>) =>
+      sendOutgoing(slot, { text: "答覆", files: [], payload: null }, { deliver });
+    const failed = [replyCardAnswerDraftKey("A"), replyCardAnswerDraftKey("B"), replyCardReanswerDraftKey("A"), "mira"];
+    for (const slot of failed) queue(slot, () => Promise.reject(new Error("offline")));
+    queue(replyCardAnswerDraftKey("C"), () => new Promise<void>(() => {}));
+    await waitFor(() => expect(failed.map((s) => getOutgoing(s)[0]?.state)).toEqual(failed.map(() => "failed")));
+
+    h.listReplyCards.mockResolvedValue([card("B")]);
+    emit("reply_card");
+    await waitFor(() => expect(screen.getByTestId("list-ids").textContent).toBe("B"));
+
+    expect(failed.map((s) => getOutgoing(s).length)).toEqual([0, 1, 1, 1]);
+    expect(getOutgoing(replyCardAnswerDraftKey("C"))[0]?.state).toBe("sending");
+    resetOutgoing();
   });
 
   it("the badge count always equals the rendered list length (same source)", async () => {

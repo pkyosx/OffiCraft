@@ -32,6 +32,7 @@ import {
   getChatAttachError,
   hasAnyChatDraft,
   resetChatDrafts,
+  saveChatDraftPicks,
   saveChatDraftQuote,
   saveChatDraftText,
   setChatAttachError,
@@ -94,6 +95,24 @@ describe("chatDraftStore", () => {
     updateChatDraftAttachments(A, () => []);
     saveChatDraftQuote(A, "");
     expect(getChatDraft(A)).toBeUndefined();
+    expect(hasAnyChatDraft()).toBe(false);
+  });
+
+  it("keeps the picked options across text, attachment and quote writes; none picked is a draft, unchanged is not", () => {
+    saveChatDraftPicks(A, [1]);
+    saveChatDraftText(A, "回覆");
+    updateChatDraftAttachments(A, () => [{ key: "pa-1" } as never]);
+    saveChatDraftQuote(A, "引用");
+    expect(getChatDraft(A)).toEqual({ text: "回覆", attachments: [{ key: "pa-1" }], quote: "引用", optionIdxs: [1] });
+
+    saveChatDraftPicks(A, []);
+    saveChatDraftText(A, "");
+    updateChatDraftAttachments(A, () => []);
+    saveChatDraftQuote(A, "");
+    expect(getChatDraft(A)).toEqual({ text: "", attachments: [], optionIdxs: [] });
+    expect(hasAnyChatDraft()).toBe(true);
+
+    saveChatDraftPicks(A, undefined);
     expect(hasAnyChatDraft()).toBe(false);
   });
 
