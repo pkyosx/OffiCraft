@@ -113,6 +113,46 @@ func TestOpenAttachmentStore(t *testing.T) {
 		}
 	})
 
+	t.Run("a new station's file has the schema of attachment_schema.sql and nothing more", func(t *testing.T) {
+		schemaOf := func(db interface {
+			Query(string, ...any) (*sql.Rows, error)
+		}) (all []string) {
+			rows, err := db.Query(`SELECT type || ' ' || name || ' ' || COALESCE(sql, '') FROM sqlite_master ORDER BY 1`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var one string
+				if err := rows.Scan(&one); err != nil {
+					t.Fatal(err)
+				}
+				all = append(all, one)
+			}
+			return all
+		}
+		written, err := os.ReadFile("attachment_schema.sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		plainPath := filepath.Join(t.TempDir(), "plain.db")
+		plain, err := openSQLiteDSN(plainPath, sqliteWriteDSN(plainPath))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer plain.Close()
+		if _, err := plain.Exec(string(written)); err != nil {
+			t.Fatal(err)
+		}
+		d, _ := attTestNew(t)
+		if err := d.attachments.unavailable; err != nil {
+			t.Fatal(err)
+		}
+		if got, want := schemaOf(d.attachments.r), schemaOf(plain); len(want) == 0 || !reflect.DeepEqual(got, want) {
+			t.Fatalf("want %q\ngot %q", want, got)
+		}
+	})
+
 	t.Run("a missing file is reported, not replaced, and works again once put back", func(t *testing.T) {
 		d, path := attTestNew(t)
 		if err := d.PutChatAttachment(stored); err != nil {

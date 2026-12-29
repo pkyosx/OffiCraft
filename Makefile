@@ -113,6 +113,7 @@ REGEN_PAIR_GATE = $(P) \
   lint-shadow-claim lint-user-operation-contract \
   lint-conformance-blackbox lint-ts lint-css-tokens lint-css-token-roles \
   lint-async-landing lint-chat-area-key lint-native-title lint-chat-pushdown \
+  lint-attachment-schema \
   lint-ci-round \
   build-embed-assets build-go build-frontend-deps \
   test-e2e-isolation-guard test-bin-guards test-go test-system-interaction-examples \
@@ -458,6 +459,15 @@ lint-chat-pushdown:
 	@$(P) \
 	echo "[lint-chat-pushdown] the chat page stays pushed down; unread counting has one entry point"; \
 	python3 bin/chat-pushdown-guard.py; \
+	$(DONE)
+
+# The attachment database's schema never changes: no backup holds that file. The
+# baseline is git history, so the lane running this needs `fetch-depth: 0`.
+lint-attachment-schema:
+	@$(P) \
+	echo "[lint-attachment-schema] the attachment database's schema is the one it was first committed with"; \
+	python3 bin/attachment-schema-guard.py; \
+	python3 bin/tests/attachment-schema-guard-selftest.py; \
 	$(DONE)
 
 # The round list and the Makefile must name the same checks (T-127), asserted as

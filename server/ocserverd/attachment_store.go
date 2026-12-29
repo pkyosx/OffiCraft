@@ -18,6 +18,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
+	_ "embed"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -73,44 +74,13 @@ func attachmentStoreDSN(path string) string {
 }
 
 // Content is a table of its own, so that reading sizes and dates never walks
-// through the bytes.
-const attachmentStoreSchema = `
-CREATE TABLE IF NOT EXISTS meta (
-    key   TEXT PRIMARY KEY,
-    value TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS attachment (
-    id           TEXT PRIMARY KEY,
-    mime         TEXT NOT NULL,
-    filename     TEXT,
-    size         INTEGER NOT NULL,
-    sha256       TEXT NOT NULL,
-    created_ts   REAL,
-    last_used_ts REAL,
-    deleted_ts   REAL
-);
-CREATE INDEX IF NOT EXISTS idx_attachment_deleted ON attachment(deleted_ts) WHERE deleted_ts IS NOT NULL;
-CREATE TABLE IF NOT EXISTS attachment_content (
-    id   TEXT PRIMARY KEY,
-    data BLOB NOT NULL
-);
-CREATE TABLE IF NOT EXISTS attachment_deletion (
-    id           TEXT PRIMARY KEY,
-    mime         TEXT NOT NULL,
-    filename     TEXT,
-    size         INTEGER NOT NULL,
-    sha256       TEXT NOT NULL,
-    created_ts   REAL,
-    last_used_ts REAL,
-    deleted_by   TEXT NOT NULL,
-    deleted_ts   REAL NOT NULL,
-    purged_ts    REAL
-);
-CREATE INDEX IF NOT EXISTS idx_attachment_deletion_unpurged ON attachment_deletion(deleted_ts) WHERE purged_ts IS NULL;
-CREATE TABLE IF NOT EXISTS attachment_deletion_content (
-    id   TEXT PRIMARY KEY,
-    data BLOB NOT NULL
-);`
+// through the bytes. This schema never changes (owner ruling): no backup holds
+// this file, and IF NOT EXISTS would give a changed table to new stations only.
+// What an attachment needs to remember next goes in the main database.
+// bin/attachment-schema-guard.py holds this.
+//
+//go:embed attachment_schema.sql
+var attachmentStoreSchema string
 
 // openAttachmentStore never fails the station: without its attachments it still
 // has every conversation and task. What is wrong is in store.unavailable.
