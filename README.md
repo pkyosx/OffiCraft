@@ -20,6 +20,7 @@ Works with **Claude Code** and **Codex**, on **macOS**, **Windows**, and **Linux
 - **[Review work together](https://www.youtube.com/watch?v=6c5Atk3CYKA&list=PLFWOM66Q2vTM)**: See what changed, comment on it, and send it back.
 - **[Keep your office safe](https://www.youtube.com/watch?v=Y_kSieAHeIY&list=PLFWOM66Q2vTM)**: Decide who can get in, and keep your keys out of chat.
 - **[Make it yours](https://www.youtube.com/watch?v=WlRFmfvaxdI&list=PLFWOM66Q2vTM)**: See how much your team is using, and ask Mira to design a look of your own.
+- **[Talk to your team by voice](https://www.youtube.com/watch?v=e4si40RUKXU&list=PLFWOM66Q2vTM)**: Connect any AI agent that supports MCP with OAuth sign-in (the video uses Claude), then hand off work and answer reply cards just by talking.
 
 ## Before you install
 
