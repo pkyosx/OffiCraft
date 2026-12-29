@@ -21,10 +21,11 @@ type DAL struct {
 	// attachments is unavailable until useAttachments: the host subcommands
 	// never open that file.
 	attachments *attachmentStore
+	thumbnails  *thumbnailMaker
 }
 
 func newDAL(w *writePool, r *readPool) *DAL {
-	d := &DAL{wdb: w, rdb: r}
+	d := &DAL{wdb: w, rdb: r, thumbnails: newThumbnailMaker()}
 	d.useAttachments(&attachmentStore{unavailable: errAttachmentStoreUnavailable})
 	return d
 }

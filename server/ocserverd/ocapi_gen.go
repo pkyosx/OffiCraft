@@ -929,6 +929,21 @@ func (e WebhookEndpointDTOPlatform) Valid() bool {
 	}
 }
 
+// Defines values for HandleGetChatAttachmentApiChatAttachmentAttachmentIdGetParamsSize.
+const (
+	Thumbnail HandleGetChatAttachmentApiChatAttachmentAttachmentIdGetParamsSize = "thumbnail"
+)
+
+// Valid indicates whether the value is a known member of the HandleGetChatAttachmentApiChatAttachmentAttachmentIdGetParamsSize enum.
+func (e HandleGetChatAttachmentApiChatAttachmentAttachmentIdGetParamsSize) Valid() bool {
+	switch e {
+	case Thumbnail:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HandleDeleteMemberAvatarApiMembersMemberIdAvatarDeleteParamsState.
 const (
 	HandleDeleteMemberAvatarApiMembersMemberIdAvatarDeleteParamsStateBusy    HandleDeleteMemberAvatarApiMembersMemberIdAvatarDeleteParamsState = "busy"
@@ -6671,6 +6686,15 @@ type HandleListChatApiChatGetParams struct {
 	ExcludeInterAgent *string `form:"exclude_inter_agent,omitempty" json:"exclude_inter_agent,omitempty"`
 }
 
+// HandleGetChatAttachmentApiChatAttachmentAttachmentIdGetParams defines parameters for HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet.
+type HandleGetChatAttachmentApiChatAttachmentAttachmentIdGetParams struct {
+	// Size ``thumbnail`` answers a small square picture for lists instead of the blob. See THUMBNAIL above.
+	Size *HandleGetChatAttachmentApiChatAttachmentAttachmentIdGetParamsSize `form:"size,omitempty" json:"size,omitempty"`
+}
+
+// HandleGetChatAttachmentApiChatAttachmentAttachmentIdGetParamsSize defines parameters for HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet.
+type HandleGetChatAttachmentApiChatAttachmentAttachmentIdGetParamsSize string
+
 // HandleListChatAttachmentsApiChatAttachmentsGetParams defines parameters for HandleListChatAttachmentsApiChatAttachmentsGet.
 type HandleListChatAttachmentsApiChatAttachmentsGetParams struct {
 	With *string `form:"with,omitempty" json:"with,omitempty"`
@@ -7613,7 +7637,7 @@ type ServerInterface interface {
 	HandlePostChatApiChatPost(w http.ResponseWriter, r *http.Request)
 	// Serve a chat attachment blob (owner-gated; raw bytes + stored mime).
 	// (GET /api/chat/attachment/{attachment_id})
-	HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(w http.ResponseWriter, r *http.Request, attachmentId string)
+	HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(w http.ResponseWriter, r *http.Request, attachmentId string, params HandleGetChatAttachmentApiChatAttachmentAttachmentIdGetParams)
 	// List every attachment of a member's conversations (?with=<member_id>; flattened, sender-labelled, newest→oldest).
 	// (GET /api/chat/attachments)
 	HandleListChatAttachmentsApiChatAttachmentsGet(w http.ResponseWriter, r *http.Request, params HandleListChatAttachmentsApiChatAttachmentsGetParams)
@@ -9453,8 +9477,24 @@ func (siw *ServerInterfaceWrapper) HandleGetChatAttachmentApiChatAttachmentAttac
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params HandleGetChatAttachmentApiChatAttachmentAttachmentIdGetParams
+
+	// ------------- Optional query parameter "size" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "size", r.URL.Query(), &params.Size, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "size"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "size", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(w, r, attachmentId)
+		siw.Handler.HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(w, r, attachmentId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {

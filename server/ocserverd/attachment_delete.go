@@ -111,12 +111,12 @@ type attachmentFile struct {
 	legacy bool
 }
 
-// attachmentFilesOn leaves out unknown and deleted ids. It asks the main
+// attachmentFilesOn leaves out unknown and deleted ids, and thumbnails. It asks the main
 // database first: the mover copies a file before it removes it there, so one it
 // moves meanwhile is still found.
 func attachmentFilesOn(main, att sqlQuerier, ids []string) (map[string]attachmentFile, error) {
 	files := map[string]attachmentFile{}
-	list, err := jsonList(ids)
+	list, err := jsonList(slices.DeleteFunc(slices.Clone(ids), isThumbnailID))
 	if err != nil {
 		return nil, err
 	}
@@ -291,6 +291,9 @@ func moveAttachmentToDeleted(tx, att *writeTx, id string, legacy bool, by string
 		(id, mime, filename, size, sha256, created_ts, last_used_ts, deleted_by, deleted_ts)
 		SELECT id, mime, filename, size, sha256, created_ts, last_used_ts, ?, ? FROM attachment WHERE id = ?`,
 		by, now, id); err != nil {
+		return err
+	}
+	if err := deleteThumbnailsOn(att, id); err != nil {
 		return err
 	}
 	return execEach(att, id,

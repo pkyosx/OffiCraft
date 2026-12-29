@@ -932,7 +932,7 @@ export interface paths {
          *     several ranges are one ``206`` ``multipart/byteranges`` body, or the whole blob
          *     at ``200`` when together they cover more than the blob; a range past the
          *     end, or one that does not parse, is ``416`` with ``Content-Range: bytes *\/<size>``.
-         *     A blob carries no ``ETag`` or ``Last-Modified``, so ``If-Range`` never matches
+         *     A whole blob carries no ``ETag`` or ``Last-Modified``, so ``If-Range`` never matches
          *     and is answered with the whole blob. A ``<video>`` seeks through ranges, and
          *     Safari will not play one without them.
          *
@@ -940,6 +940,16 @@ export interface paths {
          *     private, max-age=31536000, immutable`` — replacing an avatar mints a new id,
          *     so the bytes behind one never change. Every other blob carries no
          *     ``Cache-Control``.
+         *
+         *     THUMBNAIL: ``?size=thumbnail`` answers the middle square of an image, at most
+         *     132 pixels wide, upright, as ``image/jpeg``, or ``image/png`` when it is
+         *     transparent; an animated GIF gives its first frame. When no thumbnail can be made
+         *     (not an image, a format other than PNG, JPEG or GIF, a file that does not decode,
+         *     or one that takes too much memory to decode) the answer is the blob itself, as
+         *     without ``size``. The credentials are the same as for the blob, and a deleted
+         *     attachment is the same 404. Either way the answer carries ``Cache-Control:
+         *     private, no-cache``, a thumbnail also an ``ETag``, and reading it does not count
+         *     as using the attachment. Any other ``size`` is a 422.
          *
          *     SECURITY: every response carries ``Content-Security-Policy: sandbox`` and
          *     ``X-Content-Type-Options: nosniff``. An inline ``text/html`` blob, or an
@@ -17703,7 +17713,10 @@ export interface operations {
     };
     handle_get_chat_attachment_api_chat_attachment__attachment_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description ``thumbnail`` answers a small square picture for lists instead of the blob. See THUMBNAIL above. */
+                size?: "thumbnail";
+            };
             header?: never;
             path: {
                 attachment_id: string;

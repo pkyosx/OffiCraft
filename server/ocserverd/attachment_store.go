@@ -214,6 +214,9 @@ func storeAttachment(att *writeTx, a ChatAttachment, createdTS *float64) error {
 // the mover would remove its only copy without the grace period. One a person
 // deleted already has its own grace period and only loses the copy there.
 func deleteChatAttachmentOn(tx *writeTx, id string) (deleted bool, err error) {
+	if isThumbnailID(id) {
+		return false, nil
+	}
 	err = tx.onAttachments(func(att *writeTx) error {
 		if recorded, err := attachmentDeletionRecordedOn(att, id); err != nil {
 			return err
@@ -232,6 +235,9 @@ func deleteChatAttachmentOn(tx *writeTx, id string) (deleted bool, err error) {
 			if err := storeAttachment(att, *a, nil); err != nil {
 				return err
 			}
+		}
+		if err := deleteThumbnailsOn(att, id); err != nil {
+			return err
 		}
 		res, err := att.Exec(`UPDATE attachment SET deleted_ts = ? WHERE id = ? AND deleted_ts IS NULL`, nowSecs(), id)
 		if err != nil {
@@ -294,10 +300,14 @@ func (s *attachmentStore) state(id string) (*storedAttachmentState, error) {
 }
 
 // readAttachment runs fromStore for an attachment in its own file and fromMain
-// for one that has not been moved yet; a deleted or unknown one runs neither.
+// for one that has not been moved yet; a deleted or unknown one runs neither,
+// and nor does a thumbnail.
 // The store is asked again when both miss: the mover may have taken the row out
 // of the main database between the two reads.
 func (d *DAL) readAttachment(id string, fromStore func(s *attachmentStore, st storedAttachmentState) error, fromMain func() (bool, error)) error {
+	if isThumbnailID(id) {
+		return nil
+	}
 	s := d.attachments
 	if s.unavailable != nil {
 		return s.unavailable

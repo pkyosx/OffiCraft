@@ -179,7 +179,7 @@ describe("ChatGalleryPanel", () => {
     expect(container.textContent).not.toContain("shot.png");
   });
 
-  it("defers every thumbnail's fetch instead of requesting the whole tab at once", async () => {
+  it("shows small thumbnails, each fetched only when the browser needs it", async () => {
     galleryRows = Array.from({ length: 30 }, (_, i) =>
       row(`img${i}`, "image/png", "owner", "", 1000 - i, `shot-${i}.png`),
     );
@@ -195,6 +195,7 @@ describe("ChatGalleryPanel", () => {
     expect(thumbs.every((img) => img.getAttribute("loading") === "lazy")).toBe(
       true,
     );
+    expect(thumbs[0].getAttribute("src")).toBe("/api/chat/attachment/img0?size=thumbnail");
   });
 
   it("opens every stored attachment in the shared modal", async () => {
@@ -227,7 +228,10 @@ describe("ChatGalleryPanel", () => {
     fireEvent.click(screen.getByRole("tab", { name: "圖片" }));
     await waitFor(() => expect(itemsIn(container).length).toBe(1));
     fireEvent.click(itemsIn(container)[0]);
-    expect(await screen.findByRole("dialog", { name: "img.png" })).toBeTruthy();
+    const viewer = await screen.findByRole("dialog", { name: "img.png" });
+    expect(viewer.querySelector("img")?.getAttribute("src")).toBe(
+      "/api/chat/attachment/a1",
+    );
   });
 
   it("opens PDF and binaries only from their row, not a duplicate share button", async () => {
