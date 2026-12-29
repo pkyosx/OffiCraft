@@ -374,8 +374,12 @@
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s;
 }
-.reply-option:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
+/* Not on a touch screen: the last tapped option stays :hover there, so one that
+ * was taken back would still look picked. */
+@media (hover: hover) {
+  .reply-option:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
+  }
 }
 /* The AI pick carries NO colour of its own — owner 2026-08-31: 「AI建議的都不要
    特別標顏色好了，右邊已經有label了，現在的顏色就只用在使用者選的時候」. It used
@@ -501,9 +505,11 @@
   white-space: nowrap;
   transition: color 0.15s, border-color 0.15s;
 }
-.reply-card__selaction:hover {
-  color: var(--color-text);
-  border-color: var(--color-indigo);
+@media (hover: hover) {
+  .reply-card__selaction:hover {
+    color: var(--color-text);
+    border-color: var(--color-indigo);
+  }
 }
 
 /* ── tags (AI 建議 / 你選的 / 目前) ── */

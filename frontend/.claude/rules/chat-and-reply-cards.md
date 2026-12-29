@@ -224,6 +224,12 @@ parity 的 roll-call 不列卡片內部欄位。守著這一切的只有
 class 名 `.reply-tag--ai` / `.reply-option--ai` **不要改**:`ReplyCardBody` 的 AI 建議標籤與
 `reply-multi-select.ct.spec.tsx` 都用這個名字找它。
 
+選項與「全選／清除」的 hover 外框（`.reply-option:hover`、`.reply-card__selaction:hover`）只寫在 `@media (hover: hover)` 裡：觸控螢幕上最後點的那一個會一直是
+`:hover`，取消選取後會像還選著。CT `reply-multi-select` 用觸控與滑鼠在 390／1280
+各量一次，等顏色轉場結束才讀。還沒送出的檔案標籤
+（`.chat__preview-file`）最寬 260px，也不超過所在的欄；任務步驟裡的卡在手機上比 260px 窄，CT
+`taskcard-reply-card-narrow` 用長檔名在 320／360／390／1440 量大小與移除鈕都在卡內並點得到、迴紋針不被擠小。
+
 `GET /api/reply-cards` 只回一種形狀 —— 輕量列（`ReplyCardRow`），`?view=full` 已經移除（owner 2026-09-07）。**pane 的卡預設收合，點開才打單張 `getReplyCard`**，跟聊天串內嵌卡（`ChatReplyCard`）同一套做法；再點一次會收合，收合會把讀回來的卡丟掉，所以重開是一次新的讀。🔴 **例外已經沒有了**：待回覆第一張自己打開那套（`autoOpenOffRef`）被 owner 2026-09-11「預設全部折疊」推翻，連同 `rc-cd351785b83d`／`rc-fa7e4c9bce42` 的行為一起刪掉；進頁面時**一支 `getReplyCard` 都不會發**，這件事由 `RepliesPage.id-filter.test.tsx` 的兩支「arrival must read no card at all」守著。今天仍會自己打開的只有**深連結指名的那一張**（`#replies/card/<id>`）——那是明確要求，不是預設。🔴 **折疊列＝卡自己的抬頭，不是另一套版面**（owner 2026-09-11「折疊起來那一列的內容不要另外設計」）：第一行（狀態圖示、自己的編號 chip、跳到原訊息、稍後再看、標為過期、複製整張卡片內容、`已等你 <時長>` 膠囊、展開箭頭），再來是發問者區塊、請示卡標題與 meta 列（卡有任務時的相關任務）。這些全部來自輕量列；點開只是在下面**補上問題內容**（body、附件、選項），抬頭不重畫、標題不重印。⚠️ **`跳到原訊息` 是例外**：輕量列沒有 `chatMessageId`（wire 的 `ReplyCardListItemDTO` 也沒有），所以那顆按鈕在還沒讀過的卡上是**按下去才讀**一次再導頁——不是 render 時讀。🔴 **卡頭沒有絕對時間**（owner 2026-09-11「我不想知道絕對時間 相對時間已經夠了」）：`data-testid="opened-at"` 這個節點不存在了，e2e `15_card_waited_time.spec.js` 反過來守它不可以回來；絕對時間只剩已回覆／已過期卡的 `已回覆／已過期 <時間>`。⚠️ **整張卡是開關**（`role="button"` ＋ `onCardToggleClick` 的互動過濾），做法照抄 `TaskCard`；卡內任何 button/a/input/`[role=button]` 的點擊都不翻卡。測試要點開卡就點 article 本身（`[data-reply-card-id][aria-expanded]`）。
 
 🔴 **抬頭上那一行「這個外包正在做哪張任務」是 WORKER 的，不是卡的**（T-196，owner `rc-dce285c5274c`：「我覺得只在 UI 上補上顯示就好 就像在 chat 那邊 使用者列表上 outsource worker 會顯示他在進行的工作是哪一個」）。它畫在發問者區塊（`PersonBlock`）名字下面那一行（`.reply-card__worker-task`，由 `ReplyCardBody` 的 `replyCardAskerTask` 產生，請示頁與任務步驟裡的卡共用），是同一張任務時（外包的任務＝卡的相關任務）只寫類型，不畫開任務的圖示、不重複編號與標題；否則名字後面有開任務的圖示，名字下面是類型（代號不是任務編號的外包沒有圖示，類型前面是任務編號 chip）、下一行標題（owner `rc-93fbe612094c` 拿掉「目前任務」），用的是辦公室左欄外包列**自己的元件**：`OpenTaskIcon`（→ `#tasks/<id>`）、`OutsourceTaskLine`（任務類型，需要時前面有可點的任務編號 chip）與 `CurrentTaskTitle`（真實標題、兩行截斷、hover 全文、沒有任務時的灰字空狀態）。**不要為這一面另寫一份**——那些元件的檔頭注解逐字寫著它們存在的理由就是「兩個 surface 不能漂移」，再加一份就是這個 repo 那個「同一件事在外包與正職各寫一份」的缺陷族。

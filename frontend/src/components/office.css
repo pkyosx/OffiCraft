@@ -2752,13 +2752,16 @@ button.chat__msg-file {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  max-width: 260px;
+  max-width: min(260px, 100%);
   padding: 8px 12px;
   border-radius: 10px;
   border: 1px solid color-mix(in srgb, var(--color-overlay) 6%, transparent);
   background: var(--color-card);
   color: var(--color-text);
   font-size: 12.5px;
+}
+.chat__preview-file > svg {
+  flex: none;
 }
 .chat__preview-file-name {
   overflow: hidden;
