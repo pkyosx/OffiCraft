@@ -96,3 +96,29 @@ for (const width of [320, 360, 390, 1440]) {
     });
   }
 }
+
+for (const width of [320, 360, 390, 1440]) {
+  test(`width ${width}: a file with a long name keeps its size and its remove button inside the card`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height: 1400 });
+    const cmp = await mount(<TaskCardReplyCardStory language="en" />);
+    await cmp.locator(".task-card__title").first().click();
+    const card = cmp.locator('[data-testid="task-reply-card"]');
+    await card.locator(".reply-card__summary").click();
+    await card.locator("input[type=file]").setInputFiles({
+      name: "the-minutes-of-the-meeting-about-the-new-office-2026-12-29.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("x".repeat(2048)),
+    });
+    const remove = card.locator(".chat__preview-remove");
+    await expect(remove).toBeVisible();
+    const right = (selector: string) => card.locator(selector).evaluate((el) => el.getBoundingClientRect().right);
+    const end = await right(".reply-composer");
+    for (const part of [".chat__preview-file", ".chat__preview-file-size", ".chat__preview-remove"]) {
+      expect.soft(await right(part), `[${width}px] ${part} inside the answer box's column`).toBeLessThanOrEqual(end + 0.5);
+    }
+    expect.soft((await card.locator(".chat__preview-file > svg").boundingBox())!.width, `[${width}px] the paperclip keeps its size`).toBe(15);
+    if (width === 1440) expect.soft((await card.locator(".chat__preview-file").boundingBox())!.width, "a long name stops at 260px where there is room").toBe(260);
+    await remove.click({ timeout: 3000 });
+    await expect(card.locator(".chat__preview-file")).toHaveCount(0);
+  });
+}

@@ -453,3 +453,37 @@ test("task-step card, 320px, labels wider than the card: the pair stacks, each b
   expect(g.clipped).toEqual([0, 0]);
   expect(g.pageOver).toBeLessThanOrEqual(0);
 });
+
+for (const touch of [true, false]) for (const width of [390, 1280]) {
+  test.describe(`${touch ? "touch screen" : "mouse"} ${width}px`, () => {
+    test.use({ hasTouch: touch, viewport: { width, height: 900 } });
+
+    test(`the outline of what was pressed last ${touch ? "does not stay" : "stays while the pointer is on it"}`, async ({ mount }) => {
+      const cmp = await mount(<ReplyMultiSelectStory />);
+      const press = (el: Locator) => (touch ? el.tap() : el.click());
+      // The colour fades: read it once the fade is over.
+      const outline = (el: Locator) =>
+        el.evaluate(async (node) => {
+          await Promise.all(node.getAnimations().map((a) => a.finished));
+          return getComputedStyle(node).borderColor;
+        });
+      const expectOutline = async (pressed: Locator, other: Locator, what: string) => {
+        const [now, plain] = [await outline(pressed), await outline(other)];
+        if (touch) expect(now, what).toBe(plain);
+        else expect(now, what).not.toBe(plain);
+      };
+
+      for (const kind of ["single", "multi"]) {
+        const options = cmp.getByTestId(`card-${kind}`).locator(".reply-option");
+        await press(options.nth(2));
+        await expect(options.nth(2)).toHaveAttribute("data-selected", "true");
+        await press(options.nth(2));
+        await expect(options.nth(2)).toHaveAttribute("data-selected", "false");
+        await expectOutline(options.nth(2), options.nth(0), `an option taken back, ${kind} card`);
+      }
+      const multi = cmp.getByTestId("card-multi");
+      await press(multi.getByTestId("reply-select-clear"));
+      await expectOutline(multi.getByTestId("reply-select-clear"), multi.getByTestId("reply-select-all"), "清除");
+    });
+  });
+}
