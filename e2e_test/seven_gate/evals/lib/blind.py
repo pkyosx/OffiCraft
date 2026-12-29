@@ -25,6 +25,11 @@ NEAR = 400 * SECONDS_A_DAY
 # Digits inside a word or a hash count as one only this close to it.
 VERY_NEAR = 2 * SECONDS_A_DAY
 EPOCH_DIGITS = (10, 13, 16, 19)  # seconds, milliseconds, microseconds, nanoseconds
+# A long fraction, or else the digits in group 1. File names also put a time after a number and a dot
+# (notes.tmp.4821.<time>), so only a decimal that stands alone is a fraction. The n of an escaped line
+# break before it is no letter of a name.
+FRACTION_OR_DIGITS = re.compile(
+    r"(?:(?<![A-Za-z0-9_./])(?<![A-Za-z0-9_]-)|(?<=\\[nrt]))\d{1,9}\.\d{10,}(?![A-Za-z0-9_/]|\.[A-Za-z0-9_])|(\d{10,})")
 
 NUMBER = re.compile(r"(?<![\d.])(\d{10,})(\.\d+)?")
 DATE = r"(?<!\d)(\d{4})([-/.年] ?)(\d{1,2})[-/.月] ?(\d{1,2})(?!\d)日?"
@@ -204,8 +209,8 @@ class Blinder:
                 for match in pattern.finditer(line):
                     if kind != "model" or not inside_random_token(line, match):
                         yield Leftover(number, kind, line[max(0, match.start() - 20):match.end() + 20])
-            for match in re.finditer(r"\d{10,}", line):
-                if any(abs(int(match[0][:10]) - run.start) < VERY_NEAR for run in runs):
+            for match in FRACTION_OR_DIGITS.finditer(line):
+                if match[1] and any(abs(int(match[1][:10]) - run.start) < VERY_NEAR for run in runs):
                     yield Leftover(number, "timestamp", line[max(0, match.start() - 20):match.end() + 20])
 
 
