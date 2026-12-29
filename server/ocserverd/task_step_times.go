@@ -13,19 +13,20 @@ type stepSpan struct {
 	markedDoneWithoutStart bool
 }
 
-// taskStepTimes answers every step's times by step id. A step that has not
-// started has no entry, so a lookup gives the zero stepTimes: both nil.
+// taskStepTimes answers every step's times by step id. A step without a recorded
+// start has no entry, so a lookup gives the zero stepTimes: both nil.
 func taskStepTimes(t Task, steps []TaskStep, now float64) map[string]stepTimes {
 	spans := startedStepSpans(t, steps, now)
 	out := map[string]stepTimes{}
 	for _, span := range spans {
-		waited := idleSecsBefore(span.start, spans, t.CreatedTS)
-		times := stepTimes{WaitedBeforeStartSecs: &waited}
-		if !span.markedDoneWithoutStart {
-			worked := max(0, span.end-span.start)
-			times.WorkedSecs = &worked
+		// The time before it was marked done may have been work on it, so calling
+		// that time idle would be a guess.
+		if span.markedDoneWithoutStart {
+			continue
 		}
-		out[span.stepID] = times
+		waited := idleSecsBefore(span.start, spans, t.CreatedTS)
+		worked := max(0, span.end-span.start)
+		out[span.stepID] = stepTimes{WaitedBeforeStartSecs: &waited, WorkedSecs: &worked}
 	}
 	return out
 }

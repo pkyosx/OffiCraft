@@ -176,6 +176,8 @@ const FONTS: [string, string][] = [
 
 type Box = { left: number; right: number; top: number; bottom: number; width: number; height: number };
 
+type TextBox = { text: string; box: Box; over: number };
+
 type StepGeometry = {
   id: string;
   inParallel: boolean;
@@ -187,6 +189,7 @@ type StepGeometry = {
   firstLine: Box;
   firstLineHeight: number;
   pills: { kind: string; text: string; box: Box; over: number }[];
+  noStart: TextBox | null;
   badge: Box | null;
   marker: Box;
   replyCard: Box | null;
@@ -197,6 +200,8 @@ type StepGeometry = {
 async function stepGeometry(cmp: any): Promise<{ card: Box; steps: StepGeometry[] }> {
   return cmp.locator(".task-timeline").evaluate((tl: HTMLElement) => {
     const box = (el: Element | null) => (el ? (el.getBoundingClientRect().toJSON() as Box) : null);
+    const textBox = (el: Element | null) =>
+      el && { text: el.textContent!, box: box(el)!, over: el.scrollWidth - el.clientWidth };
     const card = tl.closest(".task-card")!;
     return {
       card: box(card)!,
@@ -222,6 +227,7 @@ async function stepGeometry(cmp: any): Promise<{ card: Box; steps: StepGeometry[
             box: box(p)!,
             over: p.scrollWidth - p.clientWidth,
           })),
+          noStart: textBox(step.querySelector('[data-testid="step-no-start"]')),
           badge: box(step.querySelector('[data-testid="step-gate"]')),
           marker: box(row.querySelector('[data-testid="step-marker"]'))!,
           replyCard: box(step.querySelector('[data-testid="task-reply-card"]')),
@@ -272,15 +278,16 @@ async function stageGeometry(cmp: any): Promise<{ headerMarkers: number; label: 
 const overlaps = (a: Box, b: Box) =>
   a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
 
-/** The pills each step of the story draws, left to right. */
+/** The pills each step of the story draws, left to right; a gap reads "空檔 12m". */
 const STEP_PILLS: Record<string, [kind: string, text: string][]> = {
   "s-done": [["step-worked", "7m"]],
   "s-progress": [["step-waited", "12m"], ["step-worked", "2h"]],
   "s-par-1": [["step-waited", "14m"], ["step-worked", "40m"]],
   "s-par-2": [],
+  "s-par-3": [],
   "s-gate-pending": [],
-  "s-gate-waiting": [["step-waited", "23h"], ["step-worked", "5h"]],
-  "s-gate-done": [["step-waited", "999d"]],
+  "s-gate-waiting": [["step-waited", "999d"], ["step-worked", "5h"]],
+  "s-gate-done": [],
   "s-external": [["step-worked", "3d"]],
   "s-superseded": [["step-waited", "25m"], ["step-worked", "40m"]],
 };
@@ -289,10 +296,16 @@ const STEP_PILLS: Record<string, [kind: string, text: string][]> = {
  * side they would squeeze the title. */
 const STACKED: Record<number, string[]> = {
   320: ["s-progress", "s-par-1", "s-gate-waiting", "s-superseded"],
-  375: ["s-par-1"],
-  390: [],
+  375: ["s-progress", "s-par-1", "s-gate-waiting", "s-superseded"],
+  390: ["s-par-1"],
   1440: [],
 };
+
+/** The steps marked done without a recorded start. */
+const NO_START_STEPS = ["s-par-3", "s-gate-done"];
+const NO_START_WORDS = { zh: "沒有記錄開始時間", en: "Start time not recorded" } as const;
+
+const GAP_WORD = { zh: "空檔", en: "Gap" } as const;
 
 for (const [width, language, wider] of [320, 375, 390, 1440].flatMap((w) =>
   (["zh", "en"] as const).flatMap((l) => [false, true].map((s) => [w, l, s] as const))
@@ -306,7 +319,7 @@ for (const [width, language, wider] of [320, 375, 390, 1440].flatMap((w) =>
     const cmp = await mount(<TaskCardSectionsStory description="short" steps="all" language={language} />);
     if (wider) await page.addStyleTag({ content: "* { letter-spacing: 0.5px !important; }" });
     await cmp.locator(".task-card__head").first().click();
-    await expect(cmp.getByTestId("task-step")).toHaveCount(9);
+    await expect(cmp.getByTestId("task-step")).toHaveCount(10);
     await expect(cmp.getByTestId("task-reply-card")).toBeVisible();
     // FONTS waits for two faces only; the rest (the English titles' Latin
     // subset among them) start loading at first layout. Measure once they
@@ -319,7 +332,18 @@ for (const [width, language, wider] of [320, 375, 390, 1440].flatMap((w) =>
     expect(
       Object.fromEntries(g.steps.map((s) => [s.id, s.pills.map((p) => [p.kind, p.text])])),
       `${at} pills on each step`
-    ).toEqual(STEP_PILLS);
+    ).toEqual(
+      Object.fromEntries(
+        Object.entries(STEP_PILLS).map(([id, pills]) => [
+          id,
+          pills.map(([kind, text]) => [kind, kind === "step-waited" ? `${GAP_WORD[language]} ${text}` : text]),
+        ])
+      )
+    );
+    expect(
+      g.steps.flatMap((s) => (s.noStart ? [[s.id, s.noStart.text]] : [])),
+      `${at} steps with no recorded start`
+    ).toEqual(NO_START_STEPS.map((id) => [id, NO_START_WORDS[language]]));
     const timed = g.steps.filter((s) => s.pills.length > 0).map((s) => ({ ...s, last: s.pills[s.pills.length - 1].box }));
     const fromRight = timed.map((s) => s.step.right - s.last.right);
     const topLevelPillRight = timed.filter((s) => !s.inParallel).map((s) => s.last.right);
@@ -335,7 +359,8 @@ for (const [width, language, wider] of [320, 375, 390, 1440].flatMap((w) =>
           expect.soft(pillMid, `${id} ${kind} pill below the title's first line`).toBeLessThan(s.name.top + s.nameLineHeight);
           expect.soft(pillMid, `${id} ${kind} pill above the title`).toBeGreaterThan(s.name.top);
         }
-        expect.soft(pill.width, `${id} ${kind} pill width`).toBe(64);
+        if (kind === "step-worked") expect.soft(pill.width, `${id} ${kind} pill width`).toBe(64);
+        expect.soft(pill.height, `${id} ${kind} pill height`).toBe(22);
         expect.soft(over, `${id} ${kind} pill content overflows`).toBeLessThanOrEqual(0);
         expect.soft(pill.right, `${id} ${kind} pill outside the step (right)`).toBeLessThanOrEqual(s.step.right);
       }
@@ -349,7 +374,14 @@ for (const [width, language, wider] of [320, 375, 390, 1440].flatMap((w) =>
         }
       }
       expect.soft(s.name.width, `${id} title squeezed`).toBeGreaterThanOrEqual(52);
-      const titleEnd = s.pills.length > 0 ? s.pills[0].box.left : s.step.right - 14;
+      if (s.noStart) {
+        expect.soft(s.noStart.over, `${id} words for no start overflow`).toBeLessThanOrEqual(0);
+        expect.soft(s.noStart.box.top, `${id} words for no start off the title's first line`).toBeCloseTo(s.name.top, 0);
+        expect.soft(s.noStart.box.right, `${id} words for no start outside the step`).toBeLessThanOrEqual(s.step.right);
+        expect.soft(s.badge !== null && overlaps(s.badge, s.noStart.box), `${id} badge over the words for no start`).toBe(false);
+      }
+      const beside = s.pills[0]?.box ?? s.noStart?.box;
+      const titleEnd = beside ? beside.left : s.step.right - 14;
       expect.soft(s.name.right, `${id} title runs under the pills`).toBeLessThanOrEqual(titleEnd + 0.5);
       expect.soft(s.name.left, `${id} title outside the step`).toBeGreaterThanOrEqual(s.step.left);
       expect.soft(titleEnd - s.name.right, `${id} title column stops short of the pills`).toBeLessThanOrEqual(8.5);
@@ -368,7 +400,7 @@ for (const [width, language, wider] of [320, 375, 390, 1440].flatMap((w) =>
     const markerLefts = g.steps.map((s) => s.marker.left);
     expect.soft(Math.max(...markerLefts) - Math.min(...markerLefts), `${at} timeline icons not on one line`).toBeLessThanOrEqual(0.5);
     const grouped = g.steps.filter((s) => s.inParallel);
-    expect(grouped.map((s) => s.id), `${at} steps in the parallel stage`).toEqual(["s-par-1", "s-par-2"]);
+    expect(grouped.map((s) => s.id), `${at} steps in the parallel stage`).toEqual(["s-par-1", "s-par-2", "s-par-3"]);
     const stage = await stageGeometry(cmp);
     expect.soft(stage.headerMarkers, `${at} icons on the stage header row`).toBe(0);
     const firstIcon = grouped[0].marker;
@@ -434,4 +466,172 @@ test("the pills' cup and star stand still, the cup in the amber of a waiting sta
     { kind: "step-waited", color: "rgb(224, 179, 65)", animations: ["none"] },
     { kind: "step-worked", color: await cmp.getByTestId("task-elapsed").evaluate((el: HTMLElement) => getComputedStyle(el).color), animations: ["none"] },
   ]);
+});
+
+type SpanGeometry = {
+  id: string;
+  row: Box;
+  name: Box;
+  figures: Box[];
+  track: Box | null;
+  bar: Box | null;
+  gap: Box | null;
+  work: Box | null;
+};
+
+async function timelineGeometry(cmp: any): Promise<{ body: Box; ticks: { box: Box; over: number }[]; spans: SpanGeometry[] }> {
+  return cmp.getByTestId("step-spans").evaluate((el: HTMLElement) => {
+    const box = (e: Element | null) => (e ? (e.getBoundingClientRect().toJSON() as Box) : null);
+    const find = (row: Element, id: string) => box(row.querySelector(`[data-testid="${id}"]`));
+    return {
+      body: box(el)!,
+      ticks: [...el.querySelectorAll('[data-testid="step-spans-ticks"] > *')].map((t) => ({ box: box(t)!, over: t.scrollWidth - t.clientWidth })),
+      spans: [...el.querySelectorAll<HTMLElement>('[data-testid="step-span"]')].map((row) => ({
+        id: row.dataset.stepId!,
+        row: box(row)!,
+        name: box(row.querySelector(".step-spans__name"))!,
+        figures: [...row.querySelectorAll('.task-step__time, [data-testid="step-no-start"], [data-testid="step-span-status"]')].map((f) => box(f)!),
+        track: find(row, "step-span-track"),
+        bar: find(row, "step-span-bar"),
+        gap: find(row, "step-span-gap"),
+        work: find(row, "step-span-work"),
+      })),
+    };
+  });
+}
+
+/** Hovers every gap figure and checks that its whole sentence is on screen. */
+async function expectGapHintsOnScreen(cmp: any, page: any, at: string) {
+  const gaps = cmp.getByTestId("step-waited");
+  await expect(gaps).toHaveCount(4);
+  for (const gap of await gaps.all()) {
+    await gap.hover();
+    const hint = page.getByRole("tooltip");
+    await expect(hint).toHaveText((await gap.getAttribute("aria-label"))!);
+    const h = await hint.evaluate((el: HTMLElement) => {
+      const { left, right, top, bottom } = el.getBoundingClientRect();
+      return { left, top, right: window.innerWidth - right, bottom: window.innerHeight - bottom, over: el.scrollWidth - el.clientWidth };
+    });
+    expect.soft(Math.min(h.left, h.top, h.right, h.bottom), `${at} gap hint off the screen`).toBeGreaterThanOrEqual(0);
+    expect.soft(h.over, `${at} gap hint's text overflows its bubble`).toBeLessThanOrEqual(0);
+  }
+  await page.mouse.move(0, 0);
+}
+
+for (const [width, language, wider] of [320, 390, 1280].flatMap((w) =>
+  (["zh", "en"] as const).flatMap((l) => [false, true].map((s) => [w, l, s] as const))
+)) {
+  const at = `[${width}px ${language}${wider ? " +0.5px" : ""}]`;
+  test(`the 清單｜時間軸 tabs sit between the title bar and the steps, and the timeline keeps every name, figure and bar apart and inside the section ${at}`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 1400 });
+    await loadProductionFonts(page, FONTS);
+    const cmp = await mount(<TaskCardSectionsStory description="short" steps="all" language={language} />);
+    if (wider) await page.addStyleTag({ content: "* { letter-spacing: 0.5px !important; }" });
+    await cmp.locator(".task-card__head").first().click();
+    await expect(cmp.getByTestId("task-step")).toHaveCount(10);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+    const expectTabsInPlace = async (view: string, content: string) => {
+      const g = await cmp.getByTestId("task-workflow-section").evaluate((sec: HTMLElement, content: string) => {
+        const box = (sel: string) => sec.querySelector(sel)!.getBoundingClientRect().toJSON() as Box;
+        const summary = sec.querySelector<HTMLElement>(".task-section__summary")!;
+        return {
+          head: box(".task-section__head"),
+          body: box(".task-card__workflow"),
+          tabs: box('[data-testid="workflow-view"]'),
+          options: [box('[data-testid="workflow-view-opt-list"]'), box('[data-testid="workflow-view-opt-timeline"]')],
+          underlines: ["list", "timeline"].map((v) => getComputedStyle(sec.querySelector(`[data-testid="workflow-view-opt-${v}"]`)!).borderBottom),
+          content: box(content),
+          summaryCut: summary.scrollWidth - summary.clientWidth,
+        };
+      }, content);
+      expect.soft(g.tabs.top, `${at} ${view}: tabs over the title bar`).toBeGreaterThanOrEqual(g.head.bottom);
+      expect.soft(g.content.top, `${at} ${view}: steps over the tabs`).toBeGreaterThanOrEqual(g.tabs.bottom);
+      expect.soft(g.tabs.left, `${at} ${view}: tabs not at the steps' left edge`).toBeCloseTo(g.body.left, 0);
+      expect.soft(overlaps(g.options[0], g.options[1]), `${at} ${view}: the two tabs overlap`).toBe(false);
+      expect.soft(g.options[1].right, `${at} ${view}: tabs past the section`).toBeLessThanOrEqual(g.body.right);
+      expect.soft(g.options[0].height, `${at} ${view}: a tab's words on two lines`).toBeCloseTo(g.options[1].height, 0);
+      expect.soft(g.options[0].height, `${at} ${view}: a tab's words on two lines`).toBeLessThan(36);
+      expect.soft(g.summaryCut, `${at} ${view}: progress summary cut short`).toBeLessThanOrEqual(0);
+      const [accent, none] = ["2px solid rgb(111, 214, 176)", "2px solid rgba(0, 0, 0, 0)"];
+      expect.soft(g.underlines, `${at} ${view}: underline not under the chosen tab only`).toEqual(view === "list" ? [accent, none] : [none, accent]);
+    };
+    await expectTabsInPlace("list", '[data-testid="task-step"]');
+
+    await expectGapHintsOnScreen(cmp, page, `${at} list`);
+    await cmp.getByTestId("workflow-view-opt-timeline").click();
+    await expect(cmp.getByTestId("step-span")).toHaveCount(10);
+    await expectTabsInPlace("timeline", ".step-spans");
+    await expectGapHintsOnScreen(cmp, page, `${at} timeline`);
+    const g = await timelineGeometry(cmp);
+    for (const [i, tick] of g.ticks.entries()) {
+      expect.soft(tick.over, `${at} axis label ${i} overflows`).toBeLessThanOrEqual(0);
+      if (i > 0) expect.soft(overlaps(tick.box, g.ticks[i - 1].box), `${at} axis labels ${i - 1} and ${i} overlap`).toBe(false);
+    }
+    for (const s of g.spans) {
+      const id = `${at} ${s.id}`;
+      expect.soft(s.name.width, `${id} name squeezed`).toBeGreaterThanOrEqual(52);
+      let edge = s.name.right;
+      for (const f of s.figures) {
+        expect.soft(f.left, `${id} figure over what is left of it`).toBeGreaterThanOrEqual(edge);
+        expect.soft(f.top, `${id} figure off the name's first line`).toBeCloseTo(s.name.top, 0);
+        edge = f.right;
+      }
+      expect.soft(edge, `${id} figures past the section`).toBeLessThanOrEqual(g.body.right + 0.5);
+      if (!s.track || !s.bar) continue;
+      expect.soft(s.track.width, `${id} track not full width`).toBeCloseTo(g.body.width, 0);
+      expect.soft(s.track.top, `${id} track over the name`).toBeGreaterThanOrEqual(s.name.bottom);
+      expect.soft(s.track.top, `${id} track over the figures`).toBeGreaterThanOrEqual(Math.max(...s.figures.map((f) => f.bottom)));
+      for (const part of [s.gap, s.work]) {
+        if (!part) continue;
+        expect.soft(part.width, `${id} part too short to see`).toBeGreaterThanOrEqual(3.99);
+        expect.soft(part.left, `${id} part past the track (left)`).toBeGreaterThanOrEqual(s.track.left - 0.01);
+        expect.soft(part.right, `${id} part past the track (right)`).toBeLessThanOrEqual(s.track.right + 0.01);
+      }
+      if (s.gap && s.work) expect.soft(s.work.left, `${id} work not right after the gap`).toBeCloseTo(s.gap.right, 1);
+    }
+    expect(g.spans.filter((s) => !s.bar).map((s) => s.id), `${at} steps with no bar`).toEqual(["s-par-2", "s-par-3", "s-gate-pending", "s-gate-done"]);
+    expect.soft(await pageOverflow(page), `${at} page horizontal scroll`).toBeLessThanOrEqual(0);
+
+    await cmp.getByTestId("workflow-view-opt-list").click();
+    await expect(cmp.getByTestId("task-step")).toHaveCount(10);
+    await expect(card(cmp)).toHaveAttribute("aria-expanded", "true");
+    await cmp.locator(".task-section__title").last().click();
+    await expect(cmp.getByTestId("workflow-view")).toHaveCount(0);
+  });
+}
+
+test("a tab switches the view from just outside its words, and a click on the rest of the tabs' line keeps the card open", async ({ mount, page }) => {
+  await page.setViewportSize({ width: 390, height: 1400 });
+  const cmp = await mount(<TaskCardSectionsStory description="short" steps="day" />);
+  await cmp.locator(".task-card__head").first().click();
+  for (const [opt, rows] of [["timeline", "step-span"], ["list", "task-step"]] as const) {
+    const b = (await cmp.getByTestId(`workflow-view-opt-${opt}`).boundingBox())!;
+    await page.mouse.click(b.x + b.width + 7, b.y - 6);
+    await expect(cmp.getByTestId(rows)).toHaveCount(7);
+    const line = (await cmp.getByTestId("workflow-view").boundingBox())!;
+    await page.mouse.click(line.x + line.width - 10, line.y + line.height / 2);
+    await expect(card(cmp)).toHaveAttribute("aria-expanded", "true");
+    await expect(cmp.getByTestId(rows)).toHaveCount(7);
+  }
+});
+
+test("a click on a step's bar, or on the track beside it, keeps the card open on the timeline", async ({ mount, page }) => {
+  await page.setViewportSize({ width: 390, height: 1400 });
+  const cmp = await mount(<TaskCardSectionsStory description="short" steps="day" />);
+  await cmp.locator(".task-card__head").first().click();
+  await cmp.getByTestId("workflow-view-opt-timeline").click();
+  const running = cmp.getByTestId("step-span").nth(5);
+  for (const target of [
+    running.getByTestId("step-span-gap"),
+    running.getByTestId("step-span-work"),
+    running.getByTestId("step-span-track"),
+  ]) {
+    await target.click({ position: { x: 3, y: 4 } });
+    await expect(card(cmp)).toHaveAttribute("aria-expanded", "true");
+    await expect(cmp.getByTestId("step-span")).toHaveCount(7);
+  }
 });

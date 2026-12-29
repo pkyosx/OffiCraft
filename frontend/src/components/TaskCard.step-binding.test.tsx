@@ -215,7 +215,7 @@ describe("TaskCard 卡綁 step", () => {
     expect(steps.map((s) => s.querySelector(".task-step__row")!.textContent)).toEqual([
       "gate-done4h",
       "asked-done1m",
-      "plain-done",
+      "plain-done沒有記錄開始時間",
       "gate-pending",
     ]);
   });

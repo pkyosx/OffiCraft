@@ -530,17 +530,25 @@ export const zh = {
     // mockup「步驟 N/M」(owner 2026-07-13)
     progressLabel: "步驟",
     elapsedLabel: "已歷時",
-    // 步驟時間膠囊的說明：「開始前等了 12 分鐘」「工作了 3 小時 5 分鐘」
-    stepWaitedLead: "開始前等了",
-    stepWaitedTail: "",
+    // 步驟時間膠囊的說明：「開始前，有 12 分鐘沒有任何步驟在進行」「工作了 3 小時 5 分鐘」
+    stepWaitedLead: "開始前，有",
+    stepWaitedTail: "沒有任何步驟在進行",
     stepWorkedLead: "工作了",
     stepWorkedTail: "",
+    // 步驟開始前沒有任何步驟在進行的時間：膠囊與時間軸寫「空檔 1h」
+    stepGapLabel: "空檔",
+    // 步驟沒有標過開始就標完成時，寫在兩個時間的位置
+    stepStartNotRecorded: "沒有記錄開始時間",
     // 卡片預設摺疊;點整張卡切換展開(手機版重構 2026-07-17,chevron 已移
     // 除)——此兩句是卡片(role=button)的 aria-label
     expandCard: "展開工作流程",
     collapseCard: "收合工作流程",
     // 工作流程時間軸
     workflow: "工作流程",
+    workflowView: "工作流程的顯示方式",
+    workflowViewList: "清單",
+    workflowViewTimeline: "時間軸",
+    timelineNow: "現在",
     workflowDone: (done: number, total: number) => `${done}/${total} 完成`,
     descTitle: "任務描述",
     parallel: (n: number) => `同時進行 · ${n} 項並行`,
