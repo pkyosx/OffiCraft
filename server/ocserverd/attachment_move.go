@@ -33,7 +33,8 @@ const (
 var errAttachmentCopiesDiffer = errors.New("the two copies differ")
 
 // startAttachmentUpkeep is called by serve only. It wakes with the backup
-// cadence; a round with nothing to do costs a few indexed lookups.
+// cadence; a round with nothing to do costs a few indexed lookups and one walk
+// over the attachments' ids.
 func (s *apiServer) startAttachmentUpkeep(dbPath string) {
 	if err := s.dal.attachments.unavailable; err != nil {
 		return
@@ -66,6 +67,9 @@ func (d *DAL) attachmentUpkeepTick(dbPath string, now time.Time) {
 	} else if purged > 0 {
 		log.Printf("[attachments] removed the content of %d file(s) deleted more than %d days ago",
 			purged, int(attachmentDeletedKeep.Hours()/24))
+	}
+	if err := d.attachments.sweepThumbnails(); err != nil {
+		log.Printf("[attachments] removing thumbnails without an attachment: %v", err)
 	}
 }
 

@@ -1080,22 +1080,44 @@ func dispositionFilename(name, id string) string {
 	return `filename="` + safe + `"; filename*=UTF-8''` + url.QueryEscape(name)
 }
 
-// Every response carries CSP sandbox: an inline HTML or SVG blob must never
-// script on this origin, and on an image the header does not affect <img>.
-// The one exception is HTML opened by its share sig alone, which may script —
-// still in an opaque origin, and its URL holds nothing but a grant to itself.
-func (s *apiServer) HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(w http.ResponseWriter, r *http.Request, attachmentId string) {
+func (s *apiServer) HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(w http.ResponseWriter, r *http.Request, attachmentId string, params HandleGetChatAttachmentApiChatAttachmentAttachmentIdGetParams) {
+	if params.Size != nil {
+		if *params.Size != thumbnailSize {
+			writeError(w, http.StatusUnprocessableEntity,
+				fmt.Sprintf("size must be %s (got %q)", thumbnailSize, *params.Size))
+			return
+		}
+		s.serveAttachmentThumbnail(w, r, attachmentId)
+		return
+	}
 	att, err := s.dal.GetChatAttachment(attachmentId)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
 	if att == nil {
-		writeError(w, http.StatusNotFound,
-			s.attachmentGoneText(attachmentId, "attachment '"+attachmentId+"' not found"))
+		s.writeAttachmentNotFound(w, attachmentId)
 		return
 	}
-	filename := attachmentFilename(*att)
+	if isMemberAvatarAttachmentID(attachmentId) {
+		// Every avatar replacement mints a new id, so these bytes never change.
+		// Without this the still-frame sniff and the <img> each download it.
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	}
+	s.serveAttachment(w, r, *att)
+}
+
+func (s *apiServer) writeAttachmentNotFound(w http.ResponseWriter, id string) {
+	writeError(w, http.StatusNotFound, s.attachmentGoneText(id, "attachment '"+id+"' not found"))
+}
+
+// Every response carries CSP sandbox: an inline HTML or SVG blob must never
+// script on this origin, and on an image the header does not affect <img>.
+// The one exception is HTML opened by its share sig alone, which may script —
+// still in an opaque origin, and its URL holds nothing but a grant to itself.
+func (s *apiServer) serveAttachment(w http.ResponseWriter, r *http.Request, att ChatAttachment) {
+	attachmentId := att.ID
+	filename := attachmentFilename(att)
 	mediaType := effectiveAttachmentMime(att.Mime, filename)
 	if base, params, err := mime.ParseMediaType(mediaType); err != nil {
 		mediaType = attachmentOctetStream
@@ -1146,11 +1168,6 @@ func (s *apiServer) HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(w ht
 	w.Header().Set("Content-Security-Policy", csp)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", mediaType)
-	if isMemberAvatarAttachmentID(attachmentId) {
-		// Every avatar replacement mints a new id, so these bytes never change.
-		// Without this the still-frame sniff and the <img> each download it.
-		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
-	}
 	// Safari will not play a <video> whose source refuses byte ranges, and no
 	// browser can seek one; ServeContent answers Range with 206.
 	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(att.Data))

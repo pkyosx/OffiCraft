@@ -27,7 +27,7 @@ import type { GalleryAttachment, SseDelta } from "../api/adapter";
 import { api } from "../api";
 import { watchFailedReads } from "../lib/failedReads";
 import { createDeltaSink } from "../lib/deltaSink";
-import { authedAttachmentUrl } from "../api/http";
+import { attachmentThumbnailUrl } from "../api/http";
 import { ATTACHMENT_ACTION_IDS_MAX_COUNT } from "../lib/sharedValues.generated";
 import { AttachmentDeleteDialog } from "./AttachmentDeleteDialog";
 import { DeletedFile } from "./DeletedFile";
@@ -565,29 +565,16 @@ export function ChatGalleryPanel({
                 </div>
               );
             }
-            const href = authedAttachmentUrl(e.url);
             const content = (
               <>
                 {checkbox}
                 {e.isImage ? (
                   <img
                     className="chat__gallery-thumb"
-                    src={href}
+                    src={attachmentThumbnailUrl(e.url)}
                     alt={e.filename || t.chat.imageAlt}
-                    /* Every thumbnail byte is a `chat_attachment.data` blob
-                     * read, so an eager row costs a DB round trip. Deferring
-                     * cuts that to what the browser decides it needs — which is
-                     * more than the visible rows (it prefetches ahead), not
-                     * only them. It does NOT reduce how many rows render.
-                     *
-                     * How much it prefetches is the browser's call, so the
-                     * number is not portable: measured twice at 54 requests on
-                     * open (1440x900, 1,200 image rows, no scrolling), and an
-                     * independent reviewer got 57. #405's commit message says
-                     * 300 — that one could not be reproduced under any stated
-                     * conditions; treat it as wrong, not as a third data point.
-                     * Scrolling the whole list to the bottom does fetch all
-                     * 1,200, one request each, with none dropped. */
+                    /* Not every row at once: a long conversation has
+                     * thousands. The browser decides how far ahead it loads. */
                     loading="lazy"
                   />
                 ) : (

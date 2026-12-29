@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { authedAttachmentUrl } from "./http";
+import { attachmentThumbnailUrl, authedAttachmentUrl } from "./http";
 import { TOKEN_KEY } from "./auth";
 import { setCredentialRoute } from "../channel/channelCredential";
 
@@ -46,5 +46,28 @@ describe("authedAttachmentUrl", () => {
   it("leaves non-server URLs alone", () => {
     expect(authedAttachmentUrl("data:image/png;base64,AA")).toBe("data:image/png;base64,AA");
     expect(authedAttachmentUrl("blob:http://x/1")).toBe("blob:http://x/1");
+  });
+});
+
+describe("attachmentThumbnailUrl", () => {
+  afterEach(() => {
+    localStorage.removeItem(TOKEN_KEY);
+    setCredentialRoute("direct");
+  });
+
+  it("asks for the thumbnail with the same credential as the attachment", () => {
+    expect(attachmentThumbnailUrl("/api/chat/attachment/att-1")).toBe("/api/chat/attachment/att-1?size=thumbnail");
+    localStorage.setItem(TOKEN_KEY, "owner-jwt");
+    expect(attachmentThumbnailUrl("/api/chat/attachment/att-1")).toBe(
+      "/api/chat/attachment/att-1?token=owner-jwt&size=thumbnail",
+    );
+    setCredentialRoute("worker");
+    expect(attachmentThumbnailUrl("/api/chat/attachment/att-1")).toBe(
+      "/api/chat/attachment/att-1?oc_auth=worker&size=thumbnail",
+    );
+  });
+
+  it("leaves a picture that is its own bytes alone", () => {
+    expect(attachmentThumbnailUrl("data:image/png;base64,AA")).toBe("data:image/png;base64,AA");
   });
 });

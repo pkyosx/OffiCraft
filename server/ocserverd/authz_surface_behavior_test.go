@@ -580,7 +580,7 @@ var authzOutsideRouteTable = map[string]string{
 		"reminders, admin+ any) compares caller with target, which no route floor can state.",
 
 	// ── no-login links are the Owner's alone (owner rc-30d61cdbd301) ─────
-	"api_chat.go :: HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet :: s.principalOfRequest(r) == principalOwner": "" +
+	"api_chat.go :: serveAttachment :: s.principalOfRequest(r) == principalOwner": "" +
 		"reading a blob stays at the machine floor, but only the Owner's ?token= on an HTML " +
 		"blob is traded for a ?sig= redirect: the Location is a no-login, never-expiring link " +
 		"that members may not mint. One branch inside a read every member may make, so the " +

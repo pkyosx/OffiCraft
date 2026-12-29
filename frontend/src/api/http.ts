@@ -317,6 +317,15 @@ export function authedAttachmentUrl(url?: string): string | undefined {
   return `${u.pathname}${u.search}`;
 }
 
+// The small picture of an attachment, for a list that would otherwise download
+// every original. The station answers the original where it can make none. A
+// `data:`/`blob:` URI (mock mode) is its own bytes and stays as it is.
+export function attachmentThumbnailUrl(url: string): string {
+  if (!url.startsWith("/")) return url;
+  const authed = authedAttachmentUrl(url);
+  return `${authed}${authed.includes("?") ? "&" : "?"}size=thumbnail`;
+}
+
 // 🔴 Null when the path would name another host: the answer above is a path the
 // browser resolves again, and one that starts with "//" is a host there.
 function stationUrl(url: string): URL | null {
