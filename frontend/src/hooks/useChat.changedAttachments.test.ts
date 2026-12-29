@@ -99,7 +99,7 @@ describe("a page asked for before the files changed lands after them, with the o
   async function landLate(
     n: number,
     older: boolean,
-    ask: (room: Awaited<ReturnType<typeof openRoom>>, late: Promise<ChatMessage[]>) => void,
+    ask: (room: Awaited<ReturnType<typeof openRoom>>, late: Promise<ChatMessage[]>) => void | Promise<void>,
   ) {
     const room = await openRoom({ older: !older });
     const late = deferred<ChatMessage[]>();
@@ -140,6 +140,76 @@ describe("a page asked for before the files changed lands after them, with the o
       room.read.mockReturnValueOnce(late).mockResolvedValueOnce([row(2, [file])]);
       void room.loadAround("c2");
     }));
+
+  it("the page above, after another page that was also on its way", async () => {
+    const room = await openRoom({ older: false });
+    const [above, newest] = [deferred<ChatMessage[]>(), deferred<ChatMessage[]>()];
+    await act(async () => {
+      room.newest.mockReturnValueOnce(above.promise).mockReturnValueOnce(newest.promise);
+      void room.loadOlder();
+      room.hearNow({ topic: "chat", names: { id: "c60", from: "b", to: "owner" }, ids: ["c60"] });
+    });
+    expect(room.newest).toHaveBeenCalledTimes(2);
+    room.read.mockImplementation(async () => [row(2, [deleted])]);
+    await room.event("c2");
+    await act(async () => newest.resolve(newestPage));
+    await act(async () => above.resolve(olderPage));
+    await waitFor(() => expect(room.filesOf(2)).toEqual([deleted]));
+  });
+
+  it.each([
+    ["the newest page", 35, "the page above"],
+    ["the page above", 2, "a reload for a new message"],
+  ])("%s, when the last page on its way fails", async (_name, n, failing) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const room = await openRoom({ older: false });
+    const [above, newest] = [deferred<ChatMessage[]>(), deferred<ChatMessage[]>()];
+    await act(async () => {
+      room.newest.mockReturnValueOnce(above.promise).mockReturnValueOnce(newest.promise);
+      void room.loadOlder();
+      room.hearNow({ topic: "chat", names: { id: "c60", from: "b", to: "owner" }, ids: ["c60"] });
+    });
+    room.read.mockImplementation(async () => [row(n, [deleted])]);
+    await room.event(`c${n}`);
+    const aboveFails = failing === "the page above";
+    await act(async () => (aboveFails ? newest.resolve(newestPage) : above.resolve(olderPage)));
+    expect(room.filesOf(n)).toEqual([file]);
+    await act(async () => (aboveFails ? above : newest).reject(new Error("offline")));
+    await waitFor(() => expect(room.filesOf(n)).toEqual([deleted]));
+  });
+
+  const offline = () => Promise.reject(new Error("offline"));
+  it.each<[string, (room: Awaited<ReturnType<typeof openRoom>>) => unknown]>([
+    ["a reload for a new message", (room) => {
+      room.newest.mockImplementationOnce(offline);
+      room.hearNow({ topic: "chat", names: { id: "c60", from: "b", to: "owner" }, ids: ["c60"] });
+    }],
+    ["the re-read after a send", (room) => {
+      vi.spyOn(api, "postChat").mockResolvedValue("c60");
+      room.newest.mockImplementationOnce(offline);
+      return room.send();
+    }],
+    ["the return to the newest page", (room) => {
+      room.newest.mockImplementationOnce(offline);
+      return room.resetToLatest();
+    }],
+    ["the page above", (room) => {
+      room.newest.mockImplementationOnce(offline);
+      return room.loadOlder();
+    }],
+    ["the window of a jump", (room) => {
+      room.read.mockImplementationOnce(offline);
+      return room.loadAround("c2");
+    }],
+  ])("the page above, when %s failed earlier", async (_name, fail) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await landLate(2, true, async (room, late) => {
+      await fail(room);
+      await vi.waitFor(() => expect(room.newest.mock.calls.length + room.read.mock.calls.length).toBeGreaterThan(0));
+      room.newest.mockReturnValueOnce(late);
+      void room.loadOlder();
+    });
+  });
 });
 
 it("reads them on the next return to the page when that read failed", async () => {
