@@ -52,10 +52,6 @@ export const en: Dict = {
     disconnectError: "Could not disconnect. Try again.",
     loadError: "Could not read the list. Try again.",
   },
-  viaMcp: {
-    message: (tool: string) => `via MCP (${tool})`,
-    answer: (tool: string) => `Answered through ${tool} (MCP)`,
-  },
   mcpConsent: {
     pageTitle: "Allow a connection",
     unnamedTool: "Unnamed tool",

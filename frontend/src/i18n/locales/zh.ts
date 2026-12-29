@@ -45,11 +45,6 @@ export const zh = {
     disconnectError: "中斷失敗，請再試一次。",
     loadError: "讀不到連接清單，請再試一次。",
   },
-  // 主人透過 AI 工具（/mcp）說的話與回答的請示卡
-  viaMcp: {
-    message: (tool: string) => `透過 MCP（${tool}）`,
-    answer: (tool: string) => `透過 ${tool}（MCP）回答`,
-  },
   mcpConsent: {
     pageTitle: "允許連接",
     unnamedTool: "未命名的工具",

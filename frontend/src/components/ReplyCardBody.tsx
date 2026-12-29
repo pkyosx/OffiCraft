@@ -249,7 +249,7 @@ function ReplyAnswerRow({
   const isAiPick = optionIdxs.some((i) => card.options[i]?.aiPick);
   return (
     <div className="reply-card__answer" data-testid={testId} data-state={state}>
-      {via && <ViaMcpMark tool={via} on="answer" />}
+      {via && <ViaMcpMark tool={via} />}
       <span className="reply-tag reply-tag--pick">{t.replies.yourPick}</span>
       {isAiPick && <span className="reply-tag reply-tag--ai">{t.replies.aiPick}</span>}
       <span className="reply-card__answer-text">
