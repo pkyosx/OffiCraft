@@ -54,6 +54,7 @@ import { ChatMentionList } from "./ChatMentionList";
 import { MentionHighlight } from "./MentionHighlight";
 import { chatBottomAffordance } from "../lib/chatBottomAffordance";
 import { scrollToLatest, isLatestRowInView } from "../lib/scrollToLatest";
+import { scrollIntoViewWithinPage } from "../lib/scrollWithinPage";
 import { AttachmentStrip } from "./AttachmentStrip";
 import { Avatar } from "./Avatar";
 import { avatarKindForMember, memberAvatar } from "../lib/avatarKind";
@@ -1660,7 +1661,7 @@ export function ChatArea({
           // Only when the thread really is empty — a miss with history already
           // loaded still just lands where it always did.
           if (messages.length === 0) void resetToLatest();
-          endRef.current?.scrollIntoView();
+          if (endRef.current) scrollIntoViewWithinPage(endRef.current);
         });
       }
       return;
@@ -1670,7 +1671,7 @@ export function ChatArea({
     // The jump owns the initial viewport — mark entry positioning done.
     session.initialPositioned = true;
     session.prevIds = new Set(messages.map((m) => m.id));
-    el.scrollIntoView({ block: "center" });
+    scrollIntoViewWithinPage(el, { block: "center" });
     // Located mid-thread → not at the bottom; a later arrival must not yank.
     session.nearBottom = false;
     // …and the newest message is somewhere below, so the arrow belongs here.
@@ -1723,7 +1724,7 @@ export function ChatArea({
         session.entryScrollPending = true;
         setFirstUnreadId(first);
       } else {
-        endRef.current?.scrollIntoView();
+        if (endRef.current) scrollIntoViewWithinPage(endRef.current);
       }
       return;
     }
@@ -1749,7 +1750,7 @@ export function ChatArea({
       // ⚠️ Nor is an older page: when the thread is barely taller than the
       // pane, its very top is still within NEAR_BOTTOM_PX of the bottom, so
       // `nearBottom` holds for a reader who scrolled up to load that page.
-      if (!hasNewer && !onlyOlderLanded) endRef.current?.scrollIntoView();
+      if (!hasNewer && !onlyOlderLanded && endRef.current) scrollIntoViewWithinPage(endRef.current);
       // Following the bottom = everything is being seen; any strip up is stale
       // (e.g. the owner just sent a reply, which force-follows), the newest
       // message is on screen, and the unread run — if one was open — is being
@@ -1811,7 +1812,7 @@ export function ChatArea({
     // it can push the first unread row outside a compact chat viewport.
     // Direction (F-C): entry positioning only — `entryScrollPending` is set on
     // the first commit of a conversation, before any walk can have been armed.
-    divider?.scrollIntoView({ block: "start" });
+    if (divider) scrollIntoViewWithinPage(divider, { block: "start" });
     const distance = box.scrollHeight - box.scrollTop - box.clientHeight;
     session.nearBottom = distance <= NEAR_BOTTOM_PX;
     // Landing on the divider usually leaves the newest message below the fold —

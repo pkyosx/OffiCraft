@@ -92,6 +92,7 @@ import {
   useOutgoing,
   type OutgoingTransport,
 } from "../lib/outbox";
+import { scrollIntoViewWithinPage } from "../lib/scrollWithinPage";
 import { OutgoingBubble } from "./OutgoingAttachments";
 import { HeadingBody } from "./ChatGroupHeading";
 import { ComposerAttachmentPreview } from "./ComposerAttachmentPreview";
@@ -1328,7 +1329,7 @@ function LoreView({
     if (scrolledToRef.current === highlightId) return;
     scrolledToRef.current = highlightId;
     const el = rowElement(scrollRef.current, highlightId);
-    el?.scrollIntoView?.({ block: "center" });
+    if (el) scrollIntoViewWithinPage(el, { block: "center" });
     el?.focus({ preventScroll: true });
   }, [highlightLoaded, highlightExpanded, highlightId]);
   useEffect(() => {
