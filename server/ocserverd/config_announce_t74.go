@@ -111,8 +111,8 @@ func resolveStart(command string, env func(string) string, st *installedStation)
 	}
 	if isFile {
 		if owner := st.stationOwning(database, choice.path); owner != "" {
-			err = fmt.Errorf("the database %s belongs to the station in %s, but this program is the station %q's (%s); to act on that station, run the program in its folder",
-				absolutePath(database), owner, st.displayName(), st.root)
+			err = fmt.Errorf("the database %s, from %s, belongs to the station in %s, but this program is the station %q's (%s); to act on that station, run the program in its folder",
+				absolutePath(database), dsnSource(env, cfg, st, absolutePath(choice.path)), owner, st.displayName(), st.root)
 			return
 		}
 	}
@@ -135,12 +135,12 @@ func resolveStart(command string, env func(string) string, st *installedStation)
 }
 
 // Branch for branch the same as resolveDSN; edit both in the same commit.
-func dsnSource(env func(string) string, cfg Config, st *installedStation) string {
+func dsnSource(env func(string) string, cfg Config, st *installedStation, configFile string) string {
 	switch {
 	case env(envDatabaseURL) != "":
 		return "$" + envDatabaseURL
 	case cfg.StorageDSN != "":
-		return "[storage].dsn in the config file"
+		return "[storage].dsn in " + configFile
 	case st != nil:
 		return "the station folder this program is in"
 	}
@@ -213,6 +213,6 @@ func announceResolution(name string, env func(string) string, out io.Writer) (cf
 		fmt.Fprintf(out, "[ocserverd] %s: %s is there but is not read: a main station installed from a release uses only $%s or %s. To use that file, set %s=%s\n",
 			name, st.serverConfigPath(), envConfigPath, st.configPath(), envConfigPath, st.serverConfigPath())
 	}
-	fmt.Fprintf(out, "[ocserverd] %s: database    = %s, from %s\n", name, announcedTarget(dsn), dsnSource(env, cfg, st))
+	fmt.Fprintf(out, "[ocserverd] %s: database    = %s, from %s\n", name, announcedTarget(dsn), dsnSource(env, cfg, st, "the config file"))
 	return cfg, dsn, 0
 }
