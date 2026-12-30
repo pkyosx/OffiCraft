@@ -30,6 +30,8 @@
 // measured 0px across code blocks, tables and long quotes, byte-identical at
 // t+0/+300ms/+2300ms — so it is not repeated here.)
 
+import { scrollIntoViewWithinPage } from "./scrollWithinPage";
+
 /**
  * Scroll `scroller` so the LAST `[data-msg-id]` row it contains is fully
  * visible. One scroll, no follow-up: see the note above.
@@ -38,7 +40,7 @@ export function scrollToLatest(scroller: HTMLElement): void {
   const rows = scroller.querySelectorAll<HTMLElement>("[data-msg-id]");
   const latest = rows[rows.length - 1];
   if (!latest) return;
-  latest.scrollIntoView({ block: "end" });
+  scrollIntoViewWithinPage(latest, { block: "end" });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

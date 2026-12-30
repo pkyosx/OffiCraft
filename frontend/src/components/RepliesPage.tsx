@@ -154,6 +154,7 @@ import { snoozeBackShort } from "../lib/replySnooze";
 import { formatAbsolute } from "../lib/dateFormat";
 import { isCardToggleClick, isCardToggleKey } from "../lib/cardToggle";
 import { TERMINAL_TASK_STATUSES } from "../lib/taskStatus";
+import { scrollIntoViewWithinPage } from "../lib/scrollWithinPage";
 import "./office.css"; // chat composer classes the ReplyComposer reuses, AND
 // the rail's `.outsource-row__*` / `.current-task-title` rules the asker's
 // current-task line is drawn with (T-196) — removing this import as an
@@ -538,7 +539,7 @@ export function RepliesPage({
     const card = document.getElementById(`reply-card-${replyCardId}`);
     if (!card) return;
     landedOnRef.current = replyCardId;
-    card.scrollIntoView({ block: "center" });
+    scrollIntoViewWithinPage(card, { block: "center" });
     if (!card.contains(document.activeElement)) card.focus({ preventScroll: true });
   }, [replyCardId, waiting, handled, lookup.state, view]);
 

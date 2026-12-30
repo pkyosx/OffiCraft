@@ -552,6 +552,22 @@ describe("scroll-top history loading", () => {
     expect(follow).toHaveBeenCalledTimes(1);
   });
 
+  it("在底部時跟到底,外層頁面留在原位", async () => {
+    initialMessages = [mkMsg("c2", "b", "owner", 2000)];
+    renderChat();
+    const page = vi.spyOn(window, "scrollY", "get").mockReturnValue(0);
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    // 瀏覽器的 scrollIntoView 連外層頁面一起捲。
+    Element.prototype.scrollIntoView = () => {
+      page.mockReturnValue(54);
+    };
+    act(() => refetchSameMessages());
+    expect(window.scrollY).toBe(54);
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 0);
+    page.mockRestore();
+    scrollTo.mockRestore();
+  });
+
   it("hasMore=false shows the 已到最早訊息 marker and never loads", async () => {
     hasMore = false;
     initialMessages = [mkMsg("c1", "b", "owner", 1000)];
