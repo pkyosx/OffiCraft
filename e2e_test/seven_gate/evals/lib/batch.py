@@ -285,11 +285,12 @@ class Interrupt:
             signal.signal(number, handler)
 
     def note(self, *_):
-        if not self.requested:
-            with contextlib.suppress(OSError):  # the terminal may be gone
-                print("[evals] stopping: waiting for run.sh to take down the member, the warden and the station",
-                      flush=True)
+        if self.requested:
+            return
         self.requested = True
+        # Not print(): a signal that arrives while a print is still writing makes the second print raise RuntimeError.
+        with contextlib.suppress(OSError):  # the terminal may be gone
+            os.write(1, b"[evals] stopping: waiting for run.sh to take down the member, the warden and the station\n")
 
 
 class Stopper:

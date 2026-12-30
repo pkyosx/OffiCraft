@@ -410,6 +410,45 @@ class StopTest(RunTest):
             with self.assertRaises(ProcessLookupError, msg=left):
                 os.kill(int((run / left).read_text()), 0)
 
+    def test_stop_requests_during_a_print_are_noted_and_announced_once(self):
+        # stdout is a full pipe, so a print stays blocked until the thread reads: both signals arrive inside it.
+        program = f"""if True:
+            import os, signal, sys, threading, time
+            sys.path.insert(0, {str(EVALS / "lib")!r})
+            import batch
+            shown = os.dup(1)
+            reader, writer = os.pipe()
+            os.dup2(writer, 1)
+            os.close(writer)
+            os.set_blocking(1, False)
+            try:
+                while True:
+                    os.write(1, bytes(1))
+            except BlockingIOError:
+                os.set_blocking(1, True)
+            main = threading.main_thread().ident
+            def stop_twice_then_read():
+                for number in (signal.SIGTERM, signal.SIGINT):
+                    time.sleep(0.5)
+                    signal.pthread_kill(main, number)
+                time.sleep(0.5)
+                while part := os.read(reader, 65536):
+                    os.write(shown, part.replace(bytes(1), b""))
+            thread = threading.Thread(target=stop_twice_then_read, daemon=True)
+            try:
+                with batch.Interrupt() as interrupt:
+                    thread.start()
+                    print("a run starts", flush=True)
+            finally:
+                os.close(1)
+                thread.join()
+            sys.exit(0 if interrupt.requested else 3)
+        """
+        ended = subprocess.run([sys.executable, "-B", "-c", program], capture_output=True, text=True, timeout=20)
+        self.assertEqual((ended.returncode, ended.stderr), (0, ""))
+        self.assertEqual(sorted(ended.stdout.splitlines()), [
+            "[evals] stopping: waiting for run.sh to take down the member, the warden and the station", "a run starts"])
+
     def test_every_folder_starts_its_actor_the_way_an_interrupt_looks_for_it(self):
         # Without a match an interrupt waits until the actor has watched the member for its whole time.
         for scene in {entry["folder"]: name for name, entry in runs.SCENES.items()}.values():
