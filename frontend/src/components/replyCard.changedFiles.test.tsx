@@ -10,7 +10,6 @@ import { ReplyCardsProvider } from "../hooks/useReplyCards";
 import { I18nProvider } from "../i18n";
 import { rereadFailed } from "../lib/failedReads";
 import { deferred } from "../test/deferred";
-import { sendOption } from "../test/sendOption";
 import { WithSuggestedReplies } from "../test/suggestedReplies";
 import { ChatReplyCard } from "./ChatReplyCard";
 import { RepliesPage } from "./RepliesPage";
@@ -133,7 +132,7 @@ describe("a card with a file leaves 等待回覆 once it is settled here", () =>
 
   it("by an answer", async () => {
     await openOnTheList();
-    sendOption(document, 0);
+    fireEvent.click(screen.getByRole("button", { name: /好/ }));
     await settled();
     expect((await mockApi.getReplyCard(CARD)).status).toBe("answered");
     expect(onTheList()).toBe(false);

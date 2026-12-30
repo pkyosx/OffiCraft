@@ -6,7 +6,7 @@
 //   agent opens (POST /api/reply-cards, agent token) → cockpit badge +1,
 //   等我回覆 page lists it (longest-waiting first), the SAME ask renders as an
 //   inline card in the chat thread → the owner answers on EITHER surface
-//   (an option on the page / typed text in the chat — a
+//   (ONE TAP on a chip on the page / typed text in the chat — a
 //   counter-question included) → both surfaces converge, badge −1 live, and the
 //   agent reads the answer back over the API WITH the original option wording →
 //   重新決定 replaces the answer (status STAYS answered; cancel keeps it) →
@@ -24,14 +24,16 @@
 //       first chip. The option TEXT never contains the words "AI 建議" either,
 //       for the same reason: the tag has to come from the tag.
 //
-//   (2) A TICK IS NOT AN ANSWER. On both card kinds a tap only stages an option,
-//       and the card's ONE send button (ReplyComposer) sends what is staged AND
-//       the typed text as a single POST — `{"option_idxs": [...], "text": …}`.
-//       So every leg taps, ASSERTS THE CARD IS STILL WAITING, and only then
-//       sends. A MULTI card collects options; a SINGLE card holds one.
+//   (2) THE TWO CARD KINDS ANSWER DIFFERENTLY (owner). SINGLE: one tap on an
+//       option answers the card, so no send button is pressed on that path and
+//       the assertion after the tap is that the ask has LEFT 待回覆 and stands
+//       answered. MULTI: a tap only ticks, and the send button (ReplyComposer)
+//       sends the ticks AND the typed text as a single POST —
+//       `{"option_idxs": [...], "text": …}`. So the multi leg ticks, ASSERTS THE
+//       CARD IS STILL WAITING, and only then sends.
 //
-//   (3) THE CHIP'S LEADING MARK IS THE CARD KIND, WORDLESSLY: a square tick box
-//       on a multi card, a round one on a single card.
+//   (3) THE CHIP'S LEADING MARK IS THE CARD KIND, WORDLESSLY: a tick box on a
+//       multi card, its 1/2/3/4 number on a single card.
 //
 // ⚠ HISTORY (found while writing this spec; FIXED since): the http adapter's
 // subscribeEvents() used to open its OWN EventSource per subscriber — App
@@ -165,11 +167,11 @@ async function stage(scope, idx) {
   ).toHaveAttribute('data-selected', 'true');
 }
 
-// Both halves of an answer by option: the tap, which must leave the card waiting,
-// and the send.
-async function answerWithOption(scope, idx) {
-  await stage(scope, idx);
-  await sendButton(scope).click();
+// SINGLE cards. ONE tap and the ask is dealt with — `answered` is what the
+// caller then asserts has appeared. Deliberately does NOT press send and does
+// not look at any POST: the owner's question is 「我點了一下，事情有沒有成？」.
+async function tapOption(scope, idx) {
+  await chip(scope, idx).click();
 }
 
 // CHAT SURFACE ONLY. Since owner c-6f054c1cb481 (2026-09-04) every card in a
@@ -211,7 +213,7 @@ function sendButton(scope) {
 }
 
 test.describe('B13 · reply cards — SPEC full loop over real UI + API', () => {
-  test('open → badge/page/chat · an option sent on the page answers the single card · typed answer in chat · live SSE sync · agent readback · 重新決定 · 跳到原訊息', async ({
+  test('open → badge/page/chat · ONE TAP answers the single card on the page · typed answer in chat · live SSE sync · agent readback · 重新決定 · 跳到原訊息', async ({
     page,
   }) => {
     const request = page.request;
@@ -312,32 +314,31 @@ test.describe('B13 · reply cards — SPEC full loop over real UI + API', () => 
     // A single-select card writes no 已選 N 項 row (the lit chip already says it).
     await expect(waitingA.getByTestId('reply-selected-count')).toHaveCount(0);
 
+    // A single card leads its chips with the 1/2/3/4 ordinal (owner)
+    // and wears no tick box: it answers on the tap, so it has no
+    // ticked-but-unsent state a box could report.
     await expect(
-      waitingA.locator('.reply-option__mark--round'),
-      'a single-select card wears round marks, one per option',
-    ).toHaveCount(textsA.length);
-    await expect(chip(waitingA, 0)).toHaveText(textsA[0]);
+      waitingA.locator('.reply-option__num'),
+      'a single-select card numbers its options',
+    ).toHaveText(textsA.map((_, i) => String(i + 1)));
+    await expect(
+      waitingA.locator('.reply-option__mark'),
+      'and no tick boxes — that shape means "as many as you like"',
+    ).toHaveCount(0);
+    await expect(chip(waitingA, 0)).toHaveText(`1${textsA[0]}`);
 
-    // ── answer A on the 請示 page: the tap picks, 送出 answers ──
-    await stage(waitingA, 0);
-    await stage(waitingA, 1);
-    await expect(
-      chip(waitingA, 0),
-      'a single card holds one option',
-    ).toHaveAttribute('data-selected', 'false');
-    // UOC_ASSERT id=UOC-RC-SINGLE-TAP screen=replies-page name=single_option_tap_waits_for_send_on_replies_page
-    expect(
-      await waitingCount(request, token),
-      'a tap on an option must not answer a single-select card',
-    ).toBe(baseWaiting + 2);
-    await sendButton(waitingA).click();
+    // ── answer A on the 請示 page: ONE TAP, and the ask is dealt with ──
+    // No send button is pressed here. If a second step ever comes back, this
+    // leg goes red at the very next line rather than quietly adapting.
+    await tapOption(waitingA, 1);
+    // UOC_ASSERT id=UOC-RC-SINGLE-TAP screen=replies-page name=single_option_tap_answers_on_replies_page
     await expect(
       waitingA,
-      'sent, the ask leaves 待回覆',
+      'ONE tap on an option must answer a single-select card outright — it leaves 待回覆',
     ).toHaveCount(0);
     await expect
       .poll(() => waitingCount(request, token), {
-        message: 'the send must have answered it server-side',
+        message: 'the tap alone must have answered it server-side',
       })
       .toBe(baseWaiting + 1);
     // Answered cards live under 近期已回覆 and load lazily — select it first.
@@ -381,7 +382,9 @@ test.describe('B13 · reply cards — SPEC full loop over real UI + API', () => 
 
     // Re-pick the option that IS the AI pick — the third one.
     await answeredA.locator('.reply-card__redecide').click();
-    await answerWithOption(pastA, AI_A);
+    // 重新決定 on a single card lands on the tap too — the same one-step rule,
+    // on the same card kind.
+    await tapOption(pastA, AI_A);
     await expect(finalA).toContainText(textsA[AI_A]);
     await expect(
       finalA,
@@ -538,9 +541,13 @@ test.describe('B13 · reply cards — SPEC full loop over real UI + API', () => 
     // …and its leading box says, wordlessly, that it takes more than one
     // answer.
     await expect(
-      waiting.locator('.reply-option__mark--check'),
+      waiting.locator('.reply-option__mark'),
       'a multi-select card wears tick boxes, one per option',
     ).toHaveCount(texts.length);
+    await expect(
+      waiting.locator('.reply-option__num'),
+      'and no ordinals — the box is what a multi card leads with',
+    ).toHaveCount(0);
 
     // It OPENS with the AI pick already ticked (owner 2026-08-31: 「多選的時候，
     // UI 應該要預設就先把我勾好 AI 建議的」) — and the pick is NOT the first
@@ -663,17 +670,12 @@ test.describe('B13 · reply cards — SPEC full loop over real UI + API', () => 
     await expandChatCard(chatCard1);
     await expandChatCard(chatCard2);
 
-    // Answer card 1 with an option — the POST must complete, not hang.
-    await stage(chatCard1, 0);
-    // UOC_ASSERT id=UOC-RC-SINGLE-TAP screen=chat-page name=single_option_tap_waits_for_send_in_chat
-    expect(
-      (await getReplyCardAs(request, tokM, card1.id)).status,
-      'a tap on an option must not answer the card',
-    ).toBe('waiting');
-    await sendButton(chatCard1).click();
+    // Answer card 1 with ONE tap on a chip — the POST must complete, not hang.
+    await tapOption(chatCard1, 0);
+    // UOC_ASSERT id=UOC-RC-SINGLE-TAP screen=chat-page name=single_option_tap_answers_in_chat
     await expect(
       chatCard1.getByTestId('final-answer'),
-      'the option answer POST must complete with two cards mounted',
+      'the one-tap answer POST must complete with two cards mounted',
     ).toBeVisible({ timeout: 15_000 });
 
     // Answer card 2 by TYPING in its composer — the second POST too.
@@ -730,7 +732,7 @@ test.describe('B13 · reply cards — SPEC full loop over real UI + API', () => 
     await repliesTab(page).click();
     const waiting = page.getByTestId('waiting-card').filter({ hasText: summary });
     await openPageCard(waiting);
-    await answerWithOption(waiting, 0);
+    await tapOption(waiting, 0);
     await expect(waiting).toHaveCount(0);
     // Answered cards live under 近期已回覆 and load lazily — select it first.
     await showAnswered(page);

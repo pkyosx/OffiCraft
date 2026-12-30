@@ -26,7 +26,6 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, fireEvent, waitFor, act, screen } from "@testing-library/react";
-import { sendOption } from "../test/sendOption";
 import { I18nProvider } from "../i18n";
 import { TasksPage } from "./TasksPage";
 import {
@@ -1039,18 +1038,18 @@ describe("TasksPage", () => {
     await waitFor(() => expect(embedded.querySelector(".reply-card__summary")).not.toBeNull());
     fireEvent.click(embedded);
     // The SHARED M2 interior: the ai_pick option carries the AI 建議 tag.
-    // Each chip WHOLE — its wording and exactly the tags earned.
+    // Each chip WHOLE — its ordinal, its wording and exactly the tags earned.
     // The tagged
     // option is deliberately NOT the first one: a chip that reads its own
     // position instead of its own ai_pick flag tags the wrong chip here.
     const options = embedded.querySelectorAll(".reply-option");
     expect([...options].map((e) => e.textContent)).toEqual([
-      "核可，直接同步上去",
-      "先不要AI 建議",
+      "1核可，直接同步上去",
+      "2先不要AI 建議",
     ]);
 
-    // Sent, it flips answered in place.
-    sendOption(embedded, 1);
+    // A single-select card answers on the CLICK → it flips answered in place.
+    fireEvent.click(options[1]);
     await waitFor(async () => {
       expect(
         (await findByTestId("task-reply-card")).querySelector(

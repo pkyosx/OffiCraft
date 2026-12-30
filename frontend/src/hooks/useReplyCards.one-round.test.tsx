@@ -23,7 +23,6 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, fireEvent, waitFor } from "@testing-library/react";
-import { sendOption } from "../test/sendOption";
 import { I18nProvider } from "../i18n";
 import { RepliesPage } from "../components/RepliesPage";
 import { ReplyCardsProvider } from "./useReplyCards";
@@ -112,7 +111,7 @@ describe("useReplyCards — one owner action costs one refetch round", () => {
     const listSpy = vi.spyOn(api, "listReplyCards");
     const countSpy = vi.spyOn(api, "getReplyCardCount");
 
-    sendOption(cards[0], 0);
+    fireEvent.click(cards[0].querySelectorAll(".reply-option")[0]);
 
     // The answered card really does leave the pane — the reconcile still works,
     // it just happens once. Without this the "exactly 1" below could also be

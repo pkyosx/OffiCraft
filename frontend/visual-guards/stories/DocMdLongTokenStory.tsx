@@ -86,7 +86,7 @@ export function DocMdLongTokenStory() {
          * +293px, answer text +233px, page +264px. */}
         <div className="reply-card__options">
           <button type="button" className="reply-option">
-            <span className="reply-option__mark reply-option__mark--round" />
+            <span className="reply-option__num">1</span>
             <span className="reply-option__text">{LONG_WORD}</span>
           </button>
         </div>

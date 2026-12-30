@@ -5,11 +5,9 @@
 // does not own replies.css, and the payload-parity roll-call does not list a
 // card's inner fields.
 //
-// On both card kinds a click only stages and one send button submits the staged
-// options and the typed text together (owner). What still differs:
-//   • a MULTI card collects options and opens with the ai_pick ones ticked; a
-//     SINGLE card holds one and opens with none;
-//   • the mark on the chip is square on a MULTI card and round on a SINGLE one.
+// A click on a MULTI card stages a tick and the send button submits the ticks and
+// the typed text together. A click on a SINGLE card answers it on the spot (owner),
+// with the typed text and files; its chips are numbered instead of ticked.
 
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { act, render, fireEvent } from "@testing-library/react";
@@ -156,41 +154,22 @@ describe("ReplyCardWaitingBody", () => {
     ]);
   });
 
-  it("holds one option of a single card, sent by the send button and never by the click", async () => {
-    const { sent, chips, marks, send } = renderWaiting(mkCard({ selectMode: "single" }));
-    const picked = () => chips().map((e) => e.getAttribute("data-selected") === "true");
-    const lit = () => marks().map((e) => e.className.includes("reply-option__mark--on"));
-
-    fireEvent.click(chips()[2]);
-    expect([picked(), lit()]).toEqual([[false, false, true], [false, false, true]]);
-    // Another option takes its place.
-    fireEvent.click(chips()[1]);
-    expect([picked(), lit()]).toEqual([[false, true, false], [false, true, false]]);
-    // The same one again takes it back, and there is nothing left to send.
-    expect(send().disabled).toBe(false);
-    fireEvent.click(chips()[1]);
-    expect([picked(), lit()]).toEqual([[false, false, false], [false, false, false]]);
-    expect(send().disabled).toBe(true);
+  it("answers a single card on the click of an option, once", async () => {
+    const { sent, chips } = renderWaiting(mkCard({ selectMode: "single" }));
+    const chip = chips()[2];
+    // A double click.
+    fireEvent.click(chip);
+    fireEvent.click(chip);
     await act(async () => {});
-    expect(sent, "a click on an option is not an answer").toEqual([]);
-
-    fireEvent.click(chips()[0]);
-    fireEvent.click(send());
-    expect(sent).toEqual([{ optionIdxs: [0], text: "", attachments: [] }]);
+    expect(sent).toEqual([{ optionIdxs: [2], text: "", attachments: [] }]);
   });
 
-  it.each(["the send button", "Enter"])("sends a single card's option with the typed text, once, by %s", async (by) => {
-    const { sent, chips, send, getByPlaceholderText } = renderWaiting(mkCard({ selectMode: "single" }));
-    const box = getByPlaceholderText("輸入其他回覆或補充說明…");
+  it("sends the typed text along with the option clicked on a single card", async () => {
+    const { sent, chips, getByPlaceholderText } = renderWaiting(mkCard({ selectMode: "single" }));
+    fireEvent.change(getByPlaceholderText("輸入其他回覆或補充說明…"), {
+      target: { value: "但空運要先問報價" },
+    });
     fireEvent.click(chips()[1]);
-    fireEvent.change(box, { target: { value: "但空運要先問報價" } });
-    expect(sent).toEqual([]);
-    // A double click, or a key held down.
-    const button = send();
-    for (let i = 0; i < 2; i++) {
-      if (by === "Enter") fireEvent.keyDown(box, { key: "Enter", repeat: i > 0 });
-      else fireEvent.click(button);
-    }
     await act(async () => {});
     expect(sent).toEqual([{ optionIdxs: [1], text: "但空運要先問報價", attachments: [] }]);
   });
@@ -210,45 +189,22 @@ describe("ReplyCardWaitingBody", () => {
     expect(sent).toEqual([{ text: "都不要", attachments: [] }]);
   });
 
-  it("marks a multi card's options with a square box and a single card's with a round one", async () => {
-    // The shape is the card kind said wordlessly. Assert the CLASS, which is what
-    // replies.css paints from.
-    for (const [selectMode, shape] of [["multi", "check"], ["single", "round"]] as const) {
-      const { chips, marks, unmount } = renderWaiting(mkCard({ selectMode }));
-      expect(marks().map((e) => e.className.includes(`reply-option__mark--${shape}`))).toEqual([true, true, true]);
-      expect(chips().map((e) => e.textContent)).toEqual(["走海運", "走空運AI 建議", "先擱著"]);
-      unmount();
-    }
-  });
-
-  it("gives multi chips checkbox semantics and single chips those of a toggle button", async () => {
-    const multi = renderWaiting(mkPlainCard());
-    expect(multi.chips().map((e) => e.getAttribute("role"))).toEqual([
-      "checkbox",
-      "checkbox",
-      "checkbox",
-    ]);
-    expect(multi.chips().map((e) => e.getAttribute("aria-checked"))).toEqual([
-      "false",
-      "false",
-      "false",
-    ]);
-    // aria-pressed is a DIFFERENT promise (a toggle button) and must not ride
-    // alongside — a screen reader would be told two things about one widget.
-    expect(multi.chips().every((e) => !e.hasAttribute("aria-pressed"))).toBe(
-      true,
-    );
-    fireEvent.click(multi.chips()[2]);
-    expect(multi.chips()[2].getAttribute("aria-checked")).toBe("true");
+  it("leads a multi card's options with a tick box and a single card's with their number", async () => {
+    const multi = renderWaiting(mkCard());
+    expect(multi.marks()).toHaveLength(3);
+    expect(multi.chips().map((e) => e.textContent)).toEqual(["走海運", "走空運AI 建議", "先擱著"]);
     multi.unmount();
 
-    // Not radios: a second click takes the option back.
-    const single = renderWaiting(mkCard({ id: "rc-single", selectMode: "single" }));
-    const pressed = () => single.chips().map((e) => e.getAttribute("aria-pressed"));
-    expect(single.chips().every((e) => !e.hasAttribute("role") && !e.hasAttribute("aria-checked"))).toBe(true);
-    expect(pressed()).toEqual(["false", "false", "false"]);
-    fireEvent.click(single.chips()[2]);
-    expect(pressed()).toEqual(["false", "false", "true"]);
+    const single = renderWaiting(mkCard({ selectMode: "single" }));
+    expect(single.chips().map((e) => e.textContent)).toEqual(["1走海運", "2走空運AI 建議", "3先擱著"]);
+  });
+
+  it("gives multi chips checkbox semantics", async () => {
+    const { chips } = renderWaiting(mkPlainCard());
+    const said = () => chips().map((e) => [e.getAttribute("role"), e.getAttribute("aria-checked")]);
+    expect(said()).toEqual([["checkbox", "false"], ["checkbox", "false"], ["checkbox", "false"]]);
+    fireEvent.click(chips()[2]);
+    expect(said()).toEqual([["checkbox", "false"], ["checkbox", "false"], ["checkbox", "true"]]);
   });
 
   it("tags the option that carries ai_pick, and counts the ticks on a multi card", async () => {
@@ -469,7 +425,7 @@ describe("ReplyCardAnsweredBody", () => {
     ]);
   });
 
-  it("re-decides a single card with nothing picked and its option marked 目前, and sends only on the send button", async () => {
+  it("re-decides a single card on the click of an option, with the typed text", async () => {
     const { sent, container, getByText } = renderAnswered(
       answered({
         selectMode: "single",
@@ -479,15 +435,13 @@ describe("ReplyCardAnsweredBody", () => {
     fireEvent.click(getByText("查看當初選項"));
     fireEvent.click(getByText("重新決定"));
     const chips = [...container.querySelectorAll(".reply-option")];
-    const picked = () => chips.map((e) => e.getAttribute("data-selected"));
-    const send = container.querySelector<HTMLButtonElement>(".chat__send")!;
-    expect([picked(), send.disabled]).toEqual([["false", "false", "false"], true]);
-    expect(chips[0].textContent).toBe("走海運目前");
+    expect(chips.map((e) => e.textContent)).toEqual(["1走海運目前", "2走空運AI 建議", "3先擱著"]);
+    // The standing option is not staged: nothing to send until a click or a word.
+    expect(container.querySelector<HTMLButtonElement>(".chat__send")!.disabled).toBe(true);
+    fireEvent.change(container.querySelector("textarea")!, { target: { value: "改走空運" } });
     fireEvent.click(chips[1]);
-    expect(picked()).toEqual(["false", "true", "false"]);
-    expect(sent).toEqual([]);
-    fireEvent.click(send);
-    expect(sent).toEqual([{ optionIdxs: [1], text: "", attachments: [] }]);
+    await act(async () => {});
+    expect(sent).toEqual([{ optionIdxs: [1], text: "改走空運", attachments: [] }]);
   });
 
   it("re-decides a single card in words alone", async () => {
