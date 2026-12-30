@@ -301,7 +301,7 @@ Official releases are prebuilt programs; this computer does not need Go, node, o
 | --- | --- | --- |
 | Data directory | `~/.officraft-lab` | `~/.officraft` |
 | Background service | `com.officraft.serve.lab` | `com.officraft.serve` |
-| Config file | `~/.officraft-lab/server/oc.toml` | `$OC_CONFIG` or `./oc.toml` in the current directory |
+| Config file | `~/.officraft-lab/server/oc.toml` | Optional: the file `$OC_CONFIG` names, or `~/.officraft/oc.toml` |
 | Database | `~/.officraft-lab/server/data/` | `~/.officraft/server/data/` |
 | Warden background service | `com.officraft.ocwarden.lab` | `com.officraft.ocwarden` |
 
@@ -309,7 +309,9 @@ Official releases are prebuilt programs; this computer does not need Go, node, o
 - The name may only contain lowercase English letters, digits, and `-`, and is at most 16 characters long; otherwise the install stops with an error. You can also set it with the `OC_NAMESPACE` environment variable.
 - `--port` is required, and it cannot be the same port as the main studio.
 - The install script refuses to change the port of a studio that already exists; the port can only be changed by editing that studio's `oc.toml`.
-- To run a server command for the second studio, run the program in its folder, for example `~/.officraft-lab/bin/ocserverd set-password`. It uses that studio's config file and database whatever folder you are in, and its first line of output names the studio. `$OC_CONFIG`, when set, takes precedence. If you installed the main studio with a config file, set `OC_CONFIG` to that file when you run its commands from another folder.
+- To run a server command for the second studio, run the program in its folder, for example `~/.officraft-lab/bin/ocserverd set-password`. It uses that studio's config file and database whatever folder you are in, and its first line of output names the studio. If you installed the main studio with a config file, set `OC_CONFIG` to that file when you run the main studio's commands.
+- A server program uses only its own studio's data. If a setting such as `$OC_CONFIG` or `$OC_DATABASE_URL` leads to data in another studio's folder or named in the `oc.toml` of that folder, or names a config file that does not exist, the program stops, changes nothing, and says what to correct. A second studio accepts only its own `oc.toml`. The main studio's background service is the one exception: if its config file is gone but its database is there, it still starts, and its log names the missing file.
+- A server program that is not in a studio's folder has to be told which database to use, for example with `OC_DATABASE_URL`.
 - If the second studio's `oc.toml` is moved or deleted, that studio still starts with its own database, and its log (`~/.officraft-lab/server/log/serve.log`) names the missing file. It keeps the port it last used. If no port is stored yet, it tries 7755, which can keep the main studio from starting.
 - Changing `$HOME` does not isolate a second studio: the background service names do not change with it, and reinstalling still restarts the main studio's service. Use `--namespace` to isolate a second studio.
 

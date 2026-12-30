@@ -1,7 +1,8 @@
 # officraft — optional server overrides (copy to oc.toml; oc.toml is gitignored).
 #
-# The file may be entirely ABSENT: every key has a convention default, so a bare
-# `ocserverd serve` boots with zero setup. Credentials live in the DB settings
+# An installed station needs no such file: every key has a default. A program that
+# is not in a station's folder needs `dsn` below, or $OC_DATABASE_URL, because it
+# never falls back to the main station's database. Credentials live in the DB settings
 # table (set via `ocserverd set-password` / the first-run flow), never here.
 # The bind host is hardwired to loopback (127.0.0.1) — expose via a tunnel.
 
@@ -11,8 +12,8 @@
 port = 7755
 
 [storage]
-# Durable store DSN. Default (unset) → sqlite at
-# ~/.officraft/server/data/officraft.db (absolute; created on first boot).
+# Durable store DSN. Default (unset) → server/data/officraft.db in the folder of the
+# station the program is installed in (created on first boot).
 #
 # `bin/ocserver install` REPLACES the placeholder DSN below in place (it does NOT
 # append a second [storage] header — a duplicate [storage] is a fatal TOML error).

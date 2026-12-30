@@ -801,62 +801,69 @@ func TestServeWithoutItsConfigFileKeepsThePort(t *testing.T) {
 	if serveTestRanInChild(t) {
 		return
 	}
-	h := newStationsHome(t)
-	before := programPath
-	programPath = func() (string, error) { return h.path(".officraft-lab/bin/ocserverd"), nil }
-	defer func() { programPath = before }()
-	free, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := free.Addr().(*net.TCPAddr).Port
-	free.Close()
-	h.write(t, ".officraft-lab/server/oc.toml", fmt.Sprintf("[server]\nnamespace = \"lab\"\nport = %d\n", port))
-	env := envOf(map[string]string{
-		envConfigPath: h.path(".officraft-lab/server/oc.toml"), "OC_NO_OPEN_BROWSER": "1", "OC_RELEASE_SITE_BASE": "http://127.0.0.1:9",
-	})
-	serveUntilUp := func() string {
-		t.Helper()
-		out := &lockedWriter{}
-		rc := make(chan int, 1)
-		go func() { rc <- cmdServe(env, true, true, out) }()
-		for deadline := time.Now().Add(30 * time.Second); !strings.Contains(out.String(), "ocserverd serving on "); time.Sleep(20 * time.Millisecond) {
-			select {
-			case code := <-rc:
-				t.Fatalf("serve ended with %d before it was up:\n%s", code, out.String())
-			default:
+	for _, tc := range []struct{ name, program, config string }{
+		{"a second station", labProgram, ".officraft-lab/server/oc.toml"},
+		{"a main station whose service names a file elsewhere", mainProgram, "elsewhere/main.toml"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newStationsHome(t)
+			before := programPath
+			programPath = func() (string, error) { return h.path(tc.program), nil }
+			defer func() { programPath = before }()
+			free, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
 			}
-			if time.Now().After(deadline) {
-				t.Fatalf("serve is not up:\n%s", out.String())
+			port := free.Addr().(*net.TCPAddr).Port
+			free.Close()
+			h.write(t, tc.config, fmt.Sprintf("[server]\nport = %d\n", port))
+			env := envOf(map[string]string{
+				envConfigPath: h.path(tc.config), "OC_NO_OPEN_BROWSER": "1", "OC_RELEASE_SITE_BASE": "http://127.0.0.1:9",
+			})
+			serveUntilUp := func() string {
+				t.Helper()
+				out := &lockedWriter{}
+				rc := make(chan int, 1)
+				go func() { rc <- cmdServe(env, true, true, out) }()
+				for deadline := time.Now().Add(30 * time.Second); !strings.Contains(out.String(), "ocserverd serving on "); time.Sleep(20 * time.Millisecond) {
+					select {
+					case code := <-rc:
+						t.Fatalf("serve ended with %d before it was up:\n%s", code, out.String())
+					default:
+					}
+					if time.Now().After(deadline) {
+						t.Fatalf("serve is not up:\n%s", out.String())
+					}
+				}
+				// serve listens for the signal only once it answers.
+				resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/api/version", port))
+				if err != nil {
+					t.Fatalf("no answer on the station's port: %v\n%s", err, out.String())
+				}
+				resp.Body.Close()
+				if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+					t.Fatal(err)
+				}
+				if code := <-rc; code != 0 {
+					t.Fatalf("serve ended with %d:\n%s", code, out.String())
+				}
+				return out.String()
 			}
-		}
-		// serve listens for the signal only once it answers.
-		resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/api/version", port))
-		if err != nil {
-			t.Fatalf("no answer on the station's port: %v\n%s", err, out.String())
-		}
-		resp.Body.Close()
-		if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
-			t.Fatal(err)
-		}
-		if code := <-rc; code != 0 {
-			t.Fatalf("serve ended with %d:\n%s", code, out.String())
-		}
-		return out.String()
-	}
-	serving := fmt.Sprintf("ocserverd serving on http://127.0.0.1:%d\n", port)
-	if got := serveUntilUp(); !strings.Contains(got, serving) {
-		t.Fatalf("with the config file: want %q in\n%s", serving, got)
-	}
-	if err := os.Remove(h.path(".officraft-lab/server/oc.toml")); err != nil {
-		t.Fatal(err)
-	}
-	want := fmt.Sprintf("[ocserverd] serve: port        = %d, the one this station last used\n", port)
-	// Twice: a start without the file must not replace the stored port.
-	for range 2 {
-		if got := serveUntilUp(); !strings.Contains(got, serving) || !strings.Contains(got, want) {
-			t.Fatalf("without the config file: want %q and %q in\n%s", want, serving, got)
-		}
+			serving := fmt.Sprintf("ocserverd serving on http://127.0.0.1:%d\n", port)
+			if got := serveUntilUp(); !strings.Contains(got, serving) {
+				t.Fatalf("with the config file: want %q in\n%s", serving, got)
+			}
+			if err := os.Remove(h.path(tc.config)); err != nil {
+				t.Fatal(err)
+			}
+			want := fmt.Sprintf("[ocserverd] serve: port        = %d, the one this station last used\n", port)
+			// Twice: a start without the file must not replace the stored port.
+			for range 2 {
+				if got := serveUntilUp(); !strings.Contains(got, serving) || !strings.Contains(got, want) {
+					t.Fatalf("without the config file: want %q and %q in\n%s", want, serving, got)
+				}
+			}
+		})
 	}
 }
 

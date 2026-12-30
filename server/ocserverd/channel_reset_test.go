@@ -13,17 +13,14 @@ import (
 // it opened.
 func (js joinedStation) hostReset(t *testing.T, args ...string) string {
 	t.Helper()
-	cfg := filepath.Join(filepath.Dir(js.dbPath), "absent.toml")
-	env := envOf(map[string]string{envConfigPath: cfg, envDatabaseURL: "sqlite:///" + js.dbPath})
+	cfg := currentFolderConfig(t)
+	env := envOf(map[string]string{envDatabaseURL: "sqlite:///" + js.dbPath})
 	var out strings.Builder
 	if rc := cmdChannelBrowserReset(args, env, &out); rc != 0 {
 		t.Fatalf("channel-browser-reset %v: rc %d %s", args, rc, out.String())
 	}
 	preamble := "[ocserverd] channel-browser-reset: station     = not a station folder of this account — see the database below\n" +
-		"[ocserverd] channel-browser-reset: config file = none (looked at " + cfg + ", from $OC_CONFIG)\n" +
-		"[ocserverd] channel-browser-reset: to point this run at a config file, set OC_CONFIG=/path/to/oc.toml; it is set now, " +
-		"but names a file that is not there, and while it is set ./oc.toml is not consulted. Without one, nothing is read " +
-		"from oc.toml — $OC_DATABASE_URL and the built-in defaults decide the rest.\n" +
+		"[ocserverd] channel-browser-reset: config file = none (looked at " + cfg + ", from the default filename, resolved against the current directory)\n" +
 		"[ocserverd] channel-browser-reset: database    = " + js.dbPath + " (DSN sqlite:///" + js.dbPath + "), from $OC_DATABASE_URL\n"
 	rest, ok := strings.CutPrefix(out.String(), preamble)
 	if !ok {
@@ -161,9 +158,8 @@ browser joins on its page with the password, or with a passkey registered at its
 address; when this station cannot join by password yet, the output says how to
 let a browser in.
 Like every ocserverd subcommand it acts on the station it is installed in:
-~/.officraft-lab/bin/ocserverd acts on the station "lab". Set OC_CONFIG to a
-configuration file to choose another station. The first line of the output names
-the station.
+~/.officraft-lab/bin/ocserverd acts on the station "lab". The first line of the
+output names the station.
 `
 		env := func(string) string { t.Fatal("must not read the environment or open a database"); return "" }
 		for _, c := range []struct {

@@ -96,7 +96,8 @@
 #                           A run that resolves no config of its own INHERITS
 #                           the existing job's OC_CONFIG rather than dropping it.
 #
-# Config: the server reads $OC_CONFIG (or ./oc.toml in CWD) for overrides —
+# Config: this installer puts the path of $OC_CONFIG (or ./oc.toml in CWD) into
+# the service; the server itself never looks in the current directory —
 # default port 7755, default data root ~/.officraft. No config is written by
 # this installer; convention defaults just work on a clean machine.
 #
@@ -1076,6 +1077,12 @@ config_port() {
   # [server].port out of a config file, or "" when it does not set one.
   sed -n 's/^[[:space:]]*port[[:space:]]*=[[:space:]]*\([0-9]\{2,5\}\).*/\1/p' "$1" 2>/dev/null | head -1
 }
+# The port the server uses with that config file: it reads only one file, so one
+# that sets no port means the default, whatever another oc.toml says.
+port_with_config() {
+  local p; p="$(config_port "$1")"
+  echo "${p:-$DEFAULT_PORT}"
+}
 
 # ── ns_relocation_gate: changing an instance's port is a relocation ──────────
 # Runs HERE, before anything is written: a REFUSAL that fires after the binaries
@@ -1357,10 +1364,9 @@ for b in ocserverd ocwarden ocagent officraft; do
 done
 
 # ── namespaced instance config ───────────────────────────────────────────────
-# A namespaced instance needs its own config BEFORE migrate: the DSN default
-# derives from [server].namespace, so without it migrate creates the MAIN
-# instance's database. Written only when absent — re-running is a reload, never
-# a silent retarget. (Port-mismatch refusal: ns_relocation_gate above.)
+# Holds the port. The namespace is in it for an older ocserverd, which knows its
+# station only from this file. Written only when absent — re-running is a
+# reload, never a silent retarget. (Port-mismatch refusal: ns_relocation_gate above.)
 if [[ -n "$NS" ]]; then
   mkdir -p "$(dirname "$NS_CFG")"
   if [[ -f "$NS_CFG" ]]; then
@@ -1369,14 +1375,6 @@ if [[ -n "$NS" ]]; then
     printf '[server]\nnamespace = "%s"\nport = %s\n' "$NS" "$PORT_FLAG" > "$NS_CFG"
     echo "[install] namespace '$NS': wrote $NS_CFG (namespace + port $PORT_FLAG)"
   fi
-fi
-
-echo "[install] migrating database (goose)…"
-if [[ -n "$NS" ]]; then
-  # Explicit, not inherited: the namespaced instance migrates ITS OWN database.
-  OC_CONFIG="$NS_CFG" "$BIN_DIR/ocserverd" migrate
-else
-  "$BIN_DIR/ocserverd" migrate
 fi
 
 # Effective port: $OC_CONFIG / ./oc.toml [server].port override, else
@@ -1393,7 +1391,12 @@ fi
 # from the job we are replacing), or none. "cwd" is the one that bites: the
 # difference between a config the operator chose and a file they happen to be
 # standing next to. See the relocation gate below.
-PORT="$DEFAULT_PORT"
+# A main station without $OC_CONFIG in its service reads the oc.toml in its folder.
+STATION_PORT="$DEFAULT_PORT"
+if [[ -z "$NS" && -f "$ROOT_DIR/oc.toml" ]]; then
+  STATION_PORT="$(port_with_config "$ROOT_DIR/oc.toml")"
+fi
+PORT="$STATION_PORT"
 CFG_ABS=""
 CFG_SRC="none"
 if [[ -n "$NS" ]]; then
@@ -1403,11 +1406,18 @@ if [[ -n "$NS" ]]; then
   CFG_ABS="$NS_CFG"
   CFG_SRC="namespace"
 else
+  if [[ -n "${OC_CONFIG:-}" && ! -f "$OC_CONFIG" ]]; then
+    echo "[install] FATAL: OC_CONFIG names $OC_CONFIG, which does not exist." >&2
+    echo "[install]        Correct the path, or unset OC_CONFIG. The binaries are installed;" >&2
+    echo "[install]        the database and the service were not touched." >&2
+    exit 1
+  fi
   for cfg_kind in "env:${OC_CONFIG:-}" "cwd:./oc.toml"; do
     cfg="${cfg_kind#*:}"
+    # Standing in the station folder: its own oc.toml is not another config.
+    [[ "$cfg_kind" == "cwd:./oc.toml" && ./oc.toml -ef "$ROOT_DIR/oc.toml" ]] && continue
     if [[ -n "$cfg" && -f "$cfg" ]]; then
-      p="$(config_port "$cfg")"
-      [[ -n "$p" ]] && PORT="$p"
+      PORT="$(port_with_config "$cfg")"
       CFG_ABS="$(cd "$(dirname "$cfg")" && pwd)/$(basename "$cfg")"
       CFG_SRC="${cfg_kind%%:*}"
       break
@@ -1415,38 +1425,8 @@ else
   done
 fi
 
-# ── SERVE_CMD: the one true "how to run this instance by hand" (T-164) ───────
-# Every place below that tells the operator to start the server themselves used
-# to print a bare `$BIN_DIR/ocserverd serve`. On a NAMESPACED install that
-# instruction is a trap: run it and the daemon resolves its own config ($OC_CONFIG
-# -> ./oc.toml, both empty), lands on the CONVENTION DEFAULTS, and migrates
-# ~/.officraft/server/data/officraft.db on port 7755 - the MAIN instance, not the
-# one whose failure the operator is reading about. Measured on the official
-# v0.5.356 package, 2026-09-10; see the --foreground branch's header.
-#
-# The failure paths are where this bites hardest: the reader is already in
-# trouble, is being handed a command by the tool, and has no reason to doubt it.
-# Deriving all of them from the SAME string as the exec keeps the advice and the
-# behaviour from drifting apart - they were independent claims before, and a
-# mutant that broke one left the other green.
-#
-# Empty $CFG_ABS keeps the bare form ON PURPOSE: a config-less serve booting on
-# the convention defaults is documented, deliberate behaviour (oc.toml.example).
-#
-# 🔴 A FUNCTION, NOT A VARIABLE, AND THAT IS THE WHOLE POINT. This started life
-# as `SERVE_CMD="..."` computed right here — and $CFG_ABS is REASSIGNED further
-# down, in the same-label reload path that INHERITS the running job's OC_CONFIG
-# when this run brought no config of its own. Every hint site sits after that
-# reassignment, so the frozen string handed the operator a bare `ocserverd serve`
-# for a run whose plist was being written with the inherited config: the plist
-# right, the advice wrong, in one execution. Found by T-166's independent review,
-# reproduced with the 10b fixture plus SHIM_BOOTSTRAP_REGISTERS=0.
-#
-# The source-text guard could not see it — what was stale was the VALUE, not the
-# wording. Evaluating at the use site is what makes "the advice and the behaviour
-# cannot drift" true rather than merely intended; a later edit that moves or adds
-# another CFG_ABS assignment is then correct by construction instead of by
-# whoever notices.
+# How to run this instance by hand. A function, not a variable: $CFG_ABS changes
+# further down, when a reinstall takes over the running job's config.
 serve_cmd() {
   if [[ -n "$CFG_ABS" ]]; then
     # %q, not %s: this string is printed FOR THE OPERATOR TO PASTE, and a path
@@ -1483,7 +1463,7 @@ if [[ "$FOREGROUND" == 0 ]]; then
       echo "[install]        program: ${existing_prog:-<unreadable>}" >&2
       echo "[install]        expected: $BIN_DIR/ocserverd" >&2
       echo "[install]        Refusing to overwrite it — NOTHING was changed about that job." >&2
-      echo "[install]        The binaries are installed and the database is migrated; either retire" >&2
+      echo "[install]        The binaries are installed, the database was not touched; either retire" >&2
       echo "[install]        that job yourself, or install under a different label:" >&2
       echo "[install]          OC_LAUNCHD_LABEL=com.officraft.serve.alt ./install.sh --force" >&2
       exit 1
@@ -1530,16 +1510,14 @@ if [[ "$OURS" == 1 ]]; then
   if [[ "$CFG_SRC" == "none" && -n "$OLD_CFG" && -f "$OLD_CFG" ]]; then
     CFG_ABS="$OLD_CFG"
     CFG_SRC="inherited"
-    p="$(config_port "$CFG_ABS")"
-    [[ -n "$p" ]] && PORT="$p"
+    PORT="$(port_with_config "$CFG_ABS")"
     echo "[install] carrying over the existing service's config: $CFG_ABS (port $PORT)"
   fi
 
-  # Old port = the old job's own config, else the default it would have bound.
-  OLD_PORT="$DEFAULT_PORT"
+  # Old port = the old job's own config, else the one it would have bound without.
+  OLD_PORT="$STATION_PORT"
   if [[ -n "$OLD_CFG" && -f "$OLD_CFG" ]]; then
-    p="$(config_port "$OLD_CFG")"
-    [[ -n "$p" ]] && OLD_PORT="$p"
+    OLD_PORT="$(port_with_config "$OLD_CFG")"
   fi
 
   if [[ "$PORT" != "$OLD_PORT" || "$CFG_ABS" != "$OLD_CFG" ]] && [[ "$RELOCATE" == 1 ]]; then
@@ -1560,6 +1538,15 @@ if [[ "$OURS" == 1 ]]; then
     echo "[install]        If you really do want to move it, re-run with --relocate." >&2
     exit 1
   fi
+fi
+
+# After the gates above: $CFG_ABS is now the config the service will run with,
+# and it can put the database elsewhere.
+echo "[install] migrating database (goose)…"
+if [[ -n "$CFG_ABS" ]]; then
+  OC_CONFIG="$CFG_ABS" "$BIN_DIR/ocserverd" migrate
+else
+  "$BIN_DIR/ocserverd" migrate
 fi
 
 # ── port gate ────────────────────────────────────────────────────────────────
@@ -1590,62 +1577,19 @@ if port_listening "$PORT"; then
     echo "[install] FATAL: port $PORT is already in use on this machine:" >&2
     port_listing "$PORT" | sed 's/^/[install]   /' >&2 || true
     echo "[install] The binaries are installed and the database is migrated, but the server was" >&2
-    echo "[install] NOT started. Pick a free port by writing an oc.toml next to where you run serve:" >&2
-    echo "[install]   printf '[server]\\nport = <free-port>\\n' > oc.toml" >&2
+    port_file="${CFG_ABS:-$ROOT_DIR/oc.toml}"
+    if [[ -f "$port_file" ]]; then
+      echo "[install] NOT started. Set [server].port to a free port in $port_file, then:" >&2
+    else
+      echo "[install] NOT started. Pick a free port, then start the server with it:" >&2
+      printf "[install]   printf '[server]\\\\nport = <free-port>\\\\n' > %q\n" "$port_file" >&2
+    fi
     echo "[install]   $(serve_cmd)" >&2
     exit 1
   fi
 fi
 
 if [[ "$FOREGROUND" == 1 ]]; then
-  # ── the config the foreground daemon must inherit (T-164) ──────────────────
-  # THE BUG THIS CLOSES. This branch used to `exec ocserverd serve` with NOTHING
-  # in front of it. Two lines above, the plist path bakes OC_CONFIG=$CFG_ABS into
-  # the job, and the migrate above ran with OC_CONFIG=$NS_CFG as a one-shot
-  # prefix — neither is an export, so the exec inherited no config at all. The
-  # daemon then fell back through its own order ($OC_CONFIG → ./oc.toml, both
-  # empty) to the CONVENTION DEFAULTS: ~/.officraft/server/data/officraft.db and
-  # port 7755. Measured end to end on 2026-09-10 with the official v0.5.356
-  # tarball: `--namespace X --port Y --foreground` created and MIGRATED the
-  # DEFAULT database (goose 74 → 101 on a pre-existing one) and then tried to
-  # bind 7755, while the line printed just above said "open http://127.0.0.1:Y/".
-  # Nothing anywhere said the namespace had been dropped.
-  #
-  # 🔴 THE MIGRATION RAN BEFORE THE PORT CHECK. A live station already holding
-  # 7755 does NOT protect its own database from this: the daemon migrated the
-  # default DB first and only then died on the port. "The main instance is
-  # running, so it would have been stopped" is the intuition this refutes.
-  #
-  # WHY $CFG_ABS AND NOT $NS_CFG. $CFG_ABS is the SAME value the launchd path
-  # writes into the plist (resolved a few lines above): the namespace config for
-  # a namespaced run, the absolute form of $OC_CONFIG / ./oc.toml otherwise, and
-  # EMPTY when no config file backed the port probe. Reusing it keeps the two
-  # launch paths saying the same thing by construction rather than by two
-  # authors remembering to.
-  #
-  # 🔴 EMPTY MUST STAY EMPTY. A config-less `ocserverd serve` booting on the
-  # convention defaults is a DOCUMENTED, deliberate capability - oc.toml.example
-  # says "The file may be entirely ABSENT: every key has a convention default, so
-  # a bare `ocserverd serve` boots with zero setup", and server/ocserverd/config.go
-  # repeats it. Failing when nothing resolves would delete that. The fallback is
-  # only a betrayal when the caller NAMED a target, which is what the guard below
-  # covers and the only case where refusing is right.
-  #
-  # ⚠️ THE GUARD BELOW CANNOT FIRE ON TODAY'S CODE PATH, and saying so is the
-  # point. A namespaced run always reaches this line with $NS_CFG on disk: the
-  # block above writes it (or reports reusing an existing one) unconditionally
-  # when $NS is set, and `set -e` aborts if that write fails. So this is a
-  # TRIPWIRE for a future edit that stops writing $NS_CFG — not a check that
-  # fires today, and no test exercises it. What actually defends the fix is the
-  # install-guard case asserting the exec CARRIES the config; do not read this
-  # block as the thing that makes the silent fallback impossible.
-  if [[ -n "$NS" && ! -f "$NS_CFG" ]]; then
-    echo "[install] FATAL: --namespace '$NS' was given but its config $NS_CFG is missing." >&2
-    echo "[install]        Refusing to start: a config-less serve would silently use the DEFAULT" >&2
-    echo "[install]        database ($HOME/.officraft/server/data/officraft.db) and the DEFAULT port" >&2
-    echo "[install]        $DEFAULT_PORT — not the instance you named. NOTHING was started." >&2
-    exit 1
-  fi
   echo
   echo "[install] ✅ installed. Starting OffiCraft in the foreground (--foreground)…"
   echo "[install]    open  http://127.0.0.1:${PORT}/  in your browser."

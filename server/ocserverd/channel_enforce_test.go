@@ -158,7 +158,7 @@ func (js joinedStation) resetPasswordOnHostAndRestart(t *testing.T, password str
 	t.Helper()
 	var out strings.Builder
 	if rc := cmdSetPassword(envOf(map[string]string{
-		envConfigPath: filepath.Join(filepath.Dir(js.dbPath), "absent.toml"), envDatabaseURL: "sqlite:///" + js.dbPath, envNewPassword: password,
+		envDatabaseURL: "sqlite:///" + js.dbPath, envNewPassword: password,
 	}), &out); rc != 0 {
 		t.Fatalf("set-password: rc %d %s", rc, out.String())
 	}
@@ -1022,9 +1022,8 @@ not know its port: they wait those 2 seconds and check nothing. They exit with
 3 when the setting is stored but the server does not follow it within 10
 seconds.
 Like every ocserverd subcommand it acts on the station it is installed in:
-~/.officraft-lab/bin/ocserverd acts on the station "lab". Set OC_CONFIG to a
-configuration file to choose another station. The first line of the output names
-the station.
+~/.officraft-lab/bin/ocserverd acts on the station "lab". The first line of the
+output names the station.
 `
 		for _, arg := range []string{"--help", "-h"} {
 			var out strings.Builder
