@@ -407,9 +407,10 @@
   border-color: var(--color-accent);
   background: var(--color-accent-cta-bg);
 }
-/* The mark of a chip: ticked but not yet sent, or standing on an answered card.
-   Its shape tells the two card kinds apart: a square tick box on a MULTI card, a
-   round one on a SINGLE card. */
+/* The tick box of a MULTI card's chip: ticked but not yet sent, or standing on an
+   answered card. A SINGLE card sends on the click, so it has no picked state to
+   show and its chips are numbered 1/2/3/4 in the same 22px seat (owner). The two
+   also tell the card kinds apart. */
 .reply-option__mark {
   flex: none;
   position: relative;
@@ -420,28 +421,16 @@
   border: 1.5px solid color-mix(in srgb, var(--color-overlay) 22%, transparent);
   background: transparent;
 }
-.reply-option__mark--round {
-  border-radius: 50%;
-}
 /* ON = ticked (a pickable chip) or standing (a static review of the answer). */
 .reply-option__mark--on {
   border-color: var(--color-accent);
-}
-.reply-option__mark--check.reply-option__mark--on {
-  background: var(--color-accent);
-}
-.reply-option__mark--round.reply-option__mark--on::after {
-  content: "";
-  position: absolute;
-  inset: 4px;
-  border-radius: 50%;
   background: var(--color-accent);
 }
 /* The tick: two borders of a rotated box. Drawn in the chip's own background
    colour so it reads on the filled mark in every theme. 🔴 This glyph is the
    whole non-colour signal for "did my tap take?" — accent paint means only
    「你選的」 since the AI tint went, so a colour-blind reader has nothing else. */
-.reply-option__mark--check.reply-option__mark--on::after {
+.reply-option__mark--on::after {
   content: "";
   position: absolute;
   left: 6.5px;
@@ -456,6 +445,24 @@
    read as a control someone could still press. */
 .reply-option__mark--static {
   opacity: 0.85;
+}
+.reply-option__num {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1.5px solid color-mix(in srgb, var(--color-overlay) 14%, transparent);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+.reply-option--current .reply-option__num {
+  border-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
+  color: var(--color-accent);
 }
 .reply-option__text {
   flex: 1;

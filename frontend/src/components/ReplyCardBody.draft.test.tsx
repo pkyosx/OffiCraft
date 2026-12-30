@@ -345,22 +345,6 @@ describe("ReplyCardWaitingBody", () => {
     });
     expect(upload).toHaveBeenCalledTimes(1);
   });
-
-  it("after a failed answer of a single card, 重新決定 brings its option back into the box, picked", async () => {
-    const onAnswer = vi.fn<(input: ReplyCardAnswerInput) => Promise<void>>().mockRejectedValueOnce(new Error("offline")).mockResolvedValue();
-    const u = renderWaiting(mkCard({ selectMode: "single" }), onAnswer);
-    fireEvent.click(u.getByText("走空運"));
-    fireEvent.click(u.send());
-    await waitFor(() => expect(u.outgoing()!.dataset.state).toBe("failed"));
-    fireEvent.click(u.getByText("查看當初選項"));
-    fireEvent.click(u.getByText("重新決定"));
-    expect(
-      Array.from(u.container.querySelectorAll('[data-testid="reply-option"]')).map((o) => o.getAttribute("aria-pressed")),
-    ).toEqual(["false", "true"]);
-    fireEvent.click(u.send());
-    await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(2));
-    expect(onAnswer).toHaveBeenLastCalledWith({ optionIdxs: [1], text: "", attachments: [] });
-  });
 });
 
 describe("ReplyCardAnsweredBody", () => {
@@ -497,9 +481,7 @@ describe("the picked options", () => {
   const send = (u: Rendered) => fireEvent.click(u.container.querySelector(".chat__send")!);
 
   it.each([
-    ["a first answer", "single", [], [2]],
     ["a first answer", "multi", [1], [1, 2]],
-    ["重新決定", "single", [], [2]],
     ["重新決定", "multi", [0], [0, 2]],
   ] as const)(
     "%s on a %s card comes back with its picks and words after a page switch, sends both and leaves no draft",
@@ -568,27 +550,62 @@ describe("the picked options", () => {
     },
   );
 
-  it("重新決定 on a single card that failed with the standing option picked again comes back with it", async () => {
-    const u = renderAnswered(modes.重新決定.card("single"), () => Promise.reject(new Error("offline")));
-    openRedecide(u);
-    fireEvent.click(chips(u)[0]);
-    type(u, "週五前");
-    send(u);
-    await waitFor(() => expect(u.outgoing()!.dataset.state).toBe("failed"));
-    openRedecide(u);
-    expect(picked(u)).toEqual([0]);
-  });
+  it.each(["a first answer", "重新決定"] as const)(
+    "%s on a single card is the click of an option, with the words and the file left in the box before a page switch",
+    async (mode) => {
+      const { card, show, open } = modes[mode];
+      const upload = vi.spyOn(api, "uploadAttachment").mockResolvedValue("att-1");
+      const onAnswer = vi.fn<(input: ReplyCardAnswerInput) => Promise<void>>().mockResolvedValue();
+      const first = show(card("single"), onAnswer);
+      open(first);
+      type(first, "週五前");
+      fireEvent.change(first.container.querySelector(".chat__file-input")!, {
+        target: { files: [movFile("clip.mov")] },
+      });
+      await waitFor(() => expect(first.container.querySelector(".chat__preview-file")).not.toBeNull());
+      first.unmount();
+
+      const second = show(card("single"), onAnswer);
+      fireEvent.click(chips(second)[2]);
+      await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(1));
+      expect(upload).toHaveBeenCalledTimes(1);
+      expect(onAnswer).toHaveBeenCalledWith({ optionIdxs: [2], text: "週五前", attachments: [{ id: "att-1" }] });
+      await waitFor(() => expect(hasUnsentInput()).toBe(false));
+    },
+  );
+
+  it.each(["a first answer", "重新決定"] as const)(
+    "%s on a single card that failed comes back with its words, and the send button then sends those alone",
+    async (mode) => {
+      const { card, show, open } = modes[mode];
+      const onAnswer = vi
+        .fn<(input: ReplyCardAnswerInput) => Promise<void>>()
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValue();
+      const u = show(card("single"), onAnswer);
+      open(u);
+      type(u, "週五前");
+      fireEvent.click(chips(u)[2]);
+      await waitFor(() => expect(u.outgoing()!.dataset.state).toBe("failed"));
+      expect(onAnswer).toHaveBeenCalledWith({ optionIdxs: [2], text: "週五前", attachments: [] });
+      openRedecide(u);
+      expect((u.container.querySelector(".chat__input") as HTMLTextAreaElement).value).toBe("週五前");
+      send(u);
+      await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(2));
+      expect(onAnswer).toHaveBeenLastCalledWith({ text: "週五前", attachments: [] });
+    },
+  );
 
   it.each(["a first answer", "重新決定"] as const)(
     "%s put back to what it started with leaves nothing that holds off a reload",
     (mode) => {
       const { card, show, open } = modes[mode];
-      const u = show(card("single"));
+      const u = show(card("multi"));
       open(u);
       const start = picked(u);
       fireEvent.click(chips(u)[2]);
       expect(hasUnsentInput()).toBe(true);
-      fireEvent.click(chips(u)[start[0] ?? 2]);
+      fireEvent.click(chips(u)[2]);
       expect(picked(u)).toEqual(start);
       expect(hasUnsentInput()).toBe(false);
     },

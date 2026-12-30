@@ -39,7 +39,7 @@ const MULTI_CARD: ReplyCard = {
 };
 
 // The SINGLE-select twin. The two kinds lead their chips with different boxes —
-// a square mark on multi, a round one on single — and both have to fit a
+// a tick box on multi, the 1/2/3/4 ordinal on single — and both have to fit a
 // phone card; the multi story alone would leave the single card's own geometry
 // unmeasured.
 const SINGLE_CARD: ReplyCard = {

@@ -432,6 +432,28 @@ describe("ReplyCardWaitingBody · answer on a tab waiting to reload into the enc
     });
   });
 
+  it("a click on an option of a single card sends nothing, keeps the text and says why", async () => {
+    localStorage.setItem("oc.language", "zh");
+    anotherTabJoins();
+    const { I18nProvider, ReplyCardWaitingBody } = page;
+    const onAnswer = vi.fn(async () => undefined);
+    const single: ReplyCard = { ...card, options: [{ text: "海運", aiPick: false }] };
+    const { container } = render(
+      <I18nProvider>
+        <ReplyCardWaitingBody card={single} onAnswer={onAnswer} />
+      </I18nProvider>,
+    );
+    fireEvent.change(container.querySelector(".chat__input")!, { target: { value: "週五前" } });
+    fireEvent.click(container.querySelector(".reply-option")!);
+    await settle();
+
+    expect({
+      box: container.querySelector<HTMLTextAreaElement>(".chat__input")?.value,
+      notice: container.querySelector(".chat__preview-error")?.textContent,
+      answered: onAnswer.mock.calls.length,
+    }).toEqual({ box: "週五前", notice: NOTICE_ZH, answered: 0 });
+  });
+
   it("a multi-select card keeps the options ticked", async () => {
     localStorage.setItem("oc.language", "zh");
     anotherTabJoins();

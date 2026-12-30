@@ -33,12 +33,17 @@ import { useTaskManualSuggestedRepliesContext } from "../hooks/useTaskManualSugg
 import { mergeSuggestedReplies } from "../lib/suggestedReplies";
 import { CloseIcon, PaperclipIcon, SendIcon } from "./icons";
 
+type SendComposed = (body: string, files: PendingAttachment[]) => boolean;
+
+export type ReplyComposerSendNow = React.MutableRefObject<((send: SendComposed) => void) | null>;
+
 export function ReplyComposer({
   draftKey,
   authorId,
   taskTypeKey,
   placeholder,
   hasSelection = false,
+  sendNowRef,
   focusRef,
   quote = "",
   onClearQuote,
@@ -60,18 +65,22 @@ export function ReplyComposer({
    * own. */
   quote?: string;
   onClearQuote?: () => void;
-  /** Whether the card face has quick-reply options STAGED. This button is the
-   * card's ONE send: the answer it fires carries the ticked options and the
-   * typed text together, so a staged selection alone must be sendable even with
+  /** Whether the card face has quick-reply options STAGED (a MULTI card). The
+   * answer this button fires carries the ticked options and the typed text
+   * together, so a staged selection alone must be sendable even with
    * an empty draft — and, symmetrically, an answer with NOTHING staged and
    * NOTHING typed must not be sendable at all. */
   hasSelection?: boolean;
+  /** Handed a callback that sends what the box holds, even nothing, through the
+   * given function: a click on an option of a SINGLE card is the answer, and takes
+   * the text and the files along. */
+  sendNowRef?: ReplyComposerSendNow;
   focusRef?: React.MutableRefObject<(() => void) | null>;
   /** Submit the answer — the typed text and staged files, which the caller
    * combines with whatever it has staged and hands to the outbox. Never
    * called on a wholly empty answer. False: nothing was queued, and the box
    * keeps what it holds. */
-  onSend: (body: string, files: PendingAttachment[]) => boolean;
+  onSend: SendComposed;
   /** Draws 取消 beside the send button. */
   onCancel?: () => void;
 }) {
@@ -130,14 +139,26 @@ export function ReplyComposer({
   useEffect(() => openDraftAttachErrorScope(draftKey), [draftKey]);
 
   function submit() {
-    if (!canSend) return;
-    if (!onSend(linkMentions(draft.trim(), candidates), pendingAttachments)) {
+    if (canSend) sendNow(onSend);
+  }
+
+  function sendNow(send: SendComposed) {
+    if (!send(linkMentions(draft.trim(), candidates), pendingAttachments)) {
       setAttachError(t.channel.sendHeldForReload);
       return;
     }
     clearChatDraft(draftKey);
     clearAttachments();
   }
+
+  // On EVERY render, so that the click sends the text and files of this render.
+  useLayoutEffect(() => {
+    if (!sendNowRef) return;
+    sendNowRef.current = sendNow;
+    return () => {
+      sendNowRef.current = null;
+    };
+  });
 
   useLayoutEffect(() => {
     if (!focusRef) return;

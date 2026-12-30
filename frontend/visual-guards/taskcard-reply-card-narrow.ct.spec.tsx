@@ -75,8 +75,11 @@ for (const width of [320, 360, 390, 1440]) {
       const files = page.waitForEvent("filechooser", { timeout: 3000 });
       await press(".chat__attach");
       await files;
+      await card.locator(".chat__input").fill("Today");
+      // Only whether 送出 can be clicked: the option sends the answer.
+      await card.locator(".chat__send").click({ timeout: 3000, trial: true });
       await press(".reply-option");
-      await press(".chat__send");
+      await expect(card.locator(".reply-card__answer")).toContainText("Today");
       await expect(card.locator(".chat__send")).toHaveCount(0);
 
       await press(".reply-card__toggle");
