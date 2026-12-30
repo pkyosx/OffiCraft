@@ -8,7 +8,15 @@ Once a tool is connected, you talk to a member through it: "Put me through to Mi
 
 ## Connecting
 
-First make sure the console has a public HTTPS address: many AI tools connect from their own servers, so they cannot reach `localhost` or a private network. If you have no such address yet, see [Use it on your phone](mobile.md).
+First make sure the console has a public HTTPS address. Many AI tools connect from their own servers, so they cannot reach `localhost`, a private network, or an address that only your own devices can open:
+
+- **Tailscale Serve** does not work: only devices in your own Tailscale network can reach the address.
+- **Tailscale Funnel** works: it makes the address public. A Serve address and a Funnel address look the same, so check which one is turned on.
+- **cloudflared** works: it gives you a public address too.
+
+The Claude app connects only on the standard HTTPS port, 443. Funnel can also use ports 8443 and 10000, but the Claude app cannot reach an address on those.
+
+To set up or change the address, tell Mira "I want an AI tool to reach the console from the internet". Turn on two-factor authentication first: anyone who knows a public address can open the sign-in page. See [Protect your studio](security.md).
 
 1. Open the console through that address, go to "Settings › Connect to OffiCraft via MCP", and press "Copy URL".
 2. Add the URL to your AI tool as an MCP server; some tools call it a connector. If it asks how to sign in, choose OAuth.

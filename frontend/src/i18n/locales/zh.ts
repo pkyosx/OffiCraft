@@ -33,6 +33,8 @@ export const zh = {
     saveError: "沒有存好，請再試一次。",
     address: "連接網址",
     addressHint: "加到支援 MCP 的 AI 工具，登入方式選 OAuth，再到 OffiCraft 的頁面按「允許」。網址不含鑰匙。",
+    addressPublic: (mfaOff: boolean) =>
+      `Claude 等雲端 AI 工具要用公開的網址才連得到。Tailscale Serve 不行，請改用 Tailscale Funnel 或 cloudflared。${mfaOff ? "公開前請先開啟兩步驟驗證。" : ""}`,
     copy: "複製網址",
     copied: "已複製",
     copyError: "複製失敗，請手動選取網址。",

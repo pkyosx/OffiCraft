@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { I18nProvider } from "../i18n";
 import { api } from "../api";
 import type { McpConnection, McpConnectionChange } from "../api/adapter";
+import type { MfaStateView } from "../types";
 import { SettingsPage } from "./SettingsPage";
 
 const tool: McpConnection = {
@@ -50,6 +51,21 @@ it("gives the URL to copy, with how to use it behind the ⓘ", async () => {
   expect(await screen.findByRole("button", { name: "已複製" })).toBeTruthy();
   expect(writeText.mock.calls).toEqual([[url]]);
   vi.unstubAllGlobals();
+});
+
+it.each<[string, () => Promise<MfaStateView>, string]>([
+  ["on", async () => ({ offered: true, enrolled: true }), ""],
+  ["off", async () => ({ offered: false, enrolled: false }), "公開前請先開啟兩步驟驗證。"],
+  ["unknown", () => Promise.reject(new Error("offline")), "公開前請先開啟兩步驟驗證。"],
+])("says under the URL that it has to be public, with two-factor %s", async (_state, read, reminder) => {
+  vi.spyOn(api, "getMfaState").mockImplementation(read);
+  await openPage();
+  const card = screen.getByText(`${window.location.origin}/mcp`).closest(".param-card");
+  await waitFor(() =>
+    expect(card?.nextElementSibling?.textContent).toBe(
+      `Claude 等雲端 AI 工具要用公開的網址才連得到。Tailscale Serve 不行，請改用 Tailscale Funnel 或 cloudflared。${reminder}`,
+    ),
+  );
 });
 
 it("says what reading and writing cover, in the same words, and whether each is on", async () => {

@@ -40,6 +40,8 @@ export const en: Dict = {
     saveError: "Not saved. Try again.",
     address: "Connection URL",
     addressHint: "Add it to any AI tool that supports MCP, choose OAuth as the sign-in method, then press Allow on the OffiCraft page. The URL holds no key.",
+    addressPublic: (mfaOff: boolean) =>
+      `Cloud AI tools such as Claude can only reach a public URL. Tailscale Serve does not work: use Tailscale Funnel or cloudflared instead.${mfaOff ? " Turn on two-factor authentication before you make it public." : ""}`,
     copy: "Copy URL",
     copied: "Copied",
     copyError: "Could not copy. Select the URL by hand.",
