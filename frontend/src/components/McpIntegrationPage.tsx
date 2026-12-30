@@ -28,6 +28,7 @@ export function McpIntegrationPage({ crumbs }: { crumbs: Crumb[] }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [copied, setCopied] = useState(false);
+  const [mfaOff, setMfaOff] = useState(false);
   const address = `${window.location.origin}/mcp`;
 
   // Allow is pressed in another tab: read again when the owner comes back.
@@ -41,6 +42,16 @@ export function McpIntegrationPage({ crumbs }: { crumbs: Crumb[] }) {
       () => setError(a.loadError),
     );
   }, [active, a]);
+  useEffect(() => {
+    let cancelled = false;
+    api.getMfaState().then(
+      (mfa) => !cancelled && setMfaOff(!mfa.enrolled),
+      () => !cancelled && setMfaOff(true),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [active]);
 
   async function copy() {
     try {
@@ -92,6 +103,7 @@ export function McpIntegrationPage({ crumbs }: { crumbs: Crumb[] }) {
           </button>
         </div>
       </div>
+      <p className="mcp-tool__sub">{a.addressPublic(mfaOff)}</p>
       {error && <div className="set-error">{error}</div>}
       <div className="set-group-label">{a.connected}</div>
       {list?.length === 0 && <p className="mcp-tool__sub">{a.empty}</p>}
