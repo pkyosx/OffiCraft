@@ -143,7 +143,7 @@ describe("the shipped themes/ seasonal data", () => {
     expect(new Set(raw.map((e) => e.id)).size).toBe(raw.length);
   });
 
-  it("shows New Year's Eve from Dec 31 06:00 and New Year on Jan 1, switching day parts by time and flipping from Eve night to New Year night at midnight", () => {
+  it("shows the user's own theme up to midnight on Dec 31, then New Year on Jan 1, switching day parts by time", () => {
     const windows = scheduleFrom(raw);
     const shown = (at: Date) => {
       const w = activeSeasonalWindow(at, windows);
@@ -155,17 +155,13 @@ describe("the shipped themes/ seasonal data", () => {
       boundaries.push(b);
     }
     expect(boundaries.map((b) => [b, shown(b)])).toEqual([
-      [new Date(2026, 11, 31, 6, 0), "new-years-eve-2026-day"],
-      [new Date(2026, 11, 31, 16, 0), "new-years-eve-2026-dusk"],
-      [new Date(2026, 11, 31, 18, 30), "new-years-eve-2026-night"],
       [new Date(2027, 0, 1, 0, 0), "new-year-2027-night"],
       [new Date(2027, 0, 1, 6, 0), "new-year-2027-day"],
       [new Date(2027, 0, 1, 16, 0), "new-year-2027-dusk"],
       [new Date(2027, 0, 1, 18, 30), "new-year-2027-night"],
       [new Date(2027, 0, 2, 0, 0), null],
     ]);
-    expect(shown(new Date(2026, 11, 31, 5, 59))).toBeNull();
-    expect(shown(new Date(2026, 11, 31, 23, 59))).toBe("new-years-eve-2026-night");
+    expect(shown(new Date(2026, 11, 31, 23, 59))).toBeNull();
     expect(shown(new Date(2027, 0, 1, 5, 59))).toBe("new-year-2027-night");
     expect(shown(new Date(2027, 0, 1, 23, 59))).toBe("new-year-2027-night");
   });
