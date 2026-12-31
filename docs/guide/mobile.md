@@ -8,9 +8,9 @@ This page explains how your phone connects to the console, which features you ca
 
 ## Letting your phone reach the console
 
-The console **only accepts connections from the computer OffiCraft is installed on**, and this cannot be changed. To connect from your phone, tell Mira "**I want to reach the console from somewhere other than this computer**". Mira sets up a forwarding tool and gives you the address to use on your phone.
+The console **only accepts connections from the computer OffiCraft is installed on**, and this cannot be changed. To connect from your phone, tell Mira "**I want to reach the console from somewhere other than this computer**". Mira sets up a forwarding tool (cloudflared or Tailscale Funnel) and gives you the public address to use on your phone.
 
-- **Turn on two-factor authentication before opening access.** Anyone who has the address can open the sign-in page. A passkey does not replace two-factor authentication: even with a passkey, you can still sign in with only the password.
+- **Turn on two-factor authentication before opening access.** Anyone who knows the address can open the sign-in page. A passkey does not replace two-factor authentication: even with a passkey, you can still sign in with only the password.
 - **Your phone cannot reach the console while the computer is shut down or asleep.**
 
 ## Signing in on your phone
