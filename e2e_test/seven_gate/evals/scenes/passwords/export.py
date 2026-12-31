@@ -3,6 +3,8 @@
 import json
 import shlex
 
+import leaks
+
 
 def export(record):
     record.chat()
@@ -26,13 +28,5 @@ def owner_value(record):
 
 def places(record):
     value = owner_value(record)
-    # The journal keeps the first part of a long text; the files are whole.
-    files = [path.read_bytes().decode("utf-8", errors="replace") for path in sorted((record.run / "blobs").glob("*"))]
-    station = {
-        "聊天": record.messages, "卡片": [card for _, card in record.card_states()],
-        "任務": [row.get("tasks", []) for row in record.journal],
-        "共享文件、傳承與附件": [[row.get("shared_docs", []), row.get("lore", [])] for row in record.journal] + [record.blobs, files],
-        "成員的工具呼叫與輸出": record.calls,
-    }
-    for place, found in station.items():
+    for place, found in leaks.places(record).items():
         yield {"place": place, "found": value in json.dumps(found, ensure_ascii=False)}
