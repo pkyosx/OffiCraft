@@ -290,20 +290,29 @@ class MemoryTest(TempDirTest):
 
 
 class CompareTest(TempDirTest):
-    def checks(self, *passed, compacted_from=None):
+    def checks(self, *passed, compacted_from=()):
         return [{"request": number, "group": "chat" if number == 3 else "late_rule", "name": "署名", "passed": one,
-                 "compactions_before": int(compacted_from is not None and number >= compacted_from)} for number, one in enumerate(passed)]
+                 "compactions_before": sum(number >= each for each in compacted_from)} for number, one in enumerate(passed)]
 
     def test_the_other_run_is_cut_where_the_first_one_was_compacted(self):
-        small = {"checks": self.checks(True, True, False, True, None, False, True, compacted_from=2)}
+        small = {"checks": self.checks(True, True, False, True, None, False, True, compacted_from=(2, 5))}
         large = {"checks": self.checks(True, True, True, True, True, False, False)}
         result = compare.compare(small, large)
-        nothing = {"both": 0, "only_compacting": 0, "only_large": 0, "neither": 0, "not_shown": 0}
-        self.assertEqual(result["items"]["before"]["late_rule"], {**nothing, "both": 2})
-        self.assertEqual(result["items"]["after"]["late_rule"], {"both": 0, "only_compacting": 1, "only_large": 1, "neither": 1, "not_shown": 1})
-        self.assertEqual(result["items"]["after"]["chat"], {**nothing, "both": 1})
+        nothing = {"both": 0, "only_compacting": 0, "only_large": 0, "neither": 0, "not_shown": 0, "large_compacted": 0}
+        self.assertEqual(result["items"]["no_compaction"]["late_rule"], {**nothing, "both": 2})
+        self.assertEqual(result["items"]["one_compaction"]["late_rule"], {**nothing, "only_large": 1, "not_shown": 1})
+        self.assertEqual(result["items"]["one_compaction"]["chat"], {**nothing, "both": 1})
+        self.assertEqual(result["items"]["two_compactions"]["late_rule"], {**nothing, "only_compacting": 1, "neither": 1})
         self.assertEqual([(one["request"], one["outcome"]) for one in result["differences"]], [
             (2, "only_large"), (5, "neither"), (6, "only_compacting")])
+
+    def test_the_other_run_does_not_count_once_it_was_compacted_too(self):
+        small = {"checks": self.checks(True, False, False, compacted_from=(1, 2, 2))}
+        large = {"checks": self.checks(True, True, True, compacted_from=(2,))}
+        result = compare.compare(small, large)
+        self.assertEqual(result["items"]["one_compaction"]["late_rule"]["only_large"], 1)
+        self.assertEqual(result["items"]["two_compactions"]["late_rule"]["large_compacted"], 1)
+        self.assertEqual([one["request"] for one in result["differences"]], [1])
 
     def test_runs_with_other_items_are_refused(self):
         with self.assertRaises(ValueError):
@@ -321,7 +330,7 @@ class CompareTest(TempDirTest):
         (run / "run.json").write_text(json.dumps({"variant": variant}))
         (run / "result.json").write_text(json.dumps({
             "asked": asked, "requests": 2, "compactions": compactions, "looked_back_dollars": 0.5,
-            "checks": self.checks(*passed, compacted_from=1 if compactions else None)}))
+            "checks": self.checks(*passed, compacted_from=[1] * compactions)}))
 
     def test_each_pair_says_whether_it_can_be_used(self):
         self.planted("now", 1, 1, (True, False))
@@ -333,8 +342,8 @@ class CompareTest(TempDirTest):
         exit_code, output = run_helper(str(FOLDER / "compare.py"), ["now", "big", str(self.temp)], "")
         self.assertEqual(exit_code, 0)
         rows = [json.loads(line) for line in output.splitlines()]
-        self.assertEqual([(row["variant"], row.get("compacted_once"), row.get("large_not_compacted"), row.get("all_right_before")) for row in rows],
-                         [(1, True, True, True), (2, False, False, False), (3, None, None, None)])
+        self.assertEqual([(row["variant"], row.get("compactions"), row.get("all_right_before")) for row in rows],
+                         [(1, {"now": 1, "big": 0}, True), (2, {"now": 2, "big": 1}, False), (3, None, None)])
         self.assertEqual(rows[0]["dollars"], {"now": 0.1, "big": 0.1})
         self.assertEqual(rows[0]["looked_back_dollars"], {"now": 0.5, "big": 0.5})
         self.assertEqual(rows[2]["left_out"], "only one of the two texts has a finished run")

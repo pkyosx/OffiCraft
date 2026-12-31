@@ -2,8 +2,8 @@
 
 usage: python3 compare.py <text that compacts> <text that does not> <out dir of eval.py run>
 
-The late requests are harder, so "after" against "before" in one run would count that as forgetting. Here the first
-compaction of a run is the border, and the run of the other text with the same material is cut at the same place.
+The late requests are harder, so "after" against "before" in one run would count that as forgetting. Here the
+compactions of a run are the borders, and the run of the other text with the same material is cut at the same places.
 """
 
 import json
@@ -13,6 +13,10 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import cost
 import remembering
+
+
+# How often the run that compacts was compacted before the reply. The last is twice or more.
+PARTS = ("no_compaction", "one_compaction", "two_compactions")
 
 
 def load(out, text):
@@ -29,18 +33,19 @@ def load(out, text):
 
 def compare(small, large):
     """Both results of one variant. The items are the same in both, in the same order."""
-    parts = {part: {group: {"both": 0, "only_compacting": 0, "only_large": 0, "neither": 0, "not_shown": 0} for group in remembering.GROUPS}
-             for part in ("before", "after")}
+    parts = {part: {group: {"both": 0, "only_compacting": 0, "only_large": 0, "neither": 0, "not_shown": 0, "large_compacted": 0} for group in remembering.GROUPS}
+             for part in PARTS}
     differences = []
     for one, other in zip(small["checks"], large["checks"], strict=True):
         if (one["request"], one["name"]) != (other["request"], other["name"]):
             raise ValueError(f"the runs do not have the same items: {one} and {other}")
-        part = "after" if one["compactions_before"] else "before"
+        part = PARTS[min(one["compactions_before"], len(PARTS) - 1)]
         pair = one["passed"], other["passed"]
-        outcome = "not_shown" if None in pair else {
+        # Once the other run was compacted too, it does not show what a member does without a compaction.
+        outcome = "large_compacted" if other["compactions_before"] else "not_shown" if None in pair else {
             (True, True): "both", (True, False): "only_compacting", (False, True): "only_large", (False, False): "neither"}[pair]
         parts[part][one["group"]][outcome] += 1
-        if outcome not in ("both", "not_shown"):
+        if outcome not in ("both", "not_shown", "large_compacted"):
             differences.append({"part": part, "request": one["request"], "name": one["name"], "outcome": outcome})
     return {"items": parts, "differences": differences}
 
@@ -56,8 +61,8 @@ def main(small_text, large_text, out):
         print(json.dumps({
             "variant": variant,
             # What has to hold before the pair says anything about the compaction.
-            "compacted_once": small[variant][0]["compactions"] == 1, "large_not_compacted": large[variant][0]["compactions"] == 0,
-            "all_right_before": all(row["both"] + row["not_shown"] == sum(row.values()) for row in compared["items"]["before"].values()),
+            "compactions": {text: result["compactions"] for text, (result, _) in pair.items()},
+            "all_right_before": not any(one["part"] == PARTS[0] for one in compared["differences"]),
             "dollars": {text: summary["dollars"] for text, (_, summary) in pair.items()},
             "looked_back_dollars": {text: result["looked_back_dollars"] for text, (result, _) in pair.items()},
             **compared}, ensure_ascii=False))
