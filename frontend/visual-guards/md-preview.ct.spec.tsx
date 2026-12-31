@@ -526,6 +526,13 @@ test("landscape 844x390: the short-viewport rule gives the panel the screen, min
 
 async function commentOnSelection(page: Page, text: string, comment: string) {
   await page.getByRole("button", { name: "註解" }).click();
+  const float = await writeOnSelection(page, text, comment);
+  await page.getByRole("button", { name: "儲存" }).click();
+  return float;
+}
+
+/** Selects `text`, presses 加註解 and types at once, without clicking the box. */
+async function writeOnSelection(page: Page, text: string, comment: string) {
   const target = page.locator(".md-preview__md li", { hasText: text });
   await target.scrollIntoViewIfNeeded();
   const box = (await target.boundingBox())!;
@@ -542,13 +549,13 @@ async function commentOnSelection(page: Page, text: string, comment: string) {
     return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, vw: innerWidth, vh: innerHeight };
   });
   await add.click();
-  await page.getByRole("textbox", { name: "註解內容" }).fill(comment);
-  await page.getByRole("button", { name: "儲存" }).click();
+  await page.keyboard.type(comment);
+  await expect(page.getByRole("textbox", { name: "註解內容" })).toHaveValue(comment);
   return geometry;
 }
 
 for (const size of [NARROW, WIDE]) {
-  test(`${size.width}: selecting text offers 加註解 on screen, and the saved comment is listed and highlighted`, async ({
+  test(`${size.width}: selecting text offers 加註解 on screen, typing goes straight into the new comment, and saved comments, one still half written when the next is started included, are listed and highlighted`, async ({
     mount,
     page,
   }) => {
@@ -622,6 +629,10 @@ for (const size of [NARROW, WIDE]) {
     } else {
       expect(layout.aside.left).toBeGreaterThanOrEqual(layout.body.right);
     }
+
+    await writeOnSelection(page, "檔名 chip", "還沒按儲存");
+    await writeOnSelection(page, "檔名 chip", "下一則");
+    await expect(page.locator(".doc-comments__text")).toHaveText(["1. 這行要拆兩句", "2. 還沒按儲存"]);
   });
 }
 
