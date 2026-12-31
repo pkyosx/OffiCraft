@@ -902,12 +902,19 @@ func (d SpawnDeps) start(p StartParams) (outcome SpawnOutcome) {
 			d.logf("agent env: could not write %s (%v); spawning without extra env", renderPath, err)
 		} else {
 			envRendered = renderPath
-			// A start that failed may never have run the launch line.
+			// A start that failed may never have run the launch line. A tmux call that
+			// timed out can still open the session, whose member would then start
+			// without these variables: unless the session is known absent, the file
+			// stays for its launch line, or for sweepStaleAgentEnvs.
 			defer func() {
-				if !outcome.OK {
-					if err := d.Remove(renderPath); err != nil && !os.IsNotExist(err) {
-						d.logf("agent env: could not remove %s (%v)", renderPath, err)
-					}
+				if outcome.OK {
+					return
+				}
+				if has := tmuxHasSession(d.Runner, socket, session); has == nil || *has {
+					return
+				}
+				if err := d.Remove(renderPath); err != nil && !os.IsNotExist(err) {
+					d.logf("agent env: could not remove %s (%v)", renderPath, err)
 				}
 			}()
 			d.logf("agent env: %d var(s) for the agent (%d inherited from the interactive shell, %d from %s): %s",

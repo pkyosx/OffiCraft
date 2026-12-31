@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"time"
@@ -41,17 +40,5 @@ func sweepStaleAgentEnvs(agentHome string, now time.Time, logf func(string, ...a
 	}
 	if removed > 0 {
 		logf("[ocwarden] agent env: removed %d leftover env file(s) from member folders", removed)
-	}
-}
-
-// keepAgentEnvsSwept repeats the sweep: a render written minutes before this
-// process replaced an older warden is too young for the first one.
-func keepAgentEnvsSwept(ctx context.Context, agentHome string, sleep func(context.Context, time.Duration) bool,
-	logf func(string, ...any)) {
-	for {
-		sweepStaleAgentEnvs(agentHome, time.Now(), logf)
-		if !sleep(ctx, staleAgentEnvAge) {
-			return
-		}
 	}
 }

@@ -20,8 +20,15 @@ type envLaunches struct {
 	render string
 	read   []string
 	left   []bool
-	// failAt is the launch (from 1) tmux refuses, so its line never runs.
+	// launches counts new-session calls, read or not.
+	launches int
+	// failAt is the launch (from 1) whose tmux call fails, so its line does not
+	// run during the start.
 	failAt int
+	// late runs that line, as tmux does when it opens the session after the call
+	// timed out; hasSession is what tmux says about the session until then.
+	late       func()
+	hasSession wardenRun
 }
 
 func newEnvLaunches(t *testing.T) (*envLaunches, SpawnDeps) {
@@ -39,22 +46,29 @@ func newEnvLaunches(t *testing.T) (*envLaunches, SpawnDeps) {
 	d.Home, d.EnvFile = home, envFile
 	d.WriteFile, d.MkdirAll, d.Remove = osWriteFile, os.MkdirAll, os.Remove
 	d.Runner = funcRunner(func(name string, args ...string) (string, error) {
+		if l.late != nil && slices.Contains(args, "has-session") {
+			return l.hasSession.out, l.hasSession.err
+		}
 		out, err := h.runner.Run(name, args...)
 		if !slices.Contains(args, "new-session") {
 			return out, err
 		}
-		if len(l.read)+1 == l.failAt {
-			l.read = append(l.read, "never ran")
+		l.launches++
+		line := args[len(args)-1]
+		launch := func() {
+			script := line[:strings.Index(line, "; exec ")] + `; printf %s "$FROM_ENV_FILE"`
+			got, err := exec.Command("/bin/sh", "-c", script).Output()
+			if err != nil {
+				t.Fatalf("running the launch line's environment: %v", err)
+			}
+			_, statErr := os.Lstat(l.render)
+			l.read, l.left = append(l.read, string(got)), append(l.left, statErr == nil)
+		}
+		if l.launches == l.failAt {
+			l.late = launch
 			return "", errors.New("server exited unexpectedly")
 		}
-		line := args[len(args)-1]
-		script := line[:strings.Index(line, "; exec ")] + `; printf %s "$FROM_ENV_FILE"`
-		got, err := exec.Command("/bin/sh", "-c", script).Output()
-		if err != nil {
-			t.Fatalf("running the launch line's environment: %v", err)
-		}
-		_, statErr := os.Lstat(l.render)
-		l.read, l.left = append(l.read, string(got)), append(l.left, statErr == nil)
+		launch()
 		return "", nil
 	})
 	return l, d
@@ -98,19 +112,41 @@ func TestMemberEnvRenderIsReadOnce(t *testing.T) {
 		name   string
 		failAt int
 	}{{"the first launch", 1}, {"the restart", 2}} {
-		t.Run("when tmux refuses "+tc.name+", the file is still removed", func(t *testing.T) {
+		failedStart := func(t *testing.T, hasSession wardenRun) *envLaunches {
+			t.Helper()
 			l, d := newEnvLaunches(t)
-			l.h.present, l.failAt = map[string]bool{}, tc.failAt
+			l.h.present, l.failAt, l.hasSession = map[string]bool{}, tc.failAt, hasSession
 			if got := d.start(startParamsM1()); got.OK {
 				t.Fatalf("outcome = %+v, want a failed start", got)
 			}
-			if len(l.read) != tc.failAt {
-				t.Fatalf("launches = %d, want %d", len(l.read), tc.failAt)
+			if l.launches != tc.failAt {
+				t.Fatalf("launches = %d, want %d", l.launches, tc.failAt)
 			}
+			return l
+		}
+
+		t.Run("when tmux refuses "+tc.name+" and has no session, the file is removed", func(t *testing.T) {
+			l := failedStart(t, wardenRun{err: errors.New("can't find session: member-m1")})
 			if _, err := os.Lstat(l.render); !os.IsNotExist(err) {
 				t.Errorf("env file after the failed start: %v, want it gone", err)
 			}
 		})
+
+		for name, hasSession := range map[string]wardenRun{
+			"tmux has the session":    {},
+			"tmux still does not say": {err: errors.New("timed out")},
+		} {
+			t.Run("when the tmux call for "+tc.name+" times out and "+name+", a session that opens later still gets the env", func(t *testing.T) {
+				l := failedStart(t, hasSession)
+				l.late()
+				if got := l.read[len(l.read)-1]; got != "still-here" {
+					t.Errorf("the late launch read %q, want %q", got, "still-here")
+				}
+				if l.left[len(l.left)-1] {
+					t.Error("the late launch left the file behind")
+				}
+			})
+		}
 	}
 }
 
@@ -173,7 +209,7 @@ func TestSweepStaleAgentEnvs(t *testing.T) {
 	}
 }
 
-func TestKeepAgentEnvsSwept(t *testing.T) {
+func TestWardenDiskUsagePassSweepsStaleAgentEnvs(t *testing.T) {
 	home := t.TempDir()
 	path := filepath.Join(home, "m1", ".oc-env")
 	if err := os.Mkdir(filepath.Dir(path), 0o700); err != nil {
@@ -182,24 +218,26 @@ func TestKeepAgentEnvsSwept(t *testing.T) {
 	if err := os.WriteFile(path, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	var waits []time.Duration
-	keepAgentEnvsSwept(context.Background(), home, func(_ context.Context, d time.Duration) bool {
-		waits = append(waits, d)
-		if _, err := os.Lstat(path); len(waits) == 1 && err != nil {
-			t.Errorf("a file written just now was removed: %v", err)
-		}
-		aged := time.Now().Add(-2 * time.Hour)
-		if len(waits) == 1 {
-			if err := os.Chtimes(path, aged, aged); err != nil {
-				t.Fatal(err)
-			}
-		}
-		return len(waits) < 2
-	}, func(string, ...any) {})
-	if _, err := os.Lstat(path); !os.IsNotExist(err) {
-		t.Errorf("after the next round: %v, want the file gone", err)
+	written, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if want := []time.Duration{time.Hour, time.Hour}; !reflect.DeepEqual(waits, want) {
-		t.Errorf("waits = %v, want %v", waits, want)
+	clock := newFakeClock(written.ModTime().Add(time.Hour))
+	r := newWardenDiskUsageReporter(newDiskUsageFixture(t).probe(t, "darwin"), home, func(string, ...any) {})
+	r.now = clock.now
+	r.setInterval(10 * time.Minute)
+	present := func() bool {
+		_, err := os.Lstat(path)
+		return err == nil
+	}
+	var seen []bool
+	r.run(context.Background(), func(_ context.Context, d time.Duration) bool {
+		seen = append(seen, present())
+		clock.advance(d)
+		return len(seen) <= 10
+	})
+	// Ten one-minute waits after the first pass, then one after the second.
+	if want := append(slices.Repeat([]bool{true}, 10), false); !reflect.DeepEqual(seen, want) {
+		t.Errorf("file present at each wait = %v, want %v", seen, want)
 	}
 }

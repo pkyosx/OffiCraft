@@ -765,11 +765,6 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 		// own goroutine.
 		wireUpdaterSeams(transport, up)
 
-		if agentHome := defaultAgentHome(env); agentHome != "" {
-			wg.Add(1)
-			go func() { defer wg.Done(); keepAgentEnvsSwept(ctx, agentHome, sleepUntil, logf) }()
-		}
-
 		wg.Add(1)
 		go func() { defer wg.Done(); transport.run(ctx) }()
 		logf("[ocwarden] command reader: enabled (SSE %s%s)", cfg.Base, eventsPath)
@@ -783,8 +778,7 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 	// exits long before a measurement finishes.
 	var disk *diskUsageReporter
 	if probe, ok := newDiskUsageProbe(env, runner, runtime.GOOS); ok && cfg.Token != "" && cfg.ID != "" && iters == 0 {
-		disk = newDiskUsageReporter(probe.measure)
-		disk.logs = newWardenLogRotator(probe.root, logf)
+		disk = newWardenDiskUsageReporter(probe, defaultAgentHome(env), logf)
 		wg.Add(1)
 		go func() { defer wg.Done(); disk.run(ctx, sleepUntil) }()
 		logf("[ocwarden] disk usage: enabled (%s)", probe.root)

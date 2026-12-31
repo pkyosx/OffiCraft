@@ -277,6 +277,8 @@ type diskUsageReporter struct {
 	measure func() map[string]any
 	now     func() time.Time
 	logs    *logRotator
+	// sweep runs before every measurement, so it follows the same interval.
+	sweep func()
 
 	mu       sync.Mutex
 	latest   map[string]any
@@ -288,6 +290,16 @@ type diskUsageReporter struct {
 
 func newDiskUsageReporter(measure func() map[string]any) *diskUsageReporter {
 	return &diskUsageReporter{measure: measure, now: time.Now, interval: defaultDiskUsageInterval}
+}
+
+// newWardenDiskUsageReporter also rotates the warden's logs and sweeps leftover
+// env renders. A render written minutes before this process replaced an older
+// warden is too young for the first sweep; a later one takes it.
+func newWardenDiskUsageReporter(p diskUsageProbe, agentHome string, logf func(string, ...any)) *diskUsageReporter {
+	r := newDiskUsageReporter(p.measure)
+	r.logs = newWardenLogRotator(p.root, logf)
+	r.sweep = func() { sweepStaleAgentEnvs(agentHome, r.now(), logf) }
+	return r
 }
 
 func (r *diskUsageReporter) snapshot() map[string]any {
@@ -333,6 +345,9 @@ func (r *diskUsageReporter) rotateLogs() {
 func (r *diskUsageReporter) run(ctx context.Context, sleep func(context.Context, time.Duration) bool) {
 	for ctx.Err() == nil {
 		r.rotateLogs()
+		if r.sweep != nil {
+			r.sweep()
+		}
 		usage := r.measure()
 		finished := r.now()
 		r.mu.Lock()

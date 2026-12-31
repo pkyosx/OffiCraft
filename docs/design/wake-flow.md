@@ -190,7 +190,7 @@ worker 那邊**至少四種**：**排程收案時的 admission**、**owner op**�
 
 ## 五、warden 端做了什麼，以及它的拒絕是什麼訊號
 
-收到 START 之後，warden 依序做：認得這道命令嗎 → 三個必要欄位齊嗎 → runtime 這一關過嗎 → **確認位子沒被佔** →（claude）Claude Code 夠不夠新 → 建工作目錄 → **清回收區** → 寫下四個檔（身分、MCP 設定、runtime 設定、那張 token，權限都收緊） → 放好 CLI →（claude，版本支援時）寫系統提示檔 → 先刪掉上一次的環境檔，有要給 agent 的環境變數時再寫一份 →（claude）寫進通知模組與它的設定檔 →（claude）改寫信任檔 →（claude）**清掉這個工作目錄殘留的 `ocagent` 程序**（上一手的 Claude Code 死掉時沒帶走的連線程序；清不掉只記 log、照樣往下） → 起 session。檔名與權限以 `cli/ocwarden/spawn.go` 的 `start()` 為準。
+收到 START 之後，warden 依序做：認得這道命令嗎 → 三個必要欄位齊嗎 → runtime 這一關過嗎 → **確認位子沒被佔** →（claude）Claude Code 夠不夠新 → 建工作目錄 → **清回收區** → 寫下四個檔（身分、MCP 設定、runtime 設定、那張 token，權限都收緊） → 放好 CLI →（claude，版本支援時）寫系統提示檔 → 先刪掉上一次的環境檔，有要給 agent 的環境變數時再寫一份（啟動列讀完就刪） →（claude）寫進通知模組與它的設定檔 →（claude）改寫信任檔 →（claude）**清掉這個工作目錄殘留的 `ocagent` 程序**（上一手的 Claude Code 死掉時沒帶走的連線程序；清不掉只記 log、照樣往下） → 起 session。檔名與權限以 `cli/ocwarden/spawn.go` 的 `start()` 為準。
 
 （**清回收區這個動作每次都做，但真正刪除是有條件的**——沒有回收區就直接跳過；而且**它失敗絕不中止 spawn**。刪掉的東西回不來，但別把「每次都呼叫」讀成「每次都刪」。）
 

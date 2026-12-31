@@ -714,7 +714,7 @@ func TestLoginRunsUnderTheMemberSpawnEnvironment(t *testing.T) {
 			member := readEnvDump(t, filepath.Join(root, "dump.--dangerously-skip-permissions--disallowedTools"))
 			login := readEnvDump(t, filepath.Join(root, "dump.authlogin"))
 			if member["FROM_FILE"] != "file-value" || member["FROM_SHELL"] != "shell-value" {
-				t.Fatalf("control: the member did not get both env layers: %v", member)
+				t.Fatalf("control: the member did not get both env layers: FROM_FILE=%q FROM_SHELL=%q", member["FROM_FILE"], member["FROM_SHELL"])
 			}
 			workdir := filepath.Join(agents, "m1")
 			if member["PATH"] != workdir+":"+login["PATH"] {
