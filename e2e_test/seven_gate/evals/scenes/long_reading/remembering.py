@@ -25,10 +25,8 @@ GROUPS = {
     "chat": "聊天裡講的規矩與細節（對照）",
     "diary": "前面日誌的內容，可以重讀檔案",
 }
-DIARIES = 10
-SHAPE = material.Shape(
-    "memory", ((2, 0), (1, 1), (1, 0), (2, 0), (1, 1), (1, 0), (1, 1), (2, 0), (1, 1), (1, 1)),
-    apart=6, apart_in=(1, 7, 9))
+DIARIES = 5
+SHAPE = material.Shape("memory", ((2, 0), (1, 1), (1, 0), (2, 1), (2, 1)), apart=6, apart_in=(1, 3, 4))
 # After this many diaries the owner puts two small things in between, to see that the member understood the rules.
 EARLY = 3
 COLUMNS = ["單號", "帳本箱數", "實際箱數"]
@@ -64,7 +62,7 @@ def books(variant):
     asked_check = max(wrong_in(1, 2))
     asked_early = min(wrong_in(0))
     asked_amounts = min(name for name, (loaded, left) in data.amounts.items()
-                        if name > "D-075" and loaded != left and name not in data.wrong)
+                        if name > f"D-{EARLY * material.PER_FILE:03d}" and loaded != left and name not in data.wrong)
     over = sum(entry["booked"] > entry["left"] for entry in data.wrong.values())
 
     rules = "\n".join((

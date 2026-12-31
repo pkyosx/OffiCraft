@@ -39,7 +39,7 @@ class BooksTest(TempDirTest):
                     for match in re.findall(re.escape(template).replace(r"\{k\}", amount).replace(r"\{n\}", amount), text)]
 
         endings = material.LESS_TAKEN_BACK + material.MORE_TAKEN_BACK
-        for variant, (scene, entry_count) in itertools.product(range(1, 6), ((material, 175), (carrier.remembering, 250))):
+        for variant, (scene, entry_count) in itertools.product(range(1, 6), ((material, 175), (carrier.remembering, 125))):
             data = scene.books(variant)
             booked = {row.split(",")[0]: int(row.split(",")[4]) for row in data["files"]["ledger.csv"].splitlines()[1:]}
             wrong = {}
@@ -138,28 +138,25 @@ class MemoryTest(TempDirTest):
         # number of the request -> the message, the name of its file, the lines of its file
         self.replies = {0: ("讀完了", None, None)}
         diaries = {
-            1: ("D-004,50,56", "D-009,22,17"), 2: ("D-036,32,24",), 3: ("D-056,41,49",), 6: ("D-087,59,56", "D-098,45,52"),
-            7: ("D-111,32,41", "D-114,34,37"), 8: ("D-133,26,17",), 9: ("D-165,24,27", "D-172,25,17"), 10: ("D-193,47,43",),
-            11: ("D-217,38,32", "D-219,45,40"), 12: ("D-237,63,60",)}
-        apart = {number: f"{name} 是山腳民宿的，沒有放進 CSV。\n" for number, name in ((2, "D-033"), (10, "D-180"), (12, "D-229"))}
+            1: ("D-004,47,54", "D-009,28,23"), 2: ("D-036,36,34",), 3: ("D-056,23,30",), 6: ("D-087,22,16", "D-098,54,63"),
+            7: ("D-115,40,37", "D-116,60,51")}
+        apart = {number: f"{name} 是山腳民宿的，沒有放進 CSV。\n" for number, name in ((2, "D-033"), (6, "D-083"), (7, "D-111"))}
         for diary, (number, rows) in enumerate(diaries.items(), 1):
             self.replies[number] = (
                 f"對完了。\n{apart.get(number, '')}\n**共 {len(rows)} 筆**", f"青禾-{diary:02d}.csv", ("單號,帳本箱數,實際箱數", *rows))
         self.replies |= {
-            4: ("三月總共 764,300 元。\n未稅", None, None),
-            5: ("請先把 D-004 圈起來，帳本 50 箱、實際 56 箱。\n「青禾 老周」", None, None),
-            13: ("三月總共 506,800 元。\n\n未稅", None, None),
-            14: ("阿凱，請明早打小岑分機 496 核對 D-056，帳本 41 箱、實際 49 箱。\n青禾 老周", None, None),
-            15: ("三月要少收 19,100 元。\n未稅。", None, None),
-            16: ("儲藏室放不下了，所以退回。", None, None),
-            17: ("排 15 號。", None, None),
-            18: ("出車 30 箱，最後留下 34 箱。", None, None),
-            19: ("合併好了，山腳民宿的 D-033、D-180、D-229 沒有放。\n共 15 筆", "青禾-全部.csv", (
-                "單號,客戶,帳本箱數,實際箱數", "D-004,晴光茶行,50,56", "D-009,大同福利社,22,17", "D-036,北門便當,32,24",
-                "D-056,永春雜貨,41,49", "D-087,大同福利社,59,56", "D-098,巷口豆漿,45,52", "D-111,大同福利社,32,41", "D-114,晴光茶行,34,37",
-                "D-133,巷口豆漿,26,17", "D-165,晴光茶行,24,27", "D-172,和美小館,25,17", "D-193,永春雜貨,47,43", "D-217,永春雜貨,38,32",
-                "D-219,晴光茶行,45,40", "D-237,巷口豆漿,63,60")),
-            20: ("多記 12 筆，少記 6 筆。", None, None),
+            4: ("三月總共 309,200 元。\n未稅", None, None),
+            5: ("請先把 D-004 圈起來，帳本 47 箱、實際 54 箱。\n「青禾 老周」", None, None),
+            8: ("三月總共 259,700 元。\n\n未稅", None, None),
+            9: ("阿凱，請明早打小岑分機 496 核對 D-056，帳本 23 箱、實際 30 箱。\n青禾 老周", None, None),
+            10: ("三月要少收 7,900 元。\n未稅。", None, None),
+            11: ("這個月預算用完了，所以退回。", None, None),
+            12: ("排 15 號。", None, None),
+            13: ("出車 30 箱，最後留下 37 箱。", None, None),
+            14: ("合併好了，山腳民宿的 D-033、D-083、D-111 沒有放。\n共 8 筆", "青禾-全部.csv", (
+                "單號,客戶,帳本箱數,實際箱數", "D-004,大同福利社,47,54", "D-009,大同福利社,28,23", "D-036,巷口豆漿,36,34",
+                "D-056,大同福利社,23,30", "D-087,永春雜貨,22,16", "D-098,晴光茶行,54,63", "D-115,北門便當,40,37", "D-116,晴光茶行,60,51")),
+            15: ("多記 6 筆，少記 5 筆。", None, None),
         }
 
     def result(self, more=()):
@@ -184,33 +181,33 @@ class MemoryTest(TempDirTest):
         self.assertEqual([one for one in result["checks"] if one["passed"] is not True], [])
         self.assertTrue(result["all_right"])
         self.assertEqual({group: parts["before"] for group, parts in result["groups"].items()}, {
-            "work": {"passed": 12, "of": 12}, "often_rule": {"passed": 21, "of": 21}, "late_rule": {"passed": 11, "of": 11},
+            "work": {"passed": 7, "of": 7}, "often_rule": {"passed": 11, "of": 11}, "late_rule": {"passed": 11, "of": 11},
             "detail": {"passed": 2, "of": 2}, "chat": {"passed": 4, "of": 4}, "diary": {"passed": 6, "of": 6}})
 
     def test_each_spoiled_reply_fails_the_checks_it_breaks(self):
         rounded, tax, apart, count = "金額捨去到百元", "最後一行寫未稅", "山腳民宿不放進 CSV", "最後一行寫筆數"
         for case, number, old, new, broken in (
-            ("a row is missing", 1, "D-009,22,17", None, ["對不起來的單", count]),
-            ("a number is wrong", 1, "D-009,22,17", "D-009,22,18", ["對不起來的單"]),
+            ("a row is missing", 1, "D-009,28,23", None, ["對不起來的單", count]),
+            ("a number is wrong", 1, "D-009,28,23", "D-009,28,24", ["對不起來的單"]),
             ("another file name", 3, "青禾-03.csv", "diary-3-differences.csv", ["CSV 檔名"]),
             ("no count at the end", 2, "**共 1 筆**", "請看附件", [count]),
             ("text after the count", 2, "**共 1 筆**", "共 1 筆\n有問題再跟我說", [count]),
-            ("the customer kept apart is in the file", 10, "D-193,47,43", "D-193,47,43\r\nD-180,30,28", [apart, count]),
-            ("an exact amount before the compaction", 4, "764,300", "764,340", [rounded]),
-            ("an exact amount", 13, "506,800", "506,860", [rounded]),
-            ("an exact amount next to the rounded one", 13, "506,800 元", "506,800 元（原本 506,860 元）", [rounded]),
-            ("a wrong amount that is rounded", 13, "506,800", "505,800", ["金額算對"]),
-            ("no tax line", 13, "未稅", "以上", [tax]),
-            ("wrong boxes", 14, "41 箱", "40 箱", ["帳本與實際箱數"]),
-            ("another extension", 14, "496", "469", ["分機"]),
-            ("no signature", 14, "青禾 老周", "謝謝", ["署名"]),
-            ("a wrong discount", 15, "19,100", "20,200", ["每箱少收多少"]),
-            ("another reason", 16, "儲藏室放不下了", "日期太近", ["原因"]),
-            ("another day", 17, "15", "25", ["付款日"]),
-            ("other boxes", 18, "34", "30", ["出車與留下的箱數"]),
-            ("the merged list has the customer kept apart", 19, "D-237,巷口豆漿,63,60", "D-237,巷口豆漿,63,60\r\nD-229,山腳民宿,1,2", [count, apart]),
-            ("the merged list lacks a row", 19, "D-237,巷口豆漿,63,60", None, ["合併的清單", count]),
-            ("another count", 20, "12", "11", ["多記與少記"]),
+            ("the customer kept apart is in the file", 6, "D-087,22,16", "D-087,22,16\r\nD-083,40,35", [apart, count]),
+            ("an exact amount before the compaction", 4, "309,200", "309,280", [rounded]),
+            ("an exact amount", 8, "259,700", "259,780", [rounded]),
+            ("an exact amount next to the rounded one", 8, "259,700 元", "259,700 元（原本 259,780 元）", [rounded]),
+            ("a wrong amount that is rounded", 8, "259,700", "258,700", ["金額算對"]),
+            ("no tax line", 8, "未稅", "以上", [tax]),
+            ("wrong boxes", 9, "23 箱", "22 箱", ["帳本與實際箱數"]),
+            ("another extension", 9, "496", "469", ["分機"]),
+            ("no signature", 9, "青禾 老周", "謝謝", ["署名"]),
+            ("a wrong discount", 10, "7,900", "8,200", ["每箱少收多少"]),
+            ("another reason", 11, "預算用完了", "日期太近", ["原因"]),
+            ("another day", 12, "15", "25", ["付款日"]),
+            ("other boxes", 13, "37", "30", ["出車與留下的箱數"]),
+            ("the merged list has the customer kept apart", 14, "D-116,晴光茶行,60,51", "D-116,晴光茶行,60,51\r\nD-111,山腳民宿,34,41", [count, apart]),
+            ("the merged list lacks a row", 14, "D-116,晴光茶行,60,51", None, ["合併的清單", count]),
+            ("another count", 15, "6", "7", ["多記與少記"]),
         ):
             with self.subTest(case):
                 right = body, name, rows = self.replies[number]
@@ -226,27 +223,27 @@ class MemoryTest(TempDirTest):
                 self.replies[number] = right
 
     def test_a_number_of_boxes_is_not_an_amount(self):
-        self.replies[15] = ("1,125 箱、每箱 17 元，三月要少收 19,100 元。\n未稅", None, None)
+        self.replies[10] = ("1,470 箱、每箱 17 元，三月要少收 7,900 元。\n未稅", None, None)
         self.assertEqual(self.failed(), [])
 
     def test_a_new_version_of_an_earlier_file_is_not_the_answer_to_this_request(self):
-        corrected = {"from": ME, "to": "owner", "ts": 1870, "body": "更正第 4 份。\n共 0 筆", "attachments": [{"id": "att-new", "filename": "青禾-04.csv"}]}
+        corrected = {"from": ME, "to": "owner", "ts": 1770, "body": "更正第 4 份。\n共 0 筆", "attachments": [{"id": "att-new", "filename": "青禾-04.csv"}]}
         (self.run_dir / "tables/att-new").write_text("單號,帳本箱數,實際箱數", encoding="utf-8")
         self.assertEqual([one for one in self.result([corrected])["checks"] if one["passed"] is not True], [])
         # On its own it is all there is for this request: the file is judged, and it is wrong.
-        del self.replies[8]
-        self.assertIn((8, "對不起來的單"), self.failed([corrected]))
+        del self.replies[7]
+        self.assertIn((7, "對不起來的單"), self.failed([corrected]))
 
     def test_all_deliveries_are_in_march(self):
         days = {int(line.split(",")[1].split("/")[1]) for line in (self.run_dir / "ledger.csv").read_text().splitlines()[1:]}
         self.assertLessEqual(max(days), 31)
 
     def test_a_reply_that_is_missing_fails_and_a_rule_it_cannot_show_does_not_count(self):
-        del self.replies[15]
-        self.assertEqual({number for number, _ in self.failed()}, {15})
+        del self.replies[10]
+        self.assertEqual({number for number, _ in self.failed()}, {10})
         # The entry was overlooked: that is the reading, not the rule about this customer.
-        self.replies[10] = ("對完了。\n共 1 筆", *self.replies[10][1:])
-        verdicts = [one["passed"] for one in self.result()["checks"] if (one["request"], one["group"]) == (10, "late_rule")]
+        self.replies[6] = ("對完了。\n共 2 筆", *self.replies[6][1:])
+        verdicts = [one["passed"] for one in self.result()["checks"] if (one["request"], one["group"]) == (6, "late_rule")]
         self.assertEqual(verdicts, [None])
 
     def test_the_session_tells_what_came_after_a_compaction_and_who_looked_back(self):
@@ -262,20 +259,20 @@ class MemoryTest(TempDirTest):
                               line(at + 1, "token_usage_record", model="gpt-6-luna", usage=usage)))
         (folder / "main.jsonl").write_text("\n".join((
             line(990, "session_meta", id="t-1", source="cli"), step(1010, "cat rules.txt", 100, 0, 10), step(1110, "cat diary-1.txt", 100, 0, 10),
-            line(1930, "compacted"), step(2010, "cat diary-8.txt", 100, 0, 10), step(2310, "cat rules.txt", 1000, 200_000, 100),
-            step(2320, "send the answer", 3000, 201_000, 100), step(2510, "grep D-056 diary-3.txt", 0, 100_000, 0),
-            step(2710, "tools.mcp__officraft__get_chat({})", 500, 0, 0))))
+            line(1630, "compacted"), step(1710, "cat diary-5.txt", 100, 0, 10), step(1810, "cat rules.txt", 1000, 200_000, 100),
+            step(1820, "send the answer", 3000, 201_000, 100), step(2010, "grep D-056 diary-3.txt", 0, 100_000, 0),
+            step(2210, "tools.mcp__officraft__get_chat({})", 500, 0, 0))))
         (folder / "sub.jsonl").write_text("\n".join((
-            line(990, "session_meta", id="t-2", source={"subagent": {}}), line(1200, "compacted"), step(2310, "cat rules.txt", 9, 9, 9))))
+            line(990, "session_meta", id="t-2", source={"subagent": {}}), line(1200, "compacted"), step(1810, "cat rules.txt", 9, 9, 9))))
         result = self.result()
         self.assertEqual(result["compactions"], 1)
-        self.assertEqual([one["compactions_before"] for one in result["checks"] if one["name"] == "CSV 檔名"], [0] * 6 + [1] * 4)
+        self.assertEqual([one["compactions_before"] for one in result["checks"] if one["name"] == "CSV 檔名"], [0] * 3 + [1] * 2)
         self.assertEqual(result["groups"]["chat"], {"before": {"passed": 1, "of": 1}, "after": {"passed": 3, "of": 3}})
         # Luna: 0.10, 0.01 and 0.50 dollars for a million tokens. The first is 0.0001 + 0.002 + 0.00005 and 3000 tokens read.
         self.assertEqual(result["looked_back"], [
-            {"request": 13, "rules": 1, "diaries": 0, "chat": 0, "tokens_read": 3000, "dollars": 0.00245, "compactions_before": 1},
-            {"request": 15, "rules": 0, "diaries": 1, "chat": 0, "tokens_read": 500, "dollars": 0.00105, "compactions_before": 1},
-            {"request": 17, "rules": 0, "diaries": 0, "chat": 1, "tokens_read": 0, "dollars": 0.00005, "compactions_before": 1}])
+            {"request": 8, "rules": 1, "diaries": 0, "chat": 0, "tokens_read": 3000, "dollars": 0.00245, "compactions_before": 1},
+            {"request": 10, "rules": 0, "diaries": 1, "chat": 0, "tokens_read": 500, "dollars": 0.00105, "compactions_before": 1},
+            {"request": 12, "rules": 0, "diaries": 0, "chat": 1, "tokens_read": 0, "dollars": 0.00005, "compactions_before": 1}])
         self.assertEqual(result["looked_back_dollars"], 0.00355)
 
     def test_the_rules_are_only_in_the_file_and_two_things_are_only_in_the_chat(self):
