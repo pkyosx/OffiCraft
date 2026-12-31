@@ -38,13 +38,14 @@ RUN_SCRIPT = "e2e_test/seven_gate/run.sh"
 STATE = "e2e_test/.state"
 SEEDSDIST = "server/ocserverd/seedsdist"
 ADDITIONS = "user-additions.md"  # in the run directory
+CODEX_CONFIG = "codex-config.toml"  # in the run directory
 MEMBER_ENV = "member-env"  # in the run directory
 STAGED = re.compile(r"^\[build-seedsdist\] staged seeds → \S+ from (.+) \(\d+ files\)$", re.MULTILINE)
 # The OC_ variables that are settings of the harness. A caller that is itself a member also has those of its own station.
 SETTINGS = ("OC_SG_", "OC_E2E_", "OC_CANONICAL_", "OC_CLAUDE_BIN", "OC_CODEX_BIN")
 # Left over in the caller's shell, each of these would make a run measure something else.
 NOT_INHERITED = (
-    "OC_E2E_LIVE_AGENT", "OC_SG_ACTOR", "OC_SG_DETACHED", "OC_SG_NAMESPACE", "OC_SG_OCWARDEN",
+    "OC_E2E_LIVE_AGENT", "OC_SG_ACTOR", "OC_SG_CODEX_CONFIG", "OC_SG_DETACHED", "OC_SG_NAMESPACE", "OC_SG_OCWARDEN",
     "OC_SG_PEER", "OC_SG_SKIP_STEP", "OC_SG_USER_ADDITIONS",
 )
 INSTALLED = ("git", "go", "tmux", "pdftotext", "file", "lsof", "uuidgen")
@@ -66,6 +67,7 @@ class Text(NamedTuple):
     files: dict  # file name -> bytes
     changed: list  # the names that are not the same in the repo's seeds/
     additions: bytes = None  # the station's User additions; a new station has none
+    codex_config: bytes = None  # Codex settings on top of the harness's own
 
 
 class Planned(NamedTuple):
@@ -135,18 +137,18 @@ def find_text(repo, given):
     return name, Text(source, files, sorted(file for file in files if files[file] != current.get(file)))
 
 
-def with_additions(texts, given):
-    """texts with the User additions of each --user-additions option."""
+def with_files(texts, given, option_name, field):
+    """texts with the file of each --user-additions or --codex-config option."""
     for option in given:
         name, _, source = option.partition("=")
         if name not in texts or not source:
-            raise ValueError(f"--user-additions {option!r} is not <name of a --text>=<file>")
-        if texts[name].additions is not None:
-            raise ValueError(f"--user-additions is given twice for {name!r}")
-        additions = Path(source).read_bytes()
-        if not additions.strip():
-            raise ValueError(f"{source} is empty: leave the option out for a station without User additions")
-        texts = {**texts, name: texts[name]._replace(additions=additions)}
+            raise ValueError(f"{option_name} {option!r} is not <name of a --text>=<file>")
+        if getattr(texts[name], field) is not None:
+            raise ValueError(f"{option_name} is given twice for {name!r}")
+        content = Path(source).read_bytes()
+        if not content.strip():
+            raise ValueError(f"{source} is empty: leave {option_name} out instead")
+        texts = {**texts, name: texts[name]._replace(**{field: content})}
     return texts
 
 
@@ -182,9 +184,10 @@ def is_open(out, planned):
 def refuse_a_changed_text(out, plan, texts):
     for planned in plan:
         for run in attempts(out, planned):
-            text, additions = texts[planned.text], run / ADDITIONS
-            if (run / "seeds").is_dir() and (markdown_files(run / "seeds"), additions.read_bytes() if additions.exists()
-                                             else None) != (text.files, text.additions):
+            text = texts[planned.text]
+            had = [path.read_bytes() if path.exists() else None for path in (run / ADDITIONS, run / CODEX_CONFIG)]
+            if (run / "seeds").is_dir() and [markdown_files(run / "seeds"), *had] != [
+                    text.files, text.additions, text.codex_config]:
                 raise ValueError(f"text {planned.text!r} is not what {run} ran with: use another name or another --out")
 
 
@@ -367,6 +370,7 @@ def environment(repo, run, planned):
         "OC_SG_NO_DETACH": "1",
         "OC_AGENT_ENV_SHELL": str(run / MEMBER_ENV / "shell"),
         **({"OC_SG_USER_ADDITIONS": str(run / ADDITIONS)} if (run / ADDITIONS).exists() else {}),
+        **({"OC_SG_CODEX_CONFIG": str(run / CODEX_CONFIG)} if (run / CODEX_CONFIG).exists() else {}),
     }
 
 
@@ -378,6 +382,8 @@ def run_one(repo, run, planned, text, interrupt):
         (run / "seeds" / name).write_bytes(content)
     if text.additions is not None:
         (run / ADDITIONS).write_bytes(text.additions)
+    if text.codex_config is not None:
+        (run / CODEX_CONFIG).write_bytes(text.codex_config)
     given = environment(repo, run, planned)
     reachable = member_env.still_reachable(member_env.shell(run / MEMBER_ENV, owners_shell()), given)
     if reachable:
@@ -388,6 +394,7 @@ def run_one(repo, run, planned, text, interrupt):
         "runtime": planned.model.runtime, "model": planned.model.model, "effort": planned.model.effort,
         "commit": git(repo, "rev-parse", "HEAD").decode().strip(), "criteria": runs.criteria_hash(planned.scene),
         "user_additions": hashlib.sha256(text.additions).hexdigest() if text.additions is not None else None,
+        "codex_config": hashlib.sha256(text.codex_config).hexdigest() if text.codex_config is not None else None,
     }
     with (run / "launcher.log").open("wb") as log:
         carrier = subprocess.Popen(
@@ -442,7 +449,8 @@ def print_plan(repo, out, plan, texts):
     for name, text in texts.items():
         print(f"[evals] text {name} = {text.source}: "
               f"{'differs from seeds/ in ' + ', '.join(text.changed) if text.changed else 'the same as seeds/'}"
-              f"{', with User additions' if text.additions is not None else ''}")
+              f"{', with User additions' if text.additions is not None else ''}"
+              f"{', with Codex settings' if text.codex_config is not None else ''}")
     todo = [planned for planned in plan if is_open(out, planned)]
     for planned in plan:
         earlier = attempts(out, planned)
@@ -497,7 +505,7 @@ def run_all(repo, out, plan, texts, interrupt, reasons):
             raise BatchError(f"{in_a_row} runs failed in a row, the last one: {reasons[run]}")
 
 
-def start(repo, scenes, models, texts, count, out, additions=()):
+def start(repo, scenes, models, texts, count, out, additions=(), codex_config=()):
     """The exit code of the command. Without OC_SG_LIVE_AGENT=1 it only prints what it would do."""
     out = Path(out).resolve()
     scenes, models = find_scenes(scenes), [find_model(name) for name in dict.fromkeys(models)]
@@ -505,7 +513,8 @@ def start(repo, scenes, models, texts, count, out, additions=()):
     texts = dict(named)
     if count < 1 or len(texts) != len(named):
         raise ValueError("--count must be at least 1, and every --text needs its own name")
-    texts = with_additions(texts, additions)
+    texts = with_files(texts, additions, "--user-additions", "additions")
+    texts = with_files(texts, codex_config, "--codex-config", "codex_config")
     plan = make_plan(scenes, models, texts, count)
     refuse_a_changed_text(out, plan, texts)
     print_plan(repo, out, plan, texts)

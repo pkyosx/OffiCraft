@@ -31,6 +31,8 @@ def parse(argv):
                               "not have come from seeds/. Repeatable. Default: current=seeds")
     running.add_argument("--user-additions", action="append", metavar="NAME=FILE", default=[],
                          help="the User additions of the station that runs text version NAME. Repeatable. Default: none")
+    running.add_argument("--codex-config", action="append", metavar="NAME=FILE", default=[],
+                         help="Codex settings (TOML) for the members that run text version NAME. Repeatable. Default: none")
     running.add_argument("--count", type=int, default=1,
                          help="runs of each combination. Runs 1 to 5 use different names and numbers, then they repeat")
     running.add_argument("--out", type=Path, required=True,
@@ -64,7 +66,7 @@ def main(argv, shoot=screenshots.shoot, repo=REPO):
         if options.command == "run":
             texts = options.text or ["current=seeds"]
             return batch.start(repo, options.scene, options.model, texts, options.count, options.out,
-                               options.user_additions)
+                               options.user_additions, options.codex_config)
         if options.command == "pack":
             pack.build(options.runs, options.out, options.mix, shoot, options.hide)
         elif options.settled:

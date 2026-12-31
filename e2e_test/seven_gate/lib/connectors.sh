@@ -48,6 +48,8 @@
 #     skills/list and refuses when any skill is still enabled, so a skill from
 #     a root this file does not know about stops the run instead of reaching
 #     the member.
+#     OC_SG_CODEX_CONFIG names a TOML file whose settings go in front of these,
+#     to measure a member under another Codex configuration.
 
 # sg_connectors_setup RUN_DIR CLAUDE_BIN CODEX_BIN
 #   Sets SG_AGENT_CLAUDE_BIN (the wrapper; empty without CLAUDE_BIN) and
@@ -78,9 +80,12 @@ EOF
     home="$run_dir/codex-home"
     real_auth="${CODEX_HOME:-$HOME/.codex}/auth.json"
     ( umask 077; mkdir -p "$home" ) || return 1
-    python3 - "$HOME/.agents/skills" > "$home/config.toml" <<'PY' || return 1
+    python3 - "$HOME/.agents/skills" "${OC_SG_CODEX_CONFIG:-}" > "$home/config.toml" <<'PY' || return 1
 import json, os, sys
-root = sys.argv[1]
+root, given = sys.argv[1:]
+# First, because a top-level key after a table would belong to that table.
+if given:
+    print(open(given, encoding="utf-8").read())
 print("[features]\napps = false\nplugins = false\nremote_plugin = false\n")
 print("[skills.bundled]\nenabled = false")
 found = []

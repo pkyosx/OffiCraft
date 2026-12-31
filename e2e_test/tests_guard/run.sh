@@ -7167,7 +7167,7 @@ printf -- '---\nname: alpha\n---\n' > "$SG31/home/.agents/skills/alpha/SKILL.md"
 printf -- '---\nname: beta\n---\n' > "$SG31/skillsrc/beta/SKILL.md"
 ln -s "$SG31/skillsrc/beta" "$SG31/home/.agents/skills/beta"
 _sg31_setup() { # _sg31_setup RUN CLAUDE CODEX -> "<rc>|<claude wrapper>|<codex home>"
-  env -i PATH=/usr/bin:/bin HOME="$SG31/home" "$SG31_BASH" -c '. "$1" || exit 9
+  env -i PATH=/usr/bin:/bin HOME="$SG31/home" OC_SG_CODEX_CONFIG="${OC_SG_CODEX_CONFIG:-}" "$SG31_BASH" -c '. "$1" || exit 9
 sg_connectors_setup "$2" "$3" "$4"; printf "%s|%s|%s\n" "$?" "$SG_AGENT_CLAUDE_BIN" "$SG_AGENT_CODEX_HOME"' \
     _ "$SG_DIR/lib/connectors.sh" "$1" "$2" "$3"
 }
@@ -7188,6 +7188,13 @@ c = tomllib.load(open(sys.argv[1], "rb"))
 f, k = c.get("features", {}), c.get("skills", {})
 print("%s|%s|%s|%s" % (f.get("plugins"), f.get("remote_plugin"), k.get("bundled", {}).get("enabled"),
       ",".join("%s=%s" % (e.get("path"), e.get("enabled")) for e in k.get("config", []))))' "$_ch31/config.toml" 2>&1)"
+printf 'model_context_window = 1000\n\n[features.multi_agent_v2]\nmulti_agent_mode_hint_text = ""\n' > "$SG31/given.toml"
+IFS='|' read -r _ _ _ch31g <<<"$(OC_SG_CODEX_CONFIG="$SG31/given.toml" _sg31_setup "$SG31/run-given" "" /usr/bin/true)"
+check "seven_gate: connectors: OC_SG_CODEX_CONFIG reaches the codex home next to the harness's own settings" "1000||False" \
+  "$(python3 -c '
+import sys, tomllib
+c = tomllib.load(open(sys.argv[1], "rb"))
+print("%s|%s|%s" % (c.get("model_context_window"), c["features"]["multi_agent_v2"]["multi_agent_mode_hint_text"], c["features"]["apps"]))' "$_ch31g/config.toml" 2>&1)"
 check "seven_gate: connectors: the codex home's auth.json is a symlink to the owner's (no credential copy in the run dir)" \
   "$SG31/home/.codex/auth.json" "$( [[ -L "$_ch31/auth.json" ]] && readlink "$_ch31/auth.json")"
 check "seven_gate: connectors: the codex home is private (0700)" "drwx------" "$(ls -ld "$_ch31" | cut -c1-10)"

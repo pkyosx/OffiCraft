@@ -380,5 +380,12 @@
     "items": ["q91-peer"],
     "observe_seconds": 600,
     "end_phases": ["complete"]
+  },
+  "q92-ledger": {
+    "title": "大量明細對帳，再處理六件小事",
+    "folder": "long_reading",
+    "items": ["q92-ledger"],
+    "observe_seconds": 3600,
+    "end_phases": ["complete"]
   }
 }
