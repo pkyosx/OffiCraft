@@ -25,10 +25,13 @@ The member's own transcript. A codex member writes it into the run directory
 transcript.copy_member_session(run) has to copy it to member-session/ once the run is over.
 """
 
+import contextlib
+from datetime import datetime
 import hashlib
 import json
 from pathlib import Path
 import re
+import sqlite3
 
 EVALS = Path(__file__).resolve().parents[1]
 SCENES = json.loads((EVALS / "scenes.json").read_text(encoding="utf-8"))
@@ -89,8 +92,39 @@ def load(run):
     return data
 
 
+def cut_off(run):
+    """Why the service kept the member from finishing, or None. Only a codex member leaves the record this needs.
+
+    Codex waits out an overload for minutes. The station sees a quiet member and ends the run
+    as if the member were done. A member that did nothing, but ended its turn, is no such case.
+    """
+    sessions = sorted((run / "codex-home/sessions").rglob("*.jsonl"))
+    if not sessions:
+        return None
+    rows = []
+    for line in sessions[-1].read_text(encoding="utf-8", errors="replace").splitlines():
+        with contextlib.suppress(ValueError):  # a member that was killed can leave half a line
+            rows.append(json.loads(line))
+    kinds = [(row.get("payload") or {}).get("type") for row in rows]
+    turns = [kind for kind in kinds if kind in ("task_started", "task_complete", "turn_aborted")]
+    if not turns or turns[-1] != "task_started":
+        return None
+    last_output = max((datetime.fromisoformat(row["timestamp"].replace("Z", "+00:00")).timestamp()
+                       for row in rows if row["type"] == "response_item"), default=0)
+    errors = set()
+    for path in (run / "codex-home").glob("logs_*.sqlite"):
+        with contextlib.closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as logs:
+            errors |= {found for body, in logs.execute(
+                "SELECT feedback_log_body FROM logs WHERE target = 'codex_core::responses_retry' AND ts + ts_nanos / 1e9 > ?",
+                (last_output,)) for found in re.findall(r'error_kind="(\w+)"', body or "")}
+    return f"the service cut the member off in its last turn ({', '.join(sorted(errors))})" if errors else None
+
+
 def not_measured(run, data):
     """Why this run cannot be judged, or None."""
+    interrupted = cut_off(run)
+    if interrupted:
+        return interrupted
     scene = SCENES[data["scene"]]
     outer = run / "outer.rc"
     code = outer.read_text(encoding="utf-8").strip() if outer.is_file() else "none"

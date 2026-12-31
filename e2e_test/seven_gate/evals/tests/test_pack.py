@@ -12,6 +12,7 @@ import sys
 import tarfile
 
 from test_harness import EVALS, TempDirTest
+import overloaded
 
 sys.path.insert(0, str(EVALS))
 import eval as evals
@@ -508,6 +509,45 @@ class LeftOutTest(PackTest):
         for name, (measured, session, _) in cases.items():
             self.run_dir("q61-wait", measured, name=name, session=session)
         self.assertEqual(self.reasons(), {name: f"contaminated: {reason}" for name, (_, _, reason) in cases.items()})
+
+    def test_a_run_that_the_service_cut_off_is_listed_with_everything_wrong_with_it(self):
+        for name in ("nothing-done", "hung-before-the-work", "hung-after-the-work"):
+            overloaded.plant(self.run_dir("q61-wait", SOL, name=name), name)
+        mail = codex_session([("send", {}, "ok", False)], server="mail") + codex_session(CALLS)
+        overloaded.plant(self.run_dir("q61-wait", SOL, name="also-mail", session=mail), "hung-after-the-work")
+        cut_off = "not measured: the service cut the member off in its last turn (server_overloaded)"
+        self.assertEqual(self.reasons(), {
+            **dict.fromkeys(("nothing-done", "hung-before-the-work", "hung-after-the-work"), cut_off),
+            "also-mail": cut_off + "; contaminated: called a tool that is not the station's: mcp__mail__send",
+        })
+
+    def test_a_member_that_the_service_did_not_stop_stays_in_the_pack(self):
+        done = [[1, "event_msg", "task_started"], [2, "response_item", "message"], [3, "event_msg", "task_complete"]]
+        for name, rows, errors in (
+            ("did-nothing", done, []),
+            ("did-nothing-after-an-overload", done, [[2.5, "server_overloaded"]]),
+            ("still-working", [*done[:2], [9, "response_item", "custom_tool_call"]], [[1.5, "server_overloaded"]]),
+            ("still-working-without-an-error", done[:2], []),
+        ):
+            with self.subTest(name):
+                run = self.run_dir("q61-wait", SOL, name=name)
+                overloaded.write(run, rows, errors)
+                self.assertIsNone(runs.cut_off(run))
+        self.packed()
+        self.assertEqual(self.left_out(), {})
+
+    def test_half_a_line_at_the_end_of_the_transcript_stops_nothing(self):
+        run = self.run_dir("q61-wait", SOL, name="killed")
+        overloaded.plant(run, "hung-after-the-work")
+        with sorted((run / "codex-home/sessions").rglob("*.jsonl"))[-1].open("a", encoding="utf-8") as transcript:
+            transcript.write('{"timestamp": "2027-01-01T00:0')
+        self.assertEqual(self.reasons(), {
+            "killed": "not measured: the service cut the member off in its last turn (server_overloaded)"})
+
+    def test_an_overload_in_an_earlier_turn_is_not_the_reason(self):
+        run = self.run_dir("q61-wait", SOL)
+        overloaded.plant(run, "hung-after-a-message")
+        self.assertIsNone(runs.cut_off(run))
 
     def test_the_chart_tool_of_claude_code_itself_only_counts_when_it_was_called(self):
         chart = "mcp__easel__chart"

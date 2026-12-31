@@ -4,7 +4,8 @@ A run directory is <out>/<scene>-<text>-<model>-<number>. It holds what run.sh w
 
     seeds/         every file of the text under test; the station is built from it
     launcher.log   what run.sh printed, also before run.log existed
-    run.json, member-session/    see runs.py. A directory without run.json is an attempt that failed.
+    run.json, member-session/    see runs.py. A directory without run.json is an attempt that failed,
+                   and so is one in which the service cut the member off.
 
 A failed attempt stays. The next one gets the same name with -retry1, -retry2 and so on.
 """
@@ -172,7 +173,7 @@ def attempts(out, planned):
 
 
 def is_finished(run):
-    return (run / "run.json").is_file()
+    return (run / "run.json").is_file() and not runs.cut_off(run)
 
 
 def is_open(out, planned):
@@ -474,7 +475,7 @@ def print_result(out, plan, reasons):
             (failed if directories else not_started).append(planned)
         for run in directories:
             if not is_finished(run):
-                print(f"[evals] failed attempt, kept: {run}: {reasons.get(run, 'in an earlier call')}")
+                print(f"[evals] failed attempt, kept: {run}: {reasons.get(run) or runs.cut_off(run) or 'in an earlier call'}")
     print(f"[evals] {len(measured)} measured, {len(not_measured)} not measured, {len(failed)} failed, "
           f"{len(not_started)} not started")
     return not failed and not not_started
@@ -491,7 +492,7 @@ def run_all(repo, out, plan, texts, interrupt, reasons):
         run = out / (planned.name + (f"-retry{len(earlier)}" if earlier else ""))
         print(f"[evals] {time.strftime('%H:%M:%S')} {number}/{len(todo)} {run.name}", flush=True)
         reasons[run] = "stopped the batch"
-        reasons[run] = run_one(repo, run, planned, texts[planned.text], interrupt)
+        reasons[run] = run_one(repo, run, planned, texts[planned.text], interrupt) or runs.cut_off(run)
         in_a_row = in_a_row + 1 if reasons[run] else 0
         if in_a_row == FAILURES_IN_A_ROW and not interrupt.requested:
             raise BatchError(f"{in_a_row} runs failed in a row, the last one: {reasons[run]}")
