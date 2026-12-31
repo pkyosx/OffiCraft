@@ -100,15 +100,17 @@ If other machines connect through the current forwarding URL, changing or shutti
 
 Open a decision reply card and, based on the state confirmed above, ask the user to decide which forwarding method to use this time.
 
-If existing forwarding uses an `https://` URL with a valid certificate and can be used persistently, always offer a "Keep the current forwarding" option, and explain its URL, access scope, and whether other machines use it. Also explain on the card what it cannot do; the user decides whether to keep it or switch:
+If existing forwarding points to the current console port, uses an `https://` URL with a valid certificate, and can be used persistently, always offer a "Keep the current forwarding" option, and explain its URL, access scope, and whether other machines use it. Also explain on the card what it cannot do; the user decides whether to keep it or switch:
 
 - **Tailscale private forwarding**: the Claude app cannot connect to it through MCP, and external services such as Slack and GitHub cannot reach the callback endpoints. Funnel on port 443 solves both.
 - **Funnel on a port other than 443**: the Claude app cannot connect to it through MCP. Funnel on port 443 solves this.
 
-Describe the remaining options by the user's own situation, without requiring them to understand forwarding tools in advance:
+If port 443 also serves something other than the console, say so on this card, and instead of Funnel on port 443 offer the choices listed for that case under "Tailscale Funnel" in step 3.
+
+State on the card that both methods below make the URL public. Describe them by the user's own situation, without requiring them to understand forwarding tools in advance:
 
 - **I already have a Cloudflare account and my own domain**: use cloudflared. On the same card, ask the user for the domain to use.
-- **I have no Cloudflare account or own domain (recommended)**: use Tailscale Funnel. The URL is provided by Tailscale, no domain needs to be prepared, and anyone who knows the URL can reach the login page.
+- **I do not have, or do not want to use, a Cloudflare account and my own domain (recommended)**: use Tailscale Funnel. The URL is provided by Tailscale, no domain needs to be prepared, and anyone who knows the URL can reach the login page.
 
 If a method does not fit the current environment, do not list it; explain why on the reply card.
 
@@ -156,11 +158,13 @@ If using cloudflared:
 
 ### Tailscale Funnel
 
-If using Tailscale Funnel, use port 443, the default: run `tailscale funnel --bg <console port>`. Without `--bg`, the forwarding does not come back after a reboot. If the command prints a link for approving Funnel, put that link in an action reply card, and run the command again after the user approves.
+If using Tailscale Funnel, use port 443. Funnel also offers ports 8443 and 10000, but the Claude app only connects to port 443.
 
-Funnel also offers ports 8443 and 10000, but the Claude app only connects to port 443. If port 443 already serves something other than the console, do not overwrite it; open a decision reply card with the choices that fit: use cloudflared, use Funnel on port 8443 or 10000 without the Claude app, or move the other service off port 443 first.
+First run `tailscale serve status` to see what port 443 serves. Funnel makes everything on the port public, including other paths. If port 443 already serves something other than the console, do not run the command on it, even to add the console alongside; the user decides between these on a decision reply card, unless they already did in step 2.4: use cloudflared, use Funnel on port 8443 or 10000 without the Claude app, or move the other service off port 443 first.
 
-If the console is currently on Tailscale private forwarding on port 443, the same command replaces it and makes that same URL public. This is the only case where you may change existing forwarding before the new one is verified, and only when port 443 serves nothing but the console. If Funnel does not work and you have to go back, run `tailscale serve --bg <console port>` to restore the private forwarding.
+Then run `tailscale funnel --bg --https=443 <console port>`, or name the other port the user chose. Without `--bg`, the forwarding does not come back after a reboot. If the command prints a link for approving Funnel, put that link in an action reply card; the command may keep waiting after printing the link, so do not wait for it to exit before opening the card. After the user approves, check with `tailscale serve status` that Funnel is on, and run the command again if it is not.
+
+If the console is currently on Tailscale private forwarding on port 443, the same command replaces it and makes that same URL public. This is the only case where you may change existing forwarding before the new one is verified, and only when port 443 serves nothing but the console. If the public URL still fails more than 10 minutes after setup and you cannot fix it, open a decision reply card. Only if the user chooses to go back, run `tailscale serve --bg <console port>` to restore the private forwarding.
 
 Funnel gets an `https://<machine name>.<tailnet name>.ts.net` URL only when HTTPS certificates are enabled for the Tailscale account. If they are not enabled, open an action reply card asking the user to enable HTTPS certificates in the Tailscale admin console, then set up Funnel again. Do not fall back to an `http://` address or the machine's Tailscale IP address.
 
@@ -188,7 +192,7 @@ Open an action reply card asking the user to verify remote access from the devic
 
 - **Forwarding URL**: provide the final `https://` forwarding URL and ask the user to open it and log in. If two-factor authentication is enabled, also confirm that two-factor authentication completes normally.
 - **How to connect**: provide the steps for the forwarding method used this time:
-  - Tailscale Funnel: turn off Tailscale on the phone and open the forwarding URL over a mobile network.
+  - Tailscale Funnel: turn off Tailscale on the phone and open the forwarding URL over a mobile network. If the URL was just set up and does not open, wait 10 minutes and try again before reporting a failure.
   - cloudflared: open the forwarding URL directly.
   - Tailscale private forwarding the user chose to keep: on a device logged in to the same Tailscale account, open the forwarding URL.
 - **Optional settings**: tell the user these do not affect this acceptance and can be set up as needed:
@@ -240,13 +244,13 @@ If the old forwarding is on Tailscale, first run `tailscale serve status` to see
 
 After finishing, confirm:
 
-- The old URL can no longer connect. When switching from Tailscale private forwarding to Funnel on port 443, the URL stays the same and there is nothing to disable; instead confirm with `tailscale serve status` that port 443 is on Funnel.
+- The old URL can no longer connect. When switching from Tailscale private forwarding to Funnel on port 443, the URL stays the same and there is nothing to disable on port 443; instead confirm with `tailscale serve status` that port 443 is on Funnel.
 - The new URL can still log in normally.
 - Other studio machines remain online.
 
 If the URL has changed, remind the user:
 
-- Passkeys created on the original URL must be added again on the new URL.
+- If the host name changed, passkeys created on the original URL must be added again on the new URL.
 - If external services such as Slack or GitHub use the original URL as a callback endpoint, they must be changed to the new URL.
 - Home-screen shortcuts and push notifications on the phone that are tied to the old URL must be set up again with the new URL.
 
