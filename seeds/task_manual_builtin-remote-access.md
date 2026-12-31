@@ -24,7 +24,7 @@ Offer the user the following two forwarding methods. Both make the console's URL
 - **cloudflared**: creates a fixed public HTTPS URL on the console computer. Connecting devices need no extra app. It uses the user's own domain, so the user must have a Cloudflare account and a domain managed by Cloudflare.
 - **Tailscale Funnel**: uses a public `ts.net` URL from Tailscale; no domain is needed. Connecting devices do not need Tailscale; the console computer must have Tailscale installed and logged in to an account.
 
-Tailscale also has private forwarding (`tailscale serve`), which only devices in the user's own Tailscale network can reach. Do not suggest it yourself. If the user asks for a connection that only their own devices can reach, explain what it cannot do (see step 2.4) and let them decide. If they still want it, set it up for them.
+Tailscale also has private forwarding (`tailscale serve`), which only devices in the user's own Tailscale network can reach. Do not suggest it to a user who neither asks for it nor already uses it. If the user asks for a connection that only their own devices can reach, or already has one, explain what it cannot do (see step 2.4) and let them decide. If they want it, keep it or set it up for them.
 
 # SOP
 
@@ -112,7 +112,7 @@ State on the card that cloudflared and Tailscale Funnel both make the URL public
 - **I already have a Cloudflare account and my own domain**: use cloudflared. On the same card, ask the user for the domain to use.
 - **I do not have, or do not want to use, a Cloudflare account and my own domain (recommended)**: use Tailscale Funnel. The URL is provided by Tailscale, no domain needs to be prepared, and anyone who knows the URL can reach the login page.
 
-If the user has asked for a private connection, offer this on the card as well, and leave the choice to them. Leave it out if the existing forwarding is already private and can be kept; keeping it is then the private option:
+Offer this on the card as well, and leave the choice to the user, if they have asked for a private connection, or if the existing forwarding is private but cannot be kept as it is, for example because it points to an old console port. In that second case, also say on the card that the current connection is private and that the two methods above would make it public. Leave this option out if the existing forwarding is private and can be kept; keeping it is then the private option:
 
 - **I only want my own devices to be able to connect**: use Tailscale private forwarding. State its limits: the Claude app cannot connect to it through MCP, external services such as Slack and GitHub cannot reach the callback endpoints, and every device that needs to connect, including the studio's other machines, must have Tailscale installed and be logged in to the same account.
 
