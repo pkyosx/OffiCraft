@@ -1778,7 +1778,7 @@ button.task-card__waiting--dep:focus-visible {
    where the title would get less than five Chinese characters (65px) beside
    the widest pair, "空檔 999d" (89px) and the work (64px), with their gaps. */
 @container (max-width: 231px) {
-  .task-step__times:not(.task-step__times--plain) {
+  .task-step__times {
     flex-direction: column;
     align-items: flex-end;
   }
@@ -1811,7 +1811,7 @@ button.task-card__waiting--dep:focus-visible {
   text-align: right;
 }
 
-/* ── the steps on a time axis: the name and figures above a full-width bar ── */
+/* ── the steps on a time axis: the name above a full-width track ── */
 .step-spans__ticks {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1852,27 +1852,14 @@ button.task-card__waiting--dep:focus-visible {
   font-size: 12px;
   line-height: 19.5px;
 }
-.task-step__times--plain {
-  gap: 10px;
-}
-.task-step__time--plain {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 19.5px;
-  color: var(--color-text-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.task-step__time--plain > svg {
-  flex: none;
+.step-spans__line {
+  position: relative;
+  margin-top: 6px;
 }
 .step-spans__track {
   cursor: default;
-  margin-top: 6px;
-  height: 8px;
-  border-radius: 999px;
+  height: 22px;
+  border-radius: 5px;
   background: color-mix(in srgb, var(--color-overlay) 7%, transparent);
 }
 /* Each part stays at least 4px wide however short it was, and a bar near the
@@ -1884,22 +1871,64 @@ button.task-card__waiting--dep:focus-visible {
   display: flex;
   min-width: var(--bar-min);
   height: 100%;
-  border-radius: 3px;
+  border-radius: 5px;
   overflow: hidden;
 }
+/* At 30% the stripes put the gap's figure under 4.5:1 in some themes (theme-contrast). */
 .step-spans__gap {
   flex: 0 1 auto;
   min-width: 4px;
   background: repeating-linear-gradient(
     135deg,
-    var(--color-dot-waking) 0 3px,
-    color-mix(in srgb, var(--color-dot-waking) 30%, transparent) 3px 6px
+    color-mix(in srgb, var(--color-dot-waking) 24%, transparent) 0 4px,
+    color-mix(in srgb, var(--color-dot-waking) 10%, transparent) 4px 8px
   );
 }
 .step-spans__work {
   flex: 1 1 0;
   min-width: 4px;
   background: var(--task-step-status);
+}
+/* TaskStepBar.tsx sets data-place and `left`. */
+.step-spans__figures {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.step-spans__figure {
+  display: flex;
+  position: absolute;
+  top: 0;
+}
+.step-spans__figure[data-place="below"] {
+  position: static;
+}
+.step-spans__time {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  color: var(--color-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.step-spans__time > svg {
+  flex: none;
+}
+/* The amber alone is under 4.5:1 on its own stripes in most themes. */
+.step-spans__time.task-step__time--waited {
+  color: color-mix(in srgb, var(--color-dot-waking) 60%, var(--color-text-strong));
+}
+/* Black or white, whichever reads better on the status colour: no token clears
+   4.5:1 on every status in every theme. .179 is the luminance at which the two
+   have the same contrast. */
+.step-spans__figure--work[data-place="inside"] > .step-spans__time {
+  --black-or-white: clamp(0, (0.179 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000, 1);
+  color: color(
+    from var(--task-step-status) srgb-linear var(--black-or-white) var(--black-or-white) var(--black-or-white)
+  );
+  font-weight: 600;
 }
 .task-step__dod {
   color: var(--color-text-muted);

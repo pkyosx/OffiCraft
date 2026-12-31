@@ -132,6 +132,7 @@ import { MarkdownPreviewOverlay } from "./MarkdownPreviewOverlay";
 import { TaskArtifactsBadge } from "./TaskArtifactsPopover";
 import { TaskReassignDialog } from "./TaskReassignDialog";
 import { TaskReplyCard } from "./TaskReplyCard";
+import { TaskStepBar } from "./TaskStepBar";
 import { MemberChatChip, MemberChip } from "./MemberChip";
 import { roleLabel } from "./PresenceBadge";
 import { PersonBlock } from "./PersonBlock";
@@ -1248,49 +1249,55 @@ export function TaskCard({
   const secsSinceRead =
     hasDetail && view.closedTs === null ? Math.max(0, elapsedEnd - readTs) : 0;
 
-  /** The gap before a step and its work time, as pills in the list and as plain
-   * figures on the timeline; or the words for a finished step whose start was
-   * never recorded. */
-  function renderStepTimes(step: TaskStepView, look: WorkflowView) {
-    if (startNotRecorded(step)) {
-      return (
-        <span className="task-step__no-start" data-testid="step-no-start">
-          {t.tasks.stepStartNotRecorded}
-        </span>
-      );
-    }
+  /** In place of the figures of a finished step whose start was never recorded. */
+  function renderStartNotRecorded() {
+    return (
+      <span className="task-step__no-start" data-testid="step-no-start">
+        {t.tasks.stepStartNotRecorded}
+      </span>
+    );
+  }
+
+  function renderGapFigure(gapSecs: number, className: string) {
+    return (
+      <InstantHint
+        hint={msg.taskStepWaited(gapSecs)}
+        className={`${className} task-step__time task-step__time--waited`}
+        role="img"
+        aria-label={msg.taskStepWaited(gapSecs)}
+        data-testid="step-waited"
+      >
+        <CoffeeIcon size={12} />
+        <span>{`${t.tasks.stepGapLabel} ${formatDurationShort(gapSecs)}`}</span>
+      </InstantHint>
+    );
+  }
+
+  function renderWorkFigure(workedSecs: number, className: string, icon?: React.ReactNode) {
+    return (
+      <InstantHint
+        hint={msg.taskStepWorked(workedSecs)}
+        className={`${className} task-step__time`}
+        role="img"
+        aria-label={msg.taskStepWorked(workedSecs)}
+        data-testid="step-worked"
+      >
+        {icon}
+        <span>{formatDurationShort(workedSecs)}</span>
+      </InstantHint>
+    );
+  }
+
+  /** The gap before a step and its work time, as the list's pills. */
+  function renderStepTimes(step: TaskStepView) {
+    if (startNotRecorded(step)) return renderStartNotRecorded();
     const { gapSecs, workedSecs } = shownStepTimes(step, secsSinceRead);
     if (gapSecs === null && workedSecs === null) return null;
-    const inList = look === "list";
-    const timeClass = inList
-      ? "reply-card__waited-pill task-step__time"
-      : "task-step__time task-step__time--plain";
+    const pill = "reply-card__waited-pill";
     return (
-      <span className={inList ? "task-step__times" : "task-step__times task-step__times--plain"}>
-        {gapSecs !== null && (
-          <InstantHint
-            hint={msg.taskStepWaited(gapSecs)}
-            className={`${timeClass} task-step__time--waited`}
-            role="img"
-            aria-label={msg.taskStepWaited(gapSecs)}
-            data-testid="step-waited"
-          >
-            <CoffeeIcon size={12} />
-            <span>{`${t.tasks.stepGapLabel} ${formatDurationShort(gapSecs)}`}</span>
-          </InstantHint>
-        )}
-        {workedSecs !== null && (
-          <InstantHint
-            hint={msg.taskStepWorked(workedSecs)}
-            className={timeClass}
-            role="img"
-            aria-label={msg.taskStepWorked(workedSecs)}
-            data-testid="step-worked"
-          >
-            {inList && <SparkleIcon size={12} />}
-            <span>{formatDurationShort(workedSecs)}</span>
-          </InstantHint>
-        )}
+      <span className="task-step__times">
+        {gapSecs !== null && renderGapFigure(gapSecs, pill)}
+        {workedSecs !== null && renderWorkFigure(workedSecs, pill, <SparkleIcon size={12} />)}
       </span>
     );
   }
@@ -1298,6 +1305,7 @@ export function TaskCard({
   function renderTimeline() {
     const range = { from: task.createdTs, to: elapsedEnd };
     const ticks = timelineTicks(range, nowTs, task.closedTs === null ? t.tasks.timelineNow : null);
+    const figure = "step-spans__time";
     return (
       <div className="step-spans" data-testid="step-spans">
         <div className="step-spans__ticks" data-testid="step-spans-ticks">
@@ -1307,6 +1315,7 @@ export function TaskCard({
         </div>
         {view.steps.map((step) => {
           const times = shownStepTimes(step, secsSinceRead);
+          const { gapSecs, workedSecs } = times;
           const bar = stepBar(step, times, range);
           const status = stepStatusName(resolveStepBadge(step));
           return (
@@ -1318,48 +1327,23 @@ export function TaskCard({
             >
               <div className="step-spans__head">
                 <span className="step-spans__name">{step.name}</span>
-                {renderStepTimes(step, "timeline") ?? (
-                  <span className="step-spans__status" data-testid="step-span-status">
-                    {status}
-                  </span>
-                )}
+                {(!bar || (gapSecs === null && workedSecs === null)) &&
+                  (startNotRecorded(step) ? (
+                    renderStartNotRecorded()
+                  ) : (
+                    <span className="step-spans__status" data-testid="step-span-status">
+                      {status}
+                    </span>
+                  ))}
               </div>
               {bar && (
-                <div
-                  className="step-spans__track"
-                  role="img"
-                  aria-label={status}
-                  data-hint={status}
-                  data-testid="step-span-track"
-                >
-                  <div
-                    className="step-spans__bar"
-                    style={
-                      {
-                        "--bar-left": `${bar.leftPct}%`,
-                        "--bar-parts": times.gapSecs === null ? 1 : 2,
-                        width: `${bar.widthPct}%`,
-                      } as React.CSSProperties
-                    }
-                    data-testid="step-span-bar"
-                  >
-                    {times.gapSecs !== null && (
-                      <InstantHint
-                        hint={msg.taskStepWaited(times.gapSecs)}
-                        className="step-spans__gap"
-                        style={{ flexBasis: `${bar.gapSharePct}%` }}
-                        focusable={false}
-                        data-testid="step-span-gap"
-                      />
-                    )}
-                    <InstantHint
-                      hint={status}
-                      className="step-spans__work"
-                      focusable={false}
-                      data-testid="step-span-work"
-                    />
-                  </div>
-                </div>
+                <TaskStepBar
+                  bar={bar}
+                  status={status}
+                  gapHint={gapSecs === null ? null : msg.taskStepWaited(gapSecs)}
+                  gapFigure={gapSecs !== null && renderGapFigure(gapSecs, figure)}
+                  workFigure={workedSecs !== null && renderWorkFigure(workedSecs, figure)}
+                />
               )}
             </div>
           );
@@ -1389,7 +1373,7 @@ export function TaskCard({
         )}
         <div className="task-step__row">
           <span className="task-step__name">{step.name}</span>
-          {renderStepTimes(step, "list")}
+          {renderStepTimes(step)}
         </div>
         {step.dod && (
           <div className="task-step__dod">

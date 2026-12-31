@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { I18nProvider, useI18n } from "../../src/i18n";
 import { TaskCard } from "../../src/components/TaskCard";
 import { __injectMockReplyCard } from "../../src/api/mock";
+import type { TaskStepView } from "../../src/api/adapter";
 import { mkTask, mkStep, MIRA, NOOP, WORKERS } from "./taskFixtures";
 
 const LONG_DESC = [
@@ -119,7 +120,40 @@ function daySteps(language: "zh" | "en") {
   ];
 }
 
-export type StorySteps = "weekly" | "gates" | "all" | "day";
+const HOURS_START = DAY_START;
+const HOURS_NOW = HOURS_START + 100 * 3600;
+
+/** A task open for 100 hours, so an hour is 1% of the timeline: one step for each place the
+ * figures of a bar can take, and one bar for each status. */
+function placementSteps() {
+  const step = (id: string, gap: number, from: number, to: number, status: TaskStepView["status"] = "done") =>
+    mkStep({
+      id,
+      name: id,
+      status,
+      startedTs: HOURS_START + from * 3600,
+      finishedTs: status === "done" || status === "superseded" ? HOURS_START + to * 3600 : 0,
+      waitedBeforeStartSecs: gap * 3600,
+      workedSecs: (to - from) * 3600,
+    });
+  return [
+    step("both-fit", 45, 45, 90),
+    step("work-fits", 0, 20, 55),
+    step("short-at-start", 1, 6, 7),
+    step("short-at-end", 1, 99, 100, "waiting_owner"),
+    step("work-short", 40, 50, 52),
+    step("work-short-at-end", 40, 98, 100, "in_progress"),
+    step("gap-short-no-room-beside", 14, 22, 92),
+    step("work-short-no-room-beside", 98, 98, 100, "waiting_external"),
+    step("running", 45, 45, 100, "in_progress"),
+    step("on-owner", 45, 45, 100, "waiting_owner"),
+    step("on-external", 45, 45, 100, "waiting_external"),
+    step("replaced", 45, 45, 100, "superseded"),
+    step("back-to-pending", 45, 45, 100, "pending"),
+  ];
+}
+
+export type StorySteps = "weekly" | "gates" | "all" | "day" | "placements";
 
 function LanguageSwitch({ language }: { language: "zh" | "en" }) {
   const { language: current, setLanguage } = useI18n();
@@ -134,19 +168,22 @@ export function TaskCardSectionsStory({
   steps = "weekly",
   language = "zh",
   readyForDone = false,
+  hoursLater = 0,
 }: {
   description: StoryDescription;
   steps?: StorySteps;
   language?: "zh" | "en";
   readyForDone?: boolean;
+  /** Moves the clock on in the "placements" story. */
+  hoursLater?: number;
 }) {
-  const stepList = { all: allSteps(language), day: daySteps(language), gates: GATE_STEPS, weekly: STEPS }[steps];
+  const stepList = { all: allSteps(language), day: daySteps(language), placements: placementSteps(), gates: GATE_STEPS, weekly: STEPS }[steps];
   const task = mkTask({
     id: "t-0048a0000002",
     taskNo: "t-0048a0000002",
     title: "第 48 週週報彙整與發佈",
     description: DESCRIPTIONS[description],
-    ...(steps === "day" ? { createdTs: DAY_START } : {}),
+    ...(steps === "day" ? { createdTs: DAY_START } : steps === "placements" ? { createdTs: HOURS_START } : {}),
     ...(readyForDone
       ? {
           status: "ready_for_done",
@@ -172,7 +209,7 @@ export function TaskCardSectionsStory({
                   task={task}
                   members={[MIRA]}
                   workers={WORKERS}
-                  nowTs={steps === "all" ? ALL_NOW : steps === "day" ? DAY_NOW : NOW}
+                  nowTs={{ all: ALL_NOW, day: DAY_NOW, placements: HOURS_NOW + hoursLater * 3600, gates: NOW, weekly: NOW }[steps]}
                   onTerminate={NOOP as never}
                   onMarkDuplicate={NOOP as never}
                   onSetPriority={NOOP as never}

@@ -472,7 +472,9 @@ type SpanGeometry = {
   id: string;
   row: Box;
   name: Box;
-  figures: Box[];
+  words: Box | null;
+  figures: { kind: string; box: Box; over: number }[];
+  line: Box | null;
   track: Box | null;
   bar: Box | null;
   gap: Box | null;
@@ -490,7 +492,13 @@ async function timelineGeometry(cmp: any): Promise<{ body: Box; ticks: { box: Bo
         id: row.dataset.stepId!,
         row: box(row)!,
         name: box(row.querySelector(".step-spans__name"))!,
-        figures: [...row.querySelectorAll('.task-step__time, [data-testid="step-no-start"], [data-testid="step-span-status"]')].map((f) => box(f)!),
+        words: find(row, "step-no-start") ?? find(row, "step-span-status"),
+        figures: [...row.querySelectorAll<HTMLElement>('[data-testid="step-waited"], [data-testid="step-worked"]')].map((f) => ({
+          kind: f.dataset.testid === "step-waited" ? "gap" : "work",
+          box: box(f)!,
+          over: f.scrollWidth - f.clientWidth,
+        })),
+        line: find(row, "step-span-line"),
         track: find(row, "step-span-track"),
         bar: find(row, "step-span-bar"),
         gap: find(row, "step-span-gap"),
@@ -498,6 +506,42 @@ async function timelineGeometry(cmp: any): Promise<{ body: Box; ticks: { box: Bo
       })),
     };
   });
+}
+
+const within = (inner: Box, outer: Box) =>
+  inner.left >= outer.left - 0.5 && inner.right <= outer.right + 0.5 && inner.top >= outer.top - 0.5 && inner.bottom <= outer.bottom + 0.5;
+
+/** Where each figure of a step is drawn, by its box alone; "?" is none of the places it may be. */
+function figurePlaces(s: SpanGeometry): string[] {
+  const [first, last] = [s.figures.find((f) => !inPart(s, f)), s.figures[s.figures.length - 1]];
+  return s.figures.map((f) => {
+    let place = "?";
+    if (inPart(s, f)) place = "inside";
+    else if (within(f.box, s.track!) && Math.abs(first!.box.left - s.bar!.right - 6) <= 0.5) place = "right";
+    else if (within(f.box, s.track!) && Math.abs(s.bar!.left - last.box.right - 6) <= 0.5) place = "left";
+    else if (f.box.top >= s.track!.bottom - 0.5 && Math.abs(last.box.right - s.track!.right) <= 0.5) place = "below";
+    return `${f.kind} ${place}`;
+  });
+}
+
+function inPart(s: SpanGeometry, f: SpanGeometry["figures"][number]) {
+  const part = f.kind === "gap" ? s.gap : s.work;
+  return !!part && within(f.box, part);
+}
+
+function expectFiguresReadable(s: SpanGeometry, body: Box, id: string) {
+  expect.soft(s.track!.height, `${id} track height`).toBeCloseTo(22, 1);
+  const figureBelow = s.figures.some((f) => f.box.top >= s.track!.bottom - 0.5);
+  expect.soft(s.line!.height, `${id} height of the bar and what is under it`).toBeCloseTo(figureBelow ? 44 : 22, 1);
+  for (const [i, f] of s.figures.entries()) {
+    expect.soft(f.over, `${id} ${f.kind} figure's text overflows`).toBeLessThanOrEqual(0);
+    expect.soft(f.box.height, `${id} ${f.kind} figure not on one line`).toBeCloseTo(22, 1);
+    expect.soft(within(f.box, s.row) && f.box.right <= body.right + 0.5, `${id} ${f.kind} figure outside its row`).toBe(true);
+    expect.soft(overlaps(f.box, s.name), `${id} ${f.kind} figure over the name`).toBe(false);
+    if (!inPart(s, f)) expect.soft(overlaps(f.box, s.bar!), `${id} ${f.kind} figure half over the bar`).toBe(false);
+    if (i > 0 && !inPart(s, f) && !inPart(s, s.figures[i - 1]))
+      expect.soft(f.box.left - s.figures[i - 1].box.right, `${id} room between the two figures`).toBeCloseTo(8, 0);
+  }
 }
 
 /** Hovers every gap figure and checks that its whole sentence is on screen. */
@@ -574,17 +618,17 @@ for (const [width, language, wider] of [320, 390, 1280].flatMap((w) =>
     for (const s of g.spans) {
       const id = `${at} ${s.id}`;
       expect.soft(s.name.width, `${id} name squeezed`).toBeGreaterThanOrEqual(52);
-      let edge = s.name.right;
-      for (const f of s.figures) {
-        expect.soft(f.left, `${id} figure over what is left of it`).toBeGreaterThanOrEqual(edge);
-        expect.soft(f.top, `${id} figure off the name's first line`).toBeCloseTo(s.name.top, 0);
-        edge = f.right;
+      expect.soft(s.words === null, `${id} words in place of a bar`).toBe(s.bar !== null);
+      if (s.words) {
+        expect.soft(s.words.left, `${id} words over the name`).toBeGreaterThanOrEqual(s.name.right);
+        expect.soft(s.words.top, `${id} words off the name's first line`).toBeCloseTo(s.name.top, 0);
+        expect.soft(s.words.right, `${id} words past the section`).toBeLessThanOrEqual(g.body.right + 0.5);
       }
-      expect.soft(edge, `${id} figures past the section`).toBeLessThanOrEqual(g.body.right + 0.5);
       if (!s.track || !s.bar) continue;
+      expectFiguresReadable(s, g.body, id);
+      expect.soft(figurePlaces(s).join(), `${id} a figure in none of its places`).not.toContain("?");
       expect.soft(s.track.width, `${id} track not full width`).toBeCloseTo(g.body.width, 0);
       expect.soft(s.track.top, `${id} track over the name`).toBeGreaterThanOrEqual(s.name.bottom);
-      expect.soft(s.track.top, `${id} track over the figures`).toBeGreaterThanOrEqual(Math.max(...s.figures.map((f) => f.bottom)));
       for (const part of [s.gap, s.work]) {
         if (!part) continue;
         expect.soft(part.width, `${id} part too short to see`).toBeGreaterThanOrEqual(3.99);
@@ -603,6 +647,141 @@ for (const [width, language, wider] of [320, 390, 1280].flatMap((w) =>
     await expect(cmp.getByTestId("workflow-view")).toHaveCount(0);
   });
 }
+
+const PLACES_ON_PHONE: Record<string, string[]> = {
+  "both-fit": ["gap inside", "work inside"],
+  "work-fits": ["work inside"],
+  "short-at-start": ["gap right", "work right"],
+  "short-at-end": ["gap left", "work left"],
+  "work-short": ["gap inside", "work right"],
+  "work-short-at-end": ["gap inside", "work left"],
+  "gap-short-no-room-beside": ["gap below", "work below"],
+  "work-short-no-room-beside": ["gap inside", "work below"],
+  running: ["gap inside", "work inside"],
+  "on-owner": ["gap inside", "work inside"],
+  "on-external": ["gap inside", "work inside"],
+  replaced: ["gap inside", "work inside"],
+  "back-to-pending": ["gap inside", "work inside"],
+};
+const PLACES: Record<number, Record<string, string[]>> = {
+  320: PLACES_ON_PHONE,
+  390: PLACES_ON_PHONE,
+  1280: { ...PLACES_ON_PHONE, "gap-short-no-room-beside": ["gap inside", "work inside"] },
+};
+
+async function expectPlaces(cmp: any, page: any, width: number, at: string) {
+  const places = async () => {
+    const g = await timelineGeometry(cmp);
+    return Object.fromEntries(g.spans.map((s) => [s.id, figurePlaces(s)]));
+  };
+  await expect.poll(places, { message: `${at} where each figure is drawn` }).toEqual(PLACES[width]);
+  const g = await timelineGeometry(cmp);
+  for (const s of g.spans) expectFiguresReadable(s, g.body, `${at} ${s.id}`);
+  expect.soft(await pageOverflow(page), `${at} page horizontal scroll`).toBeLessThanOrEqual(0);
+}
+
+async function openPlacements(mount: any, page: any, width: number, language: "zh" | "en", wider = false) {
+  await page.setViewportSize({ width, height: 1800 });
+  await loadProductionFonts(page, FONTS);
+  const cmp = await mount(<TaskCardSectionsStory description="short" steps="placements" language={language} />);
+  if (wider) await page.addStyleTag({ content: "* { letter-spacing: 0.5px !important; }" });
+  await cmp.locator(".task-card__head").first().click();
+  await cmp.getByTestId("workflow-view-opt-timeline").click();
+  await expect(cmp.getByTestId("step-span")).toHaveCount(13);
+  return cmp;
+}
+
+for (const [width, language, wider] of [320, 390, 1280].flatMap((w) =>
+  (["zh", "en"] as const).flatMap((l) => [false, true].map((s) => [w, l, s] as const))
+)) {
+  const at = `[${width}px ${language}${wider ? " +0.5px" : ""}]`;
+  test(`a bar's figures are written in it, or next to it when they do not fit, or under it when neither side has room ${at}`, async ({ mount, page }) => {
+    const cmp = await openPlacements(mount, page, width, language, wider);
+    await expectPlaces(cmp, page, width, at);
+  });
+}
+
+test("a bar's figures move when the window is resized and when the clock moves the bar", async ({ mount, page }) => {
+  const cmp = await openPlacements(mount, page, 1280, "zh");
+  await expectPlaces(cmp, page, 1280, "[at 1280px]");
+  await page.setViewportSize({ width: 320, height: 1800 });
+  await expectPlaces(cmp, page, 320, "[1280px to 320px]");
+  // Between two phone widths nothing re-renders the card.
+  await page.setViewportSize({ width: 390, height: 1800 });
+  await expectPlaces(cmp, page, 390, "[320px to 390px]");
+  await page.setViewportSize({ width: 1280, height: 1800 });
+  await expectPlaces(cmp, page, 1280, "[back to 1280px]");
+
+  await cmp.update(<TaskCardSectionsStory description="short" steps="placements" hoursLater={150} />);
+  const places = async () => {
+    const s = (await timelineGeometry(cmp)).spans.find((x) => x.id === "short-at-start")!;
+    return [Math.round(((s.bar!.left - s.track!.left) / s.track!.width) * 100), ...figurePlaces(s)];
+  };
+  await expect.poll(places, "hour 5 is 2% of 250 hours").toEqual([2, "gap right", "work right"]);
+});
+
+/** Makes every figure on the timeline wider without a re-render, as a font that arrives late does. */
+const widenFigures = (page: any) =>
+  page.addStyleTag({ content: ".step-spans__figure { letter-spacing: 0.5px !important; }" });
+
+test("a bar's figures are placed again when their own size changes without a re-render", async ({ mount, page }) => {
+  const cmp = await openPlacements(mount, page, 390, "zh");
+  await expectPlaces(cmp, page, 390, "[before]");
+  const figureWidth = async () => (await timelineGeometry(cmp)).spans.find((s) => s.id === "short-at-end")!.figures[0].box.width;
+  const before = await figureWidth();
+  await widenFigures(page);
+  expect(await figureWidth(), "precondition: the figure got wider").toBeGreaterThan(before + 1);
+  await expectPlaces(cmp, page, 390, "[wider figures]");
+});
+
+for (const cause of ["the clock moves on", "the figures change size without a re-render"]) {
+  test(`a page scrolled to its end stays there when ${cause}`, async ({ mount, page }) => {
+    const cmp = await openPlacements(mount, page, 390, "zh");
+    await page.setViewportSize({ width: 390, height: 500 });
+    await expectPlaces(cmp, page, 390, "[390x500]");
+    /** The scroll position of the box the timeline scrolls in, after two frames. */
+    const scroll = (toEnd: boolean) =>
+      cmp.getByTestId("step-spans").evaluate(async (el: HTMLElement, toEnd: boolean) => {
+        let box = el.parentElement!;
+        while (box.parentElement && !(/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement;
+        if (toEnd) box.scrollTop = box.scrollHeight;
+        for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+        return { top: box.scrollTop, left: box.scrollHeight - box.clientHeight - box.scrollTop };
+      }, toEnd);
+    const end = await scroll(true);
+    expect(end.top, "precondition: the page scrolls").toBeGreaterThan(100);
+    expect(end.left, "precondition: scrolled to the end").toBeLessThan(1);
+    if (cause === "the clock moves on") {
+      await cmp.update(<TaskCardSectionsStory description="short" steps="placements" hoursLater={1 / 3600} />);
+    } else {
+      await widenFigures(page);
+    }
+    expect((await scroll(false)).top).toBe(end.top);
+  });
+}
+
+test("each figure explains itself on hover and on a tap wherever it is drawn, and keeps the card open", async ({ mount, page }) => {
+  const cmp = await openPlacements(mount, page, 390, "en");
+  for (const [id, gap, work] of [
+    ["both-fit", "No step was in progress for 1 day 21 hours before this one started", "Worked 1 day 21 hours"],
+    ["short-at-start", "No step was in progress for 1 hour before this one started", "Worked 1 hour"],
+    ["gap-short-no-room-beside", "No step was in progress for 14 hours before this one started", "Worked 2 days 22 hours"],
+  ]) {
+    const row = cmp.locator(`[data-testid="step-span"][data-step-id="${id}"]`);
+    for (const name of [gap, work]) {
+      const figure = row.getByRole("img", { name, exact: true });
+      await figure.hover();
+      await expect(page.getByRole("tooltip")).toHaveText(name);
+      await page.mouse.move(0, 0);
+      await expect(page.getByRole("tooltip")).toHaveCount(0);
+      await figure.click();
+      await expect(page.getByRole("tooltip")).toHaveText(name);
+      await figure.click();
+      await page.mouse.move(0, 0);
+    }
+  }
+  await expect(card(cmp)).toHaveAttribute("aria-expanded", "true");
+});
 
 test("a tab switches the view from just outside its words, and a click on the rest of the tabs' line keeps the card open", async ({ mount, page }) => {
   await page.setViewportSize({ width: 390, height: 1400 });

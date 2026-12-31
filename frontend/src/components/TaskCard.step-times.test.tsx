@@ -332,6 +332,24 @@ describe("TaskCard workflow views", () => {
     );
   });
 
+  it("keeps the figures out of the name's line, and readable by name beside the bar's own", async () => {
+    await openCard(mixed().slice(0, 1), { createdTs: CREATED });
+    showTimeline();
+    const row = screen.getByTestId("step-span");
+    expect(row.querySelector(".step-spans__head")!.textContent).toBe("running");
+    for (const id of ["step-waited", "step-worked"]) {
+      // A role="img" hides the names of everything inside it.
+      expect(within(row).getByTestId(id).parentElement!.closest('[role="img"]')).toBeNull();
+    }
+  });
+
+  it("names the status beside the name of a step whose bar has no figure", async () => {
+    await openCard([mkStep({ startedTs: NOW - 5000, finishedTs: NOW - 4000, workedSecs: undefined })], { createdTs: CREATED });
+    showTimeline();
+    expect(screen.getByTestId("step-span-status").textContent).toBe("完成");
+    expect(screen.queryByTestId("step-span-bar")).not.toBeNull();
+  });
+
   it("lengthens a running step's bar as the clock ticks", async () => {
     const { tick } = await openCard(mixed().slice(0, 1), { createdTs: CREATED });
     showTimeline();
