@@ -234,6 +234,19 @@ else
   bad "bin/tests/install-doc-mirror-guard.sh is missing"
 fi
 
+# ── README.zh-TW.md follows README.md ──────────────────────────────────────
+README_TRANSLATION="$HERE/readme-translation-guard.sh"
+echo
+if [[ -f "$README_TRANSLATION" ]]; then
+  if run_guard "$README_TRANSLATION"; then
+    ok "README.zh-TW.md follows README.md"
+  else
+    bad "README.zh-TW.md does NOT follow README.md (see output above)"
+  fi
+else
+  bad "bin/tests/readme-translation-guard.sh is missing"
+fi
+
 # ── install.sh EXIT-time stdin drain (T-fa39) ──────────────────────────────
 # Own file, own temp HOME + fake label + launchctl shim. Guards the cosmetic
 # half of the same defect the --uninstall rewrite fixed: `curl … | bash` exits

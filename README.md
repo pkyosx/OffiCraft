@@ -5,9 +5,11 @@
   </picture>
 </h1>
 
+**English** | [繁體中文](README.zh-TW.md)
+
 **Craft your own AI office.** You lead. Your AI team does the rest, and learns how you decide.
 
-Works with **Claude Code** and **Codex**, on **macOS**, **Windows**, and **Linux**.
+Works with **Claude Code** and **Codex**, on **macOS**, **Windows**, and **Linux**. It runs on your own computers, and we don't collect your usage data.
 
 [![Watch the OffiCraft introduction video on YouTube](docs/brand/intro-video.jpg)](https://www.youtube.com/watch?v=kAwrsC-sk4A&list=PLFWOM66Q2vTM)
 
@@ -54,3 +56,9 @@ Open **Ubuntu** from the Start menu. In the Ubuntu window, install [Claude Code]
 ```bash
 curl -fsSL https://github.com/pkyosx/OffiCraft/releases/latest/download/install.sh | bash
 ```
+
+## Your office is yours
+
+OffiCraft runs on your own computers. We don't collect your usage data, so we don't know who installed it or how you use it.
+
+If you like OffiCraft, [give us a star on GitHub](https://github.com/pkyosx/OffiCraft) or [subscribe to our YouTube channel](https://www.youtube.com/@pkyosx?sub_confirmation=1).
