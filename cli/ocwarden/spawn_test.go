@@ -666,7 +666,7 @@ func TestBuildLaunchCommand(t *testing.T) {
 
 func TestBuildLaunchCommandWithEnv(t *testing.T) {
 	home := claudeHome{Home: "/Users/wardenowner"}
-	want := `cd /w/m1; [ -f /w/m1/.oc-env ] && . /w/m1/.oc-env; ` + goldenClaudePurge + `unset CLAUDE_CONFIG_DIR; ` +
+	want := `cd /w/m1; [ -f /w/m1/.oc-env ] && . /w/m1/.oc-env; /bin/rm -f /w/m1/.oc-env; ` + goldenClaudePurge + `unset CLAUDE_CONFIG_DIR; ` +
 		`export OC_TOKEN="$(/bin/cat /w/m1/.oc-token)" ` +
 		`OC_BASE=http://127.0.0.1:7755 OC_SESSION=member-m1 OC_TMUX_SOCKET=officraft-lab ` +
 		`OC_AGENT_HOME=/w HOME=/Users/wardenowner CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 CLAUDE_CODE_RETRY_WATCHDOG=1; ` +
@@ -691,7 +691,7 @@ func TestBuildLaunchCommandWithEnv(t *testing.T) {
 	spaced := buildLaunchCommandWithEnv("/opt/my claude/claude", "/w/a b", "/w/a b/officraft-mcp.json", claudeSystemPromptInline("it's me"),
 		"/w/a b/.oc-token", "m1", "http://127.0.0.1:7755", "member-m1", "officraft", "", "", "", nil, "/w/a b/.oc-env",
 		claudeHome{Home: "/Users/warden owner"}, "")
-	wantSpaced := `cd '/w/a b'; [ -f '/w/a b/.oc-env' ] && . '/w/a b/.oc-env'; ` + goldenClaudePurge + `unset CLAUDE_CONFIG_DIR; ` +
+	wantSpaced := `cd '/w/a b'; [ -f '/w/a b/.oc-env' ] && . '/w/a b/.oc-env'; /bin/rm -f '/w/a b/.oc-env'; ` + goldenClaudePurge + `unset CLAUDE_CONFIG_DIR; ` +
 		`export OC_TOKEN="$(/bin/cat '/w/a b/.oc-token')" ` +
 		`OC_BASE=http://127.0.0.1:7755 OC_SESSION=member-m1 OC_TMUX_SOCKET=officraft ` +
 		`HOME='/Users/warden owner' CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 CLAUDE_CODE_RETRY_WATCHDOG=1; ` +
@@ -2238,7 +2238,7 @@ func TestStart(t *testing.T) {
 			t.Errorf(".oc-env = %q mode %04o, want %q mode 0600", rendered.content, rendered.mode, want)
 		}
 		wantLaunch := "tmux -L officraft new-session -d -s member-m1 -x 160 -y 50 " +
-			`cd /w/m1; [ -f /w/m1/.oc-env ] && . /w/m1/.oc-env; ` + goldenClaudePurge + `unset CLAUDE_CONFIG_DIR; ` +
+			`cd /w/m1; [ -f /w/m1/.oc-env ] && . /w/m1/.oc-env; /bin/rm -f /w/m1/.oc-env; ` + goldenClaudePurge + `unset CLAUDE_CONFIG_DIR; ` +
 			`export OC_TOKEN="$(/bin/cat /w/m1/.oc-token)" ` +
 			`OC_BASE=http://127.0.0.1:7755 OC_SESSION=member-m1 OC_TMUX_SOCKET=officraft ` +
 			`OC_AGENT_HOME=/w HOME=/Users/wardenowner CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 CLAUDE_CODE_RETRY_WATCHDOG=1; ` +

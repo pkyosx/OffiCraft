@@ -143,6 +143,9 @@ type notifyModRetry struct {
 // booted is not restarted, since that could boot the member twice; the start
 // fails instead.
 //
+// rewriteEnv (nil when there is no env render) puts back the file the first
+// launch line deleted once it had read it.
+//
 // The launch line is reused as is: a normal stop + wake starts a fresh session
 // with the same line too (no --resume), and this first one never had a turn.
 // Its budget, one teardown and one more 30 s wait, is a line of
@@ -154,7 +157,7 @@ type notifyModRetry struct {
 // can cut this one short anywhere in its ~80 s: left with no member and no
 // receipt, or a restarted member with no listener. Neither boots twice; both
 // recover through wake_timeout / zombie takeover.
-func (d SpawnDeps) retryNotifyMod(memberID, workdir, socket, session, command string, launchedAt time.Time) notifyModRetry {
+func (d SpawnDeps) retryNotifyMod(memberID, workdir, socket, session, command string, launchedAt time.Time, rewriteEnv func() error) notifyModRetry {
 	// 🔴 BEFORE the started check: the mod writes its started marker before it
 	// reads this one, so a session.start racing this check either shows below or
 	// stands down instead of booting a member about to be killed.
@@ -190,6 +193,11 @@ func (d SpawnDeps) retryNotifyMod(memberID, workdir, socket, session, command st
 	}
 	out.disabled = false
 	out.flag = d.logHooksModulesFlag(memberID, "attempt 2/2")
+	if rewriteEnv != nil {
+		if err := rewriteEnv(); err != nil {
+			d.logf("agent env: could not write it again (%v); restarting without extra env", err)
+		}
+	}
 	if err := tmuxNewSession(d.Runner, socket, session, command); err != nil {
 		out.failReason = fmt.Sprintf(
 			"spawn_exec_failed: tmux new-session (restarting after the notification mod did not load): %v", err)

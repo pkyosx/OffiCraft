@@ -368,9 +368,7 @@ func buildLaunchCommand(claudeBin, workdir, mcpConfigPath string, sys claudeSyst
 // child is back to inheriting a config home nobody chose.
 func claudeChildEnvPrologue(workdir, envRendered string, ch claudeHome) string {
 	s := "cd " + shellQuote(workdir) + "; "
-	if envRendered != "" {
-		s += "[ -f " + shellQuote(envRendered) + " ] && . " + shellQuote(envRendered) + "; "
-	}
+	s += sourceAgentEnvFragment(envRendered)
 	s += claudeEnvPurgeFragment()
 	// FALLBACK: the purge depends on /usr/bin/env resolving and degrades to a silent
 	// no-op without it; CLAUDE_CONFIG_DIR relocates the credentials file too.
@@ -717,7 +715,7 @@ const claudeBinUnresolvedReason = "claude_bin_unresolved: no Claude Code on this
 	"Fix any one: set this member's runtime to Codex; " +
 	"install Claude Code here; or re-install the warden with OC_CLAUDE_BIN=<path>."
 
-func (d SpawnDeps) start(p StartParams) SpawnOutcome {
+func (d SpawnDeps) start(p StartParams) (outcome SpawnOutcome) {
 	base := strings.TrimRight(d.Base, "/")
 	socket := d.Socket
 	if socket == "" {
@@ -893,11 +891,25 @@ func (d SpawnDeps) start(p StartParams) SpawnOutcome {
 		d.logf("agent env: %s overrides the interactive shell for: %s",
 			d.EnvFile, strings.Join(names, " "))
 	}
-	if pairs := mergeAgentEnv(interactive, fileEnv); len(pairs) > 0 {
-		if err := d.WriteFile(renderPath, renderAgentEnvFile(pairs), 0o600); err != nil {
+	pairs := mergeAgentEnv(interactive, fileEnv)
+	// The launch line deletes the render as it reads it, so the one restart needs
+	// it written again.
+	writeEnvRender := func() error {
+		return d.WriteFile(renderPath, renderAgentEnvFile(pairs), 0o600)
+	}
+	if len(pairs) > 0 {
+		if err := writeEnvRender(); err != nil {
 			d.logf("agent env: could not write %s (%v); spawning without extra env", renderPath, err)
 		} else {
 			envRendered = renderPath
+			// A start that failed may never have run the launch line.
+			defer func() {
+				if !outcome.OK {
+					if err := d.Remove(renderPath); err != nil && !os.IsNotExist(err) {
+						d.logf("agent env: could not remove %s (%v)", renderPath, err)
+					}
+				}
+			}()
 			d.logf("agent env: %d var(s) for the agent (%d inherited from the interactive shell, %d from %s): %s",
 				len(pairs), len(interactive), len(fileEnv), d.EnvFile,
 				strings.Join(agentEnvKeyNames(pairs), " "))
@@ -946,7 +958,11 @@ func (d SpawnDeps) start(p StartParams) SpawnOutcome {
 		// The mod submits the boot prompt itself; nothing is pasted.
 		d.waitForNotifyMod(p.MemberID, workdir, socket, session)
 		if !d.notifyModLoaded(workdir) {
-			r := d.retryNotifyMod(p.MemberID, workdir, socket, session, command, launchedAt)
+			var rewriteEnv func() error
+			if envRendered != "" {
+				rewriteEnv = writeEnvRender
+			}
+			r := d.retryNotifyMod(p.MemberID, workdir, socket, session, command, launchedAt, rewriteEnv)
 			if r.failReason != "" {
 				return SpawnOutcome{OK: false, Reason: r.failReason}
 			}

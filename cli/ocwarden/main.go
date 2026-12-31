@@ -765,6 +765,11 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 		// own goroutine.
 		wireUpdaterSeams(transport, up)
 
+		if agentHome := defaultAgentHome(env); agentHome != "" {
+			wg.Add(1)
+			go func() { defer wg.Done(); keepAgentEnvsSwept(ctx, agentHome, sleepUntil, logf) }()
+		}
+
 		wg.Add(1)
 		go func() { defer wg.Done(); transport.run(ctx) }()
 		logf("[ocwarden] command reader: enabled (SSE %s%s)", cfg.Base, eventsPath)
