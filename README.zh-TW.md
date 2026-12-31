@@ -18,7 +18,7 @@
 
 - **[設定你的辦公室](https://www.youtube.com/watch?v=IgDIT9xiAzE&list=PLFWOM66Q2vTM)**：安裝 OffiCraft，把其他電腦也加進來一起工作，用手機就能管理全部。
 - **[交辦第一個任務](https://www.youtube.com/watch?v=iXZbRWzoujs&list=PLFWOM66Q2vTM)**：不用學指令，像寫訊息給同事一樣寫就好。
-- **[建立你的團隊](https://www.youtube.com/watch?v=Mzo4GZsGQQA&list=PLFWOM66Q2vTM)**：同一類工作一再出現時，就交給專屬的成員負責。
+- **[建立你的團隊](https://www.youtube.com/watch?v=Mzo4GZsGQQA&list=PLFWOM66Q2vTM)**：同一類工作一再出現時，就交給專屬的 AI 成員負責。
 - **[讓團隊學會你的做事方式](https://www.youtube.com/watch?v=aBG3UIMglW4&list=PLFWOM66Q2vTM)**：成員邊做邊學，把學到的寫下來，下次就用得上。
 - **[一起檢查成果](https://www.youtube.com/watch?v=n7OWSv6FIfc&list=PLFWOM66Q2vTM)**：看改了哪裡、留言，再請成員修改。
 - **[保護你的辦公室](https://www.youtube.com/watch?v=Y_kSieAHeIY&list=PLFWOM66Q2vTM)**：決定誰可以進來，不讓密鑰出現在對話裡。
@@ -27,9 +27,9 @@
 
 ## 安裝前請先了解
 
-- **成員工作時不會每一步都請你確認。** 需要你決定時，會在 OffiCraft 裡問你，不會在終端機問。
+- **AI 成員工作時不會每一步都請你確認。** 需要你決定時，會在 OffiCraft 裡問你，不會在終端機問。
 - **成員用的是你自己的 Claude 或 ChatGPT 帳號。** 你不在的時候，他們也可能繼續工作，所有用量都算在你的帳號上。
-- **你要自己遵守 AI 服務商的條款。** 請閱讀 [Anthropic](https://code.claude.com/docs/en/legal-and-compliance) 和 [OpenAI](https://openai.com/policies/) 的條款。
+- **遵守 AI 服務商的條款是你的責任。** 請閱讀 [Anthropic](https://code.claude.com/docs/en/legal-and-compliance) 和 [OpenAI](https://openai.com/policies/) 的條款。
 - **OffiCraft 是獨立專案。** 不是由 Anthropic 或 OpenAI 製作，也沒有獲得它們的背書，與它們沒有從屬關係。
 
 ## 安裝

@@ -20,7 +20,7 @@ now="$(git hash-object "$SOURCE")"
 stamp="<!-- translated from $SOURCE $now -->"
 
 if [[ "${1:-}" == --stamp ]]; then
-  body="$(tail -n +2 "$TRANSLATION")"
+  body="$(sed '1{/^<!-- translated from /d;}' "$TRANSLATION")"
   printf '%s\n%s\n' "$stamp" "$body" > "$TRANSLATION"
 fi
 
