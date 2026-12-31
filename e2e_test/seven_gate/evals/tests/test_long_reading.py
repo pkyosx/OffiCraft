@@ -8,6 +8,7 @@ from test_harness import EVALS, TempDirTest, harness, run_helper
 
 FOLDER = EVALS / "scenes/long_reading"
 carrier = harness.load_carrier(FOLDER / "carrier.py")
+import compare  # next to the carrier, which put its folder on the path
 ME = "m-1"
 
 
@@ -270,3 +271,54 @@ class MemoryTest(TempDirTest):
         for only_in_chat in ("496", "未稅"):
             self.assertNotIn(only_in_chat, rules)
             self.assertEqual(sum(only_in_chat in request["body"] for request in self.requests), 1)
+
+
+class CompareTest(TempDirTest):
+    def checks(self, *passed, compacted_from=None):
+        return [{"request": number, "group": "chat" if number == 3 else "late_rule", "name": "署名", "passed": one,
+                 "compactions_before": int(compacted_from is not None and number >= compacted_from)} for number, one in enumerate(passed)]
+
+    def test_the_other_run_is_cut_where_the_first_one_was_compacted(self):
+        small = {"checks": self.checks(True, True, False, True, None, False, True, compacted_from=2)}
+        large = {"checks": self.checks(True, True, True, True, True, False, False)}
+        result = compare.compare(small, large)
+        nothing = {"both": 0, "only_compacting": 0, "only_large": 0, "neither": 0, "not_shown": 0}
+        self.assertEqual(result["items"]["before"]["late_rule"], {**nothing, "both": 2})
+        self.assertEqual(result["items"]["after"]["late_rule"], {"both": 0, "only_compacting": 1, "only_large": 1, "neither": 1, "not_shown": 1})
+        self.assertEqual(result["items"]["after"]["chat"], {**nothing, "both": 1})
+        self.assertEqual([(one["request"], one["outcome"]) for one in result["differences"]], [
+            (2, "only_large"), (5, "neither"), (6, "only_compacting")])
+
+    def test_runs_with_other_items_are_refused(self):
+        with self.assertRaises(ValueError):
+            compare.compare({"checks": self.checks(True, True)}, {"checks": self.checks(True)})
+
+    def planted(self, text, variant, compactions, passed, asked=2):
+        run = self.temp / f"q93-memory-{text}-x-{variant}"
+        folder = run / "codex-home/sessions"
+        folder.mkdir(parents=True)
+        usage = {"input_tokens": 1_000_000, "cached_input_tokens": 0, "output_tokens": 0}
+        (folder / "a.jsonl").write_text("\n".join(json.dumps(line) for line in (
+            {"timestamp": "2026-12-31T04:00:00Z", "type": "session_meta", "payload": {"id": "t", "source": "cli"}},
+            {"timestamp": "2026-12-31T04:00:09Z", "type": "token_usage_record", "payload": {
+                "response_id": "r", "thread_id": "t", "model": "gpt-6-luna", "usage": usage, "thread_token_usage": usage}})))
+        (run / "run.json").write_text(json.dumps({"variant": variant}))
+        (run / "result.json").write_text(json.dumps({
+            "asked": asked, "requests": 2, "compactions": compactions, "looked_back_dollars": 0.5,
+            "checks": self.checks(*passed, compacted_from=1 if compactions else None)}))
+
+    def test_each_pair_says_whether_it_can_be_used(self):
+        self.planted("now", 1, 1, (True, False))
+        self.planted("big", 1, 0, (True, True))
+        self.planted("now", 2, 2, (False, True))
+        self.planted("big", 2, 1, (True, True))
+        self.planted("now", 3, 1, (True, True))
+        self.planted("big", 3, 0, (True, True), asked=1)
+        exit_code, output = run_helper(str(FOLDER / "compare.py"), ["now", "big", str(self.temp)], "")
+        self.assertEqual(exit_code, 0)
+        rows = [json.loads(line) for line in output.splitlines()]
+        self.assertEqual([(row["variant"], row.get("compacted_once"), row.get("large_not_compacted"), row.get("all_right_before")) for row in rows],
+                         [(1, True, True, True), (2, False, False, False), (3, None, None, None)])
+        self.assertEqual(rows[0]["dollars"], {"now": 0.1, "big": 0.1})
+        self.assertEqual(rows[0]["looked_back_dollars"], {"now": 0.5, "big": 0.5})
+        self.assertEqual(rows[2]["left_out"], "only one of the two texts has a finished run")
