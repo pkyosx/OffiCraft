@@ -142,6 +142,7 @@ type codexSession struct {
 	lastUsageReport  time.Time
 	forceUsageReport bool
 	rateLimitReadID  int
+	rateLimitReadAt  time.Time
 	// Replayed item/completed notifications must not look like fresh
 	// compactions and recycle a just-booted agent.
 	completedCompactions map[string]struct{}
@@ -220,6 +221,9 @@ type codexBatch struct {
 
 const codexTelemetryThrottle = 30 * time.Second
 const codexAppResponseTimeout = 30 * time.Second
+
+// A read that never answers must not end all later ones.
+const codexRateLimitReadTimeout = 2 * time.Minute
 
 func (s *codexSession) allowUsageReport() bool {
 	s.telemetryMu.Lock()
@@ -1104,7 +1108,8 @@ func (s *codexSession) exhaustedWindowResetsAt() float64 {
 }
 
 func (s *codexSession) requestRateLimits() {
-	if s.rateLimitReadID == 0 {
+	if s.rateLimitReadID == 0 || codexNow().Sub(s.rateLimitReadAt) >= codexRateLimitReadTimeout {
+		s.rateLimitReadAt = codexNow()
 		s.rateLimitReadID = s.send("account/rateLimits/read", nil)
 	}
 }

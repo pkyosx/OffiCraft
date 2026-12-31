@@ -356,14 +356,74 @@ func TestCodexUsageLimitWait(t *testing.T) {
 		}
 	})
 
-	t.Run("an event that cannot be saved is not acknowledged", func(t *testing.T) {
-		m := limited(t, 0)
-		m.workdir = filepath.Join(m.workdir, "gone")
+	t.Run("after the model has answered in the resume turn only the usage limit starts another wait", func(t *testing.T) {
+		for _, end := range []struct {
+			code  string
+			turns int
+		}{{"serverOverloaded", 2}, {"usageLimitExceeded", 3}} {
+			t.Run(end.code, func(t *testing.T) {
+				m := limited(t, 0)
+				m.passes(61*time.Minute, exhaustedUntilReset)
+				m.turnStarts()
+				m.handleItemCompleted(map[string]any{"threadId": "th_1", "item": map[string]any{"id": "i1", "type": "reasoning"}})
+				m.turnEnds("failed", end.code)
 
+				m.passes(31*time.Minute, alwaysFree)
+
+				if got := m.turnTexts(); len(got) != end.turns {
+					t.Fatalf("the App Server was sent %q, want %d turns", got, end.turns)
+				}
+				if end.code == "serverOverloaded" {
+					m.event("[ocagent] chat from owner: next")
+					if got := m.turnTexts(); len(got) != 3 || got[2] != "[ocagent] chat from owner: next" {
+						t.Errorf("the App Server was sent %q, want the next event at once", got)
+					}
+					m.turnStarts()
+					m.hitLimit()
+					m.wantSaved(codexHeldEvent{ReceivedTs: float64(m.now.Unix()), Text: "[ocagent] chat from owner: next"})
+				}
+			})
+		}
+	})
+
+	t.Run("chat that cannot be saved is refused each time and handed over once", func(t *testing.T) {
+		m := limited(t, 0)
+		dir := m.workdir
+		m.workdir = filepath.Join(dir, "gone")
+		deliver := func() {
+			m.openListenerTurn("[ocagent] reply-card rc-1 answered")
+			m.openListenerTurn("[ocagent] chat from owner: second")
+			m.closeBatch("b")
+		}
+		deliver()
+		m.event("[ocagent] chat from owner: second")
+		m.workdir = dir
 		m.event("[ocagent] chat from owner: second")
 
-		if got, want := m.acks.String(), "ack 1\nnack 2\n"; got != want {
+		if got, want := m.acks.String(), "ack 1\nnack b\nnack 2\nack 3\n"; got != want {
 			t.Errorf("the listener was told %q, want %q", got, want)
+		}
+		m.wantSaved(
+			codexHeldEvent{ReceivedTs: 1720000000, Text: "[ocagent] chat from owner: first"},
+			codexHeldEvent{ReceivedTs: 1720000000, Text: "[ocagent] reply-card rc-1 answered"},
+			codexHeldEvent{ReceivedTs: 1720000000, Text: "[ocagent] chat from owner: second"})
+	})
+
+	t.Run("a usage read that never answers is sent again", func(t *testing.T) {
+		m := limited(t, 0)
+		for range 22 {
+			m.now = m.now.Add(codexUsageLimitTick)
+			m.readUsageIfDue()
+		}
+
+		reads := 0
+		for _, msg := range m.sent(t) {
+			if msg["method"] == "account/rateLimits/read" {
+				reads++
+			}
+		}
+		if reads != 2 {
+			t.Errorf("11 minutes made %d usage reads, want 2", reads)
 		}
 	})
 
@@ -493,6 +553,34 @@ func TestCodexSessionLoadHeldEvents(t *testing.T) {
 
 		m.wantTurns("Start.")
 		m.wantSaved(codexHeldEvent{ReceivedTs: 1719990000, Text: "[ocagent] chat from owner: before the restart"})
+	})
+
+	t.Run("notices meant for the stopped session reach it but not the next one", func(t *testing.T) {
+		notices := []string{
+			"[ocagent] offboard: wrap up and call report_stopped",
+			"[ocagent] recycle: wrap up and call report_stopped",
+			"[ocagent] signal context-high: hand over",
+			"[ocagent] signal token-expiry: call restart_self",
+			"[ocagent] listen: disconnected — retrying",
+			"[ocagent] listen: connected — streaming",
+		}
+		m := newLimitTestMember(t, t.TempDir(), 0)
+		m.event("[ocagent] chat from owner: first")
+		m.turnStarts()
+		m.hitLimit()
+		for _, notice := range notices {
+			m.event(notice)
+		}
+		m.wantSaved(codexHeldEvent{ReceivedTs: 1720000000, Text: "[ocagent] chat from owner: first"})
+
+		m.passes(16*time.Minute, free)
+
+		got := m.turnTexts()
+		for _, notice := range notices {
+			if len(got) != 2 || !strings.Contains(got[1], notice) {
+				t.Errorf("the App Server was sent %q, want the resume to carry %q", got, notice)
+			}
+		}
 	})
 
 	t.Run("an unreadable file is reported and the member starts normally", func(t *testing.T) {

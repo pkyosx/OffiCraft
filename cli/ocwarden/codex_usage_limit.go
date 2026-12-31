@@ -6,6 +6,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"shared"
 	"strings"
 	"time"
 )
@@ -37,8 +38,34 @@ var codexResumeJitter = func() time.Duration {
 type codexHeldEvent struct {
 	ReceivedTs float64 `json:"received_ts"`
 	Text       string  `json:"text"`
-	// Sidecar wakes describe this session only, so they are never saved.
-	sidecar bool
+	// It means nothing, or does harm, in a later session, so it is never saved.
+	sessionOnly bool
+	batch       *codexBatch
+}
+
+var sessionOnlyNotices = []string{
+	shared.NoticeOffboard,
+	shared.NoticeRecycle,
+	shared.NoticeSignal + shared.ContextHighTopic + ":",
+	shared.NoticeSignal + shared.TokenExpiryTopic + ":",
+	shared.ListenNoticeHead,
+}
+
+func isSessionOnlyEvent(text string) bool {
+	notice, fromListener := strings.CutPrefix(text, shared.AgentLinePrefix)
+	if !fromListener {
+		return text == codexPostBootWake
+	}
+	for _, prefix := range sessionOnlyNotices {
+		if strings.HasPrefix(notice, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func isChatEvent(text string) bool {
+	return strings.HasPrefix(text, shared.AgentLinePrefix+shared.NoticeChat)
 }
 
 type codexUsageLimitWait struct {
@@ -70,17 +97,17 @@ func (s *codexSession) heldEventsPath() string {
 func (s *codexSession) keepUnfinishedEvent(text string, batch *codexBatch) bool {
 	event := codexHeldEvent{
 		ReceivedTs: codexActivityNow(), Text: text,
-		sidecar: batch == nil || text == codexPostBootWake,
+		sessionOnly: batch == nil || isSessionOnlyEvent(text), batch: batch,
 	}
-	if event.sidecar {
+	if event.sessionOnly {
 		for _, kept := range s.limit.events {
-			if kept.sidecar && kept.Text == text {
+			if kept.sessionOnly && kept.Text == text {
 				return true
 			}
 		}
 	}
 	s.limit.events = append(s.limit.events, event)
-	return event.sidecar || !s.limit.waiting || s.limit.seen || s.saveHeldEvents()
+	return event.sessionOnly || !s.limit.waiting || s.limit.seen || s.saveHeldEvents()
 }
 
 func (s *codexSession) holdsNewTurns() bool {
@@ -94,10 +121,24 @@ func (s *codexSession) holdUntilLimitLifts(d *codexDelivery) {
 		delete(s.wakingSubagents, parent)
 	}
 	// Once acked the station counts it as read and never sends it again.
-	if !s.keepUnfinishedEvent(d.text, d.batch) && d.batch != nil {
+	if !s.keepUnfinishedEvent(d.text, d.batch) {
 		d.batch.failed = true
 	}
+	if d.batch != nil && d.batch.failed {
+		s.dropChatOf(d.batch)
+	}
 	s.settleBatch(d.batch)
+}
+
+// The listener prints the chat of a nacked batch again, but nothing else in it.
+func (s *codexSession) dropChatOf(batch *codexBatch) {
+	kept := s.limit.events[:0]
+	for _, event := range s.limit.events {
+		if event.batch != batch || !isChatEvent(event.Text) {
+			kept = append(kept, event)
+		}
+	}
+	s.limit.events = kept
 }
 
 func (s *codexSession) saveHeldEvents() bool {
@@ -107,9 +148,13 @@ func (s *codexSession) saveHeldEvents() bool {
 	}
 	saved := []codexHeldEvent{}
 	for _, event := range s.limit.events {
-		if !event.sidecar {
+		if !event.sessionOnly {
 			saved = append(saved, event)
 		}
+	}
+	if len(saved) == 0 {
+		s.forgetSavedEvents()
+		return true
 	}
 	raw, err := json.Marshal(saved)
 	if err == nil {
@@ -299,8 +344,11 @@ func (s *codexSession) noteTurnInterrupted() {
 // Only the usage limit starts a wait. Codex already retries rateLimitExceeded by
 // itself, and sessionBudgetExceeded is a budget OffiCraft never sets.
 func (s *codexSession) noteTurnFailed(code string) {
-	if code == "usageLimitExceeded" || s.limit.resuming {
+	switch {
+	case code == "usageLimitExceeded" || s.limit.resuming && !s.limit.seen:
 		s.startUsageLimitWait()
+	case s.limit.seen:
+		s.endUsageLimitWait()
 	}
 }
 
