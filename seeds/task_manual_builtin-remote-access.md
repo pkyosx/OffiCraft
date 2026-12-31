@@ -24,7 +24,7 @@ The following two forwarding methods are available. Both make the console's URL 
 - **cloudflared**: creates a fixed public HTTPS URL on the console computer. Connecting devices need no extra app. It uses the user's own domain, so the user must have a Cloudflare account and a domain managed by Cloudflare.
 - **Tailscale Funnel**: uses a public `ts.net` URL from Tailscale; no domain is needed. Connecting devices do not need Tailscale; the console computer must have Tailscale installed and logged in to an account.
 
-Do not offer or set up Tailscale's private forwarding (`tailscale serve`), which only devices in the user's own Tailscale network can reach. Cloud AI tools such as the Claude app cannot reach it, so the user could not connect them to OffiCraft through MCP.
+Do not newly set up Tailscale's private forwarding (`tailscale serve`), which only devices in the user's own Tailscale network can reach. Cloud AI tools such as the Claude app cannot reach it, so the user could not connect them to OffiCraft through MCP. If the user already has it, they may keep it. If the user wants only a private connection and does not have one, explain that this task sets up public URLs only, record that decision, and end the task.
 
 # SOP
 
@@ -86,9 +86,9 @@ This step only confirms the current state; do not reuse, modify, or shut down ex
 The following situations need special attention:
 
 - **cloudflared**: `trycloudflare.com` is a temporary URL and is not listed as reusable forwarding. When judging whether cloudflared serves other URLs and whether it runs automatically at boot, you must check the actual startup configuration; do not judge by whether `cloudflared service install` was ever run.
-- **Tailscale**: the URL looks the same either way, so check whether it is Funnel (public) or private forwarding (only devices in the user's own Tailscale network), and which port it uses.
+- **Tailscale**: the URL looks the same either way, so check whether it is Funnel (public) or private forwarding (only devices in the user's own Tailscale network), and which port it uses. On macOS the `tailscale` command is not on PATH; when the Tailscale app is not open, the command keeps waiting — it neither exits nor shows an error.
 
-You must not shut down or overwrite existing forwarding to reconfigure. Existing forwarding may still be used by other machines or services; disable it only after the new connection method is verified and any necessary migration is done.
+You must not shut down or overwrite existing forwarding to reconfigure. Existing forwarding may still be used by other machines or services; disable it only after the new connection method is verified and any necessary migration is done. The one exception is switching the console's own Tailscale private forwarding on port 443 to Funnel on the same port, after the user chooses that in step 2.4; see "Tailscale Funnel" in step 3.
 
 ### 2.3 Confirm other machines
 
@@ -100,7 +100,10 @@ If other machines connect through the current forwarding URL, changing or shutti
 
 Open a decision reply card and, based on the state confirmed above, ask the user to decide which forwarding method to use this time.
 
-If existing forwarding meets the need, uses an `https://` URL with a valid certificate, and can be used persistently, offer a "Keep the current forwarding" option, and explain its URL, access scope, and whether other machines use it. If it is Tailscale private forwarding, or Funnel on a port other than 443, also explain on the card that the Claude app cannot connect to it through MCP, and that switching to Funnel on port 443 solves this; the user decides whether to switch.
+If existing forwarding uses an `https://` URL with a valid certificate and can be used persistently, always offer a "Keep the current forwarding" option, and explain its URL, access scope, and whether other machines use it. Also explain on the card what it cannot do; the user decides whether to keep it or switch:
+
+- **Tailscale private forwarding**: the Claude app cannot connect to it through MCP, and external services such as Slack and GitHub cannot reach the callback endpoints. Funnel on port 443 solves both.
+- **Funnel on a port other than 443**: the Claude app cannot connect to it through MCP. Funnel on port 443 solves this.
 
 Describe the remaining options by the user's own situation, without requiring them to understand forwarding tools in advance:
 
@@ -140,7 +143,7 @@ If new forwarding needs to be set up:
 
 For operations that need administrator privileges or an account login, open an action reply card per the rules above, and continue after the user performs them.
 
-When setting up new forwarding, existing forwarding must stay running. You must not disable existing forwarding to create the new setup.
+When setting up new forwarding, existing forwarding must stay running. You must not disable existing forwarding to create the new setup. The only exception is the switch on port 443 described under "Tailscale Funnel" below.
 
 ### cloudflared
 
@@ -153,15 +156,15 @@ If using cloudflared:
 
 ### Tailscale Funnel
 
-If using Tailscale Funnel, use port 443, the default. Funnel also offers 8443 and 10000, but the Claude app only connects to port 443. If port 443 already serves something other than the console, do not overwrite it; open a reply card for the user to decide.
+If using Tailscale Funnel, use port 443, the default: run `tailscale funnel --bg <console port>`. Without `--bg`, the forwarding does not come back after a reboot. If the command prints a link for approving Funnel, put that link in an action reply card, and run the command again after the user approves.
 
-If the console is currently on Tailscale private forwarding on port 443, turning on Funnel makes that same URL public. The devices that use it now stay connected.
+Funnel also offers ports 8443 and 10000, but the Claude app only connects to port 443. If port 443 already serves something other than the console, do not overwrite it; open a decision reply card with the choices that fit: use cloudflared, use Funnel on port 8443 or 10000 without the Claude app, or move the other service off port 443 first.
 
-On macOS the `tailscale` command is not on PATH; when the Tailscale app is not open, the command keeps waiting — it neither exits nor shows an error.
+If the console is currently on Tailscale private forwarding on port 443, the same command replaces it and makes that same URL public. This is the only case where you may change existing forwarding before the new one is verified, and only when port 443 serves nothing but the console. If Funnel does not work and you have to go back, run `tailscale serve --bg <console port>` to restore the private forwarding.
 
 Funnel gets an `https://<machine name>.<tailnet name>.ts.net` URL only when HTTPS certificates are enabled for the Tailscale account. If they are not enabled, open an action reply card asking the user to enable HTTPS certificates in the Tailscale admin console, then set up Funnel again. Do not fall back to an `http://` address or the machine's Tailscale IP address.
 
-Opening the forwarding URL from the console computer does not confirm it is reachable from the public internet.
+A new Funnel URL can take up to 10 minutes to become reachable from the public internet. Opening the forwarding URL from the console computer does not confirm that it is.
 
 The AI does not verify this itself; in step 4, use an action reply card to ask the user to open the forwarding URL over a mobile network on a phone not connected to Tailscale, and report the result.
 
@@ -229,11 +232,15 @@ Until all of the above conditions hold, you must not disable the old forwarding.
 
 When disabling the old forwarding, remove only the forwarding this change has made unnecessary; you must not also clear other settings still in use.
 
-If using Tailscale, note that Funnel and private forwarding (`tailscale serve`) may coexist. `tailscale funnel ... off` also clears the private forwarding; to disable only Funnel and keep the private forwarding, re-run `tailscale serve --bg <console port>` instead.
+If the old forwarding is on Tailscale, first run `tailscale serve status` to see what each port serves. A port is either Funnel or private forwarding; whichever command ran last on that port decides. Then:
+
+- Disable only the port of the old forwarding, and always name it: `tailscale funnel --https=<old port> off`. Without a port, the command acts on port 443, which may be the new URL.
+- This clears everything on that port. If the port also serves something other than the console, do not run it; open a decision reply card first.
+- Never disable the port the new URL uses.
 
 After finishing, confirm:
 
-- The old URL can no longer connect. When switching from Tailscale private forwarding to Funnel on port 443, the URL stays the same and there is nothing to disable; instead confirm that Funnel is on.
+- The old URL can no longer connect. When switching from Tailscale private forwarding to Funnel on port 443, the URL stays the same and there is nothing to disable; instead confirm with `tailscale serve status` that port 443 is on Funnel.
 - The new URL can still log in normally.
 - Other studio machines remain online.
 
@@ -247,4 +254,4 @@ If the URL has changed, remind the user:
 
 - The new URL can still log in normally.
 - All affected studio machines remain online.
-- The old forwarding has been disabled without affecting other forwarding or services still in use.
+- The old forwarding has been disabled without affecting other forwarding or services still in use, or the URL stayed the same and there was nothing to disable.
