@@ -757,15 +757,12 @@ func TestDisplaySeasonalThemeSnapshot(t *testing.T) {
 	})
 }
 
-// asCtxHigh is the whole context-high band config as a comparable value,
-// alongside the two codex rounds read under the same lock.
+// asCtxHigh is the whole context-high band config as a comparable value.
 func asCtxHigh(api *apiServer) map[string]any {
 	cfg := api.ctxHighConfig()
 	return map[string]any{
 		"notice_pct": float64(cfg.NoticePct), "handover_pct": float64(cfg.HandoverPct),
 		"min_boot_secs": cfg.MinBootSecs, "stale_guard": cfg.StaleGuard,
-		"codex_notice_round":    float64(api.codexNoticeRoundSetting()),
-		"codex_final_threshold": float64(api.codexCompactionThresholdSetting()),
 	}
 }
 
@@ -775,7 +772,7 @@ func TestCtxHighConfig(t *testing.T) {
 
 		apiWantValue(t, "context band", any(asCtxHigh(api)), any(map[string]any{
 			"notice_pct": 40.0, "handover_pct": 50.0, "min_boot_secs": 120.0,
-			"stale_guard": true, "codex_notice_round": 2.0, "codex_final_threshold": 3.0,
+			"stale_guard": true,
 		}))
 	})
 
@@ -786,7 +783,7 @@ func TestCtxHighConfig(t *testing.T) {
 
 		apiWantValue(t, "context band", any(asCtxHigh(api)), any(map[string]any{
 			"notice_pct": 45.0, "handover_pct": 80.0, "min_boot_secs": 120.0,
-			"stale_guard": true, "codex_notice_round": 2.0, "codex_final_threshold": 3.0,
+			"stale_guard": true,
 		}))
 	})
 
@@ -800,34 +797,8 @@ func TestCtxHighConfig(t *testing.T) {
 
 		apiWantValue(t, "context band", any(asCtxHigh(api)), any(map[string]any{
 			"notice_pct": 40.0, "handover_pct": 50.0, "min_boot_secs": 120.0,
-			"stale_guard": true, "codex_notice_round": 2.0, "codex_final_threshold": 3.0,
+			"stale_guard": true,
 		}))
-	})
-}
-
-func TestCodexNoticeRoundSetting(t *testing.T) {
-	t.Run("the codex first notice ships at round two, and a patch is read live beside the band it is paired with", func(t *testing.T) {
-		api, h, _, owner := newAPITestServer(t)
-
-		apiWantValue(t, "codex first-notice round", any(float64(api.codexNoticeRoundSetting())), any(2))
-
-		asPatchSettings(t, h, owner, `{"codex_notice_round":4,"codex_compaction_threshold":6}`)
-		apiWantValue(t, "context band", any(asCtxHigh(api)), any(map[string]any{
-			"notice_pct": 40.0, "handover_pct": 50.0, "min_boot_secs": 120.0,
-			"stale_guard": true, "codex_notice_round": 4.0, "codex_final_threshold": 6.0,
-		}))
-	})
-}
-
-func TestCodexCompactionThresholdSetting(t *testing.T) {
-	t.Run("the codex final round ships at three, and a patch is read live beside the notice round it is paired with", func(t *testing.T) {
-		api, h, _, owner := newAPITestServer(t)
-
-		apiWantValue(t, "codex final round", any(float64(api.codexCompactionThresholdSetting())), any(3))
-
-		asPatchSettings(t, h, owner, `{"codex_notice_round":4,"codex_compaction_threshold":6}`)
-		apiWantValue(t, "codex final round", any(float64(api.codexCompactionThresholdSetting())), any(6))
-		apiWantValue(t, "codex first-notice round", any(float64(api.codexNoticeRoundSetting())), any(4))
 	})
 }
 

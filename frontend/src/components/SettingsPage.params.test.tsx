@@ -24,10 +24,8 @@ const GENERAL_ROWS = [
 ];
 const SECURITY_ROWS = ["你的登入有效期", "成員登入有效期", "機器登入有效期"];
 const ADVANCED_ROWS = [
-  "Claude 第一次通知",
-  "Claude 最後通牒",
-  "Codex 第一次通知",
-  "Codex 最後通牒回合",
+  "第一次通知",
+  "最後通牒",
   "加速停止秒數",
   "轉派交接逾時秒數",
   "登入檢查間隔",

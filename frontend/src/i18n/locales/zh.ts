@@ -2305,6 +2305,7 @@ export const zh = {
     autoCompactWindowLead: "記憶壓縮上限約",
     autoCompactWindowMid: "token，預期",
     autoCompactWindowTail: "token。",
+    contextLimitLead: "上限",
     limitReached: "已達上限",
     diskUsage: {
       column: "磁碟",
@@ -3071,18 +3072,12 @@ export const zh = {
     ttl24h: "24 小時",
     ttl7d: "7 天",
     ttl30d: "30 天",
-    notice: "Claude 第一次通知",
+    notice: "第一次通知",
     noticeSub:
-      "Claude 的對話長到這個比例時，請成員把手上的事收尾、自己交給下一位接手（要比最後通牒小）。",
-    handover: "Claude 最後通牒",
+      "成員的對話長到它能容納長度的這個比例時，請成員把手上的事收尾、自己交給下一位接手（要比最後通牒小）。",
+    handover: "最後通牒",
     handoverSub:
       "對話長到這個比例時直接換手；過了「加速停止秒數」成員就會被停下（40–90%）。",
-    codexNotice: "Codex 第一次通知",
-    codexNoticeSub:
-      "Codex 的對話太長時會自動整理；整理到第幾次時，請成員收尾、自己交給下一位接手（要比最後通牒回合小）。",
-    codexHandover: "Codex 最後通牒回合",
-    codexHandoverSub:
-      "自動整理這麼多次後，工作會自動換到一段新的對話繼續。",
     monitoringRefresh: "監控刷新間隔",
     monitoringRefreshSub:
       "監控畫面有連續變化時，最快每隔幾秒更新一次（1–60）。",
@@ -3113,7 +3108,6 @@ export const zh = {
     logKeepDaysSub:
       "站台與所有成員機器上 OffiCraft 的執行紀錄檔每天換一個新檔，舊檔保留這麼多天後刪除（1–365 天）。",
     logKeepDaysUnit: "天",
-    rounds: "次",
     // T-ae38 起(T-30f1 又拆過一次):上限不再是一個。這些文件被刪掉的成本差很多
     // ——角色定義是常設說明、判準是逐次累積的權衡——所以不再共用同一把尺。
     docCapDuty: "職責字數上限",

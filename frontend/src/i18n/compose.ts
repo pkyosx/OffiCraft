@@ -230,6 +230,7 @@ export interface Messages {
   monitorDiskCleanNext: (assistant: string) => string;
   monitorLimitReached: (resetsAt: number | null, now: number) => string;
   monitorAutoCompactWindowHint: (window: number, expected: number) => string;
+  monitorContextLimit: (window: number) => string;
   // ── monitor › machines ──
   machineBootstrapErrorDetail: (detail: string) => string;
   machineBootstrapFailed: (exitCode: number) => string;
@@ -413,6 +414,7 @@ export function makeMessages(t: Dict, language: Lang): Messages {
         : `${mon.limitReached} · ${resetsAtText(resetsAt, now)}`,
     monitorAutoCompactWindowHint: (window, expected) =>
       `${mon.autoCompactWindowLead} ${tokenCount(window)} ${mon.autoCompactWindowMid} ${tokenCount(expected)} ${mon.autoCompactWindowTail}`,
+    monitorContextLimit: (window) => `${mon.contextLimitLead} ${tokenCount(window)}`,
     // 「3版」/「3 versions」 — the artifact row's versions entry (T-60). Only
     // ever printed for n > 1 (one version is not a history), so the tail needs
     // no singular twin.

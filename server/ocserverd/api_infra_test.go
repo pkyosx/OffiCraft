@@ -3884,7 +3884,7 @@ func TestHandoverNoticeTick(t *testing.T) {
 		}
 		calls := 0
 
-		frame, ok := api.handoverNoticeTick("kip", "claude", func() string {
+		frame, ok := api.handoverNoticeTick("kip", func() string {
 			calls++
 			return "close out and hand over"
 		})
@@ -3910,7 +3910,7 @@ func TestHandoverNoticeTick(t *testing.T) {
 			return "close out and hand over"
 		}
 
-		frame, ok := api.handoverNoticeTick("kip", "claude", notice)
+		frame, ok := api.handoverNoticeTick("kip", notice)
 
 		if !ok {
 			t.Fatalf("want a frame, got quiet")
@@ -3927,7 +3927,7 @@ func TestHandoverNoticeTick(t *testing.T) {
 			t.Fatalf("the notice source ran %d times, want 1", calls)
 		}
 
-		again, ok := api.handoverNoticeTick("kip", "claude", notice)
+		again, ok := api.handoverNoticeTick("kip", notice)
 
 		if ok || again != nil {
 			t.Fatalf("the session's one notice is spent, got %q", again)
@@ -3945,7 +3945,7 @@ func TestHandoverNoticeTick(t *testing.T) {
 			t.Fatalf("context ingest: want 200, got %d (%v)", status, data)
 		}
 		notice := func() string { return "close out and hand over" }
-		if _, ok := api.handoverNoticeTick("kip", "claude", notice); !ok {
+		if _, ok := api.handoverNoticeTick("kip", notice); !ok {
 			t.Fatalf("premise: the first session must be told")
 		}
 
@@ -3955,7 +3955,7 @@ func TestHandoverNoticeTick(t *testing.T) {
 			t.Fatalf("context ingest: want 200, got %d (%v)", status, data)
 		}
 
-		if _, ok := api.handoverNoticeTick("kip", "claude", notice); !ok {
+		if _, ok := api.handoverNoticeTick("kip", notice); !ok {
 			t.Fatalf("a fresh session must be told too")
 		}
 	})
@@ -3976,7 +3976,7 @@ func TestHandoverNoticeTick(t *testing.T) {
 			return "close out and hand over"
 		}
 
-		frame, ok := api.handoverNoticeTick("kip", "claude", notice)
+		frame, ok := api.handoverNoticeTick("kip", notice)
 
 		if ok || frame != nil {
 			t.Fatalf("want silence, got %q", frame)
@@ -3993,7 +3993,7 @@ func TestHandoverNoticeTick(t *testing.T) {
 			t.Fatalf("context ingest: want 200, got %d (%v)", status, data)
 		}
 
-		if _, ok := api.handoverNoticeTick("kip", "claude", notice); !ok {
+		if _, ok := api.handoverNoticeTick("kip", notice); !ok {
 			t.Fatalf("a cleared wind-down must leave the notice unspent")
 		}
 	})
@@ -4006,7 +4006,7 @@ func TestHandoverNoticeTick(t *testing.T) {
 		}
 		calls := 0
 
-		frame, ok := api.handoverNoticeTick("kip", "claude", func() string {
+		frame, ok := api.handoverNoticeTick("kip", func() string {
 			calls++
 			return "close out and hand over"
 		})
@@ -4027,12 +4027,12 @@ func TestHandoverNoticeTick(t *testing.T) {
 			t.Fatalf("context ingest: want 200, got %d (%v)", status, data)
 		}
 
-		frame, ok := api.handoverNoticeTick("kip", "claude", func() string { return "" })
+		frame, ok := api.handoverNoticeTick("kip", func() string { return "" })
 
 		if ok || frame != nil {
 			t.Fatalf("want silence, got %q", frame)
 		}
-		if _, ok := api.handoverNoticeTick("kip", "claude", func() string { return "close out and hand over" }); !ok {
+		if _, ok := api.handoverNoticeTick("kip", func() string { return "close out and hand over" }); !ok {
 			t.Fatalf("the notice must still be available")
 		}
 	})

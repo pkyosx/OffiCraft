@@ -118,7 +118,8 @@ The Codex member boot sequence changes only execution ownership:
    thread's cumulative usage (`total`) and `modelContextWindow`. The sidecar computes the
    context percentage from `last.totalTokens / modelContextWindow` and posts it as the same
    gauge Claude's `statusLine` reports; `total` can exceed one context window and feeds only
-   the token totals. Existing warning/handover thresholds remain server-owned and unchanged.
+   the token totals. It also reports `modelContextWindow` as `auto_compact_window`, so the
+   station knows what the percentage is of.
 6. `request_user_input` is disabled and bridged to reply cards as described below.
 7. Sub-agents (any nesting level) run on their own threads over the same App Server
    connection and send their own `turn/started`, `turn/completed`,
@@ -182,15 +183,28 @@ The Codex member boot sequence changes only execution ownership:
 
 ### Context compaction and refocus
 
-Claude's percentage-based handover remains unchanged. Codex App Server keeps a durable
-thread and can compact that thread without ending the session, so a transient context
-percentage is not its useful handover signal. The sidecar counts completed
-`contextCompaction` items and includes the current count in context telemetry. Once a live
-session reaches the owner-settable round (`codex_compaction_threshold`, with
-`codex_notice_round` the earlier warning), the existing graceful refocus flow runs; a real
-session boundary clears the count before the replacement thread reports again. Monitoring
-renders the count with no denominator (`context N% (compact: K)`); Claude remains
-percentage-only.
+A Codex member is handed over at the same two percentages as a Claude member
+(`notice_pct`, `handover_pct`), so that OffiCraft's own handover runs before Codex compacts
+the thread down to a summary. Codex compacts at 90% of the model's raw window, which is
+about 95% of the usable window it reports, and `handover_pct` is at most 90.
+
+The sidecar opens the thread with `config.model_context_window` set to 1,000,000, the window
+Claude members get. Codex lowers a larger request to the model's registered maximum (872,000
+for most models, 828,400 of it usable; read in the source of 0.122.0 to 0.180.0). Without it
+most models start at 272,000. Sub-agents inherit the setting. Codex before 0.122.0 uses the
+requested number as it is, so the percentage would be of a window the model does not have.
+The sidecar reads the version from the `userAgent` of the `initialize` response and leaves
+the setting out for those versions, and for a version it cannot read; such a session keeps
+Codex's own window.
+
+The percentage is always of the window Codex reports. A model with a smaller maximum, or a
+session started by a warden that does not ask for the larger window, is therefore handed over
+at the same share of a shorter conversation.
+
+The sidecar still counts completed `contextCompaction` items; the count is shown on the
+Monitor page and decides nothing. A real session boundary clears it before the replacement
+thread reports again. Monitoring renders a Codex session as
+`N% · limit W (Memory compactions: K)`.
 
 The cockpit's Global Context editor remains a single shared owner-additions block. The
 read-only Claude and Codex Boot Sequence variants are shown together in the preview. A

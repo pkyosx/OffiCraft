@@ -52,8 +52,6 @@ func apiTestShippedSettings() map[string]any {
 		"agent_token_ttl":                      604800,
 		"handover_pct":                         50,
 		"notice_pct":                           40,
-		"codex_compaction_threshold":           3,
-		"codex_notice_round":                   2,
 		"monitoring_refresh_seconds":           5,
 		"outsource_max_parallel":               3,
 		"task_due_soon_lead_minutes":           1440,
@@ -1098,8 +1096,6 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 			"agent_token_ttl":2592000,
 			"notice_pct":45,
 			"handover_pct":80,
-			"codex_notice_round":4,
-			"codex_compaction_threshold":6,
 			"monitoring_refresh_seconds":30,
 			"accelerated_grace_secs":90,
 			"reassign_handover_timeout_secs":600,
@@ -1129,8 +1125,6 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		want["agent_token_ttl"] = 2592000
 		want["notice_pct"] = 45
 		want["handover_pct"] = 80
-		want["codex_notice_round"] = 4
-		want["codex_compaction_threshold"] = 6
 		want["monitoring_refresh_seconds"] = 30
 		want["accelerated_grace_secs"] = 90
 		want["reassign_handover_timeout_secs"] = 600
@@ -1402,26 +1396,6 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		apiWantError(t, data, "validation_error", "notice_pct must be between 1 and 89")
 	})
 
-	t.Run("a codex_compaction_threshold outside its range answers 422", func(t *testing.T) {
-		_, h, _, owner := newAPITestServer(t)
-
-		status, data := apiJSON(t, h, "PATCH", "/api/settings", owner, `{"codex_compaction_threshold":11}`)
-		if status != 422 {
-			t.Fatalf("want 422, got %d (%v)", status, data)
-		}
-		apiWantError(t, data, "validation_error", "codex_compaction_threshold must be between 1 and 10")
-	})
-
-	t.Run("a codex_notice_round outside its range answers 422", func(t *testing.T) {
-		_, h, _, owner := newAPITestServer(t)
-
-		status, data := apiJSON(t, h, "PATCH", "/api/settings", owner, `{"codex_notice_round":11}`)
-		if status != 422 {
-			t.Fatalf("want 422, got %d (%v)", status, data)
-		}
-		apiWantError(t, data, "validation_error", "codex_notice_round must be between 1 and 10")
-	})
-
 	t.Run("a notice_pct that does not land before handover_pct answers 422", func(t *testing.T) {
 		_, h, _, owner := newAPITestServer(t)
 
@@ -1431,17 +1405,6 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
 		apiWantError(t, data, "validation_error", "notice_pct must be strictly below handover_pct")
-	})
-
-	t.Run("a codex_notice_round that does not land before the threshold answers 422", func(t *testing.T) {
-		_, h, _, owner := newAPITestServer(t)
-
-		status, data := apiJSON(t, h, "PATCH", "/api/settings", owner,
-			`{"codex_notice_round":5,"codex_compaction_threshold":5}`)
-		if status != 422 {
-			t.Fatalf("want 422, got %d (%v)", status, data)
-		}
-		apiWantError(t, data, "validation_error", "codex_notice_round must be strictly below codex_compaction_threshold")
 	})
 
 	t.Run("a monitoring_refresh_seconds outside its range answers 422", func(t *testing.T) {
@@ -2031,8 +1994,6 @@ func TestSettingsView(t *testing.T) {
 		AgentTokenTTL:                    604800,
 		HandoverPct:                      50,
 		NoticePct:                        40,
-		CodexCompactionThreshold:         3,
-		CodexNoticeRound:                 2,
 		MonitoringRefreshSeconds:         5,
 		OutsourceMaxParallel:             3,
 		AcceleratedGraceSecs:             120,

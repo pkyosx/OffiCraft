@@ -2921,8 +2921,6 @@ const DEFAULT_MOCK_SETTINGS = {
   agent_token_ttl: 604800,
   handover_pct: 50,
   notice_pct: 40,
-  codex_compaction_threshold: 3,
-  codex_notice_round: 2,
   monitoring_refresh_seconds: 5,
   // 加速停止 grace — mirrors the server's shipped default (StoppingTimeoutSecs).
   accelerated_grace_secs: 120,
@@ -8483,14 +8481,8 @@ const mockApiImpl = {
         "handover_pct must be between 40 and 90"
       );
     }
-    if (patch.codexCompactionThreshold !== undefined && (patch.codexCompactionThreshold < 1 || patch.codexCompactionThreshold > 10)) {
-      throw mockApiError("http 422 for PATCH /api/settings", 422, "codex_compaction_threshold must be between 1 and 10");
-    }
     if (patch.noticePct !== undefined && (patch.noticePct < 1 || patch.noticePct > 89)) {
       throw mockApiError("http 422 for PATCH /api/settings", 422, "notice_pct must be between 1 and 89");
-    }
-    if (patch.codexNoticeRound !== undefined && (patch.codexNoticeRound < 1 || patch.codexNoticeRound > 10)) {
-      throw mockApiError("http 422 for PATCH /api/settings", 422, "codex_notice_round must be between 1 and 10");
     }
     // The pair is checked against the POST-PATCH values, exactly like the
     // server: either number may be sent on its own, and what must hold is that
@@ -8500,11 +8492,6 @@ const mockApiImpl = {
       const final = patch.handoverPct ?? mockServerSettings.handover_pct;
       if (notice >= final) {
         throw mockApiError("http 422 for PATCH /api/settings", 422, "notice_pct must be strictly below handover_pct");
-      }
-      const noticeRound = patch.codexNoticeRound ?? mockServerSettings.codex_notice_round;
-      const finalRound = patch.codexCompactionThreshold ?? mockServerSettings.codex_compaction_threshold;
-      if (noticeRound >= finalRound) {
-        throw mockApiError("http 422 for PATCH /api/settings", 422, "codex_notice_round must be strictly below codex_compaction_threshold");
       }
     }
     if (
@@ -8809,14 +8796,8 @@ const mockApiImpl = {
     if (patch.handoverPct !== undefined) {
       mockServerSettings.handover_pct = patch.handoverPct;
     }
-    if (patch.codexCompactionThreshold !== undefined) {
-      mockServerSettings.codex_compaction_threshold = patch.codexCompactionThreshold;
-    }
     if (patch.noticePct !== undefined) {
       mockServerSettings.notice_pct = patch.noticePct;
-    }
-    if (patch.codexNoticeRound !== undefined) {
-      mockServerSettings.codex_notice_round = patch.codexNoticeRound;
     }
     if (patch.acceleratedGraceSecs !== undefined) {
       mockServerSettings.accelerated_grace_secs = patch.acceleratedGraceSecs;

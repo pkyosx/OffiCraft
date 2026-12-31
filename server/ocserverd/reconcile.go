@@ -1391,17 +1391,7 @@ func isSpawnBlockedReason(reason string) bool {
 	return false
 }
 
-// The Codex threshold (codexThreshold) is deliberately independent of the owner context-percent
-// setting: Codex compacts its own long-lived thread, so its useful handover signal is repeated
-// compaction, not a transient fill gauge.
-func shouldAutoRefocus(runtime string, record map[string]any, cfg SseContextHighConfig, codexThreshold int) bool {
-	if NormalizeRuntime(runtime) == RuntimeCodex {
-		count, ok := record["compaction_count"].(int)
-		if codexThreshold < 1 {
-			codexThreshold = defaultCodexCompactionThreshold
-		}
-		return ok && count >= codexThreshold
-	}
+func shouldAutoRefocus(record map[string]any, cfg SseContextHighConfig) bool {
 	pct := actionableContextPct(record, cfg.StaleGuard)
 	return bandFor(pct, cfg.HandoverPct) == levelHandover
 }
@@ -1416,14 +1406,8 @@ func canPromoteToAcceleratedStop(m Member, op string) bool {
 		m.StoppedSince <= 0.0
 }
 
-func shouldNoticeRefocus(
-	runtime string, record map[string]any, cfg SseContextHighConfig,
-	codexNoticeRound, codexThreshold int,
-) bool {
+func shouldNoticeRefocus(record map[string]any, cfg SseContextHighConfig) bool {
 	pct := actionableContextPct(record, cfg.StaleGuard)
-	if NormalizeRuntime(runtime) == RuntimeCodex {
-		return codexNoticeDue(record, pct, codexNoticeRound, codexThreshold)
-	}
 	return cfg.NoticePct > 0 && pct != nil && *pct >= float64(cfg.NoticePct)
 }
 
@@ -1486,16 +1470,15 @@ func secsSinceBootForDiag(record map[string]any, now float64) string {
 // exception, the promotion.
 func (s *apiServer) stampContextHighRecycle(members []Member, now float64) {
 	ctxhigh := s.ctxHighConfig()
-	codexNoticeRound := s.codexNoticeRoundSetting()
 	for i := range members {
 		m := &members[i]
 		read := *m
 		record := s.gauge.Get(m.ID)
 		op := ""
 		switch {
-		case shouldAutoRefocus(m.Runtime, record, ctxhigh, s.codexCompactionThreshold):
+		case shouldAutoRefocus(record, ctxhigh):
 			op = refocusOpContextHigh
-		case shouldNoticeRefocus(m.Runtime, record, ctxhigh, codexNoticeRound, s.codexCompactionThreshold):
+		case shouldNoticeRefocus(record, ctxhigh):
 			op = refocusOpContextNotice
 		default:
 			// Swallows a STALE pct (context_pct_ts <= boot_ts), which the cockpit still renders a number

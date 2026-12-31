@@ -680,7 +680,7 @@ describe("MonitorPage AI Sessions — column sort", () => {
     expect(marks).toEqual([["Claude 伺服器異常"], [], ["Claude 伺服器異常"], []]);
   });
 
-  it("a member or outsource worker whose auto-compact window is more than 10% off 1M shows a mark naming the window beside the context, and a window within 10% or none shows the context alone", async () => {
+  it("a member or outsource worker whose auto-compact window is more than 10% off 1M shows a mark naming the window beside the context, a window within 10% or none shows the context alone, and a codex session shows its window and compactions as text", async () => {
     listMembers.mockResolvedValue([]);
     getMonitoring.mockResolvedValue({
       accounts: [],
@@ -689,6 +689,8 @@ describe("MonitorPage AI Sessions — column sort", () => {
         session({ id: "mem-eva", name: "Eva", contextPct: 42, autoCompactWindow: 401_234 }),
         session({ id: "mem-kai", name: "Kai", contextPct: 42, autoCompactWindow: 1_100_000 }),
         session({ id: "mem-lin", name: "Lin", contextPct: 42, autoCompactWindow: null }),
+        session({ id: "mem-moe", name: "Moe", runtime: "codex", contextPct: 42, autoCompactWindow: 828_400, compactionCount: 0 }),
+        session({ id: "mem-ned", name: "Ned", runtime: "codex", contextPct: 42, autoCompactWindow: null, compactionCount: 1 }),
         session({ id: "ow-1", contextPct: 71, autoCompactWindow: 1_120_000 }),
         session({ id: "ow-2", contextPct: 71, autoCompactWindow: 900_000 }),
       ],
@@ -714,6 +716,8 @@ describe("MonitorPage AI Sessions — column sort", () => {
       { text: "42% ", marks: ["記憶壓縮上限約 40 萬 token，預期 100 萬 token。"] },
       { text: "42%", marks: [] },
       { text: "42%", marks: [] },
+      { text: "42% · 上限 83 萬 (記憶壓縮次數：0)", marks: [] },
+      { text: "42% (記憶壓縮次數：1)", marks: [] },
       { text: "71% ", marks: ["記憶壓縮上限約 112 萬 token，預期 100 萬 token。"] },
       { text: "71%", marks: [] },
     ]);

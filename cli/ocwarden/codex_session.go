@@ -99,6 +99,28 @@ func normalizeCodexEffort(effort string) (string, bool) {
 	}
 }
 
+// Codex lowers a larger request to the model's own maximum. Left unset it starts
+// most models far below that and compacts, which drops detail before the station's
+// handover percentages are reached.
+const codexRequestedContextWindow = 1_000_000
+
+// Codex before this takes the requested window as it is and reports it back, so a
+// member would hit its model's real limit before any handover percentage.
+const codexLowersContextWindowSince = "0.122.0"
+
+// The App Server answers initialize with "<client name>/<Codex version> (<OS>…".
+// A version that cannot be read counts as one that does not lower the window.
+func codexLowersContextWindow(initializeResponse appServerMessage) bool {
+	_, rest, _ := strings.Cut(nestedString(initializeResponse, "result", "userAgent"), "/")
+	version, _, _ := strings.Cut(rest, " ")
+	have, ok := parseDottedVersion(version)
+	if !ok {
+		return false
+	}
+	want, _ := parseDottedVersion(codexLowersContextWindowSince)
+	return compareCodexModelVersions(have, want) >= 0
+}
+
 // The whole boot file rides developerInstructions because Codex re-injects them
 // after every compaction, while a file read through the shell is a tool output
 // and is dropped.
@@ -1130,8 +1152,9 @@ func (s *codexSession) reportTokenUsage(params map[string]any) {
 	if window > 0 && s.isMainThread(params) {
 		s.activity("context %.0f%% · compact %d", used/window*100, s.compactions)
 		s.post("/api/agent/context", map[string]any{
-			"context_pct":      used / window * 100,
-			"compaction_count": s.compactions,
+			"context_pct":         used / window * 100,
+			"compaction_count":    s.compactions,
+			"auto_compact_window": int(window),
 		})
 	}
 	s.reportTokens()
@@ -1475,7 +1498,8 @@ func runCodexSession(argv []string, env func(string) string, out io.Writer) int 
 		},
 		"capabilities": map[string]any{"experimentalApi": true},
 	})
-	if _, err := s.waitResponse(initializeID); err != nil {
+	initialized, err := s.waitResponse(initializeID)
+	if err != nil {
 		fmt.Fprintf(out, "codex-session: initialize: %v\n", err)
 		return 1
 	}
@@ -1487,16 +1511,20 @@ func runCodexSession(argv []string, env func(string) string, out io.Writer) int 
 			s.reportRateLimits(rateLimitSnapshot(snapshot))
 		}
 	}
+	config := map[string]any{
+		"features": map[string]any{"default_mode_request_user_input": false},
+		"mcp_servers": map[string]any{"officraft": map[string]any{
+			"url":          strings.TrimRight(s.base, "/") + "/api/mcp",
+			"http_headers": codexMCPHeaders(s.token, env(localSecretEnv)),
+		}},
+	}
+	if codexLowersContextWindow(initialized) {
+		config["model_context_window"] = codexRequestedContextWindow
+	}
 	threadParams := map[string]any{
 		"cwd": *workdir, "approvalPolicy": "never", "sandbox": "danger-full-access",
 		"developerInstructions": codexPersonaInstruction(*persona, string(personaBytes), *model),
-		"config": map[string]any{
-			"features": map[string]any{"default_mode_request_user_input": false},
-			"mcp_servers": map[string]any{"officraft": map[string]any{
-				"url":          strings.TrimRight(s.base, "/") + "/api/mcp",
-				"http_headers": codexMCPHeaders(s.token, env(localSecretEnv)),
-			}},
-		},
+		"config":                config,
 	}
 	if *model != "" {
 		threadParams["model"] = *model

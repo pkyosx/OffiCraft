@@ -371,8 +371,6 @@ func (s *apiServer) adoptSettings(auth authSettings) {
 	s.totpSecret = auth.totpSecret
 	s.totpLastStep = auth.totpLastStep
 	s.ctxHigh = auth.ctxHigh
-	s.codexCompactionThreshold = auth.codexCompactionThreshold
-	s.codexNoticeRound = auth.codexNoticeRound
 	s.monitoringRefreshSeconds = auth.monitoringRefreshSeconds
 	s.acceleratedGraceSecs = auth.acceleratedGraceSecs
 	s.reassignHandoverTimeoutSecs = auth.reassignHandoverTimeoutSecs

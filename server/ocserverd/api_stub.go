@@ -168,9 +168,7 @@ type apiServer struct {
 	// and terminal_attach_command, which names the `tmux -L` socket.
 	namespace string
 
-	ctxHigh                  SseContextHighConfig
-	codexCompactionThreshold int // the FINAL round (handover)
-	codexNoticeRound         int // the FIRST, soft notice round
+	ctxHigh SseContextHighConfig
 
 	// handoverNoticed: agent id → the boot_ts whose notice was claimed.
 	handoverNoticed sync.Map
@@ -666,18 +664,6 @@ func (s *apiServer) ctxHighConfig() SseContextHighConfig {
 	s.settingsMu.RLock()
 	defer s.settingsMu.RUnlock()
 	return s.ctxHigh
-}
-
-func (s *apiServer) codexNoticeRoundSetting() int {
-	s.settingsMu.RLock()
-	defer s.settingsMu.RUnlock()
-	return s.codexNoticeRound
-}
-
-func (s *apiServer) codexCompactionThresholdSetting() int {
-	s.settingsMu.RLock()
-	defer s.settingsMu.RUnlock()
-	return s.codexCompactionThreshold
 }
 
 // claimHandoverNotice: true exactly once per agent SESSION (owner: 「只通知一次」,

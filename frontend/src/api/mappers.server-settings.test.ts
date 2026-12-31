@@ -8,7 +8,6 @@ function settingsFromServer(extra: Record<string, unknown> = {}): WireServerSett
     agent_token_ttl: 604800,
     handover_pct: 50,
     notice_pct: 40,
-    codex_notice_round: 2,
     ...extra,
   } as unknown as WireServerSettings;
 }

@@ -29,8 +29,6 @@ const (
 	// (notice strictly below final), not a floor.
 	minNoticePct                = 1
 	maxHandoverPct              = 90
-	minCodexCompactionThreshold = 1
-	maxCodexCompactionThreshold = 10
 	minMonitoringRefreshSeconds = 1
 	maxMonitoringRefreshSeconds = 60
 )
@@ -406,14 +404,6 @@ func (s *apiServer) HandleUpdateSettingsApiSettingsPatch(w http.ResponseWriter, 
 		writeError(w, http.StatusUnprocessableEntity, "notice_pct must be between 1 and 89")
 		return
 	}
-	if body.CodexCompactionThreshold != nil && (*body.CodexCompactionThreshold < minCodexCompactionThreshold || *body.CodexCompactionThreshold > maxCodexCompactionThreshold) {
-		writeError(w, http.StatusUnprocessableEntity, "codex_compaction_threshold must be between 1 and 10")
-		return
-	}
-	if body.CodexNoticeRound != nil && (*body.CodexNoticeRound < minCodexCompactionThreshold || *body.CodexNoticeRound > maxCodexCompactionThreshold) {
-		writeError(w, http.StatusUnprocessableEntity, "codex_notice_round must be between 1 and 10")
-		return
-	}
 	// The notice/final pair is checked on POST-PATCH values and a crossed pair is
 	// REFUSED, never reordered. Both sides use the EFFECTIVE current value: a
 	// server whose pair was never written holds zeroes, which would refuse an
@@ -436,24 +426,6 @@ func (s *apiServer) HandleUpdateSettingsApiSettingsPatch(w http.ResponseWriter, 
 	if noticePct >= handoverPct {
 		writeError(w, http.StatusUnprocessableEntity,
 			"notice_pct must be strictly below handover_pct")
-		return
-	}
-	noticeRound, finalRound := s.codexNoticeRoundSetting(), s.codexCompactionThresholdSetting()
-	if finalRound < 1 {
-		finalRound = defaultCodexCompactionThreshold
-	}
-	if noticeRound < 1 {
-		noticeRound = finalRound - 1
-	}
-	if body.CodexNoticeRound != nil {
-		noticeRound = *body.CodexNoticeRound
-	}
-	if body.CodexCompactionThreshold != nil {
-		finalRound = *body.CodexCompactionThreshold
-	}
-	if noticeRound >= finalRound {
-		writeError(w, http.StatusUnprocessableEntity,
-			"codex_notice_round must be strictly below codex_compaction_threshold")
 		return
 	}
 	if body.MonitoringRefreshSeconds != nil && (*body.MonitoringRefreshSeconds < minMonitoringRefreshSeconds || *body.MonitoringRefreshSeconds > maxMonitoringRefreshSeconds) {
@@ -753,14 +725,6 @@ func (s *apiServer) HandleUpdateSettingsApiSettingsPatch(w http.ResponseWriter, 
 		v := *body.NoticePct
 		put(settingCtxNoticePct, strconv.Itoa(v), func() { s.ctxHigh.NoticePct = v })
 	}
-	if body.CodexCompactionThreshold != nil {
-		v := *body.CodexCompactionThreshold
-		put(settingCodexCompactionThreshold, strconv.Itoa(v), func() { s.codexCompactionThreshold = v })
-	}
-	if body.CodexNoticeRound != nil {
-		v := *body.CodexNoticeRound
-		put(settingCodexNoticeRound, strconv.Itoa(v), func() { s.codexNoticeRound = v })
-	}
 	if body.MonitoringRefreshSeconds != nil {
 		v := *body.MonitoringRefreshSeconds
 		put(settingMonitoringRefreshSeconds, strconv.Itoa(v), func() { s.monitoringRefreshSeconds = v })
@@ -1054,8 +1018,6 @@ func (s *apiServer) settingsView() settingsDTO {
 		AgentTokenTTL:                    s.agentTokenTTL,
 		HandoverPct:                      s.ctxHigh.HandoverPct,
 		NoticePct:                        s.ctxHigh.NoticePct,
-		CodexCompactionThreshold:         s.codexCompactionThreshold,
-		CodexNoticeRound:                 s.codexNoticeRound,
 		MonitoringRefreshSeconds:         s.monitoringRefreshSeconds,
 		AcceleratedGraceSecs:             s.acceleratedGraceSecs,
 		ReassignHandoverTimeoutSecs:      s.reassignHandoverTimeoutSecs,

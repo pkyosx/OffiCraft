@@ -1831,13 +1831,20 @@ function CutoverEffectMark({ effect }: { effect: CutoverEffect }) {
 // every Claude member's context cell carries the warning.
 const EXPECTED_AUTO_COMPACT_WINDOW = 1_000_000;
 
-/** The warning beside a context percentage whose denominator is not the window
- * members are launched with, so the percentage (and the handover thresholds
+/** The warning beside a Claude member's context percentage whose denominator is not
+ * the window members are launched with, so the percentage (and the handover thresholds
  * read against it) measures a different conversation length. */
-function AutoCompactWindowMark({ window }: { window: number | null }) {
+function AutoCompactWindowMark({
+  window,
+  runtime,
+}: {
+  window: number | null;
+  runtime: "claude" | "codex" | "";
+}) {
   const { msg } = useI18n();
   if (
     window == null ||
+    runtime === "codex" ||
     Math.abs(window - EXPECTED_AUTO_COMPACT_WINDOW) <= EXPECTED_AUTO_COMPACT_WINDOW * 0.1
   ) {
     return null;
@@ -2181,14 +2188,17 @@ function pctText(v: number | null, dash: string): string {
 function contextText(
   pct: number | null,
   runtime: "claude" | "codex" | "",
+  window: number | null,
   compactions: number | null,
   dash: string,
+  limitLabel: (window: number) => string,
   compactionLabel: (n: number) => string
 ): string {
   const text = pctText(pct, dash);
-  return runtime === "codex" && compactions != null
-    ? `${text} (${compactionLabel(compactions)})`
-    : text;
+  if (runtime !== "codex") return text;
+  const limit = window != null ? ` · ${limitLabel(window)}` : "";
+  const count = compactions != null ? ` (${compactionLabel(compactions)})` : "";
+  return `${text}${limit}${count}`;
 }
 
 /** Power state for a machine row: AC (🔌) vs battery (🔋), with the battery
@@ -2791,7 +2801,7 @@ export function SessionRow({
   dash: string;
   onOpen: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, msg } = useI18n();
 
   const roleKey = roster?.role ?? session.role;
   // REAL live effort from the session's telemetry (self-reported statusLine);
@@ -2869,8 +2879,8 @@ export function SessionRow({
         />
       </td>
       <td data-label={t.monitor.sessionCol.context}>
-        {contextText(cells.context, session.runtime, session.compactionCount, dash, t.mp.compactionCount)}
-        <AutoCompactWindowMark window={session.autoCompactWindow} />
+        {contextText(cells.context, session.runtime, session.autoCompactWindow, session.compactionCount, dash, msg.monitorContextLimit, t.mp.compactionCount)}
+        <AutoCompactWindowMark window={session.autoCompactWindow} runtime={session.runtime} />
       </td>
       <td data-label={t.monitor.sessionCol.estCost}>
         {cells.estCost != null ? formatCost(cells.estCost) : dash}
@@ -2915,7 +2925,7 @@ export function OutsourceSessionRow({
   dash: string;
   onOpen: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, msg } = useI18n();
 
   // Task context for the sub-line: the bound task's title first, then its type
   // label (the type key when the name is empty), then the task number — honest
@@ -2984,8 +2994,8 @@ export function OutsourceSessionRow({
         />
       </td>
       <td data-label={t.monitor.sessionCol.context}>
-        {contextText(cells.context, session?.runtime ?? "", session?.compactionCount ?? null, dash, t.mp.compactionCount)}
-        <AutoCompactWindowMark window={session?.autoCompactWindow ?? null} />
+        {contextText(cells.context, session?.runtime ?? "", session?.autoCompactWindow ?? null, session?.compactionCount ?? null, dash, msg.monitorContextLimit, t.mp.compactionCount)}
+        <AutoCompactWindowMark window={session?.autoCompactWindow ?? null} runtime={session?.runtime ?? ""} />
       </td>
       <td data-label={t.monitor.sessionCol.estCost}>
         {cells.estCost != null ? formatCost(cells.estCost) : dash}

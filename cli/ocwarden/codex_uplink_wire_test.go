@@ -106,7 +106,9 @@ func TestCodexUplinkBodies(t *testing.T) {
 		{
 			run:   "context-and-tokens",
 			route: "/api/agent/context",
-			body:  map[string]any{"context_pct": float64(41), "compaction_count": float64(0)},
+			body: map[string]any{
+				"context_pct": float64(41), "compaction_count": float64(0), "auto_compact_window": float64(100),
+			},
 		},
 		{
 			run:   "context-and-tokens",

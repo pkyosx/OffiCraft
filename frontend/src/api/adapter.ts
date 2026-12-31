@@ -1381,10 +1381,6 @@ export interface ServerSettingsView {
   handoverPct: number;
   /** The FIRST (soft) offboard point — T-a9d6. `handoverPct` is the second. */
   noticePct: number;
-  /** The codex twin of `noticePct`: the SOFT-notice compaction round. */
-  codexNoticeRound: number;
-  /** Codex context compactions before automatic refocus (1..10). */
-  codexCompactionThreshold: number;
   /** Minimum seconds between telemetry-triggered monitoring refreshes (1..60). */
   monitoringRefreshSeconds: number;
   /** 加速停止 grace in seconds (10..3600; default 120) — how long a CLOCKED
@@ -1591,8 +1587,6 @@ export interface ServerSettingsPatch {
   agentTokenTtl?: number;
   handoverPct?: number;
   noticePct?: number;
-  codexNoticeRound?: number;
-  codexCompactionThreshold?: number;
   monitoringRefreshSeconds?: number;
   /** 加速停止 grace in seconds. Must be 10..3600. */
   acceleratedGraceSecs?: number;

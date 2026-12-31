@@ -475,9 +475,8 @@ data: {"topic":"context-high","data":{"topic":"context-high","to":"m-1a2b3c","le
   SSE reconnect, so a mid-session flap MUST NOT re-notify. A genuinely new
   session (new `boot_ts`) is entitled to its own single notice.
 - **The notice point is a SETTING the owner sets, as one half of a PAIR**
-  (`ctx.notice_pct` / `ctx.handover_pct`; codex: `codex.notice_round` /
-  `codex.compaction_threshold`). The first is where the soft notice fires, the
-  second is both the final call and the handover itself, and the pair is refused
+  (`ctx.notice_pct` / `ctx.handover_pct`), the same pair for every runtime. The
+  first is where the soft notice fires, the second is both the final call and the handover itself, and the pair is refused
   unless the first is strictly below the second (T-a9d6).
   🔴 This SUPERSEDES the rule that stood here before — "the notice point is
   DERIVED from the handover threshold; there MUST NOT be a second,
@@ -492,12 +491,9 @@ data: {"topic":"context-high","data":{"topic":"context-high","to":"m-1a2b3c","le
     session's leftover pct MUST NOT trigger;
   - `handover_pct` (default 50, DB setting `ctx.handover_pct`, owner-settable
     40–90); ≤ 0 disables the band, and with it the notice (kill-switch);
-  - **claude**: notify at `handover_pct - 10`. A lead landing at or below 0%
-    MUST produce no notice.
-  - **codex**: a codex session hands over on compaction count, not percent, so
-    the percentage rule MUST NOT be applied to it. Notify during the round
-    BEFORE its ceiling (`compaction_count == codex.compaction_threshold - 1`)
-    once that round is ≥ 60% through its context.
+  - `notice_pct` (default 40, DB setting `ctx.notice_pct`, owner-settable 1–89):
+    notify at or above it; ≤ 0 disables the notice. An install that never stored
+    one reads `handover_pct - 10`.
 - The notice MUST state the agent's own ceiling (it cannot read its own context
   percentage) and MUST tell it to close out while it still has room. Its wording
   is not contract; carrying the ceiling and the close-out instruction is.

@@ -1273,13 +1273,14 @@ ONE-SHOT, never a standing order):
 
 - **Context pressure opens a wind-down at BOTH thresholds, and they are different
   kinds (T-ed79).** `stampContextHighRecycle` stamps `refocus_op = context_notice`
-  when the session crosses the FIRST threshold (`ctx.notice_pct`; codex: the notice
-  round, 60% through it) — a plain **停止**, no clock, nothing in the sentence about
-  time — and `refocus_op = context_high` at the SECOND (`ctx.handover_pct`; codex:
-  the compaction threshold) — **加速停止**, on the `recycle_grace` clock. Before this
+  when the session crosses the FIRST threshold (`ctx.notice_pct`) — a plain **停止**, no clock, nothing in the sentence about
+  time — and `refocus_op = context_high` at the SECOND (`ctx.handover_pct`)
+  — **加速停止**, on the `recycle_grace` clock. Before this
   the first threshold opened nothing at all: it emitted one SSE band (§6 of
   spec/sse.md, unchanged) and the wind-down began only at the second, so an agent
-  that missed that one frame met the final call with no close-out started.
+  that missed that one frame met the final call with no close-out started. The
+  runtime makes no difference: a codex session is judged on the same two
+  percentages, of the context window its Codex reports.
 - **The ONE promotion is `context_notice` → `context_high`**, and it **MUST re-stamp
   `refocus_since`**: the deadline is `refocus_since + grace`, so promoting in place
   would quote a deadline already in the past and collect the member on the same tick

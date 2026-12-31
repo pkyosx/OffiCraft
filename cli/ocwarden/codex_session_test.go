@@ -1864,7 +1864,9 @@ func TestCodexSessionReportTokenUsage(t *testing.T) {
 			{
 				method: http.MethodPost, url: "https://x.test/api/agent/context",
 				auth: "Bearer tok", ctype: "application/json",
-				body: map[string]any{"context_pct": float64(41), "compaction_count": float64(2)},
+				body: map[string]any{
+					"context_pct": float64(41), "compaction_count": float64(2), "auto_compact_window": float64(100),
+				},
 			},
 			{
 				method: http.MethodPost, url: "https://x.test/api/monitoring/telemetry",
@@ -3609,6 +3611,52 @@ func TestRunCodexSession(t *testing.T) {
 		}
 		if !strings.HasSuffix(got, "\n---\n"+personaText) {
 			t.Errorf("developerInstructions does not end with the boot file verbatim: %q", got)
+		}
+	})
+
+	t.Run("thread/start asks for the largest context window only from a Codex that lowers it to the model's maximum", func(t *testing.T) {
+		for _, tc := range []struct {
+			name       string
+			initResult string
+			want       any
+		}{
+			{"the first version that lowers it", `{"userAgent":"officraft/0.122.0 (Mac OS 27.2.0; arm64) tmux/3.5a (officraft; 0.1.0)"}`, float64(1000000)},
+			{"a later version", `{"userAgent":"officraft/0.178.0 (Mac OS 27.2.0; arm64) tmux/3.5a (officraft; 0.1.0)"}`, float64(1000000)},
+			{"the last version that does not", `{"userAgent":"officraft/0.121.0 (Mac OS 27.2.0; arm64) tmux/3.5a (officraft; 0.1.0)"}`, nil},
+			{"a version that is not a plain number", `{"userAgent":"officraft/unknown (Mac OS 27.2.0; arm64)"}`, nil},
+			{"no version at all", `{}`, nil},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Setenv("HOME", t.TempDir())
+				work := t.TempDir()
+				captured := filepath.Join(work, "thread_start.json")
+				script := "#!/bin/sh\n" +
+					"while IFS= read -r line; do\n" +
+					"  case \"$line\" in\n" +
+					"    *'\"method\":\"initialize\"'*) echo '{\"id\":1,\"result\":" + tc.initResult + "}' ;;\n" +
+					"    *'\"method\":\"account/rateLimits/read\"'*) echo '{\"id\":2,\"result\":{}}' ;;\n" +
+					"    *'\"method\":\"thread/start\"'*) printf '%s\\n' \"$line\" > " + captured + "; exit 0 ;;\n" +
+					"  esac\n" +
+					"done\n"
+				codexBin := filepath.Join(work, "codex")
+				if err := os.WriteFile(codexBin, []byte(script), 0o755); err != nil {
+					t.Fatalf("stage codex stub: %v", err)
+				}
+
+				runCodexSession([]string{"--codex-bin", codexBin, "--workdir", work, "--persona", stagePersona(t, work)}, env, &lockedBuffer{})
+
+				var msg struct {
+					Params struct {
+						Config map[string]any `json:"config"`
+					} `json:"params"`
+				}
+				if err := json.Unmarshal([]byte(readTestFile(t, captured)), &msg); err != nil {
+					t.Fatalf("thread/start is not JSON: %v", err)
+				}
+				if got := msg.Params.Config["model_context_window"]; got != tc.want {
+					t.Errorf("model_context_window = %v, want %v", got, tc.want)
+				}
+			})
 		}
 	})
 

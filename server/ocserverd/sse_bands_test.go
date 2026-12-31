@@ -93,39 +93,6 @@ func TestClaudeNoticePct(t *testing.T) {
 	}
 }
 
-func TestCodexNoticeDue(t *testing.T) {
-	for _, tc := range []struct {
-		name        string
-		count       any
-		pct         float64
-		pctPresent  bool
-		noticeRound int
-		codexLimit  int
-		want        bool
-	}{
-		{name: "configured notice round at threshold", count: 4, pct: 60, pctPresent: true, noticeRound: 4, codexLimit: 5, want: true},
-		{name: "below context point stays quiet", count: 4, pct: 59.9, pctPresent: true, noticeRound: 4, codexLimit: 5, want: false},
-		{name: "other compaction round stays quiet", count: 3, pct: 80, pctPresent: true, noticeRound: 4, codexLimit: 5, want: false},
-		{name: "nonpositive notice round falls back to the preceding limit round", count: 4, pct: 60, pctPresent: true, noticeRound: 0, codexLimit: 5, want: true},
-		{name: "nonpositive limit falls back to the default limit", count: 2, pct: 60, pctPresent: true, noticeRound: 0, codexLimit: 0, want: true},
-		{name: "noninteger compaction count is not a round", count: float64(4), pct: 80, pctPresent: true, noticeRound: 4, codexLimit: 5, want: false},
-		{name: "missing pct stays quiet", count: 4, noticeRound: 4, codexLimit: 5, want: false},
-	} {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
-			var pct *float64
-			if tc.pctPresent {
-				value := tc.pct
-				pct = &value
-			}
-			got := codexNoticeDue(map[string]any{"compaction_count": tc.count}, pct, tc.noticeRound, tc.codexLimit)
-			if got != tc.want {
-				t.Fatalf("codexNoticeDue(%v, %v, %d, %d) = %v, want %v", tc.count, pct, tc.noticeRound, tc.codexLimit, got, tc.want)
-			}
-		})
-	}
-}
-
 func TestGaugeBootTS(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -220,10 +187,9 @@ func TestDecideHandoverNotice(t *testing.T) {
 	t.Run("a quiet tick does not evaluate the notice source", func(t *testing.T) {
 		calls := 0
 		got := decideHandoverNotice(
-			"agent-7", RuntimeClaude,
+			"agent-7",
 			map[string]any{"context_pct": 54, "context_pct_ts": 101, "boot_ts": 100},
 			SseContextHighConfig{NoticePct: 55, HandoverPct: 65, StaleGuard: true},
-			4, 5,
 			func() string {
 				calls++
 				return "checkpoint"
@@ -237,13 +203,12 @@ func TestDecideHandoverNotice(t *testing.T) {
 		}
 	})
 
-	t.Run("a Claude session at its configured notice point gets the full directed signal", func(t *testing.T) {
+	t.Run("a session at its configured notice point gets the full directed signal", func(t *testing.T) {
 		calls := 0
 		got := decideHandoverNotice(
-			"agent-7", RuntimeClaude,
+			"agent-7",
 			map[string]any{"context_pct": 55, "context_pct_ts": 101, "boot_ts": 100},
 			SseContextHighConfig{NoticePct: 55, HandoverPct: 65, StaleGuard: true},
-			4, 5,
 			func() string {
 				calls++
 				return "checkpoint this turn"
@@ -264,32 +229,11 @@ func TestDecideHandoverNotice(t *testing.T) {
 		}
 	})
 
-	t.Run("a Codex session uses its configured notice round and context point", func(t *testing.T) {
-		got := decideHandoverNotice(
-			"agent-8", RuntimeCodex,
-			map[string]any{"context_pct": 60, "context_pct_ts": 101, "boot_ts": 100, "compaction_count": 4},
-			SseContextHighConfig{StaleGuard: true},
-			4, 5,
-			func() string { return "save the checkpoint" },
-		)
-		want := &contextHighSignal{
-			Topic:  contextHighTopic,
-			To:     "agent-8",
-			Level:  levelWarn,
-			Pct:    jsonFloat(60),
-			Reason: "save the checkpoint",
-		}
-		if !reflect.DeepEqual(got, want) {
-			t.Fatalf("signal = %+v, want %+v", got, want)
-		}
-	})
-
 	t.Run("an empty notice leaves the tick quiet after the gate passes", func(t *testing.T) {
 		got := decideHandoverNotice(
-			"agent-7", RuntimeClaude,
+			"agent-7",
 			map[string]any{"context_pct": 55, "context_pct_ts": 101, "boot_ts": 100},
 			SseContextHighConfig{NoticePct: 55, HandoverPct: 65, StaleGuard: true},
-			4, 5,
 			func() string { return "" },
 		)
 		if got != nil {

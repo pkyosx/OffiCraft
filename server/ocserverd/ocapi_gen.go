@@ -1090,7 +1090,7 @@ type AgentActivityWaitDTO struct {
 // report its OWN context. “context_pct“ is permissive so the handler returns a
 // clean 400 (not a Pydantic 422) on a non-numeric value.
 type AgentContextIngestDTO struct {
-	// AutoCompactWindow Optional: the auto-compact window, in tokens, that the session's context_pct is a percentage of. A positive integer; anything else is a 400. Claude members derive it from the status line and omit it when the percentage is too small to derive it from. Like compaction_count, an omitted value keeps the last one reported in this session.
+	// AutoCompactWindow Optional: the auto-compact window, in tokens, that the session's context_pct is a percentage of. A positive integer; anything else is a 400. Claude members derive it from the status line and omit it when the percentage is too small to derive it from. Codex members send the usable window Codex reports, which is what the model allows and not what was asked for. Like compaction_count, an omitted value keeps the last one reported in this session.
 	AutoCompactWindow interface{} `json:"auto_compact_window,omitempty"`
 
 	// CompactionCount Optional non-negative live Codex compaction count. Identity remains the verified JWT sub.
@@ -3699,7 +3699,7 @@ type MonitoringMachineDTO struct {
 type MonitoringSessionDTO struct {
 	Account *string `json:"account,omitempty"`
 
-	// AutoCompactWindow The auto-compact window, in tokens, the session last reported: the denominator of context_pct. null before the first report, and for runtimes that do not report one (Codex).
+	// AutoCompactWindow The auto-compact window, in tokens, the session last reported: the denominator of context_pct. null until the session reports one.
 	AutoCompactWindow *int     `json:"auto_compact_window,omitempty"`
 	BankedCost        *float64 `json:"banked_cost,omitempty"`
 
@@ -5042,12 +5042,6 @@ type SettingsDTO struct {
 	// ChatBudgetChars The wake snapshot's chat block budget, in CHARACTERS (Unicode code points). It bounds EVERYTHING `overview.chat_chars` counts — the messages and their folded cards plus the snapshot header and the cut hint — and it is the same number `peek_resume_summary_size` sizes its `estimated_total_chars` against, because both faces are assembled by one code path. Unlike the `doc_cap_chars_*` knobs this one may be LOWERED as well as raised: the chat block is repacked from scratch on every read, so a smaller budget simply returns fewer messages next time, with `chat_earlier_omitted` reporting the cut. The adjustable range is 1000..13000; the ceiling is tied to how many messages the packer reads before packing, so it is not a number that can be raised on its own.
 	ChatBudgetChars *int `json:"chat_budget_chars,omitempty"`
 
-	// CodexCompactionThreshold Codex context-compaction threshold, 1 through 10.
-	CodexCompactionThreshold *int `json:"codex_compaction_threshold,omitempty"`
-
-	// CodexNoticeRound The codex twin of notice_pct (T-a9d6): the compaction round at which the SOFT notice fires. A codex session hands over on compaction count, not on a percentage, so its pair is a pair of ROUNDS. Must be 1..10 and strictly below codex_compaction_threshold.
-	CodexNoticeRound int `json:"codex_notice_round"`
-
 	// DeveloperMode Developer mode. Off (the default) locks every boot-context block served by the boot-doc routes — edits, resets and restores of them are refused with 409 — while the User additions block (global context) stays editable.
 	DeveloperMode *bool `json:"developer_mode,omitempty"`
 
@@ -5186,8 +5180,7 @@ type SettingsDTO struct {
 // `notice_pct` MUST be 1..89, and `notice_pct` MUST be strictly below
 // `handover_pct` — the pair is checked against the POST-patch values, so either may
 // be sent on its own, and a pair that would cross is a 422 rather than being
-// quietly reordered. `codex_notice_round` / `codex_compaction_threshold` are the
-// same pair on the codex axis (rounds, 1..10, notice strictly below threshold).
+// quietly reordered.
 // Anything else is a 422. `outsource_max_parallel` MUST be -1..20 (-1 = 無限/unlimited — no global cap; 0 pauses outsource assignment).
 // `updater_receive_beta` toggles whether the GitHub-release update check also
 // admits prereleases; `updater_auto_update` toggles unattended background
@@ -5215,12 +5208,6 @@ type SettingsUpdateDTO struct {
 
 	// ChatBudgetChars The wake snapshot's chat block budget, in CHARACTERS (Unicode code points). Must be between 1000 and 13000. Unlike the `doc_cap_chars_*` knobs the floor is NOT the shipped default — this budget may be lowered as well as raised, because the chat block is repacked on every read rather than stored. The ceiling is pinned to how many messages the packer reads before packing and cannot be raised on its own.
 	ChatBudgetChars *int `json:"chat_budget_chars,omitempty"`
-
-	// CodexCompactionThreshold Codex context-compaction threshold, 1 through 10.
-	CodexCompactionThreshold *int `json:"codex_compaction_threshold,omitempty"`
-
-	// CodexNoticeRound The codex SOFT-notice compaction round (T-a9d6). 1..10, and strictly below codex_compaction_threshold.
-	CodexNoticeRound *int `json:"codex_notice_round,omitempty"`
 
 	// DeveloperMode Turn developer mode on/off.
 	DeveloperMode *bool `json:"developer_mode,omitempty"`
@@ -8118,7 +8105,6 @@ type ServerInterface interface {
 	// Edit org-adjustable settings (owner/admin). Only the fields you send change; read current values with get_settings first. An invalid value is a 422 that states the rule and writes nothing.
 	//
 	// PARAMETER NOTES. These notes add what the input schema and a 422 do not say about the parameters below.
-	// - `codex_notice_round`, `codex_compaction_threshold`: The codex twins of notice_pct / handover_pct, counted in context-compaction rounds instead of %: notice round = soft notice; threshold = final round, where the handover fires.
 	// - `backup_retain`: Backup versions (not days) kept per pool; routine and pre-migration backups are separate pools, so 2 keeps up to 4 files. Older files are deleted from disk.
 	// - `backup_interval_secs`: Takes effect within 15 minutes, without a restart. Backup health turns unhealthy when no scheduled backup has landed for twice this interval.
 	// - `chat_budget_chars`: Chat-block budget of the wake snapshot (resume_summary, and the estimate peek_resume_summary_size reports).

@@ -104,8 +104,6 @@ type settingsDTO struct {
 
 	HandoverPct              int `json:"handover_pct"`
 	NoticePct                int `json:"notice_pct"`
-	CodexCompactionThreshold int `json:"codex_compaction_threshold"`
-	CodexNoticeRound         int `json:"codex_notice_round"`
 	MonitoringRefreshSeconds int `json:"monitoring_refresh_seconds"`
 	OutsourceMaxParallel     int `json:"outsource_max_parallel"`
 	TaskDueSoonLeadMinutes   int `json:"task_due_soon_lead_minutes"`

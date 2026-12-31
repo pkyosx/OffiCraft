@@ -546,6 +546,8 @@ const EXPECTED: [Lang, string, Arg[], string | string[]][] = [
     ["zh", "monitorAutoCompactWindowHint", [1_234_567, 1_000_000], "記憶壓縮上限約 123 萬 token，預期 100 萬 token。"],
     ["en", "monitorAutoCompactWindowHint", [456_789, 1_000_000], "Memory compaction limit is about 457K tokens; expected 1M tokens."],
     ["en", "monitorAutoCompactWindowHint", [1_234_567, 1_000_000], "Memory compaction limit is about 1.2M tokens; expected 1M tokens."],
+    ["zh", "monitorContextLimit", [828_400], "上限 83 萬"],
+    ["en", "monitorContextLimit", [828_400], "limit 828K"],
     ["en", "chatInterAgentExpand", [0], "0 messages between agents · expand"],
     ["en", "chatInterAgentExpand", [1], "1 message between agents · expand"],
     ["en", "chatInterAgentExpand", [2], "2 messages between agents · expand"],

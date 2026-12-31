@@ -3938,7 +3938,6 @@ export interface paths {
          * Edit org-adjustable settings (owner/admin). Only the fields you send change; read current values with get_settings first. An invalid value is a 422 that states the rule and writes nothing.
          *
          *     PARAMETER NOTES. These notes add what the input schema and a 422 do not say about the parameters below.
-         *     - `codex_notice_round`, `codex_compaction_threshold`: The codex twins of notice_pct / handover_pct, counted in context-compaction rounds instead of %: notice round = soft notice; threshold = final round, where the handover fires.
          *     - `backup_retain`: Backup versions (not days) kept per pool; routine and pre-migration backups are separate pools, so 2 keeps up to 4 files. Older files are deleted from disk.
          *     - `backup_interval_secs`: Takes effect within 15 minutes, without a restart. Backup health turns unhealthy when no scheduled backup has landed for twice this interval.
          *     - `chat_budget_chars`: Chat-block budget of the wake snapshot (resume_summary, and the estimate peek_resume_summary_size reports).
@@ -5947,7 +5946,7 @@ export interface components {
         AgentContextIngestDTO: {
             /**
              * Auto Compact Window
-             * @description Optional: the auto-compact window, in tokens, that the session's context_pct is a percentage of. A positive integer; anything else is a 400. Claude members derive it from the status line and omit it when the percentage is too small to derive it from. Like compaction_count, an omitted value keeps the last one reported in this session.
+             * @description Optional: the auto-compact window, in tokens, that the session's context_pct is a percentage of. A positive integer; anything else is a 400. Claude members derive it from the status line and omit it when the percentage is too small to derive it from. Codex members send the usable window Codex reports, which is what the model allows and not what was asked for. Like compaction_count, an omitted value keeps the last one reported in this session.
              */
             auto_compact_window?: unknown;
             /**
@@ -9820,7 +9819,7 @@ export interface components {
             account: string;
             /**
              * Auto Compact Window
-             * @description The auto-compact window, in tokens, the session last reported: the denominator of context_pct. null before the first report, and for runtimes that do not report one (Codex).
+             * @description The auto-compact window, in tokens, the session last reported: the denominator of context_pct. null until the session reports one.
              */
             auto_compact_window?: number | null;
             /** Banked Cost */
@@ -12109,17 +12108,6 @@ export interface components {
              */
             chat_budget_chars: number;
             /**
-             * Codex Compaction Threshold
-             * @description Codex context-compaction threshold, 1 through 10.
-             * @default 3
-             */
-            codex_compaction_threshold: number;
-            /**
-             * Codex Notice Round
-             * @description The codex twin of notice_pct (T-a9d6): the compaction round at which the SOFT notice fires. A codex session hands over on compaction count, not on a percentage, so its pair is a pair of ROUNDS. Must be 1..10 and strictly below codex_compaction_threshold.
-             */
-            codex_notice_round: number;
-            /**
              * Developer Mode
              * @description Developer mode. Off (the default) locks every boot-context block served by the boot-doc routes — edits, resets and restores of them are refused with 409 — while the User additions block (global context) stays editable.
              * @default false
@@ -12353,8 +12341,7 @@ export interface components {
          *     `notice_pct` MUST be 1..89, and `notice_pct` MUST be strictly below
          *     `handover_pct` — the pair is checked against the POST-patch values, so either may
          *     be sent on its own, and a pair that would cross is a 422 rather than being
-         *     quietly reordered. `codex_notice_round` / `codex_compaction_threshold` are the
-         *     same pair on the codex axis (rounds, 1..10, notice strictly below threshold).
+         *     quietly reordered.
          *     Anything else is a 422. `outsource_max_parallel` MUST be -1..20 (-1 = 無限/unlimited — no global cap; 0 pauses outsource assignment).
          *     `updater_receive_beta` toggles whether the GitHub-release update check also
          *     admits prereleases; `updater_auto_update` toggles unattended background
@@ -12418,16 +12405,6 @@ export interface components {
              * @description The wake snapshot's chat block budget, in CHARACTERS (Unicode code points). Must be between 1000 and 13000. Unlike the `doc_cap_chars_*` knobs the floor is NOT the shipped default — this budget may be lowered as well as raised, because the chat block is repacked on every read rather than stored. The ceiling is pinned to how many messages the packer reads before packing and cannot be raised on its own.
              */
             chat_budget_chars?: number | null;
-            /**
-             * Codex Compaction Threshold
-             * @description Codex context-compaction threshold, 1 through 10.
-             */
-            codex_compaction_threshold?: number | null;
-            /**
-             * Codex Notice Round
-             * @description The codex SOFT-notice compaction round (T-a9d6). 1..10, and strictly below codex_compaction_threshold.
-             */
-            codex_notice_round?: number | null;
             /**
              * Developer Mode
              * @description Turn developer mode on/off.

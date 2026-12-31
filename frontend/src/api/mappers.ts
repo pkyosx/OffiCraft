@@ -1470,8 +1470,6 @@ export function toServerSettings(w: WireServerSettings): ServerSettingsView {
     agentTokenTtl: w.agent_token_ttl,
     handoverPct: w.handover_pct,
     noticePct: w.notice_pct,
-    codexNoticeRound: w.codex_notice_round,
-    codexCompactionThreshold: w.codex_compaction_threshold ?? 3,
     monitoringRefreshSeconds: w.monitoring_refresh_seconds ?? 5,
     // 120 is the server's shipped default (StoppingTimeoutSecs), the value an
     // install that never touched the knob runs on.

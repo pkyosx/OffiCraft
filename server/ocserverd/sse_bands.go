@@ -34,10 +34,6 @@ const (
 	// included), the notice point is recomputed as handover minus this lead on every
 	// load and never written back; once notice_pct is stored, that value wins.
 	handoverNoticeLeadPct = 10
-	// codexNoticeRoundPct: a codex session hands over on COMPACTION COUNT, so
-	// its notice is one round before the last, at 60% through that round
-	// (owner 2026-08-16).
-	codexNoticeRoundPct = 60
 )
 
 const (
@@ -81,22 +77,6 @@ func claudeNoticePct(handoverPct int) (int, bool) {
 		return 0, false
 	}
 	return at, true
-}
-
-// noticeRound is the owner's setting; <= 0 falls back to threshold-1 so a
-// config that predates it behaves as before.
-func codexNoticeDue(record map[string]any, pct *float64, noticeRound, codexThreshold int) bool {
-	if codexThreshold < 1 {
-		codexThreshold = defaultCodexCompactionThreshold
-	}
-	if noticeRound < 1 {
-		noticeRound = codexThreshold - 1
-	}
-	count, ok := record["compaction_count"].(int)
-	if !ok {
-		return false
-	}
-	return count == noticeRound && pct != nil && *pct >= codexNoticeRoundPct
 }
 
 // boot_ts is the SSE-connect boot anchor that the stale-pct guard and the
@@ -156,21 +136,13 @@ type contextHighSignal struct {
 // per SESSION is the caller's job: api_infra.go's handoverNoticeTick asks
 // handoverNoticeSettled first.
 func decideHandoverNotice(
-	agentID, runtime string, record map[string]any,
-	cfg SseContextHighConfig, codexNoticeRound, codexThreshold int,
-	notice func() string,
+	agentID string, record map[string]any,
+	cfg SseContextHighConfig, notice func() string,
 ) *contextHighSignal {
 	pct := actionableContextPct(record, cfg.StaleGuard)
-	switch {
-	case NormalizeRuntime(runtime) == RuntimeCodex:
-		if !codexNoticeDue(record, pct, codexNoticeRound, codexThreshold) {
-			return nil
-		}
-	default:
-		if cfg.HandoverPct <= 0 || cfg.NoticePct <= 0 ||
-			pct == nil || *pct < float64(cfg.NoticePct) {
-			return nil
-		}
+	if cfg.HandoverPct <= 0 || cfg.NoticePct <= 0 ||
+		pct == nil || *pct < float64(cfg.NoticePct) {
+		return nil
 	}
 	// A notice that could not be rendered keeps this tick QUIET: an empty
 	// reason would spend the session's one notice on a message that says

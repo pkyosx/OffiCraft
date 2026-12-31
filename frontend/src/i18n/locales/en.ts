@@ -2245,6 +2245,7 @@ export const en: Dict = {
     autoCompactWindowLead: "Memory compaction limit is about",
     autoCompactWindowMid: "tokens; expected",
     autoCompactWindowTail: "tokens.",
+    contextLimitLead: "limit",
     limitReached: "Limit reached",
     diskUsage: {
       column: "Disk",
@@ -2996,18 +2997,12 @@ export const en: Dict = {
     ttl24h: "24 hours",
     ttl7d: "7 days",
     ttl30d: "30 days",
-    notice: "Claude first notice",
+    notice: "First notice",
     noticeSub:
-      "When a Claude conversation reaches this length, the member is asked to wrap up and hand over on its own (must be below the final notice).",
-    handover: "Claude final call",
+      "When a conversation reaches this share of the length it can hold, the member is asked to wrap up and hand over on its own (must be below the final call).",
+    handover: "Final call",
     handoverSub:
       "At this length the work is handed over right away, and the member is stopped once the Accelerated stop time runs out (40–90%).",
-    codexNotice: "Codex first notice",
-    codexNoticeSub:
-      "Codex tidies a long conversation automatically; after this many tidy-ups the member is asked to wrap up and hand over on its own (must be below the final round).",
-    codexHandover: "Codex final round",
-    codexHandoverSub:
-      "After this many tidy-ups, the work automatically continues in a fresh conversation.",
     monitoringRefresh: "Monitoring refresh interval",
     monitoringRefreshSub:
       "When things keep changing, the fastest the monitoring screen updates, in seconds (1–60).",
@@ -3038,7 +3033,6 @@ export const en: Dict = {
     logKeepDaysSub:
       "OffiCraft's execution logs on the station and on every member machine start a new file each day; older files are kept this many days, then deleted (1–365 days).",
     logKeepDaysUnit: "days",
-    rounds: "rounds",
     // T-ae38 (split again by T-30f1): one cap became many. Deleting from these
     // documents costs wildly different amounts — a role definition is a
     // standing description, an insight doc is append-only judgement calls — so

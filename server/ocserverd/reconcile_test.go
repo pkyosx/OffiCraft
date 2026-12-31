@@ -697,18 +697,15 @@ func TestRuntimeCapabilityReady(t *testing.T) {
 }
 
 func TestShouldAutoRefocus(t *testing.T) {
-	t.Run("a claude session at or over the handover percentage is actionable, and one below it is not", func(t *testing.T) {
+	t.Run("a session at or over the handover percentage is actionable, and one below it is not", func(t *testing.T) {
 		cfg := defaultSseContextHigh()
 		for _, c := range []struct {
 			pct  float64
 			want bool
 		}{{49, false}, {50, true}, {55, true}, {100, true}} {
 			record := map[string]any{"context_pct": c.pct, "context_pct_ts": 100.0, "boot_ts": 50.0}
-			if got := shouldAutoRefocus(RuntimeClaude, record, cfg, 3); got != c.want {
+			if got := shouldAutoRefocus(record, cfg); got != c.want {
 				t.Fatalf("pct=%v: shouldAutoRefocus = %v, want %v", c.pct, got, c.want)
-			}
-			if got := shouldAutoRefocus("", record, cfg, 3); got != c.want {
-				t.Fatalf("pct=%v: an unset runtime must read as claude, got %v", c.pct, got)
 			}
 		}
 	})
@@ -722,45 +719,23 @@ func TestShouldAutoRefocus(t *testing.T) {
 			{"context_pct": 95.0, "context_pct_ts": 40.0, "boot_ts": 50.0},
 			{"context_pct_ts": 100.0, "boot_ts": 50.0},
 		} {
-			if shouldAutoRefocus(RuntimeClaude, record, cfg, 3) {
+			if shouldAutoRefocus(record, cfg) {
 				t.Fatalf("record %v must not be actionable", record)
 			}
 		}
 	})
 
-	t.Run("codex reads its compaction count against its own threshold, and a non-int count is not a reading at all", func(t *testing.T) {
-		cfg := defaultSseContextHigh()
-		if !shouldAutoRefocus(RuntimeCodex, map[string]any{"compaction_count": 3}, cfg, 3) {
-			t.Fatalf("a count at the threshold must be actionable")
-		}
-		if shouldAutoRefocus(RuntimeCodex, map[string]any{"compaction_count": 2}, cfg, 3) {
-			t.Fatalf("a count below the threshold must not be actionable")
-		}
-		if shouldAutoRefocus(RuntimeCodex, map[string]any{"compaction_count": 3.0}, cfg, 3) {
-			t.Fatalf("a float count is not the int this read accepts")
-		}
-		if shouldAutoRefocus(RuntimeCodex, nil, cfg, 3) {
-			t.Fatalf("no gauge must not be actionable")
-		}
-		if !shouldAutoRefocus(RuntimeCodex, map[string]any{"compaction_count": defaultCodexCompactionThreshold}, cfg, 0) {
-			t.Fatalf("a non-positive threshold must fall back to the default %d", defaultCodexCompactionThreshold)
-		}
-		high := map[string]any{"context_pct": 95.0, "context_pct_ts": 100.0, "boot_ts": 50.0}
-		if shouldAutoRefocus(RuntimeCodex, high, cfg, 3) {
-			t.Fatalf("codex must not read the fill gauge at all")
-		}
-	})
 }
 
 func TestShouldNoticeRefocus(t *testing.T) {
-	t.Run("a claude session at or over the notice percentage is due, below it is not, and the handover band is due too", func(t *testing.T) {
+	t.Run("a session at or over the notice percentage is due, below it is not, and the handover band is due too", func(t *testing.T) {
 		cfg := defaultSseContextHigh()
 		for _, c := range []struct {
 			pct  float64
 			want bool
 		}{{39, false}, {40, true}, {45, true}, {55, true}} {
 			record := map[string]any{"context_pct": c.pct, "context_pct_ts": 100.0, "boot_ts": 50.0}
-			if got := shouldNoticeRefocus(RuntimeClaude, record, cfg, 2, 3); got != c.want {
+			if got := shouldNoticeRefocus(record, cfg); got != c.want {
 				t.Fatalf("pct=%v: shouldNoticeRefocus = %v, want %v", c.pct, got, c.want)
 			}
 		}
@@ -771,31 +746,21 @@ func TestShouldNoticeRefocus(t *testing.T) {
 		for _, record := range []map[string]any{
 			nil, {"context_pct": 95.0}, {"context_pct": 95.0, "context_pct_ts": 40.0, "boot_ts": 50.0},
 		} {
-			if shouldNoticeRefocus(RuntimeClaude, record, cfg, 2, 3) {
+			if shouldNoticeRefocus(record, cfg) {
 				t.Fatalf("record %v must not be due", record)
 			}
 		}
 		off := cfg
 		off.NoticePct = 0
 		live := map[string]any{"context_pct": 95.0, "context_pct_ts": 100.0, "boot_ts": 50.0}
-		if shouldNoticeRefocus(RuntimeClaude, live, off, 2, 3) {
+		if shouldNoticeRefocus(live, off) {
 			t.Fatalf("a zero notice threshold disables the first band")
 		}
-		if !shouldNoticeRefocus(RuntimeClaude, live, cfg, 2, 3) {
+		if !shouldNoticeRefocus(live, cfg) {
 			t.Fatalf("the contrast case must be due")
 		}
 	})
 
-	t.Run("codex asks its own compaction-round predicate rather than the fill gauge", func(t *testing.T) {
-		cfg := defaultSseContextHigh()
-		high := map[string]any{"context_pct": 95.0, "context_pct_ts": 100.0, "boot_ts": 50.0}
-		if shouldNoticeRefocus(RuntimeCodex, high, cfg, 2, 3) {
-			t.Fatalf("a codex session must not be noticed off the fill gauge")
-		}
-		if shouldNoticeRefocus(RuntimeCodex, map[string]any{"compaction_count": 3}, cfg, 2, 3) {
-			t.Fatalf("a bare compaction count with no round progress is not the notice signal")
-		}
-	})
 }
 
 // reconcileTestUpObs is a desired-online observation for "kip".
@@ -3205,6 +3170,42 @@ func TestStampContextHighRecycle(t *testing.T) {
 		want.RefocusSince = 20000
 		want.RefocusOp = refocusOpContextNotice
 		reconcileTestWantRow(t, d, "warm", want)
+	})
+
+	t.Run("a codex session answers to the same two lines, and one first seen over the handover line goes straight to the accelerated wind-down", func(t *testing.T) {
+		for _, c := range []struct {
+			id               string
+			notice, handover int
+			pct              float64
+			wantOp           string
+		}{
+			{"codex-default-notice", 40, 50, 40, refocusOpContextNotice},
+			{"codex-default-handover", 40, 50, 50, refocusOpContextHigh},
+			{"codex-owner-notice", 50, 60, 50, refocusOpContextNotice},
+			{"codex-owner-handover", 50, 60, 60, refocusOpContextHigh},
+			{"codex-first-seen-at-80", 50, 60, 80, refocusOpContextHigh},
+		} {
+			api, d := reconcileTestServer(t)
+			api.ctxHigh.NoticePct, api.ctxHigh.HandoverPct = c.notice, c.handover
+			reconcileTestPut(t, d, Member{
+				ID: c.id, Name: c.id, Kind: KindStaff, RoleKey: "assistant", Runtime: RuntimeCodex,
+				DesiredState: DesiredStateOnline, DesiredMachineID: "m-box",
+			})
+			reconcileTestOnline(t, api, c.id, "m-box")
+			api.gauge.Set(c.id, map[string]any{
+				"context_pct": c.pct, "context_pct_ts": 19900.0, "boot_ts": 19000.0,
+				"compaction_count": 0, "auto_compact_window": 258400,
+			})
+			before := reconcileTestRow(t, d, c.id)
+			out := hubTestStderr(t, func() { api.stampContextHighRecycle([]Member{before}, 20000) })
+			if want := "[reconcile] recycle: auto-stamp refocus_since for " + c.id + " (codex, " + c.wantOp + ")\n"; out != want {
+				t.Fatalf("stderr = %q, want %q", out, want)
+			}
+			want := before
+			want.RefocusSince = 20000
+			want.RefocusOp = c.wantOp
+			reconcileTestWantRow(t, d, c.id, want)
+		}
 	})
 
 	t.Run("a notice epoch crossing the second line is promoted in place with a fresh deadline, keeping the close-out anchors", func(t *testing.T) {

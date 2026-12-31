@@ -177,8 +177,8 @@ When the member is stopped, clicking "Wake" starts it directly with the settings
 "Stop → Accelerated stop → Force stop" is one button:
 
 - "Stop" asks the member to wrap up normally and then stop, with no time limit. After you click it, the member starts wrapping up and the button changes to "Accelerated stop".
-- "Accelerated stop" gives the wrap-up a fixed deadline and tells the member. The number of seconds is "Accelerated stop deadline" in Settings › Advanced settings. When the member's memory used reaches "Claude first notice" (for Claude members, the memory-used percentage) or "Codex first notice" (for Codex members, the number of memory compactions), the system starts the wrap-up automatically, and the button also changes to "Accelerated stop".
-- Once the wrap-up has a deadline, the button changes to "Force stop". When memory used reaches "Claude final call" or "Codex final round", the wrap-up already has a deadline, so the button changes straight to "Force stop". Clicking it asks you to confirm: "skipping the graceful shutdown. Any unsaved work in progress is lost."
+- "Accelerated stop" gives the wrap-up a fixed deadline and tells the member. The number of seconds is "Accelerated stop deadline" in Settings › Advanced settings. When the member's memory used reaches "First notice", the system starts the wrap-up automatically, and the button also changes to "Accelerated stop".
+- Once the wrap-up has a deadline, the button changes to "Force stop". When memory used reaches "Final call", the wrap-up already has a deadline, so the button changes straight to "Force stop". Clicking it asks you to confirm: "skipping the graceful shutdown. Any unsaved work in progress is lost."
 - Right after the button changes stage, it cannot be clicked for a short time, so a double click does not jump straight to the next stage.
 
 **Activity status and warnings**
@@ -610,7 +610,8 @@ For how members retrieve secrets, see "How members fetch secrets" in [Architectu
 
 - Member, Machine, Account, Model, Memory used, est. $. Outsource members have an extra outsource badge.
 - The status dot is at the bottom right of each avatar, the same dot as in the Office member list, for members and outsource members alike. The line under the name shows the role (for outsource members, the task) and any sign-in warning.
-- An exclamation mark after Memory used means the member's memory compaction limit is more than 10% away from the expected 1 million tokens, so the percentage is measured against a different limit. Hover over it to see the limit.
+- An exclamation mark after Memory used means the Claude member's memory compaction limit is more than 10% away from the expected 1 million tokens, so the percentage is measured against a different limit. Hover over it to see the limit.
+- For Codex members, Memory used also shows the limit the percentage is measured against and the number of memory compactions. The limit depends on the model.
 
 For installing machines and signing in to Claude and Codex, see [Install, upgrade, and uninstall](install.md). For resolving warnings, see [Troubleshooting and FAQ](troubleshooting.md).
 

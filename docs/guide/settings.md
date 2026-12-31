@@ -177,11 +177,9 @@ Each field on the screen, from top to bottom:
 
 | Parameter | Purpose | Range | Default |
 | --- | --- | --- | --- |
-| Claude first notice | When a Claude member's memory reaches this share, Stop is sent asking it to wrap up and hand over | 1–89%, must be below the final call | 40% |
-| Claude final call | When memory reaches this share, the final call is sent and the handover happens automatically; after that the session is collected forcibly once the Accelerated stop deadline passes | 40–90% | 50% |
-| Codex first notice | After which memory compaction a Codex member is sent Stop | 1–10 rounds, must be below the final round | 1 less than the final round |
-| Codex final round | After this many memory compactions, the member refocuses automatically | 1–10 rounds | 3 rounds |
-| Accelerated stop deadline | How many seconds a member has to wrap up after Accelerated stop is pressed or the Claude final call is reached; the member is told this moment verbatim | 10–3600 seconds | 120 seconds |
+| First notice | When a member's memory reaches this share, Stop is sent asking it to wrap up and hand over | 1–89%, must be below the final call | 40% |
+| Final call | When memory reaches this share, the final call is sent and the handover happens automatically; after that the session is collected forcibly once the Accelerated stop deadline passes | 40–90% | 50% |
+| Accelerated stop deadline | How many seconds a member has to wrap up after Accelerated stop is pressed or the Final call is reached; the member is told this moment verbatim | 10–3600 seconds | 120 seconds |
 | Reassign handover timeout | After a reassignment, how long an outsource predecessor can go without updating the task before it is collected; every task update restarts the timer, and staff predecessors are not affected | 60–86400 seconds | 1800 seconds |
 | Login check interval | How often each machine checks again while Claude or Codex is signed in | 30–3600 seconds | 300 seconds |
 | Logged-out recheck interval | How often each machine checks again while Claude or Codex is signed out or the check failed | 30–3600 seconds | 30 seconds |
@@ -203,7 +201,7 @@ Each field on the screen, from top to bottom:
 | Backup interval | How often the database is backed up automatically. A shorter interval means more disk writes, and the backups kept reach less far back. If no scheduled backup lands for twice the interval, Backup health shows a problem. A change takes effect within 15 minutes | 1 hour–7 days | 1 day |
 | Developer mode | While off, every document in Global context except User language and User additions is locked and nobody can change it; once on, you can edit them, sync them back to their default content, or restore earlier versions. User language and User additions are always editable. The member details show the Initial prompt and Resume summary cards only while it is on | On / Off | Off |
 
-**Handover thresholds**: when a member's memory reaches the threshold, it first wraps up and leaves a handover, then the server starts a new session to carry on. Lower thresholds mean more frequent handovers; higher ones let each round run longer. Claude members only look at the two percentage fields, and Codex members only look at the two memory-compaction fields; setting the wrong pair gives no warning at all. "Refocus" in member details makes the member hand over once immediately.
+**Handover thresholds**: when a member's memory reaches the threshold, it first wraps up and leaves a handover, then the server starts a new session to carry on. Lower thresholds mean more frequent handovers; higher ones let each round run longer. The same two percentages apply to Claude and Codex members. They are a share of the session's own memory limit: 1 million tokens for Claude members, and the most the model allows for Codex members, about 830,000 tokens for most models. A model with a smaller limit hands over after a shorter conversation; the Monitor page shows each Codex member's limit. Codex versions below 0.122.0 keep their own, smaller limit. "Refocus" in member details makes the member hand over once immediately.
 
 **Character limits**: lowering any character limit never truncates or deletes content that is already saved.
 

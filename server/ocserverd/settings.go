@@ -76,8 +76,6 @@ const (
 	settingCtxHandoverPct           = "ctx.handover_pct"
 	settingCtxMinBootSecs           = "ctx.min_boot_secs"
 	settingCtxStaleGuard            = "ctx.stale_guard"
-	settingCodexCompactionThreshold = "codex.compaction_threshold"
-	settingCodexNoticeRound         = "codex.notice_round"
 	settingMonitoringRefreshSeconds = "monitoring.refresh_seconds"
 	settingDiskUsageIntervalSecs    = "monitoring.disk_usage_interval_secs"
 	settingLogKeepDays              = "monitoring.log_keep_days"
@@ -212,7 +210,6 @@ var displayLanguageAllowed = map[string]bool{"zh": true, "en": true}
 
 const defaultOutsourceMaxParallel = 3
 const defaultTaskDueSoonLeadMinutes = 24 * 60
-const defaultCodexCompactionThreshold = 3
 const defaultMonitoringRefreshSeconds = 5
 
 // The floor is 10 s: a single-digit grace is indistinguishable from force-stop
@@ -296,8 +293,6 @@ type authSettings struct {
 	ownerTokenTTL                    int64
 	agentTokenTTL                    int64
 	ctxHigh                          SseContextHighConfig
-	codexCompactionThreshold         int // the FINAL round (handover)
-	codexNoticeRound                 int // the FIRST, soft notice round
 	monitoringRefreshSeconds         int
 	acceleratedGraceSecs             int
 	wardenCredLifetimeSecs           int
@@ -516,7 +511,6 @@ func loadAuthSettings(d *DAL, cfg Config, logf func(string)) (authSettings, erro
 		ownerTokenTTL:                   defaultOwnerTokenTTL,
 		agentTokenTTL:                   defaultAgentTokenTTL,
 		ctxHigh:                         cfg.SseContextHigh,
-		codexCompactionThreshold:        defaultCodexCompactionThreshold,
 		monitoringRefreshSeconds:        defaultMonitoringRefreshSeconds,
 		acceleratedGraceSecs:            acceleratedGraceSecsDefault,
 		wardenCredLifetimeSecs:          wardenCredLifetimeSecsDefault,
@@ -668,25 +662,6 @@ func loadAuthSettings(d *DAL, cfg Config, logf func(string)) (authSettings, erro
 	}
 	if err := applyCtxOverrides(d, &out.ctxHigh); err != nil {
 		return out, err
-	}
-	if v, err := d.GetSetting(settingCodexCompactionThreshold); err != nil {
-		return out, err
-	} else if v != nil {
-		n, err := strconv.Atoi(*v)
-		if err != nil || n < 1 || n > 10 {
-			return out, fmt.Errorf("settings %s: must be 1..10: %q", settingCodexCompactionThreshold, *v)
-		}
-		out.codexCompactionThreshold = n
-	}
-	out.codexNoticeRound = out.codexCompactionThreshold - 1
-	if v, err := d.GetSetting(settingCodexNoticeRound); err != nil {
-		return out, err
-	} else if v != nil {
-		n, err := strconv.Atoi(*v)
-		if err != nil || n < 1 || n > 10 {
-			return out, fmt.Errorf("settings %s: must be 1..10: %q", settingCodexNoticeRound, *v)
-		}
-		out.codexNoticeRound = n
 	}
 	if v, err := d.GetSetting(settingMonitoringRefreshSeconds); err != nil {
 		return out, err

@@ -626,8 +626,7 @@ epoch 再當場砍，**沒有重生**，所以存下的新值要等之後某一�
 
 | 參數 | key |
 |---|---|
-| Claude 第一次通知 / Claude 最後通牒 | `notice` / `handover` |
-| Codex 第一次通知 / Codex 最後通牒回合 | `codexNotice` / `codexHandover` |
+| 第一次通知 / 最後通牒 | `notice` / `handover` |
 | 加速停止秒數 | `acceleratedGrace` |
 | 轉派交接逾時秒數 | `reassignHandoverTimeout` |
 | 登入檢查間隔 | `runtimeLoginCheckInterval` |

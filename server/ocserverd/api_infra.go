@@ -197,14 +197,6 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 	}
 	flusher.Flush()
 
-	connRuntime := ""
-	if memberID != "" {
-		if m, err := s.dal.GetMember(memberID); err == nil && m != nil {
-			connRuntime = m.Runtime
-		} else if worker, err := s.dal.GetOutsourceWorker(memberID); err == nil && worker != nil {
-			connRuntime = worker.Runtime
-		}
-	}
 	lastTokenExpiryReminder := int64(0)
 	nextTokenExpiryCheck := int64(0)
 
@@ -267,7 +259,7 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 		}
 		if memberID != "" {
 			if frame, ok := s.handoverNoticeTick(
-				memberID, connRuntime, noticeText); ok {
+				memberID, noticeText); ok {
 				if !write(frame) {
 					return
 				}
@@ -547,8 +539,6 @@ func (s *apiServer) clearSessionBootTS(id string) {
 func (s *apiServer) clearSessionState(id string) {
 	if entry := s.gauge.Get(id); entry != nil {
 		delete(entry, "boot_ts")
-		// A Codex compaction count carried over a refocus would immediately recycle
-		// the fresh replacement session.
 		delete(entry, "compaction_count")
 		delete(entry, "auto_compact_window")
 		// Both halves of the context report too: actionableContextPct (the gate) ignores
@@ -1247,7 +1237,7 @@ func (s *apiServer) HandleMcpApiMcpPost(w http.ResponseWriter, r *http.Request) 
 // durable document. Reversed, nothing on the wire changes but a spent session
 // pays ~374µs per tick instead of ~246ns.
 func (s *apiServer) handoverNoticeTick(
-	memberID, connRuntime string, notice func() string,
+	memberID string, notice func() string,
 ) ([]byte, bool) {
 	record := s.gauge.Get(memberID)
 	if s.handoverNoticeSettled(memberID, record) {
@@ -1262,9 +1252,7 @@ func (s *apiServer) handoverNoticeTick(
 		return nil, false
 	}
 	signal := decideHandoverNotice(
-		memberID, connRuntime, record,
-		s.ctxHighConfig(), s.codexNoticeRoundSetting(), s.codexCompactionThreshold,
-		notice)
+		memberID, record, s.ctxHighConfig(), notice)
 	if signal == nil {
 		return nil, false
 	}

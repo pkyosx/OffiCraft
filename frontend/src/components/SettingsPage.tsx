@@ -1497,9 +1497,7 @@ function ServerParams({
   // The % field is a free-text draft until blur/Enter — committing on every
   // keystroke would PATCH the server mid-typing ("5" on the way to "50").
   const [handoverDraft, setHandoverDraft] = useState<string | null>(null);
-  const [codexHandoverDraft, setCodexHandoverDraft] = useState<string | null>(null);
   const [noticeDraft, setNoticeDraft] = useState<string | null>(null);
-  const [codexNoticeDraft, setCodexNoticeDraft] = useState<string | null>(null);
   const [monitoringRefreshDraft, setMonitoringRefreshDraft] = useState<string | null>(null);
   const [acceleratedGraceDraft, setAcceleratedGraceDraft] = useState<string | null>(null);
   const [reassignHandoverTimeoutDraft, setReassignHandoverTimeoutDraft] = useState<string | null>(null);
@@ -1566,28 +1564,6 @@ function ServerParams({
     }
     setNoticeDraft(null);
     if (n !== settings.noticePct) void onSave({ noticePct: n });
-  }
-
-  function commitCodexNotice() {
-    if (!settings || codexNoticeDraft === null) return;
-    const n = Number(codexNoticeDraft);
-    if (!Number.isInteger(n) || n < 1 || n > 10 || n >= settings.codexCompactionThreshold) {
-      setRangeError(true);
-      setCodexNoticeDraft(null);
-      return;
-    }
-    setCodexNoticeDraft(null);
-    if (n !== settings.codexNoticeRound) void onSave({ codexNoticeRound: n });
-  }
-
-  function commitCodexHandover() {
-    if (!settings || codexHandoverDraft === null) return;
-    const n = Number(codexHandoverDraft);
-    if (!Number.isInteger(n) || n < 1 || n > 10 || n <= settings.codexNoticeRound) {
-      setRangeError(true); setCodexHandoverDraft(null); return;
-    }
-    setCodexHandoverDraft(null);
-    if (n !== settings.codexCompactionThreshold) void onSave({ codexCompactionThreshold: n });
   }
 
   // 加速停止 的秒數 (T-ed79). ONE key for both clocked causes — the second
@@ -1963,52 +1939,6 @@ function ServerParams({
                   }}
                 />
                 <span className="param-pct__sign">%</span>
-              </div>
-            </div>
-
-            <div className="param-row">
-              <div className="param-row__body">
-                <label className="param-row__name" htmlFor="param-codex-notice">
-                  <TitleWithInfo title={t.settings.codexNotice} hint={t.settings.codexNoticeSub} />
-                </label>
-              </div>
-              <div className="param-pct">
-                <input
-                  id="param-codex-notice"
-                  className="param-input"
-                  type="number"
-                  min={1}
-                  max={10}
-                  aria-label={t.settings.codexNotice}
-                  value={codexNoticeDraft ?? String(settings.codexNoticeRound)}
-                  onChange={(e) => { setRangeError(false); onClearSaveError(); setCodexNoticeDraft(e.target.value); }}
-                  onBlur={commitCodexNotice}
-                  onKeyDown={(e) => { if (e.key === "Enter") commitCodexNotice(); }}
-                />
-                <span className="param-pct__sign">{t.settings.rounds}</span>
-              </div>
-            </div>
-
-            <div className="param-row">
-              <div className="param-row__body">
-                <div className="param-row__name">
-                  <TitleWithInfo title={t.settings.codexHandover} hint={t.settings.codexHandoverSub} />
-                </div>
-              </div>
-              <div className="param-pct">
-                <input
-                  id="param-codex-handover"
-                  className="param-input"
-                  type="number"
-                  min={1}
-                  max={10}
-                  aria-label={t.settings.codexHandover}
-                  value={codexHandoverDraft ?? String(settings.codexCompactionThreshold)}
-                  onChange={(e) => { setRangeError(false); onClearSaveError(); setCodexHandoverDraft(e.target.value); }}
-                  onBlur={commitCodexHandover}
-                  onKeyDown={(e) => { if (e.key === "Enter") commitCodexHandover(); }}
-                />
-                <span className="param-pct__sign">{t.settings.rounds}</span>
               </div>
             </div>
 
