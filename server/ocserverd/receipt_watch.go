@@ -48,7 +48,9 @@ const receiptDeadlineSecs = 90.0
 //   - Claude only, when the first launch never ran the mod, ONE restart before
 //     that give-up (retryNotifyMod, cli/ocwarden/notifymod_retry.go): a capture
 //     of the first pane (4s), its teardown (5s of sweep, as above) and a second
-//     wait of the same 30s + 17s.
+//     wait of the same 30s + 17s;
+//   - only when the start failed, asking tmux whether the session exists before
+//     its env file is removed: subprocessBudget 5s + subprocessWaitDelay 2s.
 //
 // After those, commandReportTimeout 5s, plus up to one 30s lifecycle cadence
 // before the deadline is read.

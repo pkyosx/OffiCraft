@@ -893,9 +893,14 @@ func (d SpawnDeps) start(p StartParams) (outcome SpawnOutcome) {
 	}
 	pairs := mergeAgentEnv(interactive, fileEnv)
 	// The launch line deletes the render as it reads it, so the one restart needs
-	// it written again.
+	// it written again. A write that failed partway (a full disk) is removed: a
+	// shell that sources half a line can stop there and take the member with it.
 	writeEnvRender := func() error {
-		return d.WriteFile(renderPath, renderAgentEnvFile(pairs), 0o600)
+		err := d.WriteFile(renderPath, renderAgentEnvFile(pairs), 0o600)
+		if err != nil {
+			_ = d.Remove(renderPath)
+		}
+		return err
 	}
 	if len(pairs) > 0 {
 		if err := writeEnvRender(); err != nil {

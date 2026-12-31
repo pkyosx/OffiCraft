@@ -2771,3 +2771,172 @@ func TestClaudeChildEnvPrologue(t *testing.T) {
 		}
 	})
 }
+
+// envLaunches runs the environment part of every member launch line in a real
+// shell, against real files, and records what each launch read.
+type envLaunches struct {
+	h      *spawnHarness
+	render string
+	// found and left tell whether the file was there before and after each launch.
+	found []bool
+	read  []string
+	left  []bool
+	// launches counts new-session calls, read or not.
+	launches int
+	// failAt is the launch (from 1) whose tmux call fails, so its line does not
+	// run during the start.
+	failAt int
+	// late runs that line, as tmux does when it opens the session after the call
+	// timed out; hasSession is what tmux says about the session until then.
+	late       func()
+	hasSession wardenRun
+}
+
+func newEnvLaunches(t *testing.T) (*envLaunches, SpawnDeps) {
+	t.Helper()
+	home := t.TempDir()
+	workdir := filepath.Join(home, "m1")
+	envFile := filepath.Join(t.TempDir(), "env")
+	if err := os.WriteFile(envFile, []byte("FROM_ENV_FILE=still-here\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := newSpawnHarness()
+	h.present = map[string]bool{filepath.Join(workdir, ".officraft-mod-loaded"): true}
+	l := &envLaunches{h: h, render: filepath.Join(workdir, ".oc-env")}
+	d := h.deps()
+	d.Home, d.EnvFile = home, envFile
+	d.WriteFile, d.MkdirAll, d.Remove = osWriteFile, os.MkdirAll, os.Remove
+	d.Runner = funcRunner(func(name string, args ...string) (string, error) {
+		if l.late != nil && slices.Contains(args, "has-session") {
+			return l.hasSession.out, l.hasSession.err
+		}
+		out, err := h.runner.Run(name, args...)
+		if !slices.Contains(args, "new-session") {
+			return out, err
+		}
+		l.launches++
+		line := args[len(args)-1]
+		launch := func() {
+			_, foundErr := os.Lstat(l.render)
+			l.found = append(l.found, foundErr == nil)
+			script := line[:strings.Index(line, "; exec ")] + `; printf %s "$FROM_ENV_FILE"`
+			got, err := exec.Command("/bin/sh", "-c", script).Output()
+			if err != nil {
+				t.Fatalf("running the launch line's environment: %v", err)
+			}
+			_, statErr := os.Lstat(l.render)
+			l.read, l.left = append(l.read, string(got)), append(l.left, statErr == nil)
+		}
+		if l.launches == l.failAt {
+			l.late = launch
+			return "", errors.New("server exited unexpectedly")
+		}
+		launch()
+		return "", nil
+	})
+	return l, d
+}
+
+func TestMemberEnvRenderIsReadOnce(t *testing.T) {
+	for _, runtimeName := range []string{"claude", "codex"} {
+		t.Run("a "+runtimeName+" member gets its env and the file is gone", func(t *testing.T) {
+			l, d := newEnvLaunches(t)
+			d.CodexBin, d.WardenBin = "/usr/local/bin/codex", "/usr/local/bin/ocwarden"
+			p := startParamsM1()
+			p.Runtime = runtimeName
+			if got := d.start(p); !got.OK {
+				t.Fatalf("outcome = %+v, want OK", got)
+			}
+			if want := []string{"still-here"}; !reflect.DeepEqual(l.read, want) {
+				t.Errorf("launches read %q, want %q", l.read, want)
+			}
+			if want := []bool{false}; !reflect.DeepEqual(l.left, want) {
+				t.Errorf("file left behind after each launch = %v, want %v", l.left, want)
+			}
+		})
+	}
+
+	t.Run("the one restart after a mod that did not load gets the env too", func(t *testing.T) {
+		l, d := newEnvLaunches(t)
+		l.h.present = map[string]bool{}
+		l.h.presentAt = map[string]time.Duration{filepath.Join(d.Home, "m1", ".officraft-mod-loaded"): 31 * time.Second}
+		if got := d.start(startParamsM1()); !got.OK {
+			t.Fatalf("outcome = %+v, want OK", got)
+		}
+		if want := []string{"still-here", "still-here"}; !reflect.DeepEqual(l.read, want) {
+			t.Errorf("launches read %q, want %q", l.read, want)
+		}
+		if want := []bool{false, false}; !reflect.DeepEqual(l.left, want) {
+			t.Errorf("file left behind after each launch = %v, want %v", l.left, want)
+		}
+	})
+
+	t.Run("when the env cannot be written again, the member restarts without it and never reads the partial file", func(t *testing.T) {
+		l, d := newEnvLaunches(t)
+		l.h.present = map[string]bool{}
+		l.h.presentAt = map[string]time.Duration{filepath.Join(d.Home, "m1", ".officraft-mod-loaded"): 31 * time.Second}
+		writes := 0
+		d.WriteFile = func(path, content string, mode os.FileMode) error {
+			if path != l.render {
+				return osWriteFile(path, content, mode)
+			}
+			if writes++; writes == 1 {
+				return osWriteFile(path, content, mode)
+			}
+			if err := osWriteFile(path, "export FROM_ENV_FILE='hal", mode); err != nil {
+				t.Fatal(err)
+			}
+			return errors.New("no space left on device")
+		}
+		if got := d.start(startParamsM1()); !got.OK {
+			t.Fatalf("outcome = %+v, want OK", got)
+		}
+		if want := []string{"still-here", ""}; !reflect.DeepEqual(l.read, want) {
+			t.Errorf("launches read %q, want %q", l.read, want)
+		}
+		if want := []bool{true, false}; !reflect.DeepEqual(l.found, want) {
+			t.Errorf("file there before each launch = %v, want %v", l.found, want)
+		}
+	})
+
+	for _, tc := range []struct {
+		name   string
+		failAt int
+	}{{"the first launch", 1}, {"the restart", 2}} {
+		failedStart := func(t *testing.T, hasSession wardenRun) *envLaunches {
+			t.Helper()
+			l, d := newEnvLaunches(t)
+			l.h.present, l.failAt, l.hasSession = map[string]bool{}, tc.failAt, hasSession
+			if got := d.start(startParamsM1()); got.OK {
+				t.Fatalf("outcome = %+v, want a failed start", got)
+			}
+			if l.launches != tc.failAt {
+				t.Fatalf("launches = %d, want %d", l.launches, tc.failAt)
+			}
+			return l
+		}
+
+		t.Run("when tmux refuses "+tc.name+" and has no session, the file is removed", func(t *testing.T) {
+			l := failedStart(t, wardenRun{err: errors.New("can't find session: member-m1")})
+			if _, err := os.Lstat(l.render); !os.IsNotExist(err) {
+				t.Errorf("env file after the failed start: %v, want it gone", err)
+			}
+		})
+
+		for name, hasSession := range map[string]wardenRun{
+			"tmux has the session":    {},
+			"tmux still does not say": {err: errors.New("timed out")},
+		} {
+			t.Run("when the tmux call for "+tc.name+" times out and "+name+", a session that opens later still gets the env", func(t *testing.T) {
+				l := failedStart(t, hasSession)
+				l.late()
+				if got := l.read[len(l.read)-1]; got != "still-here" {
+					t.Errorf("the late launch read %q, want %q", got, "still-here")
+				}
+				if l.left[len(l.left)-1] {
+					t.Error("the late launch left the file behind")
+				}
+			})
+		}
+	}
+}
