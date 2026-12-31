@@ -74,7 +74,7 @@ func TestBandFor(t *testing.T) {
 	}
 }
 
-func TestClaudeNoticePct(t *testing.T) {
+func TestNoticePctBelowHandover(t *testing.T) {
 	for _, tc := range []struct {
 		handover int
 		wantAt   int
@@ -86,9 +86,9 @@ func TestClaudeNoticePct(t *testing.T) {
 		{handover: 11, wantAt: 1, wantOK: true},
 		{handover: 65, wantAt: 55, wantOK: true},
 	} {
-		gotAt, gotOK := claudeNoticePct(tc.handover)
+		gotAt, gotOK := noticePctBelowHandover(tc.handover)
 		if gotAt != tc.wantAt || gotOK != tc.wantOK {
-			t.Fatalf("claudeNoticePct(%d) = %d, %v; want %d, %v", tc.handover, gotAt, gotOK, tc.wantAt, tc.wantOK)
+			t.Fatalf("noticePctBelowHandover(%d) = %d, %v; want %d, %v", tc.handover, gotAt, gotOK, tc.wantAt, tc.wantOK)
 		}
 	}
 }

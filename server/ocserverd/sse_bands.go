@@ -64,11 +64,11 @@ func bandFor(pct *float64, handoverPct int) string {
 	return levelNone
 }
 
-// claudeNoticePct is NOT part of the live decision (the notice point is an
+// noticePctBelowHandover is NOT part of the live decision (the notice point is an
 // owner setting now). Its one caller is the upgrade path (settings.go), which
 // fills notice_pct for installs that predate the pair. Do not wire it back
 // into the band.
-func claudeNoticePct(handoverPct int) (int, bool) {
+func noticePctBelowHandover(handoverPct int) (int, bool) {
 	if handoverPct <= 0 {
 		return 0, false
 	}

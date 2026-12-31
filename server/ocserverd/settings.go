@@ -1331,7 +1331,7 @@ func applyCtxOverrides(d *DAL, c *SseContextHighConfig) error {
 		return err
 	}
 	if stored == nil {
-		if at, ok := claudeNoticePct(c.HandoverPct); ok {
+		if at, ok := noticePctBelowHandover(c.HandoverPct); ok {
 			c.NoticePct = at
 		}
 	} else {
