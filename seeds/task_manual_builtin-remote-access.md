@@ -88,7 +88,7 @@ The following situations need special attention:
 - **cloudflared**: `trycloudflare.com` is a temporary URL and is not listed as reusable forwarding. When judging whether cloudflared serves other URLs and whether it runs automatically at boot, you must check the actual startup configuration; do not judge by whether `cloudflared service install` was ever run.
 - **Tailscale**: the URL looks the same either way, so check whether it is Funnel (public) or private forwarding (only devices in the user's own Tailscale network), and which port it uses. On macOS the `tailscale` command is not on PATH; when the Tailscale app is not open, the command keeps waiting — it neither exits nor shows an error.
 
-You must not shut down or overwrite existing forwarding to reconfigure. Existing forwarding may still be used by other machines or services; disable it only after the new connection method is verified and any necessary migration is done. The one exception is switching the console's own Tailscale forwarding on port 443 between private forwarding and Funnel, after the user chooses that in step 2.4; see "Tailscale" in step 3.
+You must not shut down or overwrite existing forwarding to reconfigure. Existing forwarding may still be used by other machines or services; disable it only after the new connection method is verified and any necessary migration is done. The one exception is replacing the console's own Tailscale forwarding on port 443, after the user chooses that in step 2.4; see "Tailscale" in step 3.
 
 ### 2.3 Confirm other machines
 
@@ -149,7 +149,7 @@ If new forwarding needs to be set up:
 
 For operations that need administrator privileges or an account login, open an action reply card per the rules above, and continue after the user performs them.
 
-When setting up new forwarding, existing forwarding must stay running. You must not disable existing forwarding to create the new setup. The only exception is the switch on port 443 described under "Tailscale" below.
+When setting up new forwarding, existing forwarding must stay running. You must not disable existing forwarding to create the new setup. The only exception is the replacement on port 443 described under "Tailscale" below.
 
 ### cloudflared
 
@@ -168,7 +168,7 @@ If `tailscale serve` or `tailscale funnel` prints a link for enabling HTTPS cert
 
 Tailscale forwarding gets an `https://<machine name>.<tailnet name>.ts.net` URL only when HTTPS certificates are enabled for the Tailscale account. If they are not enabled, open an action reply card asking the user to enable HTTPS certificates in the Tailscale admin console, then set up the forwarding again. Do not use `tailscale serve --http`, and do not fall back to an `http://` address or the machine's Tailscale IP address.
 
-If the console is already on port 443 with the other kind of Tailscale forwarding, the command for the kind the user chose replaces it, and the URL stays the same. This is the only case where you may change existing forwarding before the new one is verified, and only when port 443 serves nothing but the console.
+If port 443 already has the console's own Tailscale forwarding, the command for the kind the user chose replaces it, and the URL stays the same. That includes forwarding that points to an old console port, as long as no other program listens on that old port now; it still counts as the console's. This is the only case where you may change existing forwarding before the new one is verified, and only when port 443 serves nothing but the console.
 
 ### Tailscale Funnel
 
@@ -266,7 +266,7 @@ If the old forwarding is on Tailscale, first run `tailscale serve status` to see
 
 After finishing, confirm:
 
-- The old URL can no longer connect. When switching between Tailscale private forwarding and Funnel on port 443, the URL stays the same and there is nothing to disable on port 443; instead confirm with `tailscale serve status` that port 443 is on the kind the user chose.
+- The old URL can no longer connect. When the console's own Tailscale forwarding on port 443 was replaced, the URL stays the same and there is nothing to disable on port 443; instead confirm with `tailscale serve status` that port 443 is on the kind the user chose.
 - The new URL can still log in normally.
 - Other studio machines remain online.
 
