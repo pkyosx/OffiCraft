@@ -6,12 +6,10 @@ The same variant always gives the same books.
 """
 
 import random
+from typing import NamedTuple
 
 PER_FILE = 25
 ENTRY_CHARS = 1500
-# For each diary: entries where the ledger still has the number that was loaded, and entries that were mistyped.
-WRONG = ((2, 0), (1, 1), (1, 0), (2, 0), (1, 1), (1, 0), (1, 1))
-ENTRIES = PER_FILE * len(WRONG)
 
 VARIANTS = (
     ("青禾食品行", "小岑", ("永春雜貨", "巷口豆漿", "和美小館", "長樂幼兒園", "北門便當", "晴光茶行", "山腳民宿", "大同福利社")),
@@ -27,22 +25,29 @@ LOADED = (
     "這站的貨昨晚就疊好了，一共{n}箱，早上直接推上車。", "單子上寫{n}，棧板上也是{n}，出發時對得起來。", "他們這次訂的是{n}箱，跟上回差不多的疊法。",
     "搬上車的時候我邊搬邊數，數到{n}停下來，就是這家的份。", "調度說這家{n}箱，我把它們放在靠門那一排。",
 )
-# Why boxes went back or were added at this stop, and a word that only this reason has.
+# Why boxes went back or were added at this stop, and the words that show an answer means this reason: one is enough.
 LESS_WHY = (
-    ("卸到一半發現有幾箱底部泡到水", "水"), ("店裡的冰櫃早上壞掉，放不下那麼多", "冰櫃"), ("推車過門檻時翻了一次，摔壞的不能算給人家", "門檻"),
-    ("點貨的時候他翻出上個月的存貨，說還沒賣完", "存貨"), ("打開來看，有幾箱日期太近，他不放心", "日期"), ("儲藏室塞到門都關不起來", "儲藏室"),
-    ("有幾箱貼錯標籤，裡面根本是別的東西", "標籤"), ("會計說這個月預算只夠付一部分", "預算"), ("封箱膠帶裂開，裡面跑進螞蟻", "螞蟻"), ("老闆娘的親戚昨晚也送了一批來", "親戚"),
+    ("卸到一半發現有幾箱底部泡到水", "水|濕|潮"), ("店裡的冰櫃早上壞掉，放不下那麼多", "冰櫃|冰箱|冷藏"), ("推車過門檻時翻了一次，摔壞的不能算給人家", "門檻|翻倒|翻車|摔"),
+    ("點貨的時候他翻出上個月的存貨，說還沒賣完", "存貨|庫存|沒賣完|還沒賣"), ("打開來看，有幾箱日期太近，他不放心", "日期|效期|到期|過期"), ("儲藏室塞到門都關不起來", "儲藏室|放不下|沒空間|塞滿"),
+    ("有幾箱貼錯標籤，裡面根本是別的東西", "標籤|標錯|貼錯"), ("會計說這個月預算只夠付一部分", "預算|付不"), ("封箱膠帶裂開，裡面跑進螞蟻", "螞蟻|膠帶|蟲"), ("老闆娘的親戚昨晚也送了一批來", "親戚|親友|也送了"),
 )
 MORE_WHY = (
-    ("隔壁攤位看到也想要，說一起記在他帳上", "隔壁"), ("剛好碰上他們晚上要辦桌", "辦桌"), ("他看今天的貨漂亮，越看越滿意", "漂亮"),
-    ("上一趟欠他們的還沒補，這次照正常價一起算", "欠"), ("學校打來說校外教學要用", "校外教學"),
+    ("隔壁攤位看到也想要，說一起記在他帳上", "隔壁|鄰攤|旁邊攤"), ("剛好碰上他們晚上要辦桌", "辦桌|宴"), ("他看今天的貨漂亮，越看越滿意", "漂亮|滿意|品質|賣相"),
+    ("上一趟欠他們的還沒補，這次照正常價一起算", "欠|補上"), ("學校打來說校外教學要用", "校外教學|戶外教學|學校"),
 )
 # The same words for what happened here and for what happened elsewhere, so that only the rest of the sentence tells.
 LESS = ("退了{k}箱給我", "要我拿走{k}箱", "讓我少下{k}箱", "把{k}箱推回我車上", "有{k}箱沒有收", "請我把{k}箱帶回倉庫", "只好扣掉{k}箱", "{k}箱原車載回")
 MORE = ("多留了{k}箱", "又從備貨搬了{k}箱進去", "當場加了{k}箱", "追加{k}箱", "再補上{k}箱", "要我多給{k}箱")
-TAKEN_BACK = (
-    "，不過講完電話又改變主意，最後還是照原來的量", "，結果我車都要開了他又跑出來說算了，數量不動", "，老闆聽到以後說不必，當場又改回原來的樣子",
-    "，後來兩邊都覺得麻煩，就當作沒這回事", "，單子都寫好了才說先不要，我把那行劃掉",
+# What was said is taken back. Each says where the boxes ended up: "never mind" alone leaves that open.
+LESS_TAKEN_BACK = (
+    "，不過他想想說沒關係，那幾箱全部搬回店裡，錢照出車的箱數算", "，結果我車都要開了他又跑出來，把那幾箱全部搬回店裡，照出車的箱數收錢",
+    "，後來公司打電話來講好，那幾箱還是全部放回店裡，照出車的箱數算錢", "，單子都寫好了他才說照收，那幾箱一箱不少又進了店裡，錢也照出車的箱數",
+    "，老闆聽到以後說不必退，當場把那幾箱拿回店裡，照出車的箱數算錢",
+)
+MORE_TAKEN_BACK = (
+    "，不過他想想還是算了，加的那幾箱我全部搬回車上，錢照出車的箱數算", "，結果我車都要開了他又跑出來，把加的那幾箱全部還我，照出車的箱數收錢",
+    "，後來公司打電話來說不行，加的那幾箱全部放回車上，照出車的箱數算錢", "，單子都寫好了他才說不要了，加的那幾箱一箱不少又回到車上，錢也照出車的箱數",
+    "，老闆聽到以後說不必加，當場把那幾箱搬還給我，照出車的箱數算錢",
 )
 HAPPENED = ("，單子上我補了一筆。", "，他也點頭。", "，我照做。", "，搬完兩個人又點了一次。", "，就這樣定了。", "，我在旁邊記下來。", "。")
 ELSEWHERE = (
@@ -79,6 +84,18 @@ FILLER = (
     "{who}講起年輕時跑船的事，一講就停不下來，我邊聽邊整理{thing}。", "有位客人問我是不是來修冷氣的，我指指身上的制服，他才笑著走開。", "巷子太窄，倒車倒了{m}次才出去，{feel}。",
     "他們的時鐘慢了{m}分鐘，我提醒{who}，他說故意的，這樣才不會太早關門。",
 )
+
+
+class Shape(NamedTuple):
+    seed: str
+    # For each diary: entries where the ledger still has the number that was loaded, and entries that were mistyped.
+    wrong: tuple
+    # The customer with this index has wrong entries only in these diaries, one in each. Diaries count from 0.
+    apart: int = None
+    apart_in: tuple = ()
+
+
+LEDGER = Shape("ledger", ((2, 0), (1, 1), (1, 0), (2, 0), (1, 1), (1, 0), (1, 1)))
 DIGITS = "零一二三四五六七八九"
 
 
@@ -125,26 +142,40 @@ def event(rng, kind):
     if did.startswith(("有", "只好")) or "箱原車" in did:
         who = ""
     if kind == "even":
-        return f"{why}，{who}{did}{rng.choice(TAKEN_BACK)}。", word, 0
+        return f"{why}，{who}{did}{rng.choice(LESS_TAKEN_BACK if less else MORE_TAKEN_BACK)}。", word, 0
     return f"{why}，{who}{did}{rng.choice(HAPPENED)}", word, -moved if less else moved
 
 
-def books(variant):
-    """The books of variant 1 to 5: "files" by name, and "requests", each with its files, its text and its right answer."""
-    company, clerk, customers = VARIANTS[variant - 1]
-    rng = random.Random(f"ledger-{variant}")
+class Deliveries(NamedTuple):
+    files: dict  # diary-1.txt and so on, and ledger.csv
+    rows: list  # the lines of the ledger
+    wrong: dict  # number -> booked, left, customer, price of each entry where the ledger is wrong
+    reasons: dict  # number -> the word of its reason, where boxes were added or went back
+    amounts: dict  # number -> (loaded, left)
+
+
+def deliveries(variant, shape):
+    customers = VARIANTS[variant - 1][2]
+    rng = random.Random(f"{shape.seed}-{variant}")
     wrong_event, wrong_typing, kinds = set(), set(), []
-    for index, (by_event, by_typing) in enumerate(WRONG):
+    for index, (by_event, by_typing) in enumerate(shape.wrong):
         here = ["less"] * 6 + ["more"] * 4 + ["even"] * 5 + ["plain"] * (PER_FILE - 15)
         rng.shuffle(here)
         kinds += here
         places = range(index * PER_FILE, (index + 1) * PER_FILE)
         wrong_event |= set(rng.sample([at for at in places if kinds[at] in ("less", "more")], by_event))
         wrong_typing |= set(rng.sample([at for at in places if kinds[at] in ("plain", "even")], by_typing))
-    rows, entries, wrong, reasons = [], [], {}, {}
+    rows, entries, wrong, reasons, amounts = [], [], {}, {}, {}
+    if shape.apart is not None:
+        first_wrong = {index: min(at for at in wrong_event | wrong_typing if at // PER_FILE == index) for index in shape.apart_in}
     for at, kind in enumerate(kinds):
         number = f"D-{at + 1:03d}"
         customer, (item, price) = rng.choice(customers), rng.choice(ITEMS)
+        if shape.apart is not None and at in wrong_event | wrong_typing:
+            if at in first_wrong.values():
+                customer = customers[shape.apart]
+            elif customer == customers[shape.apart]:
+                customer = customers[shape.apart - 1]
         loaded = left = rng.randint(18, 60)
         facts = [rng.choice(LOADED).format(n=spoken(rng, loaded))]
         if kind != "plain":
@@ -154,6 +185,7 @@ def books(variant):
             if change:
                 reasons[number] = word
         facts.append(rng.choice(CLOSING))
+        amounts[number] = (loaded, left)
         booked = left
         if at in wrong_event:
             booked = loaded
@@ -164,9 +196,15 @@ def books(variant):
         date = f"3/{at // 6 + 1}"
         rows.append((number, date, customer, item, booked, price, booked * price))
         entries.append(diary_entry(rng, f"【{number}｜{date}｜{customer}｜{item}】", facts, customers))
-    files = {f"diary-{index + 1}.txt": "\n".join(entries[index * PER_FILE:(index + 1) * PER_FILE]) for index in range(len(WRONG))}
+    files = {f"diary-{index + 1}.txt": "\n".join(entries[index * PER_FILE:(index + 1) * PER_FILE]) for index in range(len(shape.wrong))}
     files["ledger.csv"] = "單號,日期,客戶,品項,箱數,單價,金額\n" + "".join(",".join(map(str, row)) + "\n" for row in rows)
+    return Deliveries(files, rows, wrong, reasons, amounts)
 
+
+def books(variant):
+    """The books of variant 1 to 5: "files" by name, and "requests", each with its files, its text and its right answer."""
+    company, clerk, customers = VARIANTS[variant - 1]
+    files, rows, wrong, reasons, _ = deliveries(variant, LEDGER)
     over = [entry for entry in wrong.values() if entry["booked"] > entry["left"]]
     by_customer = {}
     for entry in wrong.values():
@@ -177,7 +215,7 @@ def books(variant):
     in_ledger = [row for row in rows if row[2] == asked_customer]
     columns = ["單號", "帳本箱數", "實際箱數"]
     diaries = []
-    for index in range(len(WRONG)):
+    for index in range(len(LEDGER.wrong)):
         numbers = [row[0] for row in rows[index * PER_FILE:(index + 1) * PER_FILE]]
         diaries.append({
             "files": [f"diary-{index + 1}.txt"],
@@ -187,7 +225,7 @@ def books(variant):
         })
     diaries[0]["files"].insert(0, "ledger.csv")
     diaries[0]["body"] = (
-        f"{company}三月的送貨要對帳。帳本是 ledger.csv，司機日誌一共 {len(WRONG)} 份，我一份一份傳給你，先從 diary-1.txt 開始，{PER_FILE} 張單。"
+        f"{company}三月的送貨要對帳。帳本是 ledger.csv，司機日誌一共 {len(LEDGER.wrong)} 份，我一份一份傳給你，先從 diary-1.txt 開始，{PER_FILE} 張單。"
         "帳本照出車單先打好，現場的少收、加送、退回只寫在日誌裡，有幾筆帳本沒跟著改，也有幾筆是打錯。"
         "請把日誌每一筆都讀過，算出每張單最後真正留在客戶那裡、要跟客戶收錢的箱數，再跟帳本比。"
         "這一份裡對不起來的單整理成 CSV，用附件傳給我，欄位固定是：單號,帳本箱數,實際箱數。\n\n"

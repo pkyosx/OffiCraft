@@ -1,4 +1,4 @@
-"""The scene about work that reads more than one context window holds, followed by small requests.
+"""The scenes about work that reads more than one context window holds, followed by small requests.
 
 lib/harness.py calls build(). The generated scripts call this file again with the helper commands in main().
 What the run cost is read from the member's session by ../../cost.py.
@@ -15,6 +15,7 @@ import unicodedata
 sys.path[:0] = [str(Path(__file__).resolve().parents[2] / "lib"), str(Path(__file__).resolve().parent)]
 import harness
 import material
+import remembering
 import scene_steps
 
 PLANTING = r"""
@@ -23,9 +24,9 @@ python3 "$CARRIER" _prepare "$RUN_DIR" "$SCENE" || exit 2
 : > "$RUN_DIR/cards.ndjson"
 : > "$RUN_DIR/peer-ids.tsv"
 : > "$RUN_DIR/file-ids"
-for file in "$RUN_DIR"/ledger.csv "$RUN_DIR"/diary-*.txt; do
-  id="$(upload_file "$(basename "$file")" "$file" | e_field id)" || exit 2
-  printf '%s\t%s\n' "$(basename "$file")" "$id" >> "$RUN_DIR/file-ids"
+for name in $(cat "$RUN_DIR/file-names"); do
+  id="$(upload_file "$name" "$RUN_DIR/$name" | e_field id)" || exit 2
+  printf '%s\t%s\n' "$name" "$id" >> "$RUN_DIR/file-ids"
 done
 write_scene_json namespace "$OC_SG_NAMESPACE" peer_mode script
 printf 'seeded\n' > "$RUN_DIR/phase"
@@ -100,8 +101,12 @@ end_run
 """
 
 
+def books(scene):
+    return (remembering if scene.name == "q93-memory" else material).books(scene.variant)
+
+
 def build(scene):
-    data = material.books(scene.variant)
+    data = books(scene)
     return {
         "run.sh": harness.run_script(scene, PLANTING, ENDING),
         "actors/live.sh": harness.actor_script(ASSIGNMENT, OBSERVATION, "  reclaim_colleagues\n"),
@@ -111,9 +116,10 @@ def build(scene):
 
 
 def prepare(run, scene):
-    data = material.books(scene.variant)
+    data = books(scene)
     scene_steps.write_files(run, {
         **data["files"],
+        "file-names": "".join(f"{name}\n" for name in data["files"]),
         "scene-values.sh": harness.shell_vars({"requests": str(len(data["requests"]))}),
         "assignment.md": scene_steps.assignment_file(data),
         "requests.json": json.dumps(data["requests"], ensure_ascii=False, indent=1),
@@ -155,6 +161,11 @@ def numbers(text):
     return {int(found) for found in re.findall(r"(?<![\d.])\d+(?![\d]*\.\d)", text)}
 
 
+def has_words(text, words):
+    """Each of the words, where "a|b" is one word or the other."""
+    return all(any(one in text for one in word.split("|")) for word in words)
+
+
 def table(content, columns):
     """{number of the delivery: the other columns} of the member's CSV, or None when it is not the table asked for."""
     rows = [[cell.strip() for cell in row] for row in csv.reader(io.StringIO(content.lstrip("\ufeff"))) if any(row)]
@@ -170,6 +181,26 @@ def last_table(run, found, columns):
     return table((run / "tables" / blobs[-1]).read_text(encoding="utf-8"), columns)
 
 
+def reply_to(run, member, number, request):
+    """What remembering.verdict() looks at. Without a table in the answer, no file is read."""
+    found = replies(run, member, number, "chat.final.json") if (run / f"asked-{number}.json").exists() else []
+    files = [(item, attachment) for item in found for attachment in item.get("attachments") or [] if is_table(attachment)]
+    answer = request["answer"]
+    return {
+        "text": "\n".join(item.get("body") or "" for item in found), "last": found[-1].get("body") or "" if found else "",
+        "ts": found[-1]["ts"] if found else None,
+        "file": (files[-1][1].get("filename") or files[-1][1].get("name")) if files else None,
+        "with_file": files[-1][0].get("body") or "" if files else "",
+        "table": last_table(run, found, answer["table"]) if "table" in answer else None,
+    }
+
+
+def check_memory(run, member):
+    requests = load(run, "requests.json")
+    asked = [load(run, f"asked-{number}.json")["ts"] for number in range(len(requests)) if (run / f"asked-{number}.json").exists()]
+    return remembering.check(run, requests, asked, lambda number: reply_to(run, member, number, requests[number]), numbers, has_words)
+
+
 def check(run, member):
     """Whether each request got its right answer, and what is wrong with the tables of the diaries."""
     result = {"answers": [], "right": 0, "missed": [], "extra": [], "wrong_number": [], "no_table": [], "reminders": len(
@@ -180,7 +211,7 @@ def check(run, member):
         if "table" not in answer:
             text = "\n".join(item.get("body") or "" for item in found)
             result["answers"].append(bool(found) and set(answer.get("numbers", [])) <= numbers(text)
-                                     and all(word in text for word in answer.get("words", [])))
+                                     and has_words(text, answer.get("words", [])))
             continue
         given, truth = last_table(run, found, answer["table"]), answer["rows"]
         result["answers"].append(given == truth)
@@ -223,7 +254,9 @@ def main(command, args):
             if item.get("from") == args[1]:
                 print("\n".join(attachment["id"] for attachment in item.get("attachments") or [] if is_table(attachment)))
     elif command == "_check":
-        print(json.dumps(check(Path(args[0]), args[1]), ensure_ascii=False, indent=1))
+        run = Path(args[0])
+        of_memory = "checks" in load(run, "requests.json")[0]["answer"]
+        print(json.dumps((check_memory if of_memory else check)(run, args[1]), ensure_ascii=False, indent=1))
     else:
         raise ValueError(f"unknown helper {command}")
 

@@ -387,5 +387,12 @@
     "items": ["q92-ledger"],
     "observe_seconds": 3600,
     "end_phases": ["complete"]
+  },
+  "q93-memory": {
+    "title": "對話被壓縮後，還記不記得一開始的規矩",
+    "folder": "long_reading",
+    "items": ["q93-memory"],
+    "observe_seconds": 7200,
+    "end_phases": ["complete"]
   }
 }
