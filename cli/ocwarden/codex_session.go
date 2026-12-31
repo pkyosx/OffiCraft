@@ -152,6 +152,11 @@ type codexSession struct {
 	// Merged across sparse account/rateLimits/updated notifications: a turn
 	// error never says when the limit lifts, only the snapshot does.
 	rateLimitWindows map[string]map[string]any
+	// Paid credits keep an account working past a full window.
+	creditsUsable bool
+	limit         codexUsageLimitWait
+	// A main turn has completed, so the boot steps have run.
+	booted bool
 
 	// What the owner sees as this member's activity.
 	busySince        float64
@@ -377,6 +382,10 @@ func (s *codexSession) startTurn(text string, batch *codexBatch) {
 		s.queueTurn(&codexDelivery{text: text, batch: batch})
 		return
 	}
+	if s.holdsNewTurns() {
+		s.holdUntilLimitLifts(&codexDelivery{text: text, batch: batch})
+		return
+	}
 	s.starting = true
 	s.activity("turn started")
 	params := map[string]any{
@@ -486,6 +495,7 @@ func (s *codexSession) resolveResponse(id int, msg appServerMessage) {
 	}
 	if d.method == "turn/start" {
 		s.starting = false
+		s.noteTurnFailed("")
 	}
 	s.settleBatch(d.batch)
 	s.drainQueuedTurns()
@@ -521,6 +531,9 @@ func (s *codexSession) confirmStartedTurn() {
 func (s *codexSession) confirmDelivered(d *codexDelivery) {
 	delete(s.v2ParentNotices, d.text)
 	s.activity("delivered to the conversation: %s", codexDeliveryLabel(d.text))
+	if d.batch != nil {
+		s.keepUnfinishedEvent(d.text, d.batch)
+	}
 	s.settleBatch(d.batch)
 }
 
@@ -958,6 +971,10 @@ func (s *codexSession) wakeIdleParent(child string) {
 	if _, running := s.runningSubagents[parent]; running || s.wakingSubagents[parent] {
 		return
 	}
+	if _, v2 := s.v2SubagentPaths[parent]; !v2 && s.holdsNewTurns() {
+		s.limit.finishedSubagents = append(s.limit.finishedSubagents, child)
+		return
+	}
 	if s.wakingSubagents == nil {
 		s.wakingSubagents = map[string]bool{}
 		s.subagentWakes = map[int]string{}
@@ -1013,6 +1030,9 @@ func (s *codexSession) recordTurnOutcome(params map[string]any) {
 		if ended > s.lastSuccessTs {
 			s.lastSuccessTs = ended
 		}
+		s.noteTurnCompleted()
+	case "interrupted":
+		s.noteTurnInterrupted()
 	case "failed":
 		if s.lastSuccessTs > 0 && ended <= s.lastSuccessTs {
 			// Turn timestamps have second precision while item timestamps carry milliseconds.
@@ -1044,6 +1064,7 @@ func (s *codexSession) recordTurnOutcome(params map[string]any) {
 		if s.post("/api/monitoring/telemetry", failureReport) {
 			s.recordReportedSuccess()
 		}
+		s.noteTurnFailed(code)
 	}
 }
 
@@ -1169,6 +1190,9 @@ func (s *codexSession) reportTokens() {
 }
 
 func (s *codexSession) reportRateLimits(snapshot map[string]any) {
+	if credits, _ := snapshot["credits"].(map[string]any); credits != nil {
+		s.creditsUsable = credits["hasCredits"] == true || credits["unlimited"] == true
+	}
 	windows := map[string]any{}
 	for _, key := range []string{"primary", "secondary"} {
 		w, _ := snapshot[key].(map[string]any)
@@ -1228,6 +1252,7 @@ func (s *codexSession) recordCompaction(params map[string]any) {
 func (s *codexSession) handleItemCompleted(params map[string]any) {
 	s.recordModelCallSuccess(params)
 	s.recordCompaction(params)
+	s.noteModelAnswered(params)
 }
 
 // 🔴 The secret warning must ride in THIS text: the warden no longer opens the
@@ -1409,6 +1434,8 @@ func actionableCodexListenerLine(line string) bool {
 const codexPostBootWake = "[OffiCraft sidecar] Your event stream (SSE) is now connected. " +
 	"Continue with the steps in your boot instructions that come after SSE is connected (take stock of the tasks in your hands that are not finished yet, and start moving them forward)."
 
+const codexBootPrompt = "Start."
+
 const codexSubagentFinishedWake = "[OffiCraft sidecar] A sub-agent you started has finished, and its result is already in the conversation; continue your work from its result."
 
 func runCodexSession(argv []string, env func(string) string, out io.Writer) int {
@@ -1513,7 +1540,8 @@ func runCodexSession(argv []string, env func(string) string, out io.Writer) int 
 		return 1
 	}
 	s.activity("thread ready · booting agent")
-	s.startTurn("Start.", nil)
+	s.startTurn(codexBootPrompt, nil)
+	s.loadHeldEvents()
 
 	listenerLines := make(chan string, 32)
 	listenerStarted := false
@@ -1522,6 +1550,8 @@ func runCodexSession(argv []string, env func(string) string, out io.Writer) int 
 	// identity after a server restart.
 	identityHeartbeat := time.NewTicker(codexTelemetryThrottle)
 	defer identityHeartbeat.Stop()
+	usageLimitTick := time.NewTicker(codexUsageLimitTick)
+	defer usageLimitTick.Stop()
 	var listenerCmd *exec.Cmd
 	defer func() {
 		if listenerCmd != nil && listenerCmd.Process != nil {
@@ -1532,6 +1562,8 @@ func runCodexSession(argv []string, env func(string) string, out io.Writer) int 
 		select {
 		case <-identityHeartbeat.C:
 			s.reannounce()
+		case <-usageLimitTick.C:
+			s.readUsageIfDue()
 		case line, ok := <-listenerLines:
 			if !ok {
 				fmt.Fprintln(out, "codex-session: ocagent listen exited; ending session for reconciliation")
@@ -1557,6 +1589,7 @@ func runCodexSession(argv []string, env func(string) string, out io.Writer) int 
 				if result, _ := msg["result"].(map[string]any); result != nil {
 					s.reportRateLimits(rateLimitSnapshot(result))
 				}
+				s.resumeIfLimitLifted()
 				continue
 			}
 			if _, hasID := msg["id"]; hasID {
