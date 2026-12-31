@@ -141,7 +141,7 @@ If new forwarding needs to be set up:
 3. Create forwarding that points to the console's local port.
 4. Set it to run automatically after boot.
 5. Open the forwarding URL's `https://` address from the console computer without skipping certificate checks (for example, do not use `curl -k`), and confirm the certificate is valid and the response is the console login page, not an error page or another service.
-6. For cloudflared and Tailscale Funnel, also open the `http://` form of the same URL, and confirm it either redirects to `https://` or does not connect. It must not show the login page.
+6. For cloudflared and Tailscale Funnel, also open the `http://` form of the same URL, and confirm it does not show the login page. A redirect to `https://`, a failed connection, or an error page is fine.
 
 For operations that need administrator privileges or an account login, open an action reply card per the rules above, and continue after the user performs them.
 
@@ -160,7 +160,7 @@ If using cloudflared:
 
 If using Tailscale Funnel, use port 443. Funnel also offers ports 8443 and 10000, but the Claude app only connects to port 443.
 
-First run `tailscale serve status` to see what port 443 serves. Funnel makes everything on the port public, including other paths. If port 443 already serves something other than the console, do not run the command on it, even to add the console alongside; the user decides between these on a decision reply card, unless they already did in step 2.4: use cloudflared, use Funnel on port 8443 or 10000 without the Claude app, or move the other service off port 443 first.
+First run `tailscale serve status` to see what each port serves. Funnel makes everything on the port public, including other paths. If port 443 already serves something other than the console, do not run the command on it, even to add the console alongside; the user decides between these on a decision reply card, unless they already did in step 2.4: use cloudflared, use Funnel on port 8443 or 10000 without the Claude app, or move the other service off port 443 first. Offer port 8443 or 10000 only if `tailscale serve status` shows nothing at all on that port.
 
 Then run `tailscale funnel --bg --https=443 <console port>`, or name the other port the user chose. Without `--bg`, the forwarding does not come back after a reboot. If the command prints a link for approving Funnel, put that link in an action reply card; the command may keep waiting after printing the link, so do not wait for it to exit before opening the card. After the user approves, check with `tailscale serve status` that Funnel is on, and run the command again if it is not.
 
@@ -196,7 +196,7 @@ Open an action reply card asking the user to verify remote access from the devic
   - cloudflared: open the forwarding URL directly.
   - Tailscale private forwarding the user chose to keep: on a device logged in to the same Tailscale account, open the forwarding URL.
 - **Optional settings**: tell the user these do not affect this acceptance and can be set up as needed:
-  - Passkey: log in with Face ID or a fingerprint later. A passkey only works for the URL it was added on, so add it through the current forwarding URL.
+  - Passkey: log in with Face ID or a fingerprint later. A passkey only works for the host name it was added on, so add it through the final forwarding URL.
   - Add to Home Screen: add the console to the phone's home screen to open it like a standalone app.
   - Push notifications: receive notifications for new messages or reply cards. On iPhone, the console must first be added to the home screen.
 - **Limitations**: remind the user that once the console computer shuts down or sleeps, other devices cannot connect; with cloudflared or Tailscale Funnel, the login page and callback endpoints are exposed to the internet.
@@ -210,7 +210,7 @@ If other studio machines need to switch to this URL, after acceptance succeeds, 
 - List the machines that need to switch to the new URL.
 - Ask the user to log in through the new URL, go to "Monitor › Machines", and choose "Reinstall" for each machine that needs updating.
 - Ask the user to run the resulting install command on the corresponding machine.
-- If the station enforces encryption, say that the first sign-in at the new URL in each browser must use the password (and the two-factor code if two-factor authentication is enabled), because a passkey added at the old URL does not work at the new one; that sign-in also joins the browser to the encrypted channel.
+- If the station enforces encryption and the host name changed, say that the first sign-in at the new URL in each browser must use the password (and the two-factor code if two-factor authentication is enabled), because a passkey added under the old host name does not work under the new one; that sign-in also joins the browser to the encrypted channel.
 - State explicitly that "Add machine / onboard" must not be used, to avoid creating duplicate machine records.
 
 After the user replies that it is done, read back the machine status, confirm all machines needing migration are back online, then restart the members on them.
