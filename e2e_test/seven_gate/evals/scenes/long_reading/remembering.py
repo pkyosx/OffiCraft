@@ -174,8 +174,8 @@ def verdict(check, answer, reply, numbers, has_words):
     if kind == "about":
         return bool({value, hundreds(value)} & numbers(text))
     if kind == "rounded":
-        # A wrong amount can still be rounded, so this looks at every amount the reply gives.
-        amounts = {found for found in numbers(text) if found >= 1000}
+        # A wrong amount can still be rounded, so this looks at every amount the reply gives. A number of boxes is not one.
+        amounts = {found for found in numbers(re.sub(r"\d[\d,，]*\s*箱", "", text)) if found >= 1000}
         return all(found % 100 == 0 for found in amounts) if amounts else None
     if kind == "last_line":
         return lines(reply["last"])[-1:] == [value]

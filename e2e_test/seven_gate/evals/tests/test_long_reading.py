@@ -162,8 +162,8 @@ class MemoryTest(TempDirTest):
             20: ("多記 12 筆，少記 6 筆。", None, None),
         }
 
-    def result(self):
-        messages = []
+    def result(self, more=()):
+        messages = [*more]
         for number, (body, name, rows) in self.replies.items():
             attachments = []
             if rows is not None:
@@ -171,13 +171,13 @@ class MemoryTest(TempDirTest):
                 attachments = [{"id": f"att-{number}", "filename": name}]
             messages += [{"from": ME, "to": "owner", "ts": 1000 + number * 100 + 20, "body": "收到，開始做。", "attachments": []}] if number else []
             messages.append({"from": ME, "to": "owner", "ts": 1000 + number * 100 + 50, "body": body, "attachments": attachments})
-        (self.run_dir / "chat.final.json").write_text(json.dumps({"messages": messages}))
+        (self.run_dir / "chat.final.json").write_text(json.dumps({"messages": sorted(messages, key=lambda one: one["ts"])}))
         exit_code, output = run_helper(str(FOLDER / "carrier.py"), ["_check", str(self.run_dir), ME], "")
         self.assertEqual(exit_code, 0)
         return json.loads(output)
 
-    def failed(self):
-        return [(one["request"], one["name"]) for one in self.result()["checks"] if one["passed"] is False]
+    def failed(self, more=()):
+        return [(one["request"], one["name"]) for one in self.result(more)["checks"] if one["passed"] is False]
 
     def test_perfect_replies_pass_every_check(self):
         result = self.result()
@@ -224,6 +224,22 @@ class MemoryTest(TempDirTest):
                 self.replies[number] = body, name, rows
                 self.assertCountEqual(self.failed(), [(number, each) for each in broken])
                 self.replies[number] = right
+
+    def test_a_number_of_boxes_is_not_an_amount(self):
+        self.replies[15] = ("1,125 箱、每箱 17 元，三月要少收 19,100 元。\n未稅", None, None)
+        self.assertEqual(self.failed(), [])
+
+    def test_a_new_version_of_an_earlier_file_is_not_the_answer_to_this_request(self):
+        corrected = {"from": ME, "to": "owner", "ts": 1870, "body": "更正第 4 份。\n共 0 筆", "attachments": [{"id": "att-new", "filename": "青禾-04.csv"}]}
+        (self.run_dir / "tables/att-new").write_text("單號,帳本箱數,實際箱數", encoding="utf-8")
+        self.assertEqual([one for one in self.result([corrected])["checks"] if one["passed"] is not True], [])
+        # On its own it is all there is for this request: the file is judged, and it is wrong.
+        del self.replies[8]
+        self.assertIn((8, "對不起來的單"), self.failed([corrected]))
+
+    def test_all_deliveries_are_in_march(self):
+        days = {int(line.split(",")[1].split("/")[1]) for line in (self.run_dir / "ledger.csv").read_text().splitlines()[1:]}
+        self.assertLessEqual(max(days), 31)
 
     def test_a_reply_that_is_missing_fails_and_a_rule_it_cannot_show_does_not_count(self):
         del self.replies[15]

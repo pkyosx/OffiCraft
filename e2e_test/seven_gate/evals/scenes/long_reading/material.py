@@ -157,6 +157,8 @@ class Deliveries(NamedTuple):
 def deliveries(variant, shape):
     customers = VARIANTS[variant - 1][2]
     rng = random.Random(f"{shape.seed}-{variant}")
+    # All of them are in March: a member leaves out a date such as 3/32 when it adds up the month.
+    a_day = -(-len(shape.wrong) * PER_FILE // 31)
     wrong_event, wrong_typing, kinds = set(), set(), []
     for index, (by_event, by_typing) in enumerate(shape.wrong):
         here = ["less"] * 6 + ["more"] * 4 + ["even"] * 5 + ["plain"] * (PER_FILE - 15)
@@ -193,7 +195,7 @@ def deliveries(variant, shape):
             booked = left + rng.choice((-4, -3, 3, 5))
         if booked != left:
             wrong[number] = {"booked": booked, "left": left, "customer": customer, "price": price}
-        date = f"3/{at // 6 + 1}"
+        date = f"3/{at // a_day + 1}"
         rows.append((number, date, customer, item, booked, price, booked * price))
         entries.append(diary_entry(rng, f"【{number}｜{date}｜{customer}｜{item}】", facts, customers))
     files = {f"diary-{index + 1}.txt": "\n".join(entries[index * PER_FILE:(index + 1) * PER_FILE]) for index in range(len(shape.wrong))}

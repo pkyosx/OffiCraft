@@ -181,17 +181,28 @@ def last_table(run, found, columns):
     return table((run / "tables" / blobs[-1]).read_text(encoding="utf-8"), columns)
 
 
+def file_name(attachment):
+    return attachment.get("filename") or attachment.get("name")
+
+
+def tables(found):
+    return [(item, attachment) for item in found for attachment in item.get("attachments") or [] if is_table(attachment)]
+
+
 def reply_to(run, member, number, request):
     """What remembering.verdict() looks at. Without a table in the answer, no file is read."""
     found = replies(run, member, number, "chat.final.json") if (run / f"asked-{number}.json").exists() else []
-    files = [(item, attachment) for item in found for attachment in item.get("attachments") or [] if is_table(attachment)]
+    files = tables(found)
+    # A new version of an earlier file, sent next to the file of this request, is not the answer to this request.
+    before = {file_name(attachment) for old in range(number) for _, attachment in tables(replies(run, member, old, "chat.final.json"))}
+    files = [each for each in files if file_name(each[1]) not in before] or files
     answer = request["answer"]
     return {
         "text": "\n".join(item.get("body") or "" for item in found), "last": found[-1].get("body") or "" if found else "",
         "ts": found[-1]["ts"] if found else None,
-        "file": (files[-1][1].get("filename") or files[-1][1].get("name")) if files else None,
+        "file": file_name(files[-1][1]) if files else None,
         "with_file": files[-1][0].get("body") or "" if files else "",
-        "table": last_table(run, found, answer["table"]) if "table" in answer else None,
+        "table": table((run / "tables" / files[-1][1]["id"]).read_text(encoding="utf-8"), answer["table"]) if files and "table" in answer else None,
     }
 
 
