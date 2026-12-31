@@ -1603,6 +1603,22 @@ describe("MarkdownPreviewOverlay", () => {
       expect(localStorage.getItem("oc_doc_comments:att-aaaaaaaaaaaa")).toBeNull();
     });
 
+    it("under only a half-written comment, a send that succeeds the first time → the list is empty when the document is opened again", async () => {
+      vi.spyOn(api, "postChat").mockResolvedValue("c-1");
+      const onClose = vi.fn();
+      const view = renderDoc({ onClose });
+      await openComments();
+      startComment("第一段要修改");
+      write("改成條列");
+      fireEvent.click(screen.getByRole("button", { name: "送出給 AI" }));
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      view.unmount();
+
+      renderDoc();
+      await openComments();
+      expect(screen.queryAllByTestId("doc-comment")).toEqual([]);
+    });
+
     it("saves a new comment and an edit on a desktop Enter, but not on Shift+Enter, an Enter picking an IME candidate, or any Enter on a phone", async () => {
       renderDoc();
       await openComments();
