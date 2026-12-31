@@ -58,8 +58,8 @@ const receiptDeadlineSecs = 90.0
 // 150s because, measured on a station (warden log "received start frame" to
 // "dispatched start OK"), a normal start takes 3s and a restart whose mod then
 // loads 34s; by the budgets above a Claude start whose mod did not load is
-// ≈ 131s at worst without the restart. The restart path's own budget worst
-// case, ≈ 187s, is PAST 150s, so a restart that is slow at every step can be
+// ≈ 138s at worst without the restart. The restart path's own budget worst
+// case, ≈ 194s, is PAST 150s, so a restart that is slow at every step can be
 // stamped receipt_missing with nothing wrong: known, and left as is.
 // 🔴 Those warden constants live in another Go module and nothing links them;
 // raising any of them widens that gap. Erring long is the safe direction.
