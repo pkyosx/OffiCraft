@@ -476,6 +476,8 @@ for (const width of [320, 390, 1440]) {
 for (const width of [320, 390, 1440]) {
   for (const language of ["zh", "en"] as const) {
     test(`a retired card shows 生效期 as start – end beside its label, inside the card, on one line (broken only after the dash at 320px en) @${width}px ${language}`, async ({ mount, page }) => {
+      // L-3 is from September 2026; in another year both its dates carry the year and need more room.
+      await page.clock.setFixedTime(new Date(2026, 11, 1, 12));
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
       const cmp = await mount(<LoreRowHeadStory />);
