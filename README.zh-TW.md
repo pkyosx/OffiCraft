@@ -1,4 +1,4 @@
-<!-- translated from README.md e80d6b611c45938534ae1663922301d91a432a5f -->
+<!-- translated from README.md ad6812096d86995318c07203f42e9b35eec44e7d -->
 <h1>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-officraft-dark.svg">
@@ -16,12 +16,12 @@
 
 ## 看看實際怎麼用
 
-- **[設定你的辦公室](https://www.youtube.com/watch?v=IgDIT9xiAzE&list=PLFWOM66Q2vTM)**：安裝 OffiCraft，把其他電腦也加進來一起工作，用手機就能管理全部。
+- **[設定你的辦公室](https://www.youtube.com/watch?v=TiAnhuNRPsg&list=PLFWOM66Q2vTM)**：安裝 OffiCraft，把其他電腦也加進來一起工作，用手機就能管理全部。
 - **[交辦第一個任務](https://www.youtube.com/watch?v=iXZbRWzoujs&list=PLFWOM66Q2vTM)**：不用學指令，像寫訊息給同事一樣寫就好。
 - **[建立你的團隊](https://www.youtube.com/watch?v=Mzo4GZsGQQA&list=PLFWOM66Q2vTM)**：同一類工作一再出現時，就交給專屬的 AI 成員負責。
 - **[讓團隊學會你的做事方式](https://www.youtube.com/watch?v=aBG3UIMglW4&list=PLFWOM66Q2vTM)**：成員邊做邊學，把學到的寫下來，下次就用得上。
 - **[一起檢查成果](https://www.youtube.com/watch?v=n7OWSv6FIfc&list=PLFWOM66Q2vTM)**：看改了哪裡、留言，再請成員修改。
-- **[保護你的辦公室](https://www.youtube.com/watch?v=Y_kSieAHeIY&list=PLFWOM66Q2vTM)**：決定誰可以進來，不讓密鑰出現在對話裡。
+- **[保護你的辦公室](https://www.youtube.com/watch?v=OOeSlldY7P8&list=PLFWOM66Q2vTM)**：決定誰可以進來，不讓密鑰出現在對話裡。
 - **[換成你喜歡的樣子](https://www.youtube.com/watch?v=grv6UvP7HNo&list=PLFWOM66Q2vTM)**：查看團隊的用量，也可以請 Mira 設計你專屬的外觀。
 - **[用語音和團隊對話](https://www.youtube.com/watch?v=e4si40RUKXU&list=PLFWOM66Q2vTM)**：連接任何支援 MCP 和 OAuth 登入的 AI 工具（影片示範的是 Claude），動口就能交辦工作、回覆請示卡。
 
@@ -34,7 +34,7 @@
 
 ## 安裝
 
-請先看 **[設定你的辦公室](https://www.youtube.com/watch?v=IgDIT9xiAzE&list=PLFWOM66Q2vTM)**，影片會帶你一步一步安裝和設定 OffiCraft。
+請先看 **[設定你的辦公室](https://www.youtube.com/watch?v=TiAnhuNRPsg&list=PLFWOM66Q2vTM)**，影片會帶你一步一步安裝和設定 OffiCraft。
 
 ### macOS 和 Linux
 

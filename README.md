@@ -15,12 +15,12 @@ Works with **Claude Code** and **Codex**, on **macOS**, **Windows**, and **Linux
 
 ## Watch it in action
 
-- **[Set up your office](https://www.youtube.com/watch?v=IgDIT9xiAzE&list=PLFWOM66Q2vTM)**: Install OffiCraft, add your other computers to build a fleet, and run it all from your phone.
+- **[Set up your office](https://www.youtube.com/watch?v=TiAnhuNRPsg&list=PLFWOM66Q2vTM)**: Install OffiCraft, add your other computers to build a fleet, and run it all from your phone.
 - **[Hand off your first task](https://www.youtube.com/watch?v=iXZbRWzoujs&list=PLFWOM66Q2vTM)**: No commands to learn. Just write the way you'd write to a coworker.
 - **[Build your team](https://www.youtube.com/watch?v=Mzo4GZsGQQA&list=PLFWOM66Q2vTM)**: When one kind of work keeps coming up, give it its own agent.
 - **[Let your team learn how you work](https://www.youtube.com/watch?v=aBG3UIMglW4&list=PLFWOM66Q2vTM)**: Agents learn on the job, write it down, and use it next time.
 - **[Review work together](https://www.youtube.com/watch?v=n7OWSv6FIfc&list=PLFWOM66Q2vTM)**: See what changed, comment on it, and send it back.
-- **[Keep your office safe](https://www.youtube.com/watch?v=Y_kSieAHeIY&list=PLFWOM66Q2vTM)**: Decide who can get in, and keep your keys out of chat.
+- **[Keep your office safe](https://www.youtube.com/watch?v=OOeSlldY7P8&list=PLFWOM66Q2vTM)**: Decide who can get in, and keep your keys out of chat.
 - **[Make it yours](https://www.youtube.com/watch?v=grv6UvP7HNo&list=PLFWOM66Q2vTM)**: See how much your team is using, and ask Mira to design a look of your own.
 - **[Talk to your team by voice](https://www.youtube.com/watch?v=e4si40RUKXU&list=PLFWOM66Q2vTM)**: Connect any AI agent that supports MCP with OAuth sign-in (the video uses Claude), then hand off work and answer reply cards just by talking.
 
@@ -33,7 +33,7 @@ Works with **Claude Code** and **Codex**, on **macOS**, **Windows**, and **Linux
 
 ## Install
 
-Watch **[Set up your office](https://www.youtube.com/watch?v=IgDIT9xiAzE&list=PLFWOM66Q2vTM)** first. It walks you through installing OffiCraft and setting it up.
+Watch **[Set up your office](https://www.youtube.com/watch?v=TiAnhuNRPsg&list=PLFWOM66Q2vTM)** first. It walks you through installing OffiCraft and setting it up.
 
 ### macOS and Linux
 
