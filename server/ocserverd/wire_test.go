@@ -932,6 +932,10 @@ func TestFoldActorRuntime(t *testing.T) {
 			actorRuntimeFold{cost: floatPtr(3)}) {
 			t.Fatalf("a session reset at 5: want a live 3 and nothing banked, got %+v", got)
 		}
+		if got := foldActorRuntime(map[string]any{"cost": 3.0}, nil, 0, 5, "claude"); !reflect.DeepEqual(got,
+			actorRuntimeFold{cost: floatPtr(0)}) {
+			t.Fatalf("a new session's figure read against the old baseline: want 0, got %+v", got)
+		}
 		if got := foldActorRuntime(map[string]any{}, nil, 8, 5, "claude"); !reflect.DeepEqual(got,
 			actorRuntimeFold{bankedCost: &whole}) {
 			t.Fatalf("fold with nothing live = %+v", got)
