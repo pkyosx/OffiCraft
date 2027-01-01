@@ -140,7 +140,7 @@ Click the avatar on a member's row to open "Member details"; for an outsource me
 - **Memory used** — how much of its memory the member is using now; for Codex members, the number of memory compactions is also shown.
 - **Refocus** — available only when the member is online. The member writes its progress into a handover, ends its current session, and starts a new session that continues from the handover. Its tasks are not affected. When a member's memory is nearly full, the system does the same thing automatically; the threshold is in Settings › Advanced settings.
 - **Last operation** — the result of the most recent wake or stop, with "View log". Reasons a start failed (for example "<machine name> is not logged in to Claude") are also shown here.
-- **est. $** — accumulated estimated spend. You can "Reset" it; once reset, it cannot be recovered.
+- **est. $** — accumulated estimated spend at list prices, not a bill; see "How the estimated cost is worked out" in [Manage AI accounts and usage](usage.md). You can "Reset" it; once reset, it cannot be recovered.
 - **Terminal · TMUX** — "Copy command", then paste it into your own terminal to attach to this member's session.
 - **Initial prompt** — the startup content rebuilt from the current settings. It may differ from what the member actually received when it started. Shown only while "Developer mode" (Settings › Advanced settings) is on.
 - **Webhook endpoints** — see "Webhook endpoints" on this page.
@@ -595,7 +595,7 @@ For how members retrieve secrets, see "How members fetch secrets" in [Architectu
 - **Overheated** — When usage in the 7-day window is running too fast compared with how much time has passed, a red dot and "overheated" are shown. This only appears on accounts that still have members reporting.
 - **Measured X ago** — How long ago the usage figure was measured.
 - **Limit reached** — Appears when the account has reached its usage limit, with the reset time (today, tomorrow or a date).
-- **est.** — Accumulated estimated spend. It can be "Reset"; once reset, it cannot be recovered.
+- **est.** — Accumulated estimated spend at list prices, not a bill; see "How the estimated cost is worked out" in [Manage AI accounts and usage](usage.md). It can be "Reset"; once reset, it cannot be recovered.
 - **Account details** — Email, organization, raw reported label, machines, estimated cost. You can "Rename account" here.
 
 **Machines**

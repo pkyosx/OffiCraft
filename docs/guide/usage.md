@@ -11,10 +11,25 @@ Members use your own Claude and Codex accounts, so all usage and cost count agai
 Open the Monitor tab to see:
 
 - **Accounts**: how much each account has used in its "5-hour window" and "7-day window". When an account is being used up too fast, it is marked "overheated"; when it runs out, it is marked "Limit reached" along with the reset time.
-- **est.**: each account's accumulated estimated cost.
+- **est.**: each account's accumulated estimated cost; see "How the estimated cost is worked out" on this page.
 - **AI Sessions**: which machine each member is on, which account and model it uses, and roughly how much it has cost.
 
 For a full description of every field, see "Monitor" in [Interface reference](interface.md).
+
+## How the estimated cost is worked out
+
+The amounts in the Monitor tab and on a member's page are estimates at list prices, not a bill. If you use Claude or Codex through a subscription, such as a ChatGPT plan, you pay the subscription fee, not these amounts.
+
+- **Claude members**: the amount is the one Claude Code reports.
+- **Codex members**: each model call is priced at OpenAI's [public list prices](https://developers.openai.com/api/docs/pricing) for standard processing, including the higher rates for calls with very long input. Sub-agents are priced at the rates of the model they use. The prices come with OffiCraft and change only when OffiCraft is upgraded.
+
+For Codex members, the amount leaves out:
+
+- **Memory compaction**: Codex does not report what a compaction itself used, so the amount is slightly low.
+- **Models without a list price**: a member using one shows "—", or stays at the amount it had accumulated before. If only a sub-agent uses one, only that sub-agent is left out.
+- **Earlier usage**: what a Codex member used before its machine had a version that estimates Codex costs is not added afterwards. A member that used to run on Claude keeps the amount from that time, and the Codex amount is added to it. To see the Codex amount alone, reset it when you switch.
+
+"Reset" starts the amount from zero, also while the member is running. Once reset, it cannot be recovered.
 
 ## Signing in to an account and installing or upgrading Claude Code or Codex
 

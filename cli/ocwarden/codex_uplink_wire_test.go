@@ -53,9 +53,12 @@ func TestCodexUplinkBodies(t *testing.T) {
 
 	drive("identity", session.reportIdentity)
 	drive("context-and-tokens", func() {
+		session.threadID = "th_main"
+		session.costs.setModel("th_main", "gpt-6.2-sol")
 		session.reportTokenUsage(map[string]any{"tokenUsage": map[string]any{
 			"modelContextWindow": float64(100),
-			"last":               map[string]any{"totalTokens": float64(41)},
+			"last": map[string]any{"inputTokens": float64(30), "cachedInputTokens": float64(20),
+				"outputTokens": float64(11), "totalTokens": float64(41)},
 			"total": map[string]any{
 				"inputTokens": float64(1), "outputTokens": float64(2),
 				"cachedInputTokens": float64(3), "reasoningOutputTokens": float64(4),
@@ -113,7 +116,7 @@ func TestCodexUplinkBodies(t *testing.T) {
 			route: "/api/monitoring/telemetry",
 			body: map[string]any{
 				"runtime": "codex", "account": "codex:wire", "account_label": "ChatGPT",
-				"effort": "high", "model": "gpt-5-codex",
+				"effort": "high", "model": "gpt-5-codex", "cost": 0.000132,
 				"tokens": map[string]any{
 					"inputTokens": float64(1), "cachedInputTokens": float64(3),
 					"outputTokens": float64(2), "reasoningOutputTokens": float64(4),

@@ -115,8 +115,8 @@ func mfBankedCost(v float64) memberField {
 	return memberField{col: "banked_cost", val: v, insertOnly: true}
 }
 
-// Moves only together with banked_cost (AddMemberBankedCost) or on a session
-// boundary; a whole-row writer's stale figure would re-bank or drop spend.
+// Moves only together with banked_cost (AddMemberBankedCost), on a cost reset or
+// on a session boundary; a whole-row writer's stale figure would re-bank or drop spend.
 func mfSessionCostBanked(v float64) memberField {
 	return memberField{col: "session_cost_banked", val: v, insertOnly: true}
 }

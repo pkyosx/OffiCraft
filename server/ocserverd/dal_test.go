@@ -232,7 +232,7 @@ func TestZeroMemberBankedCost(t *testing.T) {
 	ann := dalPutMember(t, d, dalTestMember("ann", "Ann"))
 	bob := dalPutMember(t, d, dalTestMember("bob", "Bob"))
 
-	banked, sessionBanked, err := d.ZeroMemberBankedCost("ann")
+	banked, sessionBanked, err := d.ZeroMemberBankedCost("ann", 6)
 	if err != nil {
 		t.Fatalf("ZeroMemberBankedCost: %v", err)
 	}
@@ -240,19 +240,19 @@ func TestZeroMemberBankedCost(t *testing.T) {
 		t.Fatalf("ZeroMemberBankedCost: want the receipt 12.5 and 3.5, got %v and %v", banked, sessionBanked)
 	}
 	ann.BankedCost = 0
-	ann.SessionCostBanked = 0
+	ann.SessionCostBanked = 6
 	dalWantMember(t, d, ann)
 
-	banked, sessionBanked, err = d.ZeroMemberBankedCost("ann")
+	banked, sessionBanked, err = d.ZeroMemberBankedCost("ann", 0)
 	if err != nil {
 		t.Fatalf("ZeroMemberBankedCost again: %v", err)
 	}
-	if banked != 0 || sessionBanked != 0 {
-		t.Fatalf("ZeroMemberBankedCost again: want 0 and 0, got %v and %v", banked, sessionBanked)
+	if banked != 0 || sessionBanked != 6 {
+		t.Fatalf("ZeroMemberBankedCost again: want 0 and 6, got %v and %v", banked, sessionBanked)
 	}
 	dalWantMember(t, d, ann)
 
-	banked, sessionBanked, err = d.ZeroMemberBankedCost("ghost")
+	banked, sessionBanked, err = d.ZeroMemberBankedCost("ghost", 6)
 	if err != nil {
 		t.Fatalf("ZeroMemberBankedCost on a missing row: %v", err)
 	}

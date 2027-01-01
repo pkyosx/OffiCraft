@@ -2509,10 +2509,11 @@ type actorRuntimeFold struct {
 func foldActorRuntime(tele, gauge map[string]any, banked, sessionCostBanked float64, actorRuntime string) actorRuntimeFold {
 	f := actorRuntimeFold{}
 	f.account = telemetryAccount(tele, actorRuntime)
-	c, live := tele["cost"].(float64)
-	if live {
-		f.cost = &c
+	var live *float64
+	if c, ok := tele["cost"].(float64); ok {
+		live = &c
 	}
+	f.cost, f.bankedCost = costsOnWire(live, banked, sessionCostBanked)
 	if pct, ok := gauge["context_pct"].(float64); ok {
 		f.contextPct = &pct
 	}
@@ -2522,26 +2523,29 @@ func foldActorRuntime(tele, gauge map[string]any, banked, sessionCostBanked floa
 	if window, ok := gauge["auto_compact_window"].(int); ok && window > 0 {
 		f.autoCompactWindow = &window
 	}
-	if b := bankedCostOnWire(banked, sessionCostBanked, live); b != 0 {
-		f.bankedCost = &b
-	}
 	return f
 }
 
-// bankedCostOnWire: banked_cost holds what a session has banked so far, and its
-// live cost is that session's whole figure, so while one is live the wire's
-// banked_cost leaves that part out and cost + banked_cost counts it once.
-func bankedCostOnWire(banked, sessionCostBanked float64, live bool) float64 {
-	if !live {
-		return banked
+// costsOnWire answers the cost and banked_cost pair whose sum is the actor's
+// total. banked_cost holds what a session has banked so far, and its live cost is
+// that session's whole figure, so while one is live banked_cost leaves that part
+// out. After a mid-session reset the baseline exceeds banked_cost; the cleared
+// part then comes off the live cost, because neither figure may be negative.
+func costsOnWire(live *float64, banked, sessionCostBanked float64) (cost, bankedCost *float64) {
+	if live == nil {
+		return nil, nonZeroCost(banked)
 	}
 	v := banked - sessionCostBanked
 	// Banked deltas and the session figure are summed differently, so an exact
 	// zero can come back as float residue and would show as a banked figure.
 	if math.Abs(v) < 1e-9 {
-		return 0
+		return live, nil
 	}
-	return v
+	if v < 0 {
+		c := max(*live+v, 0)
+		return &c, nil
+	}
+	return live, &v
 }
 
 func (s *apiServer) newOutsourceMemberDTO(w OutsourceWorker, task *Task, p outsourceWorkerProjection) memberDTO {

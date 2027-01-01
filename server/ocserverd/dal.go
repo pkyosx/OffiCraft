@@ -119,7 +119,8 @@ type Member struct {
 	TokenKeyID string
 	BankedCost float64
 	// SessionCostBanked: how much of the running session's cumulative reported
-	// cost is already in BankedCost. Never on the wire.
+	// cost is settled: already in BankedCost, or cleared by a cost reset. Never
+	// on the wire.
 	SessionCostBanked  float64
 	LastOp             string
 	LastOpOK           *bool
@@ -291,10 +292,10 @@ func (d *DAL) SetMemberSessionCostBanked(id string, v float64) error {
 	return err
 }
 
-// ZeroMemberBankedCost clears banked_cost and session_cost_banked and returns
-// what they held. The session baseline goes too: banked_cost no longer holds any
-// of the running session, so its next report is banked from zero.
-func (d *DAL) ZeroMemberBankedCost(id string) (banked, sessionBanked float64, err error) {
+// ZeroMemberBankedCost clears banked_cost and returns what it and
+// session_cost_banked held. The running session keeps reporting the spend the
+// reset cleared, so its baseline moves up to the live figure, never to zero.
+func (d *DAL) ZeroMemberBankedCost(id string, liveCost float64) (banked, sessionBanked float64, err error) {
 	err = d.inTx(func(tx *writeTx) error {
 		switch err := tx.QueryRow(`SELECT banked_cost, session_cost_banked FROM member WHERE id = ?`, id).
 			Scan(&banked, &sessionBanked); {
@@ -304,7 +305,7 @@ func (d *DAL) ZeroMemberBankedCost(id string) (banked, sessionBanked float64, er
 		case err != nil:
 			return err
 		}
-		_, err := tx.Exec(`UPDATE member SET banked_cost = 0, session_cost_banked = 0 WHERE id = ?`, id)
+		_, err := tx.Exec(`UPDATE member SET banked_cost = 0, session_cost_banked = MAX(session_cost_banked, ?) WHERE id = ?`, liveCost, id)
 		return err
 	})
 	if err != nil {
