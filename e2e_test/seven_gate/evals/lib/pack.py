@@ -27,6 +27,7 @@ import blind
 from record import Record
 import runs
 import taint
+import transcript
 
 TEXT_FILES = {".css", ".csv", ".htm", ".html", ".js", ".json", ".md", ".svg", ".txt"}
 PAGES = {".htm", ".html"}
@@ -67,7 +68,11 @@ def read_run(run, mixed):
     left_out.update(data)
     reason = runs.not_measured(run, data)
     if reason:
-        return {**left_out, "reason": f"not measured: {reason}"}
+        reasons = [f"not measured: {reason}"]
+        if runs.cut_off(run):  # it runs again, so whatever else is wrong with it must not go unseen
+            found = taint.problems(transcript.Session(run, data["runtime"], []), data)
+            reasons += [f"contaminated: {'; '.join(found)}"] if found else []
+        return {**left_out, "reason": "; ".join(reasons)}
     record = Record(run, data["runtime"])
     if not record.journal:
         return {**left_out, "reason": "not measured: journal.ndjson has no station snapshot"}

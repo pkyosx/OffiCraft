@@ -25,6 +25,7 @@ sys.path.insert(0, str(EVALS))
 import eval as evals
 import batch
 import harness
+import overloaded
 import runs
 
 RUN_SH = r"""#!/usr/bin/env bash
@@ -50,6 +51,7 @@ if [[ "$FAKE_RUN" == slow ]]; then
 fi
 [[ "$FAKE_RUN" == not-measured ]] && echo "not-measured final-readback" > "$RUN/phase" || echo complete > "$RUN/phase"
 [[ "$FAKE_RUN" == crash ]] && exit 2
+[[ "$FAKE_RUN" == overloaded ]] && cp -R "$FAKE_SESSION/codex-home/." "$RUN/codex-home/"
 if [[ "$FAKE_RUN" == warden ]]; then  # the real way to start one, and a warden that shows what it was given
   . "$FAKE_LIB/scrub.sh" && . "$FAKE_LIB/warden.sh"
   sg_warden_start "$RUN" machine http://127.0.0.1:1 ns "" "" "$FAKE_WARDEN" "$RUN/warden.log" && wait "$SG_WARDEN_PID"
@@ -292,6 +294,26 @@ class FinishedRunTest(RunTest):
 
         code, out, _ = self.run_batch("--count", "2")
         self.assertEqual((code, len(self.started())), (0, 3), out)
+
+    def test_a_run_that_the_service_cut_off_is_kept_and_runs_again(self):
+        overloaded.plant(self.temp / "session", "hung-after-the-work")
+        hung = {"FAKE_RUN": "overloaded", "FAKE_SESSION": str(self.temp / "session")}
+        code, out, _ = self.run_batch(environment=hung, models=("sol62",))
+        first = self.out / "q61-now-current-sol62-1"
+        said = f"failed attempt, kept: {first}: the service cut the member off in its last turn (server_overloaded)\n"
+        self.assertEqual(code, 1)
+        self.assertIn(said, out)
+        self.assertIn("[evals] 0 measured, 0 not measured, 1 failed, 0 not started\n", out)
+
+        code, out, _ = self.run_batch(models=("sol62",))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.directories(), ["q61-now-current-sol62-1", "q61-now-current-sol62-1-retry1"])
+        self.assertIn(said, out)
+        self.assertIn("[evals] 1 measured, 0 not measured, 0 failed, 0 not started\n", out)
+
+        code, out, err = self.run_batch("--count", "4", environment=hung, models=("sol62",))
+        self.assertEqual((code, len(self.started())), (1, 5), out)
+        self.assertIn("3 runs failed in a row", err)
 
     def test_a_run_that_measured_nothing_is_counted_and_not_repeated(self):
         code, out, _ = self.run_batch(environment={"FAKE_RUN": "not-measured"})
