@@ -117,7 +117,7 @@ func TestBuildCodexLaunchCommand(t *testing.T) {
 	}
 
 	const goldenPrefix = "cd /Users/seth/work/ow-1; " +
-		"[ -f /Users/seth/work/ow-1/.env ] && . /Users/seth/work/ow-1/.env; " +
+		"[ -f /Users/seth/work/ow-1/.env ] && . /Users/seth/work/ow-1/.env; /bin/rm -f /Users/seth/work/ow-1/.env; " +
 		`export OC_TOKEN="$(/bin/cat /Users/seth/work/ow-1/.token)" ` +
 		"OC_BASE=https://officraft.example OC_ID=ow-1 OC_SESSION=oc-ow-1 " +
 		"OC_TMUX_SOCKET=/tmp/oc.sock OC_ROLE=builder OC_NOTE='it'\"'\"'s fine'; " +

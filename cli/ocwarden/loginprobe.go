@@ -383,10 +383,6 @@ func (p *loginProber) claudeStatusCommand(bin string) (string, string) {
 }
 
 type claudeCommandOpts struct {
-	// The shell deletes the render as soon as it has sourced it, for a command
-	// that outlives the caller (a login can run for 10 minutes, and a self-update
-	// exec of the warden never comes back to clean up).
-	selfDeleteRender bool
 	// Exported after HOME / CLAUDE_CONFIG_DIR, so they win over every layer.
 	extra [][2]string
 }
@@ -412,8 +408,8 @@ func (p *loginProber) renderLaunchEnv(renderName string) string {
 // a member shares with the member spawn (claudeChildEnvPrologue + the HOME /
 // CLAUDE_CONFIG_DIR exports). 🔴 The keychain entry claude reads and writes is
 // named from CLAUDE_CONFIG_DIR, so a login run under any other env stores a
-// credential members never see. The render holds the env file's credentials, so
-// the caller removes it as soon as the command has run.
+// credential members never see. The command deletes the render as it
+// reads it; the caller still removes it, for a command that never ran.
 func (p *loginProber) claudeCommand(bin, renderName, subcommand string, opts claudeCommandOpts) (string, string) {
 	rendered := p.renderLaunchEnv(renderName)
 	dir := p.agentHome
@@ -421,9 +417,6 @@ func (p *loginProber) claudeCommand(bin, renderName, subcommand string, opts cla
 		dir = p.claudeHome.Home
 	}
 	cmd := claudeChildEnvPrologue(dir, rendered, p.claudeHome)
-	if opts.selfDeleteRender && rendered != "" {
-		cmd += "/bin/rm -f " + shellQuote(rendered) + "; "
-	}
 	if exports := append(claudeHomeExportPairs(p.claudeHome), opts.extra...); len(exports) > 0 {
 		kvs := make([]string, 0, len(exports))
 		for _, kv := range exports {
@@ -443,9 +436,6 @@ func (p *loginProber) codexCommand(renderName, tail string, opts claudeCommandOp
 		dir = p.claudeHome.Home
 	}
 	cmd := codexChildEnvPrologue(dir, rendered)
-	if opts.selfDeleteRender && rendered != "" {
-		cmd += "/bin/rm -f " + shellQuote(rendered) + "; "
-	}
 	if len(opts.extra) > 0 {
 		kvs := make([]string, 0, len(opts.extra))
 		for _, kv := range opts.extra {

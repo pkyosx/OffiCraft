@@ -93,7 +93,7 @@ func (r *loginRelay) startCodex(loginID string) {
 			// only a finished login replaces the real auth.json.
 			script, rendered := r.prober.codexCommand(loginRenderPrefix+loginID,
 				"exec "+shellQuote(bin)+" "+codexDeviceLoginCommand,
-				claudeCommandOpts{selfDeleteRender: true, extra: [][2]string{loginBrowserOverride, {"CODEX_HOME", staging}}})
+				claudeCommandOpts{extra: [][2]string{loginBrowserOverride, {"CODEX_HOME", staging}}})
 			flow := &codexLoginFlow{relay: r, realHome: realHome, staging: staging}
 			r.launch(loginID, "codex", bin, script, rendered, flow, r.codexCap)
 			return
@@ -110,7 +110,7 @@ func (r *loginRelay) codexRealHome(loginID string) (string, string) {
 		return "", codexNoHomeReason
 	}
 	script, rendered := p.codexCommand(loginRenderPrefix+loginID+"-home",
-		`printf '%s' "${CODEX_HOME:-$HOME/.codex}"`, claudeCommandOpts{selfDeleteRender: true})
+		`printf '%s' "${CODEX_HOME:-$HOME/.codex}"`, claudeCommandOpts{})
 	out, err := p.keep.RunKeepStdout(p.shell(), "-c", script)
 	if rendered != "" {
 		_ = r.remove(rendered)
@@ -330,7 +330,7 @@ func (f *codexLoginFlow) statusOK(renderSuffix, bin, home string) bool {
 	}
 	script, rendered := r.prober.codexCommand(loginRenderPrefix+renderSuffix,
 		"exec "+shellQuote(bin)+" login status >/dev/null 2>&1",
-		claudeCommandOpts{selfDeleteRender: true, extra: extra})
+		claudeCommandOpts{extra: extra})
 	_, err := r.prober.keep.RunKeepStdout(r.prober.shell(), "-c", script)
 	if rendered != "" {
 		_ = r.remove(rendered)

@@ -164,6 +164,17 @@ func parseAgentEnvValue(raw string) (string, string) {
 	return v, ""
 }
 
+// sourceAgentEnvFragment reads a render and deletes it at once: the file holds
+// credentials, and only this one read needs it. ABSOLUTE /bin/rm: the render may
+// have just set a PATH without /bin. A command run again needs a new render.
+func sourceAgentEnvFragment(path string) string {
+	if path == "" {
+		return ""
+	}
+	q := shellQuote(path)
+	return "[ -f " + q + " ] && . " + q + "; /bin/rm -f " + q + "; "
+}
+
 func renderAgentEnvFile(pairs []agentEnvPair) string {
 	if len(pairs) == 0 {
 		return ""

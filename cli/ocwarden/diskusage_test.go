@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -532,6 +533,39 @@ func TestDiskUsageReporter(t *testing.T) {
 		r := newDiskUsageReporter(func() map[string]any { t.Error("measured after cancel"); return nil })
 		r.run(ctx, func(context.Context, time.Duration) bool { return true })
 	})
+}
+
+func TestWardenDiskUsagePassSweepsStaleAgentEnvs(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, "m1", ".oc-env")
+	if err := os.Mkdir(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	written, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock := newFakeClock(written.ModTime().Add(time.Hour))
+	r := newWardenDiskUsageReporter(newDiskUsageFixture(t).probe(t, "darwin"), home, func(string, ...any) {})
+	r.now = clock.now
+	r.setInterval(10 * time.Minute)
+	present := func() bool {
+		_, err := os.Lstat(path)
+		return err == nil
+	}
+	var seen []bool
+	r.run(context.Background(), func(_ context.Context, d time.Duration) bool {
+		seen = append(seen, present())
+		clock.advance(d)
+		return len(seen) <= 10
+	})
+	// Ten one-minute waits after the first pass, then one after the second.
+	if want := append(slices.Repeat([]bool{true}, 10), false); !reflect.DeepEqual(seen, want) {
+		t.Errorf("file present at each wait = %v, want %v", seen, want)
+	}
 }
 
 type fakeClock struct{ at time.Time }

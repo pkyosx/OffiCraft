@@ -462,7 +462,7 @@ func (r *upgradeRelay) conclude(target upgradeTarget, rep upgradeReport, output 
 // order it printed them.
 func (r *upgradeRelay) runStep(run *upgradeRun, step upgradeStep) (string, []string) {
 	script, rendered := run.target.command(r.prober, step.bin, loginRenderPrefix+run.id, step.subcommand,
-		claudeCommandOpts{selfDeleteRender: true})
+		claudeCommandOpts{})
 	// One stream for both: read from two pipes, the lines can arrive in another
 	// order than they were printed, and the last one is quoted as the cause.
 	proc, err := r.start(r.prober.shell(), "exec 2>&1; "+script, step.bin)

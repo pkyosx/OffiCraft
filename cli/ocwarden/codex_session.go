@@ -75,11 +75,7 @@ func buildCodexLaunchCommand(wardenBin, codexBin, workdir, personaFile, tokenFil
 // login. 🔴 codex stores the login under $CODEX_HOME, which the env render may
 // set, so a login run under any other prologue logs in a home members never read.
 func codexChildEnvPrologue(workdir, envRendered string) string {
-	s := "cd " + shellQuote(workdir) + "; "
-	if envRendered != "" {
-		s += "[ -f " + shellQuote(envRendered) + " ] && . " + shellQuote(envRendered) + "; "
-	}
-	return s
+	return "cd " + shellQuote(workdir) + "; " + sourceAgentEnvFragment(envRendered)
 }
 
 // Coerces rather than refuses: a warden is upgraded separately from the

@@ -31,6 +31,11 @@ macOS 固定用 `/bin/zsh`。Linux 與 WSL2 上使用者的 shell 不固定,改�
 
 拿到的變數當作 agent 的環境基底。實測成本約 **0.12 秒**,每次 spawn 付一次。
 
+兩層疊好之後,warden 寫成成員工作目錄裡的 `.oc-env`(權限 0600),由啟動列讀進環境。值不放在啟動列上,因為 `ps` 看得到。
+**這個檔案裝著憑證,啟動列讀完就刪**。需要再啟動一次時,warden 會先重寫一份。
+啟動失敗時由 warden 刪,但要先確認 tmux 裡沒有這個 session:tmux 逾時後 session 仍可能開出來,先刪檔案成員就會少了這些變數。
+warden 啟動時,以及之後每次量磁碟用量時(預設每小時,間隔在設定頁),還會刪掉各成員工作目錄裡超過一小時的 `.oc-env`(例如舊版 warden 留下的)。
+
 > **為什麼是 `env -0` 而不是 `export -p`?** zsh 的 `export -p` 會把 `PATH` / `FPATH` 這種
 > **tied array** 印成 `export -T PATH path=( ... )` 陣列語法。用 `KEY=value` 解析器讀它會
 > **靜靜地整個漏掉 `PATH`** —— 而 `PATH` 正是這件事最重要的那個變數。`env -0` 是 NUL 分隔的

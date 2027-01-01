@@ -478,7 +478,7 @@ func (r *loginRelay) startClaude(loginID string) {
 	}
 	r.prober.prepareLaunchEnv()
 	script, rendered := r.prober.claudeCommand(bin, loginRenderPrefix+loginID, "auth login --claudeai",
-		claudeCommandOpts{selfDeleteRender: true, extra: [][2]string{loginBrowserOverride}})
+		claudeCommandOpts{extra: [][2]string{loginBrowserOverride}})
 	flow := &claudeLoginFlow{relay: r}
 	if s := r.launch(loginID, "claude", bin, script, rendered, flow, r.cap); s != nil {
 		time.AfterFunc(time.Until(urlDeadline), func() { flow.noURL(s) })
