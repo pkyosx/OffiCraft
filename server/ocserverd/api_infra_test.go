@@ -2278,11 +2278,74 @@ func TestAccrueAccountSpend(t *testing.T) {
 	t.Run("an entry the ingest never gave a numeric cost credits nothing at all", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 
-		api.accrueAccountSpend(map[string]any{"account": "acct/x"})
-		api.accrueAccountSpend(map[string]any{"cost": 2.5})
+		api.accrueAccountSpend("kip", map[string]any{"account": "acct/x"})
+		api.accrueAccountSpend("kip", map[string]any{"cost": 2.5})
 
 		if row := apiTestAccount(t, h, owner, "acct/x"); row != nil {
 			t.Fatalf("no card may be created, got %v", row)
+		}
+	})
+
+	for _, c := range []struct {
+		name          string
+		beforeRestart func(t *testing.T, h http.Handler, owner, agent string)
+		want          float64
+	}{
+		{name: "a session that runs through a station restart is credited once", want: 11,
+			beforeRestart: func(*testing.T, http.Handler, string, string) {}},
+		{name: "a member reset while running, then a station restart, leaves the account at what the session spent", want: 13,
+			beforeRestart: func(t *testing.T, h http.Handler, owner, agent string) {
+				if status, data := apiJSON(t, h, "POST", "/api/members/kip/cost/reset", owner, ""); status != 200 {
+					t.Fatalf("reset: want 200, got %d (%v)", status, data)
+				}
+				infraTestReportAccountCost(t, h, agent, 12)
+			}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			api, h, d, owner := newAPITestServer(t)
+			agent := apiTestAgentToken(t, api, "kip", "")
+			infraTestReportAccountCost(t, h, agent, 10)
+			c.beforeRestart(t, h, owner, agent)
+
+			api.bankAllLiveCosts()
+			next, h, _, _ := apiTestStackOn(t, d, true)
+			infraTestReportAccountCost(t, h, apiTestAgentToken(t, next, "kip", ""), c.want)
+
+			if row := apiTestAccount(t, h, owner, "acct/x"); row["cost"] != c.want {
+				t.Fatalf("want %v on the card, got %v", c.want, row["cost"])
+			}
+		})
+	}
+
+	t.Run("a credential replaced within a session credits only the increase", func(t *testing.T) {
+		api, h, _, owner := newAPITestServer(t)
+		infraTestReportAccountCost(t, h, infraTestPreviousSessionToken(t, api, "kip"), 4)
+
+		infraTestReportAccountCost(t, h, apiTestAgentToken(t, api, "kip", ""), 5)
+
+		if row := apiTestAccount(t, h, owner, "acct/x"); row["cost"] != 5.0 {
+			t.Fatalf("want 5 on the card, got %v", row["cost"])
+		}
+	})
+
+	t.Run("a report whose roster row cannot be read is credited by the next one", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		infraTestReportAccountCost(t, h, apiTestAgentToken(t, api, "kip", ""), 10)
+		api.bankAllLiveCosts()
+		next, h, _, _ := apiTestStackOn(t, d, true)
+		agent := apiTestAgentToken(t, next, "kip", "")
+		if _, err := d.wdb.Exec(`UPDATE member SET waking_since = 'unreadable' WHERE id = 'kip'`); err != nil {
+			t.Fatalf("break the row: %v", err)
+		}
+		infraTestReportAccountCost(t, h, agent, 11)
+		if _, err := d.wdb.Exec(`UPDATE member SET waking_since = 0 WHERE id = 'kip'`); err != nil {
+			t.Fatalf("mend the row: %v", err)
+		}
+
+		infraTestReportAccountCost(t, h, agent, 12)
+
+		if row := apiTestAccount(t, h, owner, "acct/x"); row["cost"] != 12.0 {
+			t.Fatalf("want 12 on the card, got %v", row["cost"])
 		}
 	})
 }
@@ -2296,7 +2359,7 @@ func TestStartAccountSpendSession(t *testing.T) {
 			t.Fatalf("telemetry: want 200, got %d (%v)", status, data)
 		}
 
-		api.startAccountSpendSession("kip")
+		api.startAccountSpendSession("kip", 0)
 
 		if status, data := apiJSON(t, h, "POST", "/api/monitoring/telemetry", agent,
 			`{"cost":2.5,"account":"acct/x","runtime":"claude"}`); status != 200 {
@@ -2325,12 +2388,13 @@ func TestStartAccountSpendSession(t *testing.T) {
 
 	t.Run("the boundary a waking report announces is the one the member's own route reaches", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
-		agent := apiTestAgentToken(t, api, "kip", "")
-		if status, data := apiJSON(t, h, "POST", "/api/monitoring/telemetry", agent,
+		previous := infraTestPreviousSessionToken(t, api, "kip")
+		if status, data := apiJSON(t, h, "POST", "/api/monitoring/telemetry", previous,
 			`{"cost":2.5,"account":"acct/x","runtime":"claude"}`); status != 200 {
 			t.Fatalf("telemetry: want 200, got %d (%v)", status, data)
 		}
 
+		agent := apiTestAgentToken(t, api, "kip", "")
 		if status, data := apiJSON(t, h, "POST", "/api/self/waking", agent, ""); status != 200 {
 			t.Fatalf("report waking: want 200, got %d (%v)", status, data)
 		}
@@ -2344,6 +2408,29 @@ func TestStartAccountSpendSession(t *testing.T) {
 		}
 	})
 
+	for _, c := range []struct{ previous, first, last, want float64 }{
+		{previous: 0, first: 1, last: 3, want: 3},
+		{previous: 4, first: 1, last: 3, want: 7},
+		{previous: 4, first: 5, last: 6, want: 10},
+	} {
+		t.Run(fmt.Sprintf("a new session that reports %v before its waking report is credited once on top of the previous session's %v", c.first, c.previous), func(t *testing.T) {
+			api, h, _, owner := newAPITestServer(t)
+			if c.previous > 0 {
+				infraTestReportAccountCost(t, h, infraTestPreviousSessionToken(t, api, "kip"), c.previous)
+			}
+			agent := apiTestAgentToken(t, api, "kip", "")
+			infraTestReportAccountCost(t, h, agent, c.first)
+
+			infraTestReportWaking(t, h, agent)
+			infraTestReportWaking(t, h, agent)
+
+			infraTestReportAccountCost(t, h, agent, c.last)
+			if row := apiTestAccount(t, h, owner, "acct/x"); row["cost"] != c.want {
+				t.Fatalf("want %v on the card, got %v", c.want, row["cost"])
+			}
+		})
+	}
+
 	t.Run("an actor with no baseline to forget keeps its entry and its live figure exactly as they were", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		agent := apiTestAgentToken(t, api, "kip", "")
@@ -2352,8 +2439,8 @@ func TestStartAccountSpendSession(t *testing.T) {
 		}
 		before := api.telemetry.Get("kip")
 
-		api.startAccountSpendSession("kip")
-		api.startAccountSpendSession("ghost")
+		api.startAccountSpendSession("kip", 0)
+		api.startAccountSpendSession("ghost", 0)
 
 		if !reflect.DeepEqual(api.telemetry.Get("kip"), before) {
 			t.Fatalf("the entry must be untouched:\n got %v\nwant %v", api.telemetry.Get("kip"), before)
@@ -4130,6 +4217,14 @@ func infraWantSession(t *testing.T, api *apiServer, d *DAL, id string, bootTS, c
 func infraTestReportCost(t *testing.T, h http.Handler, token string, cost float64) {
 	t.Helper()
 	body := fmt.Sprintf(`{"cost":%v}`, cost)
+	if status, data := apiJSON(t, h, "POST", "/api/monitoring/telemetry", token, body); status != 200 {
+		t.Fatalf("telemetry %s: want 200, got %d (%v)", body, status, data)
+	}
+}
+
+func infraTestReportAccountCost(t *testing.T, h http.Handler, token string, cost float64) {
+	t.Helper()
+	body := fmt.Sprintf(`{"cost":%v,"account":"acct/x","runtime":"claude"}`, cost)
 	if status, data := apiJSON(t, h, "POST", "/api/monitoring/telemetry", token, body); status != 200 {
 		t.Fatalf("telemetry %s: want 200, got %d (%v)", body, status, data)
 	}

@@ -928,6 +928,15 @@ func (s *apiServer) HandleResetCostApiMembersMemberIdCostResetPost(w http.Respon
 // credited a second time. Banking must NOT clear this key.
 const accountSpendAccountedKey = "cost_accounted"
 
+// A credential can change within a session, so a new one alone does not prove a
+// new session; only the waking report does. accountSpendInheritedKey holds what
+// the first report on a new credential (accountSpendIatKey) was measured
+// against, for that waking report to credit.
+const (
+	accountSpendIatKey       = "cost_accounted_iat"
+	accountSpendInheritedKey = "cost_accounted_inherited"
+)
+
 // accrueAccountSpend credits the new spend in one telemetry report to its
 // account and never touches an actor figure (owner ruling rc-5c5d7c7c6dcd).
 //
@@ -936,7 +945,11 @@ const accountSpendAccountedKey = "cost_accounted"
 // under-counts; subtracting makes the account go down; treating it as absolute
 // erases earlier sessions). The baseline advances only after the write
 // succeeds, so the next report re-carries a failed delta.
-func (s *apiServer) accrueAccountSpend(entry map[string]any) {
+//
+// The baseline lives in memory. After a station restart the session's banked
+// figure stands in for it, and a report whose row cannot be read credits
+// nothing: the next one carries it.
+func (s *apiServer) accrueAccountSpend(actorID string, entry map[string]any) {
 	account, _ := entry["account"].(string)
 	if account == "" {
 		return
@@ -946,18 +959,30 @@ func (s *apiServer) accrueAccountSpend(entry map[string]any) {
 		return
 	}
 	accounted, seen := entry[accountSpendAccountedKey].(float64)
-	delta := cost
-	if seen && cost >= accounted {
-		delta = cost - accounted
+	if !seen {
+		m, err := s.dal.GetMember(actorID)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "[account] session baseline read failed for %q: %v\n", actorID, err)
+			return
+		}
+		if m != nil {
+			accounted = m.SessionCostBanked
+		}
 	}
-	if delta <= 0 {
-		entry[accountSpendAccountedKey] = cost
-		return
+	if cost < accounted {
+		accounted = 0
 	}
-	if err := s.dal.AddAccountSpend(account, delta); err != nil {
-		fmt.Fprintf(os.Stderr, "[account] spend accrual failed for %q: %v\n", account, err)
-		return
+	if delta := cost - accounted; delta > 0 {
+		if err := s.dal.AddAccountSpend(account, delta); err != nil {
+			fmt.Fprintf(os.Stderr, "[account] spend accrual failed for %q: %v\n", account, err)
+			return
+		}
 	}
+	iat, _ := entry[costIatKey].(float64)
+	if accountedIat, _ := entry[accountSpendIatKey].(float64); seen && iat > accountedIat {
+		entry[accountSpendInheritedKey] = accounted
+	}
+	entry[accountSpendIatKey] = iat
 	entry[accountSpendAccountedKey] = cost
 }
 
@@ -966,7 +991,11 @@ func (s *apiServer) accrueAccountSpend(entry map[string]any) {
 // see a restart whose first report lands at or above the old figure, nor an
 // account change. A reporter that never reports waking keeps only that fallback:
 // an accepted, silent under-count.
-func (s *apiServer) startAccountSpendSession(actorID string) {
+//
+// When the new session reported before its waking report, the baseline is already
+// its own and stays; what its first report left out as the previous session's is
+// credited here.
+func (s *apiServer) startAccountSpendSession(actorID string, wakingIat float64) {
 	entry := s.telemetry.Get(actorID)
 	if entry == nil {
 		return
@@ -974,7 +1003,22 @@ func (s *apiServer) startAccountSpendSession(actorID string) {
 	if _, present := entry[accountSpendAccountedKey]; !present {
 		return
 	}
+	if reportedIat, _ := entry[costIatKey].(float64); wakingIat > 0 && reportedIat >= wakingIat {
+		inherited, _ := entry[accountSpendInheritedKey].(float64)
+		if inherited <= 0 {
+			return
+		}
+		account, _ := entry["account"].(string)
+		if err := s.dal.AddAccountSpend(account, inherited); err != nil {
+			fmt.Fprintf(os.Stderr, "[account] spend accrual failed for %q: %v\n", account, err)
+			return
+		}
+		delete(entry, accountSpendInheritedKey)
+		s.telemetry.Set(actorID, entry)
+		return
+	}
 	delete(entry, accountSpendAccountedKey)
+	delete(entry, accountSpendInheritedKey)
 	s.telemetry.Set(actorID, entry)
 }
 

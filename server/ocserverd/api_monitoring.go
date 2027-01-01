@@ -870,7 +870,7 @@ func (s *apiServer) HandleIngestTelemetryApiMonitoringTelemetryPost(w http.Respo
 	// The account accumulator is fed HERE and nowhere else (T-53, owner ruling
 	// rc-5c5d7c7c6dcd), and AFTER applyAccountReport so the increase is credited
 	// to the account this report proved.
-	s.accrueAccountSpend(entry)
+	s.accrueAccountSpend(agentID, entry)
 	modelCallChanged := modelCallPairingOf(entry) != pairingBefore
 	var storedFailure *modelCallFailureDTO
 	if body.ModelCall != nil {
