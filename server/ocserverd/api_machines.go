@@ -116,11 +116,19 @@ const tmuxInstallSteps = `if ! command -v tmux >/dev/null 2>&1; then
 fi
 `
 
-func buildInstallScript(baseURL, token, namespace string) string {
-	nsPrefix := ""
-	if namespace != "" {
-		nsPrefix = `OC_NAMESPACE="` + namespace + `" `
+type installTargetArgs struct{ env, flag string }
+
+// installTarget names the station in an install script. The main station is named
+// as well: a leftover OC_NAMESPACE in the user's shell would pick another one.
+func installTarget(namespace string) installTargetArgs {
+	if namespace == "" {
+		return installTargetArgs{env: `OC_NAMESPACE="" `, flag: " --canonical"}
 	}
+	return installTargetArgs{env: `OC_NAMESPACE="` + namespace + `" `}
+}
+
+func buildInstallScript(baseURL, token, namespace string) string {
+	station := installTarget(namespace)
 	return `#!/usr/bin/env bash
 # officraft — one-line remote warden installer (served by GET /install.sh).
 # Usage: curl -fsSL '` + baseURL + `/install.sh?token=<jwt>' | bash
@@ -148,15 +156,12 @@ chmod +x ocwarden
 
 # Install the warden with the server-templated identity. --force makes a re-install
 # ALWAYS OVERWRITE any prior warden on the box (後裝永遠覆蓋前裝).
-` + nsPrefix + `OC_BASE="` + baseURL + `" OC_TOKEN="` + token + `" ./ocwarden install --force
+` + station.env + `OC_BASE="` + baseURL + `" OC_TOKEN="` + token + `" ./ocwarden install --force` + station.flag + `
 `
 }
 
 func buildInstallScriptWithCode(baseURL, code, namespace string) string {
-	nsPrefix := ""
-	if namespace != "" {
-		nsPrefix = `OC_NAMESPACE="` + namespace + `" `
-	}
+	station := installTarget(namespace)
 	return `#!/usr/bin/env bash
 # officraft — one-line remote warden installer (served by GET /install.sh).
 # Usage: curl -fsSL '` + baseURL + `/install.sh?code=<one-time code>' | bash
@@ -235,7 +240,7 @@ chmod +x ocwarden
 
 # Install the warden with the server-templated identity. --force makes a re-install
 # ALWAYS OVERWRITE any prior warden on the box (後裝永遠覆蓋前裝).
-` + nsPrefix + `OC_BASE="` + baseURL + `" OC_TOKEN="$OC_TOKEN" ./ocwarden install --force
+` + station.env + `OC_BASE="` + baseURL + `" OC_TOKEN="$OC_TOKEN" ./ocwarden install --force` + station.flag + `
 `
 }
 
@@ -902,6 +907,8 @@ func (s *apiServer) runWardenInstallHere(machine Member, binPath, baseURL string
 	}
 	if s.namespace != "" {
 		env = append(env, "OC_NAMESPACE="+s.namespace)
+	} else {
+		args = append(args, "--canonical")
 	}
 	exitCode, log, timedOut := runOcwarden(binPath, args, env)
 	if timedOut {

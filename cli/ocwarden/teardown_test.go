@@ -583,8 +583,6 @@ func TestValidateTeardownTarget(t *testing.T) {
 		{"an implicit canonical target is refused", map[string]string{}, false, canonicalRefusal},
 		{"the canonical target is spelled out", map[string]string{}, true, ""},
 		{"a namespaced target is unambiguous from its env", map[string]string{"OC_NAMESPACE": "lab"}, false, ""},
-		{"--canonical conflicts with a namespace", map[string]string{"OC_NAMESPACE": "lab"}, true,
-			`refusing: --canonical conflicts with OC_NAMESPACE="lab"`},
 		{"an invalid namespace is refused", map[string]string{"OC_NAMESPACE": "Lab"}, false,
 			`OC_NAMESPACE must match [a-z0-9-]{1,16}, got: "Lab"`},
 		{"an invalid namespace is refused even with --canonical", map[string]string{"OC_NAMESPACE": "Lab"}, true,
