@@ -82,8 +82,8 @@ const (
 	replyCardAnswered = "answered"
 	replyCardExpired  = "expired"
 
-	contextHighTopic = "context-high"
-	tokenExpiryTopic = "token-expiry"
+	contextHighTopic = shared.ContextHighTopic
+	tokenExpiryTopic = shared.TokenExpiryTopic
 	taskCloseTopic   = "task-close"
 
 	taskTopic = "task"
@@ -394,7 +394,7 @@ func handleDirectedBand(frame map[string]any, out io.Writer) {
 				get("task_no"), get("type"), get("status"))
 		}
 	}
-	fmt.Fprintf(out, "[ocagent] signal %s: %s\n", topic, line)
+	fmt.Fprintf(out, shared.AgentLinePrefix+shared.NoticeSignal+"%s: %s\n", topic, line)
 }
 
 type taskSnap struct {
@@ -842,10 +842,10 @@ func printChatLine(out io.Writer, m map[string]any, now float64) {
 	}
 	sender := pyStr(m["from"]) + webhookPurposeSegment(m) + viaMCPSegment(m)
 	if len(tag) == 0 {
-		fmt.Fprintf(out, "[ocagent] chat from %s: %s\n", sender, content)
+		fmt.Fprintf(out, shared.AgentLinePrefix+shared.NoticeChat+"%s: %s\n", sender, content)
 		return
 	}
-	fmt.Fprintf(out, "[ocagent] chat from %s (%s): %s\n",
+	fmt.Fprintf(out, shared.AgentLinePrefix+shared.NoticeChat+"%s (%s): %s\n",
 		sender, strings.Join(tag, ", "), content)
 }
 

@@ -743,7 +743,7 @@
     {
       "id": "codex-hop-3",
       "source": "cli/ocwarden/codex_session.go",
-      "callsite": "s.reannounce()\n\t\tcase line, ok := <-listenerLines:",
+      "callsite": "s.reannounce()\n\t\tcase <-usageLimitTick.C:",
       "kind": "seam",
       "seam_reason": "hop: the identity heartbeat re-announces the codex identity POST declared by codex-identity and the activity POST declared by codex-activity"
     },

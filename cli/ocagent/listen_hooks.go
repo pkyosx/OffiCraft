@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"shared"
 	"strings"
 )
 
@@ -83,12 +84,12 @@ func (h *windDownHook) maybeWindDown(frame map[string]any) bool {
 func (h *windDownHook) wake(notice string) {
 	writeListenerNotice(h.out, func(out io.Writer) {
 		if strings.TrimSpace(notice) == "" {
-			fmt.Fprintf(out, "[ocagent] offboard: %s\n", offboardFallback)
+			fmt.Fprintf(out, shared.AgentLinePrefix+shared.NoticeOffboard+"%s\n", offboardFallback)
 			return
 		}
 		for _, line := range strings.Split(notice, "\n") {
 			if strings.TrimSpace(line) != "" {
-				fmt.Fprintf(out, "[ocagent] offboard: %s\n", line)
+				fmt.Fprintf(out, shared.AgentLinePrefix+shared.NoticeOffboard+"%s\n", line)
 			}
 		}
 	})
@@ -135,12 +136,12 @@ func offboardNoticeIn(frame map[string]any) string {
 func (h *recycleHook) wakeForRecycle(notice string) {
 	writeListenerNotice(h.out, func(out io.Writer) {
 		if strings.TrimSpace(notice) == "" {
-			fmt.Fprintf(out, "[ocagent] recycle: %s\n", offboardFallback)
+			fmt.Fprintf(out, shared.AgentLinePrefix+shared.NoticeRecycle+"%s\n", offboardFallback)
 			return
 		}
 		for _, line := range strings.Split(notice, "\n") {
 			if strings.TrimSpace(line) != "" {
-				fmt.Fprintf(out, "[ocagent] recycle: %s\n", line)
+				fmt.Fprintf(out, shared.AgentLinePrefix+shared.NoticeRecycle+"%s\n", line)
 			}
 		}
 	})
