@@ -1,6 +1,6 @@
 // The blocked page's join: by password or passkey, each of which joins and signs in.
 
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from "vitest";
 import { render, fireEvent, waitFor } from "@testing-library/react";
 
 const mode = vi.hoisted(() => ({ mock: true }));
@@ -19,6 +19,7 @@ import { loadWorker, type Harness } from "../test/channelWorker";
 import { stubChannelBrowser, unstubChannelBrowser } from "../test/channelBrowser";
 import { I18nProvider } from "../i18n";
 import { api } from "../api";
+import * as passkeyJoin from "../channel/passkeyJoin";
 import { ChannelBlockedPage } from "./ChannelBlockedPage";
 import { LoginPage } from "./LoginPage";
 
@@ -599,6 +600,7 @@ describe("ChannelBlockedPage passkey join", () => {
   const STATION = { password_set: true, mfa_required: false, password_join_available: true, passkey_join_available: true };
 
   let sw: Harness;
+  let starting: MockInstance<typeof passkeyJoin.startPasskeyJoin>;
 
   /** The Go client answers each start with `start(n)` (n counts from 1), each
    * finish with `finish(n)` and each password join with `join()`. */
@@ -643,6 +645,7 @@ describe("ChannelBlockedPage passkey join", () => {
       idb,
     );
     sent = sw.posted;
+    starting = vi.spyOn(passkeyJoin, "startPasskeyJoin").mockClear();
     if (webauthn) {
       vi.stubGlobal(
         "PublicKeyCredential",
@@ -660,8 +663,12 @@ describe("ChannelBlockedPage passkey join", () => {
   const types = () => sent.map((m) => m.type);
   const BUTTON = "用通行密鑰登入";
 
+  /** The latest start has its answer. The page shows no sign of it, and until
+   * then a press or a return to the page does not start another. */
+  const joinPrepared = () => expect(starting.mock.settledResults.at(-1)?.type).toMatch(/^(fulfilled|rejected)$/);
+
   async function pressWhenPrepared(utils: ReturnType<typeof render>, button = BUTTON) {
-    await waitFor(() => expect(types()).toContain("passkey-join-start"));
+    await waitFor(joinPrepared);
     fireEvent.click(utils.getByRole("button", { name: button }));
   }
 
@@ -673,6 +680,7 @@ describe("ChannelBlockedPage passkey join", () => {
   ])("%s: the passkey button is shown only for both, and the password form stays either way", async (_when, available, webauthn, shown) => {
     const utils = setUp({ station: { ...STATION, passkey_join_available: available }, webauthn });
     await waitFor(() => expect(utils.getByLabelText("密碼")).toHaveProperty("disabled", false));
+    if (shown) await waitFor(joinPrepared);
     await new Promise((r) => setTimeout(r, 20));
     expect(utils.queryByRole("button", { name: BUTTON }) !== null).toBe(shown);
     expect(utils.getByRole("button", { name: "登入" })).not.toBeNull();
@@ -913,8 +921,9 @@ describe("ChannelBlockedPage passkey join", () => {
   it("a prepared join that went stale while the page was hidden is started again when the page shows", async () => {
     const utils = setUp({ start: () => ({ ...STARTED, expires_in: 0 }) });
     await waitFor(() => utils.getByRole("button", { name: BUTTON }));
-    await waitFor(() => expect(types()).toEqual(["generate-key", "passkey-join-start"]));
+    await waitFor(joinPrepared);
     await new Promise((r) => setTimeout(r, 20));
+    expect(types()).toEqual(["generate-key", "passkey-join-start"]);
     document.dispatchEvent(new Event("visibilitychange"));
     await waitFor(() => expect(types()).toEqual(["generate-key", "passkey-join-start", "generate-key", "passkey-join-start"]));
   });
@@ -924,7 +933,7 @@ describe("ChannelBlockedPage passkey join", () => {
     try {
       getAssertion.mockResolvedValue(CREDENTIAL);
       const utils = setUp({ start: (n) => ({ ...STARTED, join_id: `pj-${n}` }) });
-      await vi.waitFor(() => expect(types()).toEqual(["generate-key", "passkey-join-start"]));
+      await vi.waitFor(joinPrepared);
       await vi.advanceTimersByTimeAsync(200_000);
       expect(types()).toEqual(["generate-key", "passkey-join-start"]);
       await vi.advanceTimersByTimeAsync(50_000);
@@ -1009,7 +1018,8 @@ describe("ChannelBlockedPage passkey join", () => {
       const record = await joinedInAnotherTab(sw);
       const utils = showPage();
       await waitFor(() => utils.getByRole("button", { name: button }));
-      await waitFor(() => expect(types()).toEqual(["generate-key"]));
+      await waitFor(joinPrepared);
+      expect(types()).toEqual(["generate-key"]);
       fireEvent.click(utils.getByRole("button", { name: button }));
       await waitFor(() => expect(errorLines(utils)).toEqual([shown]));
       expect(types()).toEqual(["generate-key", "generate-key"]);
