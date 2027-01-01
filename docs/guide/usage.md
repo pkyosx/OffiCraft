@@ -26,6 +26,7 @@ The amounts in the Monitor tab and on a member's page are estimates at list pric
 For Codex members, the amount leaves out:
 
 - **Memory compaction**: Codex does not report what a compaction itself used, so the amount is slightly low.
+- **The higher price of writing to the prompt cache**: for GPT-5.6 and later, OpenAI charges more for input written to the cache. Here it is priced as ordinary input, so the amount can be slightly low.
 - **Models without a list price**: a member using one shows "—", or stays at the amount it had accumulated before. If only a sub-agent uses one, only that sub-agent is left out.
 - **Earlier usage**: what a Codex member used before its machine had a version that estimates Codex costs is not added afterwards. A member that used to run on Claude keeps the amount from that time, and the Codex amount is added to it. To see the Codex amount alone, reset it when you switch.
 
