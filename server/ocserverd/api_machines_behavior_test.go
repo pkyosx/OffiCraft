@@ -300,23 +300,22 @@ chmod +x ocwarden
 
 # Install the warden with the server-templated identity. --force makes a re-install
 # ALWAYS OVERWRITE any prior warden on the box (後裝永遠覆蓋前裝).
-OC_BASE="` + base + `" OC_TOKEN="` + token + `" ./ocwarden install --force
+OC_NAMESPACE="" OC_BASE="` + base + `" OC_TOKEN="` + token + `" ./ocwarden install --force --canonical
 `
 		if got := buildInstallScript(base, token, ""); got != want {
-			t.Fatalf("empty-namespace install.sh diverged from the historical bytes:\n--- got ---\n%s\n--- want ---\n%s", got, want)
+			t.Fatalf("the main station's install.sh changed:\n--- got ---\n%s\n--- want ---\n%s", got, want)
 		}
 	})
 
-	t.Run("namespace prefixes only the install line", func(t *testing.T) {
+	t.Run("a namespace changes only how the install line names the station", func(t *testing.T) {
 		plain := buildInstallScript(base, token, "")
 		got := buildInstallScript(base, token, "seth")
 		wantLine := `OC_NAMESPACE="seth" OC_BASE="` + base + `" OC_TOKEN="` + token + `" ./ocwarden install --force`
 		if !strings.Contains(got, wantLine) {
 			t.Fatalf("namespaced install line missing %q:\n%s", wantLine, got)
 		}
-		// The prefix is the ONLY difference.
-		if strings.Replace(got, `OC_NAMESPACE="seth" `, "", 1) != plain {
-			t.Fatalf("namespace must change nothing but the install-line prefix:\n%s", got)
+		if strings.Replace(got, `"seth"`, `""`, 1) != strings.Replace(plain, " --canonical", "", 1) {
+			t.Fatalf("namespace must change nothing but how the install line names the station:\n%s", got)
 		}
 	})
 }
@@ -351,7 +350,7 @@ func TestBuildInstallScriptWithCode_Mainline(t *testing.T) {
 				t.Fatalf("plain-language failure line missing %q:\n%s", line, got)
 			}
 		}
-		if !strings.Contains(got, `OC_BASE="`+base+`" OC_TOKEN="$OC_TOKEN" ./ocwarden install --force`) {
+		if !strings.Contains(got, `OC_NAMESPACE="" OC_BASE="`+base+`" OC_TOKEN="$OC_TOKEN" ./ocwarden install --force --canonical`) {
 			t.Fatalf("install line must ride the claimed $OC_TOKEN:\n%s", got)
 		}
 	})
@@ -370,7 +369,7 @@ func TestBuildInstallScriptWithCode_Mainline(t *testing.T) {
 				"-fsS -X POST " + base + "/api/machines/claim -H Content-Type: application/json --data {\"code\":\"" + code + "\"}",
 				"-fsSL " + c.wantURL + " -o ocwarden",
 			}
-			if run.err != nil || !reflect.DeepEqual(run.curl, wantCurl) || run.warden != "install --force" {
+			if run.err != nil || !reflect.DeepEqual(run.curl, wantCurl) || run.warden != "install --force --canonical" {
 				t.Fatalf("%s %s: err=%v\ncurl=%q\nwant %q\nwarden=%q\noutput:\n%s",
 					c.kernel, c.machine, run.err, run.curl, wantCurl, run.warden, run.output)
 			}
@@ -394,7 +393,7 @@ case "$*" in *install*tmux*) printf '#!/bin/sh\n' >"$BIN/tmux"; chmod +x "$BIN/t
 				"tmux not found — installing it with apt-get (sudo may ask for your Linux user password)..."},
 		} {
 			run := runInstallScriptWithStubs(t, buildInstallScriptWithCode(base, code, ""), c.kernel, "arm64", "200", c.stubs)
-			if run.err != nil || run.warden != "install --force" || !strings.Contains(run.output, c.wantSay) {
+			if run.err != nil || run.warden != "install --force --canonical" || !strings.Contains(run.output, c.wantSay) {
 				t.Fatalf("%s: err=%v warden=%q, want the install to finish after %q:\n%s", c.name, run.err, run.warden, c.wantSay, run.output)
 			}
 		}
@@ -430,15 +429,15 @@ case "$*" in *install*tmux*) printf '#!/bin/sh\n' >"$BIN/tmux"; chmod +x "$BIN/t
 		}
 	})
 
-	t.Run("namespace prefixes only the install line", func(t *testing.T) {
+	t.Run("a namespace changes only how the install line names the station", func(t *testing.T) {
 		plain := buildInstallScriptWithCode(base, code, "")
 		got := buildInstallScriptWithCode(base, code, "seth")
 		wantLine := `OC_NAMESPACE="seth" OC_BASE="` + base + `" OC_TOKEN="$OC_TOKEN" ./ocwarden install --force`
 		if !strings.Contains(got, wantLine) {
 			t.Fatalf("namespaced install line missing %q:\n%s", wantLine, got)
 		}
-		if strings.Replace(got, `OC_NAMESPACE="seth" `, "", 1) != plain {
-			t.Fatalf("namespace must change nothing but the install-line prefix:\n%s", got)
+		if strings.Replace(got, `"seth"`, `""`, 1) != strings.Replace(plain, " --canonical", "", 1) {
+			t.Fatalf("namespace must change nothing but how the install line names the station:\n%s", got)
 		}
 	})
 }

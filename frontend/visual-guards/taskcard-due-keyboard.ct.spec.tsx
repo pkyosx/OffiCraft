@@ -230,7 +230,10 @@ const OVERDUE_2020_1541 = Math.floor(new Date(2020, 0, 1, 15, 41, 0).getTime() /
 const sameLine = (a: { y: number; height: number }, b: { y: number; height: number }) =>
   Math.abs(a.y + a.height / 2 - (b.y + b.height / 2));
 
-const TWO_HOURS_OVERDUE = Math.floor(Date.now() / 1000 / 60) * 60 - 2 * 3600 - 30;
+// The browser's clock for the rows below: the card writes the year only for another year's date, so
+// with the real clock the "two hours overdue" case fails in the first two hours of a year.
+const DUE_ROW_NOW = new Date(2026, 6, 15, 12, 0, 30);
+const TWO_HOURS_OVERDUE = DUE_ROW_NOW.getTime() / 1000 - 2 * 3600 - 60;
 const shortStamp = (ts: number) => {
   const d = new Date(ts * 1000);
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -274,6 +277,7 @@ for (const { width, wider, language, label, dueTs, text } of DUE_ROW_CASES) {
       mount,
       page,
     }) => {
+      await page.clock.setFixedTime(DUE_ROW_NOW);
       await page.setViewportSize({ width, height: 700 });
       if (wider) await page.addStyleTag({ content: "* { letter-spacing: 0.5px !important; }" });
       const cmp = await mount(<TaskCardDueStory dueTs={dueTs} language={language} />);

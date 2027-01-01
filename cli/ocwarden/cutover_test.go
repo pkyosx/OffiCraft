@@ -781,14 +781,10 @@ func TestMaybeStartPlistCutover(t *testing.T) {
 			"OC_BASE=https://station.example",
 			"OC_TOKEN=" + jwtWardenOne,
 			"OC_CUTOVER_LOCK=" + lockPath,
+			"OC_NAMESPACE=",
 		} {
 			if !slicesContain(got.env, want) {
 				t.Errorf("the converter's env is missing %q", want)
-			}
-		}
-		for _, unwanted := range got.env {
-			if strings.HasPrefix(unwanted, "OC_NAMESPACE=") {
-				t.Errorf("the main instance passed %q, want no namespace at all", unwanted)
 			}
 		}
 		if !rec.created[lockPath] {

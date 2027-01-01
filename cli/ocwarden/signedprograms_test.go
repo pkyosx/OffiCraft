@@ -652,7 +652,7 @@ func TestInstallOfARelease(t *testing.T) {
 				})
 				home := t.TempDir()
 				var base, via string
-				argv := []string{"install", "--force"}
+				argv := []string{"install", "--force", "--canonical"}
 				env := map[string]string{"HOME": home}
 				if viaJoin {
 					station := newFakeStation(t, handler)

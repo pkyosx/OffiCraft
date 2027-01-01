@@ -2199,6 +2199,9 @@ export interface paths {
          *     runs inside the channel. Without the identity key it installs with a fresh
          *     exec-token as described above.
          *
+         *     Either way it names this server's own station: ``OC_NAMESPACE`` in the child's
+         *     environment, or ``--canonical`` for the main station.
+         *
          *     Governance: ``requires="admin_agent"`` — the SAME admin choke onboard uses
          *     (T-6020, owner ruling 2026-07-26: installing the warden on the server host is
          *     office operations the admin 助理 runs). Still a privileged local action, so it
