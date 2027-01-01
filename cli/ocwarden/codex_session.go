@@ -175,6 +175,7 @@ type codexSession struct {
 	backgroundSeq      int
 	threadTokenTotals  map[string]map[string]any
 	lastReportedTokens string
+	costs              codexCostMeter
 
 	starting bool
 	queued   []*codexDelivery
@@ -719,6 +720,8 @@ func (s *codexSession) trackActivity(method string, params map[string]any) {
 			for _, raw := range receivers {
 				if child, _ := raw.(string); child != "" {
 					s.recordSubagentParent(child, sender)
+					model, _ := item["model"].(string)
+					s.costs.setModel(child, model)
 				}
 			}
 		// Only a unified-exec command has a process id, and its process can
@@ -760,6 +763,8 @@ func (s *codexSession) trackActivity(method string, params map[string]any) {
 			if item["kind"] == "started" {
 				parent, _ := params["threadId"].(string)
 				s.recordSubagentParent(agentThreadID, parent)
+				model, _ := item["model"].(string)
+				s.costs.setModel(agentThreadID, model)
 				if s.v2SubagentPaths == nil {
 					s.v2SubagentPaths = map[string]string{}
 				}
@@ -1140,6 +1145,7 @@ func (s *codexSession) reportTokenUsage(params map[string]any) {
 			s.threadTokenTotals = map[string]map[string]any{}
 		}
 		s.threadTokenTotals[threadID] = total
+		s.costs.record(threadID, usage)
 	}
 	if !s.allowUsageReport() {
 		return
@@ -1183,6 +1189,9 @@ func (s *codexSession) reportTokens() {
 	// unknown as a reported blank.
 	if m := strings.TrimSpace(s.model); m != "" {
 		body["model"] = m
+	}
+	if cost, ok := s.costs.cost(s.threadID); ok {
+		body["cost"] = cost
 	}
 	raw, _ := json.Marshal(tokens)
 	if s.post("/api/monitoring/telemetry", body) {
@@ -1540,6 +1549,7 @@ func runCodexSession(argv []string, env func(string) string, out io.Writer) int 
 		fmt.Fprintln(out, "codex-session: thread/start returned no thread id")
 		return 1
 	}
+	s.costs.setModel(s.threadID, nestedString(threadResp, "result", "model"))
 	s.activity("thread ready · booting agent")
 	s.startTurn(codexBootPrompt, nil)
 	s.loadHeldEvents()

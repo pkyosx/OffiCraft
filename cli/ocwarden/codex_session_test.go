@@ -3907,6 +3907,56 @@ func TestRunCodexSession(t *testing.T) {
 		}
 	})
 
+	t.Run("the cost prices the main thread and each sub-agent at the model Codex started it with, and goes out with the next heartbeat", func(t *testing.T) {
+		fake := interceptCodexPosts(t, http.StatusOK, nil)
+		work := t.TempDir()
+		t.Setenv("HOME", work)
+		usage := func(threadID string, input, cached, output float64) string {
+			raw, _ := json.Marshal(map[string]any{"method": "thread/tokenUsage/updated", "params": map[string]any{
+				"threadId": threadID, "tokenUsage": map[string]any{
+					"last":  codexTestCall(input, cached, output),
+					"total": map[string]any{"totalTokens": input + output},
+				}}})
+			return "   echo " + shellQuote(string(raw)) + "\n"
+		}
+		app := "#!/bin/sh\nwhile IFS= read -r line; do\n" +
+			" id=$(printf '%s' \"$line\" | sed -E 's/.*\"id\":([0-9]+).*/\\1/')\n" +
+			" case \"$line\" in\n" +
+			" *'\"method\":\"initialize\"'*|*'\"method\":\"account/rateLimits/read\"'*) printf '{\"id\":%s,\"result\":{}}\\n' \"$id\" ;;\n" +
+			" *'\"method\":\"thread/start\"'*) printf '{\"id\":%s,\"result\":{\"thread\":{\"id\":\"th_1\"},\"model\":\"gpt-6.2-sol\"}}\\n' \"$id\" ;;\n" +
+			" *'\"method\":\"turn/start\"'*)\n" +
+			usage("th_1", 100_000, 80_000, 2_000) +
+			"   echo '{\"method\":\"item/completed\",\"params\":{\"threadId\":\"th_1\",\"item\":{\"type\":\"subAgentActivity\",\"kind\":\"started\",\"agentThreadId\":\"th_v2\",\"agentPath\":\"/root/scout\",\"model\":\"gpt-6.1-terra\"}}}'\n" +
+			usage("th_v2", 10_000, 0, 1_000) +
+			"   echo '{\"method\":\"item/completed\",\"params\":{\"threadId\":\"th_1\",\"item\":{\"type\":\"collabAgentToolCall\",\"tool\":\"spawnAgent\",\"senderThreadId\":\"th_1\",\"receiverThreadIds\":[\"th_v1\"],\"model\":\"gpt-6-luna\"}}}'\n" +
+			usage("th_v1", 100_000, 80_000, 2_000) +
+			"   echo '{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"th_1\",\"turn\":{\"id\":\"t1\",\"status\":\"completed\"}}}' ;;\n" +
+			" esac\ndone\n"
+		listener := "#!/bin/sh\nprintf '%s\\n' " + shellQuote(`{"text":"[ocagent] listen: connected\n"}`) + "\n"
+		codexBin := filepath.Join(work, "codex")
+		for name, body := range map[string]string{codexBin: app, filepath.Join(work, "ocagent"): listener} {
+			if err := os.WriteFile(name, []byte(body), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out := &lockedBuffer{}
+
+		runCodexSession([]string{"--codex-bin", codexBin, "--workdir", work, "--persona", stagePersona(t, work)},
+			envMap(map[string]string{"OC_BASE": "https://x.test", "OC_TOKEN": "tok"}), out)
+
+		var costs []float64
+		for _, post := range fake.posts {
+			if cost, ok := post.body["cost"].(float64); ok {
+				costs = append(costs, cost)
+			}
+		}
+		if len(costs) != 2 {
+			t.Fatalf("the sidecar reported costs %v, want one on the first usage and one on the reconnect; out=%q", costs, out.String())
+		}
+		codexWantUSD(t, costs[0], 0.068)
+		codexWantUSD(t, costs[1], 0.068+0.015+0.0038)
+	})
+
 	t.Run("a member at its usage limit gets everything it missed in one turn once the limit lifts", func(t *testing.T) {
 		savedTick, savedJitter := codexUsageLimitTick, codexResumeJitter
 		codexUsageLimitTick, codexResumeJitter = 20*time.Millisecond, func() time.Duration { return 0 }
