@@ -1840,7 +1840,7 @@ func TestHandleResetCostApiMembersMemberIdCostResetPost(t *testing.T) {
 		bystander.wantFrames()
 	})
 
-	t.Run("a reset mid-session answers the figures the cockpit showed, and the session's later figure is banked whole across a station crash", func(t *testing.T) {
+	t.Run("a reset mid-session answers the figures the cockpit showed, and only what the session spends afterwards is banked across a station crash", func(t *testing.T) {
 		api, h, d, owner := newAPITestServer(t)
 		agent := apiTestAgentToken(t, api, "kip", "")
 		infraTestReportCost(t, h, agent, 3)
@@ -1865,8 +1865,51 @@ func TestHandleResetCostApiMembersMemberIdCostResetPost(t *testing.T) {
 		agent = apiTestAgentToken(t, next, "kip", "")
 		infraTestReportCost(t, h, agent, 7)
 		next.onLastDisconnect("kip")
-		if got := infraTestMember(t, d, "kip").BankedCost; got != 7 {
-			t.Fatalf("want the session's 7 banked, got %v", got)
+		if got := infraTestMember(t, d, "kip").BankedCost; got != 1 {
+			t.Fatalf("want the 1 spent since the reset banked, got %v", got)
+		}
+	})
+
+	t.Run("a reset mid-session starts the total from zero, and it keeps accumulating across a dropped stream, a second reset and a restart", func(t *testing.T) {
+		for _, id := range []string{"kip", "ow-abc123"} {
+			api, h, d, owner := newAPITestServer(t)
+			if id == "ow-abc123" {
+				apiTestWorkerFixture(t, h, d, owner, id, WorkerStatusActive)
+			}
+			agent := apiTestAgentToken(t, api, id, "")
+			wantTotal := func(when string, want float64) {
+				t.Helper()
+				if got := infraTestCostSum(t, h, owner, id); got != want {
+					t.Fatalf("%s %s: want a total of %v, got %v", id, when, want, got)
+				}
+			}
+			reset := func() map[string]any {
+				t.Helper()
+				status, data := apiJSON(t, h, "POST", "/api/members/"+id+"/cost/reset", owner, "")
+				if status != 200 {
+					t.Fatalf("reset: want 200, got %d (%v)", status, data)
+				}
+				return data
+			}
+			infraTestReportCost(t, h, agent, 40)
+			reset()
+			infraTestReportCost(t, h, agent, 41)
+			wantTotal("after the reset", 1)
+			api.onLastDisconnect(id)
+			wantTotal("while the stream is down", 1)
+			infraTestReportCost(t, h, agent, 43)
+			wantTotal("once the stream is back", 3)
+			apiWantBody(t, reset(), map[string]any{
+				"member_id":           id,
+				"cleared_cost":        3,
+				"cleared_banked_cost": nil,
+			})
+			infraTestReportCost(t, h, agent, 45)
+			wantTotal("after the second reset", 2)
+			api.onLastDisconnect(id)
+			infraTestReportWaking(t, h, agent)
+			infraTestReportCost(t, h, agent, 5)
+			wantTotal("in the next session", 7)
 		}
 	})
 

@@ -745,7 +745,7 @@ const costIatKey = "cost_iat"
 
 // settleCostBaseline runs on each cost report. Reports are cumulative per
 // session and a session outlives its stream, so member.session_cost_banked
-// records how much of the running session banked_cost already holds; a figure
+// records how much of the running session is already banked or reset; a figure
 // below it is a new session counting from zero. A failed read changes nothing:
 // the next report asks again.
 func (s *apiServer) settleCostBaseline(actorID string, cost float64) {
@@ -884,6 +884,7 @@ func (s *apiServer) HandleResetCostApiMembersMemberIdCostResetPost(w http.Respon
 	var staff *Member
 	var worker *OutsourceWorker
 	var clearedBankedFig, clearedSessionBanked float64
+	live, _ := s.telemetry.Get(memberId)["cost"].(float64)
 	err := s.dal.inTx(func(*writeTx) error {
 		var err error
 		if staff, worker, err = target(); err != nil {
@@ -891,7 +892,7 @@ func (s *apiServer) HandleResetCostApiMembersMemberIdCostResetPost(w http.Respon
 		}
 		// 🔴 A single-column write: banked_cost is insert-only, so a row write would
 		// land nothing.
-		clearedBankedFig, clearedSessionBanked, err = s.dal.ZeroMemberBankedCost(memberId)
+		clearedBankedFig, clearedSessionBanked, err = s.dal.ZeroMemberBankedCost(memberId, live)
 		return err
 	})
 	if err != nil {
@@ -902,22 +903,20 @@ func (s *apiServer) HandleResetCostApiMembersMemberIdCostResetPost(w http.Respon
 	var cleared *float64
 	if staff != nil {
 		staff.BankedCost = 0
-		staff.SessionCostBanked = 0
 		// A member that has left fans as op "remove", as the worker arm does; no
 		// subscriber acts on the op, each refetches on the topic.
 		s.publishMemberPatch(*staff, requestTrigger(r))
 		cleared = s.dropLiveCost(memberId)
 	} else {
 		worker.BankedCost = 0
-		worker.SessionCostBanked = 0
 		cleared = s.dropLiveCost(memberId)
 		s.publishOutsourceWorker(*worker, requestTrigger(r))
 	}
-	clearedBanked := nonZeroCost(bankedCostOnWire(clearedBankedFig, clearedSessionBanked, cleared != nil))
+	clearedCost, clearedBanked := costsOnWire(cleared, clearedBankedFig, clearedSessionBanked)
 	s.publishMonitoringSignal(memberId, requestTrigger(r))
 	writeJSON(w, http.StatusOK, costResetDTO{
 		MemberID:          memberId,
-		ClearedCost:       cleared,
+		ClearedCost:       clearedCost,
 		ClearedBankedCost: clearedBanked,
 	})
 }
