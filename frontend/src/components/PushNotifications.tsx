@@ -132,8 +132,10 @@ export function PushNotifications() {
   }
 
   async function unsubscribe(subscription: PushSubscription) {
-    await api.removePushSubscription(subscription.endpoint);
+    // The browser first: if it refuses, the station still has both stored as off,
+    // and the next page load does not start over with the defaults.
     await subscription.unsubscribe();
+    await api.removePushSubscription(subscription.endpoint);
     setState(Notification.permission === "denied" ? "denied" : "ready");
   }
 
@@ -161,7 +163,7 @@ export function PushNotifications() {
     void attempt(async (worker) => {
       const subscription = await worker.pushManager.getSubscription();
       if (!subscription) {
-        await subscribe(worker, { ...choices, ...change });
+        await subscribe(worker, { ...ALL_OFF, ...change });
         return;
       }
       // Only the switch that was pressed is sent, and the answer decides what

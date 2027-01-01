@@ -186,13 +186,23 @@ describe("PushNotifications", () => {
   it.each([
     ["the station", () => server.removePushSubscription.mockRejectedValueOnce(new Error("offline"))],
     ["the browser", () => SUBSCRIPTION.unsubscribe.mockRejectedValueOnce(new Error("refused"))],
-  ])("with both off, a subscription %s could not remove still shows as off and says so", async (_name, fail) => {
+  ])("with both off, a subscription %s could not remove stays off and says so", async (_name, fail) => {
     await openChoices({ replyCards: true, messages: false });
     fail();
     await click(screen.getByRole("switch", { name: "請示卡" }));
     expect(shown()).toEqual({ replyCards: false, messages: false });
+    expect(stored).toEqual({ replyCards: false, messages: false });
     expect(bellIsOn()).toBe(false);
     expect(screen.getByRole("alert").textContent).toBe("通知設定失敗，請稍後再試。");
+  });
+
+  it("after another tab of this browser turned both off, a switch turns on just itself", async () => {
+    await openChoices({ replyCards: true, messages: false });
+    browser.subscription = null;
+    stored = null;
+    await click(screen.getByRole("switch", { name: "訊息" }));
+    expect(stored).toEqual({ replyCards: false, messages: true });
+    expect(shown()).toEqual({ replyCards: false, messages: true });
   });
 
   it.each([
