@@ -835,7 +835,6 @@ MATRIX: dict[str, Route] = {
             "endpoint": "https://push.example.test/conformance",
             "keys": {"p256dh": "conformance-p256dh", "auth": "conformance-auth"},
         },
-        overrides={"owner": 204},
     ),
     "DELETE /api/push/subscription": Route(
         requires="owner",

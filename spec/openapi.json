@@ -6535,6 +6535,28 @@
               "p256dh"
             ],
             "type": "object"
+          },
+          "notify_messages": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether this browser is notified of a member's message to the owner. Omitted keeps the stored value; a new subscription starts with false."
+          },
+          "notify_reply_cards": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether this browser is notified of a new reply card. Omitted keeps the stored value; a new subscription starts with true."
           }
         },
         "required": [
@@ -6542,6 +6564,24 @@
           "keys"
         ],
         "title": "PushSubscriptionCreateDTO",
+        "type": "object"
+      },
+      "PushSubscriptionDTO": {
+        "additionalProperties": false,
+        "description": "What one browser's Web Push subscription is notified of, as stored.",
+        "properties": {
+          "notify_messages": {
+            "type": "boolean"
+          },
+          "notify_reply_cards": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "notify_messages",
+          "notify_reply_cards"
+        ],
+        "title": "PushSubscriptionDTO",
         "type": "object"
       },
       "PushSubscriptionDeleteDTO": {
@@ -25374,7 +25414,7 @@
         }
       },
       "post": {
-        "description": "- Creates or refreshes the authenticated owner's Web Push subscription; calling again refreshes rather than duplicating.",
+        "description": "- Creates or refreshes the authenticated owner's Web Push subscription; calling again refreshes rather than duplicating.\n- `notify_reply_cards` and `notify_messages` belong to this browser alone; a call that omits one leaves it as stored.",
         "operationId": "handle_create_push_subscription_api_push_subscription_post",
         "requestBody": {
           "content": {
@@ -25387,8 +25427,15 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "Subscription saved."
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushSubscriptionDTO"
+                }
+              }
+            },
+            "description": "Subscription saved; the body is what this browser is notified of."
           },
           "4XX": {
             "content": {

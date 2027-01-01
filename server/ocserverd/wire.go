@@ -718,12 +718,11 @@ func replyCardAnswerDTOOf(c ReplyCard) *replyCardAnswerDTO {
 }
 
 func chatReplyQuoteContent(body string) string {
-	oneLine := strings.Join(strings.Fields(body), " ")
-	r := []rune(oneLine)
-	if len(r) <= chatReplyQuoteMaxChars {
-		return oneLine
-	}
-	return string(r[:chatReplyQuoteMaxChars]) + "…"
+	return oneLineExcerpt(body, chatReplyQuoteMaxChars)
+}
+
+func oneLineExcerpt(text string, maxChars int) string {
+	return truncateRunes(strings.Join(strings.Fields(text), " "), maxChars)
 }
 
 // names is nil except on the wake snapshot; the names then stay "", matching

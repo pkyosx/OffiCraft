@@ -87,6 +87,7 @@ import type {
   ChatReadReceipt,
   ChatMarkReadReceipt,
   ChatAttachmentInput,
+  PushChoices,
   PushSubscriptionInput,
   AttachmentUses,
   GalleryAttachment,
@@ -3634,16 +3635,20 @@ export const httpApi: Api = {
 
   async savePushSubscription(
     subscription: PushSubscriptionInput,
-  ): Promise<void> {
-    unwrap(
+    choices?: PushChoices,
+  ): Promise<PushChoices> {
+    const wire = unwrap(
       await client.POST("/api/push/subscription", {
         body: {
           endpoint: subscription.endpoint,
           expiration_time: subscription.expirationTime,
           keys: subscription.keys,
+          notify_reply_cards: choices?.replyCards,
+          notify_messages: choices?.messages,
         },
       }),
     );
+    return { replyCards: wire.notify_reply_cards, messages: wire.notify_messages };
   },
 
   async removePushSubscription(endpoint: string): Promise<void> {

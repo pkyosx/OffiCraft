@@ -117,6 +117,7 @@ This page lists what each term in the console and the user guide means, and whic
 - **Signing keys**: the keys the server uses to issue login credentials and share links, under Settings › Security settings while Developer mode is on. Removing an old key immediately invalidates the logins and links it signed. See [Protect your studio](security.md).
 - **Machine login lifetime**: how long each machine's warden login credential is valid. It is renewed automatically while the machine is online; a machine that misses renewal has to be reinstalled.
 - **Preferences**: the place in the avatar menu for adjusting theme, language, and layout.
+- **Notifications on this device**: opened with the bell in the top bar; two switches, "Reply cards" and "Messages", choose what this device notifies you about. See [Use it on your phone](mobile.md).
 - **Notification email**: the email address you must enter before turning on push notifications. See [Use it on your phone](mobile.md).
 - **Theme**: the look of the console (colors, fonts, avatars, icons) plus optional wording overrides. Some come with OffiCraft, such as the Office and OffiCraft Illustrated themes; a new studio switches among OffiCraft Illustrated · Morning, Noon, Afternoon, and Night by time of day by default. See [Themes (look and wording)](theme.md).
 - **Switch by time of day**: changes the theme automatically at the times you set, based on your device's local time. See [Themes (look and wording)](theme.md).

@@ -12,6 +12,8 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -80,10 +82,11 @@ func TestValidatePushEndpoint(t *testing.T) {
 
 		status, data := apiJSON(t, h, http.MethodPost, "/api/push/subscription", owner,
 			`{"endpoint":"https://push.example.com/ep-1","keys":{"p256dh":"vine","auth":"moss"}}`)
-		apiWantNoBody(t, status, data, http.StatusNoContent)
+		apiWantPushSaved(t, status, data, true, false)
 		apiWantPushTargets(t, d, map[string]any{
 			"endpoint": "https://push.example.com/ep-1", "p256dh": "vine",
 			"pair": "moss", "expiration_time": nil,
+			"cards": true, "messages": false,
 		})
 	})
 
@@ -344,8 +347,8 @@ func TestEnqueueWebPush(t *testing.T) {
 		}
 		for _, endpoint := range endpoints {
 			status, data := apiJSON(t, h, http.MethodPost, "/api/push/subscription", owner,
-				`{"endpoint":"`+endpoint+`","keys":{"p256dh":"`+pushTestVAPIDPublicKey+`","auth":"`+pushTestSubscriptionAuth+`"}}`)
-			apiWantNoBody(t, status, data, http.StatusNoContent)
+				`{"endpoint":"`+endpoint+`","keys":{"p256dh":"`+pushTestVAPIDPublicKey+`","auth":"`+pushTestSubscriptionAuth+`"},"notify_messages":true}`)
+			apiWantPushSaved(t, status, data, true, true)
 		}
 
 		responseStatuses := map[string]int{
@@ -434,7 +437,151 @@ func TestEnqueueWebPush(t *testing.T) {
 		apiWantPushTargets(t, d, map[string]any{
 			"endpoint": endpoints[1], "p256dh": pushTestVAPIDPublicKey,
 			"pair": pushTestSubscriptionAuth, "expiration_time": nil,
+			"cards": true, "messages": true,
 		})
+	})
+}
+
+// Both kinds go out through the real delivery loop to four browsers, one for
+// each pair of choices.
+func TestWebPushReachesTheBrowsersThatChoseIt(t *testing.T) {
+	post := func(t *testing.T, h http.Handler, path, credential, body string) {
+		t.Helper()
+		if status, data := apiJSON(t, h, "POST", path, credential, body); status != http.StatusOK {
+			t.Fatalf("POST %s: %d (%v)", path, status, data)
+		}
+	}
+	for _, tc := range []struct {
+		name, path, body string
+		want             []string
+	}{
+		{"a reply card", "/api/reply-cards",
+			`{"kind":"decision","summary":"ship this","options":[{"text":"ship"}],"linked_task":null}`,
+			[]string{"/both", "/cards"}},
+		{"a message", "/api/chat", `{"to":"owner","body":"hi boss"}`,
+			[]string{"/both", "/messages"}},
+		{"a reply card whose name and summary are long and grow in JSON", "/api/reply-cards",
+			`{"kind":"decision","summary":"` + strings.Repeat("<", 5000) + `","options":[{"text":"ship"}],"linked_task":null}`,
+			[]string{"/both", "/cards"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api, h, d, owner := newAPITestServer(t)
+			if status, data := apiJSON(t, h, http.MethodPatch, "/api/settings", owner,
+				`{"push_contact_email":"owner@example.com"}`); status != http.StatusOK {
+				t.Fatalf("configure push contact: %d (%v)", status, data)
+			}
+			if err := d.PutSetting(settingPushVAPIDPrivateKey, pushTestVAPIDPrivateKey); err != nil {
+				t.Fatalf("PutSetting: %v", err)
+			}
+			for endpoint, choices := range map[string]string{
+				"both":     `"notify_reply_cards":true,"notify_messages":true`,
+				"cards":    `"notify_reply_cards":true,"notify_messages":false`,
+				"messages": `"notify_reply_cards":false,"notify_messages":true`,
+				"neither":  `"notify_reply_cards":false,"notify_messages":false`,
+			} {
+				post(t, h, "/api/push/subscription", owner,
+					`{"endpoint":"https://push.example.com/`+endpoint+`","keys":{"p256dh":"`+pushTestVAPIDPublicKey+
+						`","auth":"`+pushTestSubscriptionAuth+`"},`+choices+`}`)
+			}
+			if _, err := d.wdb.Exec(`UPDATE member SET name = ? WHERE id = 'mira'`, strings.Repeat("<", 5000)); err != nil {
+				t.Fatalf("rename: %v", err)
+			}
+			calls := make(chan string, 8)
+			api.pushHTTPClient = &pushTestHTTPClient{do: func(r *http.Request) (*http.Response, error) {
+				calls <- r.URL.Path
+				return &http.Response{
+					StatusCode: http.StatusCreated, Body: io.NopCloser(strings.NewReader("")),
+					Header: make(http.Header), Request: r,
+				}, nil
+			}}
+
+			post(t, h, tc.path, apiTestAgentToken(t, api, "mira", ""), tc.body)
+
+			got := []string{}
+			for range tc.want {
+				select {
+				case path := <-calls:
+					got = append(got, path)
+				case <-time.After(2 * time.Second):
+					t.Fatalf("timed out; delivered to %v, want %v", got, tc.want)
+				}
+			}
+			select {
+			case path := <-calls:
+				got = append(got, path)
+			case <-time.After(200 * time.Millisecond):
+			}
+			sort.Strings(got)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("delivered to %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestWebPushText(t *testing.T) {
+	setLanguage := func(t *testing.T, h http.Handler, owner, language string) {
+		t.Helper()
+		if status, data := apiJSON(t, h, "PATCH", "/api/settings", owner,
+			`{"display_language":"`+language+`"}`); status != 200 {
+			t.Fatalf("PATCH display_language: %d %v", status, data)
+		}
+	}
+	rename := func(t *testing.T, d *DAL, id, name, codename string) {
+		t.Helper()
+		if _, err := d.wdb.Exec(`UPDATE member SET name = ?, codename = NULLIF(?, '') WHERE id = ?`, name, codename, id); err != nil {
+			t.Fatalf("rename: %v", err)
+		}
+	}
+	file := `"attachments":[{"filename":"a.txt","data_b64":"aGk="}]`
+
+	for _, tc := range []struct {
+		name, language, body, title, text string
+	}{
+		{"a message is its own text on one line, in Chinese", "zh", `"body":"初稿好了\n\n共三款"`, "Mira傳來訊息", "初稿好了 共三款"},
+		{"a message is its own text on one line, in English", "en", `"body":"draft ready\n\nthree versions"`, "Mira sent a message", "draft ready three versions"},
+		{"a message with only a file, in Chinese", "zh", file, "Mira傳來訊息", "傳來附件"},
+		{"a message with only a file, in English", "en", file, "Mira sent a message", "Sent an attachment"},
+		{"a message with text and a file shows the text", "en", `"body":"see this",` + file, "Mira sent a message", "see this"},
+		{"a long message is cut after 200 characters", "zh", `"body":"` + strings.Repeat("長", 201) + `"`, "Mira傳來訊息", strings.Repeat("長", 200) + "…"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api, h, _, owner := newAPITestServer(t)
+			setLanguage(t, h, owner, tc.language)
+			pushed := apiTestWebPushSink(t, api)
+			id := apiTestPostChat(t, h, apiTestAgentToken(t, api, "mira", ""), `{"to":"owner",`+tc.body+`}`)
+			pushed(map[string]any{
+				"kind": "chat", "chat_id": id, "chat_peer_id": "mira", "title": tc.title, "body": tc.text,
+			})
+		})
+	}
+
+	for _, tc := range []struct{ name, member, codename, title string }{
+		{"a member known only by a codename", "", "T-7", "T-7 sent a message"},
+		{"a member with no name at all is called by its id", "", "", "mira sent a message"},
+		{"a long name is cut after 40 characters", strings.Repeat("名", 41), "", strings.Repeat("名", 40) + "… sent a message"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api, h, d, _ := newAPITestServer(t)
+			rename(t, d, "mira", tc.member, tc.codename)
+			pushed := apiTestWebPushSink(t, api)
+			id := apiTestPostChat(t, h, apiTestAgentToken(t, api, "mira", ""), `{"to":"owner","body":"hi"}`)
+			pushed(map[string]any{
+				"kind": "chat", "chat_id": id, "chat_peer_id": "mira", "title": tc.title, "body": "hi",
+			})
+		})
+	}
+
+	t.Run("a sender the roster cannot be read for is called by its id", func(t *testing.T) {
+		api, _, d, _ := newAPITestServer(t)
+		if _, err := d.wdb.Exec(`ALTER TABLE member RENAME TO member_gone`); err != nil {
+			t.Fatalf("hide the roster: %v", err)
+		}
+		got := api.chatWebPush(ChatMessage{ID: "c-1", Sender: "mira", Recipient: "owner", Body: "hi"})
+		want := webPushPayload{Kind: "chat", ChatMessageID: "c-1", ChatPeerID: "mira", Title: "mira sent a message", Body: "hi"}
+		if got != want {
+			t.Fatalf("payload = %#v, want %#v", got, want)
+		}
 	})
 }
 
@@ -499,6 +646,8 @@ func apiPushTargets(t *testing.T, d *DAL) []any {
 			"endpoint":        row.Endpoint,
 			"p256dh":          row.P256dh,
 			"expiration_time": nil,
+			"cards":           row.NotifyReplyCards,
+			"messages":        row.NotifyMessages,
 		}
 		target["pair"] = row.Auth
 		if row.ExpirationTime != nil {
@@ -526,7 +675,7 @@ func apiSeedPushTargets(t *testing.T, h http.Handler, credential string) {
 		`{"endpoint":"https://push.example.com/ep-1","keys":{"p256dh":"vine","auth":"moss"}}`,
 		`{"endpoint":"https://push.example.com/ep-2","keys":{"p256dh":"fern","auth":"bark"}}`,
 	} {
-		if status, data := apiJSON(t, h, "POST", "/api/push/subscription", credential, body); status != 204 {
+		if status, data := apiJSON(t, h, "POST", "/api/push/subscription", credential, body); status != 200 {
 			t.Fatalf("seed subscription: %d %v", status, data)
 		}
 	}
@@ -538,10 +687,12 @@ func apiWantSeededPushTargets(t *testing.T, d *DAL) {
 		map[string]any{
 			"endpoint": "https://push.example.com/ep-1", "p256dh": "vine",
 			"pair": "moss", "expiration_time": nil,
+			"cards": true, "messages": false,
 		},
 		map[string]any{
 			"endpoint": "https://push.example.com/ep-2", "p256dh": "fern",
 			"pair": "bark", "expiration_time": nil,
+			"cards": true, "messages": false,
 		},
 	)
 }
@@ -553,6 +704,14 @@ func apiPushVAPIDStored(t *testing.T, d *DAL) bool {
 		t.Fatalf("GetSetting: %v", err)
 	}
 	return stored != nil
+}
+
+func apiWantPushSaved(t *testing.T, status int, data map[string]any, cards, messages bool) {
+	t.Helper()
+	if status != http.StatusOK {
+		t.Fatalf("want 200, got %d (%v)", status, data)
+	}
+	apiWantBody(t, data, map[string]any{"notify_reply_cards": cards, "notify_messages": messages})
 }
 
 func apiWantNoBody(t *testing.T, status int, data map[string]any, want int) {
@@ -645,26 +804,27 @@ func TestHandleGetPushPublicKeyApiPushPublicKeyGet(t *testing.T) {
 }
 
 func TestHandleCreatePushSubscriptionApiPushSubscriptionPost(t *testing.T) {
-	t.Run("a well-formed subscription answers 204 with no body and becomes a delivery target", func(t *testing.T) {
+	t.Run("a well-formed subscription becomes a delivery target that wants reply cards and not messages, and the answer says so", func(t *testing.T) {
 		api, h, d, owner := newAPITestServer(t)
 		pushed := apiTestWebPushSink(t, api)
 		dashboard := apiTestListen(t, api, "")
 
 		status, data := apiJSON(t, h, "POST", "/api/push/subscription", owner,
 			`{"endpoint":"https://push.example.com/ep-1","keys":{"p256dh":"vine","auth":"moss"}}`)
-		apiWantNoBody(t, status, data, 204)
+		apiWantPushSaved(t, status, data, true, false)
 		dashboard.wantFrames()
 		pushed()
 		apiWantPushTargets(t, d, map[string]any{
 			"endpoint": "https://push.example.com/ep-1", "p256dh": "vine",
 			"pair": "moss", "expiration_time": nil,
+			"cards": true, "messages": false,
 		})
 	})
 
 	t.Run("a second endpoint is stored beside the first, and re-sending one endpoint replaces its stored pair in place", func(t *testing.T) {
 		api, h, d, owner := newAPITestServer(t)
 		if status, data := apiJSON(t, h, "POST", "/api/push/subscription", owner,
-			`{"endpoint":"https://push.example.com/ep-1","keys":{"p256dh":"vine","auth":"moss"}}`); status != 204 {
+			`{"endpoint":"https://push.example.com/ep-1","keys":{"p256dh":"vine","auth":"moss"}}`); status != 200 {
 			t.Fatalf("first subscribe: %d %v", status, data)
 		}
 		pushed := apiTestWebPushSink(t, api)
@@ -672,20 +832,60 @@ func TestHandleCreatePushSubscriptionApiPushSubscriptionPost(t *testing.T) {
 
 		status, data := apiJSON(t, h, "POST", "/api/push/subscription", owner,
 			`{"endpoint":"https://push.example.com/ep-2","keys":{"p256dh":"fern","auth":"bark"}}`)
-		apiWantNoBody(t, status, data, 204)
+		apiWantPushSaved(t, status, data, true, false)
 		status, data = apiJSON(t, h, "POST", "/api/push/subscription", owner,
 			`{"endpoint":"https://push.example.com/ep-1","keys":{"p256dh":"reed","auth":"silt"},"expiration_time":1799999999}`)
-		apiWantNoBody(t, status, data, 204)
+		apiWantPushSaved(t, status, data, true, false)
 		dashboard.wantFrames()
 		pushed()
 		apiWantPushTargets(t, d,
 			map[string]any{
 				"endpoint": "https://push.example.com/ep-1", "p256dh": "reed",
 				"pair": "silt", "expiration_time": float64(1799999999),
+				"cards": true, "messages": false,
 			},
 			map[string]any{
 				"endpoint": "https://push.example.com/ep-2", "p256dh": "fern",
 				"pair": "bark", "expiration_time": nil,
+				"cards": true, "messages": false,
+			},
+		)
+	})
+
+	t.Run("each browser keeps its own choices, and a request that names neither or only one leaves the rest as stored", func(t *testing.T) {
+		_, h, d, owner := newAPITestServer(t)
+		post := func(endpoint, choices string) (int, map[string]any) {
+			t.Helper()
+			return apiJSON(t, h, "POST", "/api/push/subscription", owner,
+				`{"endpoint":"https://push.example.com/`+endpoint+`","keys":{"p256dh":"vine","auth":"moss"}`+choices+`}`)
+		}
+
+		status, data := post("ep-1", `,"notify_reply_cards":false,"notify_messages":true`)
+		apiWantPushSaved(t, status, data, false, true)
+		status, data = post("ep-2", "")
+		apiWantPushSaved(t, status, data, true, false)
+
+		status, data = post("ep-1", "")
+		apiWantPushSaved(t, status, data, false, true)
+		status, data = post("ep-1", `,"notify_reply_cards":null,"notify_messages":null`)
+		apiWantPushSaved(t, status, data, false, true)
+		status, data = post("ep-1", `,"notify_reply_cards":true`)
+		apiWantPushSaved(t, status, data, true, true)
+		status, data = post("ep-1", `,"notify_messages":false`)
+		apiWantPushSaved(t, status, data, true, false)
+		status, data = post("ep-1", `,"notify_reply_cards":false`)
+		apiWantPushSaved(t, status, data, false, false)
+
+		apiWantPushTargets(t, d,
+			map[string]any{
+				"endpoint": "https://push.example.com/ep-1", "p256dh": "vine",
+				"pair": "moss", "expiration_time": nil,
+				"cards": false, "messages": false,
+			},
+			map[string]any{
+				"endpoint": "https://push.example.com/ep-2", "p256dh": "vine",
+				"pair": "moss", "expiration_time": nil,
+				"cards": true, "messages": false,
 			},
 		)
 	})
@@ -849,6 +1049,7 @@ func TestHandleDeletePushSubscriptionApiPushSubscriptionDelete(t *testing.T) {
 		apiWantPushTargets(t, d, map[string]any{
 			"endpoint": "https://push.example.com/ep-2", "p256dh": "fern",
 			"pair": "bark", "expiration_time": nil,
+			"cards": true, "messages": false,
 		})
 	})
 
@@ -880,6 +1081,7 @@ func TestHandleDeletePushSubscriptionApiPushSubscriptionDelete(t *testing.T) {
 		apiWantPushTargets(t, d, map[string]any{
 			"endpoint": "https://push.example.com/ep-2", "p256dh": "fern",
 			"pair": "bark", "expiration_time": nil,
+			"cards": true, "messages": false,
 		})
 	})
 

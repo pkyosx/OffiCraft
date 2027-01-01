@@ -3302,6 +3302,7 @@ export interface paths {
         /**
          * Save a Web Push subscription for this owner.
          * @description - Creates or refreshes the authenticated owner's Web Push subscription; calling again refreshes rather than duplicating.
+         *     - `notify_reply_cards` and `notify_messages` belong to this browser alone; a call that omits one leaves it as stored.
          */
         post: operations["handle_create_push_subscription_api_push_subscription_post"];
         /**
@@ -10141,6 +10142,18 @@ export interface components {
                 auth: string;
                 p256dh: string;
             };
+            /** @description Whether this browser is notified of a member's message to the owner. Omitted keeps the stored value; a new subscription starts with false. */
+            notify_messages?: boolean | null;
+            /** @description Whether this browser is notified of a new reply card. Omitted keeps the stored value; a new subscription starts with true. */
+            notify_reply_cards?: boolean | null;
+        };
+        /**
+         * PushSubscriptionDTO
+         * @description What one browser's Web Push subscription is notified of, as stored.
+         */
+        PushSubscriptionDTO: {
+            notify_messages: boolean;
+            notify_reply_cards: boolean;
         };
         /**
          * PushSubscriptionDeleteDTO
@@ -22689,12 +22702,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Subscription saved. */
-            204: {
+            /** @description Subscription saved; the body is what this browser is notified of. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PushSubscriptionDTO"];
+                };
             };
             /** @description Client error (unified error envelope). */
             "4XX": {

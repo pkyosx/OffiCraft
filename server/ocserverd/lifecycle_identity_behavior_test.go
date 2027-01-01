@@ -602,6 +602,9 @@ var identityGateLedger = map[string]string{
 	// The scanner also reports AST token-kind comparisons. This one classifies
 	// syntax while locating migration registrations; it never compares a
 	// Member identity, so it is a documented scanner false positive.
+	"api_push.go :: wantedBy :: p.Kind == webPushKindReplyCard": "not a Member.Kind: " +
+		"this is the kind of a push notification, a reply card or a chat message, matched " +
+		"against what the browser chose to be notified of. The sender is not asked about here.",
 	"migration_lock.go :: registrarLocations :: lit.Kind != token.STRING": "this compares a Go AST token kind with token.STRING while locating migration registrations; it classifies syntax, not a Member identity, so it is a scanner false positive.",
 
 	"api_helpers.go :: findBodyTypeMismatch :: t.Kind() == reflect.Array":              reflectKindIsNotAMemberKind,

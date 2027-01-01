@@ -116,6 +116,10 @@
   position: relative;
 }
 
+.push-notifications__title {
+  padding: 6px 10px 2px;
+}
+
 .push-notifications__notice {
   position: absolute;
   top: calc(100% + 8px);
@@ -363,6 +367,14 @@
 }
 
 @media (max-width: 720px) {
+  /* The bell sits too far from the right edge for what it opens to hang from
+     it: both hang from the whole row of buttons instead. */
+  .topbar__actions {
+    position: relative;
+  }
+  .push-notifications {
+    position: static;
+  }
   .profile-pill__name {
     display: none;
   }
