@@ -630,6 +630,13 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 				fmt.Fprintf(out, "[ocwarden install] FATAL: %v\n%s", err, installUsage)
 				return 2
 			}
+			if env, err = stationEnv(env, args.canonical); err == nil {
+				err = requireInstallTarget(env, args.canonical)
+			}
+			if err != nil {
+				fmt.Fprintf(out, "[ocwarden install] FATAL: %v\n", err)
+				return 1
+			}
 			if args.joinCode != "" {
 				return installWithJoin(env, out, args)
 			}
@@ -644,11 +651,16 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 				fmt.Fprintf(out, "usage: ocwarden teardown [--canonical]\n")
 				return 2
 			}
+			env, err := stationEnv(env, canonical)
+			if err != nil {
+				fmt.Fprintf(out, "[ocwarden teardown] FATAL: %v\n", err)
+				return 1
+			}
 			return teardownCmd(env, out, canonical)
 		case cutoverSubcmd:
 			// Internal step of the legacy->anchor migration, spawned detached by a
 			// legacy-shape `run`; deliberately absent from the usage banner.
-			return cutoverCmd(env, out, runtime.GOOS)
+			return cutoverCmd(serviceEnv(env), out, runtime.GOOS)
 		case "check-members":
 			return checkMembersCmd(argv[1:], shared.ReleaseKeys, out, os.Stderr)
 		case "codex-session":
@@ -674,6 +686,7 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 		return 2
 	}
 
+	env = serviceEnv(env)
 	// Validate the namespace BEFORE any derivation: a malformed OC_NAMESPACE silently
 	// folding back to the main instance's socket/paths would cross-wire two instances.
 	if _, err := namespaceFromEnv(env); err != nil {

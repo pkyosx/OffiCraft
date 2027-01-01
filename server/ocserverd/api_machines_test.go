@@ -2070,7 +2070,7 @@ func TestHandleBootstrapHereApiMachinesMachineIdBootstrapHerePost(t *testing.T) 
 					code = v
 				}
 			}
-			if len(args) != 6 || code == "" {
+			if len(args) != 7 || code == "" {
 				return 1, "no join code\n", false
 			}
 			status, body := channelCall(t, joinClient(t, args[3], newTestP256Key(t), js.api.channelID.spki, shared.ChannelJoinALPN),
@@ -2090,7 +2090,7 @@ func TestHandleBootstrapHereApiMachinesMachineIdBootstrapHerePost(t *testing.T) 
 		if len(calls) != 1 {
 			t.Fatalf("ocwarden runs: got %d, want 1", len(calls))
 		}
-		wantArgs := []string{"install", "--force", "--base", js.srv.URL, "--server-key", testServerFingerprint}
+		wantArgs := []string{"install", "--force", "--base", js.srv.URL, "--server-key", testServerFingerprint, "--canonical"}
 		if !reflect.DeepEqual(calls[0].args, wantArgs) {
 			t.Errorf("ocwarden args: got %q, want %q", calls[0].args, wantArgs)
 		}
@@ -2180,7 +2180,7 @@ func TestRunWardenInstallHere(t *testing.T) {
 		if run.binPath != "/tmp/ocwarden" {
 			t.Fatalf("binPath: %q", run.binPath)
 		}
-		apiTestWantEqual(t, "argv", run.args, []string{"install", "--force"})
+		apiTestWantEqual(t, "argv", run.args, []string{"install", "--force", "--canonical"})
 		credential, rest := apiTestSplitEnv(t, run.env, "OC_TOKEN")
 		apiTestWantEqual(t, "child env", rest, []string{
 			"HOME=/tmp/oc-home",
@@ -3190,7 +3190,7 @@ chmod +x ocwarden
 
 # Install the warden with the server-templated identity. --force makes a re-install
 # ALWAYS OVERWRITE any prior warden on the box (後裝永遠覆蓋前裝).
-OC_BASE="https://example.com" OC_TOKEN="$OC_TOKEN" ./ocwarden install --force
+OC_NAMESPACE="" OC_BASE="https://example.com" OC_TOKEN="$OC_TOKEN" ./ocwarden install --force --canonical
 `
 
 const apiTestLegacyInstaller = `#!/usr/bin/env bash
@@ -3235,7 +3235,7 @@ chmod +x ocwarden
 
 # Install the warden with the server-templated identity. --force makes a re-install
 # ALWAYS OVERWRITE any prior warden on the box (後裝永遠覆蓋前裝).
-OC_BASE="https://example.com" OC_TOKEN="legacy-credential-placeholder" ./ocwarden install --force
+OC_NAMESPACE="" OC_BASE="https://example.com" OC_TOKEN="legacy-credential-placeholder" ./ocwarden install --force --canonical
 `
 
 func TestServeBinary(t *testing.T) {

@@ -377,10 +377,10 @@ func maybeStartPlistCutover(p wardenPaths, ppid int, goos string, logf func(stri
 		"OC_BASE="+p.ocBase,
 		"OC_TOKEN="+p.ocToken,
 		"OC_CUTOVER_LOCK="+lockPath,
+		// Also when it is empty: install refuses another station's leftover name,
+		// and this machine would then never convert.
+		"OC_NAMESPACE="+p.namespace,
 	)
-	if p.namespace != "" {
-		env = append(env, "OC_NAMESPACE="+p.namespace)
-	}
 	logPath := filepath.Join(p.logDir, "cutover.log")
 	if err := ops.spawnDetached(p.binPath, []string{cutoverSubcmd}, env, logPath); err != nil {
 		_ = ops.remove(lockPath)

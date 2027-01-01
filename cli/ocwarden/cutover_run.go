@@ -14,6 +14,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -66,8 +67,13 @@ func runCutover(ops cutoverOps, p wardenPaths, exe string, logf func(string, ...
 	}
 	logf("backed up current plist -> %s (%d bytes)", prevPath, len(old))
 
-	logf("running: %s install --force", exe)
-	installOut, installErr := ops.runInstaller(exe, "install", "--force")
+	args := []string{"install", "--force"}
+	if p.namespace == "" {
+		// The folder does not say so when its warden folder is a symlink.
+		args = append(args, "--canonical")
+	}
+	logf("running: %s %s", exe, strings.Join(args, " "))
+	installOut, installErr := ops.runInstaller(exe, args...)
 	if installOut != "" {
 		logf("install output:\n%s", installOut)
 	}

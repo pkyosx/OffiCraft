@@ -55,7 +55,7 @@ func (st *installedStation) serverConfigPath() string {
 // isConfigPath also holds when the file is not there: the background service
 // of a station names it in $OC_CONFIG, and the station starts without it.
 func (st *installedStation) isConfigPath(path string) bool {
-	if sameFile(path, st.configPath()) {
+	if shared.SameFile(path, st.configPath()) {
 		return true
 	}
 	abs, err := filepath.Abs(path)
@@ -67,16 +67,7 @@ func (st *installedStation) isConfigPath(path string) bool {
 		return false
 	}
 	folder, found := strings.CutSuffix(abs, string(filepath.Separator)+rel)
-	return found && sameFile(folder, st.root)
-}
-
-func sameFile(a, b string) bool {
-	aInfo, err := os.Stat(a)
-	if err != nil {
-		return false
-	}
-	bInfo, err := os.Stat(b)
-	return err == nil && os.SameFile(aInfo, bInfo)
+	return found && shared.SameFile(folder, st.root)
 }
 
 // programFolder follows symlinks: a program may be run through one.
@@ -106,42 +97,11 @@ func programStation() (*installedStation, error) {
 	} else if filepath.Base(dir) != "bin" {
 		return nil, nil
 	}
-	home := os.Getenv("HOME")
-	lookIn := home
-	if home == "" {
-		lookIn = accountHome()
+	folder, ns, err := shared.StationOfFolder(root, os.Getenv("HOME"), "", accountHome)
+	if err != nil || folder == "" {
+		return nil, err
 	}
-	// Named directly as well: a home folder may refuse to be listed.
-	for _, folder := range append(stationFolders(lookIn), filepath.Join(lookIn, filepath.Base(root))) {
-		// Compared as files: the station folder itself may be a symlink.
-		if ns, ok := namespaceOfStationFolder(filepath.Base(folder)); ok && sameFile(folder, root) {
-			return &installedStation{root: folder, namespace: ns, fromSource: fromSource}, nil
-		}
-	}
-	ns, ok := namespaceOfStationFolder(filepath.Base(root))
-	if !ok {
-		return nil, nil
-	}
-	if home != "" {
-		// Following either one could change a station nobody meant.
-		return nil, fmt.Errorf("this program belongs to the station in %s, but HOME is %s; run it with HOME=%s", root, home, filepath.Dir(root))
-	}
-	return &installedStation{root: root, namespace: ns, fromSource: fromSource}, nil
-}
-
-// The name alone does not make a folder a station, see hasServerProgram.
-func stationFolders(home string) []string {
-	entries, err := os.ReadDir(home)
-	if err != nil {
-		return nil
-	}
-	var folders []string
-	for _, e := range entries {
-		if _, ok := namespaceOfStationFolder(e.Name()); ok {
-			folders = append(folders, filepath.Join(home, e.Name()))
-		}
-	}
-	return folders
+	return &installedStation{root: folder, namespace: ns, fromSource: fromSource}, nil
 }
 
 func hasServerProgram(folder string) bool {
@@ -167,8 +127,8 @@ func (st *installedStation) stationOwning(database, config string) string {
 		return ""
 	}
 	var others []string
-	for _, folder := range stationFolders(filepath.Dir(st.root)) {
-		if sameFile(folder, st.root) || !hasServerProgram(folder) {
+	for _, folder := range shared.StationFolders(filepath.Dir(st.root)) {
+		if shared.SameFile(folder, st.root) || !hasServerProgram(folder) {
 			continue
 		}
 		if isBelow(database, filepath.Join(folder, "server")) || (relative && isBelow(database, folder)) {
@@ -186,13 +146,13 @@ func (st *installedStation) stationOwning(database, config string) string {
 	}
 	// ⚠️ Only for the main station: a second station whose own config file names
 	// the main station's database is the mistake to stop.
-	if st.namespace == "" && (sameFile(config, st.configPath()) || sameFile(config, st.serverConfigPath())) {
+	if st.namespace == "" && (shared.SameFile(config, st.configPath()) || shared.SameFile(config, st.serverConfigPath())) {
 		if own, _, ok := databaseNamedIn(config); ok && sameDatabase(own, database) {
 			return ""
 		}
 	}
 	for _, folder := range others {
-		ns, _ := namespaceOfStationFolder(filepath.Base(folder))
+		ns, _ := shared.NamespaceOfFolderName(filepath.Base(folder))
 		configs := []string{filepath.Join(folder, "server", "oc.toml")}
 		if ns == "" {
 			configs = append(configs, filepath.Join(folder, "oc.toml"))
@@ -228,7 +188,7 @@ func databaseNamedIn(config string) (database, namespace string, ok bool) {
 }
 
 func sameDatabase(named, resolved string) bool {
-	return named != "" && (resolveExisting(named) == resolved || sameFile(named, resolved))
+	return named != "" && (resolveExisting(named) == resolved || shared.SameFile(named, resolved))
 }
 
 // resolveExisting follows the symlinks of the part of the path that exists: a
@@ -251,21 +211,13 @@ func resolveExisting(path string) string {
 func isBelow(path, folder string) bool {
 	folder = resolveExisting(folder)
 	for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
-		if dir == folder || sameFile(dir, folder) {
+		if dir == folder || shared.SameFile(dir, folder) {
 			return true
 		}
 		if dir == filepath.Dir(dir) {
 			return false
 		}
 	}
-}
-
-func namespaceOfStationFolder(name string) (ns string, ok bool) {
-	if name == shared.OfficraftRootFor("", "") {
-		return "", true
-	}
-	ns, ok = strings.CutPrefix(name, shared.OfficraftRootFor("", "")+"-")
-	return ns, ok && shared.ValidNamespace(ns)
 }
 
 // portWithoutConfig answers for a station whose own config file is missing. The
