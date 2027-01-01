@@ -144,6 +144,13 @@ The Codex member boot sequence changes only execution ownership:
    the account's `tokens` (`POST /api/monitoring/telemetry`): the sidecar keeps the latest
    cumulative `total` of every thread seen this session, main and sub-agents, kept after
    a thread ends, and reports the per-key sum (owner ruling).
+   The same report carries `cost`, the session's running estimate at OpenAI's Standard
+   list prices (`codex_cost.go`), in the field Claude members use. Each update's `last` is
+   priced on its own, because the long-context rates depend on the size of a single call.
+   The main thread's model is the one `thread/start` answers, and a sub-agent's the one on
+   the item that spawned it. A main model without a list price sends no `cost`; a sub-agent
+   whose model is unknown or unpriced is left out. A compaction's update repeats `total`
+   with an empty `last`, so what the compaction used is not counted.
    Codex writes a finished sub-agent's result into its parent's history (v1) or mailbox
    (v2) but never starts a parent turn for it, so an idle parent would sit on the result
    until some other input woke it. The sidecar acts on a sub-agent thread's
