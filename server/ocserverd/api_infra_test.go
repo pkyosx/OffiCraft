@@ -2408,18 +2408,25 @@ func TestStartAccountSpendSession(t *testing.T) {
 		}
 	})
 
-	for _, c := range []struct{ previous, first, last, want float64 }{
-		{previous: 0, first: 1, last: 3, want: 3},
-		{previous: 4, first: 1, last: 3, want: 7},
-		{previous: 4, first: 5, last: 6, want: 10},
+	for _, c := range []struct {
+		previous     float64
+		beforeWaking []float64
+		last, want   float64
+	}{
+		{previous: 0, beforeWaking: []float64{1}, last: 3, want: 3},
+		{previous: 4, beforeWaking: []float64{1}, last: 3, want: 7},
+		{previous: 4, beforeWaking: []float64{5}, last: 6, want: 10},
+		{previous: 4, beforeWaking: []float64{5, 6}, last: 7, want: 11},
 	} {
-		t.Run(fmt.Sprintf("a new session that reports %v before its waking report is credited once on top of the previous session's %v", c.first, c.previous), func(t *testing.T) {
+		t.Run(fmt.Sprintf("a new session that reports %v before its waking report is credited once on top of the previous session's %v", c.beforeWaking, c.previous), func(t *testing.T) {
 			api, h, _, owner := newAPITestServer(t)
 			if c.previous > 0 {
 				infraTestReportAccountCost(t, h, infraTestPreviousSessionToken(t, api, "kip"), c.previous)
 			}
 			agent := apiTestAgentToken(t, api, "kip", "")
-			infraTestReportAccountCost(t, h, agent, c.first)
+			for _, cost := range c.beforeWaking {
+				infraTestReportAccountCost(t, h, agent, cost)
+			}
 
 			infraTestReportWaking(t, h, agent)
 			infraTestReportWaking(t, h, agent)
