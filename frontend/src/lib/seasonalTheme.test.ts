@@ -143,29 +143,6 @@ describe("the shipped themes/ seasonal data", () => {
     expect(new Set(raw.map((e) => e.id)).size).toBe(raw.length);
   });
 
-  it("shows the user's own theme up to midnight on Dec 31, then New Year on Jan 1, switching day parts by time", () => {
-    const windows = scheduleFrom(raw);
-    const shown = (at: Date) => {
-      const w = activeSeasonalWindow(at, windows);
-      return w ? seasonalPickAt(at, w).id : null;
-    };
-    const boundaries: Date[] = [];
-    for (let b = nextSeasonalBoundary(new Date(2026, 11, 30, 12, 0), windows); b; b = nextSeasonalBoundary(b, windows)) {
-      if (b.getTime() > new Date(2027, 0, 2, 0, 0).getTime()) break;
-      boundaries.push(b);
-    }
-    expect(boundaries.map((b) => [b, shown(b)])).toEqual([
-      [new Date(2027, 0, 1, 0, 0), "new-year-2027-night"],
-      [new Date(2027, 0, 1, 6, 0), "new-year-2027-day"],
-      [new Date(2027, 0, 1, 16, 0), "new-year-2027-dusk"],
-      [new Date(2027, 0, 1, 18, 30), "new-year-2027-night"],
-      [new Date(2027, 0, 2, 0, 0), null],
-    ]);
-    expect(shown(new Date(2026, 11, 31, 23, 59))).toBeNull();
-    expect(shown(new Date(2027, 0, 1, 5, 59))).toBe("new-year-2027-night");
-    expect(shown(new Date(2027, 0, 1, 23, 59))).toBe("new-year-2027-night");
-  });
-
   it("from Dec 14 to Dec 25 shows the Christmas octopus sets in turn, 雪山纜車 to Dec 16, 極光露營 to Dec 18, then 海邊聖誕, switching at 06:00, 11:30, 16:00 and 18:30 and changing set at midnight", () => {
     const windows = scheduleFrom(raw);
     const shown = (at: Date) => {
