@@ -131,14 +131,9 @@ export function PushNotifications() {
     return true;
   }
 
-  async function unsubscribe(subscription: PushSubscription | null) {
-    if (subscription) {
-      await api.removePushSubscription(subscription.endpoint);
-      // From here the server sends nothing, even if the browser's half fails.
-      setChoices(ALL_OFF);
-      await subscription.unsubscribe();
-    }
-    setChoices(ALL_OFF);
+  async function unsubscribe(subscription: PushSubscription) {
+    await api.removePushSubscription(subscription.endpoint);
+    await subscription.unsubscribe();
     setState(Notification.permission === "denied" ? "denied" : "ready");
   }
 
@@ -162,12 +157,18 @@ export function PushNotifications() {
   }
 
   function toggle(choice: keyof PushChoices) {
-    const wanted = { ...choices, [choice]: !choices[choice] };
+    const change = { [choice]: !choices[choice] };
     void attempt(async (worker) => {
       const subscription = await worker.pushManager.getSubscription();
-      if (!wanted.replyCards && !wanted.messages) await unsubscribe(subscription);
-      else if (subscription) setChoices(await api.savePushSubscription(subscriptionInput(subscription), wanted));
-      else await subscribe(worker, wanted);
+      if (!subscription) {
+        await subscribe(worker, { ...choices, ...change });
+        return;
+      }
+      // Only the switch that was pressed is sent, and the answer decides what
+      // follows: another tab of this browser may have changed the other one.
+      const saved = await api.savePushSubscription(subscriptionInput(subscription), change);
+      setChoices(saved);
+      if (!saved.replyCards && !saved.messages) await unsubscribe(subscription);
     });
   }
 

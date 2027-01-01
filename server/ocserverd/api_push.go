@@ -152,8 +152,8 @@ const (
 	webPushKindChat      = "chat"
 	webPushKindReplyCard = "reply_card"
 
-	// webpush-go refuses a payload over about 4 KB. Names, card summaries and the
-	// owner's own text have no limit of their own, and JSON can spend 6 bytes on a rune.
+	// webpush-go refuses a payload over about 4 KB. A message alone may be 4,000
+	// characters, and JSON can spend 6 bytes on one.
 	webPushNameMaxChars = 40
 	webPushBodyMaxChars = 200
 )

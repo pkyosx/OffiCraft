@@ -9073,10 +9073,10 @@ const mockApiImpl = {
 
   async savePushSubscription(
     _subscription: PushSubscriptionInput,
-    choices?: PushChoices,
+    choices?: Partial<PushChoices>,
   ): Promise<PushChoices> {
     // Mock mode intentionally has no push gateway; it holds this one browser's choices.
-    mockPushChoices = { ...(choices ?? mockPushChoices) };
+    mockPushChoices = { ...mockPushChoices, ...choices };
     return { ...mockPushChoices };
   },
 

@@ -50,8 +50,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   server.email = "owner@example.com";
   stored = null;
-  server.savePushSubscription.mockImplementation(async (_sub: unknown, choices?: PushChoices) => {
-    stored = choices ?? stored ?? { replyCards: true, messages: false };
+  server.savePushSubscription.mockImplementation(async (_sub: unknown, choices?: Partial<PushChoices>) => {
+    stored = { ...(stored ?? { replyCards: true, messages: false }), ...choices };
     return stored;
   });
   server.removePushSubscription.mockImplementation(async () => {
@@ -144,11 +144,20 @@ describe("PushNotifications", () => {
     expect(shown()).toEqual({ replyCards: false, messages: true });
   });
 
-  it("a switch saves both choices for this device", async () => {
+  it("a switch saves its choice for this device", async () => {
     await openChoices({ replyCards: true, messages: false });
     await click(screen.getByRole("switch", { name: "訊息" }));
     expect(stored).toEqual({ replyCards: true, messages: true });
     expect(shown()).toEqual({ replyCards: true, messages: true });
+  });
+
+  it("a switch keeps what another tab of this browser chose for the other one", async () => {
+    await openChoices({ replyCards: true, messages: false });
+    stored = { replyCards: true, messages: true };
+    await click(screen.getByRole("switch", { name: "請示卡" }));
+    expect(stored).toEqual({ replyCards: false, messages: true });
+    expect(shown()).toEqual({ replyCards: false, messages: true });
+    expect(SUBSCRIPTION.unsubscribe).not.toHaveBeenCalled();
   });
 
   it("turning both off removes the subscription, and turning one on again subscribes with just that one", async () => {
@@ -172,11 +181,17 @@ describe("PushNotifications", () => {
     await click(screen.getByRole("switch", { name: "訊息" }));
     expect(shown()).toEqual({ replyCards: true, messages: false });
     expect(screen.getByRole("alert").textContent).toBe("通知設定失敗，請稍後再試。");
+  });
 
-    server.removePushSubscription.mockRejectedValueOnce(new Error("offline"));
+  it.each([
+    ["the station", () => server.removePushSubscription.mockRejectedValueOnce(new Error("offline"))],
+    ["the browser", () => SUBSCRIPTION.unsubscribe.mockRejectedValueOnce(new Error("refused"))],
+  ])("with both off, a subscription %s could not remove still shows as off and says so", async (_name, fail) => {
+    await openChoices({ replyCards: true, messages: false });
+    fail();
     await click(screen.getByRole("switch", { name: "請示卡" }));
-    expect(shown()).toEqual({ replyCards: true, messages: false });
-    expect(bellIsOn()).toBe(true);
+    expect(shown()).toEqual({ replyCards: false, messages: false });
+    expect(bellIsOn()).toBe(false);
     expect(screen.getByRole("alert").textContent).toBe("通知設定失敗，請稍後再試。");
   });
 

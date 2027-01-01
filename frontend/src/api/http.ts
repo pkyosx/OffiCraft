@@ -3635,7 +3635,7 @@ export const httpApi: Api = {
 
   async savePushSubscription(
     subscription: PushSubscriptionInput,
-    choices?: PushChoices,
+    choices?: Partial<PushChoices>,
   ): Promise<PushChoices> {
     const wire = unwrap(
       await client.POST("/api/push/subscription", {

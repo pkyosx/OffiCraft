@@ -3732,10 +3732,10 @@ export interface Api {
   /** Read the VAPID public key used by PushManager.subscribe. */
   getPushPublicKey(): Promise<string>;
   /** Save or refresh this browser's Web Push subscription; answers what it is
-   * notified of. Without `choices` the server keeps what it has stored. */
+   * notified of. The server keeps what it has stored for a choice left out. */
   savePushSubscription(
     subscription: PushSubscriptionInput,
-    choices?: PushChoices,
+    choices?: Partial<PushChoices>,
   ): Promise<PushChoices>;
   /** Remove a browser endpoint after it has been disabled locally. */
   removePushSubscription(endpoint: string): Promise<void>;
