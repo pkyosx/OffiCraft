@@ -11,7 +11,7 @@
 
 Works with **Claude Code** and **Codex**, on **macOS**, **Windows**, and **Linux**. It runs on your own computers, and we don't collect your usage data.
 
-[![Watch the OffiCraft introduction video on YouTube](docs/brand/intro-video.jpg)](https://www.youtube.com/watch?v=pPAoEqJg9Pw&list=PLFWOM66Q2vTM)
+[![Watch the OffiCraft introduction video on YouTube](docs/brand/intro-video.jpg)](https://www.youtube.com/watch?v=ywEpM0UxavI&list=PLFWOM66Q2vTM)
 
 ## Watch it in action
 

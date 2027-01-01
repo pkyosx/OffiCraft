@@ -1,4 +1,4 @@
-<!-- translated from README.md 79f32fe04d6a3298db26501cc636e99bc5057f72 -->
+<!-- translated from README.md d05a18bf2ba5b323e8041016d9c2e13c7d63dc44 -->
 <h1>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-officraft-dark.svg">
@@ -12,7 +12,7 @@
 
 可搭配 **Claude Code** 和 **Codex**，支援 **macOS**、**Windows** 和 **Linux**。它跑在你自己的電腦上，我們不會收集你的使用資料。
 
-[![在 YouTube 觀看 OffiCraft 介紹影片](docs/brand/intro-video.jpg)](https://www.youtube.com/watch?v=pPAoEqJg9Pw&list=PLFWOM66Q2vTM)
+[![在 YouTube 觀看 OffiCraft 介紹影片](docs/brand/intro-video.jpg)](https://www.youtube.com/watch?v=ywEpM0UxavI&list=PLFWOM66Q2vTM)
 
 ## 看看實際怎麼用
 
