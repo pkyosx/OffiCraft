@@ -25,6 +25,16 @@ const (
 	// it, because a station restart loses that and nobody else asks again.
 	NoticeResumed = ListenNoticeHead + " resumed"
 
+	// The codex sidecar keeps chat apart from the rest, because only chat is
+	// printed again after a nack, and never carries the four below into a later
+	// session: each asks the session it was sent to to end.
+	NoticeChat       = "chat from "
+	NoticeOffboard   = "offboard: "
+	NoticeRecycle    = "recycle: "
+	NoticeSignal     = "signal "
+	ContextHighTopic = "context-high"
+	TokenExpiryTopic = "token-expiry"
+
 	// "1" turns on the ack gate. Without it the listener falls back to "printed
 	// means delivered" and marks read messages that never reached the model.
 	// Set by whoever consumes stdout when printing proves nothing: the codex

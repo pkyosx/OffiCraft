@@ -3057,7 +3057,11 @@ func TestCodexSessionRecordTurnOutcome(t *testing.T) {
 				if !reflect.DeepEqual(fake.posts, want) {
 					t.Errorf("the sidecar sent %+v, want %+v", fake.posts, want)
 				}
-				if got, want := s.paneLines(t), []string{"turn failed · " + tc.wantCode}; !reflect.DeepEqual(got, want) {
+				wantPane := []string{"turn failed · " + tc.wantCode}
+				if tc.wantCode == "usageLimitExceeded" {
+					wantPane = append(wantPane, "usage limit: waiting for it to lift")
+				}
+				if got, want := s.paneLines(t), wantPane; !reflect.DeepEqual(got, want) {
 					t.Errorf("the pane shows %q, want %q", got, want)
 				}
 			})
@@ -3900,6 +3904,72 @@ func TestRunCodexSession(t *testing.T) {
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("the sidecar sent activity\n  %+v\nwant\n  %+v\nout=%q", got, want, out.String())
+		}
+	})
+
+	t.Run("a member at its usage limit gets everything it missed in one turn once the limit lifts", func(t *testing.T) {
+		savedTick, savedJitter := codexUsageLimitTick, codexResumeJitter
+		codexUsageLimitTick, codexResumeJitter = 20*time.Millisecond, func() time.Duration { return 0 }
+		t.Cleanup(func() { codexUsageLimitTick, codexResumeJitter = savedTick, savedJitter })
+		work := t.TempDir()
+		t.Setenv("HOME", work)
+		held := `[{"received_ts":1720000000,"text":"[ocagent] chat from owner: before the restart"}]`
+		if err := os.WriteFile(filepath.Join(work, "codex-held-events.json"), []byte(held), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		capture := filepath.Join(work, "requests")
+		resetsAt := time.Now().Unix() + 3
+		full := fmt.Sprintf(`{"rateLimits":{"primary":{"usedPercent":100,"windowDurationMins":300,"resetsAt":%d}}}`, resetsAt)
+		free := fmt.Sprintf(`{"rateLimits":{"primary":{"usedPercent":1,"windowDurationMins":300,"resetsAt":%d}}}`, resetsAt+18000)
+		app := "#!/bin/sh\nboots=0\nwhile IFS= read -r line; do\n" +
+			" id=$(printf '%s' \"$line\" | sed -E 's/.*\"id\":([0-9]+).*/\\1/')\n" +
+			" case \"$line\" in\n" +
+			" *'\"method\":\"initialize\"'*) printf '{\"id\":%s,\"result\":{}}\\n' \"$id\" ;;\n" +
+			" *'\"method\":\"account/rateLimits/read\"'*) if [ \"$(date +%s)\" -lt " + fmt.Sprint(resetsAt) + " ]; then usage=" + shellQuote(full) + "; else usage=" + shellQuote(free) + "; fi\n" +
+			"   printf '{\"id\":%s,\"result\":%s}\\n' \"$id\" \"$usage\" ;;\n" +
+			" *'\"method\":\"thread/start\"'*) printf '{\"id\":%s,\"result\":{\"thread\":{\"id\":\"th_1\"}}}\\n' \"$id\" ;;\n" +
+			" *'\"method\":\"turn/start\"'*) printf '%s\\n' \"$line\" >> " + shellQuote(capture) + "\n" +
+			"   echo '{\"method\":\"turn/started\",\"params\":{\"threadId\":\"th_1\",\"turn\":{\"id\":\"t\"}}}'\n" +
+			"   case \"$boots\" in\n" +
+			"   0) echo '{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"th_1\",\"turn\":{\"id\":\"t\",\"status\":\"failed\",\"error\":{\"codexErrorInfo\":\"usageLimitExceeded\"}}}}' ;;\n" +
+			"   1) echo '{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"th_1\",\"turn\":{\"id\":\"t\",\"status\":\"completed\"}}}' ;;\n" +
+			"   *) exit 0 ;;\n" +
+			"   esac; boots=$((boots+1)) ;;\n" +
+			" esac\ndone\n"
+		listener := "#!/bin/sh\nprintf '%s\\n' " + shellQuote(`{"text":"[ocagent] listen: connected\n"}`) + " " +
+			shellQuote(`{"text":"[ocagent] chat from owner: during the limit\n"}`) + " " +
+			shellQuote(`{"text":"[ocagent] listen: batch 1\n"}`) + "\nexec sleep 30\n"
+		codexBin := filepath.Join(work, "codex")
+		for name, body := range map[string]string{codexBin: app, filepath.Join(work, "ocagent"): listener} {
+			if err := os.WriteFile(name, []byte(body), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out := &lockedBuffer{}
+
+		runCodexSession([]string{"--codex-bin", codexBin, "--workdir", work, "--persona", stagePersona(t, work)},
+			envMap(map[string]string{"OC_BASE": "://invalid", "OC_TOKEN": "tok"}), out)
+
+		raw, err := os.ReadFile(capture)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var texts []string
+		for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+			var msg struct {
+				Params struct{ Input []struct{ Text string } }
+			}
+			if err := json.Unmarshal([]byte(line), &msg); err != nil || len(msg.Params.Input) != 1 {
+				t.Fatalf("turn/start %q: %v", line, err)
+			}
+			texts = append(texts, regexp.MustCompile(`Received \S+ \S+ \S+`).ReplaceAllString(msg.Params.Input[0].Text, "Received <time>"))
+		}
+		want := []string{"Start.", "Start.", limitTestResume +
+			"\n\nReceived <time>\n[ocagent] chat from owner: before the restart" +
+			"\n\nReceived <time>\n[OffiCraft sidecar] Your event stream (SSE) is now connected. Continue with the steps in your boot instructions that come after SSE is connected (take stock of the tasks in your hands that are not finished yet, and start moving them forward)." +
+			"\n\nReceived <time>\n[ocagent] chat from owner: during the limit"}
+		if !reflect.DeepEqual(texts, want) {
+			t.Errorf("the App Server was sent turns\n%q\nwant\n%q\nout=%q", texts, want, out.String())
 		}
 	})
 

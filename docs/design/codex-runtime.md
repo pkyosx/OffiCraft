@@ -180,6 +180,37 @@ The Codex member boot sequence changes only execution ownership:
    a listener batch, so OffiCraft events arriving meanwhile wait for and steer the woken
    turn. A refused wake is logged in the pane and dropped.
 
+### Usage limit
+
+A turn refused with `usageLimitExceeded` ends for good, and the listener has filed its
+events as read at `turn/started`. Claude Code waits out the limit and retries by itself;
+for Codex the sidecar does the waiting (`cli/ocwarden/codex_usage_limit.go`):
+
+- It keeps the events of every turn that has not completed. A completed or an interrupted
+  turn clears them.
+- From the refusal on, no main-thread turn starts. Listener events, the post-boot wake and
+  sub-agent wakes are held. Listener events are written to `codex-held-events.json` in the
+  member's working directory before their batch is acked; a failed write nacks the batch,
+  and its chat is dropped here because the listener prints it again. Notices meant only for
+  the running session (stop, refocus, context-high, token-expiry, transport) are never written.
+- `account/rateLimits/read`, which calls no model, is read every 5 minutes and at the known
+  reset time, so an early reset, another login or bought credits are noticed.
+- When the reading shows the limit lifted, the member waits a random 0 to 5 minutes, reads
+  once more, and resumes. When no reading shows what refused the turn (credits or a spend
+  cap), it tries after 15, 30 and then every 60 minutes. The same spacing is the minimum
+  after a resume that was itself refused, or that failed for any reason before the model
+  answered. After the model has answered, only another usage limit starts a new wait.
+- The resume is one turn: a short notice and every held event with the time it was received.
+  A member whose boot turn never completed gets `Start.` again first.
+- The file is deleted once the model has answered in the resume turn, so a stop or refocus
+  after that does not hand the events over twice. A new session on the same machine
+  picks up a file that is still there. It does not follow a member to another machine or to
+  Claude.
+
+`rateLimitExceeded` (Codex retries it by itself), `sessionBudgetExceeded` (OffiCraft sets no
+session budget), server errors and lost connections start no wait: such a turn is reported and
+its events are not sent again.
+
 ### Context compaction and refocus
 
 Claude's percentage-based handover remains unchanged. Codex App Server keeps a durable
