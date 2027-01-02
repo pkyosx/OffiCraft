@@ -44,6 +44,7 @@ FOUND_IN = {
              "echo \"${x:-it's}\" $'it\\'s # no' \\# no # nine\na=( # ten\n)\ncat <<<x # eleven\n",
              [(2, "one"), (3, "two"), (4, "three"), (6, "four"), (13, "five"), (15, "six"), (16, "seven"), (17, "eight"),
               (18, "nine"), (19, "ten"), (21, "eleven")]),
+    "b.sh": ("true && \\\n# one\ntrue a\\\n#b\n", [(2, "one")]),
     "tool": ("#!/bin/sh\n# one\n", [(2, "one")]),
     "Makefile": ("# one\nA := b\\#c # two \\\nthree\nall: # four\n\t@echo \"$$#\" '# no' $${x#y}; \\\n\techo # five\n",
                  [(1, "one"), (2, "two \\"), (3, "three"), (4, "four"), (6, "five")]),
@@ -70,11 +71,18 @@ MARKERS = {
 
 WORDS_BESIDE_A_MARKER = {
     "w.go": ("a() //nolint:errcheck // why\n// go:embed is prose\n", [(1, "why"), (2, "go:embed is prose")]),
-    "d.go": ("//go:noinline // why\nfunc a() {}\n", [(1, "why")]),
+    "d.go": ("//go:noinline // why\nfunc a() {}\n//go:nosplit it is hot\nfunc b() {} //go:noinline\n//go:embed a // why\n",
+             [(1, "why"), (3, "it is hot"), (4, "go:noinline"), (5, "why")]),
+    "d.ts": ("//go:generate any words\n", [(1, "go:generate any words")]),
+    "d.mod": ("module a\nrequire b v1 // indirect why\n", [(2, "indirect why")]),
+    "d.sql": ("-- +goose Up why\n", [(1, "why")]),
+    "d.sh": ("# shellcheck disable=SC2046 why\n", [(1, "why")]),
     "w.ts": ("// @ts-expect-error — why\n// eslint-disable-next-line no-console -- why\n"
              "// UOC_ASSERT id=UOC-A screen=chat-page name=sends why\n",
              [(1, "— why"), (2, "why"), (3, "UOC_ASSERT id=UOC-A screen=chat-page name=sends why")]),
-    "w.py": ("import a  # noqa: E402 (why)\n", [(1, "(why)")])}
+    "w.py": ("import a  # noqa: E402 (why)\nb = 1  # type: ignore[keeps the old shape]\nc = 1  # type: ignore[a-b, c] why\n"
+             "d = 1  # pragma: no cover why\n",
+             [(1, "(why)"), (2, "[keeps the old shape]"), (3, "why"), (4, "why")])}
 
 ONE_COMMENT = {
     "a.go": "package a\n\n// {}\n", "a.ts": "f();\n\n// {}\n", "a.tsx": "f();\n\nconst a = <p>{{/* {} */}}</p>;\n",
@@ -189,10 +197,16 @@ class BranchTest(unittest.TestCase):
         self.git("checkout", "-q", "work")
         self.assert_passes()
 
+    def test_windows_line_ends_change_no_comment(self):
+        self.commit({"a.sql": "SELECT 1;\r\n\r\n-- old a.sql\r\n",
+                     "b.yml": "a:\r\n  run: |\r\n    echo \"\r\n    # no\"\r\n"})
+        self.assert_passes()
+
     def test_without_a_base_it_fails(self):
         self.git("update-ref", "-d", "refs/remotes/origin/main")
+        self.git("branch", "origin/main")
         code, shown = self.run_guard()
-        self.assertEqual((code, "[comments] FAIL: git merge-base HEAD origin/main:" in shown), (1, True), shown)
+        self.assertEqual((code, "[comments] FAIL: git merge-base HEAD refs/remotes/origin/main:" in shown), (1, True), shown)
 
     def test_a_new_kind_of_file_fails(self):
         self.commit({"a.vue": "<template/>\n"})

@@ -24,7 +24,8 @@ NOT_CODE = {
     "md", "json", "jsonl", "txt", "tsv", "csv", "webmanifest", "mmd", "example", "LICENSE", "gitkeep",
     "sum", "lock", "signed", "sha256", "woff2", "png", "jpg", "jpeg", "gif", "webp", "ico"}
 
-GO_DIRECTIVE = re.compile(r"//go:(?:build|embed|generate|linkname|noinline|nosplit|wasmimport|wasmexport|debug)\b(?:(?! //).)*")
+GO_DIRECTIVE = re.compile(r"^//go:(?:(?:noinline|nosplit)\b"
+                          r"|(?:build|embed|generate|linkname|wasmimport|wasmexport|debug)\b(?:(?! //).)*)")
 TOOL_MARKER = re.compile("|".join((
     r"(?<=//)nolint(?::\w+(?:,\w+)*)?",
     r"(?<=// )indirect$",
@@ -34,7 +35,7 @@ TOOL_MARKER = re.compile("|".join((
     r"@vite-ignore|[@#]__PURE__",
     r'<reference (?:types|path|lib)="[^"]*" ?/>',
     r"noqa(?:: ?[A-Z]+\d+(?:, ?[A-Z]+\d+)*)?",
-    r"type: ignore(?:\[[\w, -]+\])?",
+    r"type: ignore(?:\[[\w-]+(?:, ?[\w-]+)*\])?",
     r"pragma: no (?:cover|branch)",
     r"shellcheck(?: (?:disable|enable|source|source-path|shell)=\S+)+",
     r"\+goose (?:Up|Down|StatementBegin|StatementEnd|NO TRANSACTION)",
@@ -272,6 +273,8 @@ class Shell:
             elif character in "<>":
                 self.redirection(start)
                 word_starts = True
+            elif text.startswith("\\\n", start):
+                self.position += 1
             elif character in "\\'\"$`":
                 self.quoted_or_expanded(character, False)
                 word_starts = command_starts = False
@@ -505,9 +508,9 @@ def language_of(path, text):
                      "at the top of bin/comment-guard.py")
 
 
-def words_of(line):
+def words_of(line, go_directive_allowed):
     written = line.strip()
-    unmarked = TOOL_MARKER.sub("", GO_DIRECTIVE.sub("", written))
+    unmarked = TOOL_MARKER.sub("", GO_DIRECTIVE.sub("", written) if go_directive_allowed else written)
     words = COMMENT_SIGNS.sub("", unmarked)
     if unmarked != written:
         words = COMMENT_SIGNS.sub("", words)
@@ -530,7 +533,8 @@ def comments_in(path, text):
         raise GuardError(f"{path}:{line}: bin/comment-guard.py cannot read this as {language}") from error
     return [Comment(path, bisect_right(newlines, offset - 1) + 1 + distance, words)
             for offset, comment in sorted(found)
-            for distance, line in enumerate(comment.split("\n")) if (words := words_of(line))]
+            for distance, line in enumerate(comment.split("\n"))
+            if (words := words_of(line, language == "go" and text[offset - 1:offset] in ("", "\n")))]
 
 
 def git(*arguments, **options):
@@ -588,7 +592,7 @@ def new_comments(base):
 
 def main():
     try:
-        new = new_comments(git("merge-base", "HEAD", "origin/main").decode().strip())
+        new = new_comments(git("merge-base", "HEAD", "refs/remotes/origin/main").decode().strip())
     except (GuardError, OSError) as error:
         print(f"[comments] FAIL: {error}", file=sys.stderr)
         return 1
