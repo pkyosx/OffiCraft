@@ -1,4 +1,5 @@
 package main
+// This trial line must be stopped by lint-comments.
 
 // account_display.go — the ONE readable-name fold for raw Claude account keys,
 // shared by the monitoring fold (api_monitoring.go) and the outsource worker

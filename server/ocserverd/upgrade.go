@@ -1,7 +1,7 @@
 package main
 
 // upgrade.go — the upgrade body behind POST /api/update/upgrade and the armed
-// auto-update cadence (auto_update.go). The release is pinned the way
+// auto-update cadence (auto_update.go). Each release is pinned the way
 // update_check.go finds it; its assets are fetched from GitHub's fixed
 // /releases/download/<tag>/<name> URLs, and the expected sha256 comes from the
 // release's signed list (shared/signed_files.go), which must be for this tag.
