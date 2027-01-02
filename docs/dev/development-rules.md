@@ -32,10 +32,20 @@ Rules for writing, testing and submitting a change to OffiCraft, for people and 
 ## Writing code
 
 - One thing has one name across the repo, and different things do not share a name. A name says what the thing is or does, without abbreviations the reader has to guess.
-- If a block needs a comment to explain what it does, extract a function and make that sentence its name. Give meaningful numbers and strings a named constant.
+- If a block needs an explanation, extract a function and make the explanation its name. Give meaningful numbers and strings a named constant.
 - Describe behaviour in test names: under which condition, which result.
-- Do not follow the Go convention of documenting every exported name. OffiCraft is not a library for others to import. The comment rules are in [AGENTS.md](../../AGENTS.md#comments).
+- Write no comments, not even the Go convention of documenting every exported name. See [Comments](#comments).
 - Put logic where it belongs, even when that is shared code. Two modules that import each other mean the files are split in the wrong place; do not hide that with an import inside a function.
+
+### Comments
+
+The rule is in [AGENTS.md](../../AGENTS.md#comments). After you commit, run `bash bin/run-checks.sh lint-comments`. It fails on every comment line that your branch adds, and shows the file, the line and the text.
+
+- It counts each line of comment text over the whole repo. Deleting a comment or moving it to another file passes. Rewording it, breaking its lines in other places or copying it fails.
+- In Python, a string that stands alone as a statement is a comment. The docstring of a module is not, if the file uses it as output (`__doc__`).
+- Words next to a tool marker are a comment: `//nolint:errcheck` passes, `//nolint:errcheck // closed above` fails.
+- The top of `bin/comment-guard.py` lists the tool markers, the generated files and the language of each kind of file. Add a new one there.
+- It does not read Markdown, JSON or text files, nor code inside a string or in a file that a shell script writes. The reviewer checks those.
 
 ### Growing categories in DTOs
 
@@ -151,7 +161,8 @@ Run only the tests related to your change locally; the cloud checks on the pull 
 - Search the whole repo for sentences that still describe the old behaviour: API spec, generated files, user guide, tool descriptions, comments. Repeat the search with two or three different wordings.
 - Include a search that must hit. Without it, "no matches" and "wrong search" look the same.
 - When you add, change or remove an SSE topic, update the hand-written table in [spec/sse.md](../../spec/sse.md) §3.1 in the same pull request.
-- A new comment is a document too. If it says why something happened, the repo history must support it; otherwise mark it as a guess.
+- Delete the comments that your change makes wrong.
+- If a document says why something happened, the repo history must support it; otherwise mark it as a guess.
 
 ## Traps in this repo
 

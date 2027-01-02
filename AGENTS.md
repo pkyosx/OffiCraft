@@ -49,7 +49,7 @@ This file holds only repo-wide invariants and working limits that the code does 
    - (d) Any mismatch between document and code was handled by rule 6, not settled by the author's own choice.
    - (e) No document gains, or keeps, a list of which gates exist or where they run (rule 6).
    - (f) Every other representation of a changed fact is updated or points to the canonical source (rule 6).
-   - (g) New and changed comments follow [Comments](#comments). Block comments that only restate the code. Human review is the standard here; do not add a scanning guard for it.
+   - (g) The change adds no comment, rewords none, and deletes the ones it makes wrong ([Comments](#comments)).
 
 ## Repo-wide conventions
 
@@ -81,7 +81,7 @@ These facts are written in more than one place because one source is impossible.
 
 ## Comments
 
-Let the code speak first; do not restate what code and names already say. Keep only three kinds: a **reason** the code cannot show; a **trap warning** (what breaks if this changes, when nobody would notice soon, including "this is an owner ruling, do not change it"); and an **outside effect** (screen, API spec, bill). Do not write ticket numbers, history or long design discussion; those go in the commit or pull request. Comments that programs read (guard markers, `//go:` directives, `//nolint`) are not prose; do not delete them. Do not copy the style of existing long comments.
+Write no comments in code; docstrings count as comments. Names, small functions and tests explain the code: a reason goes into the commit message or the pull request, and a trap becomes a test. An existing comment may be deleted, or moved with its code, but not reworded. Markers that tools read (`//go:` directives, `//nolint`, guard markers) and generated files are not comments; do not delete the markers. `lint-comments` checks this; the details are in [Comments](docs/dev/development-rules.md#comments).
 
 ## Verification, CI and release
 
