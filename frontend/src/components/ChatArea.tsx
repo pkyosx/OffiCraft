@@ -247,7 +247,7 @@ type ChatSession = {
   prevIds: Set<string>;
   /** T-bf82 scrollback: the pre-fetch scroll-geometry snapshot an older-page
    * prepend restores from (null = no older page in flight/pending). */
-  prependAnchor: { firstId: string; height: number } | null;
+  prependAnchor: { firstId: string; height: number; rowId: string | null; rowTop: number } | null;
   /** An older page landed in this commit; the scroll-position reactor consumes
    * it. */
   prependLanded: boolean;
@@ -1146,9 +1146,12 @@ export function ChatArea({
     const el = messagesRef.current;
     if (!el || messages.length === 0) return;
     session.loadingOlder = true;
+    const topRow = el.querySelector<HTMLElement>("[data-msg-id]");
     session.prependAnchor = {
       firstId: messages[0].id,
       height: el.scrollHeight,
+      rowId: topRow?.dataset.msgId ?? null,
+      rowTop: topRow?.offsetTop ?? 0,
     };
     try {
       await loadOlder();
@@ -1187,21 +1190,6 @@ export function ChatArea({
     // glass — so restoring a snapshotted scrollTop UNDOES exactly that stretch.
     // MEASURED against a 900ms page: armed at scrollTop 79, the reader carried
     // on to 0, and landing put them back at 79 + the added height.
-    //
-    // 🔴 AND THE ADDED HEIGHT IS MEASURED FROM THE DOM, NOT FROM THE SNAPSHOT
-    // EITHER. `scrollHeight - anchor.height` is only the prepend's height while
-    // NOTHING ELSE changed the content in between — an image finishing, a font
-    // swapping, a message arriving over SSE all break it, and they break it
-    // into the exact shape of the bug above: the reader is moved and nothing
-    // says so. The row the reader was anchored on used to be the FIRST row, so
-    // whatever now sits between the first row and it IS the prepend, read off
-    // the laid-out DOM at landing.
-    //
-    // The fallback is for the one case that measurement cannot reach: the
-    // anchor row is inside a COLLAPSED 成員間對話 block and has no node at all.
-    // Growth during the request (an image finishing, an SSE append) is then
-    // counted as part of the prepend: the reader is moved by that much, and
-    // enough of it re-arms the gesture below as if a tall page had landed.
     if (el) {
       // Walked rather than selected: a message id goes into an attribute
       // selector unescaped, and `CSS.escape` does not exist in the jsdom the
@@ -1209,11 +1197,9 @@ export function ChatArea({
       const rows = Array.from(
         el.querySelectorAll<HTMLElement>("[data-msg-id]"),
       );
-      const firstRow = rows[0] ?? null;
       const anchorRow =
-        rows.find((row) => row.dataset.msgId === anchor.firstId) ?? null;
-      const measured =
-        anchorRow && firstRow ? anchorRow.offsetTop - firstRow.offsetTop : 0;
+        rows.find((row) => row.dataset.msgId === anchor.rowId) ?? null;
+      const measured = anchorRow ? anchorRow.offsetTop - anchor.rowTop : 0;
       // `measured > 0` is also what tells a LAID-OUT page from one that has no
       // layout engine at all: jsdom answers 0 to every offset, so the unit
       // suite (and anything else without layout) takes the snapshot path, which

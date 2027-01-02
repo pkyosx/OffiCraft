@@ -129,3 +129,44 @@ test("飛行期間別的東西改變了高度,讀的人一樣不會被搬走", a
     `那一列被搬了 ${Math.round(after! - before.offset)}px`,
   ).toBeLessThanOrEqual(2);
 });
+
+for (const { history, above, landed } of [
+  { history: "olderPageOpensWithInterAgent", above: ".chat__inter-toggle", landed: 54 },
+  { history: "endsOnOlderPage", above: ".chat__history-start", landed: 45 },
+] as const) {
+  test(`更早的一頁最上面多出 ${above} 時,正在看的那一列留在原處`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await mount(
+      <ChatThreadLoadingStory
+        entrance="plain"
+        widthPx={1280}
+        latencyMs={800}
+        history={history}
+      />,
+    );
+    const rows = page.locator("[data-msg-id]");
+    await expect.poll(async () => await rows.count()).toBe(30);
+    await page.waitForTimeout(200);
+    const firstRow = (await rows.first().getAttribute("data-msg-id"))!;
+
+    await page.locator(".chat__messages").evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    await page.waitForTimeout(200);
+    const before = (await page.evaluate(OFFSET_OF, firstRow))!;
+    expect(await rows.count(), "這一格必須在那一頁落地之前量到").toBe(30);
+    await expect(page.locator(above)).toHaveCount(0);
+
+    await expect.poll(async () => await rows.count()).toBe(landed);
+    await expect(page.locator(above)).toHaveCount(1);
+    await page.waitForTimeout(200);
+    const after = (await page.evaluate(OFFSET_OF, firstRow))!;
+    expect(
+      Math.abs(after - before),
+      `那一列被搬了 ${Math.round(after - before)}px`,
+    ).toBeLessThanOrEqual(2);
+  });
+}
