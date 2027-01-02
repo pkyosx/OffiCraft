@@ -1600,7 +1600,7 @@ describe("ChatArea 帶著未讀進房,停在伺服器說的第一則未讀", () 
     expect(bubbles(container)).toEqual(["a0", "a1", "a2", "a3", "a4"]);
     expect(
       container.querySelector(".chat__inter-toggle")?.textContent,
-    ).toBe("35 則成員間對話 · 展開");
+    ).toBe("35 則成員與系統訊息 · 展開");
     expect(scrolls).toContainEqual({ on: "chat__unread-divider", block: "start" });
     // 成員間往來收合成一列,5 則未讀加這一列整段在畫面內,所以落地即看到最新,
     // 以最新那一則(x34)的 ts 標已讀。

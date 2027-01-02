@@ -1609,9 +1609,9 @@ export const en: Dict = {
     // English carries an inline plural rule (message / messages) that a static
     // fragment cannot express, so the singular and the plural are two separate
     // overridable strings and only the BRANCH stays in code (compose.ts).
-    interAgentExpandOne: "message between agents · expand",
-    interAgentExpandMany: "messages between agents · expand",
-    interAgentCollapse: "Collapse agent-to-agent messages",
+    interAgentExpandOne: "member or system message · expand",
+    interAgentExpandMany: "member and system messages · expand",
+    interAgentCollapse: "Collapse member and system messages",
     // M2-3 conversation file/image gallery (header icon → panel).
     waitingRepliesLink: "Asks from this member still waiting on you",
     tasksLink: "See this member's unfinished tasks",

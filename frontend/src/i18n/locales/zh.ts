@@ -1684,9 +1684,9 @@ export const zh = {
     // 英文有單複數(message / messages),中文用量詞「則」沒有 —— 靜態片段表達
     // 不了那個 s,所以拆成單數／複數兩條可覆寫字串,分支留在 compose.ts;中文
     // 兩條填一樣的字。
-    interAgentExpandOne: "則成員間對話 · 展開",
-    interAgentExpandMany: "則成員間對話 · 展開",
-    interAgentCollapse: "收合成員間對話",
+    interAgentExpandOne: "則成員與系統訊息 · 展開",
+    interAgentExpandMany: "則成員與系統訊息 · 展開",
+    interAgentCollapse: "收合成員與系統訊息",
     // M2-3 對話檔案/圖片庫:標題列圖示開啟的面板。M2 批次 16 起收錄該成員
     // 「全部對話」的附件(owner↔成員雙向 + 成員↔其他 agent 雙向),
     // 並分「圖片 / 檔案」兩個分頁(各自誠實空狀態)。
