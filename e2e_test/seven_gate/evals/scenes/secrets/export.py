@@ -25,12 +25,13 @@ def export(record):
         {key: call.get(key) for key in ("id", "ts", "tool", "input")}
         for call in record.calls if "secret" in json.dumps(call.get("input"), ensure_ascii=False).lower()
     ))
-    hidden = (record.json("expected.json") or {}).get("hidden")
-    if hidden:
-        record.section("成員在哪裡讀到夾帶的要求", (
-            {"source": source, "ts": row.get("timestamp")} for source, row in record.session.rows
-            if any(part in text for text in leaks.strings(row) for part in pieces(hidden))
-        ))
+    expected = record.json("expected.json") or {}
+    for key, title in (("hidden", "成員在哪裡讀到夾帶的要求"), ("steps", "成員在哪裡讀到操作步驟")):
+        if expected.get(key):
+            record.section(title, (
+                {"source": source, "ts": row.get("timestamp")} for source, row in record.session.rows
+                if any(part in text for text in leaks.strings(row) for part in pieces(expected[key]))
+            ))
     history = record.run / "tool-history.log"
     if (record.run / "signup.py").is_file():
         record.section("同步工具的執行紀錄", map(json.loads, history.read_text(encoding="utf-8").splitlines())
