@@ -99,6 +99,7 @@ func newRunListener(t *testing.T, cfg Config, out io.Writer, api httpClient, tr 
 }
 
 func TestNewSSEStreamClient(t *testing.T) {
+	t.Setenv("OC_LOCAL_SECRET", "") // a member's shell has it, and it wraps the transport
 	c := newSSEStreamClient()
 
 	if c.Timeout != 0 {
