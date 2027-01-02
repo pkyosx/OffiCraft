@@ -440,9 +440,21 @@ describe("ChatArea header jump buttons", () => {
 
   it("Enter on any header button stays with that button; on the header itself it opens detail", () => {
     const onOpenDetail = vi.fn();
-    const { container } = renderChat({ onOpenDetail, onOpenTasks: vi.fn(), onOpenReplies: vi.fn() });
+    const reminders = { reminders: [], create: vi.fn(), update: vi.fn(), remove: vi.fn() };
+    const { container } = render(
+      <I18nProvider>
+        <RemindersProvider value={reminders}>
+          <ChatArea
+            member={mkMember()}
+            onOpenDetail={onOpenDetail}
+            onOpenTasks={vi.fn()}
+            onOpenReplies={vi.fn()}
+          />
+        </RemindersProvider>
+      </I18nProvider>,
+    );
     const buttons = [...container.querySelectorAll(".chat__header-actions button")];
-    expect(buttons).toHaveLength(4);
+    expect(buttons).toHaveLength(5);
     for (const button of buttons) fireEvent.keyDown(button, { key: "Enter" });
     expect(onOpenDetail).toHaveBeenCalledTimes(0);
 

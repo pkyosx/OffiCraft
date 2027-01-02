@@ -25,7 +25,7 @@ const chat = {
 
 vi.mock("../hooks/useChat", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../hooks/useChat")>()),
-  useChat: () => ({
+  useChat: (): ReturnType<typeof import("../hooks/useChat").useChat> => ({
     ...chat,
     peerLastReadTs: 0,
     initialLoading: false,
