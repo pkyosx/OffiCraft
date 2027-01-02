@@ -1336,6 +1336,7 @@ export function useChat(
       // history pages are almost entirely answered/expired cards, and those are
       // never prefetched (they mount collapsed — owner rule 已回覆卡預設不載).
       await view.mergeHistory((prev) => {
+        if (prev.messages[0]?.id !== oldest.id) return prev;
         const have = new Set(prev.messages.map((m) => m.id));
         const older = page.filter((m) => !have.has(m.id));
         return {

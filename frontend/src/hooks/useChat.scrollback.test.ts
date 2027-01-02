@@ -1585,3 +1585,50 @@ describe("useChat anchor window (loadAround / resetToLatest)", () => {
     ).toEqual([]);
   });
 });
+
+describe("useChat 停在沒抓完的舊訊息時", () => {
+  const thread = page("m", 0, 600);
+
+  async function openStuckInPast() {
+    const server = [...thread];
+    h.listChat.mockImplementation(async (_withId, limit = 30, before) => {
+      const rows = before ? server.filter((m) => m.ts < before.beforeTs) : server;
+      return rows.slice(-limit);
+    });
+    let windowReads = 0;
+    h.listChatWindow.mockImplementation(async (_withId, anchor, limit) => {
+      windowReads += 1;
+      if (windowReads > 2) throw new Error("502");
+      return anchor.endId ? server.slice(71, 101) : server.slice(100, 100 + limit);
+    });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { result } = renderHook(() => useChat("b"));
+    await waitFor(() => expect(result.current.messages).toHaveLength(30));
+    await act(async () => {
+      await result.current.loadAround("m100");
+    });
+    expect(result.current.hasNewer).toBe(true);
+    return { server, result, shown: () => result.current.messages.map((m) => m.id) };
+  }
+
+  afterEach(() => {
+    vi.mocked(console.warn).mockRestore();
+  });
+
+  it("往上捲的那一頁比「回到最新」晚到時,畫面是連續的最新一頁", async () => {
+    const { result, shown, server } = await openStuckInPast();
+    const older = deferred<unknown[]>();
+    h.listChat.mockReturnValueOnce(older.promise);
+    let loading!: Promise<void>;
+    act(() => {
+      loading = result.current.loadOlder();
+    });
+    await act(() => result.current.resetToLatest());
+    await act(async () => {
+      older.resolve(server.slice(41, 71));
+      await loading;
+    });
+    expect(shown()).toEqual(server.slice(570).map((m) => m.id));
+    expect(result.current.hasMore).toBe(true);
+  });
+});
