@@ -1634,6 +1634,28 @@ describe("useChat 停在沒抓完的舊訊息時", () => {
     expect(result.current.hasMore).toBe(true);
   });
 
+  it("往上捲的那一頁比跳到另一段舊訊息晚到時,畫面只有跳到的那一段", async () => {
+    const { result, shown, server } = await openStuckInPast();
+    const older = deferred<unknown[]>();
+    h.listChat.mockReturnValueOnce(older.promise);
+    let loading!: Promise<void>;
+    act(() => {
+      loading = result.current.loadOlder();
+    });
+    h.listChatWindow
+      .mockResolvedValueOnce(server.slice(271, 301))
+      .mockResolvedValueOnce(server.slice(300, 400));
+    await act(async () => {
+      await result.current.loadAround("m300");
+    });
+    expect(result.current.hasNewer).toBe(true);
+    await act(async () => {
+      older.resolve(server.slice(41, 71));
+      await loading;
+    });
+    expect(shown()).toEqual(server.slice(271, 400).map((m) => m.id));
+  });
+
   it("「回到最新」讀取失敗後,下一個聊天事件會再讀一次並回到最新", async () => {
     const { result, shown, server } = await openStuckInPast();
     h.listChat.mockRejectedValueOnce(new Error("502"));

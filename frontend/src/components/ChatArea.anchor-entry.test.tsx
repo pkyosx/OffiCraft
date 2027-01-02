@@ -1348,24 +1348,33 @@ async function settle() {
 }
 
 describe("ChatArea 跳轉途中與跳不到時的畫面", () => {
-  it("連結指的那則訊息已經不在時,轉圈到最新對話出現", async () => {
-    seed(A, "a", 30, 1000);
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    holdPlain = () => {};
-    const { container } = render(view(alice, "gone"));
-    await waitFor(() => expect(plainCalls).toEqual([A]));
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 200));
+  for (const { entry, member, link, windowRead } of [
+    { entry: "連結指的那則訊息已經不在", member: alice, link: "gone", windowRead: "ok" },
+    { entry: "連結指的那則訊息讀取失敗", member: alice, link: "a5", windowRead: "fails" },
+    { entry: "第一則未讀讀取失敗", member: { ...alice, unreadCount: 2 }, link: undefined, windowRead: "fails" },
+  ]) {
+    it(`${entry}時,轉圈到最新對話出現`, async () => {
+      seed(A, "a", 30, 1000);
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      firstUnreadAnswer = "a5";
+      windowsFail = windowRead === "fails";
+      holdPlain = () => {};
+      const { container } = render(view(member, link));
+      await waitFor(() => expect(plainCalls).toEqual([A]));
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 200));
+      });
+      expect(windowCalls).toHaveLength(2);
+      expect(container.querySelector(".chat__empty")).toBeNull();
+      expect(container.querySelector(".chat__loading")).not.toBeNull();
+      await act(async () => {
+        holdPlain?.();
+        holdPlain = null;
+      });
+      await waitFor(() => expect(bubbles(container)).toHaveLength(30));
+      expect(container.querySelector(".chat__loading")).toBeNull();
     });
-    expect(container.querySelector(".chat__empty")).toBeNull();
-    expect(container.querySelector(".chat__loading")).not.toBeNull();
-    await act(async () => {
-      holdPlain?.();
-      holdPlain = null;
-    });
-    await waitFor(() => expect(bubbles(container)).toHaveLength(30));
-    expect(container.querySelector(".chat__loading")).toBeNull();
-  });
+  }
 
   it("連結指的那則訊息已經不在、最新一頁也讀取失敗時,轉圈會結束", async () => {
     seed(A, "a", 30, 1000);
@@ -1416,6 +1425,54 @@ describe("ChatArea 跳轉途中與跳不到時的畫面", () => {
     await act(async () => fireEvent.click(container.querySelector(".chat__new-msg__hit")!));
     await waitFor(() => expect(bubbles(container).at(-1)).toBe("new0"));
     expect(scrolls).toContainEqual({ on: "new0", block: "end" });
+  });
+});
+
+describe("ChatArea 停在沒抓完的舊訊息時,按「回到最新」讀取失敗之後", () => {
+  async function openPastThenFailToReachLatest() {
+    seed(A, "a", 400, 1000);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    windowFailAfter = 2;
+    const { container, rerender } = render(view(alice, "a150"));
+    await waitFor(() => expect(bubbles(container)).toContain("a150"));
+    plainFailures = 1;
+    await act(async () => {
+      fireEvent.click(container.querySelector('[data-testid="chat-jump-latest"]')!);
+    });
+    await waitFor(() => expect(plainFailures).toBe(0));
+    expect(bubbles(container).at(-1)).toBe("a249");
+    windowFailAfter = 0;
+    scrolls = [];
+    return { container, rerender };
+  }
+  const settled = () => act(async () => void (await new Promise((r) => setTimeout(r, 50))));
+
+  it("跳到別則舊訊息,就停在那一則", async () => {
+    const { container, rerender } = await openPastThenFailToReachLatest();
+    rerender(view(alice, "a20"));
+    await waitFor(() => expect(bubbles(container)).toContain("a20"));
+    await settled();
+    expect(scrolls).toEqual([{ on: "a20", block: "center" }]);
+  });
+
+  it("往上捲載入更早的訊息,畫面不會被捲到別處", async () => {
+    const { container } = await openPastThenFailToReachLatest();
+    const before = bubbles(container).length;
+    await act(async () => {
+      fireEvent.wheel(container.querySelector(".chat__messages")!, { deltaY: -50 });
+    });
+    await waitFor(() => expect(bubbles(container)).toHaveLength(before + 30));
+    await settled();
+    expect(scrolls).toEqual([]);
+  });
+
+  it("下一個聊天事件再讀成功時,停在真正最新的那一則", async () => {
+    const { container } = await openPastThenFailToReachLatest();
+    seed(A, "new", 1, 2000);
+    await act(async () => sse("chat", { from: A, to: OWNER }));
+    await waitFor(() => expect(bubbles(container).at(-1)).toBe("new0"));
+    await settled();
+    expect(scrolls.at(-1)).toEqual({ on: "new0", block: "end" });
   });
 });
 

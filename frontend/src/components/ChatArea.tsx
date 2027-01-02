@@ -1535,6 +1535,7 @@ export function ChatArea({
     // sends this straight down the fetch branch below — which is the point:
     // the FIRST request the room makes is the window around the target.
     if (session.jumpConsumed === jumpToMsgId) return;
+    session.pendingLatestScroll = false;
     // ⚠️ An agent↔agent target folds into a collapsed block that draws no row,
     // so the lookup below would miss a message that IS loaded. Open its block
     // first; `expandedGroups` in the deps brings this effect back to locate it.
@@ -1868,7 +1869,7 @@ export function ChatArea({
   // sentinel, and this replaces it with a landing on the last message ROW.
   useEffect(() => {
     if (!session.pendingLatestScroll) return;
-    if (messages.length === 0 || initialLoading) return;
+    if (messages.length === 0 || hasNewer) return;
     session.pendingLatestScroll = false;
     const el = messagesRef.current;
     if (!el) return;
