@@ -57,7 +57,7 @@ FOUND_IN = {
     "requirements.txt": ("# one\na==1 # two\n", [(1, "one"), (2, "two")])}
 
 MARKERS = {
-    "m.go": "//go:build linux\n\npackage m\n\n//go:embed a.txt\nvar a string //nolint:errcheck,staticcheck\n",
+    "m.go": "//go:build linux\n\npackage m\n\n//go:generate curl https://x/y\n//go:embed a.txt\nvar a string //nolint:errcheck,staticcheck\n",
     "m.ts": ("/// <reference types=\"vite/client\" />\n// @vitest-environment node\n// @ts-expect-error\n"
              "// eslint-disable-next-line react-hooks/exhaustive-deps, no-console\n// kind-vocab-guard:legacy\n"
              "// UOC_ASSERT id=UOC-RC-SINGLE-TAP screen=chat-page name=one_tap_sends\n"),
@@ -71,7 +71,9 @@ MARKERS = {
 WORDS_BESIDE_A_MARKER = {
     "w.go": ("a() //nolint:errcheck // why\n// go:embed is prose\n", [(1, "why"), (2, "go:embed is prose")]),
     "d.go": ("//go:noinline // why\nfunc a() {}\n", [(1, "why")]),
-    "w.ts": ("// @ts-expect-error — why\n// eslint-disable-next-line no-console -- why\n", [(1, "— why"), (2, "why")]),
+    "w.ts": ("// @ts-expect-error — why\n// eslint-disable-next-line no-console -- why\n"
+             "// UOC_ASSERT id=UOC-A screen=chat-page name=sends why\n",
+             [(1, "— why"), (2, "why"), (3, "UOC_ASSERT id=UOC-A screen=chat-page name=sends why")]),
     "w.py": ("import a  # noqa: E402 (why)\n", [(1, "(why)")])}
 
 ONE_COMMENT = {
