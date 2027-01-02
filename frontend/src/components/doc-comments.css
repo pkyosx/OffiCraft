@@ -245,7 +245,11 @@ img[data-doc-comment-focus] {
 @media (max-width: 720px) {
   .doc-comments {
     width: auto;
+    /* The percentage only serves engines without `dvh`: the panel has no set
+     * height for it to resolve against, so the list would push the send button
+     * out of the panel. */
     max-height: 45%;
+    max-height: 60dvh;
     border-left: none;
     border-top: 1px solid color-mix(in srgb, var(--color-overlay) 8%, transparent);
   }

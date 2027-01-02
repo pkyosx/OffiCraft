@@ -5,9 +5,11 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { useI18n } from "../i18n";
 import { api } from "../api";
+import { useIsMobile } from "../hooks/useIsMobile";
+import { enterShouldSend } from "../lib/composerKeys";
 import {
   contextEnds,
   formatDocCommentMessage,
@@ -220,8 +222,25 @@ function clampInto(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(value, max));
 }
 
-function newComment(anchor: DocCommentAnchor, comment: string): DocComment {
-  const id = newCommentId();
+type Composing = { id: string; anchor: DocCommentAnchor; text: string };
+type Editing = { id: string; text: string };
+
+/** `comments` with whatever is still in the open boxes saved into it. An empty
+ * box changes nothing. */
+function withOpenBoxes(
+  comments: DocComment[],
+  composing: Composing | null,
+  editing: Editing | null,
+): DocComment[] {
+  const edited = editing?.text.trim();
+  const list = edited
+    ? comments.map((c) => (c.id === editing?.id ? { ...c, comment: edited } : c))
+    : comments;
+  const composed = composing?.text.trim();
+  return composing && composed ? [...list, newComment(composing.id, composing.anchor, composed)] : list;
+}
+
+function newComment(id: string, anchor: DocCommentAnchor, comment: string): DocComment {
   switch (anchor.kind) {
     case "image":
       return anchor.line === undefined
@@ -296,8 +315,8 @@ export function DocCommentPanel({
   const { t } = useI18n();
   const tc = t.chat.mdPreview.comments;
   const [comments, setComments] = useState<DocComment[]>(() => loadDocCommentDraft(attachmentId));
-  const [composing, setComposing] = useState<{ anchor: DocCommentAnchor; text: string } | null>(null);
-  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [composing, setComposing] = useState<Composing | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [unlocated, setUnlocated] = useState<Set<string>>(new Set());
@@ -323,6 +342,35 @@ export function DocCommentPanel({
     saveDocCommentDraft(attachmentId, next);
   }
 
+  function saveOpenBoxes(): DocComment[] {
+    const next = withOpenBoxes(comments, composing, editing);
+    if (next !== comments) commit(next);
+    setComposing(null);
+    setEditing(null);
+    return next;
+  }
+
+  const openBoxes = useRef({ composing, editing });
+  useEffect(() => {
+    openBoxes.current = { composing, editing };
+  });
+  useEffect(
+    () => () => {
+      const { composing, editing } = openBoxes.current;
+      if (!composing && !editing) return;
+      // Read back from the store: a send that just finished took its comments out of it.
+      saveDocCommentDraft(
+        attachmentId,
+        withOpenBoxes(loadDocCommentDraft(attachmentId), composing, editing),
+      );
+    },
+    [attachmentId],
+  );
+
+  const halfWritten =
+    (composing !== null && composing.text.trim() !== "") ||
+    (editing !== null && editing.text !== comments.find((c) => c.id === editing.id)?.comment);
+
   const noFrame = useRef<HTMLIFrameElement | null>(null);
   const frame = frameRef ?? noFrame;
   useFrameMessages(frame, framed, (message) => {
@@ -345,10 +393,10 @@ export function DocCommentPanel({
       );
       return;
     }
-    // The page can send picks on its own; one must not discard what the owner is typing.
-    if (message.type !== "pick" || (composing && composing.text.trim() !== "")) return;
-    setCollapsed(false);
-    setComposing({ anchor: { kind: "anchor", ...message.anchor }, text: "" });
+    // The page can send picks on its own; one must not take the box the owner is
+    // typing or dictating into.
+    if (message.type !== "pick" || halfWritten) return;
+    openComposeBox({ kind: "anchor", ...message.anchor });
   });
 
   useEffect(() => setFrameSelection(null), [frameReady]);
@@ -470,10 +518,6 @@ export function DocCommentPanel({
     el.style.top = `${top}px`;
   }, [pick]);
 
-  useEffect(() => {
-    if (composing) composeRef.current?.focus();
-  }, [composing]);
-
   function placed(p: Pick | null): DocCommentAnchor | undefined {
     const root = docRef.current;
     if (!p || p.anchor.kind !== "text" || p.anchor.page || !p.range || !root) return p?.anchor;
@@ -483,23 +527,37 @@ export function DocCommentPanel({
 
   function startComposing(anchor: DocCommentAnchor | undefined = placed(pick)) {
     if (!anchor) return;
-    setCollapsed(false);
-    setComposing({ anchor, text: "" });
     document.getSelection()?.removeAllRanges();
     clearSelection();
     clearImagePick();
     setFrameSelection(null);
+    openComposeBox(anchor);
+  }
+
+  function openComposeBox(anchor: DocCommentAnchor) {
+    // Committed before the focus, and still inside the tap, so iOS raises the keyboard.
+    flushSync(() => {
+      saveOpenBoxes();
+      setCollapsed(false);
+      setComposing({ id: newCommentId(), anchor, text: "" });
+    });
+    composeRef.current?.focus();
+  }
+
+  function startEditing(c: DocComment) {
+    saveOpenBoxes();
+    setEditing({ id: c.id, text: c.comment });
   }
 
   function saveComposing() {
     if (!composing || composing.text.trim() === "") return;
-    commit([...comments, newComment(composing.anchor, composing.text.trim())]);
+    commit(withOpenBoxes(comments, composing, null));
     setComposing(null);
   }
 
   function saveEditing() {
     if (!editing || editing.text.trim() === "") return;
-    commit(comments.map((c) => (c.id === editing.id ? { ...c, comment: editing.text.trim() } : c)));
+    commit(withOpenBoxes(comments, null, editing));
     setEditing(null);
   }
 
@@ -513,7 +571,10 @@ export function DocCommentPanel({
           ? tc.recipientNotMember
           : null;
   const canSend =
-    blockedReason === null && recipient?.roster === "active" && comments.length > 0 && !sending;
+    blockedReason === null &&
+    recipient?.roster === "active" &&
+    (comments.length > 0 || (composing !== null && composing.text.trim() !== "")) &&
+    !sending;
 
   async function withPageLines(list: DocComment[]): Promise<DocComment[]> {
     const placeable = (c: DocComment) =>
@@ -555,17 +616,18 @@ export function DocCommentPanel({
     if (!canSend || recipient === null) return;
     setSending(true);
     setSendError(null);
+    const outgoing = saveOpenBoxes();
     try {
       const body = formatDocCommentMessage({
         filename,
         attachmentId,
         task: target.task,
-        comments: await withPageLines(comments),
+        comments: await withPageLines(outgoing),
       });
       await api.postChat(
         target.replyTo ? { to: recipient.id, body, replyTo: target.replyTo } : { to: recipient.id, body },
       );
-      const sent = new Set(comments.map((c) => c.id));
+      const sent = new Set(outgoing.map((c) => c.id));
       saveDocCommentDraft(
         attachmentId,
         loadDocCommentDraft(attachmentId).filter((c) => !sent.has(c.id)),
@@ -577,13 +639,6 @@ export function DocCommentPanel({
       setSending(false);
     }
   }
-
-  const cancelOnEscape = (cancel: () => void) => (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      cancel();
-    }
-  };
 
   return (
     <aside
@@ -615,14 +670,15 @@ export function DocCommentPanel({
         {composing && (
           <div className="doc-comments__item doc-comments__item--compose">
             <Excerpt anchor={composing.anchor} />
-            <textarea
-              ref={composeRef}
-              className="doc-comments__input"
-              aria-label={tc.inputLabel}
+            {/* Keyed: a phrase dictation finishes late must not land in the next comment's box. */}
+            <CommentInput
+              key={composing.id}
+              inputRef={composeRef}
               placeholder={tc.inputPlaceholder}
               value={composing.text}
-              onChange={(e) => setComposing({ ...composing, text: e.target.value })}
-              onKeyDown={cancelOnEscape(() => setComposing(null))}
+              onChange={(text) => setComposing({ ...composing, text })}
+              onSave={saveComposing}
+              onCancel={() => setComposing(null)}
             />
             <div className="doc-comments__row">
               <button type="button" className="doc-comments__btn" onClick={() => setComposing(null)}>
@@ -677,13 +733,12 @@ export function DocCommentPanel({
             )}
             {editing?.id === c.id ? (
               <>
-                <textarea
-                  className="doc-comments__input"
-                  aria-label={tc.inputLabel}
+                <CommentInput
                   value={editing.text}
                   autoFocus
-                  onChange={(e) => setEditing({ id: c.id, text: e.target.value })}
-                  onKeyDown={cancelOnEscape(() => setEditing(null))}
+                  onChange={(text) => setEditing({ id: c.id, text })}
+                  onSave={saveEditing}
+                  onCancel={() => setEditing(null)}
                 />
                 <div className="doc-comments__row">
                   <button type="button" className="doc-comments__btn" onClick={() => setEditing(null)}>
@@ -709,7 +764,7 @@ export function DocCommentPanel({
                   className="doc-comments__icon"
                   aria-label={tc.edit}
                   data-hint={tc.edit}
-                  onClick={() => setEditing({ id: c.id, text: c.comment })}
+                  onClick={() => startEditing(c)}
                 >
                   <PencilIcon size={13} />
                 </button>
@@ -792,6 +847,55 @@ export function DocCommentPanel({
         </button>
       )}
     </aside>
+  );
+}
+
+function CommentInput({
+  inputRef,
+  value,
+  placeholder,
+  autoFocus,
+  onChange,
+  onSave,
+  onCancel,
+}: {
+  inputRef?: RefObject<HTMLTextAreaElement>;
+  value: string;
+  placeholder?: string;
+  autoFocus?: boolean;
+  onChange: (text: string) => void;
+  onSave: () => void;
+  onCancel: () => void;
+}) {
+  const { t } = useI18n();
+  const isMobile = useIsMobile();
+  const isComposingRef = useRef(false);
+  return (
+    <textarea
+      ref={inputRef}
+      className="doc-comments__input"
+      aria-label={t.chat.mdPreview.comments.inputLabel}
+      placeholder={placeholder}
+      value={value}
+      autoFocus={autoFocus}
+      onChange={(e) => onChange(e.target.value)}
+      onCompositionStart={() => {
+        isComposingRef.current = true;
+      }}
+      onCompositionEnd={(e) => {
+        isComposingRef.current = false;
+        onChange(e.currentTarget.value);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          onCancel();
+        } else if (enterShouldSend(e, { isMobile, composing: isComposingRef.current })) {
+          e.preventDefault();
+          onSave();
+        }
+      }}
+    />
   );
 }
 

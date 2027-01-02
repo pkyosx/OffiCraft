@@ -526,6 +526,13 @@ test("landscape 844x390: the short-viewport rule gives the panel the screen, min
 
 async function commentOnSelection(page: Page, text: string, comment: string) {
   await page.getByRole("button", { name: "註解" }).click();
+  const float = await writeOnSelection(page, text, comment);
+  await page.getByRole("button", { name: "儲存" }).click();
+  return float;
+}
+
+/** Selects `text`, presses 加註解 and types at once, without clicking the box. */
+async function writeOnSelection(page: Page, text: string, comment: string) {
   const target = page.locator(".md-preview__md li", { hasText: text });
   await target.scrollIntoViewIfNeeded();
   const box = (await target.boundingBox())!;
@@ -542,13 +549,13 @@ async function commentOnSelection(page: Page, text: string, comment: string) {
     return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, vw: innerWidth, vh: innerHeight };
   });
   await add.click();
-  await page.getByRole("textbox", { name: "註解內容" }).fill(comment);
-  await page.getByRole("button", { name: "儲存" }).click();
+  await page.keyboard.type(comment);
+  await expect(page.getByRole("textbox", { name: "註解內容" })).toHaveValue(comment);
   return geometry;
 }
 
 for (const size of [NARROW, WIDE]) {
-  test(`${size.width}: selecting text offers 加註解 on screen, and the saved comment is listed and highlighted`, async ({
+  test(`${size.width}: selecting text offers 加註解 on screen, typing goes straight into the new comment, and saved comments, one still half written when the next is started included, are listed and highlighted, with the document and the send button still on screen once the list is long`, async ({
     mount,
     page,
   }) => {
@@ -622,6 +629,26 @@ for (const size of [NARROW, WIDE]) {
     } else {
       expect(layout.aside.left).toBeGreaterThanOrEqual(layout.body.right);
     }
+
+    await writeOnSelection(page, "檔名 chip", "還沒按儲存");
+    await writeOnSelection(page, "檔名 chip", "下一則");
+    await expect(page.locator(".doc-comments__text")).toHaveText(["1. 這行要拆兩句", "2. 還沒按儲存"]);
+
+    for (const [i, comment] of ["第四則", "第五則", "第六則"].entries()) {
+      await page.getByRole("button", { name: "對整份文件加註解" }).click();
+      await page.keyboard.type(comment);
+      await expect(page.locator(".doc-comments__text")).toHaveCount(3 + i);
+    }
+    const crowded = await page.evaluate(() => {
+      const box = (sel: string) => document.querySelector(sel)!.getBoundingClientRect();
+      return {
+        sendBottom: box(".doc-comments__send").bottom,
+        panelBottom: box(".md-preview__panel").bottom,
+        documentHeight: box(".md-preview__body").height,
+      };
+    });
+    expect(crowded.sendBottom).toBeLessThanOrEqual(crowded.panelBottom);
+    expect(crowded.documentHeight).toBeGreaterThan(80);
   });
 }
 
@@ -1131,6 +1158,7 @@ for (const size of [NARROW, WIDE]) {
     await page.getByRole("button", { name: "儲存" }).click();
 
     const tabs = page.context().pages().length;
+    await frame.getByRole("link", { name: "外部連結" }).scrollIntoViewIfNeeded();
     const link = (await frame.getByRole("link", { name: "外部連結" }).boundingBox())!;
     const midY = link.y + link.height / 2;
     await page.mouse.move(link.x + 1, midY);

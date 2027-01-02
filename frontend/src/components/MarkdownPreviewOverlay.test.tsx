@@ -1502,6 +1502,162 @@ describe("MarkdownPreviewOverlay", () => {
       expect(screen.getByText("Mira")).toBeTruthy();
     });
 
+    function box() {
+      return screen.queryByRole<HTMLTextAreaElement>("textbox", { name: "註解內容" });
+    }
+
+    function write(text: string) {
+      fireEvent.change(box()!, { target: { value: text } });
+    }
+
+    function startComment(excerpt: string) {
+      selectText(excerpt);
+      fireEvent.click(screen.getByRole("button", { name: "加註解" }));
+    }
+
+    it("under a half-written comment or edit, starting another comment or edit → what was written is listed on its own passage and the new box is a fresh, focused one; a blank box leaves nothing", async () => {
+      renderDoc();
+      await openComments();
+      startComment("第一段要修改");
+      write("改成條列");
+      const first = box();
+      startComment("第二段保持原樣");
+      expect(listed()).toEqual(["第一段要修改1. 改成條列"]);
+      expect(box()).not.toBe(first);
+      expect(box()!.value).toBe("");
+      expect(document.activeElement).toBe(box());
+
+      write("這段可以");
+      fireEvent.click(docImage("流程圖"));
+      fireEvent.click(screen.getByRole("button", { name: "加註解" }));
+      write("換成新版");
+      fireEvent.click(screen.getByRole("button", { name: "對整份文件加註解" }));
+      write("   ");
+      fireEvent.click(screen.getAllByRole("button", { name: "編輯註解" })[0]);
+      expect(listed().slice(1)).toEqual(["第二段保持原樣2. 這段可以", "圖片：流程圖3. 換成新版"]);
+      expect(box()!.value).toBe("改成條列");
+
+      write("改成三點");
+      fireEvent.click(screen.getAllByRole("button", { name: "編輯註解" })[0]);
+      expect(box()!.value).toBe("這段可以");
+      write("這段很好");
+      startComment("第一段要修改");
+      expect(listed()).toEqual([
+        "第一段要修改1. 改成三點",
+        "第二段保持原樣2. 這段很好",
+        "圖片：流程圖3. 換成新版",
+      ]);
+      expect(box()!.value).toBe("");
+    });
+
+    it("under a half-written comment or edit, leaving comment mode or closing the document → it is in the list on return, and a cancelled one is not", async () => {
+      const first = renderDoc();
+      await openComments();
+      startComment("第一段要修改");
+      write("改成條列");
+      fireEvent.click(screen.getByRole("button", { name: "註解" }));
+      fireEvent.click(screen.getByRole("button", { name: "註解" }));
+      expect(listed()).toEqual(["第一段要修改1. 改成條列"]);
+
+      fireEvent.click(screen.getByRole("button", { name: "編輯註解" }));
+      write("改成三點");
+      first.unmount();
+      const second = renderDoc();
+      await openComments();
+      expect(listed()).toEqual(["第一段要修改1. 改成三點"]);
+
+      startComment("第二段保持原樣");
+      write("不要了");
+      fireEvent.click(screen.getByRole("button", { name: "取消" }));
+      second.unmount();
+      renderDoc();
+      await openComments();
+      expect(listed()).toEqual(["第一段要修改1. 改成三點"]);
+    });
+
+    it("sends the half-written comment and edit with the saved ones, keeps them listed when the send fails, and leaves none behind once it succeeds", async () => {
+      const post = vi.spyOn(api, "postChat").mockRejectedValueOnce(new Error("offline")).mockResolvedValue("c-1");
+      const onClose = vi.fn();
+      const view = renderDoc({ onClose });
+      await openComments();
+      const send = screen.getByRole("button", { name: "送出給 AI" }) as HTMLButtonElement;
+      startComment("第一段要修改");
+      write(" ");
+      expect(send.disabled).toBe(true);
+      write("改成條列");
+      expect(send.disabled).toBe(false);
+      fireEvent.click(send);
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("送出失敗，註解已保留（offline）"));
+      expect(listed()).toEqual(["第一段要修改1. 改成條列"]);
+      expect(box()).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: "編輯註解" }));
+      write("改成三點");
+      fireEvent.click(send);
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(post.mock.calls.map(([m]) => m.body.match(/Comment: .*/g))).toEqual([
+        ["Comment: 改成條列"],
+        ["Comment: 改成三點"],
+      ]);
+      view.unmount();
+      expect(localStorage.getItem("oc_doc_comments:att-aaaaaaaaaaaa")).toBeNull();
+    });
+
+    it("under only a half-written comment, a send that succeeds the first time → the list is empty when the document is opened again", async () => {
+      vi.spyOn(api, "postChat").mockResolvedValue("c-1");
+      const onClose = vi.fn();
+      const view = renderDoc({ onClose });
+      await openComments();
+      startComment("第一段要修改");
+      write("改成條列");
+      fireEvent.click(screen.getByRole("button", { name: "送出給 AI" }));
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      view.unmount();
+
+      renderDoc();
+      await openComments();
+      expect(screen.queryAllByTestId("doc-comment")).toEqual([]);
+    });
+
+    it("saves a new comment and an edit on a desktop Enter, but not on Shift+Enter, an Enter picking an IME candidate, or any Enter on a phone", async () => {
+      renderDoc();
+      await openComments();
+      const ignored = () => {
+        expect(fireEvent.keyDown(box()!, { key: "Enter", shiftKey: true })).toBe(true);
+        expect(fireEvent.keyDown(box()!, { key: "Enter", keyCode: 229 })).toBe(true);
+        fireEvent.compositionStart(box()!);
+        expect(fireEvent.keyDown(box()!, { key: "Enter" })).toBe(true);
+        fireEvent.compositionEnd(box()!);
+        expect(box()).not.toBeNull();
+      };
+      startComment("第一段要修改");
+      write("改成條列");
+      ignored();
+      expect(fireEvent.keyDown(box()!, { key: "Enter" })).toBe(false);
+      expect(box()).toBeNull();
+      expect(listed()).toEqual(["第一段要修改1. 改成條列"]);
+
+      fireEvent.click(screen.getByRole("button", { name: "編輯註解" }));
+      write("改成三點");
+      ignored();
+      expect(fireEvent.keyDown(box()!, { key: "Enter" })).toBe(false);
+      expect(listed()).toEqual(["第一段要修改1. 改成三點"]);
+
+      vi.stubGlobal("matchMedia", () => ({
+        matches: true,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+      try {
+        startComment("第二段保持原樣");
+        write("這段可以");
+        expect(fireEvent.keyDown(box()!, { key: "Enter" })).toBe(true);
+        expect(box()!.value).toBe("這段可以");
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
     it("enables sending to an active recipient once a comment exists", async () => {
       renderDoc();
       await openComments();
@@ -1572,7 +1728,7 @@ describe("MarkdownPreviewOverlay", () => {
         expect(globalThis.fetch).not.toHaveBeenCalled();
       });
 
-      it("starts a comment on the place the page reports picked in comment mode, ignoring another window, a malformed or oversize pick, any pick outside comment mode and any pick while a comment is half written", async () => {
+      it("starts a comment on the place the page reports picked in comment mode, ignoring another window, a malformed or oversize pick, any pick outside comment mode and any pick while a comment or an edit is half written", async () => {
         const { fromPage, toggle } = await renderPage();
         const composing = () => screen.queryByRole("textbox", { name: "註解內容" });
         fromPage(pick("ac-AC-1", "AC-1"));
@@ -1611,6 +1767,13 @@ describe("MarkdownPreviewOverlay", () => {
           "位置：<b>AC-3</b> 離線（#ac-AC-3）2. 看不懂",
           "位置：ac-AC-4（#ac-AC-4）3. 寫到一半",
         ]);
+
+        fireEvent.click(screen.getAllByRole("button", { name: "編輯註解" })[2]);
+        fireEvent.change(composing()!, { target: { value: "改到一半" } });
+        fromPage(pick("ac-AC-6"));
+        expect(document.body.querySelector(".doc-comments__item--compose")).toBeNull();
+        expect((composing() as HTMLTextAreaElement).value).toBe("改到一半");
+        fireEvent.click(screen.getByRole("button", { name: "取消" }));
         expect(document.body.querySelector(".doc-comments b")).toBeNull();
       });
 
