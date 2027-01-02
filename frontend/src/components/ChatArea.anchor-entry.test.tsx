@@ -1418,6 +1418,45 @@ describe("ChatArea 跳轉途中與跳不到時的畫面", () => {
     await waitFor(() => expect(markReads).toContain(2000));
   });
 
+  for (const { answer, prepare } of [
+    { answer: "讀取失敗", prepare: () => void (windowsFail = true) },
+    { answer: "那則已經不在", prepare: () => void log.splice(log.findIndex((m) => m.id === "a5"), 1) },
+  ]) {
+    it(`跳轉被新訊息預覽列取消後才回來、而且${answer}時,畫面留在原處,沒有讀不到的提示`, async () => {
+      const container = await openWithNewMessageThenJump();
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      await act(async () => fireEvent.click(container.querySelector(".chat__new-msg__hit")!));
+      await waitFor(() => expect(bubbles(container).at(-1)).toBe("new0"));
+      scrolls = [];
+      prepare();
+      await act(async () => {
+        holdWindows?.();
+        holdWindows = null;
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      expect(container.querySelector('.chat__jump-miss')).toBeNull();
+      expect(scrolls).toEqual([]);
+    });
+  }
+
+  it("跳轉被新訊息預覽列取消後,比最新一頁早回來時,畫面只出現最新一頁", async () => {
+    const container = await openWithNewMessageThenJump();
+    holdPlain = () => {};
+    await act(async () => fireEvent.click(container.querySelector(".chat__new-msg__hit")!));
+    await act(async () => {
+      holdWindows?.();
+      holdWindows = null;
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(scrolls.map((s) => s.on)).not.toContain("a5");
+    await act(async () => {
+      holdPlain?.();
+      holdPlain = null;
+    });
+    await waitFor(() => expect(bubbles(container).at(-1)).toBe("new0"));
+    expect(scrolls).toContainEqual({ on: "new0", block: "end" });
+  });
+
   it("跳轉還在轉圈時按新訊息預覽列、但最新一頁讀取失敗時,停在手上最新的那一則", async () => {
     const container = await openWithNewMessageThenJump();
     vi.spyOn(console, "warn").mockImplementation(() => {});

@@ -865,7 +865,6 @@ export function useChat(
       // told about it.
       void ok;
       latestReadRef.current = "none";
-      if (changedWhileReadingLatestRef.current) loadRef.current?.();
       return true;
     } catch (e) {
       // Same debt as a failed `load()`: the SSE sink pays it on the next burst.
@@ -876,6 +875,7 @@ export function useChat(
     } finally {
       settleFirstLoad();
       landed();
+      if (changedWhileReadingLatestRef.current) loadRef.current?.();
     }
   }, [withId, conv, view, pageAsked, settleFirstLoad]);
 
@@ -1571,6 +1571,7 @@ export function useChat(
               ),
             ]);
           } catch (e) {
+            if (!isCurrent()) return "cancelled";
             // An unknown id is a 404 here, NOT an empty page — the server refuses
             // to make "no such message" look like "a window that happens to be
             // empty".
@@ -1591,6 +1592,7 @@ export function useChat(
             const status = e instanceof ApiError ? e.status : 0;
             return status === 404 || status === 422 ? "missing" : "unreachable";
           }
+          if (!isCurrent()) return "cancelled";
           const byId = new Map<string, ChatMessage>();
           for (const m of [...older, ...newer]) byId.set(m.id, m);
           const window = [...byId.values()].sort(cmpStreamOrder);

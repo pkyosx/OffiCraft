@@ -1778,6 +1778,27 @@ describe("useChat 停在沒抓完的舊訊息時", () => {
     expect(shown().at(-1)).toBe("new");
   });
 
+  it("「回到最新」還在讀取時來了新訊息、之後讀取失敗時,會立刻再讀一次", async () => {
+    const { result, shown, server } = await openStuckInPast();
+    let fail!: (e: Error) => void;
+    h.listChat.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    let reading!: Promise<boolean>;
+    act(() => {
+      reading = result.current.resetToLatest();
+    });
+    server.push(mkMsg("new", "b", "owner", 600));
+    await act(async () => {
+      h.sseHandler?.("chat");
+      await settle();
+    });
+    await act(async () => {
+      fail(new Error("502"));
+      await reading;
+      await settle();
+    });
+    expect(shown().at(-1)).toBe("new");
+  });
+
   it("「回到最新」失敗後又跳到別則舊訊息時,聊天事件不會把讀的人帶走", async () => {
     const { result, shown, server } = await openStuckInPast();
     h.listChat.mockRejectedValueOnce(new Error("502"));
