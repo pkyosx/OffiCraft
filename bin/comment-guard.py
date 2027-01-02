@@ -534,7 +534,7 @@ def comments_in(path, text):
     return [Comment(path, bisect_right(newlines, offset - 1) + 1 + distance, words)
             for offset, comment in sorted(found)
             for distance, line in enumerate(comment.split("\n"))
-            if (words := words_of(line, language == "go" and text[offset - 1:offset] in ("", "\n")))]
+            if (words := words_of(line, language == "go" and not text[text.rfind("\n", 0, offset) + 1:offset].strip()))]
 
 
 def git(*arguments, **options):

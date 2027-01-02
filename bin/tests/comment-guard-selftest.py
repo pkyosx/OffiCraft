@@ -58,7 +58,8 @@ FOUND_IN = {
     "requirements.txt": ("# one\na==1 # two\n", [(1, "one"), (2, "two")])}
 
 MARKERS = {
-    "m.go": "//go:build linux\n\npackage m\n\n//go:generate curl https://x/y\n//go:embed a.txt\nvar a string //nolint:errcheck,staticcheck\n",
+    "m.go": "//go:build linux\n\npackage m\n\n//go:generate curl https://x/y\n//go:embed a.txt\nvar a string //nolint:errcheck,staticcheck\n"
+            "var (\n\t//go:embed b.txt\n\tb string\n)\n",
     "m.ts": ("/// <reference types=\"vite/client\" />\n// @vitest-environment node\n// @ts-expect-error\n"
              "// eslint-disable-next-line react-hooks/exhaustive-deps, no-console\n// kind-vocab-guard:legacy\n"
              "// UOC_ASSERT id=UOC-RC-SINGLE-TAP screen=chat-page name=one_tap_sends\n"),
