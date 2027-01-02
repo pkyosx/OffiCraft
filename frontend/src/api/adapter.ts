@@ -643,8 +643,8 @@ export interface TaskStepView {
   orderIdx: number;
   startedTs: number;
   finishedTs: number;
-  /** The server's answer at the time of the read; null = the step has not
-   * started. OPTIONAL so hand-built fixtures stay valid; the mapper always sets it. */
+  /** The server's answer at the time of the read; null = no start
+   * was recorded. OPTIONAL so hand-built fixtures stay valid; the mapper always sets it. */
   waitedBeforeStartSecs?: number | null;
   /** The server's answer at the time of the read; null = the step was never
    * marked started. OPTIONAL like `waitedBeforeStartSecs`. */

@@ -2283,7 +2283,7 @@ function mockStepTimes(
   const now = Date.now() / 1000;
   const startOf = (s: TaskStepView) => s.startedTs || (s.status === "done" ? s.finishedTs : 0);
   const endOf = (s: TaskStepView) => s.finishedTs || (task.closedTs ?? now);
-  const start = startOf(step);
+  const start = step.startedTs;
   if (start === 0) return { waitedBeforeStartSecs: null, workedSecs: null };
   const earlierEnds = task.steps
     .filter((s) => startOf(s) > 0 && startOf(s) < start)
@@ -2291,7 +2291,7 @@ function mockStepTimes(
   const idleSince = earlierEnds.length > 0 ? Math.max(...earlierEnds) : task.createdTs;
   return {
     waitedBeforeStartSecs: Math.max(0, start - idleSince),
-    workedSecs: step.startedTs > 0 ? Math.max(0, endOf(step) - start) : null,
+    workedSecs: Math.max(0, endOf(step) - start),
   };
 }
 

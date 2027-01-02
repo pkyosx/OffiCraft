@@ -55,7 +55,7 @@ describe("mock step times", () => {
     });
   });
 
-  it("gives a step marked done without a start no work time, and an unstarted step neither time", async () => {
+  it("gives neither time without a recorded start, and counts the next wait from when an unstarted step was marked done", async () => {
     injectTask([
       step("unmarked", "done", 0, 1060),
       step("replaced", "superseded", 0, 1500),
@@ -63,7 +63,7 @@ describe("mock step times", () => {
       step("next", "done", 1160, 1200),
     ]);
     expect(await readTimes()).toEqual({
-      unmarked: [60, null], replaced: [null, null], pending: [null, null], next: [100, 40],
+      unmarked: [null, null], replaced: [null, null], pending: [null, null], next: [100, 40],
     });
   });
 

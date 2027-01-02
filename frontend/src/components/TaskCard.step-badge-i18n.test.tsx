@@ -99,7 +99,14 @@ describe("TaskCard step 狀態 i18n", () => {
         (s) => s.querySelector(".task-step__row")!.textContent
       ),
       "the step row carries no status words"
-    ).toEqual(STEP_STATUSES.map((s) => `節點-${s}`));
+    ).toEqual([
+      "節點-pending",
+      "節點-in_progress",
+      "節點-waiting_owner",
+      "節點-waiting_external",
+      "節點-done沒有記錄開始時間",
+      "節點-superseded",
+    ]);
 
     const taskBadge = await findByTestId("task-status");
     expect(taskBadge.getAttribute("aria-label")).toBe(
