@@ -1,144 +1,4 @@
 #!/usr/bin/env bash
-# OffiCraft — one-command installer. DUAL MODE:
-#
-#   A. package mode (ships INSIDE the release tarball, binaries next to it):
-#      ./install.sh            # install to ~/.officraft/bin, migrate, start serve
-#                              # as a BACKGROUND service — launchd on macOS,
-#                              # systemd --user on Linux (survives closing the
-#                              # terminal; restarts on crash and at login)
-#      ./install.sh --force    # overwrite an EXISTING install without the prompt
-#                              # (the only way to proceed non-interactively)
-#      ./install.sh --foreground
-#                              # developer mode: run serve in THIS terminal
-#                              # (Ctrl-C stops it), no service is created
-#      ./install.sh --relocate # consent to MOVING an existing service to a
-#                              # different port/config (see the relocation gate)
-#      ./install.sh --restart-live
-#                              # consent to RESTARTING a service that is LIVE
-#                              # right now — see the live-service gate below.
-#                              # NOT implied by --force.
-#      ./install.sh --namespace <ns> --port <port>
-#                              # a SECOND, fully isolated instance: one key
-#                              # derives root, label, config, db. --port is
-#                              # REQUIRED; empty namespace = main, unchanged.
-#                              # THE ONLY real isolation here (a redirected HOME
-#                              # is not one — the launchd label is a uid-keyed
-#                              # singleton). See docs/guide/install.md.
-#
-#   B. standalone mode (this file alone — no ocserverd next to it), e.g.:
-#      curl -fsSL https://github.com/pkyosx/OffiCraft/releases/latest/download/install.sh | bash
-#      It bootstraps: resolves the latest release tag (override with
-#      OC_INSTALL_TAG=vX.Y.Z or `--tag vX.Y.Z`), downloads the official
-#      officraft-<tag>-<os>-<arch>.tar.gz + checksums.txt from GitHub
-#      Releases, verifies sha256 (a mismatch ABORTS before anything touches
-#      the machine), unpacks to a temp dir and DELEGATES to the install.sh
-#      inside the package — one code path, no duplicated install logic.
-#      `--force` is forwarded. Piped stdin is not a tty, so over an existing
-#      install the safe default still applies: abort unless --force.
-#
-# What it does, in order:
-#   1. preflight          — darwin/arm64 or linux/amd64|arm64 (Linux: systemd
-#                           as PID 1), claude OR codex, tmux (installed through
-#                           Homebrew or apt-get when missing) — or STOP untouched.
-#   2. live-service gate  — if the launchd label this run would claim is
-#                           ALREADY REGISTERED AND RUNNING, installing means
-#                           bootout+bootstrap: a REAL restart that DISCONNECTS
-#                           every open cockpit and every connected agent. That
-#                           is an outage, so it takes its own consent:
-#                           interactive = y/N prompt (default NO);
-#                           non-interactive = ABORT (fail-closed); explicit
-#                           override = --restart-live. Deliberately NOT covered
-#                           by --force, which speaks only about files on disk.
-#                           Runs BEFORE anything is written, so declining leaves
-#                           the machine byte-for-byte untouched.
-#   2b. existing-install gate — if ~/.officraft already carries an install
-#                           (binaries or a database), say so LOUDLY and ask
-#                           before overwriting. Interactive = y/N prompt
-#                           (default NO); non-interactive = abort unless
-#                           --force.
-#   3. install binaries   — ocserverd/ocwarden/ocagent/officraft → ~/.officraft/bin
-#                           (ocserverd embeds the SPA + seeds + warden/agent
-#                           binaries; ocwarden/ocagent ship alongside for
-#                           direct CLI use).
-#   4. migrate            — `ocserverd migrate` (goose; creates
-#                           ~/.officraft/server/data/officraft.db on first run).
-#   5. port gate          — the effective serve port (default 7755) must be
-#                           FREE: a taken port fails here with a clear message
-#                           instead of a silent install that cannot start.
-#   6. launchd service    — render ~/Library/LaunchAgents/com.officraft.serve.plist
-#                           (RunAtLoad + KeepAlive), bootout→poll→bootstrap→
-#                           kickstart, then WAIT for the port to actually listen
-#                           before reporting success. Re-running is idempotent:
-#                           the old registration is dropped first, so no second
-#                           copy is ever stacked on. The label is only adopted
-#                           when an existing plist already points at OUR binary
-#                           — an unrecognised same-label job is a hard stop that
-#                           changes nothing (override: OC_LAUNCHD_LABEL=…).
-#                           On a fresh install the server mints a one-time claim
-#                           code; the installer prints the resulting
-#                           http://127.0.0.1:<port>/?code=… setup link.
-#                           With --foreground: serve runs in the terminal
-#                           instead and NO launchd job is touched.
-#                           On Linux the same job is the systemd --user unit
-#                           ~/.config/systemd/user/com.officraft.serve.service
-#                           (Restart=always, WantedBy=default.target, log
-#                           appended to serve.log): daemon-reload, enable,
-#                           restart, and linger so it outlives the login.
-#   6b. relocation gate   — replacing a job of OURS must be a reload, not a
-#                           move. If this run resolved a different port or a
-#                           different config than the job already running, that
-#                           is a relocation (usually a different database too)
-#                           and it STOPS unless --relocate is given. This
-#                           matters because the port probe falls back to
-#                           ./oc.toml in the CURRENT DIRECTORY: standing in a
-#                           checkout with a stray oc.toml would otherwise be
-#                           enough to silently move the owner's live server.
-#                           A run that resolves no config of its own INHERITS
-#                           the existing job's OC_CONFIG rather than dropping it.
-#
-# Config: this installer puts the path of $OC_CONFIG (or ./oc.toml in CWD) into
-# the service; the server itself never looks in the current directory —
-# default port 7755, default data root ~/.officraft. No config is written by
-# this installer; convention defaults just work on a clean machine.
-#
-#   C. removal — the reverse of A/B, recognised BEFORE any mode detection or
-#      download so it never fetches a release just to delete one:
-#      curl -fsSL … | bash -s -- --uninstall            # stop + move to a backup
-#      curl -fsSL … | bash -s -- --uninstall --dry-run  # print only, nothing changes
-#      curl -fsSL … | bash -s -- --uninstall --purge --yes   # DELETE, no way back
-#      curl -fsSL … | bash -s -- --uninstall --namespace <ns>  # that one only
-#      (targets ~/.officraft-<ns> + com.officraft.serve.<ns>; without it the
-#      MAIN instance, as before.)
-#      Default keeps the database — it MOVES ~/.officraft's release-path pieces
-#      to ~/.officraft.bak-<timestamp> (plist inside it, under launchd/; the
-#      unit file under systemd/ on Linux) rather
-#      than deleting them, and prints a restore command that puts back both the
-#      files and the launchd registration. --purge deletes instead.
-#      --purge asks you to type "purge" unless --yes — but over `curl … | bash`
-#      that prompt reads the pipe carrying this script, so it cannot be typed
-#      into and always aborts: over a pipe, --purge does nothing without --yes.
-#      Full mechanism: `--uninstall --help`, and the note at the confirmation.
-#      Ownership is decided from ~/.officraft/bin/ocserverd (this installer's own
-#      signature — a from-source `bin/ocserver install` never writes there) and
-#      from the launchd plist's ProgramArguments[0] (OC_LAUNCHD_LABEL is
-#      respected); a label claimed by a different program is refused, loudly,
-#      untouched.
-#
-#      SCOPE — removal touches ONLY what this installer created: bin/, the
-#      release-path pieces of server/ (data, oc.toml, log), and the launchd
-#      job. Everything else under ~/.officraft is created at RUNTIME by other
-#      programs and is LEFT IN PLACE, by name: agents/ (every agent workspace
-#      on this machine) and warden/ (plus its own com.officraft.ocwarden job,
-#      which this installer never registered and therefore never removes —
-#      `~/.officraft/warden/ocwarden teardown --canonical` is that subsystem's
-#      own removal path; the absolute path matters because bin/ moves into the
-#      backup and this installer never puts it on PATH, and --canonical matters
-#      because teardown refuses an IMPLICIT target (T-2257)). A from-source
-#      install sharing the same ~/.officraft/server root (visible as
-#      server/repo/) is likewise never touched. This is not a courtesy: an
-#      earlier version moved the WHOLE of ~/.officraft aside while printing
-#      "nothing was deleted", which silently took every agent workspace and the
-#      warden with it (T-fa39).
 set -euo pipefail
 
 # ── `curl … | bash` leaves the download half writing into a pipe nobody reads ─
@@ -278,6 +138,151 @@ systemd_main_pid() {
 }
 systemd_loaded() {
   [[ "$(systemctl --user show -p LoadState --value "$1" 2>/dev/null || true)" == "loaded" ]]
+}
+
+show_package_help() {
+  cat <<'HELP'
+OffiCraft — one-command installer. DUAL MODE:
+
+  A. package mode (ships INSIDE the release tarball, binaries next to it):
+     ./install.sh            # install to ~/.officraft/bin, migrate, start serve
+                             # as a BACKGROUND service — launchd on macOS,
+                             # systemd --user on Linux (survives closing the
+                             # terminal; restarts on crash and at login)
+     ./install.sh --force    # overwrite an EXISTING install without the prompt
+                             # (the only way to proceed non-interactively)
+     ./install.sh --foreground
+                             # developer mode: run serve in THIS terminal
+                             # (Ctrl-C stops it), no service is created
+     ./install.sh --relocate # consent to MOVING an existing service to a
+                             # different port/config (see the relocation gate)
+     ./install.sh --restart-live
+                             # consent to RESTARTING a service that is LIVE
+                             # right now — see the live-service gate below.
+                             # NOT implied by --force.
+     ./install.sh --namespace <ns> --port <port>
+                             # a SECOND, fully isolated instance: one key
+                             # derives root, label, config, db. --port is
+                             # REQUIRED; empty namespace = main, unchanged.
+                             # THE ONLY real isolation here (a redirected HOME
+                             # is not one — the launchd label is a uid-keyed
+                             # singleton). See docs/guide/install.md.
+
+  B. standalone mode (this file alone — no ocserverd next to it), e.g.:
+     curl -fsSL https://github.com/pkyosx/OffiCraft/releases/latest/download/install.sh | bash
+     It bootstraps: resolves the latest release tag (override with
+     OC_INSTALL_TAG=vX.Y.Z or `--tag vX.Y.Z`), downloads the official
+     officraft-<tag>-<os>-<arch>.tar.gz + checksums.txt from GitHub
+     Releases, verifies sha256 (a mismatch ABORTS before anything touches
+     the machine), unpacks to a temp dir and DELEGATES to the install.sh
+     inside the package — one code path, no duplicated install logic.
+     `--force` is forwarded. Piped stdin is not a tty, so over an existing
+     install the safe default still applies: abort unless --force.
+
+What it does, in order:
+  1. preflight          — darwin/arm64 or linux/amd64|arm64 (Linux: systemd
+                          as PID 1), claude OR codex, tmux (installed through
+                          Homebrew or apt-get when missing) — or STOP untouched.
+  2. live-service gate  — if the launchd label this run would claim is
+                          ALREADY REGISTERED AND RUNNING, installing means
+                          bootout+bootstrap: a REAL restart that DISCONNECTS
+                          every open cockpit and every connected agent. That
+                          is an outage, so it takes its own consent:
+                          interactive = y/N prompt (default NO);
+                          non-interactive = ABORT (fail-closed); explicit
+                          override = --restart-live. Deliberately NOT covered
+                          by --force, which speaks only about files on disk.
+                          Runs BEFORE anything is written, so declining leaves
+                          the machine byte-for-byte untouched.
+  2b. existing-install gate — if ~/.officraft already carries an install
+                          (binaries or a database), say so LOUDLY and ask
+                          before overwriting. Interactive = y/N prompt
+                          (default NO); non-interactive = abort unless
+                          --force.
+  3. install binaries   — ocserverd/ocwarden/ocagent/officraft → ~/.officraft/bin
+                          (ocserverd embeds the SPA + seeds + warden/agent
+                          binaries; ocwarden/ocagent ship alongside for
+                          direct CLI use).
+  4. migrate            — `ocserverd migrate` (goose; creates
+                          ~/.officraft/server/data/officraft.db on first run).
+  5. port gate          — the effective serve port (default 7755) must be
+                          FREE: a taken port fails here with a clear message
+                          instead of a silent install that cannot start.
+  6. launchd service    — render ~/Library/LaunchAgents/com.officraft.serve.plist
+                          (RunAtLoad + KeepAlive), bootout→poll→bootstrap→
+                          kickstart, then WAIT for the port to actually listen
+                          before reporting success. Re-running is idempotent:
+                          the old registration is dropped first, so no second
+                          copy is ever stacked on. The label is only adopted
+                          when an existing plist already points at OUR binary
+                          — an unrecognised same-label job is a hard stop that
+                          changes nothing (override: OC_LAUNCHD_LABEL=…).
+                          On a fresh install the server mints a one-time claim
+                          code; the installer prints the resulting
+                          http://127.0.0.1:<port>/?code=… setup link.
+                          With --foreground: serve runs in the terminal
+                          instead and NO launchd job is touched.
+                          On Linux the same job is the systemd --user unit
+                          ~/.config/systemd/user/com.officraft.serve.service
+                          (Restart=always, WantedBy=default.target, log
+                          appended to serve.log): daemon-reload, enable,
+                          restart, and linger so it outlives the login.
+  6b. relocation gate   — replacing a job of OURS must be a reload, not a
+                          move. If this run resolved a different port or a
+                          different config than the job already running, that
+                          is a relocation (usually a different database too)
+                          and it STOPS unless --relocate is given. This
+                          matters because the port probe falls back to
+                          ./oc.toml in the CURRENT DIRECTORY: standing in a
+                          checkout with a stray oc.toml would otherwise be
+                          enough to silently move the owner's live server.
+                          A run that resolves no config of its own INHERITS
+                          the existing job's OC_CONFIG rather than dropping it.
+
+Config: this installer puts the path of $OC_CONFIG (or ./oc.toml in CWD) into
+the service; the server itself never looks in the current directory —
+default port 7755, default data root ~/.officraft. No config is written by
+this installer; convention defaults just work on a clean machine.
+
+  C. removal — the reverse of A/B, recognised BEFORE any mode detection or
+     download so it never fetches a release just to delete one:
+     curl -fsSL … | bash -s -- --uninstall            # stop + move to a backup
+     curl -fsSL … | bash -s -- --uninstall --dry-run  # print only, nothing changes
+     curl -fsSL … | bash -s -- --uninstall --purge --yes   # DELETE, no way back
+     curl -fsSL … | bash -s -- --uninstall --namespace <ns>  # that one only
+     (targets ~/.officraft-<ns> + com.officraft.serve.<ns>; without it the
+     MAIN instance, as before.)
+     Default keeps the database — it MOVES ~/.officraft's release-path pieces
+     to ~/.officraft.bak-<timestamp> (plist inside it, under launchd/; the
+     unit file under systemd/ on Linux) rather
+     than deleting them, and prints a restore command that puts back both the
+     files and the launchd registration. --purge deletes instead.
+     --purge asks you to type "purge" unless --yes — but over `curl … | bash`
+     that prompt reads the pipe carrying this script, so it cannot be typed
+     into and always aborts: over a pipe, --purge does nothing without --yes.
+     Full mechanism: `--uninstall --help`, and the note at the confirmation.
+     Ownership is decided from ~/.officraft/bin/ocserverd (this installer's own
+     signature — a from-source `bin/ocserver install` never writes there) and
+     from the launchd plist's ProgramArguments[0] (OC_LAUNCHD_LABEL is
+     respected); a label claimed by a different program is refused, loudly,
+     untouched.
+
+     SCOPE — removal touches ONLY what this installer created: bin/, the
+     release-path pieces of server/ (data, oc.toml, log), and the launchd
+     job. Everything else under ~/.officraft is created at RUNTIME by other
+     programs and is LEFT IN PLACE, by name: agents/ (every agent workspace
+     on this machine) and warden/ (plus its own com.officraft.ocwarden job,
+     which this installer never registered and therefore never removes —
+     `~/.officraft/warden/ocwarden teardown --canonical` is that subsystem's
+     own removal path; the absolute path matters because bin/ moves into the
+     backup and this installer never puts it on PATH, and --canonical matters
+     because teardown refuses an IMPLICIT target (T-2257)). A from-source
+     install sharing the same ~/.officraft/server root (visible as
+     server/repo/) is likewise never touched. This is not a courtesy: an
+     earlier version moved the WHOLE of ~/.officraft aside while printing
+     "nothing was deleted", which silently took every agent workspace and the
+     warden with it (T-fa39).
+HELP
 }
 
 # ── --uninstall: reverse of this installer, never needs a download ──────────
@@ -1013,7 +1018,7 @@ while [[ $# -gt 0 ]]; do
     --port)        shift; PORT_FLAG="${1:-}" ;;
     --port=*)      PORT_FLAG="${1#*=}" ;;
     -h|--help)
-      sed -n '2,/^set -/p' "$SELF" | sed '$d; s/^# \{0,1\}//'
+      show_package_help
       exit 0
       ;;
     *)
