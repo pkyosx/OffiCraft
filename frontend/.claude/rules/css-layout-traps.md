@@ -16,7 +16,7 @@ paths:
 
 重驗 mutant 時，整頁 overflow 那條若先炸，測試會中止，底下的 per-surface 斷言根本沒執行；要證明後者，先暫時放寬整頁斷言再跑 mutant，不能把「整體失敗」誤讀成「後面的斷言也驗過」。
 
-固定高度、可收縮 flex item、CJK 標籤同時出現時，用 `white-space: nowrap` 保住單行；中文的 min-content 可能只有一個字，固定高就會被折行溢出，而同一段 CSS 對拉丁字的幾何不等價。不要用 `flex:none` 代替，也不要只看 computed property：要用真瀏覽器量 line box 與實際 overflow。角色誌的 Insight 卡（`.mp-lessons__head`）與 DocCard（`.doc-card__head`）的標題群（`.mp-lessons__title`／`.doc-card__file`）在任何寬度都是 `flex: 1 1 auto; min-width: 0`。≤720px 閱讀模式的 header `flex-wrap: nowrap; align-items: flex-start`：鉛筆＋版本紀錄兩顆 24px 圖示留在第一行，標題群在自己那一份寬度裡 `flex-wrap: wrap`；編輯模式（`--editing`）的 取消／完成編輯 在手機上放不進標題那一列，header 才換行，多出的列是預期形狀。陷阱：標題群只有 `min-width: 0` 而不 grow，或旁邊擺的是放不下的按鈕卻不讓 header 換行，就會把標題壓成零寬、一字一行，徽章與字數直接疊到按鈕上，而且沒有任何東西溢出卡片，只看 overflow 的守衛抓不到。CT `doc-head-icons` 在 320／390／1440 中英（320／390 另加每字加寬 0.5px）量收藏卡、檔案頁、傳承卡、DocCard、Insight、任務手冊 §3：兩顆圖示 24px、相鄰、在標題第一行、在卡內，標題群寬 ≥ header 的 40%（§3 的標題列還有編號與字數，不量這一項）且不壓到圖示。檔案頁的 `.shared-docs__head` 不換行、文字欄 `flex: 1 1 auto`：改回 `flex-wrap: wrap` 加固定 basis，三顆圖示在 320／390 會掉到整段文字下面。任務卡步驟的標題列（`.task-step__row`）是兩欄 grid：標題 `minmax(0, 1fr)`、右欄是固定 64px 的耗時膠囊，`align-items: start`。標題只在自己那一欄裡換行，膠囊永遠在標題第一行的右端、不會被擠到下一行；改回 flex wrap 會讓膠囊在窄寬掉到標題下面（CT `taskcard-sections` 在 320／375／390／1440 中英量）。時間軸圖示的垂直位置是算出來的（`--task-marker-y`：步驟框上緣到標題第一行中線，並行階段是它的標籤行）；改步驟的 padding、標題字級或行高要一起改它。
+固定高度、可收縮 flex item、CJK 標籤同時出現時，用 `white-space: nowrap` 保住單行；中文的 min-content 可能只有一個字，固定高就會被折行溢出，而同一段 CSS 對拉丁字的幾何不等價。不要用 `flex:none` 代替，也不要只看 computed property：要用真瀏覽器量 line box 與實際 overflow。角色誌的 Insight 卡（`.mp-lessons__head`）與 DocCard（`.doc-card__head`）的標題群（`.mp-lessons__title`／`.doc-card__file`）在任何寬度都是 `flex: 1 1 auto; min-width: 0`。≤720px 閱讀模式的 header `flex-wrap: nowrap; align-items: flex-start`：鉛筆＋版本紀錄兩顆 24px 圖示留在第一行，標題群在自己那一份寬度裡 `flex-wrap: wrap`；編輯模式（`--editing`）的 取消／完成編輯 在手機上放不進標題那一列，header 才換行，多出的列是預期形狀。陷阱：標題群只有 `min-width: 0` 而不 grow，或旁邊擺的是放不下的按鈕卻不讓 header 換行，就會把標題壓成零寬、一字一行，徽章與字數直接疊到按鈕上，而且沒有任何東西溢出卡片，只看 overflow 的守衛抓不到。CT `doc-head-icons` 在 320／390／1440 中英（320／390 另加每字加寬 0.5px）量收藏卡、檔案頁、傳承卡、DocCard、Insight、任務手冊 §3：兩顆圖示 24px、相鄰、在標題第一行、在卡內，標題群寬 ≥ header 的 40%（§3 的標題列還有編號與字數，不量這一項）且不壓到圖示。檔案頁的 `.shared-docs__head` 不換行、文字欄 `flex: 1 1 auto`：改回 `flex-wrap: wrap` 加固定 basis，三顆圖示在 320／390 會掉到整段文字下面。任務卡步驟的標題列（`.task-step__row`）是兩欄 grid：標題 `minmax(0, 1fr)`、右欄是時間膠囊，`align-items: start`。標題只在自己那一欄裡換行，膠囊永遠在標題第一行的右端、不會被擠到下一行；改回 flex wrap 會讓膠囊在窄寬掉到標題下面（CT `taskcard-sections` 在 320／375／390／1440 中英量）。時間軸圖示的垂直位置是算出來的（`--task-marker-y`：步驟框上緣到標題第一行中線，並行階段是它的標籤行）；改步驟的 padding、標題字級或行高要一起改它。
 
 ## CT 守衛的字型與期望值
 
@@ -52,7 +52,7 @@ iOS Safari 在字小於 16px 的 input／textarea／select 聚焦時會放大整
 
 清除鈕只有一份：`filter-panel.css` 的 `.filter-panel__clear`，長在篩選面板的底部。
 
-請示頁的時間膠囊 `.reply-card__waited-pill`（`replies.css`）沒有拷貝：任務卡的步驟時間（等待與工作兩顆）與任務已歷時直接用同一個 class。改它的寬度、高度或字級，請示頁與任務卡一起變，兩邊的守衛（`reply-desk`、`taskcard-sections`）都要跑。
+請示頁的時間膠囊 `.reply-card__waited-pill`（`replies.css`）沒有拷貝：任務卡清單的步驟時間（空檔與工作兩顆）與任務已歷時直接用同一個 class；空檔那顆多一個詞，寬度由 `.task-step__time--waited` 放開。改它的寬度、高度或字級，請示頁與任務卡一起變，兩邊的守衛（`reply-desk`、`taskcard-sections`）都要跑。
 
 ## 卡片的 label/value 列
 

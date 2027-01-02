@@ -37,6 +37,9 @@
 //   ⑩ the name of the AI tool a message or an answer came through clears AA on
 //      the bubble and on the answer's box, in the built-ins and in every
 //      shipped theme file.
+//   ⑪ on the task timeline the work time clears AA on the solid part in every
+//      status colour, the gap clears it on both of its stripes, and both clear
+//      it next to the bar, in the built-ins and in every shipped theme file.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -70,6 +73,15 @@ function parseColor(s: string): Rgba {
       b: c[2] * 255,
       a: alpha === undefined ? 1 : parseFloat(alpha),
     };
+  }
+  const linear = s.match(/color\(\s*srgb-linear\s+([^)/]+)\)/i);
+  if (linear) {
+    const [r, g, b] = linear[1]
+      .trim()
+      .split(/\s+/)
+      .map((x) => parseFloat(x))
+      .map((c) => 255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055));
+    return { r, g, b, a: 1 };
   }
   throw new Error(`unparseable colour: ${s}`);
 }
@@ -419,14 +431,15 @@ for (const theme of STEP_THEMES) {
 async function mountAllSteps(
   mount: import("@playwright/experimental-ct-react").ComponentFixtures["mount"],
   page: Page,
-  theme: StepTheme
+  theme: StepTheme,
+  steps: "all" | "placements" = "all"
 ) {
   await page.setViewportSize({ width: 1280, height: 1400 });
   if (theme.kind === "builtin") await selectBuiltinTheme(page, theme.id);
   else await applyPack(page, theme.colors);
-  const cmp = await mount(<TaskCardSectionsStory description="short" steps="all" />);
+  const cmp = await mount(<TaskCardSectionsStory description="short" steps={steps} />);
   await cmp.locator(".task-card__head").first().click();
-  await expect(cmp.getByTestId("task-step")).toHaveCount(9);
+  await expect(cmp.getByTestId("task-step")).toHaveCount(steps === "all" ? 10 : 13);
   if (theme.kind === "builtin") await expectBuiltinApplied(page, theme.id);
   else
     expect(
@@ -441,7 +454,7 @@ for (const theme of STEP_THEMES) {
     const cmp = await mountAllSteps(mount, page, theme);
     const steps = cmp.getByTestId("task-step");
     const ratios: Record<string, string> = {};
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 10; i++) {
       const step = steps.nth(i);
       const id = (await step.getAttribute("data-step-id"))!;
       ratios[id] = (await stepTextContrast(step.locator(".task-step__name"))).toFixed(2);
@@ -449,7 +462,56 @@ for (const theme of STEP_THEMES) {
     ratios["s-external reason"] = (
       await stepTextContrast(cmp.getByTestId("step-waiting-reason").locator(".task-step__waiting-label"))
     ).toFixed(2);
+    ratios["s-gate-done no recorded start"] = (
+      await stepTextContrast(cmp.locator('[data-step-id="s-gate-done"]').getByTestId("step-no-start"))
+    ).toFixed(2);
     console.log(`${theme.id} step title contrast: ${JSON.stringify(ratios)}`);
+    for (const [which, ratio] of Object.entries(ratios)) {
+      expect.soft(Number(ratio), `${which}: ${ratio}:1`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+}
+
+/** The step of the "placements" story whose bar has each status; at 1280px all
+ * hold both figures. */
+const BAR_OF_STATUS = {
+  pending: "back-to-pending",
+  in_progress: "running",
+  waiting_owner: "on-owner",
+  waiting_external: "on-external",
+  done: "both-fit",
+  superseded: "replaced",
+};
+
+for (const theme of STEP_THEMES) {
+  test(`${theme.id}: the figures on the timeline clear AA (≥4.5:1) in every status colour, on the gap's stripes and next to the bar`, async ({
+    mount,
+    page,
+  }) => {
+    const cmp = await mountAllSteps(mount, page, theme, "placements");
+    await cmp.getByTestId("workflow-view-opt-timeline").click();
+    const row = (id: string) => cmp.locator(`[data-testid="step-span"][data-step-id="${id}"]`);
+    const colour = async (id: string, figure: string) => parseColor((await sample(row(id).getByTestId(figure))).color);
+    const trackOf = async (id: string) => {
+      const s = await sample(row(id).getByTestId("step-span-track"));
+      return foldZone([s.background, ...s.layers]);
+    };
+    const ratios: Record<string, string> = {};
+    for (const [status, id] of Object.entries(BAR_OF_STATUS)) {
+      const fill = parseColor((await sample(row(id).getByTestId("step-span-work"))).background);
+      expect(fill.a, `${status}: the solid part is opaque`).toBe(1);
+      ratios[`work on ${status}`] = contrast(await colour(id, "step-worked"), fill).toFixed(2);
+    }
+    const image = await row("both-fit").getByTestId("step-span-gap").evaluate((el) => getComputedStyle(el).backgroundImage);
+    const stripes = [...new Set(image.match(/(?:rgba?|color)\([^()]*\)/g))].map(parseColor);
+    expect(stripes, "the gap's two stripes").toHaveLength(2);
+    const track = await trackOf("both-fit");
+    for (const [i, stripe] of stripes.entries()) {
+      ratios[`gap on stripe ${i + 1}`] = contrast(await colour("both-fit", "step-waited"), over(stripe, track)).toFixed(2);
+    }
+    ratios["gap next to the bar"] = contrast(await colour("short-at-start", "step-waited"), track).toFixed(2);
+    ratios["work next to the bar"] = contrast(await colour("short-at-start", "step-worked"), track).toFixed(2);
+    console.log(`${theme.id} timeline figures: ${JSON.stringify(ratios)}`);
     for (const [which, ratio] of Object.entries(ratios)) {
       expect.soft(Number(ratio), `${which}: ${ratio}:1`).toBeGreaterThanOrEqual(4.5);
     }

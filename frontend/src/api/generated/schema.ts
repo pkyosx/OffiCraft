@@ -14020,7 +14020,7 @@ export interface components {
             task_id: string;
             /**
              * Waited Before Start Secs
-             * @description Seconds the task sat idle before this step started, computed on each read: 0 when a step that started earlier was still running, otherwise the time since the last step ended, or since the task was created. Work on an unfinished step that a new plan removed or a reassignment reset is not kept, so it counts as idle time; a superseded step keeps its times. null = the step has not started.
+             * @description Seconds the task sat idle before this step started, computed on each read: 0 when a step that started earlier was still running, otherwise the time since the last step ended, or since the task was created. Work on an unfinished step that a new plan removed or a reassignment reset is not kept, so it counts as idle time; a superseded step keeps its times. null = no start was recorded: the step has not started, or it was marked done without being started.
              */
             waited_before_start_secs?: number | null;
             /**
@@ -14110,7 +14110,7 @@ export interface components {
             task_id: string;
             /**
              * Waited Before Start Secs
-             * @description Seconds the task sat idle before this step started, computed on each read: 0 when a step that started earlier was still running, otherwise the time since the last step ended, or since the task was created. Work on an unfinished step that a new plan removed or a reassignment reset is not kept, so it counts as idle time; a superseded step keeps its times. null = the step has not started.
+             * @description Seconds the task sat idle before this step started, computed on each read: 0 when a step that started earlier was still running, otherwise the time since the last step ended, or since the task was created. Work on an unfinished step that a new plan removed or a reassignment reset is not kept, so it counts as idle time; a superseded step keeps its times. null = no start was recorded: the step has not started, or it was marked done without being started.
              */
             waited_before_start_secs?: number | null;
             /**
@@ -14290,6 +14290,11 @@ export interface components {
         TaskStepStatusReceiptDTO: {
             /** Closed Ts */
             closed_ts: number | null;
+            /**
+             * Next Step Note
+             * @description Present only when this call reported the step ``done`` and the task still has a ``pending`` step. Then it names the first pending step in plan order and asks for it to be reported ``in_progress`` when work on it starts, so that its start time is recorded.
+             */
+            next_step_note?: string;
             /** Progress Done */
             progress_done: number;
             /** Progress Total */

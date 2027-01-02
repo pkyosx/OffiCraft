@@ -64,6 +64,7 @@ import { api } from "../api";
 // different sentences; see that function.
 import { isHttpStatus } from "../api/errors";
 import { formatDuration, formatDurationShort } from "../lib/duration";
+import { shownStepTimes, startNotRecorded, stepBar, timelineTicks } from "../lib/stepTimeline";
 import { isCardToggleClick, isCardToggleKey } from "../lib/cardToggle";
 import { resolveStepBadge } from "../lib/stepBadge";
 import { autosizeTextarea } from "../lib/autosize";
@@ -125,11 +126,13 @@ import { mergeSuggestedReplies } from "../lib/suggestedReplies";
 import { ConfirmModal } from "./ConfirmModal";
 import { ClampedText } from "./ClampedText";
 import { InstantHint } from "./InstantHint";
+import { SegmentedChoice } from "./SegmentedChoice";
 import { Markdown } from "./Markdown";
 import { MarkdownPreviewOverlay } from "./MarkdownPreviewOverlay";
 import { TaskArtifactsBadge } from "./TaskArtifactsPopover";
 import { TaskReassignDialog } from "./TaskReassignDialog";
 import { TaskReplyCard } from "./TaskReplyCard";
+import { TaskStepBar } from "./TaskStepBar";
 import { MemberChatChip, MemberChip } from "./MemberChip";
 import { roleLabel } from "./PresenceBadge";
 import { PersonBlock } from "./PersonBlock";
@@ -173,9 +176,6 @@ import "./card-meta.css";
 import "./replies.css";
 import "./card-composer.css";
 import { TERMINAL_TASK_STATUSES as TERMINAL } from "../lib/taskStatus";
-
-/** A shorter wait is not drawn: most steps start seconds after the last one. */
-const STEP_WAIT_SHOWN_FROM_SECS = 60;
 
 function leadAmountText(minutes: number, unit: LeadUnit): string {
   const amount = minutes / LEAD_UNIT_MINUTES[unit];
@@ -221,6 +221,8 @@ function StepMarker({ status, label }: { status: string; label: string }) {
     </span>
   );
 }
+
+type WorkflowView = "list" | "timeline";
 
 /** True when the 識別鍵 value is a link → the badge renders target=_blank. */
 function isUrl(v: string): boolean {
@@ -509,6 +511,9 @@ export function TaskCard({
   const [expanded, setExpanded] = useState(false);
   const [descOpen, setDescOpen] = useState(true);
   const [workflowOpen, setWorkflowOpen] = useState(true);
+  const [workflowView, setWorkflowView] = useState<WorkflowView>("list");
+  // Owner ruling: opening a task always starts on the list.
+  if (!expanded && workflowView !== "list") setWorkflowView("list");
   useEffect(() => {
     if (located) setExpanded(true);
   }, [located]);
@@ -521,7 +526,7 @@ export function TaskCard({
   // reply-card controls, attachment thumbnails (img[role=button] → Lightbox,
   // T-5e8a), markdown links, modals — do their own job, never flip the card.
   function onCardToggleClick(e: React.MouseEvent<HTMLElement>) {
-    if (isCardToggleClick(e, ".task-card__outgoing")) setExpanded((v) => !v);
+    if (isCardToggleClick(e, ".task-card__outgoing, .segmented-tabs, .step-spans__track")) setExpanded((v) => !v);
   }
 
   // 🔴 T-6630 ③ — collapsing the WHOLE task must leave you looking at that task.
@@ -1241,47 +1246,109 @@ export function TaskCard({
     return step.isGate ? `${name} · ${t.tasks.needsApproval}` : name;
   }
 
-  /** The server's figure, plus the time since it was read while the step is
-   * still running; the rule itself lives on the server only. */
-  function stepWorkedSecs(step: TaskStepView): number | null {
-    const worked = step.workedSecs ?? null;
-    const running = step.finishedTs === 0 && view.closedTs === null;
-    if (worked === null || !running || !hasDetail) return worked;
-    return worked + Math.max(0, elapsedEnd - readTs);
+  const secsSinceRead =
+    hasDetail && view.closedTs === null ? Math.max(0, elapsedEnd - readTs) : 0;
+
+  /** In place of the figures of a finished step whose start was never recorded. */
+  function renderStartNotRecorded() {
+    return (
+      <span className="task-step__no-start" data-testid="step-no-start">
+        {t.tasks.stepStartNotRecorded}
+      </span>
+    );
   }
 
+  function renderGapFigure(gapSecs: number, className: string) {
+    return (
+      <InstantHint
+        hint={msg.taskStepWaited(gapSecs)}
+        className={`${className} task-step__time task-step__time--waited`}
+        role="img"
+        aria-label={msg.taskStepWaited(gapSecs)}
+        data-testid="step-waited"
+      >
+        <CoffeeIcon size={12} />
+        <span>{`${t.tasks.stepGapLabel} ${formatDurationShort(gapSecs)}`}</span>
+      </InstantHint>
+    );
+  }
+
+  function renderWorkFigure(workedSecs: number, className: string, icon?: React.ReactNode) {
+    return (
+      <InstantHint
+        hint={msg.taskStepWorked(workedSecs)}
+        className={`${className} task-step__time`}
+        role="img"
+        aria-label={msg.taskStepWorked(workedSecs)}
+        data-testid="step-worked"
+      >
+        {icon}
+        <span>{formatDurationShort(workedSecs)}</span>
+      </InstantHint>
+    );
+  }
+
+  /** The gap before a step and its work time, as the list's pills. */
   function renderStepTimes(step: TaskStepView) {
-    const waited = step.waitedBeforeStartSecs ?? 0;
-    const worked = stepWorkedSecs(step);
-    const showWaited = waited >= STEP_WAIT_SHOWN_FROM_SECS;
-    if (!showWaited && worked === null) return null;
+    if (startNotRecorded(step)) return renderStartNotRecorded();
+    const { gapSecs, workedSecs } = shownStepTimes(step, secsSinceRead);
+    if (gapSecs === null && workedSecs === null) return null;
+    const pill = "reply-card__waited-pill";
     return (
       <span className="task-step__times">
-        {showWaited && (
-          <InstantHint
-            hint={msg.taskStepWaited(waited)}
-            className="reply-card__waited-pill task-step__time task-step__time--waited"
-            role="img"
-            aria-label={msg.taskStepWaited(waited)}
-            data-testid="step-waited"
-          >
-            <CoffeeIcon size={12} />
-            <span>{formatDurationShort(waited)}</span>
-          </InstantHint>
-        )}
-        {worked !== null && (
-          <InstantHint
-            hint={msg.taskStepWorked(worked)}
-            className="reply-card__waited-pill task-step__time"
-            role="img"
-            aria-label={msg.taskStepWorked(worked)}
-            data-testid="step-worked"
-          >
-            <SparkleIcon size={12} />
-            <span>{formatDurationShort(worked)}</span>
-          </InstantHint>
-        )}
+        {gapSecs !== null && renderGapFigure(gapSecs, pill)}
+        {workedSecs !== null && renderWorkFigure(workedSecs, pill, <SparkleIcon size={12} />)}
       </span>
+    );
+  }
+
+  function renderTimeline() {
+    const range = { from: task.createdTs, to: elapsedEnd };
+    const ticks = timelineTicks(range, nowTs, task.closedTs === null ? t.tasks.timelineNow : null);
+    const figure = "step-spans__time";
+    return (
+      <div className="step-spans" data-testid="step-spans">
+        <div className="step-spans__ticks" data-testid="step-spans-ticks">
+          {ticks.map((label, i) => (
+            <span key={i}>{label}</span>
+          ))}
+        </div>
+        {view.steps.map((step) => {
+          const times = shownStepTimes(step, secsSinceRead);
+          const { gapSecs, workedSecs } = times;
+          const bar = stepBar(step, times, range);
+          const status = stepStatusName(resolveStepBadge(step));
+          return (
+            <div
+              key={step.id}
+              className={`step-spans__step step-spans__step--${resolveStepBadge(step)}`}
+              data-testid="step-span"
+              data-step-id={step.id}
+            >
+              <div className="step-spans__head">
+                <span className="step-spans__name">{step.name}</span>
+                {(!bar || (gapSecs === null && workedSecs === null)) &&
+                  (startNotRecorded(step) ? (
+                    renderStartNotRecorded()
+                  ) : (
+                    <span className="step-spans__status" data-testid="step-span-status">
+                      {status}
+                    </span>
+                  ))}
+              </div>
+              {bar && (
+                <TaskStepBar
+                  bar={bar}
+                  status={status}
+                  gapHint={gapSecs === null ? null : msg.taskStepWaited(gapSecs)}
+                  gapFigure={gapSecs !== null && renderGapFigure(gapSecs, figure)}
+                  workFigure={workedSecs !== null && renderWorkFigure(workedSecs, figure)}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
     );
   }
 
@@ -2502,6 +2569,19 @@ export function TaskCard({
         testId="task-workflow-section"
         lead={stateNotices}
       >
+      {view.steps.length > 0 && !detailFailed && !detailPending && (
+        <SegmentedChoice
+          look="tabs"
+          label={t.tasks.workflowView}
+          options={[
+            { value: "list", label: t.tasks.workflowViewList },
+            { value: "timeline", label: t.tasks.workflowViewTimeline },
+          ]}
+          value={workflowView}
+          onChange={setWorkflowView}
+          testId="workflow-view"
+        />
+      )}
       <div className="task-card__workflow">
         {detailFailed ? (
           // The hydrate failed — say so and offer a retry (re-clicking re-runs
@@ -2555,6 +2635,8 @@ export function TaskCard({
               )}
             </div>
           )
+        ) : workflowView === "timeline" ? (
+          renderTimeline()
         ) : (
           <div className="task-timeline">
             {timeline.map((row) =>

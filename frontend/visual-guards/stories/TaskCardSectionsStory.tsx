@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { I18nProvider, useI18n } from "../../src/i18n";
 import { TaskCard } from "../../src/components/TaskCard";
 import { __injectMockReplyCard } from "../../src/api/mock";
+import type { TaskStepView } from "../../src/api/adapter";
 import { mkTask, mkStep, MIRA, NOOP, WORKERS } from "./taskFixtures";
 
 const LONG_DESC = [
@@ -67,8 +68,8 @@ __injectMockReplyCard({
   answer: null,
 });
 
-/** Every step status, a parallel stage and four approval steps (one inside the stage); the ids
- * address each step for the guards. */
+/** Every step status, a parallel stage, four approval steps (one inside the stage) and two done
+ * steps with no recorded start (one inside it too); the ids address each step for the guards. */
 function allSteps(language: "zh" | "en") {
   const zh = language === "zh";
   return [
@@ -76,15 +77,83 @@ function allSteps(language: "zh" | "en") {
     mkStep({ id: "s-progress", name: zh ? "實作四項改動並在本機 dev 畫面確認每一項都可以操作" : "Implement the four changes and confirm each works in the local dev screen", status: "in_progress", startedTs: ALL_NOW - 2 * 3600, waitedBeforeStartSecs: 12 * 60, workedSecs: 2 * 3600 }),
     mkStep({ id: "s-par-1", name: zh ? "撰寫後端 API 測試" : "Write backend API tests", status: "in_progress", parallelGroup: "pg", startedTs: ALL_NOW - 40 * 60, waitedBeforeStartSecs: 14 * 60, workedSecs: 40 * 60 }),
     mkStep({ id: "s-par-2", name: zh ? "更新 i18n 字串與截圖" : "Update i18n strings and screenshots", status: "pending", isGate: true, parallelGroup: "pg" }),
+    mkStep({ id: "s-par-3", name: zh ? "補上操作手冊" : "Update the user guide", status: "done", parallelGroup: "pg", finishedTs: ALL_NOW - 30 * 60 }),
     mkStep({ id: "s-gate-pending", name: zh ? "上試用站並請 Owner 確認畫面" : "Deploy to staging and ask the Owner to check the screen", status: "pending", isGate: true }),
-    mkStep({ id: "s-gate-waiting", name: zh ? "示意圖：任務卡狀態圖示與「更多」" : "Mockup: task card status icons and “More”", status: "waiting_owner", isGate: true, replyCardId: "rc-sections-gate", replyCardStatus: "waiting", startedTs: ALL_NOW - 5 * 3600, waitedBeforeStartSecs: 23 * 3600, workedSecs: 5 * 3600 }),
-    mkStep({ id: "s-gate-done", name: zh ? "CI 與交回合併" : "CI and hand back for merge", status: "done", isGate: true, finishedTs: 1000 + 86400, waitedBeforeStartSecs: 999 * 86400, workedSecs: null }),
+    mkStep({ id: "s-gate-waiting", name: zh ? "示意圖：任務卡狀態圖示與「更多」" : "Mockup: task card status icons and “More”", status: "waiting_owner", isGate: true, replyCardId: "rc-sections-gate", replyCardStatus: "waiting", startedTs: ALL_NOW - 5 * 3600, waitedBeforeStartSecs: 999 * 86400, workedSecs: 5 * 3600 }),
+    mkStep({ id: "s-gate-done", name: zh ? "CI 與交回合併" : "CI and hand back for merge", status: "done", isGate: true, finishedTs: 1000 + 86400 }),
     mkStep({ id: "s-external", name: zh ? "等 SILOG 下一次操作發票" : "Wait for SILOG's next invoice operation", status: "waiting_external", waitingReason: zh ? "等 SILOG 下一次操作發票" : "SILOG's next invoice action", startedTs: ALL_NOW - 3 * 86400, waitedBeforeStartSecs: 59, workedSecs: 3 * 86400 }),
     mkStep({ id: "s-superseded", name: zh ? "（舊計畫）示意圖第一版" : "(old plan) Mockup v1", status: "superseded", startedTs: 1000, finishedTs: 1000 + 40 * 60, waitedBeforeStartSecs: 25 * 60, workedSecs: 40 * 60 }),
   ];
 }
 
-export type StorySteps = "weekly" | "gates" | "all";
+// In the past: a running step adds the time since the card read the task.
+const DAY_START = new Date(2026, 0, 20, 9).getTime() / 1000;
+const DAY_NOW = DAY_START + 9 * 3600 + 51 * 60;
+
+/** One working day with gaps, two steps that overlap, one done with no recorded start and one
+ * still running. */
+function daySteps(language: "zh" | "en") {
+  const zh = language === "zh";
+  const step = (zhName: string, enName: string, from: number, to: number | null, gapMins: number) =>
+    mkStep({
+      name: zh ? zhName : enName,
+      dod: zh ? "結果寫進共享文件" : "The result is in the shared document",
+      status: to === null ? "in_progress" : "done",
+      startedTs: DAY_START + from * 60,
+      finishedTs: to === null ? 0 : DAY_START + to * 60,
+      waitedBeforeStartSecs: gapMins * 60,
+      workedSecs: ((to ?? 591) - from) * 60,
+    });
+  return [
+    step("收集過去一季的客服問題", "Collect last quarter's support questions", 12, 192, 12),
+    step("整理成二十則常見問答", "Condense them into twenty questions and answers", 192, 217, 0),
+    mkStep({
+      name: zh ? "請客服確認問答內容" : "Have support check the answers",
+      dod: zh ? "結果寫進共享文件" : "The result is in the shared document",
+      status: "done",
+      finishedTs: DAY_START + 232 * 60,
+    }),
+    step("撰寫退換貨說明", "Write the returns guide", 247, 367, 15),
+    step("製作操作示意圖", "Draw the how-to pictures", 307, 487, 0),
+    step("以新版版型排版", "Lay it out in the new template", 547, null, 60),
+    mkStep({ name: zh ? "請 Owner 過目" : "Ask the Owner to review", status: "pending" }),
+  ];
+}
+
+const HOURS_START = DAY_START;
+const HOURS_NOW = HOURS_START + 100 * 3600;
+
+/** A task open for 100 hours, so an hour is 1% of the timeline: one step for each place the
+ * figures of a bar can take, and one bar for each status. */
+function placementSteps() {
+  const step = (id: string, gap: number, from: number, to: number, status: TaskStepView["status"] = "done") =>
+    mkStep({
+      id,
+      name: id,
+      status,
+      startedTs: HOURS_START + from * 3600,
+      finishedTs: status === "done" || status === "superseded" ? HOURS_START + to * 3600 : 0,
+      waitedBeforeStartSecs: gap * 3600,
+      workedSecs: (to - from) * 3600,
+    });
+  return [
+    step("both-fit", 45, 45, 90),
+    step("work-fits", 0, 20, 55),
+    step("short-at-start", 1, 6, 7),
+    step("short-at-end", 1, 99, 100, "waiting_owner"),
+    step("work-short", 40, 50, 52),
+    step("work-short-at-end", 40, 98, 100, "in_progress"),
+    step("gap-short-no-room-beside", 14, 22, 92),
+    step("work-short-no-room-beside", 98, 98, 100, "waiting_external"),
+    step("running", 45, 45, 100, "in_progress"),
+    step("on-owner", 45, 45, 100, "waiting_owner"),
+    step("on-external", 45, 45, 100, "waiting_external"),
+    step("replaced", 45, 45, 100, "superseded"),
+    step("back-to-pending", 45, 45, 100, "pending"),
+  ];
+}
+
+export type StorySteps = "weekly" | "gates" | "all" | "day" | "placements";
 
 function LanguageSwitch({ language }: { language: "zh" | "en" }) {
   const { language: current, setLanguage } = useI18n();
@@ -99,18 +168,22 @@ export function TaskCardSectionsStory({
   steps = "weekly",
   language = "zh",
   readyForDone = false,
+  hoursLater = 0,
 }: {
   description: StoryDescription;
   steps?: StorySteps;
   language?: "zh" | "en";
   readyForDone?: boolean;
+  /** Moves the clock on in the "placements" story. */
+  hoursLater?: number;
 }) {
-  const stepList = steps === "all" ? allSteps(language) : steps === "gates" ? GATE_STEPS : STEPS;
+  const stepList = { all: allSteps(language), day: daySteps(language), placements: placementSteps(), gates: GATE_STEPS, weekly: STEPS }[steps];
   const task = mkTask({
     id: "t-0048a0000002",
     taskNo: "t-0048a0000002",
     title: "第 48 週週報彙整與發佈",
     description: DESCRIPTIONS[description],
+    ...(steps === "day" ? { createdTs: DAY_START } : steps === "placements" ? { createdTs: HOURS_START } : {}),
     ...(readyForDone
       ? {
           status: "ready_for_done",
@@ -118,7 +191,11 @@ export function TaskCardSectionsStory({
           progressTotal: 4,
           steps: stepList.map((s) => ({ ...s, status: "done", startedTs: 1000, finishedTs: 1060, workedSecs: 60 })),
         }
-      : { progressDone: 1, progressTotal: 4, steps: stepList }),
+      : {
+          progressDone: steps === "day" ? 5 : 1,
+          progressTotal: steps === "day" ? 7 : 4,
+          steps: stepList,
+        }),
   });
   return (
     <I18nProvider>
@@ -132,7 +209,7 @@ export function TaskCardSectionsStory({
                   task={task}
                   members={[MIRA]}
                   workers={WORKERS}
-                  nowTs={steps === "all" ? ALL_NOW : NOW}
+                  nowTs={{ all: ALL_NOW, day: DAY_NOW, placements: HOURS_NOW + hoursLater * 3600, gates: NOW, weekly: NOW }[steps]}
                   onTerminate={NOOP as never}
                   onMarkDuplicate={NOOP as never}
                   onSetPriority={NOOP as never}

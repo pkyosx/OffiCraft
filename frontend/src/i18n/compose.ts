@@ -499,7 +499,8 @@ export function makeMessages(t: Dict, language: Lang): Messages {
       `${login.throttledLead} ${secs}${language === "zh" ? " " : ""}${login.throttledTail}`,
     passkeyIpHint: (url) => `${login.passkeyIpHintLead} ${url} ${login.passkeyIpHintTail}`,
     taskElapsed: (elapsed) => `${tasks.elapsedLabel} ${elapsed}`,
-    taskStepWaited: (seconds) => stepTimePhrase(tasks.stepWaitedLead, seconds, tasks.stepWaitedTail),
+    taskStepWaited: (seconds) =>
+      `${tasks.stepWaitedLead} ${fullDuration(seconds, leadUnitWords)}${sp}${tasks.stepWaitedTail}`,
     taskStepWorked: (seconds) => stepTimePhrase(tasks.stepWorkedLead, seconds, tasks.stepWorkedTail),
     taskPlanningBy: (name) =>
       `${tasks.planningByLead} ${name} ${tasks.planningByTail}`,

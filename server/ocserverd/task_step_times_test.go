@@ -97,14 +97,20 @@ func TestTaskStepTimes(t *testing.T) {
 			{"left", "done", 1300, 1400, 300, 100},
 			{"right", "done", 1300, 1350, 300, 50},
 		}},
-		{"a step marked done without a start waited until it was marked and has no work time", 0, []stampedStep{
+		{"a step marked done without a start has neither time, and the next step waited since it was marked", 0, []stampedStep{
 			{"first", "done", 1100, 1200, 100, 100},
-			{"never started", "done", 0, 1260, 60, nil},
+			{"never started", "done", 0, 1260, nil, nil},
 			{"next", "done", 1300, 1310, 40, 10},
 		}},
-		{"a step marked done without a start while another is running waited 0", 0, []stampedStep{
+		{"the first step marked done without a start ends the wait since the task was created", 0, []stampedStep{
+			{"never started", "done", 0, 1260, nil, nil},
+			{"next", "done", 1300, 1310, 40, 10},
+		}},
+		{"a step marked done without a start while another is running has neither time and does not end the other's shield", 0, []stampedStep{
 			{"running", "done", 1100, 1400, 100, 300},
-			{"never started", "done", 0, 1260, 0, nil},
+			{"never started", "done", 0, 1260, nil, nil},
+			{"meanwhile", "done", 1300, 1350, 0, 50},
+			{"after", "done", 1450, 1500, 50, 50},
 		}},
 		{"a step that has not started has neither time and does not affect the others", 0, []stampedStep{
 			{"later", "pending", 0, 0, nil, nil},
