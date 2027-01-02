@@ -969,6 +969,9 @@ describe("ChatArea 回覆這則", () => {
     // this half, an entry that existed but pointed somewhere else would pass.
     fireEvent.click(ia.querySelector(".chat__msg-reply")!);
     expect(banner(container)!.textContent).toContain("我轉給別人的");
+    expect(banner(container)!.querySelector(".chat__reply-banner__who")?.textContent).toBe(
+      zh.chat.replyingTo("Mira → m9"),
+    );
   });
 
   it("names the owner's own message with the owner's label, never the raw id", () => {
@@ -1243,6 +1246,24 @@ describe("ChatArea 回覆這則", () => {
     expect(quote.getAttribute("aria-label")).toBe(
       zh.chat.replyQuoteRoleWho(`R-2 → ${zh.user}`),
     );
+  });
+
+  it("gives the quoted sentence its own line, outside the names line", () => {
+    messages = [
+      mkMsg({
+        id: "c-2",
+        from: "owner",
+        to: "m1",
+        body: "答案",
+        replyTo: "c-1",
+        replyToChat: mkQuote("c-1", "m1", "owner", "被引用的那一句"),
+      }),
+    ];
+    const { container } = renderChat();
+    const quotedLine = rowOf(container, "c-2").querySelector(
+      ".chat__msg-quote__body",
+    )!;
+    expect(quotedLine.parentElement!.classList).toContain("chat__msg-quote");
   });
 
   it("draws the quote from the WIRE, never from the message it can see", () => {
