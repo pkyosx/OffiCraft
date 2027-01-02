@@ -66,6 +66,7 @@ contract-guards     lint-kind-vocab
 contract-guards     lint-shadow-claim
 contract-guards     lint-user-operation-contract
 contract-guards     lint-member-text
+contract-guards     lint-comments
 contract-guards     check-released-migrations
 contract-guards     lint-attachment-schema
 contract-guards     lint-chat-pushdown

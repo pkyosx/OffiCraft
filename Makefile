@@ -114,7 +114,7 @@ REGEN_PAIR_GATE = $(P) \
   lint-conformance-blackbox lint-ts lint-css-tokens lint-css-token-roles \
   lint-async-landing lint-chat-area-key lint-native-title lint-chat-pushdown \
   lint-attachment-schema \
-  lint-ci-round \
+  lint-ci-round lint-comments \
   build-embed-assets build-go build-frontend-deps \
   test-e2e-isolation-guard test-bin-guards test-go test-system-interaction-examples \
   test-frontend-unit \
@@ -398,6 +398,13 @@ lint-member-text:
 	echo "[lint-member-text] a changed text that members read was measured, or the pull request says why not"; \
 	python3 bin/member-text-guard.py; \
 	python3 bin/tests/member-text-guard-selftest.py; \
+	$(DONE)
+
+lint-comments:
+	@$(P) \
+	echo "[lint-comments] no new or reworded comment"; \
+	python3 bin/comment-guard.py; \
+	python3 bin/tests/comment-guard-selftest.py; \
 	$(DONE)
 
 # The conformance suite is the language-agnostic black-box definition of the

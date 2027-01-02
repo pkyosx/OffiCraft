@@ -212,9 +212,11 @@ let's talk about it first".
 
 - Explain **why** in the pull request description. What was wrong before, and
   what is true now. The diff already says what changed.
-- If you corrected something a comment or a document claimed, correct the
-  comment or document in the same change. A stale explanation next to fixed code
-  is the failure mode this repository cares most about.
+- If your change makes a document wrong, correct it in the same change. If it
+  makes a comment wrong, delete the comment: new and reworded comments fail the
+  checks ([Comments](docs/dev/development-rules.md#comments)). A stale
+  explanation next to fixed code is the failure mode this repository cares most
+  about.
 - Do not assert numbers that will expire — counts of tests, counts of jobs,
   durations. If a number matters, point at the thing that produces it.
 - Say plainly what you verified and what you only reasoned about. "I read the

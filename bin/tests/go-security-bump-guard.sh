@@ -46,7 +46,6 @@ new_repo() { # new_repo DIR GOVERSION
   printf 'go %s\n\nuse ./shared\n' "$v" > "$d/go.work"
   echo 'package main' > "$d/cli/officraft/main.go"
   cat > "$d/.github/workflows/ci.yml" <<YML
-      # Pinned to what the repo develops against (go.mod says $v).
       - uses: actions/setup-go@v6
         with:
           go-version: '$v'
@@ -136,9 +135,8 @@ check "apply rewrites every go.mod" \
   "go 1.26.10|go 1.26.10|go 1.26.10|go 1.26.10|go 1.26.10|go 1.26.10" \
   "$(cd "$REPO" && for m in server/ocserverd cli/ocagent cli/ocwarden cli/officraft frontend/channelwasm shared; do sed -n 3p "$m/go.mod"; done | paste -sd'|' -)"
 check "apply rewrites the go line of go.work" "go 1.26.10" "$(sed -n 1p "$REPO/go.work")"
-check "apply rewrites every setup-go pin and the go.mod comment in ci.yml" \
-  "      # Pinned to what the repo develops against (go.mod says 1.26.10).
-      - uses: actions/setup-go@v6
+check "apply rewrites every setup-go pin in ci.yml" \
+  "      - uses: actions/setup-go@v6
         with:
           go-version: '1.26.10'
       - uses: actions/setup-go@v6
@@ -160,7 +158,7 @@ LEFT="$WORK/leftover"; new_repo "$LEFT" 1.26.4
 printf "          go-version: '1.26.4'\n          go-version: \"1.26.4\"\n" >> "$LEFT/.github/workflows/ci.yml"
 (cd "$LEFT" && python3 bin/go-security-bump.py apply 1.26.4 1.26.10 2>"$WORK/err"); RC=$?
 check "apply leaving an unknown spelling of the old version behind exits 1" "1" "$RC"
-has "apply leaving an unknown spelling behind lists where" '.github/workflows/ci.yml:9:          go-version: "1.26.4"' "$(cat "$WORK/err")"
+has "apply leaving an unknown spelling behind lists where" '.github/workflows/ci.yml:8:          go-version: "1.26.4"' "$(cat "$WORK/err")"
 
 # ── anchor ──────────────────────────────────────────────────────────────────
 (cd "$REPO" && PATH="$SHIMS:$PATH" python3 bin/go-security-bump.py anchor 965a416055bd 2>"$WORK/err"); RC=$?

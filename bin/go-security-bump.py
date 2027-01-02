@@ -156,8 +156,7 @@ def cmd_apply(old, new):
     for d in MODULE_DIRS:
         rewrite(f"{d}/go.mod", [(rf"^go {o}$", f"go {new}"), (rf"^toolchain go{o}$", f"toolchain go{new}")])
     rewrite(GO_WORK, [(rf"^go {o}$", f"go {new}"), (rf"^toolchain go{o}$", f"toolchain go{new}")])
-    rewrite(CI_WORKFLOW, [(rf"go-version: '{o}'", f"go-version: '{new}'"),
-                          (rf"go\.mod says {o}\b", f"go.mod says {new}")])
+    rewrite(CI_WORKFLOW, [(rf"go-version: '{o}'", f"go-version: '{new}'")])
     # The rewrite above is pattern-by-pattern; a spelling it does not know would
     # survive and leave CI and go.mod disagreeing, so any leftover fails the run.
     # Bounded so that 1.27.1 does not match inside its own replacement 1.27.12.
