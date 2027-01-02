@@ -438,6 +438,18 @@ describe("ChatArea header jump buttons", () => {
     expect(onOpenDetail).toHaveBeenCalledTimes(1);
   });
 
+  it("Enter on any header button stays with that button; on the header itself it opens detail", () => {
+    const onOpenDetail = vi.fn();
+    const { container } = renderChat({ onOpenDetail, onOpenTasks: vi.fn(), onOpenReplies: vi.fn() });
+    const buttons = [...container.querySelectorAll(".chat__header-actions button")];
+    expect(buttons).toHaveLength(4);
+    for (const button of buttons) fireEvent.keyDown(button, { key: "Enter" });
+    expect(onOpenDetail).toHaveBeenCalledTimes(0);
+
+    fireEvent.keyDown(container.querySelector(".chat__header")!, { key: "Enter" });
+    expect(onOpenDetail).toHaveBeenCalledTimes(1);
+  });
+
   it("no prop = no button (the outsource peer's header)", () => {
     // The outsource case as ChatArea sees it: the caller (OfficePage) does not
     // wire the task jump, because an outsource peer's tasks all collapse to the

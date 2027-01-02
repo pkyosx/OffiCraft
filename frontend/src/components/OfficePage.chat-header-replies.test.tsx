@@ -5,6 +5,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
+import { zh } from "../i18n/locales/zh";
 import { OfficePage } from "./OfficePage";
 import { RepliesPage } from "./RepliesPage";
 import { TasksPage } from "./TasksPage";
@@ -180,5 +181,15 @@ describe("OfficePage chat header 任務 jump", () => {
 
     fireEvent.click(screen.getByTestId("chat-header-tasks"));
     await waitFor(() => expect(screen.getByTestId("tasks-count").textContent).toBe("3 個任務"));
+  });
+
+  it("an outsource room's header has 請示卡, reminders, gallery and search", async () => {
+    openRoom("ow-a");
+    await button();
+    await waitFor(() =>
+      expect(
+        [...document.querySelectorAll(".chat__header-actions button")].map((b) => b.getAttribute("aria-label")),
+      ).toEqual([zh.chat.waitingRepliesLink, zh.reminders.openLabel, zh.chat.galleryLabel, zh.chat.searchOpen]),
+    );
   });
 });

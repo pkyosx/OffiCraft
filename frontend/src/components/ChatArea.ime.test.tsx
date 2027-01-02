@@ -98,6 +98,16 @@ describe("ChatArea IME composition gate", () => {
     expect(send).toHaveBeenCalledWith("你好", undefined, undefined, undefined, expect.any(Function));
   });
 
+  it("sends the text that only compositionend delivered", async () => {
+    const { input } = renderChat();
+    fireEvent.compositionStart(input);
+    fireEvent.compositionEnd(input, { target: { value: "你好" } });
+    await act(async () => {
+      fireEvent.keyDown(input, { key: "Enter" });
+    });
+    expect(send).toHaveBeenCalledWith("你好", undefined, undefined, undefined, expect.any(Function));
+  });
+
   it("Shift+Enter never sends (newline intent)", () => {
     const { input } = renderChat();
     fireEvent.change(input, { target: { value: "hi" } });
