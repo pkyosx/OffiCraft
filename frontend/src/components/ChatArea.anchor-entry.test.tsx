@@ -1466,6 +1466,31 @@ describe("ChatArea 停在沒抓完的舊訊息時,按「回到最新」讀取失
     expect(scrolls).toEqual([]);
   });
 
+  function scrollUp(container: HTMLElement) {
+    const el = container.querySelector<HTMLElement>(".chat__messages")!;
+    Object.defineProperty(el, "scrollHeight", { configurable: true, value: 5000 });
+    Object.defineProperty(el, "clientHeight", { configurable: true, value: 500 });
+    for (const top of [3000, 2000]) {
+      el.scrollTop = top;
+      fireEvent.scroll(el);
+    }
+  }
+
+  it("往上捲之後來了新訊息,畫面留在正在看的地方,箭頭還在", async () => {
+    const { container } = await openPastThenFailToReachLatest();
+    const before = bubbles(container);
+    await act(async () => scrollUp(container));
+    seed(A, "new", 1, 2000);
+    await act(async () => sse("chat", { from: A, to: OWNER }));
+    await settled();
+    expect(bubbles(container)).toEqual(before);
+    expect(scrolls).toEqual([]);
+    await act(async () => {
+      fireEvent.click(container.querySelector('[data-testid="chat-jump-latest"]')!);
+    });
+    await waitFor(() => expect(bubbles(container).at(-1)).toBe("new0"));
+  });
+
   it("下一個聊天事件再讀成功時,停在真正最新的那一則", async () => {
     const { container } = await openPastThenFailToReachLatest();
     seed(A, "new", 1, 2000);

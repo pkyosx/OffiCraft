@@ -303,6 +303,7 @@ type ChatSession = {
    * live tail — this ticket's own failure shape, arriving from the previous
    * conversation's button press. */
   pendingLatestScroll: boolean;
+  lastScrollTop: number;
   /** T-124: the last touch Y of the drag in progress, so a finger drag can be
    * read as a DIRECTION. `null` = no drag in progress. It has to be tracked by
    * hand because a pane with no overflow scrolls nowhere: there is no
@@ -337,6 +338,7 @@ function freshChatSession(enterAtUnread: boolean): ChatSession {
     autoJumpRetries: 0,
     seedConsumed: null,
     pendingLatestScroll: false,
+    lastScrollTop: 0,
     touchY: null,
     wheelSpent: false,
     lastWheelTs: 0,
@@ -571,6 +573,7 @@ export function ChatArea({
     hasNewer,
     loadAround,
     cancelJump,
+    stayOffLatest,
     resetToLatest,
     entryUnreadId,
     // 🔴 ANCHOR-FIRST ENTRY (T-48, owner ruling). The target is named at
@@ -1315,6 +1318,8 @@ export function ChatArea({
     }
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
     const nowNearBottom = distance <= NEAR_BOTTOM_PX;
+    if (el.scrollTop < session.lastScrollTop && !nowNearBottom) stayOffLatest();
+    session.lastScrollTop = el.scrollTop;
     // 🔴 THERE IS NO 「捲到底再撈一頁」 BRANCH HERE ANY MORE (T-48 fix12). The
     // mirror of the top branch used to live at this exact spot: near the bottom
     // of an anchor window, buy ONE forward page, one page per gesture. The jump

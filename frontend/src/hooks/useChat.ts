@@ -273,6 +273,7 @@ interface UseChat {
   // the T-b0bb hole with a friendlier name.
   resetToLatest: () => Promise<boolean>;
   cancelJump: () => void;
+  stayOffLatest: () => void;
   // The first unread message this room was entered at, once the server has
   // named it (`enterAtFirstUnread`); null on every other entry, and on that one
   // until the answer is in. It is set no later than the commit that brings the
@@ -1686,6 +1687,10 @@ export function useChat(
     setAnchorWalking(false);
   }, []);
 
+  const stayOffLatest = useCallback(() => {
+    latestReadRef.current = "none";
+  }, []);
+
   // ⚠️ THIS IS THE FETCHER FOR THE UNREAD ENTRY. The room was opened held
   // (`entryAnchor`), so every ending below must reach `loadAround` or
   // `resetToLatest` — either one drops the hold — or the room stays blank.
@@ -1774,6 +1779,7 @@ export function useChat(
     hasNewer: thread.hasNewer,
     loadAround,
     cancelJump,
+    stayOffLatest,
     resetToLatest,
     entryUnreadId,
   };

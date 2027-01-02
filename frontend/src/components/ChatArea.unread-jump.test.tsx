@@ -63,6 +63,7 @@ vi.mock("../hooks/useChat", async (importOriginal) => ({
     markRead,
     loadAround,
     hasNewer,
+    stayOffLatest: vi.fn(),
     resetToLatest,
     entryUnreadId,
   }),

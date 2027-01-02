@@ -1735,6 +1735,27 @@ describe("useChat 停在沒抓完的舊訊息時", () => {
     expect(shown()).toEqual(server.slice(171, 300).map((m) => m.id));
   });
 
+  it("「回到最新」還在讀取時往上捲離開,讀取失敗後聊天事件不會把讀的人帶走", async () => {
+    const { result, shown } = await openStuckInPast();
+    const before = shown();
+    let fail!: (e: Error) => void;
+    h.listChat.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    let reading!: Promise<boolean>;
+    act(() => {
+      reading = result.current.resetToLatest();
+    });
+    act(() => result.current.stayOffLatest());
+    await act(async () => {
+      fail(new Error("502"));
+      await reading;
+    });
+    await act(async () => {
+      h.sseHandler?.("chat");
+      await settle();
+    });
+    expect(shown()).toEqual(before);
+  });
+
   it("「回到最新」還在讀取時才到的新訊息,讀完後看得到", async () => {
     const { result, shown, server } = await openStuckInPast();
     const first = deferred<unknown[]>();
