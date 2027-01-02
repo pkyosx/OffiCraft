@@ -565,7 +565,8 @@ export function useChat(
   // here — do not turn either of these into a bound.
   const walkAliveRef = useRef(true);
   const walkGenRef = useRef(0);
-  const latestWantedRef = useRef(false);
+  const latestReadRef = useRef<"none" | "reading" | "failed">("none");
+  const changedWhileReadingLatestRef = useRef(false);
   useEffect(() => {
     walkAliveRef.current = true;
     return () => {
@@ -815,7 +816,8 @@ export function useChat(
   // `gapSuspected` is carried over rather than cleared — it is sticky for the
   // life of the conversation view on purpose (see Thread.gapSuspected).
   const resetToLatest = useCallback(async (): Promise<boolean> => {
-    latestWantedRef.current = true;
+    latestReadRef.current = "reading";
+    changedWhileReadingLatestRef.current = false;
     // 「回到最新」 is the owner saying, in as many words, that they want the live
     // tail — so whatever the entry anchor was holding back is released HERE,
     // before the fetch rather than after it. Leaving it set would leave the
@@ -861,11 +863,13 @@ export function useChat(
       // commits, so nothing outlives a thread replacement that would have to be
       // told about it.
       void ok;
-      latestWantedRef.current = false;
+      latestReadRef.current = "none";
+      if (changedWhileReadingLatestRef.current) loadRef.current?.();
       return true;
     } catch (e) {
       // Same debt as a failed `load()`: the SSE sink pays it on the next burst.
       conv.dropDebt = conv.latches.acquire("loadStale");
+      if (latestReadRef.current === "reading") latestReadRef.current = "failed";
       console.warn("useChat: resetToLatest failed", e);
       return false;
     } finally {
@@ -1020,7 +1024,8 @@ export function useChat(
       // it by making `clear()` advance the mirror as a drive-by: that changes
       // this decision on every path and needs its own measurement.
       if (view.current().hasNewer) {
-        if (latestWantedRef.current) void resetToLatest();
+        if (latestReadRef.current === "failed") void resetToLatest();
+        else changedWhileReadingLatestRef.current = true;
         return;
       }
       // 🔴 …AND NEITHER WHILE THE ANCHOR IS STILL COMING (T-48). `hasNewer`
@@ -1546,7 +1551,7 @@ export function useChat(
       // room is already open, so nothing else in this hook is in a waiting
       // state. See `anchorWalking`.
       setAnchorWalking(true);
-      latestWantedRef.current = false;
+      latestReadRef.current = "none";
       let outcome: JumpOutcome = "unreachable";
       try {
         outcome = await withAnchorFetch(async (): Promise<JumpOutcome> => {

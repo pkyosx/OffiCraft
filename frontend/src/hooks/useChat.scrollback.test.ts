@@ -1682,6 +1682,81 @@ describe("useChat 停在沒抓完的舊訊息時", () => {
     expect(result.current.hasNewer).toBe(false);
   });
 
+  it("「回到最新」還在讀取時來了新訊息,之後往上捲載入的舊訊息會留著", async () => {
+    const { result, shown, server } = await openStuckInPast();
+    const answers: ((rows: unknown[]) => void)[] = [];
+    h.listChat.mockImplementation((_withId, _limit, before) =>
+      before
+        ? Promise.resolve(server.slice(540, 570))
+        : new Promise((resolve) => answers.push(resolve)),
+    );
+    let reading!: Promise<boolean>;
+    act(() => {
+      reading = result.current.resetToLatest();
+    });
+    await act(async () => {
+      h.sseHandler?.("chat");
+      await settle();
+    });
+    await act(async () => {
+      answers[0](server.slice(570));
+      await reading;
+    });
+    await act(() => result.current.loadOlder());
+    await act(async () => {
+      for (const answer of answers.slice(1)) answer(server.slice(570));
+      await settle();
+    });
+    expect(shown()).toEqual(server.slice(540).map((m) => m.id));
+  });
+
+  it("「回到最新」還在讀取時跳到別則,讀取失敗後聊天事件不會把讀的人帶走", async () => {
+    const { result, shown, server } = await openStuckInPast();
+    let fail!: (e: Error) => void;
+    h.listChat.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    let reading!: Promise<boolean>;
+    act(() => {
+      reading = result.current.resetToLatest();
+    });
+    h.listChatWindow
+      .mockResolvedValueOnce(server.slice(171, 201))
+      .mockResolvedValueOnce(server.slice(200, 300));
+    await act(async () => {
+      await result.current.loadAround("m200");
+    });
+    await act(async () => {
+      fail(new Error("502"));
+      await reading;
+    });
+    await act(async () => {
+      h.sseHandler?.("chat");
+      await settle();
+    });
+    expect(shown()).toEqual(server.slice(171, 300).map((m) => m.id));
+  });
+
+  it("「回到最新」還在讀取時才到的新訊息,讀完後看得到", async () => {
+    const { result, shown, server } = await openStuckInPast();
+    const first = deferred<unknown[]>();
+    h.listChat.mockReturnValueOnce(first.promise);
+    let reading!: Promise<unknown>;
+    act(() => {
+      reading = result.current.resetToLatest();
+    });
+    const snapshot = server.slice(570);
+    server.push(mkMsg("new", "b", "owner", 600));
+    await act(async () => {
+      h.sseHandler?.("chat");
+      await settle();
+    });
+    await act(async () => {
+      first.resolve(snapshot);
+      await reading;
+      await settle();
+    });
+    expect(shown().at(-1)).toBe("new");
+  });
+
   it("「回到最新」失敗後又跳到別則舊訊息時,聊天事件不會把讀的人帶走", async () => {
     const { result, shown, server } = await openStuckInPast();
     h.listChat.mockRejectedValueOnce(new Error("502"));
