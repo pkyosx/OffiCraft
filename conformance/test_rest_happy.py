@@ -2473,10 +2473,11 @@ HAPPY: dict[str, Happy] = {
         body={
             "endpoint": "https://push.example.test/conformance",
             "keys": {"p256dh": "conformance-p256dh", "auth": "conformance-auth"},
+            "notify_messages": True,
         },
-        status=204,
-        nonjson="204 subscription save has no response body",
-        check=lambda _c, _r: None,
+        check=lambda _c, r: _expect(
+            r, lambda d: d["notify_messages"] is True and isinstance(d["notify_reply_cards"], bool)
+        ),
     ),
     "DELETE /api/push/subscription": Happy(
         body={"endpoint": "https://push.example.test/conformance"},

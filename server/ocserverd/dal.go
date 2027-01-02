@@ -40,6 +40,9 @@ type PushSubscription struct {
 	P256dh         string
 	Auth           string
 	ExpirationTime *float64
+
+	NotifyReplyCards bool
+	NotifyMessages   bool
 }
 
 // NewDAL is for unit tests and the CLI one-shots (migrate / set-password /
@@ -2580,6 +2583,8 @@ func putSettingOn(ex sqlExecer, key, value string) error {
 	return err
 }
 
+// PutPushSubscription does not write the Notify fields: a page load sends the
+// subscription again without them, and must not reset the browser's choices.
 func (d *DAL) PutPushSubscription(s PushSubscription) error {
 	_, err := d.wdb.Exec(`
 		INSERT INTO push_subscription (endpoint, p256dh, auth, expiration_time, created_ts, updated_ts)
@@ -2591,21 +2596,51 @@ func (d *DAL) PutPushSubscription(s PushSubscription) error {
 	return err
 }
 
+// A nil choice keeps the stored one.
+func (d *DAL) SetPushSubscriptionNotify(endpoint string, replyCards, messages *bool) error {
+	_, err := d.wdb.Exec(`
+		UPDATE push_subscription SET
+			notify_reply_cards = COALESCE(?, notify_reply_cards),
+			notify_messages = COALESCE(?, notify_messages)
+		WHERE endpoint = ?`, replyCards, messages, endpoint)
+	return err
+}
+
+const pushSubscriptionColumns = `endpoint, p256dh, auth, expiration_time, notify_reply_cards, notify_messages`
+
+func scanPushSubscription(row interface{ Scan(...any) error }) (PushSubscription, error) {
+	var s PushSubscription
+	var expiration sql.NullFloat64
+	err := row.Scan(&s.Endpoint, &s.P256dh, &s.Auth, &expiration, &s.NotifyReplyCards, &s.NotifyMessages)
+	if expiration.Valid {
+		s.ExpirationTime = &expiration.Float64
+	}
+	return s, err
+}
+
+func (d *DAL) GetPushSubscription(endpoint string) (*PushSubscription, error) {
+	s, err := scanPushSubscription(d.rdb.QueryRow(
+		`SELECT `+pushSubscriptionColumns+` FROM push_subscription WHERE endpoint = ?`, endpoint))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &s, nil
+}
+
 func (d *DAL) ListPushSubscriptions() ([]PushSubscription, error) {
-	rows, err := d.rdb.Query(`SELECT endpoint, p256dh, auth, expiration_time FROM push_subscription`)
+	rows, err := d.rdb.Query(`SELECT ` + pushSubscriptionColumns + ` FROM push_subscription`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []PushSubscription
 	for rows.Next() {
-		var s PushSubscription
-		var expiration sql.NullFloat64
-		if err := rows.Scan(&s.Endpoint, &s.P256dh, &s.Auth, &expiration); err != nil {
+		s, err := scanPushSubscription(rows)
+		if err != nil {
 			return nil, err
-		}
-		if expiration.Valid {
-			s.ExpirationTime = &expiration.Float64
 		}
 		out = append(out, s)
 	}

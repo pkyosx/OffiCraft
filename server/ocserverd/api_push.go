@@ -148,8 +148,19 @@ func (s *apiServer) pushVAPIDKeys() (publicKey, privateKey string, err error) {
 	return base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()), *private, nil
 }
 
-// Minimal on purpose: the service worker renders the notification, so no
-// message body or card detail is handed to the push provider.
+const (
+	webPushKindChat      = "chat"
+	webPushKindReplyCard = "reply_card"
+
+	// webpush-go refuses a payload over about 4 KB. A message alone may be 4,000
+	// characters, and JSON can spend 6 bytes on one.
+	webPushNameMaxChars = 40
+	webPushBodyMaxChars = 200
+)
+
+// Title and Body are encrypted to the browser's own key before the push
+// provider gets them (webpush.SendNotificationWithContext, RFC 8291), but they
+// show on the device's lock screen.
 type webPushPayload struct {
 	Kind          string `json:"kind"`
 	ChatMessageID string `json:"chat_id,omitempty"`
@@ -158,6 +169,53 @@ type webPushPayload struct {
 	Title         string `json:"title"`
 	Body          string `json:"body"`
 	NeedsDecision bool   `json:"needs_decision,omitempty"`
+}
+
+func (p webPushPayload) wantedBy(s PushSubscription) bool {
+	if p.Kind == webPushKindReplyCard {
+		return s.NotifyReplyCards
+	}
+	return s.NotifyMessages
+}
+
+// webPushSenderName never fails: the message or card it names is already stored.
+func (s *apiServer) webPushSenderName(id string) string {
+	name := id
+	m, err := s.dal.GetMember(id)
+	if err != nil {
+		log.Printf("[push] read sender name: %v", err)
+	} else if m != nil {
+		name = memberDisplayName(*m)
+	}
+	return oneLineExcerpt(name, webPushNameMaxChars)
+}
+
+func (s *apiServer) chatWebPush(msg ChatMessage) webPushPayload {
+	name := s.webPushSenderName(msg.Sender)
+	title, attachmentOnly := name+" sent a message", "Sent an attachment"
+	if s.displayLanguageSnapshot() == "zh" {
+		title, attachmentOnly = name+"傳來訊息", "傳來附件"
+	}
+	body := oneLineExcerpt(msg.Body, webPushBodyMaxChars)
+	if body == "" && msg.Meta["attachments"] != nil {
+		body = attachmentOnly
+	}
+	return webPushPayload{
+		Kind: webPushKindChat, ChatMessageID: msg.ID, ChatPeerID: msg.Sender, Title: title, Body: body,
+	}
+}
+
+func (s *apiServer) replyCardWebPush(card ReplyCard) webPushPayload {
+	name := s.webPushSenderName(card.FromMember)
+	title := name + " needs your decision"
+	if s.displayLanguageSnapshot() == "zh" {
+		title = name + "需要你決定"
+	}
+	return webPushPayload{
+		Kind: webPushKindReplyCard, ChatMessageID: card.ChatMessageID, ReplyCardID: card.ID,
+		Title: title, Body: oneLineExcerpt(card.Summary, webPushBodyMaxChars),
+		NeedsDecision: card.Status == replyCardStatusWaiting,
+	}
 }
 
 func (s *apiServer) enqueueWebPush(payload webPushPayload) {
@@ -188,6 +246,9 @@ func (s *apiServer) enqueueWebPush(payload webPushPayload) {
 			return
 		}
 		for _, subscription := range subscriptions {
+			if !payload.wantedBy(subscription) {
+				continue
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), webPushDeliveryTimeout)
 			response, err := webpush.SendNotificationWithContext(ctx, encoded, &webpush.Subscription{
 				Endpoint: subscription.Endpoint,
@@ -271,11 +332,25 @@ func (s *apiServer) HandleCreatePushSubscriptionApiPushSubscriptionPost(w http.R
 		return
 	}
 	sub := PushSubscription{Endpoint: body.Endpoint, P256dh: body.Keys.P256dh, Auth: body.Keys.Auth, ExpirationTime: body.ExpirationTime}
-	if err := s.dal.inTx(func(*writeTx) error { return s.dal.PutPushSubscription(sub) }); err != nil {
+	var saved *PushSubscription
+	err := s.dal.inTx(func(*writeTx) error {
+		if err := s.dal.PutPushSubscription(sub); err != nil {
+			return err
+		}
+		if err := s.dal.SetPushSubscriptionNotify(sub.Endpoint, body.NotifyReplyCards, body.NotifyMessages); err != nil {
+			return err
+		}
+		var err error
+		saved, err = s.dal.GetPushSubscription(sub.Endpoint)
+		return err
+	})
+	if err != nil {
 		internalError(w, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	writeJSON(w, http.StatusOK, PushSubscriptionDTO{
+		NotifyReplyCards: saved.NotifyReplyCards, NotifyMessages: saved.NotifyMessages,
+	})
 }
 
 func (s *apiServer) HandleDeletePushSubscriptionApiPushSubscriptionDelete(w http.ResponseWriter, r *http.Request) {

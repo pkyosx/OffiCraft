@@ -4120,12 +4120,14 @@ func TestPutPushSubscription(t *testing.T) {
 	first := PushSubscription{
 		Endpoint: "https://push.example/one", P256dh: dalPushP256dh,
 		Auth: dalPushEnvelope, ExpirationTime: &expires,
+		NotifyReplyCards: true,
 	}
 	if err := d.PutPushSubscription(first); err != nil {
 		t.Fatalf("PutPushSubscription: %v", err)
 	}
 	second := PushSubscription{
 		Endpoint: "https://push.example/two", P256dh: dalPushP256dh, Auth: dalPushEnvelope,
+		NotifyReplyCards: true,
 	}
 	if err := d.PutPushSubscription(second); err != nil {
 		t.Fatalf("PutPushSubscription(second): %v", err)
@@ -4135,13 +4137,51 @@ func TestPutPushSubscription(t *testing.T) {
 
 	refreshed := PushSubscription{
 		Endpoint: "https://push.example/one", P256dh: "renewed-public-material",
-		Auth: "renewed-envelope-material",
+		Auth:             "renewed-envelope-material",
+		NotifyReplyCards: true,
 	}
 	if err := d.PutPushSubscription(refreshed); err != nil {
 		t.Fatalf("PutPushSubscription(refresh): %v", err)
 	}
 	dalWantPushSubscriptions(t, d, "re-subscribing replaces the material rather than adding a row",
 		[]PushSubscription{refreshed, second})
+}
+
+func TestSetPushSubscriptionNotify(t *testing.T) {
+	d := newAPITestDAL(t)
+	on, off := true, false
+	sub := PushSubscription{
+		Endpoint: "https://push.example/one", P256dh: dalPushP256dh, Auth: dalPushEnvelope,
+	}
+	other := PushSubscription{
+		Endpoint: "https://push.example/two", P256dh: dalPushP256dh, Auth: dalPushEnvelope,
+		NotifyReplyCards: true,
+	}
+	for _, s := range []PushSubscription{sub, other} {
+		if err := d.PutPushSubscription(s); err != nil {
+			t.Fatalf("PutPushSubscription(%q): %v", s.Endpoint, err)
+		}
+	}
+	if err := d.SetPushSubscriptionNotify(sub.Endpoint, &off, &on); err != nil {
+		t.Fatalf("SetPushSubscriptionNotify: %v", err)
+	}
+	if err := d.SetPushSubscriptionNotify(sub.Endpoint, nil, nil); err != nil {
+		t.Fatalf("SetPushSubscriptionNotify(nil): %v", err)
+	}
+	if err := d.PutPushSubscription(sub); err != nil {
+		t.Fatalf("PutPushSubscription again: %v", err)
+	}
+	sub.NotifyMessages = true
+	dalWantPushSubscriptions(t, d, "only the named browser changes, and re-subscribing keeps it",
+		[]PushSubscription{sub, other})
+
+	got, err := d.GetPushSubscription(sub.Endpoint)
+	if err != nil || got == nil || *got != sub {
+		t.Fatalf("GetPushSubscription = %#v, %v, want %#v", got, err, sub)
+	}
+	if got, err := d.GetPushSubscription("https://push.example/never"); err != nil || got != nil {
+		t.Fatalf("GetPushSubscription on an endpoint nobody registered = %#v, %v", got, err)
+	}
 }
 
 func TestListPushSubscriptions(t *testing.T) {
@@ -4152,9 +4192,11 @@ func TestListPushSubscriptions(t *testing.T) {
 	withExpiry := PushSubscription{
 		Endpoint: "https://push.example/one", P256dh: dalPushP256dh,
 		Auth: dalPushEnvelope, ExpirationTime: &expires,
+		NotifyReplyCards: true,
 	}
 	without := PushSubscription{
 		Endpoint: "https://push.example/two", P256dh: dalPushP256dh, Auth: dalPushEnvelope,
+		NotifyReplyCards: true,
 	}
 	for _, s := range []PushSubscription{withExpiry, without} {
 		if err := d.PutPushSubscription(s); err != nil {
@@ -4169,9 +4211,11 @@ func TestDeletePushSubscription(t *testing.T) {
 	d := newAPITestDAL(t)
 	doomed := PushSubscription{
 		Endpoint: "https://push.example/one", P256dh: dalPushP256dh, Auth: dalPushEnvelope,
+		NotifyReplyCards: true,
 	}
 	kept := PushSubscription{
 		Endpoint: "https://push.example/two", P256dh: dalPushP256dh, Auth: dalPushEnvelope,
+		NotifyReplyCards: true,
 	}
 	for _, s := range []PushSubscription{doomed, kept} {
 		if err := d.PutPushSubscription(s); err != nil {

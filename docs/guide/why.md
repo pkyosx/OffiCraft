@@ -69,7 +69,7 @@ OffiCraft's features fall into these groups: giving and tracking work, letting t
 | **Secrets** | Store keys, tokens, and other confidential values in the "Secret" tab. Once stored, the original value is no longer shown on screen; members retrieve it when they need it. |
 | **Monitoring** | Lists which machine each member is on, which model it uses, and its estimated cost, plus each account's usage in the 5-hour window and the 7-day window. |
 | **Login protection** | The console requires a login. You can add two-factor authentication or use passkeys instead. |
-| **Mobile layout** | You can add the console to your phone's home screen and receive push notifications, so you can answer reply cards and check progress on the go. |
+| **Mobile layout** | You can add the console to your phone's home screen and receive push notifications when a member needs your decision, so you can answer reply cards and check progress on the go. |
 
 ---
 
@@ -103,7 +103,7 @@ To see which programs OffiCraft actually runs on your computer, see [Architectur
 - **Supported: Macs with Apple Silicon (M-series chips), Linux on x86_64 and arm64, and Windows through WSL2.** WSL2 is a built-in Windows feature that runs Linux inside Windows. Running directly on Windows is not supported. The installer refuses any other computer. See [Install, upgrade, and uninstall](install.md).
 - **Every computer that members work on needs `tmux` and at least one of Claude Code or Codex.** `tmux` is a terminal tool that keeps programs running in the background. For version requirements, see [Install, upgrade, and uninstall](install.md).
 - **Members use your own Claude or Codex account's usage.** Conversations are sent to Anthropic or OpenAI as usual.
-- **A few features connect to outside services.** Checking for updates reads the release page on GitHub. When push notifications are on, notifications pass through the browser vendor's push service, and the notification email you enter is also given to that service.
+- **A few features connect to outside services.** Checking for updates reads the release page on GitHub. When push notifications are on, notifications pass through the browser vendor's push service, encrypted so that it cannot read their text; the notification email you enter is also given to that service.
 
 ---
 

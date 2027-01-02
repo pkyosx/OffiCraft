@@ -318,15 +318,7 @@ func (s *apiServer) openReplyCard(
 	if heldTask != nil {
 		s.publishTask(*heldTask, trigger)
 	}
-	title, pushBody := "OffiCraft: decision needed", "You have a new reply card."
-	if s.displayLanguageSnapshot() == "zh" {
-		title, pushBody = "OffiCraft：需要你決定", "你有一張新的請示卡。"
-	}
-	s.enqueueWebPush(webPushPayload{
-		Kind: "reply_card", ChatMessageID: msg.ID, ReplyCardID: card.ID,
-		Title: title, Body: pushBody,
-		NeedsDecision: card.Status == replyCardStatusWaiting,
-	})
+	s.enqueueWebPush(s.replyCardWebPush(card))
 	return &card, "", nil
 }
 

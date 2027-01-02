@@ -10,7 +10,7 @@
 // rc-2fe18120e4b8, rc-8da268c2d976). Mounted on the real App so the measured
 // markup is the shipped one; jsdom has no layout, so this lives in real Chromium.
 import { test, expect } from "@playwright/experimental-ct-react";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { NavTabsNarrowStory } from "./stories/NavTabsNarrowStory";
 import { OWNER_IMG } from "./stories/avatarKindImages";
 import { expectCentredIn } from "./centred";
@@ -21,14 +21,30 @@ import { expectCentredIn } from "./centred";
 // test.
 async function showPushBell(page: Page) {
   const stub = () => {
+    const subscription = {
+      endpoint: "https://push.example.com/one",
+      expirationTime: null,
+      getKey: () => new ArrayBuffer(8),
+      unsubscribe: async () => {
+        current = null;
+        return true;
+      },
+    };
+    let current: typeof subscription | null = null;
     Object.defineProperty(navigator.serviceWorker, "register", {
       configurable: true,
-      value: async () => ({ pushManager: { getSubscription: async () => null } }),
+      value: async () => ({
+        pushManager: {
+          getSubscription: async () => current,
+          subscribe: async () => (current = subscription),
+        },
+      }),
     });
     Object.defineProperty(Notification, "permission", {
       configurable: true,
       get: () => "default",
     });
+    Notification.requestPermission = async () => "granted";
   };
   await page.addInitScript(stub);
   await page.evaluate(stub);
@@ -186,6 +202,65 @@ for (const width of [390, 430]) {
     await page.locator(".profile-pill").click();
     await expect(avatarButton.locator("svg.avatar__glyph")).toBeVisible();
     await expectCentredIn(avatarButton, "svg.avatar__glyph", `${at} the menu's fallback glyph`);
+  });
+}
+
+async function expectOnScreen(page: Page, box: Locator, at: string) {
+  const b = (await box.boundingBox())!;
+  const viewport = page.viewportSize()!;
+  expect(b.x, `${at} runs off the left edge`).toBeGreaterThanOrEqual(0);
+  expect(b.x + b.width, `${at} runs off the right edge`).toBeLessThanOrEqual(viewport.width);
+  expect(b.y + b.height, `${at} runs off the bottom edge`).toBeLessThanOrEqual(viewport.height);
+  const m = await measure(page);
+  expect(m.page.scroll, `${at} makes the page scroll sideways`).toBeLessThanOrEqual(m.page.client);
+  return { right: b.x + b.width, top: b.y, actionsRight: m.actionsRight };
+}
+
+// 720 and 721 are the two sides of the breakpoint where the box stops hanging
+// from the row's right edge and hangs from the bell.
+for (const width of [320, 390, 430, 720, 721, 1440]) {
+  test(`the bell's choices open inside the screen and its switches take a click @${width}`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await showPushBell(page);
+    await mount(<NavTabsNarrowStory pushContactEmail="owner@example.com" />);
+    await page.getByRole("button", { name: "開啟通知" }).click();
+
+    const box = page.getByRole("dialog", { name: "這台裝置的通知" });
+    const placed = await expectOnScreen(page, box, `[${width}px] the choices box`);
+    const bell = page.getByRole("button", { name: "這台裝置的通知" });
+    const bellBox = (await bell.boundingBox())!;
+    expect(placed.top, `[${width}px] the box covers the bell`).toBeGreaterThanOrEqual(bellBox.y + bellBox.height);
+    expect(placed.right, `[${width}px] the box's right edge`).toBeCloseTo(
+      width <= 720 ? placed.actionsRight : bellBox.x + bellBox.width,
+      0,
+    );
+
+    const cards = box.getByRole("switch", { name: "請示卡" });
+    const messages = box.getByRole("switch", { name: "訊息" });
+    await expect(cards).toBeChecked();
+    await expect(messages).not.toBeChecked();
+    await messages.click();
+    await expect(messages).toBeChecked();
+    await cards.click();
+    await expect(cards).not.toBeChecked();
+    await expect(messages).toBeChecked();
+
+    await page.mouse.click(5, 800);
+    await expect(box).toHaveCount(0);
+  });
+
+  test(`the bell's missing-email notice stays inside the screen @${width}`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await showPushBell(page);
+    await mount(<NavTabsNarrowStory />);
+    await page.getByRole("button", { name: "開啟通知" }).click();
+    const notice = page.getByRole("alert").filter({ hasText: "通知信箱" });
+    await expectOnScreen(page, notice, `[${width}px] the notice`);
+    await notice.getByRole("button", { name: "關閉提示" }).click();
+    await expect(notice).toHaveCount(0);
   });
 }
 

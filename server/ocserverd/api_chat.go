@@ -480,13 +480,7 @@ func (s *apiServer) HandlePostChatApiChatPost(w http.ResponseWriter, r *http.Req
 		map[string]any{"id": msg.ID, "from": msg.Sender, "to": msg.Recipient},
 		audienceMembers(msg.Sender, msg.Recipient), msg.Sender)
 	if msg.Recipient == wireOwnerID && msg.Sender != wireOwnerID {
-		title, pushBody := "OffiCraft: new message", "You have a new message."
-		if s.displayLanguageSnapshot() == "zh" {
-			title, pushBody = "OffiCraft 有新訊息", "你有一則新訊息。"
-		}
-		s.enqueueWebPush(webPushPayload{
-			Kind: "chat", ChatMessageID: msg.ID, ChatPeerID: msg.Sender, Title: title, Body: pushBody,
-		})
+		s.enqueueWebPush(s.chatWebPush(msg))
 	}
 	// 🔴 A receipt, not the message. Do not reintroduce a post-commit read here: its
 	// failure would 500 about a message already stored, fanned and pushed.

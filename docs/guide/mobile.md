@@ -22,12 +22,13 @@ After you sign in, the phone's browser joins the encrypted channel by itself, th
 ## Home screen and push notifications
 
 - **Add to Home Screen**: use "Share › Add to Home Screen" in Safari or "Add to Home screen" in the Chrome menu. After that, the console opens full screen like a standalone app.
-- **Push notifications**: when there is a new message or an ask that needs your decision, this device gets a notification. Tapping the notification takes you back to the matching chat or the Ask page. Fill in "Notification email" in the Profile menu, then tap the bell icon at the top to turn notifications on.
+- **Push notifications**: this device can notify you when a member needs your decision on a reply card, and when a member sends you a message. The notification shows the member's name and the card's title or the start of the message; tapping it opens that card or chat. To turn notifications on, fill in "Notification email" in the Profile menu, tap the bell icon at the top, and allow notifications when the phone asks. Then choose in "Notifications on this device": "Reply cards" starts on and "Messages" starts off. Tap the bell again at any time to change this; with both off, this device gets no notifications.
 
 Keep in mind:
 
 - **On iPhone and iPad, add the console to the Home Screen first.** You can only turn on notifications after opening the console from the Home Screen, and the system must be iOS/iPadOS 16.4 or later.
-- Each device has to turn notifications on separately.
+- Each device turns notifications on separately and has its own "Reply cards" and "Messages" switches.
+- Notifications can appear on the lock screen, where anyone who sees the phone can read the member's name and the text. To hide them there, use the phone's own notification settings.
 - Your notification email is given to the push service run by your browser's maker; it does not stay only on your server.
 
 ## The phone layout

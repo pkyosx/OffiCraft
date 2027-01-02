@@ -210,14 +210,14 @@ func TestOpenReplyCard(t *testing.T) {
 		initiator.wantFrames(chatFrame, cardFrame)
 		wantPushed(map[string]any{
 			"kind": "reply_card", "chat_id": card.ChatMessageID, "reply_card_id": card.ID,
-			"title": "OffiCraft: decision needed", "body": "You have a new reply card.", "needs_decision": true,
+			"title": "Mira needs your decision", "body": "ship this", "needs_decision": true,
 		})
 	})
 
 	t.Run("the owner's notification follows the cockpit language", func(t *testing.T) {
 		for _, tc := range []struct{ language, title, body string }{
-			{"zh", "OffiCraft：需要你決定", "你有一張新的請示卡。"},
-			{"en", "OffiCraft: decision needed", "You have a new reply card."},
+			{"zh", "Mira需要你決定", "ship this"},
+			{"en", "Mira needs your decision", "ship this"},
 		} {
 			t.Run(tc.language, func(t *testing.T) {
 				api, h, _, owner := newAPITestServer(t)
@@ -502,8 +502,8 @@ func TestHandleCreateReplyCardApiReplyCardsPost(t *testing.T) {
 			"kind":           "reply_card",
 			"chat_id":        messageID,
 			"reply_card_id":  cardID,
-			"title":          "OffiCraft: decision needed",
-			"body":           "You have a new reply card.",
+			"title":          "Mira needs your decision",
+			"body":           "要不要出貨",
 			"needs_decision": true,
 		})
 	})

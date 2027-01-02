@@ -391,6 +391,12 @@ export interface PushSubscriptionInput {
   keys: { p256dh: string; auth: string };
 }
 
+/** What one browser is notified of. */
+export interface PushChoices {
+  replyCards: boolean;
+  messages: boolean;
+}
+
 /** ONE frozen quick-reply choice, in view-model form. `aiPick` is the ONLY
  * carrier of "the AI recommends this one" — it replaced the positional
  * `options[0]` convention, so a chip must read THIS flag and never its own
@@ -3725,8 +3731,12 @@ export interface Api {
   deleteTheme(id: string): Promise<ThemeDeleteResult>;
   /** Read the VAPID public key used by PushManager.subscribe. */
   getPushPublicKey(): Promise<string>;
-  /** Save or refresh this browser's Web Push subscription. */
-  savePushSubscription(subscription: PushSubscriptionInput): Promise<void>;
+  /** Save or refresh this browser's Web Push subscription; answers what it is
+   * notified of. The server keeps what it has stored for a choice left out. */
+  savePushSubscription(
+    subscription: PushSubscriptionInput,
+    choices?: Partial<PushChoices>,
+  ): Promise<PushChoices>;
   /** Remove a browser endpoint after it has been disabled locally. */
   removePushSubscription(endpoint: string): Promise<void>;
   /**

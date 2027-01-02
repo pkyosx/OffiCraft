@@ -348,7 +348,7 @@ func (s *apiServer) screenNoticeText(machineID string, n screenNotice, lang stri
 				for i := range members {
 					if members[i].ID == id && screenReportedByHost(&members[i], machineID) {
 						named[id] = true
-						out = append(out, screenMemberName(members[i]))
+						out = append(out, memberDisplayName(members[i]))
 					}
 				}
 			}
@@ -372,7 +372,7 @@ func (s *apiServer) screenNoticeText(machineID string, n screenNotice, lang stri
 	if !screenReportedByHost(m, machineID) {
 		return "", nil
 	}
-	name := screenMemberName(*m)
+	name := memberDisplayName(*m)
 	switch n.state {
 	case screenStateWaiting:
 		return usageLimitNoticeText(name, n.screen, lang, time.Local), nil
@@ -384,7 +384,7 @@ func (s *apiServer) screenNoticeText(machineID string, n screenNotice, lang stri
 	return "", nil
 }
 
-func screenMemberName(m Member) string {
+func memberDisplayName(m Member) string {
 	// An outsource worker's row carries its codename instead of a name.
 	for _, candidate := range []string{m.Name, m.Codename} {
 		if candidate != "" {

@@ -389,10 +389,11 @@ export const zh = {
   notifications: {
     dismiss: "關閉提示",
     title: "開啟通知",
-    description: "有新訊息或需要你決定的請示時，會通知這台裝置。",
     enable: "開啟通知",
     enabled: "此裝置已開啟通知",
-    disable: "關閉通知",
+    deviceTitle: "這台裝置的通知",
+    replyCards: "請示卡",
+    messages: "訊息",
     unsupported: "這個瀏覽器不支援推播通知。",
     denied: "通知權限已被封鎖，請在瀏覽器設定中允許 OffiCraft 通知。",
     failed: "通知設定失敗，請稍後再試。",

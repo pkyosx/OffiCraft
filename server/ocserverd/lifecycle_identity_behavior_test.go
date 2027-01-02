@@ -599,6 +599,9 @@ var identityGateLedger = map[string]string{
 		"and an outsource worker is born on the spawn path rather than this door, so " +
 		"neither is touched by the rule. 外包＝正職 is not at stake here: after the " +
 		"row exists, nothing about how it is treated differs by this predicate.",
+	"api_push.go :: wantedBy :: p.Kind == webPushKindReplyCard": "not a Member.Kind: " +
+		"this is the kind of a push notification, a reply card or a chat message, matched " +
+		"against what the browser chose to be notified of. The sender is not asked about here.",
 	// The scanner also reports AST token-kind comparisons. This one classifies
 	// syntax while locating migration registrations; it never compares a
 	// Member identity, so it is a documented scanner false positive.

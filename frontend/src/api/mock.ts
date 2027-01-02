@@ -74,6 +74,7 @@ import type {
   ChatReadReceipt,
   ChatMarkReadReceipt,
   ChatAttachmentInput,
+  PushChoices,
   PushSubscriptionInput,
   ChatAttachmentView,
   AttachmentDeletion,
@@ -2912,6 +2913,9 @@ const MOCK_TOTP_CODE = "123456";
 // the refusals (wrong password, unknown ceremony, blank name, unknown id) are
 // the server's.
 let mockPasskeys: WirePasskey[] = [];
+// What the server gives a browser that has not chosen yet.
+const MOCK_NEW_PUSH_CHOICES: PushChoices = { replyCards: true, messages: false };
+let mockPushChoices: PushChoices = { ...MOCK_NEW_PUSH_CHOICES };
 let mockPasskeyCeremony: string | null = null;
 let mockPasskeySeq = 0;
 const MOCK_PASSKEY_LIMIT = 20;
@@ -9067,12 +9071,18 @@ const mockApiImpl = {
     return "B" + "A".repeat(86);
   },
 
-  async savePushSubscription(_subscription: PushSubscriptionInput): Promise<void> {
-    // Mock mode intentionally has no push gateway or durable browser targets.
+  async savePushSubscription(
+    _subscription: PushSubscriptionInput,
+    choices?: Partial<PushChoices>,
+  ): Promise<PushChoices> {
+    // Mock mode intentionally has no push gateway; it holds this one browser's choices.
+    mockPushChoices = { ...mockPushChoices, ...choices };
+    return { ...mockPushChoices };
   },
 
   async removePushSubscription(_endpoint: string): Promise<void> {
     // Idempotent, matching the production DELETE endpoint.
+    mockPushChoices = { ...MOCK_NEW_PUSH_CHOICES };
   },
 
   async checkRelease(): Promise<ReleaseCheckView> {
@@ -9849,6 +9859,7 @@ export function __resetMock(): void {
   mockSigningKeys = structuredClone(MOCK_WIRE_SIGNING_KEYS);
   mockChannelStatus = structuredClone(MOCK_WIRE_CHANNEL_STATUS);
   mockChannelAskSent = false;
+  mockPushChoices = { ...MOCK_NEW_PUSH_CHOICES };
   mockDiskCleanupAsked = new Map();
   mockLoreCleanupAsked = "";
   mockSecrets = structuredClone(MOCK_WIRE_SECRETS);

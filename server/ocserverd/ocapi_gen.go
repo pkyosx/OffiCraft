@@ -3857,6 +3857,18 @@ type PushSubscriptionCreateDTO struct {
 		Auth   string `json:"auth"`
 		P256dh string `json:"p256dh"`
 	} `json:"keys"`
+
+	// NotifyMessages Whether this browser is notified of a member's message to the owner. Omitted keeps the stored value; a new subscription starts with false.
+	NotifyMessages *bool `json:"notify_messages,omitempty"`
+
+	// NotifyReplyCards Whether this browser is notified of a new reply card. Omitted keeps the stored value; a new subscription starts with true.
+	NotifyReplyCards *bool `json:"notify_reply_cards,omitempty"`
+}
+
+// PushSubscriptionDTO What one browser's Web Push subscription is notified of, as stored.
+type PushSubscriptionDTO struct {
+	NotifyMessages   bool `json:"notify_messages"`
+	NotifyReplyCards bool `json:"notify_reply_cards"`
 }
 
 // PushSubscriptionDeleteDTO The endpoint identity of a browser subscription to remove.
