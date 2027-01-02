@@ -140,6 +140,28 @@ describe("useThreadCommit", () => {
     ]);
   });
 
+  it("keeps a history page that lands just before a commit in the same frame", async () => {
+    const { result } = renderHook(() => useThreadCommit());
+    await act(async () => {
+      await result.current.commit(result.current.takeTicket(), () =>
+        page(waitingRow("c-2", "rc-2")),
+      );
+    });
+
+    await act(async () => {
+      void result.current.mergeHistory((prev) => ({
+        ...prev,
+        messages: [waitingRow("c-1", "rc-1"), ...prev.messages],
+      }));
+      void result.current.commit(result.current.takeTicket(), (prev) => ({
+        ...prev,
+        messages: [...prev.messages, waitingRow("c-3", "rc-3")],
+      }));
+    });
+
+    expect(result.current.thread.messages.map((m) => m.id)).toEqual(["c-1", "c-2", "c-3"]);
+  });
+
   it("clear() empties the thread synchronously and cannot express a message", () => {
     const { result } = renderHook(() => useThreadCommit());
     act(() => {
