@@ -255,7 +255,7 @@ hash route #office/chat/<id>/msg/<msgId> 只做一次定位與 highlight。產�
 
 **目標不在最近視窗時是撈，不是落到底（T-48，取代上面那一段原本的「知情接受」）。** owner 後來把那個暫緩解掉了（「都可以正確定位到該訊息」），所以這條路現在是：**進房當下就以那個 id 開窗**——`useChat(peer, jumpToMsgId)` 收到 anchor 就**完全不載最新那一頁**，ChatArea 的 jump reactor 從一個空 thread 直接打 `loadAround`（`?end_id=` 往舊、`?start_id=` 往新，兩端都含，兩頁而已，不是整條歷史）。⚠️ 這條鏈有一個**沒有機械保護的不變量**：anchor 被指定時**一定要有人真的去撈**，否則房間永遠空白；今天唯一的撈家是那個 reactor，它的 miss 分支再退回 `resetToLatest`。
 
-`loadAround` 回的是一組具名結果（`JumpOutcome`），不是 bool：`found` / `missing`（404、失敗、或**存在但屬於別條對話**——server 解析錨點不套 participant 過濾，那種 id 兩個請求都回 200＋空陣列，採用它會把聊天室寫成空白）/ `superseded`（被更晚的載入超車，**訊息還在**）/ `cancelled`（這一趟被叫停 —— 房間走了，或更晚的一次跳轉取代了它；見下面走訪那一段）。**不要把 superseded 併回 missing**：那會對著一則還在的訊息說「可能已經被清掉了」，而且跳轉閂已經用掉，沒有重試也沒有按鈕。**也不要把 cancelled 併回 superseded**：前者要 caller 什麼都不做，後者要它重排一次。畫面語言只屬於前三者（`chat.jumpTargetMissing` / `chat.jumpTargetInterrupted`），重排有上限；`cancelled` 沒有畫面語言，因為它不對讀的人說話。
+`loadAround` 回的是一組具名結果（`JumpOutcome`），不是 bool：`found` / `missing`（404、失敗、或**存在但屬於別條對話**——server 解析錨點不套 participant 過濾，那種 id 兩個請求都回 200＋空陣列，採用它會把聊天室寫成空白）/ `superseded`（被更晚的載入超車，**訊息還在**）/ `cancelled`（這一趟被叫停 —— 房間走了、更晚的一次跳轉取代了它，或讀的人在轉圈時按了新訊息預覽列；見下面走訪那一段）。**不要把 superseded 併回 missing**：那會對著一則還在的訊息說「可能已經被清掉了」，而且跳轉閂已經用掉，沒有重試也沒有按鈕。**也不要把 cancelled 併回 superseded**：前者要 caller 什麼都不做，後者要它重排一次。畫面語言只屬於前三者（`chat.jumpTargetMissing` / `chat.jumpTargetInterrupted`），重排有上限；`cancelled` 沒有畫面語言，因為它不對讀的人說話。
 
 🔴 **跳轉是一路撈到活尾巴，而且撈完才 render（T-48 fix12，owner `rc-e1fb80065f8f`「可以直接在這票做，並且一次撈100則撈完」＋ `c-6a973512ed77`「我是指整個訊息撈完才 render」）。** `loadAround` 開完錨點窗之後，如果往新那一頁**滿了**（`CHAT_WALK_PAGE_SIZE = 100`，window 路徑的 `limit` 上限是 server 的 `chatWindowMaxLimit = 200`），就用 `fetchToLatest` 在**記憶體裡**一頁一頁往前收，直到某頁回不滿 100 為止，然後**一次** `commit`。畫面上沒有任何中間狀態。
 

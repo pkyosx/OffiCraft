@@ -1377,6 +1377,46 @@ describe("ChatArea 跳轉途中與跳不到時的畫面", () => {
     await waitFor(() => expect(bubbles(container)).toHaveLength(30));
   });
 
+  async function openWithNewMessageThenJump() {
+    seed(A, "a", 90, 1000);
+    const { container, rerender } = render(view(alice, "a60"));
+    await waitFor(() => expect(bubbles(container)).toContain("a60"));
+    seed(A, "new", 1, 2000);
+    await act(async () => sse("chat", { from: A, to: OWNER }));
+    await waitFor(() => expect(container.querySelector(".chat__new-msg")).not.toBeNull());
+
+    holdWindows = () => {};
+    rerender(view(alice, "a5"));
+    await waitFor(() => expect(container.querySelector(".chat__messages")).toBeNull());
+    scrolls = [];
+    return container;
+  }
+
+  it("跳轉還在轉圈時按新訊息預覽列,會結束跳轉並停在最新那一則", async () => {
+    const container = await openWithNewMessageThenJump();
+    await act(async () => fireEvent.click(container.querySelector(".chat__new-msg__hit")!));
+    await waitFor(() => expect(bubbles(container).at(-1)).toBe("new0"));
+    expect(scrolls).toContainEqual({ on: "new0", block: "end" });
+
+    scrolls = [];
+    await act(async () => {
+      holdWindows?.();
+      holdWindows = null;
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(bubbles(container).at(-1)).toBe("new0");
+    expect(scrolls.map((s) => s.on)).not.toContain("a5");
+    await waitFor(() => expect(markReads).toContain(2000));
+  });
+
+  it("跳轉還在轉圈時按新訊息預覽列、但最新一頁讀取失敗時,停在手上最新的那一則", async () => {
+    const container = await openWithNewMessageThenJump();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    plainFailures = 1;
+    await act(async () => fireEvent.click(container.querySelector(".chat__new-msg__hit")!));
+    await waitFor(() => expect(bubbles(container).at(-1)).toBe("new0"));
+    expect(scrolls).toContainEqual({ on: "new0", block: "end" });
+  });
 });
 
 describe("ChatArea 帶著未讀進房,停在伺服器說的第一則未讀", () => {

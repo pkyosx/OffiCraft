@@ -272,6 +272,7 @@ interface UseChat {
   // the range between them is genuinely unloaded, and pretending otherwise is
   // the T-b0bb hole with a friendlier name.
   resetToLatest: () => Promise<boolean>;
+  cancelJump: () => void;
   // The first unread message this room was entered at, once the server has
   // named it (`enterAtFirstUnread`); null on every other entry, and on that one
   // until the answer is in. It is set no later than the commit that brings the
@@ -321,14 +322,6 @@ function mergePeerRead(prev: number, next: number): number {
 //                    about a message that exists, with no retry and no button —
 //                    a lie with a dead end behind it. The caller must retry or
 //                    re-schedule, never accuse.
-//   • "cancelled"  — THIS TRIP WAS CALLED OFF, and by the only two things that
-//                    can call one off: the room was left (or swapped) while the
-//                    walk to the live tail was in flight, or a NEWER jump
-//                    replaced it. Nothing was committed and nothing should be:
-//                    unlike "superseded" there is no re-schedule to make, because
-//                    whatever cancelled this is already doing the work. Telling
-//                    the caller to retry here would resurrect a jump the reader
-//                    has moved on from, on top of the one they are waiting for.
 export type JumpOutcome =
   "found" | "missing" | "unreachable" | "superseded" | "cancelled";
 
@@ -1683,6 +1676,11 @@ export function useChat(
     [withId, withAnchorFetch, view, fetchToLatest, settleFirstLoad],
   );
 
+  const cancelJump = useCallback(() => {
+    walkGenRef.current++;
+    setAnchorWalking(false);
+  }, []);
+
   // ⚠️ THIS IS THE FETCHER FOR THE UNREAD ENTRY. The room was opened held
   // (`entryAnchor`), so every ending below must reach `loadAround` or
   // `resetToLatest` — either one drops the hold — or the room stays blank.
@@ -1770,6 +1768,7 @@ export function useChat(
     gapSuspected: thread.gapSuspected,
     hasNewer: thread.hasNewer,
     loadAround,
+    cancelJump,
     resetToLatest,
     entryUnreadId,
   };

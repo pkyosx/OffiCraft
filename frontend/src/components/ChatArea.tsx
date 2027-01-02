@@ -570,6 +570,7 @@ export function ChatArea({
     gapSuspected,
     hasNewer,
     loadAround,
+    cancelJump,
     resetToLatest,
     entryUnreadId,
     // 🔴 ANCHOR-FIRST ENTRY (T-48, owner ruling). The target is named at
@@ -1825,7 +1826,7 @@ export function ChatArea({
   // late will push the row back out of view, and that is the signed trade-off.
   function jumpToLatest() {
     const el = messagesRef.current;
-    if (!el) return;
+    if (!el && !initialLoading) return;
     // The strip's message is exactly what we are going to look at.
     setNewMsgPreview(null);
     // 🔴 NO OPTIMISTIC `setLatestInView(true)` HERE, and that absence is a fix
@@ -1853,7 +1854,8 @@ export function ChatArea({
     // the viewport and leave the owner still in the past — a fresh instance of
     // exactly the lie this ticket exists to remove. Fetch the live window first
     // and scroll when it lands.
-    if (hasNewer) {
+    if (!el) cancelJump();
+    if (!el || hasNewer) {
       session.pendingLatestScroll = true;
       void resetToLatest();
       return;
@@ -1866,14 +1868,14 @@ export function ChatArea({
   // sentinel, and this replaces it with a landing on the last message ROW.
   useEffect(() => {
     if (!session.pendingLatestScroll) return;
-    if (messages.length === 0) return;
+    if (messages.length === 0 || initialLoading) return;
     session.pendingLatestScroll = false;
     const el = messagesRef.current;
     if (!el) return;
     scrollToLatest(el);
     setLatestInView(isLatestRowInView(el));
     session.nearBottom = true;
-  }, [messages]);
+  }, [messages, initialLoading]);
 
   // 🔴 THE ARROW HAS TO SURVIVE A REFLOW, AND UNTIL THIS EFFECT IT DID NOT.
   // This is the guardrail that had to ship WITH the deletion of the two
