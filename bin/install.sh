@@ -286,9 +286,6 @@ HELP
 }
 
 # ── --uninstall: reverse of this installer, never needs a download ──────────
-# See mode C in the header above for the flag shapes. Called from the top-level
-# dispatch below, before IN_PACKAGE is even resolved — uninstalling touches only
-# what a PAST run of this installer left behind, so it has no use for a tarball.
 cmd_uninstall_release() {
   local purge=0 dryrun=0 yes=0 ns="${OC_NAMESPACE:-}"
   while [[ $# -gt 0 ]]; do
