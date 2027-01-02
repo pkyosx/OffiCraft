@@ -78,6 +78,7 @@ vi.mock("../api", () => ({
 import { useChat } from "./useChat";
 import type { JumpOutcome } from "./useChat";
 import { ApiError } from "../api/errors";
+import { rereadFailed } from "../lib/failedReads";
 /** A promise the test resolves by hand — the only way to hold a request in
  * flight and land something else on top of it, which is what every race below
  * is about. */
@@ -1630,5 +1631,48 @@ describe("useChat 停在沒抓完的舊訊息時", () => {
     });
     expect(shown()).toEqual(server.slice(570).map((m) => m.id));
     expect(result.current.hasMore).toBe(true);
+  });
+
+  it("「回到最新」讀取失敗後,下一個聊天事件會再讀一次並回到最新", async () => {
+    const { result, shown, server } = await openStuckInPast();
+    h.listChat.mockRejectedValueOnce(new Error("502"));
+    await act(() => result.current.resetToLatest());
+    expect(result.current.hasNewer).toBe(true);
+    server.push(mkMsg("new", "b", "owner", 600));
+    await act(async () => {
+      h.sseHandler?.("chat");
+      await settle();
+    });
+    expect(shown().at(-1)).toBe("new");
+    expect(result.current.hasNewer).toBe(false);
+  });
+
+  it("「回到最新」讀取失敗後,回到頁面時會再讀一次並回到最新", async () => {
+    const { result, shown } = await openStuckInPast();
+    h.listChat.mockRejectedValueOnce(new Error("502"));
+    await act(() => result.current.resetToLatest());
+    await act(async () => {
+      rereadFailed();
+      await settle();
+    });
+    expect(shown().at(-1)).toBe("m599");
+    expect(result.current.hasNewer).toBe(false);
+  });
+
+  it("「回到最新」失敗後又跳到別則舊訊息時,聊天事件不會把讀的人帶走", async () => {
+    const { result, shown, server } = await openStuckInPast();
+    h.listChat.mockRejectedValueOnce(new Error("502"));
+    await act(() => result.current.resetToLatest());
+    h.listChatWindow
+      .mockResolvedValueOnce(server.slice(171, 201))
+      .mockResolvedValueOnce(server.slice(200, 300));
+    await act(async () => {
+      await result.current.loadAround("m200");
+    });
+    await act(async () => {
+      h.sseHandler?.("chat");
+      await settle();
+    });
+    expect(shown()).toEqual(server.slice(171, 300).map((m) => m.id));
   });
 });
