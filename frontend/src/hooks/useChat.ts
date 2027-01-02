@@ -876,9 +876,10 @@ export function useChat(
       console.warn("useChat: resetToLatest failed", e);
       return false;
     } finally {
+      settleFirstLoad();
       landed();
     }
-  }, [withId, conv, view, pageAsked]);
+  }, [withId, conv, view, pageAsked, settleFirstLoad]);
 
   const refetch = useCallback(async () => {
     // Post-send refetch. MERGE the newest page (id-dedupe, history kept in
@@ -1537,11 +1538,8 @@ export function useChat(
     [conv, pageAsked],
   );
 
-  // `settleOnMiss: false` leaves the first load unsettled on "missing" /
-  // "unreachable", for a caller that falls back to the newest page and settles
-  // after it — settling here would show the empty room for that round trip.
-  const loadAroundFrom = useCallback(
-    async (msgId: string, settleOnMiss: boolean): Promise<JumpOutcome> => {
+  const loadAround = useCallback(
+    async (msgId: string): Promise<JumpOutcome> => {
       // 🔴 THE TRIP'S OWN GENERATION, TAKEN BEFORE THE FIRST REQUEST (T-48
       // fix14, review25 F1). `view.takeTicket()` orders COMMITS; this orders
       // TRIPS, which is a different question and asked earlier: a jump that has
@@ -1556,10 +1554,6 @@ export function useChat(
       // state. See `anchorWalking`.
       setAnchorWalking(true);
       latestWantedRef.current = false;
-      // 🔴 EVERY ENDING SETTLES THE FIRST LOAD, INCLUDING THE ONES THAT THROW.
-      // This is the anchor door's half of `initialLoading`; the ordinary door's
-      // half is in `load()`. There are exactly two, they write the same flag,
-      // and neither can end without writing it.
       let outcome: JumpOutcome = "unreachable";
       try {
         outcome = await withAnchorFetch(async (): Promise<JumpOutcome> => {
@@ -1680,18 +1674,13 @@ export function useChat(
         });
         return outcome;
       } finally {
-        if (settleOnMiss || (outcome !== "missing" && outcome !== "unreachable"))
-          settleFirstLoad();
+        if (outcome !== "missing" && outcome !== "unreachable") settleFirstLoad();
         // Only the CURRENT trip takes the wait down. A superseded one ending
         // later must not clear the spinner its replacement is still under.
         if (walkGenRef.current === gen) setAnchorWalking(false);
       }
     },
     [withId, withAnchorFetch, view, fetchToLatest, settleFirstLoad],
-  );
-  const loadAround = useCallback(
-    (msgId: string) => loadAroundFrom(msgId, true),
-    [loadAroundFrom],
   );
 
   // ⚠️ THIS IS THE FETCHER FOR THE UNREAD ENTRY. The room was opened held
@@ -1714,7 +1703,7 @@ export function useChat(
         setEntryUnreadId(first.id);
         let outcome: JumpOutcome;
         try {
-          outcome = await loadAroundFrom(first.id, false);
+          outcome = await loadAround(first.id);
         } catch (e) {
           console.warn("useChat: first-unread window failed", e);
           outcome = "unreachable";
@@ -1726,11 +1715,8 @@ export function useChat(
         if (!walkAliveRef.current) return;
       }
       await resetToLatest();
-      // Neither resetToLatest nor a missed loadAroundFrom settles the first
-      // load; an empty room would otherwise keep the spinner up forever.
-      settleFirstLoad();
     })();
-  }, [withId, loadAroundFrom, resetToLatest, settleFirstLoad]);
+  }, [withId, loadAround, resetToLatest]);
 
   const markRead = useCallback(
     async (lastReadTs: number) => {

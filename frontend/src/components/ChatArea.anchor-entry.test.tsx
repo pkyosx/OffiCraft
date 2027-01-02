@@ -1347,6 +1347,38 @@ async function settle() {
   });
 }
 
+describe("ChatArea 跳轉途中與跳不到時的畫面", () => {
+  it("連結指的那則訊息已經不在時,轉圈到最新對話出現", async () => {
+    seed(A, "a", 30, 1000);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    holdPlain = () => {};
+    const { container } = render(view(alice, "gone"));
+    await waitFor(() => expect(plainCalls).toEqual([A]));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 200));
+    });
+    expect(container.querySelector(".chat__empty")).toBeNull();
+    expect(container.querySelector(".chat__loading")).not.toBeNull();
+    await act(async () => {
+      holdPlain?.();
+      holdPlain = null;
+    });
+    await waitFor(() => expect(bubbles(container)).toHaveLength(30));
+    expect(container.querySelector(".chat__loading")).toBeNull();
+  });
+
+  it("連結指的那則訊息已經不在、最新一頁也讀取失敗時,轉圈會結束", async () => {
+    seed(A, "a", 30, 1000);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    plainFailures = 1;
+    const { container } = render(view(alice, "gone"));
+    await waitFor(() => expect(container.querySelector(".chat__empty")).not.toBeNull());
+    await act(async () => sse("chat", { from: A, to: OWNER }));
+    await waitFor(() => expect(bubbles(container)).toHaveLength(30));
+  });
+
+});
+
 describe("ChatArea 帶著未讀進房,停在伺服器說的第一則未讀", () => {
   beforeEach(installLayout);
   afterEach(uninstallLayout);
