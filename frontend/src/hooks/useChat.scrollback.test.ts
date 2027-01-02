@@ -23,6 +23,7 @@ import type {
   ChatCursor,
   ChatMessage,
   ChatMarkReadReceipt,
+  SseDelta,
 } from "../api/adapter";
 
 const h = vi.hoisted(() => {
@@ -78,6 +79,7 @@ vi.mock("../api", () => ({
 import { useChat } from "./useChat";
 import type { JumpOutcome } from "./useChat";
 import { ApiError } from "../api/errors";
+import { rereadFailed } from "../lib/failedReads";
 /** A promise the test resolves by hand — the only way to hold a request in
  * flight and land something else on top of it, which is what every race below
  * is about. */
@@ -1583,5 +1585,269 @@ describe("useChat anchor window (loadAround / resetToLatest)", () => {
       trip2.result.current.messages,
       "第二趟的房間還在等它自己的視窗",
     ).toEqual([]);
+  });
+});
+
+describe("useChat 停在沒抓完的舊訊息時", () => {
+  const thread = page("m", 0, 600);
+
+  async function openStuckInPast() {
+    const server = [...thread];
+    h.listChat.mockImplementation(async (_withId, limit = 30, before) => {
+      const rows = before ? server.filter((m) => m.ts < before.beforeTs) : server;
+      return rows.slice(-limit);
+    });
+    let windowReads = 0;
+    h.listChatWindow.mockImplementation(async (_withId, anchor, limit) => {
+      windowReads += 1;
+      if (windowReads > 2) throw new Error("502");
+      return anchor.endId ? server.slice(71, 101) : server.slice(100, 100 + limit);
+    });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { result } = renderHook(() => useChat("b"));
+    await waitFor(() => expect(result.current.messages).toHaveLength(30));
+    await act(async () => {
+      await result.current.loadAround("m100");
+    });
+    expect(result.current.hasNewer).toBe(true);
+    return { server, result, shown: () => result.current.messages.map((m) => m.id) };
+  }
+
+  afterEach(() => {
+    vi.mocked(console.warn).mockRestore();
+  });
+
+  it("往上捲的那一頁比「回到最新」晚到時,畫面是連續的最新一頁", async () => {
+    const { result, shown, server } = await openStuckInPast();
+    const older = deferred<unknown[]>();
+    h.listChat.mockReturnValueOnce(older.promise);
+    let loading!: Promise<void>;
+    act(() => {
+      loading = result.current.loadOlder();
+    });
+    await act(() => result.current.resetToLatest());
+    await act(async () => {
+      older.resolve(server.slice(41, 71));
+      await loading;
+    });
+    expect(shown()).toEqual(server.slice(570).map((m) => m.id));
+    expect(result.current.hasMore).toBe(true);
+  });
+
+  it("往上捲的那一頁比跳到另一段舊訊息晚到時,畫面只有跳到的那一段", async () => {
+    const { result, shown, server } = await openStuckInPast();
+    const older = deferred<unknown[]>();
+    h.listChat.mockReturnValueOnce(older.promise);
+    let loading!: Promise<void>;
+    act(() => {
+      loading = result.current.loadOlder();
+    });
+    h.listChatWindow
+      .mockResolvedValueOnce(server.slice(271, 301))
+      .mockResolvedValueOnce(server.slice(300, 400));
+    await act(async () => {
+      await result.current.loadAround("m300");
+    });
+    expect(result.current.hasNewer).toBe(true);
+    await act(async () => {
+      older.resolve(server.slice(41, 71));
+      await loading;
+    });
+    expect(shown()).toEqual(server.slice(271, 400).map((m) => m.id));
+  });
+
+  it("「回到最新」讀取失敗後,下一個聊天事件會再讀一次並回到最新", async () => {
+    const { result, shown, server } = await openStuckInPast();
+    h.listChat.mockRejectedValueOnce(new Error("502"));
+    await act(() => result.current.resetToLatest());
+    expect(result.current.hasNewer).toBe(true);
+    server.push(mkMsg("new", "b", "owner", 600));
+    await act(async () => {
+      h.sseHandler?.("chat");
+      await settle();
+    });
+    expect(shown().at(-1)).toBe("new");
+    expect(result.current.hasNewer).toBe(false);
+  });
+
+  it("「回到最新」讀取失敗後,回到頁面時會再讀一次並回到最新", async () => {
+    const { result, shown } = await openStuckInPast();
+    h.listChat.mockRejectedValueOnce(new Error("502"));
+    await act(() => result.current.resetToLatest());
+    await act(async () => {
+      rereadFailed();
+      await settle();
+    });
+    expect(shown().at(-1)).toBe("m599");
+    expect(result.current.hasNewer).toBe(false);
+  });
+
+  it("「回到最新」還在讀取時來了新訊息,之後往上捲載入的舊訊息會留著", async () => {
+    const { result, shown, server } = await openStuckInPast();
+    const answers: ((rows: unknown[]) => void)[] = [];
+    h.listChat.mockImplementation((_withId, _limit, before) =>
+      before
+        ? Promise.resolve(server.slice(540, 570))
+        : new Promise((resolve) => answers.push(resolve)),
+    );
+    let reading!: Promise<boolean>;
+    act(() => {
+      reading = result.current.resetToLatest();
+    });
+    await act(async () => {
+      h.sseHandler?.("chat");
+      await settle();
+    });
+    await act(async () => {
+      answers[0](server.slice(570));
+      await reading;
+    });
+    await act(() => result.current.loadOlder());
+    await act(async () => {
+      for (const answer of answers.slice(1)) answer(server.slice(570));
+      await settle();
+    });
+    expect(shown()).toEqual(server.slice(540).map((m) => m.id));
+  });
+
+  it("「回到最新」還在讀取時跳到別則,讀取失敗後聊天事件不會把讀的人帶走", async () => {
+    const { result, shown, server } = await openStuckInPast();
+    let fail!: (e: Error) => void;
+    h.listChat.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    let reading!: Promise<boolean>;
+    act(() => {
+      reading = result.current.resetToLatest();
+    });
+    h.listChatWindow
+      .mockResolvedValueOnce(server.slice(171, 201))
+      .mockResolvedValueOnce(server.slice(200, 300));
+    await act(async () => {
+      await result.current.loadAround("m200");
+    });
+    await act(async () => {
+      fail(new Error("502"));
+      await reading;
+    });
+    await act(async () => {
+      h.sseHandler?.("chat");
+      await settle();
+    });
+    expect(shown()).toEqual(server.slice(171, 300).map((m) => m.id));
+  });
+
+  it("「回到最新」還在讀取時往上捲離開,讀取失敗後聊天事件不會把讀的人帶走", async () => {
+    const { result, shown } = await openStuckInPast();
+    const before = shown();
+    let fail!: (e: Error) => void;
+    h.listChat.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    let reading!: Promise<boolean>;
+    act(() => {
+      reading = result.current.resetToLatest();
+    });
+    act(() => result.current.stayOffLatest());
+    await act(async () => {
+      fail(new Error("502"));
+      await reading;
+    });
+    await act(async () => {
+      h.sseHandler?.("chat");
+      await settle();
+    });
+    expect(shown()).toEqual(before);
+  });
+
+  it("「回到最新」還在讀取時才到的新訊息,讀完後看得到", async () => {
+    const { result, shown, server } = await openStuckInPast();
+    const first = deferred<unknown[]>();
+    h.listChat.mockReturnValueOnce(first.promise);
+    let reading!: Promise<unknown>;
+    act(() => {
+      reading = result.current.resetToLatest();
+    });
+    const snapshot = server.slice(570);
+    server.push(mkMsg("new", "b", "owner", 600));
+    await act(async () => {
+      h.sseHandler?.("chat");
+      await settle();
+    });
+    await act(async () => {
+      first.resolve(snapshot);
+      await reading;
+      await settle();
+    });
+    expect(shown().at(-1)).toBe("new");
+  });
+
+  it("「回到最新」還在讀取時來了新訊息、之後讀取失敗時,會立刻再讀一次", async () => {
+    const { result, shown, server } = await openStuckInPast();
+    let fail!: (e: Error) => void;
+    h.listChat.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    let reading!: Promise<boolean>;
+    act(() => {
+      reading = result.current.resetToLatest();
+    });
+    server.push(mkMsg("new", "b", "owner", 600));
+    await act(async () => {
+      h.sseHandler?.("chat");
+      await settle();
+    });
+    await act(async () => {
+      fail(new Error("502"));
+      await reading;
+      await settle();
+    });
+    expect(shown().at(-1)).toBe("new");
+  });
+
+  it("「回到最新」失敗後又跳到別則舊訊息時,聊天事件不會把讀的人帶走", async () => {
+    const { result, shown, server } = await openStuckInPast();
+    h.listChat.mockRejectedValueOnce(new Error("502"));
+    await act(() => result.current.resetToLatest());
+    h.listChatWindow
+      .mockResolvedValueOnce(server.slice(171, 201))
+      .mockResolvedValueOnce(server.slice(200, 300));
+    await act(async () => {
+      await result.current.loadAround("m200");
+    });
+    await act(async () => {
+      h.sseHandler?.("chat");
+      await settle();
+    });
+    expect(shown()).toEqual(server.slice(171, 300).map((m) => m.id));
+  });
+
+  it("送出後讀取失敗時,那則訊息的事件到了就會出現在畫面上", async () => {
+    const { result, shown, server } = await openStuckInPast();
+    h.postChat.mockImplementationOnce(async () => {
+      server.push(mkMsg("sent", "owner", "b", 600));
+      return "sent";
+    });
+    h.listChat.mockRejectedValueOnce(new Error("502"));
+    await act(() => result.current.send("hi"));
+    expect(shown()).not.toContain("sent");
+    await act(async () => {
+      const hear = h.sseHandler as unknown as (topic: string, delta: SseDelta) => void;
+      hear("chat", { topic: "chat", names: { id: "sent", from: "owner", to: "b" }, ids: ["sent"] });
+      await settle();
+    });
+    expect(shown().at(-1)).toBe("sent");
+    expect(result.current.hasNewer).toBe(false);
+  });
+
+  it("送出的那則訊息的事件比讀取失敗早到時,會立刻再讀一次", async () => {
+    const { result, shown, server } = await openStuckInPast();
+    h.postChat.mockImplementationOnce(async () => {
+      server.push(mkMsg("sent", "owner", "b", 600));
+      const hear = h.sseHandler as unknown as (topic: string, delta: SseDelta) => void;
+      hear("chat", { topic: "chat", names: { id: "sent", from: "owner", to: "b" }, ids: ["sent"] });
+      await settle();
+      return "sent";
+    });
+    h.listChat.mockRejectedValueOnce(new Error("502"));
+    await act(async () => {
+      await result.current.send("hi");
+      await settle();
+    });
+    expect(shown().at(-1)).toBe("sent");
   });
 });

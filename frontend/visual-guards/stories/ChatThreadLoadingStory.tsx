@@ -36,6 +36,16 @@ for (let i = 0; i < LOADING_TOTAL; i += 1) {
 // wait long enough to sample. 120ms per page × 3 walk pages puts the anchor
 // entrance well past the show-after delay without making the run slow.
 let latency = 120;
+let thread = log;
+
+const interAgentRun = log.slice(-60).map((m, i) =>
+  i < 6 ? { ...m, from: PEER, to: "m-dddddddddddd" } : m,
+);
+const THREADS = {
+  long: log,
+  endsOnOlderPage: log.slice(-45),
+  olderPageOpensWithInterAgent: [...log.slice(0, -60), ...interAgentRun],
+};
 
 api.listChat = async (
   _withId: string,
@@ -45,7 +55,7 @@ api.listChat = async (
   await new Promise((r) => setTimeout(r, latency));
   const size = limit ?? 30;
   if (cursor) {
-    return log
+    return thread
       .filter(
         (m) =>
           m.ts < cursor.beforeTs ||
@@ -53,7 +63,7 @@ api.listChat = async (
       )
       .slice(-size);
   }
-  return log.slice(-size);
+  return thread.slice(-size);
 };
 api.listChatWindow = async (
   _withId: string,
@@ -61,11 +71,11 @@ api.listChatWindow = async (
   limit: number,
 ) => {
   await new Promise((r) => setTimeout(r, latency));
-  const at = log.findIndex((m) => m.id === (anchor.endId ?? anchor.startId));
+  const at = thread.findIndex((m) => m.id === (anchor.endId ?? anchor.startId));
   if (at < 0) return [];
   return anchor.endId
-    ? log.slice(Math.max(0, at - limit + 1), at + 1)
-    : log.slice(at, at + limit);
+    ? thread.slice(Math.max(0, at - limit + 1), at + 1)
+    : thread.slice(at, at + limit);
 };
 api.listChatReads = async () => [];
 api.markChatRead = async () => undefined as never;
@@ -99,13 +109,16 @@ export function ChatThreadLoadingStory({
   entrance,
   widthPx,
   latencyMs,
+  history = "long",
 }: {
   /** 「進聊天室」 or 「點選原訊息」 — the two doors owner c-de666642e77b named. */
   entrance: "plain" | "anchor";
   widthPx: number;
   latencyMs?: number;
+  history?: keyof typeof THREADS;
 }) {
   latency = latencyMs ?? 120;
+  thread = THREADS[history];
   return (
     <I18nProvider>
       {/* A GRID column, so `.chat` (which declares no width and is not a

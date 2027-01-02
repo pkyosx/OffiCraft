@@ -271,7 +271,9 @@ interface UseChat {
   // thread. The historical rows are dropped rather than spliced onto the tail:
   // the range between them is genuinely unloaded, and pretending otherwise is
   // the T-b0bb hole with a friendlier name.
-  resetToLatest: () => Promise<void>;
+  resetToLatest: () => Promise<boolean>;
+  cancelJump: () => void;
+  stayOffLatest: () => void;
   // The first unread message this room was entered at, once the server has
   // named it (`enterAtFirstUnread`); null on every other entry, and on that one
   // until the answer is in. It is set no later than the commit that brings the
@@ -321,14 +323,6 @@ function mergePeerRead(prev: number, next: number): number {
 //                    about a message that exists, with no retry and no button —
 //                    a lie with a dead end behind it. The caller must retry or
 //                    re-schedule, never accuse.
-//   • "cancelled"  — THIS TRIP WAS CALLED OFF, and by the only two things that
-//                    can call one off: the room was left (or swapped) while the
-//                    walk to the live tail was in flight, or a NEWER jump
-//                    replaced it. Nothing was committed and nothing should be:
-//                    unlike "superseded" there is no re-schedule to make, because
-//                    whatever cancelled this is already doing the work. Telling
-//                    the caller to retry here would resurrect a jump the reader
-//                    has moved on from, on top of the one they are waiting for.
 export type JumpOutcome =
   "found" | "missing" | "unreachable" | "superseded" | "cancelled";
 
@@ -572,6 +566,8 @@ export function useChat(
   // here — do not turn either of these into a bound.
   const walkAliveRef = useRef(true);
   const walkGenRef = useRef(0);
+  const latestReadRef = useRef<"none" | "reading" | "failed">("none");
+  const changedWhileReadingLatestRef = useRef(false);
   useEffect(() => {
     walkAliveRef.current = true;
     return () => {
@@ -820,7 +816,9 @@ export function useChat(
   //
   // `gapSuspected` is carried over rather than cleared — it is sticky for the
   // life of the conversation view on purpose (see Thread.gapSuspected).
-  const resetToLatest = useCallback(async () => {
+  const resetToLatest = useCallback(async (): Promise<boolean> => {
+    latestReadRef.current = "reading";
+    changedWhileReadingLatestRef.current = false;
     // 「回到最新」 is the owner saying, in as many words, that they want the live
     // tail — so whatever the entry anchor was holding back is released HERE,
     // before the fetch rather than after it. Leaving it set would leave the
@@ -866,14 +864,20 @@ export function useChat(
       // commits, so nothing outlives a thread replacement that would have to be
       // told about it.
       void ok;
+      latestReadRef.current = "none";
+      return true;
     } catch (e) {
       // Same debt as a failed `load()`: the SSE sink pays it on the next burst.
       conv.dropDebt = conv.latches.acquire("loadStale");
+      if (latestReadRef.current === "reading") latestReadRef.current = "failed";
       console.warn("useChat: resetToLatest failed", e);
+      return false;
     } finally {
+      settleFirstLoad();
       landed();
+      if (changedWhileReadingLatestRef.current) loadRef.current?.();
     }
-  }, [withId, conv, view, pageAsked]);
+  }, [withId, conv, view, pageAsked, settleFirstLoad]);
 
   const refetch = useCallback(async () => {
     // Post-send refetch. MERGE the newest page (id-dedupe, history kept in
@@ -885,7 +889,7 @@ export function useChat(
     // the floor and the composer's own line would never appear. Nothing else
     // can honestly be done with a newest page here — see resetToLatest.
     if (view.current().hasNewer) {
-      await resetToLatest();
+      if (!(await resetToLatest())) throw new Error("the latest messages could not be read");
       await refetchReads();
       return;
     }
@@ -1021,6 +1025,8 @@ export function useChat(
       // it by making `clear()` advance the mirror as a drive-by: that changes
       // this decision on every path and needs its own measurement.
       if (view.current().hasNewer) {
+        if (latestReadRef.current === "failed") void resetToLatest();
+        else changedWhileReadingLatestRef.current = true;
         return;
       }
       // 🔴 …AND NEITHER WHILE THE ANCHOR IS STILL COMING (T-48). `hasNewer`
@@ -1336,6 +1342,7 @@ export function useChat(
       // history pages are almost entirely answered/expired cards, and those are
       // never prefetched (they mount collapsed — owner rule 已回覆卡預設不載).
       await view.mergeHistory((prev) => {
+        if (prev.messages[0]?.id !== oldest.id) return prev;
         const have = new Set(prev.messages.map((m) => m.id));
         const older = page.filter((m) => !have.has(m.id));
         return {
@@ -1530,11 +1537,8 @@ export function useChat(
     [conv, pageAsked],
   );
 
-  // `settleOnMiss: false` leaves the first load unsettled on "missing" /
-  // "unreachable", for a caller that falls back to the newest page and settles
-  // after it — settling here would show the empty room for that round trip.
-  const loadAroundFrom = useCallback(
-    async (msgId: string, settleOnMiss: boolean): Promise<JumpOutcome> => {
+  const loadAround = useCallback(
+    async (msgId: string): Promise<JumpOutcome> => {
       // 🔴 THE TRIP'S OWN GENERATION, TAKEN BEFORE THE FIRST REQUEST (T-48
       // fix14, review25 F1). `view.takeTicket()` orders COMMITS; this orders
       // TRIPS, which is a different question and asked earlier: a jump that has
@@ -1548,10 +1552,7 @@ export function useChat(
       // room is already open, so nothing else in this hook is in a waiting
       // state. See `anchorWalking`.
       setAnchorWalking(true);
-      // 🔴 EVERY ENDING SETTLES THE FIRST LOAD, INCLUDING THE ONES THAT THROW.
-      // This is the anchor door's half of `initialLoading`; the ordinary door's
-      // half is in `load()`. There are exactly two, they write the same flag,
-      // and neither can end without writing it.
+      latestReadRef.current = "none";
       let outcome: JumpOutcome = "unreachable";
       try {
         outcome = await withAnchorFetch(async (): Promise<JumpOutcome> => {
@@ -1570,6 +1571,7 @@ export function useChat(
               ),
             ]);
           } catch (e) {
+            if (!isCurrent()) return "cancelled";
             // An unknown id is a 404 here, NOT an empty page — the server refuses
             // to make "no such message" look like "a window that happens to be
             // empty".
@@ -1590,6 +1592,7 @@ export function useChat(
             const status = e instanceof ApiError ? e.status : 0;
             return status === 404 || status === 422 ? "missing" : "unreachable";
           }
+          if (!isCurrent()) return "cancelled";
           const byId = new Map<string, ChatMessage>();
           for (const m of [...older, ...newer]) byId.set(m.id, m);
           const window = [...byId.values()].sort(cmpStreamOrder);
@@ -1672,8 +1675,7 @@ export function useChat(
         });
         return outcome;
       } finally {
-        if (settleOnMiss || (outcome !== "missing" && outcome !== "unreachable"))
-          settleFirstLoad();
+        if (outcome !== "missing" && outcome !== "unreachable") settleFirstLoad();
         // Only the CURRENT trip takes the wait down. A superseded one ending
         // later must not clear the spinner its replacement is still under.
         if (walkGenRef.current === gen) setAnchorWalking(false);
@@ -1681,10 +1683,15 @@ export function useChat(
     },
     [withId, withAnchorFetch, view, fetchToLatest, settleFirstLoad],
   );
-  const loadAround = useCallback(
-    (msgId: string) => loadAroundFrom(msgId, true),
-    [loadAroundFrom],
-  );
+
+  const cancelJump = useCallback(() => {
+    walkGenRef.current++;
+    setAnchorWalking(false);
+  }, []);
+
+  const stayOffLatest = useCallback(() => {
+    latestReadRef.current = "none";
+  }, []);
 
   // ⚠️ THIS IS THE FETCHER FOR THE UNREAD ENTRY. The room was opened held
   // (`entryAnchor`), so every ending below must reach `loadAround` or
@@ -1706,7 +1713,7 @@ export function useChat(
         setEntryUnreadId(first.id);
         let outcome: JumpOutcome;
         try {
-          outcome = await loadAroundFrom(first.id, false);
+          outcome = await loadAround(first.id);
         } catch (e) {
           console.warn("useChat: first-unread window failed", e);
           outcome = "unreachable";
@@ -1718,11 +1725,8 @@ export function useChat(
         if (!walkAliveRef.current) return;
       }
       await resetToLatest();
-      // Neither resetToLatest nor a missed loadAroundFrom settles the first
-      // load; an empty room would otherwise keep the spinner up forever.
-      settleFirstLoad();
     })();
-  }, [withId, loadAroundFrom, resetToLatest, settleFirstLoad]);
+  }, [withId, loadAround, resetToLatest]);
 
   const markRead = useCallback(
     async (lastReadTs: number) => {
@@ -1776,6 +1780,8 @@ export function useChat(
     gapSuspected: thread.gapSuspected,
     hasNewer: thread.hasNewer,
     loadAround,
+    cancelJump,
+    stayOffLatest,
     resetToLatest,
     entryUnreadId,
   };
