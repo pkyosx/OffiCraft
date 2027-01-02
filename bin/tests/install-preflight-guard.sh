@@ -578,12 +578,16 @@ OUT="$(cd "$WORK" && env -i PATH="$rundir:$SHIMDIR:/usr/bin:/bin:/usr/sbin:/sbin
 check "no tools at all: --uninstall --dry-run still works" "0" "$RC"
 OUT="$(cd "$WORK" && env -i PATH="$rundir:$SHIMDIR:/usr/bin:/bin:/usr/sbin:/sbin" \
   HOME="$FAKEHOME" SHIM_STATE="$WORK" \
-  bash "$PKG/install.sh" --help </dev/null 2>&1)"; RC=$?
+  bash "$PKG/install.sh" --help </dev/null 2>/dev/null)"; RC=$?
 check "no tools at all: --help still prints" "0" "$RC"
-# --help IS the file's header comment block (install.sh sed-prints it), so a new
-# hard requirement that never reaches it is undocumented from the user's side.
+for option in --force --foreground --relocate --restart-live --namespace --port --uninstall --dry-run --purge --yes; do
+  case "$OUT" in
+    *" $option"*) ok "--help documents $option" ;;
+    *) bad "--help never mentions $option" ;;
+  esac
+done
 case "$OUT" in
-  *"tmux"*) ok "--help documents the tmux requirement (the header block IS the help text)" ;;
+  *"tmux"*) ok "--help documents the tmux requirement" ;;
   *) bad "--help never mentions tmux — the requirement is invisible to the user:
 $OUT" ;;
 esac
