@@ -1505,11 +1505,11 @@ describe("ChatArea 停在沒抓完的舊訊息時,按「回到最新」讀取失
     expect(scrolls).toEqual([]);
   });
 
-  function scrollUp(container: HTMLElement) {
+  function scrollThrough(container: HTMLElement, tops: number[]) {
     const el = container.querySelector<HTMLElement>(".chat__messages")!;
     Object.defineProperty(el, "scrollHeight", { configurable: true, value: 5000 });
     Object.defineProperty(el, "clientHeight", { configurable: true, value: 500 });
-    for (const top of [3000, 2000]) {
+    for (const top of tops) {
       el.scrollTop = top;
       fireEvent.scroll(el);
     }
@@ -1518,7 +1518,7 @@ describe("ChatArea 停在沒抓完的舊訊息時,按「回到最新」讀取失
   it("往上捲之後來了新訊息,畫面留在正在看的地方,箭頭還在", async () => {
     const { container } = await openPastThenFailToReachLatest();
     const before = bubbles(container);
-    await act(async () => scrollUp(container));
+    await act(async () => scrollThrough(container, [3000, 2000]));
     seed(A, "new", 1, 2000);
     await act(async () => sse("chat", { from: A, to: OWNER }));
     await settled();
@@ -1529,6 +1529,19 @@ describe("ChatArea 停在沒抓完的舊訊息時,按「回到最新」讀取失
     });
     await waitFor(() => expect(bubbles(container).at(-1)).toBe("new0"));
   });
+
+  for (const { move, tops } of [
+    { move: "往下捲、還沒到底", tops: [2000, 3000] },
+    { move: "在底部附近往上動一點點", tops: [4490, 4450] },
+  ]) {
+    it(`${move}之後來了新訊息,仍會回到最新`, async () => {
+      const { container } = await openPastThenFailToReachLatest();
+      await act(async () => scrollThrough(container, tops));
+      seed(A, "new", 1, 2000);
+      await act(async () => sse("chat", { from: A, to: OWNER }));
+      await waitFor(() => expect(bubbles(container).at(-1)).toBe("new0"));
+    });
+  }
 
   it("下一個聊天事件再讀成功時,停在真正最新的那一則", async () => {
     const { container } = await openPastThenFailToReachLatest();
