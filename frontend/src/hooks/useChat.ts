@@ -271,7 +271,7 @@ interface UseChat {
   // thread. The historical rows are dropped rather than spliced onto the tail:
   // the range between them is genuinely unloaded, and pretending otherwise is
   // the T-b0bb hole with a friendlier name.
-  resetToLatest: () => Promise<void>;
+  resetToLatest: () => Promise<boolean>;
   // The first unread message this room was entered at, once the server has
   // named it (`enterAtFirstUnread`); null on every other entry, and on that one
   // until the answer is in. It is set no later than the commit that brings the
@@ -821,7 +821,7 @@ export function useChat(
   //
   // `gapSuspected` is carried over rather than cleared — it is sticky for the
   // life of the conversation view on purpose (see Thread.gapSuspected).
-  const resetToLatest = useCallback(async () => {
+  const resetToLatest = useCallback(async (): Promise<boolean> => {
     latestWantedRef.current = true;
     // 「回到最新」 is the owner saying, in as many words, that they want the live
     // tail — so whatever the entry anchor was holding back is released HERE,
@@ -869,10 +869,12 @@ export function useChat(
       // told about it.
       void ok;
       latestWantedRef.current = false;
+      return true;
     } catch (e) {
       // Same debt as a failed `load()`: the SSE sink pays it on the next burst.
       conv.dropDebt = conv.latches.acquire("loadStale");
       console.warn("useChat: resetToLatest failed", e);
+      return false;
     } finally {
       landed();
     }
@@ -888,7 +890,7 @@ export function useChat(
     // the floor and the composer's own line would never appear. Nothing else
     // can honestly be done with a newest page here — see resetToLatest.
     if (view.current().hasNewer) {
-      await resetToLatest();
+      if (!(await resetToLatest())) throw new Error("the latest messages could not be read");
       await refetchReads();
       return;
     }

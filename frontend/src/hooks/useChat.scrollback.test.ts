@@ -23,6 +23,7 @@ import type {
   ChatCursor,
   ChatMessage,
   ChatMarkReadReceipt,
+  SseDelta,
 } from "../api/adapter";
 
 const h = vi.hoisted(() => {
@@ -1674,5 +1675,40 @@ describe("useChat 停在沒抓完的舊訊息時", () => {
       await settle();
     });
     expect(shown()).toEqual(server.slice(171, 300).map((m) => m.id));
+  });
+
+  it("送出後讀取失敗時,那則訊息的事件到了就會出現在畫面上", async () => {
+    const { result, shown, server } = await openStuckInPast();
+    h.postChat.mockImplementationOnce(async () => {
+      server.push(mkMsg("sent", "owner", "b", 600));
+      return "sent";
+    });
+    h.listChat.mockRejectedValueOnce(new Error("502"));
+    await act(() => result.current.send("hi"));
+    expect(shown()).not.toContain("sent");
+    await act(async () => {
+      const hear = h.sseHandler as unknown as (topic: string, delta: SseDelta) => void;
+      hear("chat", { topic: "chat", names: { id: "sent", from: "owner", to: "b" }, ids: ["sent"] });
+      await settle();
+    });
+    expect(shown().at(-1)).toBe("sent");
+    expect(result.current.hasNewer).toBe(false);
+  });
+
+  it("送出的那則訊息的事件比讀取失敗早到時,會立刻再讀一次", async () => {
+    const { result, shown, server } = await openStuckInPast();
+    h.postChat.mockImplementationOnce(async () => {
+      server.push(mkMsg("sent", "owner", "b", 600));
+      const hear = h.sseHandler as unknown as (topic: string, delta: SseDelta) => void;
+      hear("chat", { topic: "chat", names: { id: "sent", from: "owner", to: "b" }, ids: ["sent"] });
+      await settle();
+      return "sent";
+    });
+    h.listChat.mockRejectedValueOnce(new Error("502"));
+    await act(async () => {
+      await result.current.send("hi");
+      await settle();
+    });
+    expect(shown().at(-1)).toBe("sent");
   });
 });
