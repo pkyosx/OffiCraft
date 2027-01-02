@@ -41,7 +41,7 @@ Rules for writing, testing and submitting a change to OffiCraft, for people and 
 
 The rule is in [AGENTS.md](../../AGENTS.md#comments). After you commit, run `bash bin/run-checks.sh lint-comments`. It fails on every comment line that your branch adds, and shows the file, the line and the text.
 
-- It counts each line of comment text over the whole repo. Deleting a comment or moving it to another file passes. Rewording it, breaking its lines in other places or copying it fails.
+- It counts each line of comment text over the whole repo. Deleting a comment or moving it to another file passes. Rewording it, breaking its lines in other places or copying it fails. So does a revert that brings comments back: delete them in the same pull request.
 - In Python, a string that stands alone as a statement is a comment. The docstring of a module is not, if the file uses it as output (`__doc__`).
 - Words next to a tool marker are a comment: `//nolint:errcheck` passes, `//nolint:errcheck // closed above` fails.
 - The top of `bin/comment-guard.py` lists the tool markers, the generated files and the language of each kind of file. Add a new one there.

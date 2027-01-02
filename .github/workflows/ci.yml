@@ -204,7 +204,6 @@ jobs:
           # this very line; without it -> ok (a local checkout still skips, and
           # a skip is NOT a pass).
           fetch-depth: 0
-      # Pinned to what the repo develops against (go.mod says 1.26.12).
       # check-latest:false + an exact version keeps the runner from silently
       # drifting ahead of the developer.
       - uses: actions/setup-go@v6

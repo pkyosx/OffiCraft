@@ -59,7 +59,8 @@ FOUND_IN = {
 MARKERS = {
     "m.go": "//go:build linux\n\npackage m\n\n//go:embed a.txt\nvar a string //nolint:errcheck,staticcheck\n",
     "m.ts": ("/// <reference types=\"vite/client\" />\n// @vitest-environment node\n// @ts-expect-error\n"
-             "// eslint-disable-next-line react-hooks/exhaustive-deps, no-console\n// kind-vocab-guard:legacy\n"),
+             "// eslint-disable-next-line react-hooks/exhaustive-deps, no-console\n// kind-vocab-guard:legacy\n"
+             "// UOC_ASSERT id=UOC-RC-SINGLE-TAP screen=chat-page name=one_tap_sends\n"),
     "m.tsx": "const a = <p>{/* eslint-disable-next-line jsx-a11y/alt-text */}</p>;\n",
     "m.py": "#!/usr/bin/env python3\nimport a  # noqa: E402\nimport b  # type: ignore[import]\nx = 1  # pragma: no cover\n",
     "m.sh": "#!/bin/sh\n# shellcheck source=lib/a.sh\n# shellcheck disable=SC2046,SC2064\n",
@@ -69,6 +70,7 @@ MARKERS = {
 
 WORDS_BESIDE_A_MARKER = {
     "w.go": ("a() //nolint:errcheck // why\n// go:embed is prose\n", [(1, "why"), (2, "go:embed is prose")]),
+    "d.go": ("//go:noinline // why\nfunc a() {}\n", [(1, "why")]),
     "w.ts": ("// @ts-expect-error — why\n// eslint-disable-next-line no-console -- why\n", [(1, "— why"), (2, "why")]),
     "w.py": ("import a  # noqa: E402 (why)\n", [(1, "(why)")])}
 
@@ -167,6 +169,10 @@ class BranchTest(unittest.TestCase):
 
     def test_moving_a_comment_passes(self):
         self.commit({"a.go": "package a\n", "b.go": "package b\n\nfunc b() {\n\t/* old   a.go */\n}\n"})
+        self.assert_passes()
+
+    def test_renaming_a_file_passes(self):
+        self.commit({"a.go": None, "z.go": ONE_COMMENT["a.go"].format("old a.go")})
         self.assert_passes()
 
     def test_code_without_comments_passes(self):

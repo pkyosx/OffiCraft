@@ -24,7 +24,7 @@ NOT_CODE = {
     "md", "json", "jsonl", "txt", "tsv", "csv", "webmanifest", "mmd", "example", "LICENSE", "gitkeep",
     "sum", "lock", "signed", "sha256", "woff2", "png", "jpg", "jpeg", "gif", "webp", "ico"}
 
-GO_DIRECTIVE = re.compile(r"//go:(?:build|embed|generate|linkname|noinline|nosplit|wasmimport|wasmexport|debug)\b.*")
+GO_DIRECTIVE = re.compile(r"//go:(?:build|embed|generate|linkname|noinline|nosplit|wasmimport|wasmexport|debug)\b(?:(?! //).)*")
 TOOL_MARKER = re.compile("|".join((
     r"(?<=//)nolint(?::\w+(?:,\w+)*)?",
     r"(?<=// )indirect$",
@@ -39,6 +39,7 @@ TOOL_MARKER = re.compile("|".join((
     r"shellcheck(?: (?:disable|enable|source|source-path|shell)=\S+)+",
     r"\+goose (?:Up|Down|StatementBegin|StatementEnd|NO TRANSACTION)",
     r"kind-vocab-guard:legacy",
+    r"UOC_ASSERT id=UOC-[A-Z0-9_-]+ screen=[a-z0-9-]+ name=[\w-]+$",
     r"oc-job-role: [\w-]+",
     r"oc-prepaint")))
 COMMENT_SIGNS = re.compile(r"^\s*(?:/\*+|\*+/?|//+|#+|--+|<!--)?\s*|\s*(?:\*+/|-->)?\s*$")
